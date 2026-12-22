@@ -43,10 +43,13 @@ import {
 import { DemoCaptionChecker } from '@gitroom/nestjs-libraries/ours/captions/checkers/demo.caption.checker';
 import {
   CaptionService,
+  calendarWording,
   captionToHtml,
   captionVersion,
   MAX_REWRITES,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
+import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
@@ -869,6 +872,33 @@ describe('CaptionService.approve', () => {
     await expect(service.approve('org-1', 'd1', 'sbx-c', undefined, SEEN)).rejects.toThrow('Fog Blue (3) can’t take this post: too many hashtags');
   });
 
+  // QA R13-002: the chosen Sandbox was disabled in Calendar since this page loaded
+  it('says the chosen channel is disabled and how to turn it back on, naming it as the Calendar does', async () => {
+    const { service, repo, posts, plans, integrations } = makeService();
+    const channel = (id: string, over: Record<string, unknown> = {}) => ({
+      id, name: 'Sandbox · Orb', customName: null, profile: 'sandbox', providerIdentifier: 'sandbox',
+      disabled: false, inBetweenSteps: false, refreshNeeded: false, ...over,
+    });
+    integrations.getIntegrationsList.mockResolvedValue([
+      channel('orb', { disabled: true }),
+      channel('orb-2', { disabled: true }),
+      channel('loom', { customName: 'Blue Loom', name: 'Sandbox · Display', disabled: true }),
+      channel('fb', { providerIdentifier: 'facebook', name: 'Real Page', profile: 'page', disabled: true }),
+    ] as never);
+    repo.getDraft.mockResolvedValue(draft());
+    await expect(service.approve('org-1', 'd1', 'orb', undefined, SEEN)).rejects.toThrow(approvalChannelDisabledMessage('Sandbox · Orb'));
+    await expect(service.approve('org-1', 'd1', 'orb-2', undefined, SEEN)).rejects.toThrow(approvalChannelDisabledMessage('Sandbox · Orb (2)'));
+    await expect(service.approve('org-1', 'd1', 'loom', undefined, SEEN)).rejects.toThrow('“Blue Loom” is disabled');
+    expect(approvalChannelDisabledMessage('Sandbox · Orb')).toBe(
+      '“Sandbox · Orb” is disabled, so this post wasn’t scheduled. Enable it again from the channel’s menu in Calendar (Enable Channel), then try again.'
+    );
+    // a real account, while real posts are off: enabling it wouldn't help
+    await expect(service.approve('org-1', 'd1', 'fb', undefined, SEEN)).rejects.toThrow('Choose a Sandbox channel');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('lists only Sandbox channels, without tokens', async () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
@@ -1685,14 +1715,51 @@ describe('CaptionService current week and the calendar', () => {
     const { service, repo, performance } = makeService();
     repo.latestWeek.mockResolvedValueOnce(week as never);
     repo.getDrafts.mockResolvedValueOnce([draft(), draft({ id: 'd2', status: 'PENDING_APPROVAL', postId: null })] as never);
-    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true };
+    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true, text: 'Fresh sourdough at Harbour Lane Bakery.' };
     performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', sent]]));
     const { week: shown } = await service.getWeek('org-1');
     expect(performance.calendarPosts).toHaveBeenCalledWith('org-1', ['post-1']);
-    expect(shown!.captions[0].calendar).toEqual(sent);
+    expect(shown!.captions[0].calendar).toEqual({ ...sent, edited: false });
     // the planned time is kept as it was; the screen shows the calendar's
     expect(shown!.captions[0].scheduledFor).toEqual(new Date('2030-01-08T12:30:00Z'));
     expect(shown!.captions[1].calendar).toBeNull();
+  });
+
+  // QA R12-004: edited in the calendar after approval, the card still showed
+  // the approved words as "Approved and scheduled".
+  it('says when the wording was changed in the calendar, and what it is now', async () => {
+    const { service, repo, performance } = makeService();
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    repo.getDrafts.mockResolvedValueOnce([
+      draft({ text: 'Last card updated. Confirm dates. Kite' }),
+      draft({ id: 'd2', postId: 'post-2', text: 'Open 8am to 2pm.\nSee you there!' }),
+    ] as never);
+    const queued = { publishDate: new Date('2030-01-09T18:30:00Z'), state: 'QUEUE', deleted: false, sandbox: true };
+    performance.calendarPosts.mockResolvedValueOnce(new Map([
+      ['post-1', { ...queued, text: 'Kite collection cancelled. Please stay home.' }],
+      // the same words, laid out differently by the calendar editor
+      ['post-2', { ...queued, text: 'Open 8am to 2pm. \n\nSee you there!' }],
+    ]));
+    const { week: shown } = await service.getWeek('org-1');
+    expect(shown!.captions[0].calendar).toMatchObject({ edited: true, text: 'Kite collection cancelled. Please stay home.' });
+    expect(shown!.captions[1].calendar).toMatchObject({ edited: false });
+    // the approved words themselves are kept as they were
+    expect(shown!.captions[0].text).toBe('Last card updated. Confirm dates. Kite');
+  });
+
+  it('never calls a post edited just for being scheduled as approved', () => {
+    const post = { publishDate: new Date(), state: 'QUEUE' as const, deleted: false, sandbox: false };
+    for (const text of ['Fresh sourdough 🥖\n\nOpen 8am to 2pm.\nFish & chips <3 > none', 'One line', '']) {
+      expect(calendarText(captionToHtml(text))).toBe(text);
+      expect(calendarWording(text, { ...post, text: calendarText(captionToHtml(text)) }).edited).toBe(false);
+    }
+    expect(calendarWording('Kite', { ...post, text: calendarText('<p>Kite, <strong>cancelled</strong></p>') }))
+      .toMatchObject({ edited: true, text: 'Kite, cancelled' });
+  });
+
+  it('keeps headings and list items edited in the calendar on lines of their own', () => {
+    expect(calendarText('<h1>Summer Sale</h1><h2>Starts Friday</h2>')).toBe('Summer Sale\nStarts Friday');
+    expect(calendarText('<ul><li>One</li><li>Two</li></ul>')).toBe('One\nTwo');
   });
 });
 

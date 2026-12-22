@@ -6,12 +6,14 @@
 // All leaves published posts out. Posts that went out earlier are only under
 // Published, newest first; adding them to All, which lists oldest first,
 // would push everything still to come behind the business's whole history.
+// A repeating post is listed once, at its next occurrence from now
+// (ours/publishing/repeating.posts.ts, QA R11-001).
 import { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 // the English text, also the fallback when a language has no translation
 export const LIST_ALL_NOTE =
-  'All shows every post dated from now on, plus drafts and failed posts from any date. To see posts that have already gone out, choose Published.';
+  'All shows every post dated from now on, plus drafts and failed posts from any date. A repeating post is listed once, at its next date. To see posts that have already gone out, choose Published.';
 
 export const ListFilterNote: FC<{ state: string }> = ({ state }) => {
   const t = useT();

@@ -604,7 +604,9 @@ pg.each(['before', 'after'])('V112 failure %s receipt commit cannot hide publica
     if (order === 'before') {
       await fail();
       expect(await read()).toMatchObject({ state: 'ERROR', error: expect.stringContaining('on hold') });
-      [snapshot] = await b.worker.getPostsList(org.id, postId);
+      // OURS (2026-12-22): a held post that does not repeat is not loaded for sending.
+      await expect(b.worker.getPostsList(org.id, postId)).resolves.toEqual([]);
+      snapshot = await b.worker.getPost(org.id, postId);
     }
     return ok;
   });
@@ -617,7 +619,9 @@ pg.each(['before', 'after'])('V112 failure %s receipt commit cannot hide publica
   expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
   await fail();
   await b.worker.changeState(postId, 'ERROR', 'No Post');
-  const [current] = await b.worker.getPostsList(org.id, postId);
+  // OURS (2026-12-22): a published post that does not repeat has nothing left to send.
+  await expect(b.worker.getPostsList(org.id, postId)).resolves.toEqual([]);
+  const current = await b.worker.getPost(org.id, postId);
   await b.worker.changeState(postId, 'ERROR', 'Already posted', [current]);
   for (const post of [root, snapshot, current]) {
     await expect(b.worker.postSocialPending(post.integration, [post])).resolves.toMatchObject([{ postId: ok.id }]);
@@ -704,7 +708,8 @@ pg.each(['cancel first', 'claim first', 'lost reply', 'stale group'])(
         throw error;
       }
     });
-    const remove = () => deleteCalendarPosts(request, [{ group, id: postId }], warn, refresh);
+    const t = (_key: string, fallback: string) => fallback;
+    const remove = () => deleteCalendarPosts(request, [{ group, id: postId }], warn, refresh, t);
     const run = () => a.worker.postSocialPending(root.integration, [root]);
     if (order === 'claim first') {
       send.mockImplementationOnce(async () => {
@@ -719,7 +724,9 @@ pg.each(['cancel first', 'claim first', 'lost reply', 'stale group'])(
     expect(request).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
     if (order === 'cancel first') expect(warn).not.toHaveBeenCalled();
-    else expect(warn).toHaveBeenCalledWith('Cancellation was not confirmed. Check the Page before posting again.');
+    // OURS (2026-12-22): a group that no longer holds the post was changed, not lost.
+    else if (order === 'stale group') expect(warn).toHaveBeenCalledWith('This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.');
+    else expect(warn).toHaveBeenCalledWith('We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.');
     const cancelled = order === 'cancel first' || order === 'lost reply';
     expect(!!(await db.post.findFirstOrThrow({ where })).deletedAt).toBe(cancelled);
     expect(send).toHaveBeenCalledTimes(order === 'claim first' ? 1 : 0);

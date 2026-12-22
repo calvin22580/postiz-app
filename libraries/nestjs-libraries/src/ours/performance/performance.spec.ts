@@ -628,16 +628,23 @@ describe('PerformanceService and the calendar', () => {
     const query = (findMany.mock.calls[0] as any[])[0];
     expect(query.where).toEqual({ organizationId: 'org-1', id: { in: ['p0'] } });
     expect(query.select.integration).toEqual({ select: { providerIdentifier: true } });
+    // the root post's own wording, and nothing that holds credentials (QA R12-004)
+    expect(query.select.content).toBe(true);
+    expect(Object.keys(query.select).sort()).toEqual(['content', 'deletedAt', 'id', 'integration', 'publishDate', 'state']);
   });
 
   it('reads what became of each post', async () => {
     const { repo, service: s } = service([
-      { id: 'p0', publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
-      { id: 'p1', publishDate: new Date('2026-12-14T12:30:00Z'), state: 'QUEUE', deletedAt: new Date(), integration: { providerIdentifier: 'facebook' } },
+      { id: 'p0', publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deletedAt: null, content: '<p>Kite collection cancelled.</p><p>Please stay home &amp; dry.</p>', integration: { providerIdentifier: 'sandbox' } },
+      { id: 'p1', publishDate: new Date('2026-12-14T12:30:00Z'), state: 'QUEUE', deletedAt: new Date(), content: '', integration: { providerIdentifier: 'facebook' } },
     ]);
     const map = await s.calendarPosts('org-1', ['p0', 'p1']);
     expect(repo.calendarPosts).toHaveBeenCalledWith('org-1', ['p0', 'p1']);
-    expect(map.get('p0')).toEqual({ publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true });
+    // its wording now, as plain text (QA R12-004)
+    expect(map.get('p0')).toEqual({
+      publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true,
+      text: 'Kite collection cancelled.\nPlease stay home & dry.',
+    });
     expect(map.get('p1')).toMatchObject({ deleted: true, sandbox: false });
   });
 

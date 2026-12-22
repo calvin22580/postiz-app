@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
+import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import React, {
   FC,
   ReactNode,
@@ -297,11 +297,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const deletePost = useCallback(async () => {
     setLoading(true);
-    // OURS (2026-12-17): only close after every selected root confirms.
+    // OURS (2026-12-17, 2026-12-22): only close after every selected root confirms, and say why not.
     const remove = async (targets: typeof existingPosts) => {
       const confirmed = await deleteCalendarPosts(fetch,
         targets.map(p => ({ group: p.group, id: p.posts?.[0]?.id })),
-        message => toaster.show(message, 'warning'), mutate);
+        message => toaster.show(message, 'warning'), mutate, t);
       if (confirmed) (onClose || modal.closeAll)();
       else setLoading(false);
     };
@@ -330,6 +330,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                       )}
                     </div>
                   )}
+                  {existingPosts.some((p) => p.posts?.[0]?.intervalInDays) && <div className="mt-[10px] text-[14px]">{repeatingDeleteWarning(t, true).trim()}</div>}{/* OURS (2026-12-22): every occurrence goes with it (QA R11-002) */}
                 </>
               }
               channels={existingPosts.map((p) => ({
@@ -380,7 +381,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 'delete_this_published_post_note',
                 'It is removed from Postiz only and stays live where it was published.'
               )}`
-            : ''),
+            : '') + repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
         t('yes_delete_it', 'Yes, delete it!')
       ))
     ) {
@@ -390,9 +391,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     return remove([existingData]);
   }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
-  // OURS (2026-12-15): one retry history and submit lock per open editor.
+  // OURS (2026-12-22): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
-    () => ref.current.getAllValues(), [date, channelDates, tags, repeater, stripLinks, shortlinkPreferenceData?.shortlink], !!props.onlyValues);
+    () => ref.current.getAllValues(), !!props.onlyValues);
   const schedule = useCallback(
     (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
       let republish = false;
@@ -1040,7 +1041,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
 
   return (
-    <div className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative">
+    <div inert={calendar.saving} className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative"> {/* OURS (2026-12-22): read-only while a save runs (QA R16-002) */}
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}

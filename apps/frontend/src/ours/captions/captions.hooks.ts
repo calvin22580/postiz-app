@@ -43,6 +43,10 @@ export interface Caption {
     state: 'QUEUE' | 'PUBLISHED' | 'ERROR' | 'DRAFT';
     deleted: boolean;
     sandbox: boolean;
+    // its wording now, and whether the owner changed it there after
+    // approving (QA R12-004)
+    text?: string;
+    edited?: boolean;
   } | null;
   approvedAt: string | null;
   // set when the owner rewrote the text themselves
@@ -103,7 +107,7 @@ export interface CaptionWeek {
 // Where an approved post stands, from its calendar post (the calendar has the
 // last word: the owner may have moved, sent back or deleted it there) or, if
 // that can't be read, the time it was planned for.
-export type ApprovedState = 'scheduled' | 'sent' | 'failed' | 'draft' | 'deleted';
+export type ApprovedState = 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
 
 export const approvedState = (
   caption: Pick<Caption, 'scheduledFor' | 'calendar'>
@@ -115,7 +119,18 @@ export const approvedState = (
   if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
   if (calendar.state === 'ERROR') return { state: 'failed', at };
   if (calendar.state === 'DRAFT') return { state: 'draft', at };
+  // still going out, with wording changed in the calendar after approval
+  if (calendar.edited) return { state: 'edited', at };
   return { state: 'scheduled', at };
+};
+
+// The words an approved post has now: the calendar's when the owner changed
+// them there (QA R12-004), unless it was deleted; otherwise the approved ones.
+export const approvedWording = (caption: Pick<Caption, 'status' | 'text' | 'calendar'>) => {
+  const calendar = caption.calendar;
+  return caption.status === 'APPROVED' && calendar?.edited && !calendar.deleted && typeof calendar.text === 'string'
+    ? { text: calendar.text, edited: true }
+    : { text: caption.text, edited: false };
 };
 
 // The week, and which business it belongs to (the signed-in session's). The

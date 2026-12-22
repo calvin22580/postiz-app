@@ -249,6 +249,18 @@ To send another Worker secret this way, add a `WORKER_<Worker name>` line to the
 
 `ENCRYPTION_KEY` and `JWT_SECRET` are not rotated this way: the app uses them to decrypt stored data, so changing either would break existing channels.
 
+### Alerts
+
+<!-- OURS (2026-12-21): how we hear that something is wrong. -->
+Every minute the Worker's cron asks the app how it is (`GET /api/ours/health`, hidden from visitors) and emails `OURS_ALERT_EMAIL` when:
+
+- the app hasn't answered, or keeps crashing, for 15 minutes (a deploy takes less);
+- the database, Redis or the background worker (with Temporal) hasn't answered for 5 minutes;
+- posts are more than 35 minutes late (a slow video can take 30), until they are two days late: one that will never go out would hide the next late one;
+- posts failed to publish: straight away, then at most once an hour, counted by channel.
+
+One email per problem, and one when all of them have been gone for 5 minutes. The code is `src/alerts.ts`. The emails go through the Worker's own `send_email` binding, so they don't need the container, and count towards the 3,000 a month in Workers Paid. The check runs in the same Durable Object that runs the container, so an outage of that, of Cloudflare or of the domain needs a monitor outside Cloudflare.
+
 ### App email
 
 Password resets, account activation and notifications are sent from `no-reply@kanosena.com` through Cloudflare Email Sending, over SMTP with upstream's `nodemailer` provider (settings in `wrangler.jsonc`). Each email carries a readable plain-text part made from the HTML by `ours/email/plain.text.ts` (upstream sent the raw HTML as the text part). `kanosena.com` is onboarded under Email Service → Email Sending; its records live on `cf-bounce.kanosena.com`, `cf-bounce._domainkey.kanosena.com` and `_dmarc.kanosena.com`. DMARC is `p=none` with aggregate reports going to Cloudflare DMARC Management (dashboard → Email → DMARC Management, turned on 26/11/2026); the plan is to move to `p=quarantine` once a week of reports shows Cloudflare Email Sending, iCloud and Amazon SES (`news.kanosena.com`) all passing. Change the record only through DMARC Management or the DNS API, never by hand-editing in a way that drops the `rua` address. The iCloud MX and SPF records on the root are untouched. `EMAIL_SMTP_TOKEN` is a Cloudflare account API token with only **Email Sending: Edit**. Included in Workers Paid: 3,000 emails a month, then $0.35 per 1,000. Sending logs: dashboard → Email Service → Email Sending. Never change Worker settings in the dashboard or through the settings API: on 20/11/2026 that dropped the container and took the site down.

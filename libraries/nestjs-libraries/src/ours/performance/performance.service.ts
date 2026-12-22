@@ -6,6 +6,7 @@
 // ones.
 import { Injectable, Logger } from '@nestjs/common';
 import { State } from '@prisma/client';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
@@ -55,7 +56,16 @@ export interface CalendarPost {
   state: State;
   deleted: boolean;
   sandbox: boolean;
+  // its wording now, as plain text with its line breaks
+  text: string;
 }
+
+// The calendar editor stores HTML paragraphs; the screens show plain text.
+// Upstream's helper breaks lines only after paragraphs, so every other
+// closing block followed by another block gets a line break too (as
+// calendar.card.text.ts does).
+export const calendarText = (content: string | null | undefined) =>
+  stripHtmlValidation('normal', (content || '').replace(/<\/(?:li|h[1-6]|div|blockquote)>(?=\s*<(?!\/))/gi, '$&\n'), false, true);
 
 @Injectable()
 export class PerformanceService {
@@ -130,6 +140,7 @@ export class PerformanceService {
             state: p.state,
             deleted: !!p.deletedAt,
             sandbox: p.integration?.providerIdentifier === SANDBOX_IDENTIFIER,
+            text: calendarText(p.content),
           },
         ])
       );

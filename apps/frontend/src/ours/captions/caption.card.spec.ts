@@ -9,9 +9,9 @@ import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 
 const serverFetch = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
-// the English text (the app's translations load asynchronously)
+// the card's translated words, in English (QA R12-004)
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
-  useT: () => (_key: string, text: string) => text,
+  useT: () => (_key: string, fallback: string) => fallback,
 }));
 // the graphic loads its own preview from the server; it isn't part of this
 vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
@@ -493,6 +493,55 @@ describe('Copy text', () => {
     expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Sandbox · Bakery');
     expect(screen.getByTestId('caption-check-note').textContent).toContain('Check before approving');
     expect(screen.getByTestId('caption-copy').textContent).toBe('Copy text');
+  });
+});
+
+// QA R12-004: edited in Calendar after approval, the card went on showing
+// the approved words as "Approved and scheduled", with the calendar's date.
+describe('an approved post edited in the calendar', () => {
+  const EDITED = 'Kite collection cancelled. Please stay home.';
+  const approved = (calendar: Partial<NonNullable<Caption['calendar']>>) =>
+    caption({
+      status: 'APPROVED', text: 'Last card updated. Confirm dates. Kite', postId: 'post-1', channelId: 'sandbox-1',
+      calendar: { publishDate: '2026-12-31T18:30:00.000Z', state: 'QUEUE', deleted: false, sandbox: true, ...calendar },
+    });
+
+  it('shows the wording in the calendar now and says it was changed there', () => {
+    render(card(props({ caption: approved({ text: EDITED, edited: true }) })));
+    expect(screen.getByTestId('caption-text').textContent).toBe(EDITED);
+    expect(screen.getByTestId('caption-status').textContent).toBe('Edited in your calendar');
+    expect(screen.getByTestId('caption-calendar-wording').textContent).toBe(
+      'This is the wording in your calendar now. It was changed there after you approved it.'
+    );
+    expect(screen.getByTestId('caption-approved').getAttribute('data-state')).toBe('edited');
+    expect(screen.getByTestId('caption-goes-out').textContent).toMatch(/^Goes out Thu 31\/12\/2026/);
+    // still labelled as a Sandbox test
+    expect(screen.getByTestId('caption-approved').textContent).toContain('Sandbox channel (test only)');
+  });
+
+  it('calls the profile facts the original idea once the calendar has other words', () => {
+    const facts = [{ field: 'products', value: 'Sourdough' }] as never;
+    render(card(props({ caption: { ...approved({ text: EDITED, edited: true }), facts } })));
+    expect(screen.getByText(/Original idea from your profile:/)).toBeTruthy();
+    expect(screen.queryByText(/Based on your profile:/)).toBeNull();
+  });
+
+  it('keeps the approved words and sticker when the calendar has the same ones', () => {
+    render(card(props({ caption: approved({ text: 'Last card updated. Confirm dates. Kite', edited: false }) })));
+    expect(screen.getByTestId('caption-text').textContent).toBe('Last card updated. Confirm dates. Kite');
+    expect(screen.getByTestId('caption-status').textContent).toBe('Approved and scheduled');
+    expect(screen.queryByTestId('caption-calendar-wording')).toBeNull();
+  });
+
+  it('says what became of it when it was edited and then sent or deleted', () => {
+    render(card(props({ caption: approved({ text: EDITED, edited: true, state: 'PUBLISHED' }) })));
+    expect(screen.getByTestId('caption-text').textContent).toBe(EDITED);
+    expect(screen.getByTestId('caption-status').textContent).toBe('Gone out');
+    cleanup();
+    render(card(props({ caption: approved({ text: EDITED, edited: true, deleted: true }) })));
+    expect(screen.getByTestId('caption-status').textContent).toBe('Deleted in your calendar');
+    expect(screen.getByTestId('caption-text').textContent).toBe('Last card updated. Confirm dates. Kite');
+    expect(screen.queryByTestId('caption-calendar-wording')).toBeNull();
   });
 });
 

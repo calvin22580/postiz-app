@@ -3,7 +3,9 @@
 // day cells are one hour and keep upstream's slot. Dates stay in the user's
 // time zone because they are set on the cell's own date.
 import type { Dayjs } from 'dayjs';
+import { useCallback } from 'react';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 
 // the editor opens the current hour ten minutes ahead; the same margin here
 const SOON = 10 * 60 * 1000;
@@ -23,6 +25,25 @@ export function calendarDropDate(cell: Dayjs, display: string, post?: Dayjs, now
   const target = Math.floor((now + SOON) / 60000) * 60000;
   const soon = cell.add(target - cell.valueOf(), 'millisecond');
   return soon.valueOf() < cell.valueOf() ? soon : cell;
+}
+
+// A card dropped back in the cell it is already in (released after a short
+// drag, or dragged away and back) stays as it is: no request, no new time.
+// Without this a Week cell's hour start would silently move 13:45 to 13:00
+// (QA R19-004). "Its cell" is worked out as upstream's CalendarColumn picks
+// the posts it shows: the hour in Week, the minute's slot in Day, the day
+// in Month. A drop on any other cell is unchanged.
+// `card` is the dragged card's own date: the date of the cell it is shown in,
+// or the post's date. Every occurrence of a repeating post shares one id, so
+// the post's date alone would be its first occurrence's cell.
+export function droppedInOwnCell(cell: Dayjs, display: string, card?: Dayjs) {
+  if (typeof card?.isValid !== 'function' || !card.isValid()) return false;
+  if (display === 'week') {
+    const time = card.valueOf();
+    return time >= cell.startOf('hour').valueOf() && time < cell.endOf('hour').valueOf();
+  }
+  const format = display === 'day' ? 'YYYY-MM-DD HH:mm' : 'DD/MM/YYYY';
+  return card.format(format) === cell.format(format);
 }
 
 type Translate = (key: string, fallback: string) => string;
@@ -50,4 +71,24 @@ export async function recheckDropDate(
     shown = next;
   }
   return shown;
+}
+
+// OURS (2026-12-22): QA R13-003. A drag the server refuses (a channel
+// disabled since, or a time that has passed) left the card where it was with
+// no word of why. The calendar cell's move (useCalendarMove) goes through
+// this, so a refusal meant for the owner (calendarRefused, the editor's own
+// words) is shown.
+export function useShownRefusals<F extends (...args: any[]) => Promise<Response>>(fetch: F): F {
+  const { show } = useToaster(); // a new object every render; show is the same
+  return useCallback(
+    (async (...args: Parameters<F>) => {
+      const response = await fetch(...args);
+      if (response.status === 400) {
+        const body = await response.clone().json().catch(() => null);
+        if (body?.calendarRefused && typeof body.message === 'string') show(body.message, 'warning');
+      }
+      return response;
+    }) as F,
+    [fetch, show]
+  );
 }

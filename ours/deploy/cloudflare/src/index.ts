@@ -11,12 +11,14 @@
 //   stays on 24/7 (the background worker and cron jobs live inside it), is
 //   restarted if it crashed, and is replaced when a new image is deployed or
 //   a var, secret or the instance size changes (for example after rotating a
-//   key).
+//   key). It then checks that the app works and emails the operator when it
+//   doesn't (alerts.ts).
 // - All string vars and secrets on this Worker are passed to the container as
 //   environment variables. Secrets are set with `wrangler secret put`, never in
 //   the repo. See README.md in this folder.
 
 import { DurableObject } from 'cloudflare:workers';
+import { AlertState, firstState, Health, nextAlert } from './alerts';
 import { withSecurityHeaders } from './headers';
 import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
@@ -48,11 +50,13 @@ const INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 16000 };
 
 type Env = {
   APP: DurableObjectNamespace<AppContainer>;
+  ALERTS?: SendEmail;
 } & Record<string, unknown>;
 
 export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
+  private checking?: Promise<void>;
   private ready = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
@@ -126,6 +130,53 @@ export class AppContainer extends DurableObject<Env> {
     return !!this.ctx.container?.running;
   }
 
+  // Called every minute by the cron trigger. Calls that waited for the same
+  // container to stop arrive together, and share one check and one email.
+  async checkHealth(): Promise<void> {
+    this.checking ??= this.checkAndEmail().finally(() => {
+      this.checking = undefined;
+    });
+    await this.checking;
+  }
+
+  private async checkAndEmail(): Promise<void> {
+    const to = this.env.OURS_ALERT_EMAIL;
+    if (typeof to !== 'string' || !to || !this.env.ALERTS) return;
+    const now = Date.now();
+    const stored = (await this.ctx.storage.get<AlertState>('alerts')) ?? firstState(now);
+    const { state, alert, sent } = nextAlert(stored, await this.health(stored.failedFrom), now);
+    await this.ctx.storage.put('alerts', state);
+    if (!alert) return;
+    console.warn(alert.subject);
+    // An email that hangs must not hold up every later check.
+    await Promise.race([
+      this.env.ALERTS.send({
+        from: { email: 'no-reply@kanosena.com', name: 'Kanosena alerts' },
+        to,
+        ...alert,
+      }),
+      scheduler.wait(30 * 1000).then(() => { throw new Error('The alert email was not accepted in 30 seconds'); }),
+    ]);
+    await this.ctx.storage.put('alerts', sent);
+  }
+
+  // Undefined when the app doesn't answer.
+  private async health(failedFrom: number): Promise<Health | undefined> {
+    const container = this.ctx.container;
+    if (!container?.running) return undefined;
+    try {
+      const response = await container.getTcpPort(PORT).fetch(
+        `http://container/api/ours/health?since=${new Date(failedFrom).toISOString()}`,
+        { signal: AbortSignal.timeout(20 * 1000) }
+      );
+      // Code from before this check, after a rollback.
+      if (response.status === 404) return { problems: [], overdue: 0, failed: {} };
+      return response.ok ? await response.json<Health>() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   // Called once another instance has taken over. Stored, so a late visitor can't
   // start this one again, even after the Durable Object itself has restarted.
   async retire(): Promise<void> {
@@ -183,14 +234,15 @@ export class AppContainer extends DurableObject<Env> {
     const container = this.ctx.container!;
     this.ready = false;
     if (!container.running) {
-      if (await this.ctx.storage.get('retired')) {
-        throw new Error('This instance has been replaced by another');
-      }
       const image = container.images.base;
       const env = containerEnv(this.env);
       // Stored first, so a cron call in between never takes the new container
       // for the old one and stops it.
       await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
+      // Last, so retire() can't slip in between this check and the start.
+      if (await this.ctx.storage.get('retired')) {
+        throw new Error('This instance has been replaced by another');
+      }
       container.start({
         image,
         instance: INSTANCE,
@@ -302,8 +354,13 @@ async function tick(env: Env): Promise<void> {
   // Asked first, because the call also keeps the old container awake, and the
   // posts it sends on time, for as long as the new one can't start.
   const oldRunning = await oldAppRunning(env);
-  const ready = await currentApp(env).keepAlive();
-  if (oldRunning && ready) {
+  const ready = await currentApp(env).keepAlive().catch((err: unknown) => {
+    console.error('Keep-alive failed', err);
+    return false;
+  });
+  await currentApp(env).checkHealth().catch((err: unknown) => console.error('Health check failed', err));
+  // Asked again, as the new one may have stopped during the health check.
+  if (oldRunning && ready && (await currentApp(env).isReady().catch(() => false))) {
     // Code from before the deploy has no retire(); the next minute asks again.
     await oldApp(env).retire().catch((err: unknown) => console.warn('Could not stop the old instance yet', err));
   }

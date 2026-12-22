@@ -14,6 +14,7 @@ type Post = {
   integration: { id: string };
   group: string;
   date?: string;
+  settings?: Record<string, unknown>;
   value: { id?: string }[];
 };
 export type Save = {
@@ -42,6 +43,44 @@ export function sameVersion(opened: Loaded, current: Loaded) {
     version(opened) === version(current);
 }
 
+// The editor is read-only while a save runs, so a setting that first appears
+// after Update was registered by a panel that finished loading late, like the
+// internal plugs of LinkedIn, LinkedIn Page and X, not set by the owner.
+// Each channel's text, media and the settings it had at Update still count.
+export function sameEdits(captured: string, values: unknown) {
+  if (!captured) return false;
+  const before = JSON.parse(captured);
+  const now = JSON.parse(JSON.stringify(values) ?? 'null');
+  if (Array.isArray(before) && Array.isArray(now)) {
+    now.forEach((channel, i) => {
+      const had = before[i]?.settings;
+      const settings = channel?.settings;
+      if (before[i]?.id !== channel?.id || !had || typeof had !== 'object' || !settings || typeof settings !== 'object') return;
+      for (const key of Object.keys(settings)) if (!(key in had)) delete settings[key];
+    });
+  }
+  return captured === JSON.stringify(now);
+}
+
+// An internal plug that is off, picks no account, waits no time and has no
+// text does nothing (checkInternalPlug in posts.service.ts). Its keys appear
+// once the panel loads, so a retry would otherwise see a saved channel change.
+function withoutEmptyPlugs(settings: Record<string, unknown>) {
+  const empty = (field: string, value: unknown) => value === undefined || value === null || value === '' ||
+    (field === 'active' && value === false) || (field === 'delay' && (value === 0 || value === '0')) ||
+    (field === 'integrations' && Array.isArray(value) && !value.length);
+  const plugs = new Map<string, string[]>();
+  for (const key of Object.keys(settings)) {
+    const [prefix, name] = key.split('--');
+    if (prefix === 'plug' && name) plugs.set(name, [...(plugs.get(name) ?? []), key]);
+  }
+  const kept = { ...settings };
+  for (const keys of plugs.values()) {
+    if (keys.every(key => empty(key.split('--')[2], settings[key]))) for (const key of keys) delete kept[key];
+  }
+  return kept;
+}
+
 export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) => Action) {
   const { posts, ...shared } = data;
   return calendarEdit(posts, loaded).map(post => {
@@ -49,7 +88,9 @@ export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) 
     const type = action(id);
     // Match the effective wire payload, including settings, automation,
     // media and every reply. A sibling's own date overrides the main date.
-    const fingerprint = JSON.stringify({ ...shared, type, date: post.date || data.date, post });
+    // Only the comparison leaves out empty plugs; the post is sent as it is.
+    const compared = post.settings ? { ...post, settings: withoutEmptyPlugs(post.settings) } : post;
+    const fingerprint = JSON.stringify({ ...shared, type, date: post.date || data.date, post: compared });
     return { id, type, post, fingerprint };
   });
 }
@@ -92,6 +133,13 @@ export async function sendChannels(
           return { status: 'earlier', ids } as const;
         }
       }
+      // OURS (2026-12-22): this editor's copy is older than the saved post.
+      // Refused before any write when only one channel was sent, or when the
+      // server says so; a later channel's refusal may follow an earlier commit.
+      if (response.status === 409 && result?.calendarStale === true) {
+        const refused = channels.length === 1 || result.calendarRefused === true;
+        return { status: refused ? 'refused' : 'uncertain', message: '', stale: true } as const;
+      }
       // The server marks a plan limit refusal made before any write, which is
       // safe to retry for any number of channels (calendar.service.ts).
       if (response.status === 403 && result?.calendarRefused === true) {
@@ -100,10 +148,12 @@ export async function sendChannels(
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
       // A 401 comes from the auth middleware, before any channel is written.
+      // OURS (2026-12-22): so does a 402, from PoliciesGuard before the route
+      // runs, and a 406, upstream's trial gate, which no save raises itself.
       // The server marks a refusal made before any write (a time that has
       // passed), which is safe to retry for any number of channels.
       const signedOut = response.status === 401;
-      const refused = signedOut ||
+      const refused = signedOut || [402, 406].includes(response.status) ||
         (channels.length === 1 && [400, 402, 403, 404, 422].includes(response.status)) ||
         (response.status === 400 && result?.calendarRefused === true);
       return {

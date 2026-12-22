@@ -54,7 +54,8 @@ export class PerformanceRepository {
   // approving, the owner can move a post, send it back to drafts or delete it
   // in the calendar, and it goes out (or fails) at its own time. Upstream
   // keeps a post's id when it is edited (posts.repository upsert by id).
-  // Only the fields the screens need.
+  // Only the fields the screens need. The content is the root post's
+  // wording now, which the owner may also have changed in the calendar.
   calendarPosts(orgId: string, postIds: string[]) {
     return this._post.model.post.findMany({
       where: { organizationId: orgId, id: { in: postIds } },
@@ -63,6 +64,7 @@ export class PerformanceRepository {
         publishDate: true,
         state: true,
         deletedAt: true,
+        content: true,
         integration: { select: { providerIdentifier: true } },
       },
     });

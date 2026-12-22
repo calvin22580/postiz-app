@@ -35,6 +35,8 @@
   "exports": {
     "AppContainer": { "type": "durable-object", "storage": "sqlite" }
   },
+  // The Worker's own emails to us (src/alerts.ts). Part of Workers Paid.
+  "send_email": [{ "name": "ALERTS", "allowed_sender_addresses": ["no-reply@kanosena.com"] }],
   // Passed to the container as environment variables, with the secrets.
   "vars": {
     "NODE_ENV": "production",
@@ -101,6 +103,8 @@
     "EMAIL_USER": "api_token",
     "EMAIL_FROM_ADDRESS": "no-reply@kanosena.com",
     "EMAIL_FROM_NAME": "Kanosena",
+    // Who hears about an outage, late posts or failed posts. Unset: nobody.
+    "OURS_ALERT_EMAIL": "support@kanosena.com",
     // Demo environment for platform app reviews: the Sandbox channel is on and
     // always labelled. Plans are paid through Stripe's sandbox ("Test
     // payments" on screen, test cards only, no real money). Needs the
