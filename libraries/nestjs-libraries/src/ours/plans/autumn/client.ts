@@ -99,12 +99,20 @@ const page = (customerId: string) => z.object({ customer_id: z.literal(customerI
 const accepted = z.object({}).passthrough();
 const succeeded = z.object({ success: z.literal(true) });
 
+// OURS (2026-12-22): why a call failed, for our logs only: Autumn's status and
+// its error code, never its message, the body or whose call it was.
+const UNKNOWN_REPLY = 'a reply we don’t recognise';
+const failed = (method: string, reason: string) => {
+  Logger.warn(`Autumn ${method} failed: ${reason}`, 'AutumnClient');
+  return new AutumnUnavailable();
+};
+
 // Refuses a customer other than the one asked for.
 async function customerCall<T extends typeof customer | typeof billingCustomer = typeof customer>(
   method: string, body: { customer_id: string; [field: string]: unknown }, schema: T = customer as T
 ): Promise<z.output<T>> {
   const reply = await call(method, body, schema);
-  if (reply.id !== body.customer_id) throw new AutumnUnavailable();
+  if (reply.id !== body.customer_id) throw failed(method, UNKNOWN_REPLY);
   return reply;
 }
 const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
@@ -113,9 +121,10 @@ const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 const refusal = z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) });
 
 async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
-  const { key, env } = autumnKey();
-  let reason = 'no answer';
+  let reason = 'no usable key';
   try {
+    const { key, env } = autumnKey();
+    reason = 'no answer';
     const response = await fetch(API + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': VERSION },
@@ -128,7 +137,7 @@ async function call<T extends z.ZodTypeAny>(method: string, body: object, schema
       // A customer from the other side (test or live) is never used.
       const side = (parsed.data as { env?: unknown } | undefined)?.env;
       if (parsed.success && (side === undefined || side === env)) return parsed.data as z.output<T>;
-      reason = 'a reply we don’t recognise';
+      reason = UNKNOWN_REPLY;
     } else {
       const code = refusal.safeParse(data);
       reason = response.status + (code.success ? ' ' + code.data.code : '');
@@ -136,10 +145,7 @@ async function call<T extends z.ZodTypeAny>(method: string, body: object, schema
   } catch {
     // Network errors and Autumn's own messages are not safe to pass on.
   }
-  // OURS (2026-12-22): why, for our logs only: Autumn's status and its error
-  // code, never its message, the body or whose call it was.
-  Logger.warn(`Autumn ${method} failed: ${reason}`, 'AutumnClient');
-  throw new AutumnUnavailable();
+  throw failed(method, reason);
 }
 
 export const autumn = {

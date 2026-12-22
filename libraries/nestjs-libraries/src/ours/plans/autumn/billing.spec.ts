@@ -103,13 +103,19 @@ describe('Autumn client', () => {
       request.mockResolvedValueOnce(reply({ code: 'rate_limit_exceeded', message: 'private detail for jo@bakery.test' }, 429))
         .mockResolvedValueOnce(reply({ code: 'Private: jo@bakery.test' }, 400))
         .mockResolvedValueOnce(reply({ private: 'detail' }))
-        .mockRejectedValueOnce(new Error('private network detail'));
-      for (let i = 0; i < 4; i++) await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+        .mockRejectedValueOnce(new Error('private network detail'))
+        .mockResolvedValueOnce(reply({ ...customer(), id: 'someone-else' }));
+      for (let i = 0; i < 5; i++) await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_live_wrong_side');
+      await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      expect(request).toHaveBeenCalledTimes(5);
       expect(warn.mock.calls.map(([line]) => line)).toEqual([
         'Autumn customers.get failed: 429 rate_limit_exceeded',
         'Autumn customers.get failed: 400',
         'Autumn customers.get failed: a reply we don’t recognise',
         'Autumn customers.get failed: no answer',
+        'Autumn customers.get failed: a reply we don’t recognise',
+        'Autumn customers.get failed: no usable key',
       ]);
     } finally {
       warn.mockRestore();
