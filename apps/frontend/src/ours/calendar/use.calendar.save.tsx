@@ -17,6 +17,9 @@ const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
+// How long a save waits for its answer before the editor unlocks. Long enough
+// for a slow connection; Delete waits 15 seconds (calendar.delete.ts).
+const unanswered = 20_000;
 // Only the controls the owner changes here count as edits. A setting that
 // finishes loading after a quick Update, like the shortlink preference after
 // a reload, is not one (QA R16-003). Text, media and settings come from
@@ -218,6 +221,31 @@ export function useCalendarSave(
     }
   }
 
+  // Upstream's fetch never settles once its afterRequest has sent the owner
+  // on: to billing after a 402 ("Move to billing"), or after the 406 question
+  // about ending the trial. The editor then stayed locked until a reload
+  // (CodeRabbit, PR 224). Stop waiting after a while, as Delete does. The
+  // write counts as unconfirmed, so nothing is sent again until the owner
+  // checks, and a retry carries the same save ID and opened version, so the
+  // server refuses a second copy or one over a newer save. If the answer
+  // arrives later after all, Calendar reloads again to show it.
+  function answered(sending: ReturnType<typeof sendChannels>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let late = false;
+    const reload = () => {
+      if (!late || temporary) return;
+      holdOpened();
+      mutate();
+    };
+    sending.then(reload, reload);
+    return Promise.race([sending, new Promise<Awaited<typeof sending>>(resolve => {
+      timer = setTimeout(() => {
+        late = true;
+        resolve({ status: 'uncertain', message: '' });
+      }, unanswered);
+    })]).finally(() => clearTimeout(timer));
+  }
+
   async function write(data: Save, action: (id: string) => Action, writes: { sent: boolean }) {
     if (!edit.active || edit.uncertain.size) return false;
     // Every later save from this copy would be refused the same way.
@@ -267,7 +295,7 @@ export function useCalendarSave(
         return false;
       }
       writes.sent = true;
-      const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
+      const result = await answered(sendChannels(fetch, data, batch, loaded, edit.saveIds));
       if (!edit.active) return false;
       if (result.status !== 'saved') {
         const staleResult = 'stale' in result && result.stale;

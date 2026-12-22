@@ -11,6 +11,7 @@ import { useCalendarSave } from './use.calendar.save';
 import { Action, Loaded, Save, channelSaves } from './calendar.save';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { calendarReloading, cardHeld } from './calendar.hold';
+import { customFetch } from '@gitroom/helpers/utils/custom.fetch.func';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -996,5 +997,117 @@ describe('Calendar cards after a save', () => {
     request.mockResolvedValueOnce(success('first'));
     expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'schedule')).toBe(true);
     expect(cardHeld('local')).toBeUndefined();
+  });
+});
+
+// CodeRabbit (PR 224): upstream's fetch never settles once its afterRequest
+// has sent the owner on (to billing after a 402, or after the 406 question
+// about ending the trial), so the editor stayed locked until a reload. It
+// now unlocks after a bounded wait, never sends the save again by itself,
+// and Calendar reloads.
+describe('a save that gets no answer', () => {
+  const unanswered = 20_000;
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  // The dashboard's own fetch, whose afterRequest returns what the owner's
+  // answer to its question returns: false leaves the request unsettled.
+  const dashboard = (status: number, settles: boolean) => {
+    vi.stubGlobal('fetch', vi.fn(async () => failure(status)));
+    request.mockImplementationOnce(customFetch({ baseUrl: '', afterRequest: async () => settles }));
+  };
+  const update = (ui: ReturnType<typeof editor>) => {
+    let running!: Promise<void>;
+    act(() => {
+      running = ui.result.current.run(async () => {
+        ui.result.current.capture('initial');
+        await ui.result.current.save({ ...input(), posts: [post('first')] }, () => 'update');
+      });
+    });
+    return () => running;
+  };
+  const wait = (ms: number, running?: () => Promise<void>) => act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await running?.();
+  });
+
+  it('unlocks the editor after a 402 where the owner chose Move to billing, and never sends the save again', async () => {
+    const ui = editor(first);
+    dashboard(402, false);
+    const running = update(ui);
+    await wait(unanswered - 1000);
+    expect(writes()).toHaveLength(1);
+    expect(ui.result.current.saving).toBe(true);
+    expect(ui.refresh).not.toHaveBeenCalled();
+    await wait(1000, running);
+    expect(ui.result.current.saving).toBe(false);
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    // Possibly applied: Calendar reloads, and the card waits for it.
+    expect(ui.refresh).toHaveBeenCalledTimes(1);
+    expect(cardHeld('first-root')).toBe('moving');
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Unconfirmed — Shop.');
+    expect(screen.getByRole('button', { name: 'Check before retrying' })).toBeTruthy();
+    notice.unmount();
+    // Update again waits for the owner's check, before anything is sent.
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'update')).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('Check before retrying'), 'warning');
+  });
+
+  it.each(['open', 'closed'])('unlocks after the 406 question about ending the trial, with the editor %s', async state => {
+    const ui = editor(first);
+    dashboard(406, false);
+    const running = update(ui);
+    await wait(1000);
+    expect(ui.result.current.saving).toBe(true);
+    if (state === 'closed') ui.unmount();
+    await wait(unanswered, running);
+    expect(writes()).toHaveLength(1);
+    // Closed during the wait: Calendar still reloads once it ends (QA R17-001).
+    expect(ui.refresh).toHaveBeenCalledTimes(1);
+    expect(cardHeld('first-root')).toBe('moving');
+    if (state === 'open') {
+      expect(ui.result.current.saving).toBe(false);
+      expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'update')).toBe(false);
+      expect(writes()).toHaveLength(1);
+    }
+  });
+
+  // A save that is only slow unlocks too. Saving again needs a check first,
+  // and the retry carries the first save's ID and the version the editor
+  // opened, so the server refuses it as already saved, or as stale over a
+  // newer save: never a second post, never an older copy over the first.
+  it.each([
+    ['already saved', () => earlier(['first'])],
+    ['stale', () => Response.json({ calendarStale: true, calendarRefused: true }, { status: 409 })],
+  ])('saves a slow save again only after a check, as the same save of the same version (%s)', async (_answer, answer) => {
+    const ui = editor(first);
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    const running = update(ui);
+    await wait(unanswered, running);
+    expect(ui.result.current.saving).toBe(false);
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'update')).toBe(false);
+    expect(writes()).toHaveLength(1);
+    // The check still finds the post as the editor opened it.
+    request.mockResolvedValueOnce(Response.json(first));
+    await ui.check();
+    request.mockResolvedValueOnce(answer());
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'update')).toBe(false);
+    const [one, two] = writes().map(w => w.posts[0]);
+    expect(writes()).toHaveLength(2);
+    expect(two.calendarSaveId).toMatch(uuidV4);
+    expect(two.calendarSaveId).toBe(one.calendarSaveId);
+    expect(two.calendarVersion).toBe('2026-12-15T12:00:00.000Z');
+    expect(two.calendarVersion).toBe(one.calendarVersion);
+    // Nothing more is sent from this editor.
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'update')).toBe(false);
+    expect(writes()).toHaveLength(2);
+    // The slow answer arrives after all: Calendar reloads again to show it.
+    const reloads = ui.refresh.mock.calls.length;
+    await act(async () => { respond(success('first')); });
+    expect(ui.refresh).toHaveBeenCalledTimes(reloads + 1);
+    expect(writes()).toHaveLength(2);
   });
 });
