@@ -245,13 +245,23 @@ export const trades = [
     rules: [
       {
         h: 'Property posts need material information',
-        p: 'The Digital Markets, Competition and Consumers Act 2024 says you must not leave out information people need to make a decision, and the price usually counts. Treat a post about a specific property as a listing. We suggest the price or rent, council tax band, tenure and any lease costs.',
+        p: 'The Digital Markets, Competition and Consumers Act 2024 says you must not leave out information people need to make a decision, and the price usually counts. Treat a post about a specific property as a listing. Always give the price or rent. We suggest the council tax band, tenure and any lease costs too.',
         src: ['Unfair commercial practices guidance, CMA207 (CMA)', 'https://assets.publishing.service.gov.uk/media/691b9bd821ef5aaa6543ee6f/Unfair_commercial_practices_CMA207_18_Nov_2025__2_.pdf'],
       },
       {
         h: 'Give the EPC rating',
-        p: 'In England and Wales, adverts to sell or let a home must show its energy rating, and leaving it out can mean a £200 fine for each advert. The guide counts the internet, so include it in posts. In Scotland, adverts to let need the rating and the landlord’s registration number.',
+        p: 'Across the UK, adverts to sell or let a home must show the energy rating from its certificate, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert.',
         src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
+      },
+      {
+        h: 'In Scotland, show registration numbers',
+        p: 'Adverts to let must give the landlord’s registration number, or say “landlord registration pending” while the application is being processed. Letting agents should add their own number too.',
+        src: ['Landlord registration (mygov.scot)', 'https://www.mygov.scot/landlord-registration'],
+      },
+      {
+        h: 'In England, link to your letting fees',
+        p: 'If you advertise homes to let on another website, Facebook included, your fees and your redress and client money protection schemes must be shown there or on a page you link to.',
+        src: ['Publishing fees and scheme information (National Trading Standards)', 'https://www.bristol.gov.uk/ntslat/letting-agency/publishing-fees-and-scheme-information'],
       },
       {
         h: 'In England, advertise one rent',
