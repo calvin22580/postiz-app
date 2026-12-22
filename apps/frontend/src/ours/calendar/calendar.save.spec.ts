@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flushSync } from 'react-dom';
+import { Fragment, createElement } from 'react';
 import dayjs from 'dayjs';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -602,6 +603,143 @@ describe('Calendar retry', () => {
     });
     expect(await ui.save()).toBe(false);
     expect(ui.result.current.saving).toBe(false);
+  });
+
+  // Review P1: the comparison reads the store itself, so a tag that lands
+  // mid-save (the tag modal's reload resolving) counts before React re-renders.
+  it('stops before the next batch after a change the editor has not re-rendered yet', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first'));
+    // Before the second batch, the tag lands just before the comparison runs.
+    ui.read.mockResolvedValueOnce('initial').mockImplementationOnce(() => {
+      const read = Promise.resolve('initial');
+      read.then(() => useLaunchStore.setState({ tags: [{ value: 'offer', label: 'Offer' }] }));
+      return read;
+    });
+    expect(await ui.save()).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  // Review P1: an abandoned save unlocks at once, not when its request settles.
+  it('unlocks the editor while a write is still in flight once the account changes', async () => {
+    const ui = editor(first);
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    let running!: Promise<void>;
+    act(() => {
+      running = ui.result.current.run(async () => {
+        ui.result.current.capture('initial');
+        await ui.result.current.save({ ...input(), posts: [post('first')] }, () => 'update');
+      });
+    });
+    expect(ui.result.current.saving).toBe(true);
+    account.orgId = 'other';
+    act(() => ui.rerender({ load: first }));
+    expect(ui.result.current.saving).toBe(false);
+    await act(async () => {
+      respond(success('first'));
+      await running;
+    });
+    expect(ui.result.current.saving).toBe(false);
+  });
+
+  // A small editor: its modal root (marked as OursModalFocus marks it), the
+  // inert body with Update, and optionally a question opened on top.
+  function page(work: () => Promise<void>, question = false) {
+    let api!: ReturnType<typeof useCalendarSave>;
+    function Editor() {
+      api = useCalendarSave(first, integrations, vi.fn(), vi.fn(), async () => 'initial');
+      return createElement(Fragment, null,
+        createElement('div', { 'aria-modal': 'true', role: 'dialog', tabIndex: -1, 'aria-label': 'Editor' },
+          createElement('div', { inert: api.saving },
+            createElement('button', { type: 'button', onClick: () => api.run(work) }, 'Update'))),
+        question && createElement('div', { 'aria-modal': 'true', role: 'dialog', tabIndex: -1, 'aria-label': 'Question' },
+          createElement('button', { type: 'button' }, 'Keep editing')),
+        createElement('input', { 'aria-label': 'Elsewhere' }));
+    }
+    render(createElement(Editor));
+    return {
+      api: () => api,
+      root: screen.getByRole('dialog', { name: 'Editor' }),
+      update: screen.getByRole('button', { name: 'Update' }),
+    };
+  }
+
+  // Review P1: a question cancelled during the save closes while Update is
+  // still inert, so focus fell to the editor's root and stayed there.
+  it.each([['the editor', true], ['somewhere else', false]] as const)('gives focus back to Update when a question asked during the save closes, focus on %s', async (where, back) => {
+    let ui!: ReturnType<typeof page>;
+    ui = page(async () => {
+      // The question closed: focus went to the editor or the owner moved it.
+      if (back) ui.root.focus();
+      else screen.getByRole('textbox', { name: 'Elsewhere' }).focus();
+    });
+    ui.update.focus();
+    await act(async () => { fireEvent.click(ui.update); });
+    expect(ui.api().saving).toBe(false);
+    expect(document.activeElement).toBe(back ? ui.update : screen.getByRole('textbox', { name: 'Elsewhere' }));
+  });
+
+  // QA R17-001: Escape closed the editor over a write in flight, so Calendar
+  // never reloaded and the next drag was refused. It now waits, like Close and
+  // Back, while a question the save opened still closes with Escape.
+  it.each([['the editor', false], ['a question on top', true]] as const)('keeps Escape from the editor during a save, with focus on %s', async (where, passes) => {
+    let finish!: () => void;
+    const ui = page(() => new Promise<void>(resolve => { finish = resolve; }), passes);
+    const modal = vi.fn();
+    document.addEventListener('keydown', modal);
+    try {
+      await act(async () => { fireEvent.click(ui.update); });
+      expect(ui.api().saving).toBe(true);
+      const focused = passes ? screen.getByRole('button', { name: 'Keep editing' }) : ui.root;
+      focused.focus();
+      fireEvent.keyDown(focused, { key: 'Escape' });
+      expect(modal).toHaveBeenCalledTimes(passes ? 1 : 0);
+      fireEvent.keyDown(focused, { key: 'Tab' });
+      expect(modal).toHaveBeenCalledTimes(passes ? 2 : 1);
+      await act(async () => finish());
+      expect(ui.api().saving).toBe(false);
+      fireEvent.keyDown(ui.root, { key: 'Escape' });
+      expect(modal).toHaveBeenCalledTimes(passes ? 3 : 2);
+    } finally {
+      document.removeEventListener('keydown', modal);
+    }
+  });
+
+  // QA R17-001: however the editor closes during a write, Calendar reloads
+  // once the write settles, so the saved post shows before the next move. A
+  // chat prefill's callback advances the chat, so it is never called here.
+  it.each(['stored', 'new', 'chat'])('reloads Calendar once a %s write in flight settles after the editor closed', async source => {
+    const ui = editor(source === 'stored' ? first : source === 'new'
+      ? { integration: '', posts: [] }
+      : { integration: 'first', group: 'first-group', posts: [{ id: 'first-root' }] }, source === 'chat');
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    let running!: Promise<void>;
+    act(() => {
+      running = ui.result.current.run(async () => {
+        ui.result.current.capture('initial');
+        await ui.result.current.save({ ...input(), posts: [post('first')] }, () => 'schedule');
+      });
+    });
+    // Escape and Yes after the write has started, before its answer.
+    await vi.waitFor(() => expect(writes()).toHaveLength(1));
+    ui.unmount();
+    expect(ui.refresh).not.toHaveBeenCalled();
+    await act(async () => {
+      respond(success('first'));
+      await running;
+    });
+    expect(writes()).toHaveLength(1);
+    expect(ui.refresh).toHaveBeenCalledTimes(source === 'chat' ? 0 : 1);
+  });
+
+  it('does not reload Calendar for an editor closed before anything was written', async () => {
+    const ui = editor();
+    ui.read.mockImplementationOnce(async () => { ui.unmount(); return 'initial'; });
+    expect(await ui.save()).toBe(false);
+    expect(writes()).toHaveLength(0);
+    expect(ui.refresh).not.toHaveBeenCalled();
   });
 
   it('locks the whole Calendar editor and compares only the owner’s own controls', () => {

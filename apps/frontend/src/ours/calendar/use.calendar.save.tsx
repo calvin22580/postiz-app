@@ -2,7 +2,7 @@
 
 // OURS (2026-12-15): keep split-save recovery inside the open editor. No
 // content or version checks are persisted or shared with another edit.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -15,6 +15,11 @@ const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
+// Only the controls the owner changes here count as edits. A setting that
+// finishes loading after a quick Update, like the shortlink preference after
+// a reload, is not one (QA R16-003). Text, media and settings come from readValues.
+const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
+  JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]);
 
 export function useCalendarSave(
   opened: Loaded & { siblings?: Loaded[] },
@@ -50,24 +55,54 @@ export function useCalendarSave(
   // does, so no correction can be typed into a write in flight (QA R16-002).
   const [saving, setSaving] = useState(false);
   const snapshot = useRef('');
-  // Only the controls the owner changes here count as edits. A setting that
-  // finishes loading after a quick Update, like the shortlink preference after
-  // a reload, is not one (QA R16-003). Text, media and settings come from readValues.
-  const controls = useLaunchStore(state =>
-    JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]));
-  const latest = useRef(controls);
+  // The controls as this render shows them: the editor at Update. Compared
+  // with the store itself, not a copy updated after React commits, so a tag
+  // that lands mid-save is never missed.
+  const controls = useLaunchStore(launchControls);
+  // What had focus when the save began, given back when the editor unlocks.
+  const trigger = useRef<HTMLElement | null>(null);
 
-  useLayoutEffect(() => {
-    latest.current = controls;
-  }, [controls]);
   useLayoutEffect(() => {
     if (edit.identity !== identity) {
       edit.invalid = true;
       setLoading(false);
+      // Abandoned: unlock now, not when the request settles, so the owner
+      // can copy their text and read the notice.
+      if (!edit.finished) setSaving(false);
     }
     edit.active = !edit.invalid;
     return () => { edit.active = false; };
   }, [identity, edit, setLoading]);
+  // A question the save asked (channels, past date, Save remaining only)
+  // closes while the editor is still inert, so focus can't go back to the
+  // button that opened it. Give it back once the editor unlocks, unless the
+  // owner has put focus somewhere else.
+  useLayoutEffect(() => {
+    const opener = trigger.current;
+    if (saving || !opener) return;
+    trigger.current = null;
+    const doc = opener.ownerDocument;
+    const active = doc.activeElement;
+    if (opener.isConnected && (!active || active === doc.body || (active !== opener && active.contains(opener)))) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [saving]);
+  // QA R17-001: Escape reaches the editor's modal from the whole page, so the
+  // inert editor did not stop it closing over a write in flight. While saving,
+  // Escape waits as Close and Back do. A question this save opened on top
+  // still closes with Escape.
+  useEffect(() => {
+    if (!saving) return;
+    const hold = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const from = event.target instanceof Element ? event.target : null;
+      const dialog = from?.closest('[aria-modal="true"]');
+      if (dialog && !from?.closest('[inert]') && !dialog.querySelector('[inert]')) return;
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', hold, true);
+    return () => window.removeEventListener('keydown', hold, true);
+  }, [saving]);
 
   // Channels named as the channel picker labels them, so two channels called
   // the same are told apart (QA R10-003).
@@ -97,6 +132,8 @@ export function useCalendarSave(
       return;
     }
     edit.busy = true;
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    trigger.current = active instanceof HTMLElement && active !== document.body ? active : null;
     setSaving(true);
     try {
       await work();
@@ -147,6 +184,18 @@ export function useCalendarSave(
   }
 
   async function save(data: Save, action: (id: string) => Action) {
+    const writes = { sent: false };
+    try {
+      return await write(data, action, writes);
+    } finally {
+      // Closed (or the account changed) with a write in flight: the editor
+      // can't say what happened, so Calendar reloads once it settles and
+      // shows what was saved before anything else is moved (QA R17-001).
+      if (writes.sent && !edit.active && !temporary) mutate();
+    }
+  }
+
+  async function write(data: Save, action: (id: string) => Action, writes: { sent: boolean }) {
     if (!edit.active || edit.uncertain.size) return false;
     const channels = channelSaves(data, loaded, action);
     const ids = new Set(channels.map(c => c.id));
@@ -178,7 +227,8 @@ export function useCalendarSave(
     const unchanged = async () => {
       if (!edit.active) return false;
       const values = await readValues();
-      return edit.active && latest.current === controls && snapshot.current === JSON.stringify(values);
+      return edit.active && launchControls(useLaunchStore.getState()) === controls &&
+        snapshot.current === JSON.stringify(values);
     };
     previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
     const interrupted = 'Your edits changed during the save. Review them before continuing.';
@@ -188,6 +238,7 @@ export function useCalendarSave(
         if (edit.saved.size) refresh();
         return false;
       }
+      writes.sent = true;
       const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
