@@ -20,6 +20,7 @@
 }
 /* OURS (2026-12-22): the researched sections on the trade guides. */
 .ideas .src { display: inline-block; margin-top: 12px; font-size: 15px }
+.ideas span.src { color: var(--k-muted) }
 .plan { margin-top: 28px }
 .drafts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 28px }
 .drafts h3 { font: 400 19px/1.38 var(--k-font-display); margin-bottom: 12px }
