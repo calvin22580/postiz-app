@@ -115,9 +115,13 @@ test('edit, rewrite, reject and approve all on the review screen', async ({ page
     await expect(cards).toHaveCount(12);
 
     // a rejected post can't be approved, even by calling the API directly
+    const current = await week();
     const sneaky = await page.request.post(`${BACKEND}/ours/captions/${rejectedId}/approve`, {
       headers: { auth, 'content-type': 'application/json' },
-      data: { integrationId: (await week()).captions[0].channelId || 'x' },
+      data: {
+        integrationId: current.captions[0].channelId || 'x',
+        version: current.captions.find((c: any) => c.id === rejectedId)?.version,
+      },
     });
     expect(sneaky.status()).toBe(400);
     await page.screenshot({ path: 'test-results/review-before-approve.png', fullPage: true });
@@ -143,17 +147,21 @@ test('edit, rewrite, reject and approve all on the review screen', async ({ page
     expect(post.state).toBe('QUEUE');
     expect(post.content).toBe('<p>Fresh sourdough at Harbour Lane Bakery.</p><p>Try our new rye loaf, £4 this week.</p>');
 
-    // approved posts can no longer be edited, rewritten or rejected
-    for (const [path, method, data] of [
-      ['text', 'put', { text: 'Changed' }],
-      ['rewrite', 'post', {}],
-      ['reject', 'post', {}],
+    // approved posts can no longer be edited, rewritten or rejected. The edit
+    // names the post's current version (QA R13-001), so it is the service
+    // that refuses it, not the request's validation.
+    const editedVersion = after.captions.find((c: any) => c.id === editedId).version;
+    for (const [path, method, data, refusal] of [
+      ['text', 'put', { text: 'Changed', version: editedVersion }, 'already approved'],
+      ['rewrite', 'post', {}, ''],
+      ['reject', 'post', {}, ''],
     ] as const) {
       const res = await page.request[method](`${BACKEND}/ours/captions/${editedId}/${path}`, {
         headers: { auth, 'content-type': 'application/json' },
         data,
       });
       expect(res.status()).toBe(400);
+      if (refusal) expect(await res.text()).toContain(refusal);
     }
 
     await page.reload();

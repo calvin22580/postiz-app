@@ -14,6 +14,7 @@ import {
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { calendarSession, type CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor'; // OURS (2026-12-15): bind saved drafts to the editor read
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service'; // OURS (2026-12-12): signed-in scheduling allowance
+import { CalendarDateDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/calendar.card.dto'; // OURS (2026-12-22): versioned calendar moves
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
@@ -325,9 +326,10 @@ export class PostsController {
     @Body('date') date: string,
     // 'update' is the safe default: clients that don't send an action must
     // never requeue (and thereby republish) a post by accident
-    @Body('action') action: 'schedule' | 'update' = 'update'
+    @Body('action') action: 'schedule' | 'update' = 'update',
+    @Body() versioned?: CalendarDateDto // OURS (2026-12-22): the card the app's calendar dragged
   ) {
-    return this._calendar.changeDate(org.id, id, date, action); // OURS (2026-12-12): count retries
+    return this._calendar.changeDate(org.id, id, date, action, versioned?.calendarCard); // OURS (2026-12-12, 2026-12-22): count retries, refuse a stale card
   }
 
   @Post('/separate-posts')

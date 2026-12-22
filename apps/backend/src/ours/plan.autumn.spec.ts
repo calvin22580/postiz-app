@@ -12,7 +12,7 @@ import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/b
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
-import { CaptionService } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { CaptionService, captionVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import { CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
@@ -293,6 +293,7 @@ function features() {
     id: 'draft', weekId: week.id, status: 'PENDING_APPROVAL', platform: 'facebook',
     theme: 'Introducing the business', text: 'Hello', facts: [] as never[], scheduledFor: new Date('2099-01-01'),
     rewriteCount: 0, title: 'Original', description: 'About us', body: 'Welcome.',
+    updatedAt: new Date('2026-12-20T09:00:00.000Z'),
   };
   const store = {
     latestWeek: vi.fn().mockResolvedValue(null), claimWeek: vi.fn().mockResolvedValue(week),
@@ -312,13 +313,14 @@ function features() {
   };
   const calendar = { existing: async () => new Map(), pages: async () => new Map(), save: vi.fn() };
   const captions = new CaptionService(
-    store as never, profiles as never, null, channels as never, posts as never, { render: vi.fn() } as never,
+    store as never, profiles as never, null, channels as never, posts as never,
+    { render: vi.fn(), brandKitUpdatedAt: async () => null } as never,
     { factsForWeek: async (): Promise<never[]> => [] } as never, plans, performance as never,
     signals as never, memory as never, calendar as never
   );
   const blog = new BlogPostService(store as never, profiles as never, null, plans, signals as never, memory as never);
   const settled = () => provider.settle.mock.calls.map(([hold, action]) => [(hold as { serial: number }).serial, action]);
-  return { ...app, captions, blog, store, week, performance, signals, posts, calendar, settled, facts: factsFromProfile(fields) };
+  return { ...app, captions, blog, store, week, draft, performance, signals, posts, calendar, settled, facts: factsFromProfile(fields) };
 }
 
 describe('Autumn holds at feature commit boundaries', () => {
@@ -433,16 +435,18 @@ describe('Autumn holds at feature commit boundaries', () => {
   });
 
   it('does not refund or reopen a saved approved caption if follow-up work or linking fails', async () => {
-    const { captions, posts, store, calendar, settled } = features();
+    const { captions, posts, store, calendar, settled, draft } = features();
+    // the version the screen showed (QA R11-003): with a graphic, no profile date and no brand kit
+    const seen = captionVersion(draft, { profile: null, brandKit: null });
     posts.createPost.mockRejectedValueOnce(new Error('before save'));
-    await expect(captions.approve(org, 'draft', 'sbx')).rejects.toMatchObject({ status: 400 });
+    await expect(captions.approve(org, 'draft', 'sbx', undefined, seen)).rejects.toMatchObject({ status: 400 });
     calendar.save.mockResolvedValue({ posts: [{ id: 'saved' }] });
     posts.createPost.mockImplementationOnce(async (_org, body, _method, _keep, save) => {
       await save(body.posts[0], vi.fn());
       throw new Error('after save');
     });
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
-    await captions.approve(org, 'draft', 'sbx');
+    await captions.approve(org, 'draft', 'sbx', undefined, seen);
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
     expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);
@@ -460,7 +464,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     await expect(service.createPost(org, body as never)).rejects.toThrow('rolled back');
     expect(settled()).toEqual([[1, 'confirm'], [2, 'release'], [3, 'release']]);
     let state = 'PUBLISHED';
-    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state }, vi.fn()));
+    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state, integration: { disabled: false } }, vi.fn()));
     calendar.save.mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(new Date());
     const retry = () => service.changeDate(org, 'post', '2099-08-01', 'schedule');
     await expect(retry()).rejects.toThrow('failed');

@@ -1,8 +1,9 @@
 'use client';
 
-import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
+import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
+import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
 import React, {
   FC,
   Fragment,
@@ -79,6 +80,7 @@ import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
+import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 // Extend dayjs with necessary plugins
@@ -294,7 +296,7 @@ export const usePostActions = (
           t(
             'are_you_sure_you_want_to_delete_post',
             'Are you sure you want to delete post?'
-          ),
+          ) + repeatingDeleteWarning(t, post.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
           undefined,
           undefined,
           undefined,
@@ -304,8 +306,8 @@ export const usePostActions = (
         return;
       }
 
-      // OURS (2026-12-17): refresh even when cancellation is uncertain.
-      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate)) return;
+      // OURS (2026-12-17, 2026-12-22): refresh even when cancellation is uncertain, and say why.
+      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate, t)) return;
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
@@ -816,6 +818,7 @@ export const CalendarColumn: FC<{
   } = useCalendar();
   const modal = useModals();
   const fetch = useFetch();
+  const move = useCalendarMove(); // OURS (2026-12-22): a stale card's move reloads the calendar and says why
 
   // Use shared post actions hook
   const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
@@ -864,7 +867,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
-      if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
+      if (post?.creationMethod === 'MCP' || cardHeld(item.id)) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving
       const dropDate = () => calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
       let getDate = dropDate(); // OURS (2026-12-21)
       let action: 'schedule' | 'update' = 'schedule';
@@ -939,16 +942,17 @@ export const CalendarColumn: FC<{
         getDate = checked; // OURS (2026-12-21)
       }
 
-      if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule
-        changeDate(item.id, getDate);
-      }
-      const { status } = await fetch(`/posts/${item.id}/date`, {
+      const { status } = await move(item.id, !!item.interval || action === 'schedule', { // OURS (2026-12-22): refused when the card is stale, the card held until the server answers and the reload below
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
           action,
+          ...calendarCardVersion(post), // OURS (2026-12-22): the post as this card showed it
         }),
       });
+      if (!item.interval && action === 'update' && status >= 200 && status < 300) { // OURS (2026-12-12, 2026-12-22): show the new date only once the server has saved it
+        changeDate(item.id, getDate);
+      }
       if (status !== 500) {
         if (item.interval || action === 'schedule') {
           reloadCalendarView();
@@ -1283,6 +1287,7 @@ export const CalendarItem: FC<{
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
   const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
+  const held = useCardHeld(post.id); // OURS (2026-12-22): a move or deletion of this card is waiting for the server (QA R14-003)
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
@@ -1300,7 +1305,8 @@ export const CalendarItem: FC<{
   return (
     <div
       // @ts-ignore
-      ref={assistant ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source
+      ref={assistant || held ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source; (2026-12-22) none while the card is saving
+      inert={!!held} // OURS (2026-12-22): no second drag, edit or delete while the card is saving
       // OURS (2026-12-15): distinguish public previews from platform links.
       title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
       className={clsx(
@@ -1313,6 +1319,7 @@ export const CalendarItem: FC<{
         opacity,
       }}
     >
+      <CardSaving hold={held} display={display} />{/* OURS (2026-12-22): says the card is saving, in its header */}
       {state === 'ERROR' && (
         <div
           className={clsx(
@@ -1529,13 +1536,14 @@ export const CalendarItem: FC<{
         >
           {/* OURS (2026-11-21): Sandbox label stays on the row after approval */}
           <SandboxCalendarMarker identifier={post.integration?.providerIdentifier} display={display} />
+          {showTime && <RepeatMarker intervalInDays={post.intervalInDays} state={state} />}{/* OURS (2026-12-22): List names a repeating post's interval, not a failed one's (QA R11-001) */}
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
             {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
             {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
-            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
-            <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
+            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. */}
+            <div className={clsx('w-full relative', (assistant || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
                 {calendarCardText(post.content) ||

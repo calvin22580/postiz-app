@@ -14,6 +14,7 @@ import {
 import dayjs from 'dayjs';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { calendarReloading } from '@gitroom/frontend/ours/calendar/calendar.hold'; // OURS (2026-12-22): held calendar cards wait for the reload
 import { Post, Integration, Tags } from '@prisma/client';
 import { useSearchParams } from 'next/navigation';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -388,8 +389,7 @@ export const CalendarWeekProvider: FC<{
 
   // Combined reload function that handles both calendar and list views
   const reloadCalendarView = useCallback(() => {
-    mutateCalendar();
-    mutateList();
+    calendarReloading(Promise.all([mutateCalendar(), mutateList()])); // OURS (2026-12-22): a card held while it saves waits for this reload (QA R14-003)
   }, [mutateCalendar, mutateList]);
 
   // Determine loading state based on current view
