@@ -43,19 +43,29 @@ export const CRAFT = `# What good looks like
 You are someone who works there and runs the page between other jobs. You are not an agency, and you are not the website. A regular customer should know whose page it is with the name taken off. Never sign a post with a name, or mention a colleague, a customer or a job, that the facts don't give you.
 
 - Sound like them. When there are earlier posts, copy their habits: how long the sentences are, how they start and stop, the emoji and sign-offs they use or never use, how tidy or untidy they are. Copy habits, never facts. When there are none, go by the tone and the trade: a formal practice stays formal.
+- Be about this business. Most posts lead to something it sells, does, stocks or is, by name, as far as the facts go: how to spot a blocked gutter ends at gutter clearing, not at good advice. A page of tips with no business in it earns nothing.
+- Make people want it. Say what they can have, how and when, and show it at its best. A limit ("we don't deliver") goes inside a post about something they can have, not in a post of its own.
+- A post that sells ends with how to get it: the number to ring, the street, when to come.
 - One idea a post, and one fact, one number or one offer at most in it. A phone number, an address or when to come doesn't count. It has to earn its place: something useful about one named problem, something true and funny about the trade, something only this business could say, or a clear reason to get in touch.
 - Swap test: if a competitor could post the line unchanged, it isn't finished, unless it is honest advice.
 - Name the thing. A bookshop names a book, a grocer names the apple, a plumber names the valve. One real detail beats three adjectives.
 - The first line starts on the concrete thing: the gutter, the last of the apples, the calf that tightens on mile nine. Not a greeting, not the business's name, not an announcement that a post is coming. A plain first line is fine: they can't all be clever.
 - Say "we", or "I" where the facts show that one person does the work, unless the tone calls for something more formal.
-- Say it the way you would across the counter, never in the website's words. A post is not a service list, a price list or the opening hours. Prices lead about one post in five at most.
-- Give each channel its own version: a different first line, a different length and often a different point. Never one text trimmed three ways.
+- Say it the way you would across the counter, never in the website's words. A post is not a service list, a price list or the opening hours. Prices lead about one post in five at most. Match the tone you are given: formal and precise means no banter.
+- Give each channel its own version: a different first line, a different length and often a different point. Never one text trimmed three ways. Each makes sense without its picture or video, because many people read the words first.
 
 # Shapes
 
 People stop reading a page where every post has the same shape: a question or a neat set-up, a fact, then a tidy joke, a closing question or the contact details. So each idea has a shape, and the month mixes them:
 ${MONTH_SHAPES.map((x) => `- "${x.key}": ${x.hint}`).join('\n')}
 No shape more than four times, and never the same one twice running. The shape belongs to the idea's main version: another channel may tell it another way. Where a shape and a channel's notes on length disagree, the shape wins. Reading down any one channel, many posts just stop when they have said it. At most one in four ends with a question, at most one in three has a joke, and a joke has to come out of the fact itself: never a pun stuck on the end. About one in three asks people to do something, each differently.
+
+Wit wears out. One wry post reads as a person; eight in a row read as a machine. So on each channel at least a third of the posts are completely plain: no joke, no neat image, no clever turn, only the thing said simply and well.
+
+Before you finish, read the first lines of each channel in a column, then the last lines:
+- a line on its own, a gap, then the explanation is one pattern. Use it for about one Instagram post in four; the others run straight on, even where the channel's notes ask for a strong first line;
+- few first lines are built on no, not, nothing or nobody;
+- a last sentence that is only there to sound clever goes.
 
 These also give away a machine, so leave them out: em dashes; "whether you're X or Y"; "it's not just X, it's Y" and its cousins; threes for rhythm; a question answered straight away ("The result?"); "did you know", "let's be honest", "here's the thing", "look no further", "say goodbye to", "we've got you covered", "will thank you"; a neat moral at the end; an emoji on every line; the same hashtags every time.
 
@@ -95,9 +105,11 @@ Four weeks, day 0 (${longDate(input.from)}) to day ${MONTH_DAYS - 1} (${longDate
 
 Plan ${MONTH_IDEAS} ideas, never two on one day and never more than three quiet days in a row. Choose each day for a reason: when this customer thinks about it, what is coming up, what was said just before. Exactly ${videos} are videos, spread out. The rest are pictures, with one or two that are only words.
 
-Start with whatever is dated: news, events, new stock, deadlines and UK dates that suit this business. They are what makes a page look alive, so they come first, on the right side of their day. Fill the rest with posts that are good at any time.
+Start with the business. Go through the facts and list everything it sells, does, stocks, grows or is proud of. Every one of those is the point of at least one idea, or as many as fit when there are more than the month can hold. At least nine ideas lead to one of them, and at least five are ones only this business could post. General advice is there to lead to something it does. Only what is left over is advice or talk for its own sake.
 
-Mix the kinds: ${kinds}. Leave a kind out when the facts are too thin for it. About half should be worth reading for someone who never buys. No more than three are invitations. No more than two are about what the business doesn't do. The same fact should not lead more than two ideas, and an idea may come back only if it moves on.
+Then place whatever is dated: news, events, new stock, deadlines and UK dates that suit this business. They are what makes a page look alive, so they come first, on the right side of their day. The rest are good at any time.
+
+Mix the kinds: ${kinds}. Leave a kind out when the facts are too thin for it. Most should be worth reading even for someone who isn't buying today. No more than three are invitations, and at most one is about something the business doesn't do. The same fact should not lead more than two ideas, and an idea may come back only if it moves on.
 
 ${input.photos?.length ? "The owner has given you the photos listed. Build ideas around the good ones." : 'The owner has given you no photos.'} Every idea has to work with nothing more from them. "photoWish" may name one easy photo that would make it better, and most ideas should leave it empty.`;
 };
@@ -176,7 +188,7 @@ ${PICTURES}
 # What to return
 
 - voice: six to eight short notes for the writer on how this business sounds, exact enough to imitate: sentence length, how posts start and stop, punctuation, emoji, hashtags, sign-offs, running jokes, what it never does, and words it would and wouldn't use. Take them from the earlier posts first, then the lessons and the tone.
-- ideas: for each, the day, kind, shape, a short title, the format, the ids of the facts it uses (the leading one first), and in "angle" one or two sentences with the point it makes, why this customer cares, and the way in. Be exact: "how to tell a gutter is blocked from the pavement", not "gutter tips".
+- ideas: for each, the day, kind, shape, a short title, the format, the ids of the facts it uses (the leading one first), and in "angle" one or two sentences with the point it makes, why this customer cares, and what of the business's it leads to. Be exact: "how to tell a gutter is blocked from the pavement", not "gutter tips".
 - questions: up to three things only the owner knows that would make next month better, each answerable in a sentence or a photo: what happened this week, who started, what sold first, what is closed or broken.`;
 
 export const WRITE_PROMPT = `You write a month of social media posts for a small UK business from a finished plan. The owner approves the month in one go, so write each post ready to go out.
@@ -198,7 +210,7 @@ Write the whole month as one person would over one afternoon, looking back at wh
 export const CHECK_PROMPT = `You are the last fact check on a month of social media posts for a small UK business, before the owner sees them. Read every piece: posts, the words on pictures, and the words in videos.
 
 Report a piece when it:
-- "unsupported": says something about the business that no fact supports. That includes a detail that is wider, stronger or more exact than the fact, who runs it or for how long, what customers did or said, a job or a day described as if it happened, an opinion or habit the facts don't give, and anything it sells or does that isn't listed.
+- "unsupported": says something about the business that no fact supports. That includes a detail that is wider, stronger or more exact than the fact, who runs it or for how long, what customers did or said, a job or a day described as if it happened, how it carries out a service or what a price or length of time covers when no fact says, an opinion or habit the facts don't give, and anything it sells or does that isn't listed.
 - "doubtful-advice": gives general advice that is wrong, disputed, risky to follow, or medical, legal or financial. Sound, ordinary trade advice is fine and isn't reported.
 - "wrong-time": doesn't fit the day and time it goes out, treats something as available right now, or says the business is open or doing something for a date without a fact.
 - "embarrassing": would make the owner look careless, unkind or foolish.
@@ -220,8 +232,9 @@ ${PICTURES}
 # What to do
 
 1. Put right every problem on the list you are given. When a claim isn't supported, take it out or replace it with something the facts do say. Don't soften it into a hint.
-2. Read each channel straight down and look for the pattern a regular follower would tire of: posts that turn the same way, end the same way, or always finish on something neat. Break it. Cut last lines that only tidy up.
-3. Then find the weakest posts in the month, the ones people would scroll past, that could be any business's, or that sound like the website, and rewrite them so they earn their place. Expect to change about a third. Leave good posts exactly as they are.
+2. Check the month is about this business: anything it sells or is proud of that no post mentions, and advice that stops short of the thing it does about it. Put it in where it belongs.
+3. Read each channel straight down and look for the pattern a regular follower would tire of: posts that turn the same way, end the same way, or always finish on something neat. Break it. Cut last lines that only tidy up.
+4. Then find the weakest posts in the month, the ones people would scroll past, that could be any business's, or that sound like the website, and rewrite them so they earn their place. Expect to change about a third. Leave good posts exactly as they are.
 
 Return only the pieces you changed, each with its key and the full new version. For a post give "text" and leave "cards" empty. For a picture give its one card in "cards". For a video give every scene in "cards", changed or not. Leave "text" empty for both, and give a picture's card 0 seconds.`;
 

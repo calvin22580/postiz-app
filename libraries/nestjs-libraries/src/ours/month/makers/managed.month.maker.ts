@@ -92,9 +92,12 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
+- At least nine ideas lead to something the business sells, does, stocks or is, by name, and at least five are ones only this business could post. Everything it sells or is proud of in the brief is in the month, as far as it fits. At most one idea is about something it doesn't do.
+- On Facebook and Instagram, at least three posts each say how to buy, book or visit.
 - No post could belong to a competitor just by changing the name, unless it is general advice.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways, most don't end on a joke, a question or a neat line, and no more than one in four ends with a question.
-- First lines start on something concrete.
+- On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one Instagram post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
+- First lines start on something concrete, and each post makes sense without its picture.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.

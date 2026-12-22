@@ -72,6 +72,11 @@ const MACHINE_WORDING: [RegExp, string][] = [
   [/\bin today(?:'|’)?s\b/i, 'says "in today’s…"'],
 ];
 
+// Facts that say how to reach a business, and ones that say where and when it
+// is there. Everything else is what it sells, does or is proud of.
+const REACH_FIELDS = ['phone', 'email', 'address', 'socialLinks', 'website'];
+const PLACE_FIELDS = ['businessName', 'location', 'serviceArea', 'openingHours', 'audience', SEASONAL_FIELD];
+
 const cardText = (card: MonthCard) => [card.words, ...card.points].filter(Boolean).join('\n');
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
@@ -194,6 +199,18 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (idea.shape === ideas[i].shape) add('month', `${ideas[i].id} and ${idea.id} follow each other with the same shape ("${idea.shape}")`);
   }
 
+  // a month people enjoy still has to be about the business
+  const used = new Set(ideas.flatMap((i) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)]));
+  const points = rules.facts.filter((f) => ![...REACH_FIELDS, ...PLACE_FIELDS].includes(f.field));
+  const about = ideas.filter((i) =>
+    factsOf([...i.factIds, ...i.posts.flatMap((p) => p.factIds)], rules).some((f) => ![...REACH_FIELDS, SEASONAL_FIELD].includes(f.field))
+  );
+  if (about.length < wanted * 0.6) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
+  const unused = points.filter((f) => !used.has(f.id));
+  if (unused.length && points.length <= wanted) {
+    add('month', `no post uses: ${unused.map((f) => `${f.id} ("${f.value}")`).join('; ')}`);
+  }
+
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
     for (const f of factsOf(idea.factIds.slice(0, 1), rules)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
@@ -225,6 +242,19 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     const asks = posts.filter((p) => /\?\s*(?:#\S+\s*)*$/.test(p.text));
     if (posts.length >= 6 && asks.length > posts.length / 4) {
       add('month', `${asks.length} of ${posts.length} posts on ${platform} end with a question`);
+    }
+    const alone = posts.filter((p) => /^[^\n]{1,90}\n\s*\n/.test(p.text));
+    if (posts.length >= 6 && alone.length > posts.length / 3) {
+      add('month', `${alone.length} of ${posts.length} posts on ${platform} open with a line on its own and then a gap`);
+    }
+    const noes = posts.filter((p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(p.text.split(/(?<=[.!?])\s|\n/)[0]));
+    if (posts.length >= 6 && noes.length > posts.length / 4) {
+      add('month', `${noes.length} of ${posts.length} posts on ${platform} start by saying what isn’t so`);
+    }
+    const reach = rules.facts.filter((f) => REACH_FIELDS.includes(f.field));
+    const told = posts.filter((p) => reach.some((f) => p.text.includes(f.value.split(',')[0])));
+    if (posts.length >= 10 && reach.length && told.length < 3) {
+      add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     const prices = posts.filter((p) => /[£€$]\s?\d/.test(p.text));
     if (posts.length >= 6 && prices.length > posts.length / 4) {

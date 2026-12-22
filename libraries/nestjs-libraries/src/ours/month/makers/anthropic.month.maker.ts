@@ -296,7 +296,7 @@ export class AnthropicMonthMaker implements MonthMaker {
     };
 
     const asked = await check();
-    const changed = await edit('edit', [...monthProblems(month, input), ...asked], 'Do all three steps.');
+    const changed = await edit('edit', [...monthProblems(month, input), ...asked], 'Do all four steps.');
     // a doubt the editor was told about and left alone is still a doubt
     let doubts = [
       ...asked.filter((p) => !changed.has(p.key)),

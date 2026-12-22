@@ -26,12 +26,15 @@ Neither AI version can approve, schedule or publish. That stays with the owner.
 
 A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
 
+- start from what the business sells, does and is proud of: at least nine of the 14 ideas lead to one of those, at least five are ones only it could post, and at most one is about something it doesn't do;
 - copy the habits of the business's earlier posts (sentence length, emoji, sign-offs), never their facts;
 - put dated things first, and fill the rest with posts that are good at any time;
 - give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
 - keep to one fact, number or offer a post, with prices leading about one in five, and rewrite any line a competitor could post unchanged.
 
-The checks count shapes, closing questions and prices, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
+The first practice months did all but the first of these, won every blind head-to-head against today's weekly writer, and still weren't ready to post: 55 of 99 posts said nothing about the business. That is why it comes first.
+
+The checks count shapes, openings, closing questions, prices and posts that say how to get in touch, list the facts no post uses, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
 
 ## Rules it keeps
 

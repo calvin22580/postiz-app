@@ -106,6 +106,18 @@ describe('hard rules', () => {
     expect(undrawn({ ...m, drawings: [{ shows: 'a blocked gutter', svg: '<circle r="9"/>' }] })).toEqual([]);
   });
 
+  it('notes a month that forgets the business or opens every post one way', () => {
+    const openings = ['Green streaks', 'Nobody looks up', 'Plants up there', 'Cold taps', 'Muddy boots', 'Wet leaves', 'No ladder', 'Not today'];
+    const ideas = openings.map((o, i) =>
+      idea({ id: `i0${i}`, day: i * 3, factIds: [], posts: [post(`${o} tell you something.\n\nThen the explanation comes along, number ${'abcdefgh'[i]}.`, 'instagram')] })
+    );
+    const said = soft(month(...ideas), { ...rules, platforms: ['instagram'] }).join(' | ');
+    expect(said).toMatch(/only 0 of 8 ideas use a fact about the business/);
+    expect(said).toMatch(/no post uses: services\.0 \("Gutter clearing from ground level"\); services\.1/);
+    expect(said).toMatch(/8 of 8 posts on instagram open with a line on its own/);
+    expect(said).toMatch(/3 of 8 posts on instagram start by saying what isn’t so/);
+  });
+
   it('needs a video to have scenes and a watchable length', () => {
     expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, ...card('Look up') }] })))[0]).toMatch(/needs at least 3 scenes/);
   });
