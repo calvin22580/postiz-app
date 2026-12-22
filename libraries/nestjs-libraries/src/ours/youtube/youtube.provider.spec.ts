@@ -62,4 +62,14 @@ describe('YouTube provider (only the scopes we use)', () => {
       provider.checkScopes(provider.scopes, SCOPES.slice(0, 2))
     ).toThrow();
   });
+
+  it('names us, not upstream, when Google Workspace ends the access', () => {
+    const provider = new OursYoutubeProvider();
+    const message = provider.refreshErrorMessage({
+      message: 'invalid_rapt',
+    });
+    expect(message).toContain('mark Kanosena as a trusted app');
+    expect(message).not.toContain('Postiz');
+    expect(provider.refreshErrorMessage({ message: 'other' })).toBeUndefined();
+  });
 });
