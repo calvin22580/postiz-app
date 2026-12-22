@@ -26,7 +26,10 @@ vi.mock('@temporalio/activity', async (original) => ({
   ...await original<typeof import('@temporalio/activity')>(),
   Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_post', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
 }));
-const sends = { oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) } };
+const sends = {
+  post: { findUnique: async () => ({ organizationId: 'org' }) },
+  oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) },
+};
 
 const post = {
   id: 'post', organizationId: 'org', integrationId: 'channel', group: 'group', settings: '{}',

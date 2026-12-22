@@ -1095,8 +1095,10 @@ export class PostsService {
       return;
     }
 
-    await this._postRepository.clearSends(orgId, postId).catch(() => {}); // OURS (2026-12-22): the owner chose to send it again
+    let cleared = false; // OURS (2026-12-22): the last send is forgotten once
     try {
+      await this._postRepository.clearSends(orgId, postId); // OURS (2026-12-22): the owner chose to send it again
+      cleared = true; // OURS (2026-12-22)
       await this._temporalService.client
         .getRawClient()
         ?.workflow.start(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
@@ -1121,7 +1123,7 @@ export class PostsService {
             },
           ]),
         });
-    } catch (err) { keepStarting(this._temporalService, this._postRepository, { taskQueue, postId, organizationId: orgId }); } // OURS (2026-12-22): the scheduler couldn't be reached, was ignored
+    } catch (err) { keepStarting(this._temporalService, this._postRepository, { taskQueue, postId, organizationId: orgId }, cleared); } // OURS (2026-12-22): the scheduler couldn't be reached, was ignored
   }
 
   /**

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { occurrence } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
-import { client, enrol, pg } from './facebook.test.store';
+import { client, enrol, pg, withoutRecord } from './facebook.test.store';
 import { type Integration, type Post } from '@prisma/client';
 import { Context } from '@temporalio/activity';
 import { ActivityFailure, RetryState, TimeoutFailure, TimeoutType } from '@temporalio/common';
@@ -434,16 +434,21 @@ function activities(db: ReturnType<typeof client>) {
     } as never,
     { inAppNotification: notice } as never,
     { getSocialIntegration: () => ({
-      editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
+      identifier: 'example', editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
     }) } as never,
     { decryptTokens: (row: Integration) => row } as never,
     null!, null!, null!, null!
   );
   Object.assign(worker, { publishDb: db });
+  withoutRecord(worker, db);
   return { worker, dispatch, notice };
 }
 
-function routes(worker: PostActivity, { integration, post }: Awaited<ReturnType<typeof fixture>>) {
+function routes(worker: PostActivity, { integration, post, execution }: Awaited<ReturnType<typeof fixture>>) {
+  // OURS (2026-12-22): in the run of this post, not of the last fixture
+  vi.mocked(Context.current).mockReturnValue({
+    info: { workflowType: 'postWorkflowV112', workflowExecution: execution },
+  } as Context);
   return [
     () => worker.postSocial(integration, [post]),
     () => worker.postSocialPending(integration, [post]),
@@ -550,7 +555,7 @@ pg.each(['before dispatch', 'in flight', 'after confirmation'])(
         taskQueue: 'facebook', organizationId: post.organizationId, postId: post.id,
       })).toBe(false);
       expect(notice).toHaveBeenCalledExactlyOnceWith(post.organizationId, 'Check your Facebook post',
-        'Check Calendar and the Facebook Page before posting again to avoid a duplicate.',
+        'Check Calendar and the Facebook Page before posting again to avoid a duplicate. The post: “Sample”',
         true, false, 'fail');
       expect(webhook).not.toHaveBeenCalled();
       expect(await db.post.findFirst({ where: root })).toMatchObject({

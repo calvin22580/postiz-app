@@ -42,19 +42,27 @@ const waiting = new Map<string, NodeJS.Timeout>();
 
 export function keepStarting(
   temporal: TemporalService,
-  posts: { getPostState(id: string): PromiseLike<{ state: string } | null> },
-  run: PostRun
+  posts: {
+    getPostState(id: string): PromiseLike<{ state: string } | null>;
+    clearSends(organizationId: string, id: string): PromiseLike<unknown>;
+  },
+  run: PostRun,
+  cleared: boolean
 ) {
-  const { postId } = run;
+  const { postId, organizationId } = run;
   const started = Date.now();
-  console.error(`The scheduler could not be reached for post ${postId}. Trying again`);
+  console.error(`The run for post ${postId} could not be started. Trying again`);
   const next = (attempt: number) => {
     clearTimeout(waiting.get(postId));
     if (Date.now() - started > GIVE_UP_MS) return waiting.delete(postId);
     waiting.set(postId, setTimeout(async () => {
       try {
         // since put back to draft, deleted or sent
-        if ((await posts.getPostState(postId))?.state === 'QUEUE') await wakeRun(temporal, run);
+        if ((await posts.getPostState(postId))?.state === 'QUEUE') {
+          if (!cleared) await posts.clearSends(organizationId, postId);
+          cleared = true;
+          await wakeRun(temporal, run);
+        }
         waiting.delete(postId);
       } catch {
         next(attempt + 1);

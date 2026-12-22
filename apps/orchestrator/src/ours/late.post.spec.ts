@@ -23,10 +23,15 @@ const post = (change: object = {}): any => ({
 });
 const posts = { changeState: vi.fn(), updatePost: vi.fn(), getPostState: vi.fn() };
 const notifications = { inAppNotification: vi.fn() };
-const left = (change: object) => leaveUnsent(posts as any, notifications as any, post(change));
+let db: ReturnType<typeof sendStore>;
+const left = (change: object) => leaveUnsent(db as any, posts as any, notifications as any, post(change));
+const asked = (state: string, postId = 'root') => ({
+  workflowId: 'post_' + postId, rootId: postId, postId, organizationId: 'org', state, releaseId: 'live', releaseURL: 'url',
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
+  db = sendStore([]);
   activity.info.workflowType = 'postWorkflowV113';
 });
 
@@ -50,6 +55,22 @@ describe('a run that wakes', () => {
     );
   });
 
+  it('goes on with one the platform was asked about before the outage, to read how that ended', async () => {
+    for (const state of ['SENT', 'SENDING', 'PROCESSING', 'UNCONFIRMED']) {
+      db.sends = [asked(state)];
+      expect(await left({ publishDate: ago(3) })).toBe(false);
+    }
+    expect(notifications.inAppNotification).not.toHaveBeenCalled();
+    db.sends = [asked('PREPARING')];
+    expect(await left({ publishDate: ago(3) })).toBe(true);
+  });
+
+  it('is told again when the notice could not be saved, before the post is marked', async () => {
+    notifications.inAppNotification.mockRejectedValue(new Error('database unavailable'));
+    await expect(left({ publishDate: ago(3) })).rejects.toThrow('unavailable');
+    expect(posts.changeState).not.toHaveBeenCalled();
+  });
+
   it('sends a post the owner only just saved with an old date, and leaves repeats to their next date', async () => {
     expect(await left({ publishDate: ago(30), updatedAt: ago(0) })).toBe(false);
     expect(await left({ publishDate: ago(30), intervalInDays: 7 })).toBe(false);
@@ -66,11 +87,22 @@ describe('a run that wakes', () => {
 });
 
 it('the hourly search tells the owner about a post it can no longer reach, once', async () => {
-  const rows = [post({ publishDate: ago(72) }), post({ id: 'saved', publishDate: ago(72), updatedAt: ago(1) })];
-  const db = { post: { findMany: vi.fn(async () => rows) } };
+  const integration = { providerIdentifier: 'example' };
+  const rows = [
+    post({ publishDate: ago(72) }), post({ id: 'saved', publishDate: ago(72), updatedAt: ago(1) }),
+    post({ id: 'live', publishDate: ago(72) }), post({ id: 'unclear', publishDate: ago(72), integration }),
+  ];
+  db.post.findMany = async () => rows;
+  db.sends = [asked('SENT', 'live'), asked('SENDING', 'unclear')];
   await holdBackForgotten(db as any, posts as any, notifications as any);
-  expect(posts.changeState.mock.calls.map(([id]) => id)).toEqual(['root']);
-  expect(notifications.inAppNotification).toHaveBeenCalledTimes(1);
+  expect(posts.changeState.mock.calls.map(([id, state, error]) => [id, state, error])).toEqual([
+    ['root', 'ERROR', missedMessage], ['unclear', 'ERROR', 'Could not confirm the post status'],
+  ]);
+  expect(posts.updatePost).toHaveBeenCalledExactlyOnceWith('live', 'live', 'url');
+  expect(notifications.inAppNotification.mock.calls.map(([, subject, message]) => [subject, message])).toEqual([
+    ['Your post didn’t go out', expect.stringContaining('held it back')],
+    ['Check your post', expect.stringContaining('may already be live')],
+  ]);
 });
 
 describe('a notice', () => {

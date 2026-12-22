@@ -20,6 +20,10 @@ export interface SendRules {
   uploads?: boolean;
   // The platform turned the request away for now, so nothing was published.
   busy?(body: string, status: number): boolean;
+  // The answer doesn't say whether it was published, whatever its status code.
+  unsure?(body: string): boolean;
+  // The answer that proves it was published. Any JSON, unless said otherwise.
+  confirms?(response: Response): boolean;
   // What else to tell the owner when the answer to this request was lost.
   hint?(options: RequestInit): string;
 }
@@ -46,8 +50,9 @@ const readable = (body: string) => {
 function judge(sender: Sender, publishing: boolean, body: string, status: number) {
   if (status === 429 || sender.sending!.busy?.(body, status)) return 'busy';
   const known = sender.handleErrors(body || '{}', status);
-  if (known ? known.type !== 'retry' : status < 500) return 'refused';
-  return publishing ? 'lost' : 'busy';
+  if (known && known.type !== 'retry') return 'refused';
+  if (status >= 500 || sender.sending!.unsure?.(body)) return publishing ? 'lost' : 'busy';
+  return known ? 'busy' : 'refused';
 }
 
 // Upstream's fetch, unless this provider is sending a post.
@@ -76,7 +81,7 @@ export function sendingFetch(sender: Sender): typeof fetch {
       }
       if (response.ok) {
         if (!publishing) return response;
-        if (!readable(body)) throw new LostAnswer(sender.identifier, rules.hint?.(init));
+        if (!readable(body) && !rules.confirms?.(response)) throw new LostAnswer(sender.identifier, rules.hint?.(init));
         send.landed = true;
         return new Response(body, response);
       }

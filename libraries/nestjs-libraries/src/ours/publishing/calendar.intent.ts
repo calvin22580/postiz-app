@@ -7,7 +7,7 @@ import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.d
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
-import { refuseWhileSending } from './post.send'; // OURS (2026-12-22): the owner's changes wait for a send in progress
+import { refuseWhileSending, unlessSending } from './post.send'; // OURS (2026-12-22): the owner's changes wait for a send in progress
 import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
 
 type Store = PageStore;
@@ -118,7 +118,11 @@ export async function assertChangeable(db: Store, organizationId: string, postId
 export async function cancelIntent(db: IntentStore, organizationId: string, postGroup: string) {
   if (!organizationId || !postGroup) conflict();
   const intent = await db.oursFacebookIntent.findFirst({ where: { organizationId, postGroup } });
-  if (!intent) return refuseWhileSending(db, organizationId, { group: postGroup });
+  // OURS (2026-12-22): upstream's own deletion, but never of a post being sent
+  if (!intent) return unlessSending(db, organizationId, { group: postGroup }, async tx => {
+    await tx.post.updateMany({ where: { organizationId, group: postGroup }, data: { deletedAt: new Date() } });
+    return tx.post.findFirst({ where: { organizationId, group: postGroup, parentPostId: null }, select: { id: true } });
+  });
   const { postId: id, integrationId } = intent;
   return db.$transaction(async tx => {
     const cancelled = await tx.oursFacebookIntent.updateMany({

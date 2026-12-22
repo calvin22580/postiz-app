@@ -453,7 +453,11 @@ missing without a word. Our code for this sits in
   example after a long outage) is not sent. It is marked as failed and the owner is told.
   A repeating post skips that date and carries on with the next.
 - **Changes while sending.** Moving, editing or deleting a post in the seconds
-  it is being sent is refused with a message to try again in a minute.
+  it is being sent is refused, and the owner is asked to check it in a few
+  minutes. A change and a send that start together can't both go through: the
+  change writes the post in a RepeatableRead transaction, and the send touches
+  the same row before it publishes. Keep to that for any new way to change a
+  scheduled post (`unlessSending` does it; tested in `post.send.race.spec.ts`).
 
 Once our workflow is on `main` it is frozen, like upstream's: a change needs a
 new version, and `POST_WORKFLOW` pointed at it. When an upstream release

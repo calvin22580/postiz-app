@@ -23,7 +23,7 @@ import {
   sleep,
   startChild,
 } from '@temporalio/workflow';
-import { TimeoutFailure, TimeoutType, TypedSearchAttributes } from '@temporalio/common';
+import { TimeoutFailure, TypedSearchAttributes } from '@temporalio/common';
 import { capitalize, sortBy } from 'lodash';
 import type { Integration } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -64,6 +64,8 @@ type Failure = {
 const isFailure = (result: unknown): result is Failure => !!(result as Failure)?.failed;
 
 const RECONNECT = 'The channel needs to be reconnected. Reconnect it, then post again.';
+const UNCHECKED =
+  'The channel needs to be reconnected, so we couldn’t see whether this post went out. Look at the channel first, and only post it again if it isn’t there.';
 const UNCONFIRMED: Failure = { failed: 'unconfirmed', message: '', error: 'Could not confirm the post status' };
 // What the activity threw, and how it left the send.
 const read = (err: unknown) => {
@@ -94,10 +96,16 @@ export async function oursPostWorkflowV1({
   dueAt?: number;
   misses?: number;
 }) {
-  const { getIntegrationById, refreshTokenWithCause, internalPlugs, globalPlugs, processInternalPlug, processPlug } = proxyActivities<PostActivity>({
+  const { getIntegrationById, refreshTokenWithCause, internalPlugs, globalPlugs } = proxyActivities<PostActivity>({
     startToCloseTimeout: '10 minute',
     taskQueue,
     retry: { maximumAttempts: 3, backoffCoefficient: 1, initialInterval: '2 minutes' },
+  });
+  // A repost or an automatic comment has no record of its own, so it is tried once.
+  const { processInternalPlug, processPlug } = proxyActivities<PostActivity>({
+    startToCloseTimeout: '10 minute',
+    taskQueue,
+    retry: { maximumAttempts: 1 },
   });
   const { checkPostStatus } = proxyActivities<PostActivity>({
     startToCloseTimeout: '2 minute',
@@ -119,6 +127,8 @@ export async function oursPostWorkflowV1({
 
   const repeat = dueAt !== undefined;
   let due = dueAt ?? 0;
+  // its time has come: from here it is about this date
+  let ready = false;
   let thread: Thread = [];
 
   // A notice that can't be saved must never stop or repeat a post.
@@ -130,7 +140,8 @@ export async function oursPostWorkflowV1({
     }
   };
 
-  const channel = () => `${capitalize(thread[0].integration?.providerIdentifier)} (${thread[0].integration?.name})`;
+  const channel = () => thread[0]
+    ? `${capitalize(thread[0].integration?.providerIdentifier)} (${thread[0].integration?.name})` : 'your channel';
 
   const tellSkipped = () =>
     tell(
@@ -148,7 +159,11 @@ export async function oursPostWorkflowV1({
       const post = await getPost(organizationId, postId);
       if (post && !repeat) {
         if (post.state !== 'QUEUE') return false;
-        due = +new Date(post.publishDate);
+        // A repeating post with an old first date is read with its next date
+        // as soon as this one has passed (reanchorInterval). Stay with this one.
+        const date = +new Date(post.publishDate);
+        const interval = (post.intervalInDays || 0) * DAY;
+        if (!ready || !interval || (date - due) % interval) due = date;
         const wait = due - Date.now();
         if (wait > 0 && (await condition(() => poked, wait))) continue;
       }
@@ -160,15 +175,22 @@ export async function oursPostWorkflowV1({
         return root.state !== 'QUEUE';
       }
       if (root) {
-        if (!root.intervalInDays || Date.now() - due <= LATE_MS) return true;
-        // An outage: getPost now answers with the next date (reanchorInterval).
+        if (!root.intervalInDays || Date.now() - due <= LATE_MS) {
+          ready = true;
+          return true;
+        }
+        // An outage: getPost now answers with the next date.
         await tellSkipped();
+        ready = false;
         continue;
       }
       if (post && !repeat) {
         // Moved to a later time just as it was due: wait for that one.
         const current = await getPost(organizationId, postId);
-        if (current && current.state === 'QUEUE' && +new Date(current.publishDate) > Date.now()) continue;
+        if (current && current.state === 'QUEUE' && +new Date(current.publishDate) > Date.now()) {
+          ready = false;
+          continue;
+        }
       }
       await changeState(postId, 'ERROR', 'No Post');
       return false;
@@ -225,41 +247,58 @@ export async function oursPostWorkflowV1({
 
   // The platform took the post but is still working on it.
   const confirm = async (sent: PostResponse): Promise<PostResponse | Failure> => {
+    const integration = thread[0].integration as Integration;
+    const out = (result: PendingCheckResponse & { status: 'completed' }): PostResponse =>
+      ({ id: sent.id, status: 'success', postId: result.postId, releaseURL: result.releaseURL, note: result.note });
+    // Its answer was lost, but the platform may know that the post is out.
+    const found = async (pendingData: unknown) => {
+      for (let check = 0; check < 3; check++) {
+        await sleep('20 seconds');
+        try {
+          const result: PendingCheckResponse = await checkPostStatus(integration, pendingData);
+          if (result.status === 'completed') return out(result);
+        } catch (err) {
+          /**empty**/
+        }
+      }
+    };
+
     let pendingData = sent.pendingData;
-    let [errors, waits] = [0, 0];
+    let [errors, waits, refreshes] = [0, 0, 0];
     for (let check = 0; check < MAX_CHECKS; check++) {
+      const before = pendingData;
       let finishing = false;
       try {
-        let result: PendingCheckResponse = await checkPostStatus(thread[0].integration as Integration, pendingData);
-        // kept before finalizePost runs: the next check must see what it was
-        // already allowed to do
-        if (result.status !== 'completed') pendingData = result.pendingData;
+        let result: PendingCheckResponse = await checkPostStatus(integration, pendingData);
         if (result.status === 'ready') {
           finishing = true;
-          result = await finalizePost(thread[0].integration as Integration, pendingData);
+          result = await finalizePost(integration, result.pendingData);
         }
-        if (result.status === 'completed') {
-          return { id: sent.id, status: 'success', postId: result.postId, releaseURL: result.releaseURL, note: result.note };
-        }
+        if (result.status === 'completed') return out(result);
         pendingData = result.pendingData;
         errors = 0;
       } catch (err) {
-        const { type, outcome, timeout, failure } = read(err);
-        if (outcome === 'unconfirmed' || outcome === 'withdrawn') return failure(outcome);
+        const { type, outcome, failure } = read(err);
+        // Whether finalizePost may run again is in the record of the send. The
+        // provider's own mark ("confirmed") would call every retry a lost post.
+        pendingData = before;
+        if (outcome === 'unconfirmed') return (await found(before)) || failure(outcome);
+        if (outcome === 'withdrawn') return failure(outcome);
         if (type === 'bad_body') return failure('refused');
         if (type === 'refresh_token') {
-          if (await refreshed(failure('refused'))) continue;
-          return UNCONFIRMED;
+          const signedIn = refreshes++ < 3 && (await refreshed(failure('refused')));
+          if (signedIn) continue;
+          // turned away before it was published
+          if (finishing) return { ...failure('refused'), message: RECONNECT };
+          return { ...failure('unconfirmed'), message: UNCHECKED };
         }
-        if (outcome === 'busy' && finishing) {
-          if (waits === WAITS.length) return failure(outcome);
+        // Busy, or down for a while. A worker that stopped halfway ends up here
+        // too: the record then says whether the platform had been asked.
+        if (outcome === 'busy' || ++errors >= 5) {
+          if (waits === WAITS.length) return outcome === 'busy' ? failure(outcome) : UNCONFIRMED;
           await sleep(WAITS[waits++] * MINUTE);
           continue;
         }
-        // It stopped halfway. Only without any heartbeat did it never begin.
-        const began = timeout && !(timeout.timeoutType === TimeoutType.HEARTBEAT && !timeout.lastHeartbeatDetails);
-        if (finishing && began) return UNCONFIRMED;
-        if (++errors >= 5) return UNCONFIRMED;
       }
       await sleep('20 seconds');
     }
@@ -271,11 +310,17 @@ export async function oursPostWorkflowV1({
   const publish = async (
     index: number, run: () => Promise<PostResponse[] | Failure | undefined>
   ): Promise<PostResponse | Failure | undefined> => {
-    const answer = await send(run);
-    if (!answer || !Array.isArray(answer)) return answer as Failure | undefined;
-    const [first] = answer;
-    if (!first) return UNCONFIRMED;
-    const sent = first.status === 'pending' ? await confirm(first) : first;
+    let sent: PostResponse | Failure = UNCONFIRMED;
+    for (let restarts = 0; restarts < 5; restarts++) {
+      const answer = await send(run);
+      if (!answer || !Array.isArray(answer)) return answer as Failure | undefined;
+      const [first] = answer;
+      if (!first) return UNCONFIRMED;
+      sent = first.status === 'pending' ? await confirm(first) : first;
+      // The owner changed it while the platform was preparing the media:
+      // start again with what they saved.
+      if (!isFailure(sent) || sent.failed !== 'withdrawn') break;
+    }
     if (isFailure(sent)) return sent;
     try {
       await updatePost(thread[index].id, sent.postId, sent.releaseURL);
@@ -287,9 +332,10 @@ export async function oursPostWorkflowV1({
 
   // The outcome is stored first, so the owner can act on the notice.
   const report = async ({ failed, message, error }: Failure, comment?: { more: boolean }) => {
-    if (failed === 'withdrawn') return;
+    // a comment the owner took out just before it was sent
+    if (failed === 'withdrawn' && comment) return;
     if (failed === 'skipped') return tellSkipped();
-    await changeState(thread[0].id, 'ERROR', error, thread);
+    await changeState(postId, 'ERROR', error, thread);
     if (comment) {
       const reason = failed === 'unconfirmed' || !message
         ? 'We couldn’t confirm a comment under it, so look at the post before you add it again.' : message;
@@ -298,7 +344,7 @@ export async function oursPostWorkflowV1({
         `Your post itself is live. ${reason}${comment.more ? ' The comments after it weren’t sent.' : ''}`
       );
     }
-    const next = !thread[0].intervalInDays ? ''
+    const next = !thread[0]?.intervalInDays ? ''
       : misses + 1 < MAX_MISSES ? ' It’s a repeating post, so the next one still goes out as planned.'
       : ` It has now failed ${MAX_MISSES} times in a row, so we’ve stopped repeating it. To start again, open it in the calendar and save it.`;
     if (failed === 'unconfirmed') {
@@ -309,7 +355,7 @@ export async function oursPostWorkflowV1({
     }
     return tell(
       `Your post didn’t go out on ${channel()}`,
-      `${message || `${capitalize(thread[0].integration?.providerIdentifier)} refused it without saying why.`}${next}`
+      `${message || `${capitalize(thread[0]?.integration?.providerIdentifier)} refused it without saying why.`}${next}`
     );
   };
 
@@ -339,15 +385,19 @@ export async function oursPostWorkflowV1({
     for (const plug of sortBy([...internal, ...global] as any[], 'delay')) {
       if (done.includes(plug.plugId)) continue;
       await sleep(Math.max(0, Number(plug.delay ?? 0)));
-      for (let attempt = 0; attempt < 5; attempt++) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
           if (plug.type === 'internal-plug') await processInternalPlug({ ...plug, post: live.postId });
           else if (await processPlug({ ...plug, postId: live.postId })) done.push(plug.plugId);
           break;
         } catch (err) {
+          // It may have gone out: only a refused sign-in is tried again.
           const { type, failure } = read(err);
-          if (type === 'bad_body') break;
-          if (type !== 'refresh_token') continue;
+          if (type !== 'refresh_token') {
+            // nor by its later runs
+            if (plug.plugId && type !== 'bad_body') done.push(plug.plugId);
+            break;
+          }
           const other = plug.type === 'internal-plug' ? await getIntegrationById(organizationId, plug.integration) : undefined;
           if (!(await refreshed(failure('refused'), other as Integration | undefined))) break;
         }
@@ -383,14 +433,18 @@ export async function oursPostWorkflowV1({
   if (!live) return;
   if (isFailure(live)) {
     await report(live);
-    if (live.failed !== 'withdrawn') await repeatNext(live.failed === 'skipped' ? misses : misses + 1);
+    await repeatNext(live.failed === 'skipped' ? misses : misses + 1);
     return;
   }
 
   // The post is out. Whatever goes wrong from here, the series carries on.
   const followUp = async () => {
     const platform = capitalize(thread[0].integration?.providerIdentifier);
-    await tell(`Your post has been published on ${platform}`, `Your post has been published on ${platform} at ${live.releaseURL}`, 'success');
+    await tell(
+      `Your post has been published on ${platform}`,
+      `Your post has been published on ${platform}${live.releaseURL ? ` at ${live.releaseURL}` : ''}`,
+      'success'
+    );
     if (live.note) {
       // emailed once per channel, the next notes are in-app only
       const first = await setPostNote(thread[0].id, live.note);

@@ -10,10 +10,10 @@
 // UNCONFIRMED it may be live. Only the owner's next save clears it.
 import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
-import type { OursPostSendState, Post, Prisma } from '@prisma/client';
+import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { POST_WORKFLOW, sendOutcome } from './send.outcome';
-import { LostAnswer, neverSent, PlatformBusy, PostWithdrawn } from './send.errors';
+import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
@@ -55,7 +55,7 @@ export class PostSend {
   // this activity asked the platform to publish / the platform said yes
   claimed = false;
   landed = false;
-  // finalizePost: what this run left behind, and may carry on from
+  // finalizePost carries on from what its own run left behind
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
 
@@ -66,16 +66,16 @@ export class PostSend {
   ) {}
 
   private get key() {
-    const { workflowId, postId } = this.subject;
-    return { workflowId, postId };
+    const { organizationId, workflowId, postId } = this.subject;
+    return { organizationId, workflowId, postId };
   }
 
   // Before any work. Returns what an earlier run already published.
   async begin(resume: boolean) {
-    const { workflowId, postId, runId, postGroup } = this.subject;
+    const { organizationId, workflowId, postId, runId, postGroup } = this.subject;
     this.resumed = resume;
     for (let tries = 0; tries < 3; tries++) {
-      const row = await this.db.oursPostSend.findUnique({ where: { workflowId_postId: { workflowId, postId } } });
+      const row = await this.db.oursPostSend.findUnique({ where: { workflowId_postId: { workflowId, postId }, organizationId } });
       if (!row) {
         // two runs can only create it once: the other one reads it back
         const { count } = await this.db.oursPostSend.createMany({ data: [this.subject], skipDuplicates: true });
@@ -94,9 +94,8 @@ export class PostSend {
         if (count) return;
         continue;
       }
-      // The next part of a post sent in parts (stories). Or, for a provider
-      // without rules, a publish it looks for itself before it repeats it.
-      if (resume && row.runId === runId && (row.state === 'PROCESSING' || (row.state === 'SENDING' && this.atDispatch))) {
+      // the next part of a post sent in parts (stories)
+      if (resume && row.runId === runId && row.state === 'PROCESSING') {
         this.from = row.state;
         return;
       }
@@ -124,25 +123,39 @@ export class PostSend {
     this.claimed = true;
     // After the claim: an owner's change is either seen here, or is refused
     // because the record says the post is being sent.
-    if (!await this.stillWanted()) {
-      await this.release();
-      throw new PostWithdrawn(this.identifier);
+    for (let tries = 0; tries < 3; tries++) {
+      const root = await this.stillWanted();
+      if (!root) break;
+      if (root === 'comment' || await this.pin(root)) return;
     }
+    await this.release();
+    throw new PostWithdrawn(this.identifier);
+  }
+
+  // A change that began before the claim can't see it. It writes this row in a
+  // RepeatableRead transaction (the calendar, `unlessSending`), so touching the
+  // row here makes it fail, or makes this wait for it and find the row changed.
+  private async pin({ id, updatedAt }: Pick<Post, 'id' | 'updatedAt'>) {
+    const { count } = await this.db.post.updateMany({
+      where: { organizationId: this.subject.organizationId, id, updatedAt, deletedAt: null }, data: { updatedAt },
+    });
+    return count === 1;
   }
 
   private async stillWanted() {
     const { organizationId, rootId, postId, postGroup } = this.subject;
     const rows = await this.db.post.findMany({
       where: { organizationId, id: { in: [rootId, postId] }, deletedAt: null },
-      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true },
+      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, updatedAt: true },
     });
     const root = rows.find(({ id }) => id === rootId);
-    if (!root || !rows.some(({ id }) => id === postId)) return false;
+    if (!root || !rows.some(({ id }) => id === postId)) return;
     // its comments follow a post that is already out
-    if (postId !== rootId) return true;
-    return root.state !== 'DRAFT' && !movedLater(root) &&
+    if (postId !== rootId) return 'comment';
+    const wanted = root.state !== 'DRAFT' && !movedLater(root) &&
       !(root.state === 'PUBLISHED' && !((root.intervalInDays ?? 0) > 0)) &&
       (!postGroup || root.group === postGroup);
+    return wanted ? root : undefined;
   }
 
   // The platform surely didn't publish it.
@@ -174,34 +187,33 @@ export class PostSend {
     if (this.claimed) await this.mark('PROCESSING');
   }
 
-  // The failure to report, once the record says what it means.
-  async failed(err: any) {
+  // The failure to report, once the record says what it means. `resumes`: our
+  // own workflow comes back for what is left, the frozen ones don't.
+  async failed(err: any, resumes: boolean) {
     if (err?.type === 'published_with_error') {
       await this.mark('SENT', { postId: err.releaseId, releaseURL: err.releaseURL });
       return err;
     }
     const outcome = sendOutcome(err);
-    if (outcome === 'busy' || outcome === 'withdrawn') {
-      if (!this.landed) {
-        await this.release().catch(() => {});
-        return err;
-      }
-    } else if (outcome !== 'unconfirmed') {
-      const verdict = ['bad_body', 'refresh_token', 'disconnect'].includes(err?.type);
-      // its next status check finds out (see `begin`)
-      if (this.resumed && this.atDispatch && !verdict) return err;
-      if (!this.landed && (!this.claimed || verdict || neverSent(err))) {
-        await this.release().catch(() => {});
-        return err;
-      }
-      // refused, but part of it had already gone out
-      if (verdict) {
-        await this.mark('UNCONFIRMED');
-        return err;
-      }
+    if (outcome === 'unconfirmed') {
+      await this.mark('UNCONFIRMED');
+      return err;
+    }
+    // The stories before this one are out: finalizePost skips them next time.
+    if (this.landed && this.resumed && resumes && (outcome === 'busy' || err?.type === 'refresh_token')) {
+      await this.mark('PROCESSING');
+      return err;
+    }
+    // an earlier story, or a video whose last step was refused
+    const partly = this.landed || (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
+    const verdict = ['bad_body', 'refresh_token', 'disconnect'].includes(err?.type);
+    if (!partly && (!this.claimed || outcome || verdict || neverSent(err))) {
+      await this.release().catch(() => {});
+      return err;
     }
     await this.mark('UNCONFIRMED');
-    return outcome === 'unconfirmed' ? err : new LostAnswer(this.identifier);
+    if (err?.type === 'disconnect') return err;
+    return verdict ? new PartlyLive(this.identifier, err.message) : new LostAnswer(this.identifier);
   }
 }
 
@@ -220,9 +232,15 @@ export async function sendOnce<T extends Outcome>(
   const context = Context.current();
   const { workflowExecution: { workflowId, runId }, workflowType } = context.info;
   const { identifier, sending } = provider;
+  const patient = workflowType === POST_WORKFLOW;
+  // The frozen workflows know neither: they would repeat it at once, five
+  // times, and then say it may have been sent. bad_body stops them.
+  const report = (failure: any) => !patient && ['busy', 'withdrawn'].includes(sendOutcome(failure)!)
+    ? ApplicationFailure.create({ message: failure.message, type: 'bad_body', nonRetryable: true, details: failure.details })
+    : failure;
   const root = step === 'post' || step === 'prepare' ? post : undefined;
   const rootId = root?.id ?? await runRoot(db, organizationId, workflowId);
-  if (!rootId) throw new PostWithdrawn(identifier);
+  if (!rootId) throw report(new PostWithdrawn(identifier));
   const send = new PostSend(
     db, { organizationId, rootId, postId: post?.id ?? rootId, workflowId, runId, postGroup: post?.group },
     identifier, !sending && step !== 'prepare'
@@ -239,12 +257,7 @@ export async function sendOnce<T extends Outcome>(
     await send.settle(result);
     return result;
   } catch (err) {
-    const failure = await send.failed(err);
-    // The frozen workflows know neither: they would repeat it at once, five
-    // times, and then say it may have been sent. bad_body stops them.
-    throw workflowType !== POST_WORKFLOW && ['busy', 'withdrawn'].includes(sendOutcome(failure)!)
-      ? ApplicationFailure.create({ message: failure.message, type: 'bad_body', nonRetryable: true, details: failure.details })
-      : failure;
+    throw report(await send.failed(err, patient));
   }
 }
 
@@ -254,13 +267,15 @@ export const dispatching = () => currentSend()?.dispatch();
 // updatePost: the platform's final word, also when it came from a status check.
 export async function recordSent(db: SendStore, postId: string, releaseId: string, releaseURL: string) {
   const { workflowId } = Context.current().info.workflowExecution;
+  const post = await db.post.findUnique({ where: { id: postId }, select: { organizationId: true } });
+  if (!post) return;
   await db.oursPostSend.updateMany({
-    where: { workflowId, postId }, data: { state: 'SENT', releaseId: releaseId || '', releaseURL: releaseURL || '' },
+    where: { organizationId: post.organizationId, workflowId, postId }, data: { state: 'SENT', releaseId: releaseId || '', releaseURL: releaseURL || '' },
   });
 }
 
 export const SENDING_NOW_MESSAGE =
-  'This post is being sent right now, so it can’t be changed or deleted. Give it a minute, then check it in the calendar.';
+  'This post is being sent right now, so it can’t be changed or deleted. Check it in the calendar in a few minutes.';
 
 // An owner's change must not overtake the platform: deleting would say
 // "deleted" about a post that then appears, and a new time would send it twice.
@@ -285,6 +300,30 @@ export async function refuseWhileSending(
     throw new BadRequestException({ statusCode: 400, message: SENDING_NOW_MESSAGE, calendarRefused, postSending: true });
   }
 }
+
+// The check and the change as one step: see `pin`.
+export async function unlessSending<T>(
+  db: SendStore & Pick<PrismaClient, '$transaction'>, organizationId: string, posts: Prisma.PostWhereInput,
+  write: (tx: Prisma.TransactionClient) => Promise<T>
+) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await db.$transaction(async (tx) => {
+        await refuseWhileSending(tx, organizationId, posts);
+        return write(tx);
+      }, { isolationLevel: 'RepeatableRead' });
+    } catch (err) {
+      // another write to the post came first: look again
+      if (tries === 3 || !(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2034') throw err;
+    }
+  }
+}
+
+// How the post's own send ended, for a run that finds it late.
+export const lastSend = (db: SendStore, organizationId: string, rootId: string) => db.oursPostSend.findFirst({
+  where: { organizationId, rootId, postId: rootId, state: { not: 'PREPARING' } }, orderBy: { updatedAt: 'desc' },
+  select: { state: true, releaseId: true, releaseURL: true },
+});
 
 // The owner scheduled the post again, knowing how the last send ended.
 export async function clearSends(db: SendStore, organizationId: string, rootId: string) {

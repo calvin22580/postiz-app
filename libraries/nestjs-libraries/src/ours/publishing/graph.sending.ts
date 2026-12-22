@@ -17,6 +17,15 @@ export function graphBusy(body: string) {
   }
 }
 
+// Meta's own "unknown" and "temporarily unavailable", also with a 400.
+export function graphUnsure(body: string) {
+  try {
+    return [1, 2].includes(JSON.parse(body).error.code);
+  } catch {
+    return false;
+  }
+}
+
 const path = (url: string) => url.split('?')[0];
 
 export const facebookSending: SendRules = {
@@ -25,6 +34,7 @@ export const facebookSending: SendRules = {
     (path(url).endsWith('/video_stories') && url.includes('upload_phase=finish'))
   ),
   busy: graphBusy,
+  unsure: graphUnsure,
   // Facebook answers a retired background with a 500, so the post is not
   // sent again without it: that 500 can also follow a post that went out.
   hint: ({ body }) => typeof body === 'string' && body.includes('text_format_preset_id')
@@ -34,5 +44,13 @@ export const facebookSending: SendRules = {
 export const instagramSending: SendRules = {
   publishes: (url, { method }) => method === 'POST' && /\/(media_publish|comments)$/.test(path(url)),
   // These two can follow a post that went out: instagram.recovery.ts asks first.
-  busy: (body) => graphBusy(body) && !/\b(2207032|2207051)\b/.test(body),
+  // 2207027: the media isn't ready yet.
+  busy: (body) => (graphBusy(body) || /\b2207027\b/.test(body)) && !/\b(2207032|2207051)\b/.test(body),
+  unsure: graphUnsure,
+};
+
+export const threadsSending: SendRules = {
+  publishes: (url, { method }) => method === 'POST' && path(url).endsWith('/threads_publish'),
+  busy: graphBusy,
+  unsure: graphUnsure,
 };

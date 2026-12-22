@@ -20,6 +20,17 @@ export class LostAnswer extends ApplicationFailure {
   }
 }
 
+// Refused, but an earlier part of it is out.
+export class PartlyLive extends ApplicationFailure {
+  constructor(identifier: string, reason: string) {
+    const name = platform(identifier);
+    super(
+      `Some of this is already live on ${name}, but the rest couldn’t be sent: ${reason.replace(/[.\s]*$/, '')}. Check ${name} before you post it again.`,
+      'bad_body', true, [{ identifier, json: '{}', body: '{}', outcome: 'unconfirmed' }]
+    );
+  }
+}
+
 export class PlatformBusy extends ApplicationFailure {
   constructor(identifier: string) {
     super(

@@ -240,7 +240,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
       // long, media Telegram could not download, ...): retrying it can never
       // succeed, so surface it to the user instead.
       const body = error?.response?.body;
-      if (error?.code === 'ETELEGRAM' && body?.error_code === 400) {
+      if (error?.code === 'ETELEGRAM' && [400, 403].includes(body?.error_code)) { // OURS (2026-12-22): 403, the bot was removed: refused, not maybe sent
         const description = (body.description || '').replace(
           'Bad Request: ',
           ''

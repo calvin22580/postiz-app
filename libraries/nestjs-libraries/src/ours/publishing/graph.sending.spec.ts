@@ -1,6 +1,9 @@
-// OURS (2026-12-22): which Meta requests put something in front of the public.
+// OURS (2026-12-22): which requests put something in front of the public, and
+// which answers leave that open.
 import { describe, expect, it } from 'vitest';
-import { facebookSending, graphBusy, instagramSending } from './graph.sending';
+import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
+import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
+import { facebookSending, graphBusy, graphUnsure, instagramSending, threadsSending } from './graph.sending';
 import { assertPostMedia, checkPostMedia } from './facebook.media';
 
 const graph = 'https://graph.facebook.com/v20.0/';
@@ -43,14 +46,40 @@ describe('Instagram', () => {
     expect(instagramSending.busy!(answer(4, 2207051), 400)).toBe(false);
     expect(instagramSending.busy!(answer(4), 400)).toBe(true);
   });
+
+  it('waits for media that is still being prepared', () => {
+    expect(instagramSending.busy!(answer(9007, 2207027), 400)).toBe(true);
+  });
+});
+
+it.each([
+  ['Threads', threadsSending, 'https://graph.threads.net/v1.0/17/threads_publish?creation_id=1', 'https://graph.threads.net/v1.0/17/threads?text=hi'],
+  ['X', new XProvider().sending, 'https://api.x.com/2/tweets', 'https://api.x.com/2/media/upload'],
+  ['X articles', new XProvider().sending, 'https://api.x.com/2/articles/9/publish', 'https://api.x.com/2/articles/draft'],
+  ['LinkedIn', new LinkedinPageProvider().sending, 'https://api.linkedin.com/rest/posts', 'https://api.linkedin.com/rest/images?action=initializeUpload'],
+  ['LinkedIn comments', new LinkedinPageProvider().sending, 'https://api.linkedin.com/rest/socialActions/urn%3Ali%3Ashare%3A1/comments', 'https://api.linkedin.com/rest/videos?action=finalizeUpload'],
+])('%s publishes with one request only', (_, { publishes }, live, other) => {
+  expect(publishes(live, POST)).toBe(true);
+  expect(publishes(live, {})).toBe(false);
+  expect(publishes(other, POST)).toBe(false);
+});
+
+it('believes LinkedIn’s empty answer to a new post', () => {
+  const { confirms } = new LinkedinPageProvider().sending;
+  expect(confirms!(new Response('', { status: 201, headers: { 'x-restli-id': 'urn:li:share:1' } }))).toBe(true);
+  expect(confirms!(new Response('<html>'))).toBe(false);
 });
 
 it('tells a rate limit from an unknown error', () => {
   for (const code of [4, 17, 32, 613, 80001, 80002]) expect(graphBusy(answer(code))).toBe(true);
   expect(graphBusy(answer(368, 1390008))).toBe(true);
   for (const code of [1, 2, 100, 190, 200, 368]) expect(graphBusy(answer(code))).toBe(false);
-  expect(graphBusy('<html>')).toBe(false);
-  expect(graphBusy('{}')).toBe(false);
+  for (const code of [1, 2]) expect(graphUnsure(answer(code))).toBe(true);
+  for (const code of [4, 100, 190]) expect(graphUnsure(answer(code))).toBe(false);
+  for (const body of ['<html>', '{}']) {
+    expect(graphBusy(body)).toBe(false);
+    expect(graphUnsure(body)).toBe(false);
+  }
 });
 
 it('refuses a Facebook post that mixes a video with anything else', () => {

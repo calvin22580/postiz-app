@@ -1,5 +1,5 @@
 import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
-import { clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { clearSends, unlessSending } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
@@ -867,6 +867,7 @@ export class PostsRepository {
 
     const update = orgId && state === 'QUEUE'
       ? await standardSchedule(this._post.model, undefined, orgId, { id }, write)
+      : orgId ? await unlessSending(this._post.model, orgId, { id }, write) // OURS (2026-12-22): not while it is being sent
       : await write();
 
     if (state === 'ERROR' && err && body) {

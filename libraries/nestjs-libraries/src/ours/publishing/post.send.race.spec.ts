@@ -1,0 +1,113 @@
+// OURS (2026-12-22): the owner's change and the run that sends the post, at the
+// same moment, on a disposable PostgreSQL socket (as calendar.retries.spec.ts):
+// one of them always gives way.
+import { statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { type Prisma, PrismaClient } from '@prisma/client';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const activity = vi.hoisted(() => ({ info: undefined as object }));
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(),
+  Context: { current: () => activity },
+}));
+
+import { assertChangeable } from './calendar.intent';
+import { clearSends, currentSend, sendOnce, unlessSending } from './post.send';
+
+const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
+const DAY = 24 * 60 * 60 * 1000;
+
+describe.skipIf(!socket)('a change while the post is due', () => {
+  if (socket && (!/^\/(?:private\/)?tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket())) {
+    throw new Error('Expected the disposable PostgreSQL socket');
+  }
+  const datasourceUrl = 'postgresql://localqa@localhost:55737/postgres?schema=calendar_test&host=' + socket;
+  const calendar = new PrismaClient({ datasourceUrl });
+  const worker = new PrismaClient({ datasourceUrl });
+  afterAll(() => Promise.all([calendar.$disconnect(), worker.$disconnect()]));
+
+  const publish = vi.fn();
+  let organizationId: string;
+  let id: string;
+
+  const send = (group = 'group') => sendOnce(
+    worker, { identifier: 'example', sending: { publishes: () => true } }, organizationId, 'post', { id, group },
+    async () => {
+      await currentSend()!.claim();
+      publish(group);
+      return [{ id, postId: 'live', releaseURL: '', status: 'success' }];
+    }
+  ).then(() => 'sent', (err) => err.details?.[0]?.outcome ?? err.message);
+
+  // What each of the owner's changes does to the post, after the same check.
+  const move = (tx: Prisma.TransactionClient) =>
+    tx.post.update({ where: { id }, data: { publishDate: new Date(Date.now() + 7 * DAY) } });
+  const edit = (tx: Prisma.TransactionClient) => tx.post.update({ where: { id }, data: { group: 'edited', content: 'New words' } });
+  const remove = (tx: Prisma.TransactionClient) => tx.post.update({ where: { id }, data: { deletedAt: new Date() } });
+  const save = (write: () => Promise<unknown>, change: typeof move) => calendar.$transaction(async tx => {
+    await assertChangeable(tx, organizationId, id);
+    await write();
+    return change(tx);
+  }, { isolationLevel: 'RepeatableRead' }).then(() => 'saved', (err) => err.code ?? err.response?.message);
+
+  beforeEach(async () => {
+    publish.mockReset();
+    organizationId = (await calendar.organization.create({ data: { name: 'Bakery' } })).id;
+    id = randomUUID();
+    const channel = await calendar.integration.create({ data: {
+      internalId: randomUUID(), organizationId, name: 'Bakery', providerIdentifier: 'example', type: 'social', token: '',
+    } });
+    await calendar.post.create({ data: {
+      id, organizationId, integrationId: channel.id, group: 'group', content: 'Fresh bread', image: '[]', settings: '{}',
+      publishDate: new Date(Date.now() - 1000),
+    } });
+    activity.info = { workflowExecution: { workflowId: 'post_' + id, runId: 'run' }, workflowType: 'oursPostWorkflowV1' };
+  });
+
+  it.each([['move', move], ['edit', edit], ['deletion', remove]])('refuses a %s that was already checked when the run claimed the post', async (_, change) => {
+    expect(await save(async () => expect(await send()).toBe('sent'), change)).toBe('P2034');
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(await calendar.post.findUniqueOrThrow({ where: { id } })).toMatchObject({ group: 'group', deletedAt: null });
+  });
+
+  it.each([['move', move], ['edit', edit], ['deletion', remove]])('sends nothing when a %s was written first', async (_, change) => {
+    let run: Promise<string>;
+    await calendar.$transaction(async tx => {
+      await assertChangeable(tx, organizationId, id);
+      await change(tx);
+      run = send();
+      // the run has claimed the post and waits for this change
+      await vi.waitFor(async () => expect(await calendar.oursPostSend.count({ where: { postId: id, state: 'SENDING' } })).toBe(1));
+      expect(publish).not.toHaveBeenCalled();
+    }, { isolationLevel: 'RepeatableRead' });
+    expect(await run!).toBe('withdrawn');
+    expect(publish).not.toHaveBeenCalled();
+    expect(await calendar.oursPostSend.findMany({ where: { postId: id } })).toMatchObject([{ state: 'PREPARING' }]);
+  });
+
+  it('sends the saved version once the change is in', async () => {
+    await save(async () => {}, edit);
+    expect(await send()).toBe('withdrawn');
+    await clearSends(calendar, organizationId, id);
+    activity.info = { workflowExecution: { workflowId: 'post_' + id, runId: 'next' }, workflowType: 'oursPostWorkflowV1' };
+    expect(await send('edited')).toBe('sent');
+    expect(publish.mock.calls).toEqual([['edited']]);
+  });
+
+  it('looks again, and then refuses, when the run overtakes a change outside the calendar’s own save', async () => {
+    const change = vi.fn(async (tx: Prisma.TransactionClient) => {
+      if (change.mock.calls.length === 1) expect(await send()).toBe('sent');
+      return remove(tx);
+    });
+    await expect(unlessSending(calendar, organizationId, { id }, change)).rejects.toMatchObject({ response: { postSending: true } });
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('is sent by one of two runs that start together', async () => {
+    const outcomes = await Promise.all([send(), send()]);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(outcomes).toContain('sent');
+  });
+});

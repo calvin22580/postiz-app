@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import * as capability from '@gitroom/nestjs-libraries/ours/publishing/facebook.capability';
 import { it, onTestFinished, vi } from 'vitest';
+import type { PostActivity } from '../activities/post.activity';
 
 const socket = process.env.OURS_FACEBOOK_TEST_SOCKET;
 export const pg = it.skipIf(!socket);
@@ -21,6 +22,19 @@ export function client() {
   });
   onTestFinished(() => db.$disconnect());
   return db;
+}
+
+// OURS (2026-12-22): the record of sends (post.send.ts) answers a repeated send
+// before the Page guard is asked. Forget it each time, so the tests show that
+// the guard also holds on its own.
+export function withoutRecord(worker: PostActivity, db: PrismaClient) {
+  for (const name of ['postSocial', 'postSocialPending', 'finalizePost', 'postComment'] as const) {
+    const run = worker[name].bind(worker) as (...args: unknown[]) => Promise<never>;
+    worker[name] = async (...args: unknown[]) => {
+      await db.oursPostSend.deleteMany();
+      return run(...args);
+    };
+  }
 }
 
 // Tests reuse one fictional numeric Page on the disposable socket.

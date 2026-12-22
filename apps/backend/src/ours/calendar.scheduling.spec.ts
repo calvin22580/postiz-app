@@ -167,7 +167,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
       ).map(({ integrationId }) => ({ integrationId })),
     },
   });
-  const db = { model: database(rows) } as never;
+  const live = database(rows);
+  const db = { model: { ...live, $transaction: async (run: (tx: typeof live) => Promise<unknown>) => run(live) } } as never;
   const transaction = { model: {
     $transaction: async (run: (tx: ReturnType<typeof database>) => Promise<unknown>, options: unknown) => {
       expect(options).toEqual({ isolationLevel: 'RepeatableRead' });

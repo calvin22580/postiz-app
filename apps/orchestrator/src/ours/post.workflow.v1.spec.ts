@@ -68,6 +68,29 @@ const provider = {
   comment: (_id: string, _post: string, _last: string, _token: string, [post]: any[]) => publish('comment', post.id),
 };
 
+// One that takes the media first and publishes in finalizePost, a part at a
+// time. Like Facebook stories, LinkedIn and X it asks for one more look before
+// it publishes ("confirmed"), and takes a second look at that for a lost post.
+let parts = 1;
+// what the status check answers, instead of the usual
+let checks: ((data: any) => unknown)[] = [];
+const prepares = {
+  ...provider,
+  postPending: async (_id: string, _token: string, [post]: any[]) => [{ id: post.id, postId: '', releaseURL: '', status: 'pending', pendingData: { done: 0 } }],
+  checkPostStatus: async (_token: string, data: any) => {
+    const answer = checks.shift()?.(data);
+    if (answer) return answer;
+    if (data.confirmed) throw ApplicationFailure.create({ type: 'bad_body', message: 'It may be live', nonRetryable: true });
+    return { status: 'ready', pendingData: { ...data, confirmed: !!data.asked } };
+  },
+  finalizePost: async (_token: string, { done, confirmed }: any) => {
+    if (!confirmed) return { status: 'pending', pendingData: { done, asked: true } };
+    const [{ postId, releaseURL }] = await publish('part ' + (done + 1), 'root');
+    return done + 1 < parts ? { status: 'pending', pendingData: { done: done + 1 } } : { status: 'completed', postId, releaseURL };
+  },
+};
+let platform: any;
+
 const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {}) => {
   activity.info = {
     workflowExecution: { workflowId: args.dueAt ? 'post_root_' + Date.now() : 'post_root', runId: 'run' }, workflowType: POST_WORKFLOW,
@@ -77,6 +100,7 @@ const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {})
 const next = () => flow.startChild.mock.calls.at(-1)?.[1].args[0];
 const busy = () => { throw new PlatformBusy('example'); };
 const lost = () => { throw new LostAnswer('example'); };
+const signedOut = () => { throw ApplicationFailure.create({ type: 'refresh_token', message: 'Expired', nonRetryable: true }); };
 const refuse = () => { throw ApplicationFailure.create({ type: 'bad_body', message: 'Too long', nonRetryable: true }); };
 
 beforeEach(() => {
@@ -87,6 +111,9 @@ beforeEach(() => {
   answers = [];
   events = [];
   broken = {};
+  platform = provider;
+  parts = 1;
+  checks = [];
   const post = {
     id: 'root', organizationId: 'org', integrationId: 'channel', group: 'g', parentPostId: null as string | null, deletedAt: null as Date | null,
     state: 'QUEUE', content: '<p>Fresh loaves & cakes</p>', settings: '{}', image: '[]', delay: 0, error: null as unknown,
@@ -112,11 +139,11 @@ beforeEach(() => {
     { inAppNotification: async (_org: string, subject: string, message: string, _email: boolean, _digest: boolean, type: string) => {
       notices.push({ at: Date.now(), subject, message, type });
     } } as any,
-    { getSocialIntegration: () => provider } as any,
+    { getSocialIntegration: () => platform } as any,
     { decryptTokens: async (integration: any) => integration } as any,
     null!, { getWebhooks: async (): Promise<any[]> => [] } as any, null!, null!
   );
-  Object.assign(activities, { publishDb: db, internalPlugs: async (): Promise<any[]> => [], globalPlugs: async (): Promise<any[]> => [] });
+  Object.assign(activities, { publishDb: db, refreshTokenWithCause: async () => false, internalPlugs: async (): Promise<any[]> => [], globalPlugs: async (): Promise<any[]> => [] });
 
   flow.wait = async (ms: number, met: () => boolean = () => false) => {
     const end = Date.now() + Math.max(0, ms);
@@ -276,6 +303,111 @@ describe('our own trouble', () => {
   });
 });
 
+describe('a platform that takes the media first', () => {
+  beforeEach(() => { platform = prepares; });
+
+  it('publishes each part once', async () => {
+    parts = 3;
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['part 1', 'part 2', 'part 3']);
+    expect(root).toMatchObject({ state: 'PUBLISHED', releaseId: 'part 3-3' });
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it('is asked again when it is busy, without a warning that the post may be live', async () => {
+    answers = [busy, busy];
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['part 1']);
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it('is believed when it knows the post is out after its answer was lost', async () => {
+    answers = [lost];
+    checks = [() => undefined, () => undefined, () => ({ status: 'pending' }), () => ({ status: 'completed', postId: 'live', releaseURL: 'url' })];
+    await run();
+    expect(root).toMatchObject({ state: 'PUBLISHED', releaseId: 'live' });
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it('is never asked twice when it doesn’t know', async () => {
+    answers = [lost];
+    await run();
+    expect(sent).toEqual([]);
+    expect(answers).toEqual([]);
+    expect(notices).toMatchObject([{ subject: 'Check your post on Example (Bakery)' }]);
+  });
+
+  it('that refuses a later part leaves the owner knowing the first one is live', async () => {
+    parts = 2;
+    answers = [() => undefined, refuse];
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(notices).toMatchObject([{
+      subject: 'Check your post on Example (Bakery)', message: expect.stringContaining('Some of this is already live on Example, but the rest couldn’t be sent: Too long.'),
+    }]);
+  });
+
+  it('that no longer accepts the sign-in asks for a new one, not for a look at the channel', async () => {
+    answers = [signedOut];
+    await run();
+    expect(notices).toMatchObject([{ subject: 'Your post didn’t go out on Example (Bakery)', message: expect.stringContaining('needs to be reconnected') }]);
+  });
+
+  it.each([['before', false], ['after', true]])('gets a post once when the worker stops %s it was asked', async (_, asked) => {
+    const { call } = flow;
+    let stops = 1;
+    flow.call = async (name: string, args: any[], options: any) => {
+      // the second call publishes, the first one asks for one more look
+      if (name !== 'finalizePost' || !args[1].confirmed || stops-- <= 0) return call(name, args, options);
+      if (asked) {
+        await call(name, args, options);
+        db.sends[0].state = 'SENDING';
+        checks = [() => ({ status: 'completed', postId: 'live', releaseURL: 'url' })];
+      }
+      throw new ActivityFailure('failed', name, '1', RetryState.TIMEOUT, 'worker', new TimeoutFailure('stopped', { url: 'media_publish' }, TimeoutType.HEARTBEAT));
+    };
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(root.state).toBe('PUBLISHED');
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it.each([null, 1])('sends what the owner saved while the media was being prepared (repeats: %s)', async (intervalInDays) => {
+    root.intervalInDays = intervalInDays;
+    checks = [() => { Object.assign(root, { group: 'edited', content: 'New words', updatedAt: new Date() }); }];
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(db.sends[0]).toMatchObject({ postGroup: 'edited', state: 'SENT' });
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+    expect(flow.startChild).toHaveBeenCalledTimes(intervalInDays ? 1 : 0);
+  });
+
+  it('is waited for when its status can’t be read for a while', async () => {
+    checks = Array(6).fill(() => { throw new Error('unavailable'); });
+    await run();
+    expect(root.state).toBe('PUBLISHED');
+    expect(sent).toHaveLength(1);
+  });
+});
+
+it('tries an automatic action once, whatever went wrong', async () => {
+  const processInternalPlug = vi.fn().mockRejectedValue(new Error('socket hang up'));
+  const processPlug = vi.fn().mockRejectedValue(new Error('socket hang up'));
+  const { call } = flow;
+  flow.call = async (name: string, args: any[], options: any) => {
+    if (name === 'internalPlugs') return [{ type: 'internal-plug', plugName: 'repost', delay: 0 }];
+    if (name === 'globalPlugs') return [{ type: 'global', plugId: 'likes', delay: HOUR, totalRuns: 3 }];
+    if (name === 'processInternalPlug' || name === 'processPlug') expect(options.retry.maximumAttempts).toBe(1);
+    if (name === 'processInternalPlug') return processInternalPlug();
+    if (name === 'processPlug') return processPlug();
+    return call(name, args, options);
+  };
+  await run();
+  expect(processInternalPlug).toHaveBeenCalledTimes(1);
+  expect(processPlug).toHaveBeenCalledTimes(1);
+  expect(root.state).toBe('PUBLISHED');
+});
+
 describe('comments', () => {
   const thread = (count: number) => {
     for (let i = 1; i <= count; i++) db.posts.push({ ...root, id: 'comment' + i, parentPostId: 'root', integration: undefined });
@@ -372,12 +504,36 @@ describe('a repeating post', () => {
     expect(sent).toEqual([{ at: due + DAY, what: 'post' }]);
   });
 
-  it('that was saved again long after its first date goes out on its next date', async () => {
-    root.publishDate = new Date(due - 30 * DAY);
-    await run();
-    expect(sent).toEqual([{ at: due, what: 'post' }]);
-    expect(notices.map(({ type }) => type)).toEqual(['success']);
-    expect(next()).toMatchObject({ dueAt: due + DAY });
+  describe('that was saved again long after its first date', () => {
+    beforeEach(() => { root.publishDate = new Date(due - 30 * DAY); });
+
+    it('goes out on its next date', async () => {
+      await run();
+      expect(sent).toEqual([{ at: due, what: 'post' }]);
+      expect(notices.map(({ type }) => type)).toEqual(['success']);
+      expect(next()).toMatchObject({ dueAt: due + DAY });
+    });
+
+    it('stays with that date while the platform is busy', async () => {
+      answers = [busy];
+      await run();
+      expect(sent).toEqual([{ at: due + MINUTE, what: 'post' }]);
+      expect(next()).toMatchObject({ dueAt: due + DAY });
+    });
+
+    it('is reported at once when its answer was lost', async () => {
+      answers = [lost];
+      await run();
+      expect(notices).toMatchObject([{ at: due, subject: 'Check your post on Example (Bakery)' }]);
+      expect(next()).toMatchObject({ dueAt: due + DAY, misses: 1 });
+    });
+
+    it('goes out on the new date when the owner moves it at the last moment', async () => {
+      answers = [busy];
+      at(due + 1, () => { root.publishDate = new Date(due + 3 * DAY); });
+      await run();
+      expect(sent).toEqual([{ at: due + 3 * DAY, what: 'post' }]);
+    });
   });
 });
 

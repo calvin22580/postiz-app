@@ -6,7 +6,8 @@ import { Context } from '@temporalio/activity';
 import type { Post, PrismaClient } from '@prisma/client';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
-import { movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { lastSend, movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { LATE_MS, missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { withdrawn } from './withdrawn.post';
 import { nameThePost } from './delivery.notice';
@@ -21,11 +22,15 @@ const missed = ({ state, intervalInDays, publishDate, updatedAt }: Root) =>
   state === 'QUEUE' && !intervalInDays &&
   Date.now() - Math.max(+new Date(publishDate), +new Date(updatedAt || 0)) > LATE_MS;
 
-async function holdBack(posts: PostsService, notifications: NotificationService, root: Root) {
-  await posts.changeState(root.id, 'ERROR', missedMessage, [root]);
+// The owner is told first: once the post is marked failed nothing finds it again.
+async function holdBack(
+  posts: PostsService, notifications: NotificationService, root: Root,
+  [subject, message, error] = ['Your post didn’t go out', missedMessage, missedMessage]
+) {
   await notifications.inAppNotification(
-    root.organizationId, 'Your post didn’t go out', nameThePost(missedMessage, root.content), true, false, 'fail'
+    root.organizationId, subject, nameThePost(message, root.content), true, false, 'fail'
   );
+  await posts.changeState(root.id, 'ERROR', error, [root]);
 }
 
 const carriesOn = () => {
@@ -37,16 +42,19 @@ const carriesOn = () => {
 };
 
 // Read by every workflow version just before it sends.
-export async function leaveUnsent(posts: PostsService, notifications: NotificationService, root: Root) {
+export async function leaveUnsent(db: PrismaClient, posts: PostsService, notifications: NotificationService, root: Root) {
   if (withdrawn(root, carriesOn()) || movedLater(root)) return true;
   if (!missed(root)) return false;
+  // The platform was already asked, before the outage: the run goes on and
+  // reads how that ended (post.send.ts).
+  if (await lastSend(db, root.organizationId, root.id)) return false;
   await holdBack(posts, notifications, root);
   return true;
 }
 
 // A repeating post keeps its first date, so the hourly search, which reaches
-// back two days, can't see one whose run was lost. Its run waits for the next
-// date, and one that is already waiting takes no notice.
+// back two days, can't see one whose run was lost. Its new run waits for the
+// next date. One that is already waiting reads the post again and waits on.
 export const waitingRepeats = (db: PrismaClient) => db.post.findMany({
   where: {
     state: 'QUEUE', deletedAt: null, parentPostId: null, intervalInDays: { gt: 0 },
@@ -66,9 +74,15 @@ export async function holdBackForgotten(db: PrismaClient, posts: PostsService, n
     },
     select: {
       id: true, organizationId: true, state: true, intervalInDays: true, publishDate: true, updatedAt: true, content: true,
+      integration: { select: { providerIdentifier: true } },
     },
   });
-  for (const root of forgotten) {
-    if (missed(root)) await holdBack(posts, notifications, root);
+  for (const root of forgotten.filter(missed)) {
+    const sent = await lastSend(db, root.organizationId, root.id);
+    if (sent?.state === 'SENT') await posts.updatePost(root.id, sent.releaseId || '', sent.releaseURL || '');
+    else if (!sent) await holdBack(posts, notifications, root);
+    else await holdBack(posts, notifications, root, [
+      'Check your post', new LostAnswer(root.integration.providerIdentifier).message, 'Could not confirm the post status',
+    ]);
   }
 }
