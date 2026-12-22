@@ -1064,7 +1064,7 @@ const WeekList: FC<{
           </button>
         </Notice>
       )}
-      {hasDrafts && <PhotosPanel />}
+      {hasDrafts && <PhotosPanel onPostsChanged={onCardChanged} />}
       {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}

@@ -8,11 +8,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 
 const serverFetch = vi.hoisted(() => vi.fn());
-const photos = vi.hoisted(() => ({ error: undefined as unknown, reload: vi.fn(async () => undefined) }));
+const photos = vi.hoisted(() => ({
+  error: undefined as unknown,
+  reload: vi.fn(async () => undefined),
+  list: [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, edit: null }] as unknown[],
+}));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/photos/photos.hooks', () => ({
   usePhotos: () => ({
-    data: { on: true, photos: [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, edit: null }] },
+    data: { on: true, photos: photos.list },
     error: photos.error,
     mutate: photos.reload,
   }),
@@ -27,6 +31,7 @@ afterEach(() => {
   serverFetch.mockReset();
   photos.reload.mockClear();
   photos.error = undefined;
+  photos.list = [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, edit: null }];
 });
 
 const caption = (photo: Caption['graphic']['photo'] = null) =>
@@ -83,4 +88,17 @@ it('offers no photos after a switch to another business in another tab', () => {
   photos.error = new BusinessSwitchedError();
   render(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn() }));
   expect(screen.queryByTestId('caption-photo-picker')).toBeNull();
+});
+
+it('still says why when the photo deleted was the last one', async () => {
+  serverFetch.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Photo not found' }), { status: 404 }));
+  const view = render(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn(async () => undefined) }));
+  fireEvent.click(screen.getByTestId('caption-photo-open'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('caption-photo-option'));
+  });
+  // the reload finds no photos left
+  photos.list = [];
+  view.rerender(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn(async () => undefined) }));
+  expect(screen.getByRole('alert').textContent).toContain('Photo not found');
 });

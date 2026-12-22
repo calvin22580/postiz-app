@@ -25,7 +25,8 @@ export const CaptionPhotoPicker: FC<{
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // switched to another business in another tab: its photos are not this post's
-  if (!data?.on || !data.photos.length || error instanceof BusinessSwitchedError) return null;
+  // (a refusal's message stays, even when the photo it was about was the last one)
+  if (!data?.on || (!data.photos.length && !message) || error instanceof BusinessSwitchedError) return null;
   const chosen = caption.graphic.photo?.id || null;
 
   const choose = async (photoId: string | null) => {

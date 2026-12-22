@@ -558,6 +558,7 @@ esac
         self.check(SOURCE, CLOSED, "", "closed", "--before-inventory")
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
+        self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_PHOTO_EDITS"}], "Controlled trial configuration refused")
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): upstream's AI helper must not report usage to
@@ -600,6 +601,9 @@ esac
         self.check(COMMITTED_SOURCE, {}, "", "standard-recognise", "--before-inventory")
         self.locks(COMMITTED_SOURCE, CLOSED, stored("test"))
         self.locks(COMMITTED_SOURCE, CLOSED, INVENTORY + STRIPE, "does not match the lock")
+        # OURS (2026-12-22): a stored OURS_PHOTO_EDITS would switch photo touch-ups on at this stage
+        self.locks(COMMITTED_SOURCE, CLOSED, stored("test") + [{"name": "OURS_PHOTO_EDITS"}],
+                   "Controlled trial configuration refused")
 
     def test_standard_stages(self):
         for name, cfg, env, mode in STAGES:

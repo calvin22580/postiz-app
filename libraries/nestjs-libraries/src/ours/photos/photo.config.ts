@@ -28,25 +28,34 @@ export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   isPhotoEditingEnabled(env) && (env.OURS_PHOTO_WORDS || '').trim().toLowerCase() === 'true';
 
 // Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
-// JSON limit. The larger limit applies to /ours/photos only while photo
-// touch-ups are on, and only to a request signed in to the app (a valid
-// session token, read as the auth middleware reads it); anything else keeps
-// the usual limit, so a large body is never read for a visitor.
+// JSON limit. The larger limit applies only to an upload (POST
+// /ours/photos), only while photo touch-ups are on, and only with a session
+// token, read and checked as the auth middleware does (a reset, deletion or
+// activation link is not a session). Anything else keeps the usual limit,
+// so a large body is never read for a visitor.
 const readCookies = cookieParser();
 const signedIn = (req: Request) => {
   const token = req.cookies?.auth || req.headers.auth;
   if (typeof token !== 'string' || !token) return false;
   try {
-    AuthService.verifyJWT(token);
-    return true;
+    const payload = AuthService.verifyJWT(token) as { id?: unknown; type?: unknown; activated?: unknown } | null;
+    return (
+      typeof payload?.id === 'string' &&
+      !!payload.id &&
+      payload.type !== 'forgot' &&
+      payload.type !== 'delete-account' &&
+      payload.activated !== false
+    );
   } catch {
     return false;
   }
 };
+// mounted at /ours/photos, so the upload itself is '/'
+const isUpload = (req: Request) => req.method === 'POST' && (req.url || '').split('?')[0] === '/';
 export const photoUploadBody = (env: NodeJS.ProcessEnv = process.env) => {
   const parse = json({ limit: '20mb' });
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!isPhotoEditingEnabled(env)) return next();
+    if (!isPhotoEditingEnabled(env) || !isUpload(req)) return next();
     readCookies(req, res, () => (signedIn(req) ? parse(req, res, next) : next()));
   };
 };

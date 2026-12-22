@@ -223,6 +223,9 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
     }
     if (!res.ok) {
       setError((await readError(res)) || fallback);
+      // gone: deleted meanwhile, or a switch to another business in another
+      // tab, which reading the photos again shows
+      if (res.status === 404) onChanged();
       return false;
     }
     onChanged(await res.json());
@@ -460,7 +463,9 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   );
 };
 
-export const PhotosPanel: FC = () => {
+// onPostsChanged: reloads the weekly posts the way a change on one post does
+// (a failed read keeps them on screen, with any words the owner is typing)
+export const PhotosPanel: FC<{ onPostsChanged?: () => Promise<unknown> }> = ({ onPostsChanged }) => {
   const { data, error, mutate } = usePhotos();
   const { mutate: mutateGlobal } = useSWRConfig();
   const user = useUser();
@@ -473,7 +478,8 @@ export const PhotosPanel: FC = () => {
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
     if (previous.current && previous.current !== fingerprint && orgId) {
-      mutateGlobal(captionWeekKey(orgId));
+      if (onPostsChanged) void onPostsChanged().catch(() => undefined);
+      else mutateGlobal(captionWeekKey(orgId));
     }
     previous.current = fingerprint;
   }, [fingerprint]);
@@ -505,11 +511,11 @@ export const PhotosPanel: FC = () => {
   const changed = (next?: PhotosOverview) => {
     // a change answered for another business is never kept as this one's:
     // reading the photos again shows the switch
-    if (isOtherBusiness(next, orgId)) {
+    if (!next || isOtherBusiness(next, orgId)) {
       void mutate();
       return;
     }
-    mutate(next, { revalidate: !next });
+    mutate(next, { revalidate: false });
   };
 
   return (

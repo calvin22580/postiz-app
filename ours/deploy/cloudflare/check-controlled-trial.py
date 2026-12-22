@@ -59,7 +59,9 @@ STRIPE_SECRETS = {"OURS_STRIPE_SECRET_KEY", "OURS_STRIPE_WEBHOOK_SECRET"}
 NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY", "OURS_AUTUMN_ORG_ID",
          "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
 # A stored Worker secret must never stand in for one of these vars.
-SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
+# OURS (2026-12-22): and OURS_PHOTO_EDITS, which a stored secret would switch on at any stage.
+SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL",
+                                                         "OURS_PHOTO_EDITS"}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open ("true", and a
 # lifetime number of places). The private stages (caps 1 and 2) are retired.
 # OURS (2026-12-21): six places, or more when the deploy names the same number

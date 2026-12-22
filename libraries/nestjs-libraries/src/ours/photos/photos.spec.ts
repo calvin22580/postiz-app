@@ -75,13 +75,14 @@ describe('photo settings', () => {
     const secret = process.env.JWT_SECRET;
     process.env.JWT_SECRET = 'test-secret';
     const big = JSON.stringify({ dataUrl: 'x'.repeat(2_000_000) });
-    const send = (env: NodeJS.ProcessEnv, signIn: Record<string, string> = {}) =>
+    // as main.ts mounts it at /ours/photos: the upload itself is '/'
+    const send = (env: NodeJS.ProcessEnv, signIn: Record<string, string> = {}, method = 'POST', url = '/') =>
       new Promise<{ body: unknown; error?: unknown }>((resolve) => {
         const req = Readable.from([Buffer.from(big)]) as any;
         Object.assign(req, {
           headers: { 'content-type': 'application/json', 'content-length': String(big.length), ...signIn },
-          method: 'POST',
-          url: '/ours/photos',
+          method,
+          url,
         });
         photoUploadBody(env)(req, {} as any, (error?: unknown) => resolve({ body: req.body, error }));
       });
@@ -92,8 +93,21 @@ describe('photo settings', () => {
     // on, but not signed in (no token, or one that isn't ours): the same
     expect(await send(on)).toEqual({ body: undefined, error: undefined });
     expect(await send(on, { auth: 'not-a-token' })).toEqual({ body: undefined, error: undefined });
+    // a reset, deletion or activation link, or a token for nobody, is not a session
+    for (const link of [
+      { id: 'user-1', type: 'forgot' },
+      { id: 'user-1', type: 'delete-account' },
+      { id: 'user-1', activated: false },
+      { email: 'someone@example.test' },
+    ]) {
+      expect(await send(on, { auth: AuthService.signJWT(link) })).toEqual({ body: undefined, error: undefined });
+    }
+    // only the upload itself: other photo requests are small
+    expect(await send(on, { auth: token }, 'PUT', '/p1/words')).toEqual({ body: undefined, error: undefined });
+    expect(await send(on, { auth: token }, 'POST', '/p1/edit')).toEqual({ body: undefined, error: undefined });
     // on and signed in, by header or by cookie
     for (const signIn of [{ auth: token }, { cookie: `auth=${token}` }]) {
+      expect((await send(on, signIn, 'POST', '/?from=panel')).error).toBeUndefined();
       const read = await send(on, signIn);
       expect(read.error).toBeUndefined();
       expect((read.body as { dataUrl: string }).dataUrl).toHaveLength(2_000_000);
