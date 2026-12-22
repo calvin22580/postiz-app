@@ -38,3 +38,24 @@ it('opens one confirmation after the layout has been mounted again', async () =>
   expect(prompts()).toHaveLength(0);
   expect(screen.queryByText('No, cancel!')).toBeNull();
 });
+
+// OURS (2026-12-22): areYouSure (and deleteDialog) answered only through its
+// buttons, so closing the question another way left its caller waiting for
+// good: the dashboard's afterRequest on a 402 or 406, and the Calendar
+// editor's save behind it (CodeRabbit, PR 224). Closing now answers No.
+it.each(['X', 'Escape', 'a click outside'])('answers No when the question is closed with %s', async how => {
+  layout();
+  let answer: Promise<boolean> | undefined;
+  act(() => {
+    answer = areYouSure({ title: 'Delete this channel?', approveLabel: 'Delete Channel', cancelLabel: 'No, cancel!' });
+  });
+  await waitFor(() => expect(prompts()).toHaveLength(1));
+  const dialog = screen.getByRole('dialog', { name: 'Delete this channel?' });
+  act(() => {
+    if (how === 'X') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    else if (how === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    else fireEvent.click(dialog.closest('.bg-popup')!);
+  });
+  await expect(answer).resolves.toBe(false);
+  await waitFor(() => expect(prompts()).toHaveLength(0));
+});
