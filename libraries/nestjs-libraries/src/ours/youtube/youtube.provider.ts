@@ -13,10 +13,13 @@
 // Channel analytics (reports.query, yt-analytics.readonly) is only used by
 // upstream's Analytics screen, which customers don't see; add the scope back
 // here, and to the Google verification, if that screen is ever turned on.
+// It also keeps our name in the reconnect message upstream words as "mark
+// Postiz as a trusted app".
 // Everything else is upstream's YoutubeProvider, unchanged. Registered in
 // place of upstream's provider by one marked line in
 // integrations/integration.manager.ts.
 import { YoutubeProvider } from '@gitroom/nestjs-libraries/integrations/social/youtube.provider';
+import { rebrandText } from '@gitroom/nestjs-libraries/ours/brand/brand';
 
 export class OursYoutubeProvider extends YoutubeProvider {
   // checkScopes is all-or-nothing, so ask only for what we need.
@@ -25,4 +28,8 @@ export class OursYoutubeProvider extends YoutubeProvider {
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/youtube.upload',
   ];
+
+  override refreshErrorMessage(err: any): string | undefined {
+    return rebrandText(super.refreshErrorMessage(err) || '') || undefined;
+  }
 }
