@@ -1,8 +1,8 @@
 # Kanosena pricing in Autumn
 
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
-(29 a month in GBP, with a 14-day free trial that needs no card and stops
-access when it ends unpaid) and two organisation settings. Euros and dollars
+(29 a month in GBP, with a 14-day free trial that starts with a card and
+pays for Standard when it ends, unless cancelled) and two organisation settings. Euros and dollars
 are ready behind a switch (below). It is
 pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started) 2.0.400 (pinned to a release more than a day old, which pnpm's release-age check requires).
 

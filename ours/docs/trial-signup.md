@@ -91,6 +91,9 @@ All three must be exactly `"true"`, read at start-up (route registration) and on
   (`OURS_STANDARD_TEST_SALES` or `OURS_STANDARD_LIVE_SALES`, with everything
   `hostedStandardSales()` needs) stands in for it, because sales need
   `OURS_TRIAL_ONLY=false`. New accounts still start on a free trial.
+  <!-- OURS (2026-12-22) --> With `OURS_BILLING_MODE=autumn` they start with no
+  plan, and the owner starts the free trial on Plan and usage with a card
+  (`autumn-billing.md`, "The plan screen").
 - `DISABLE_REGISTRATION`: upstream's unrestricted registration stays closed. `/auth/can-register` keeps returning `register: false`.
 
 The private owner invitation (`OURS_OWNER_INVITE`, `ours/docs/owner-invite.md`) is separate. Keep it off while trial sign-up is open.
