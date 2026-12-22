@@ -1,5 +1,7 @@
 // OURS: a small robots.txt reader. Follows the group for our user agent, or
 // "*" when there is none, and picks the longest matching Allow/Disallow rule.
+// Also passes on the sitemaps it lists and any pause it asks for between
+// pages, for reading a whole site (business learning).
 
 interface Rule {
   allow: boolean;
@@ -37,8 +39,9 @@ export const robotsPathMatches = (pattern: string, path: string) => {
 };
 
 export const parseRobots = (body: string, userAgent: string) => {
-  const groups: { agents: string[]; rules: Rule[] }[] = [];
-  let current: { agents: string[]; rules: Rule[] } | null = null;
+  const groups: { agents: string[]; rules: Rule[]; crawlDelay?: number }[] = [];
+  const sitemaps: string[] = [];
+  let current: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
 
   for (const rawLine of (body || '').split(/\r?\n/)) {
@@ -56,8 +59,17 @@ export const parseRobots = (body: string, userAgent: string) => {
       lastWasAgent = true;
       continue;
     }
+    // a Sitemap line belongs to the whole file, not to one group
+    if (field === 'sitemap') {
+      if (value) sitemaps.push(value);
+      continue;
+    }
     lastWasAgent = false;
     if (!current) continue;
+    if (field === 'crawl-delay') {
+      const seconds = Number(value);
+      if (Number.isFinite(seconds) && seconds > 0) current.crawlDelay = seconds;
+    }
     if (field === 'allow' || field === 'disallow') {
       // an empty Disallow means "allow everything"
       if (value) current.rules.push({ allow: field === 'allow', path: value });
@@ -68,10 +80,13 @@ export const parseRobots = (body: string, userAgent: string) => {
   const mine = groups.filter((g) =>
     g.agents.some((a) => a !== '*' && ua.includes(a))
   );
-  const rules = (mine.length ? mine : groups.filter((g) => g.agents.includes('*')))
-    .flatMap((g) => g.rules);
+  const followed = mine.length ? mine : groups.filter((g) => g.agents.includes('*'));
+  const rules = followed.flatMap((g) => g.rules);
 
   return {
+    sitemaps,
+    // seconds, 0 when it asks for none
+    crawlDelay: Math.max(0, ...followed.map((g) => g.crawlDelay || 0)),
     isAllowed(pathWithQuery: string) {
       let best: Rule | null = null;
       for (const rule of rules) {

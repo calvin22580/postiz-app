@@ -64,12 +64,43 @@ const INJECTION_PATTERNS = [
 export const looksLikeInstruction = (line: string) =>
   INJECTION_PATTERNS.some((p) => p.test(line));
 
+// Parts of a page that are about people, not the business: reviews, comments
+// and author boxes. Left out when a whole site is read (business learning),
+// so customers' and staff members' personal details never reach the AI.
+const PEOPLE = [
+  '[itemprop="review"]',
+  '[itemtype*="schema.org/Review"]',
+  '[class*="testimonial" i]',
+  '[id*="testimonial" i]',
+  '[class*="review" i]:not(body):not(main):not(article)',
+  '[id*="review" i]:not(body):not(main):not(article)',
+  '#comments',
+  '#respond',
+  '#disqus_thread',
+  '.comments',
+  '.comments-area',
+  '.comment-list',
+  '[class*="author-bio" i]',
+  '[class*="author-box" i]',
+  '[class*="byline" i]',
+  '[itemprop="author"]',
+  '[rel="author"]',
+].join(',');
+
+export interface CleanOptions {
+  leaveOutPeople?: boolean;
+}
+
 export interface CleanedPage {
   title: string;
   text: string;
   links: string[];
   truncated: boolean;
   removedInstructions: number;
+  // what the page says about itself: an article, and the day it was published
+  // (YYYY-MM-DD)
+  article: boolean;
+  publishedOn?: string;
 }
 
 const tidy = (s: string) =>
@@ -93,9 +124,49 @@ export const decodeCfEmail = (hex: string) => {
 
 const CF_EMAIL_LINK = /\/cdn-cgi\/l\/email-protection#([0-9a-f]+)$/i;
 
-export const cleanHtml = (html: string, pageUrl: string): CleanedPage => {
+// A believable day from a page's own metadata, as YYYY-MM-DD.
+export const pageDate = (raw: unknown, now = new Date()): string | undefined => {
+  const at = typeof raw === 'string' ? raw.trim().slice(0, 10) : '';
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(at) ? new Date(`${at}T00:00:00Z`) : null;
+  // the last check is for days that don't exist, such as 31 February
+  if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== at) return undefined;
+  if (at < '1995-01-01' || day.getTime() > now.getTime() + 24 * 60 * 60 * 1000) return undefined;
+  return at;
+};
+
+const ARTICLE_TYPE = /(^|\W)(blogposting|newsarticle|article)$/i;
+
+// Whether a page calls itself an article, and when it was published: from its
+// structured data (JSON-LD) or its Open Graph tags.
+const articleDetails = (doc: Document) => {
+  const nodes: Record<string, unknown>[] = [];
+  doc.querySelectorAll('script[type="application/ld+json"]').forEach((el) => {
+    try {
+      const parsed = JSON.parse(el.textContent || '');
+      for (const top of Array.isArray(parsed) ? parsed : [parsed]) {
+        for (const node of Array.isArray(top?.['@graph']) ? top['@graph'] : [top]) {
+          if (node && typeof node === 'object') nodes.push(node);
+        }
+      }
+    } catch {
+      // ignore broken structured data
+    }
+  });
+  const posting = nodes.find((n) => [n['@type']].flat().some((t) => typeof t === 'string' && ARTICLE_TYPE.test(t)));
+  const meta = (name: string) => doc.querySelector(`meta[property="${name}"]`)?.getAttribute('content');
+  return {
+    article: !!posting || meta('og:type')?.trim().toLowerCase() === 'article',
+    publishedOn:
+      pageDate(posting?.datePublished) ||
+      pageDate(meta('article:published_time')) ||
+      pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')),
+  };
+};
+
+export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions = {}): CleanedPage => {
   const dom = new JSDOM(html, { url: pageUrl });
   const doc = dom.window.document;
+  const details = articleDetails(doc);
 
   // links first: menus are removed below, but they point to the pages we want
   const links: string[] = [];
@@ -113,6 +184,9 @@ export const cleanHtml = (html: string, pageUrl: string): CleanedPage => {
   );
 
   doc.querySelectorAll(STRIP).forEach((el) => el.remove());
+  if (options.leaveOutPeople) {
+    doc.querySelectorAll(PEOPLE).forEach((el) => el.remove());
+  }
   doc.querySelectorAll('[style]').forEach((el) => {
     if (HIDDEN_STYLE.test(el.getAttribute('style') || '')) el.remove();
   });
@@ -189,5 +263,5 @@ export const cleanHtml = (html: string, pageUrl: string): CleanedPage => {
   }
   dom.window.close();
 
-  return { title, text, links, truncated, removedInstructions };
+  return { title, text, links, truncated, removedInstructions, ...details };
 };
