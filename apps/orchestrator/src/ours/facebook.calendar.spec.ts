@@ -604,7 +604,9 @@ pg.each(['before', 'after'])('V112 failure %s receipt commit cannot hide publica
     if (order === 'before') {
       await fail();
       expect(await read()).toMatchObject({ state: 'ERROR', error: expect.stringContaining('on hold') });
-      [snapshot] = await b.worker.getPostsList(org.id, postId);
+      // OURS (2026-12-22): a held post that does not repeat is not loaded for sending.
+      await expect(b.worker.getPostsList(org.id, postId)).resolves.toEqual([]);
+      snapshot = await b.worker.getPost(org.id, postId);
     }
     return ok;
   });
@@ -617,7 +619,9 @@ pg.each(['before', 'after'])('V112 failure %s receipt commit cannot hide publica
   expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
   await fail();
   await b.worker.changeState(postId, 'ERROR', 'No Post');
-  const [current] = await b.worker.getPostsList(org.id, postId);
+  // OURS (2026-12-22): a published post that does not repeat has nothing left to send.
+  await expect(b.worker.getPostsList(org.id, postId)).resolves.toEqual([]);
+  const current = await b.worker.getPost(org.id, postId);
   await b.worker.changeState(postId, 'ERROR', 'Already posted', [current]);
   for (const post of [root, snapshot, current]) {
     await expect(b.worker.postSocialPending(post.integration, [post])).resolves.toMatchObject([{ postId: ok.id }]);
