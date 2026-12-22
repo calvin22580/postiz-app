@@ -23,7 +23,7 @@ const addChannel = async (sandboxId: string, providerIdentifier: string, name: s
   ).map((c) => c.column_name);
   const set: Record<string, string> = {
     id: `e2e-${providerIdentifier}-${Date.now()}`,
-    internalId: `e2e-${providerIdentifier}-${Date.now()}`,
+    internalId: String(Date.now()), // a Facebook Page ID is a number
     name,
     providerIdentifier,
   };
@@ -126,7 +126,7 @@ test('weekly posts go to each platform’s own channel once real channels are on
     // Approve all names where posts go and leaves the Discord ones waiting
     await page.getByTestId('captions-approve-all').click();
     const confirm = page.getByTestId('captions-approve-all-confirm');
-    await expect(confirm).toContainText('Schedule 7 posts on Harbour Lane Page and Sandbox · Real Cafe?');
+    await expect(confirm).toContainText('Schedule 7 posts on Harbour Lane Page and Sandbox · Real Cafe (test only)?');
     await expect(confirm).toContainText('published for real');
     await expect(confirm).toContainText('4 posts have nowhere to go yet');
     await page.screenshot({ path: 'test-results/real-channels.png', fullPage: true });
