@@ -55,9 +55,9 @@ export const industries = {
   'hair-and-beauty-salons': {
     lead: 'People ask friends, then check your prices, your location and your work. Show real results, then use your posts to fill gaps in the diary.',
     facts: [
-      ['Price, location and word of mouth', 'In a 2025 survey of 716 salon guests in the UK and Ireland, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make your prices and location easy to find.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
+      ['Price, location and word of mouth', 'In a survey of 716 salon guests in the UK and Ireland at the end of 2024, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make your prices and location easy to find.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
       ['Lots of people book late', 'Treatwell’s own figures for 2025 to 2026 say 47% of its appointments are booked within 24 hours and 52% outside normal working hours. It doesn’t say whether that’s the UK only. A gap tomorrow is still worth a post today.', ['Booking trends 2026 (Treatwell, in Professional Beauty)', 'https://professionalbeauty.co.uk/beauty-booking-trends-appointments-booked-within-24-hours']],
-      ['The second visit is the hard one', 'The same 2025 survey report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
+      ['The second visit is the hard one', 'The same report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
     ],
     plan: [
       ['Where', 'Start with Instagram for your work and Facebook for regulars and local people. Keep your services and hours right on Google too.'],

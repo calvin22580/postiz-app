@@ -34,6 +34,12 @@ it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {
   for (const draft of page(slug).querySelectorAll('#fill-in .example-post')) expect(draft.querySelector('mark')).toBeTruthy();
 });
 
+it.each(slugs)('has been rebuilt since the words for %s last changed', (slug) => {
+  const text = page(slug).querySelector('main')!.textContent;
+  const { lead, facts, plan, dates, drafts } = industries[slug as keyof typeof industries];
+  for (const words of [lead, ...facts.map(([h, p]) => [h, p]), ...plan, ...dates, ...drafts].flat()) expect(text).toContain(words);
+});
+
 it('asks for the energy rating in every advert for a home', () => {
   const adverts = industries['estate-agents'].drafts.filter(([heading]) => ['New on the market', 'To let'].includes(heading));
   expect(adverts).toHaveLength(2);

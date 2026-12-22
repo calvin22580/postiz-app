@@ -227,7 +227,7 @@ export const trades = [
       'Give a new listing room in the calendar alongside local news and advice for landlords. Check the details again before a scheduled property post goes out.',
     ideasIntro: 'Posts that show sellers and landlords how well you know the area.',
     ideas: [
-      ['New listings and price changes', 'Include the price or rent, EPC rating, council tax band and tenure, so the post works as a proper listing.'],
+      ['New listings and price changes', 'Include the price or rent, EPC rating if the home needs one, council tax band and tenure, so the post works as a proper listing.'],
       ['Sold and let agreed', 'A simple “sold” or “let agreed” post shows you are busy. Never share buyers’ or tenants’ details.'],
       ['Local area guides', 'Schools, parks, transport, the high street. Help people picture living there.'],
       ['Market updates', 'Plain-English updates on what is happening locally, using figures you can source.'],
@@ -250,7 +250,7 @@ export const trades = [
       },
       {
         h: 'Give the EPC rating',
-        p: 'Across the UK, adverts to sell or let a home must show the energy rating from its certificate, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert. The guide below covers those two; Scotland and Northern Ireland set the same duty in their own regulations.',
+        p: 'Across the UK, adverts to sell or let a home that needs an energy performance certificate must show its rating, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert. The guide below covers those two; Scotland and Northern Ireland set the same duty in their own regulations.',
         src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
       },
       {
