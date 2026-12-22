@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.serverFetch }));
+// the English text (the app's translations load asynchronously)
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, text: string) => text,
+}));
 vi.mock('@gitroom/frontend/ours/captions/captions.hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gitroom/frontend/ours/captions/captions.hooks')>();
   return {
@@ -36,6 +40,7 @@ vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOr
   };
 });
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
+  BRAND_KIT_KEY: 'ours-brand-kit',
   useBrandKit: () => mocks.brandKit(),
 }));
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
@@ -64,6 +69,7 @@ const setClipboard = (clipboard: unknown) => Object.defineProperty(navigator, 'c
 
 const makeCaption = (id: string, platform: Caption['platform'], day: string, over: Partial<Caption> = {}): Caption => ({
   id,
+  version: `${id}@2026-12-12T09:00:00.000Z`,
   platform,
   scheduledFor: `${day}T12:30:00.000Z`,
   theme: 'Spotlight: Sourdough loaves',
@@ -81,7 +87,7 @@ const makeCaption = (id: string, platform: Caption['platform'], day: string, ove
   previousText: null,
   maxLength: 2000,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
   ...over,
 });
 
@@ -300,7 +306,7 @@ describe('CaptionsPage copy', () => {
 
 describe('CaptionsPage channel and manual draft states', () => {
   const renderWeek = (captions: Caption[], channels: unknown) => {
-    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, error: undefined, isLoading: false, mutate: vi.fn() });
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, error: undefined, isLoading: false, mutate: vi.fn(), loadLatest: vi.fn() });
     mocks.channels.mockReturnValue(channels);
     return render(createElement(CaptionsPage));
   };
@@ -381,7 +387,8 @@ describe('CaptionsPage channel and manual draft states', () => {
     const { rerender } = renderWeek([draft], { data: { realEnabled: false, sandboxEnabled: false, channels: [] } });
     const text = 'Sourdough loaves are ready every morning.';
     const week = mocks.week();
-    week.mutate.mockImplementation(async () => {
+    // a post's own change reloads the week without the error screen (QA R13-001)
+    week.loadLatest.mockImplementation(async () => {
       mocks.week.mockReturnValue({ ...week, data: { ...week.data, week: makeWeek([{ ...draft, text }]) } });
       rerender(createElement(CaptionsPage));
     });
@@ -527,6 +534,63 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(result).toContain('Shorten this post.');
     expect(result?.match(/Plan limit reached/g)).toHaveLength(1);
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  // QA R11-003: only a refusal of that one post (400) lets the rest go on
+  it.each([404, 409, 401, 429])('stops "Approve all" at a %s refusal and approves nothing more', async (status) => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Caption not found' }), { status }))
+      .mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    const result = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result).toContain('Shorten this post.');
+    expect(result).toContain('Caption not found');
+    expect(result).not.toContain('scheduled');
+    expect(screen.getByTestId('captions-approve-all-halted').textContent).toContain('still waiting for you');
+  });
+
+  it('says nothing about posts after it when the last post is refused', async () => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Caption not found' }), { status: 404 }));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('Caption not found');
+    expect(screen.queryByTestId('captions-approve-all-halted')).toBeNull();
+  });
+
+  // QA R11-003: a brand kit saved on this page redraws the pictures at once,
+  // before the posts' versions reload
+  it('closes an open "Approve all" confirmation when the brand kit changes', () => {
+    const kit = { colour: '#123456', chosen: true, hasLogo: false, updatedAt: '2026-12-01T09:00:00Z' };
+    mocks.brandKit.mockReturnValue({ data: kit });
+    const { rerender } = renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    expect(screen.getByTestId('captions-approve-all-confirm')).toBeTruthy();
+    // the same kit again keeps it open
+    mocks.brandKit.mockReturnValue({ data: { ...kit } });
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-approve-all-confirm')).toBeTruthy();
+    mocks.brandKit.mockReturnValue({ data: { ...kit, colour: '#654321', updatedAt: '2026-12-12T11:59:00Z' } });
+    rerender(createElement(CaptionsPage));
+    expect(screen.queryByTestId('captions-approve-all-confirm')).toBeNull();
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
   });
 
   it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(

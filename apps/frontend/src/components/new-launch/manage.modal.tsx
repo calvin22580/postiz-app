@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
+import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import React, {
   FC,
   ReactNode,
@@ -297,11 +297,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const deletePost = useCallback(async () => {
     setLoading(true);
-    // OURS (2026-12-17): only close after every selected root confirms.
+    // OURS (2026-12-17, 2026-12-22): only close after every selected root confirms, and say why not.
     const remove = async (targets: typeof existingPosts) => {
       const confirmed = await deleteCalendarPosts(fetch,
         targets.map(p => ({ group: p.group, id: p.posts?.[0]?.id })),
-        message => toaster.show(message, 'warning'), mutate);
+        message => toaster.show(message, 'warning'), mutate, t);
       if (confirmed) (onClose || modal.closeAll)();
       else setLoading(false);
     };
@@ -330,6 +330,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                       )}
                     </div>
                   )}
+                  {existingPosts.some((p) => p.posts?.[0]?.intervalInDays) && <div className="mt-[10px] text-[14px]">{repeatingDeleteWarning(t, true).trim()}</div>}{/* OURS (2026-12-22): every occurrence goes with it (QA R11-002) */}
                 </>
               }
               channels={existingPosts.map((p) => ({
@@ -380,7 +381,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 'delete_this_published_post_note',
                 'It is removed from Postiz only and stays live where it was published.'
               )}`
-            : ''),
+            : '') + repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
         t('yes_delete_it', 'Yes, delete it!')
       ))
     ) {

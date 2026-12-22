@@ -1,31 +1,66 @@
 // OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
+import { holdCards, holdUntilReloaded } from './calendar.hold';
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
+type Translate = (key: string, fallback: string) => string;
+type Outcome = 'deleted' | 'changed' | 'unknown';
 
-async function remove(fetch: Request, { group, id }: Target) {
-  if (!group || !id) return false;
+async function remove(fetch: Request, { group, id }: Target): Promise<Outcome> {
+  if (!group || !id) return 'unknown';
   try {
     const response = await fetch('/posts/' + encodeURIComponent(group), { method: 'DELETE' });
-    if (response.status !== 200 || response.redirected) return false;
+    if (response.status !== 200 || response.redirected) return 'unknown';
     const result = await response.json();
-    return result?.id === id && !result.error;
+    if (result?.id === id && !result.error) return 'deleted';
+    // OURS (2026-12-22): every editor save gives the post a new group, so the
+    // group this copy showed no longer holds it. Nothing was deleted.
+    const changed = result?.id === undefined ? result?.error === true : typeof result.id === 'string' && result.id !== id && !result.error;
+    return changed ? 'changed' : 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
 }
 
 export async function deleteCalendarPosts(
-  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void
+  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void,
+  t: Translate = (_key, fallback) => fallback
 ) {
   // The dashboard can consume a response without settling the fetch promise.
   // Stop waiting, never retry a possibly committed request.
+  // OURS (2026-12-22): the cards are held until then, and then until the
+  // calendar has reloaded, so a card the server has just deleted can't be
+  // moved, opened or deleted again meanwhile (QA R14-003).
+  const ids = targets.map(target => target.id);
   let timer: ReturnType<typeof setTimeout>;
-  const confirmed = await Promise.race([
-    Promise.all(targets.map(target => remove(fetch, target)))
-      .then(results => results.length > 0 && results.every(Boolean)),
-    new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 15000); }),
-  ]).finally(() => clearTimeout(timer));
-  if (!confirmed) warn('Cancellation was not confirmed. Check the Page before posting again.');
+  const outcomes = await holdCards(ids, 'deleting', () => Promise.race([
+    Promise.all(targets.map(target => remove(fetch, target))),
+    new Promise<Outcome[]>(resolve => { timer = setTimeout(() => resolve(['unknown']), 15000); }),
+  ]).finally(() => {
+    clearTimeout(timer);
+    holdUntilReloaded(ids, 'deleting');
+  }));
+  const confirmed = outcomes.length > 0 && outcomes.every(outcome => outcome === 'deleted');
+  // OURS (2026-12-22): say what happened, in the owner's words (QA R12-006).
+  if (!confirmed) {
+    warn(outcomes.includes('unknown')
+      ? t('ours_delete_unconfirmed', 'We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.')
+      : outcomes.includes('deleted')
+        ? t('ours_delete_partly_changed', 'Some channels were deleted, but at least one changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.')
+        : t('ours_delete_changed', 'This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.'));
+  }
   refresh();
   return confirmed;
+}
+
+// OURS (2026-12-22): a repeating post is one stored post with an interval, and
+// the calendar shows its occurrences. Delete Post on any occurrence deletes
+// that post, so the whole series goes (QA R11-002). Upstream's question only
+// asked about "this post"; for a repeating one it now says plainly that the
+// whole repeating post goes. Empty for a post that doesn't repeat.
+export function repeatingDeleteWarning(t: Translate, intervalInDays?: number | boolean | null) {
+  if (!intervalInDays) return '';
+  return ' ' + t(
+    'ours_delete_repeating_post_note',
+    'This is a repeating post. Deleting it deletes the whole repeating post, with every occurrence, past and future, not just this one.'
+  );
 }

@@ -31,6 +31,8 @@ import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.clien
 import { useRefreshOnChannelAdded } from '@gitroom/frontend/ours/onboarding/refresh.on.added'; // OURS (2026-11-21): reload channels after connecting
 import { showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide the Connect Agents step
 import { NEXT_STEPS_LABEL, OursOnboardingNextSteps } from '@gitroom/frontend/ours/onboarding/next.steps'; // OURS (2026-12-10): our last step replaces upstream's tutorial video
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-22): Sandbox mark on connected channels
+import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-22): same-name channels labelled as in Calendar
 
 interface OnboardingModalProps {
   onClose: () => void;
@@ -230,7 +232,7 @@ const OnboardingStep1: FC<{ onNext: () => void; onSkip: () => void }> = ({
                     iconClassName="rounded-full border border-fifth"
                   />
                 </div>
-                <span className="text-[13px]">{integration.name}</span>
+                <div className="text-[13px] min-w-0"><SandboxChannelName name={channelLabel(integrations, integration)} identifier={integration.identifier} /></div>{/* OURS (2026-12-22): the Calendar's labels and Sandbox mark (QA R11-004) */}
               </div>
             ))}
           </div>

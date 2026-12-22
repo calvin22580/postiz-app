@@ -118,7 +118,7 @@ test('weekly posts go to each platform’s own channel once real channels are on
     const instagramPost = week.captions.find((c: any) => c.platform === 'instagram');
     const refused = await page.request.post(`${BACKEND}/ours/captions/${instagramPost.id}/approve`, {
       headers,
-      data: { integrationId: facebookId },
+      data: { integrationId: facebookId, version: instagramPost.version },
     });
     expect(refused.status()).toBe(400);
     expect(await refused.text()).toContain('Choose one of your Instagram channels');

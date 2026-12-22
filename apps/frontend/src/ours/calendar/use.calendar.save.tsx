@@ -8,7 +8,9 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { holdUntilReloaded } from './calendar.hold';
 import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
@@ -36,6 +38,13 @@ export function useCalendarSave(
   const decision = useDecisionModal();
   const user = useUser();
   const label = useChannelLabel(integrations);
+  const t = useT();
+  // OURS (2026-12-22): the server refused this editor's older copy (QA R12-001).
+  const stale = t('ours_calendar_stale', 'Someone changed or withdrew this post after you opened it, so your changes haven’t been saved. Your text is still here: copy anything you want to keep, then close this editor and open the post again from Calendar to see the latest version.');
+  // A later channel's refusal, after an earlier one saved: only it is stale.
+  const staleSome = t('ours_calendar_stale_some', 'Someone changed or withdrew these channels after you opened them, so they weren’t saved.');
+  // The refusal may follow an earlier channel's commit in the same request.
+  const staleUnsure = t('ours_calendar_stale_unsure', 'At least one channel changed after you opened it. Check before retrying to see which channels were saved.');
   // Chat prefills ExistingData with temporary IDs. Its mutate callback
   // advances the chat on success, so never use it to refresh after a failure.
   const temporary = prefilled && !!opened.integration && !opened.siblings?.length &&
@@ -43,7 +52,7 @@ export function useCalendarSave(
   const loaded = opened.integration && !temporary ? [opened, ...(opened.siblings || [])] : [];
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
-    identity, active: false, busy: false, finished: false, invalid: false,
+    identity, active: false, busy: false, finished: false, invalid: false, stale: false,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -51,7 +60,15 @@ export function useCalendarSave(
     uncertain: new Set<string>(), changed: new Set<string>(),
   }).current;
   const previous = useRef<{ type: Action; choices: Map<string, Action> } | null>(null);
-  const refresh = () => { if (edit.active && !temporary) mutate(); };
+  // OURS (2026-12-22): a save gives the post a new group, so until the
+  // calendar reloads, its cards show a copy the server would refuse. They are
+  // held until then, also once this editor closes (QA R14-003).
+  const holdOpened = () => holdUntilReloaded(loaded.map(p => p.posts[0]?.id), 'moving');
+  const refresh = () => {
+    if (!edit.active || temporary) return;
+    holdOpened();
+    mutate();
+  };
   const [notice, setNotice] = useState('');
   // Locks the editor from Update until the save ends, as the weekly editor
   // does, so no correction can be typed into a write in flight (QA R16-002).
@@ -193,12 +210,21 @@ export function useCalendarSave(
       // Closed (or the account changed) with a write in flight: the editor
       // can't say what happened, so Calendar reloads once it settles and
       // shows what was saved before anything else is moved (QA R17-001).
-      if (writes.sent && !edit.active && !temporary) mutate();
+      // Its cards stay held until that reload lands (QA R14-003).
+      if (writes.sent && !edit.active && !temporary) {
+        holdOpened();
+        mutate();
+      }
     }
   }
 
   async function write(data: Save, action: (id: string) => Action, writes: { sent: boolean }) {
     if (!edit.active || edit.uncertain.size) return false;
+    // Every later save from this copy would be refused the same way.
+    if (edit.stale) {
+      warn(stale);
+      return false;
+    }
     const channels = channelSaves(data, loaded, action);
     const ids = new Set(channels.map(c => c.id));
     if (!ids.size || ids.size !== channels.length ||
@@ -244,6 +270,12 @@ export function useCalendarSave(
       const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
+        const staleResult = 'stale' in result && result.stale;
+        // Stale for the whole editor only when nothing has been saved from it.
+        if (staleResult && result.status === 'refused') {
+          if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
+          else edit.stale = true;
+        }
         const earlier = result.status === 'earlier' ? result.ids : [];
         for (const id of earlier) edit.saved.set(id, null);
         // The conflict may follow a partial write. Absence from its receipt
@@ -256,10 +288,11 @@ export function useCalendarSave(
         const away = result.status === 'refused' && result.signedOut;
         const message = result.status === 'earlier'
           ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : away ? signedOut : result.message;
+          : away ? signedOut : !staleResult ? result.message
+            : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
         warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
           .filter(Boolean).join(' '), earlier);
-        if ((edit.saved.size || edit.uncertain.size) && !away) refresh();
+        if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
         return false;
       }
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
@@ -272,6 +305,8 @@ export function useCalendarSave(
       return false;
     }
     edit.finished = true;
+    // The editor reloads the calendar as it closes.
+    holdOpened();
     return true;
   }
 
@@ -294,6 +329,9 @@ export function useCalendarSave(
     ) : notice && (
       <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
         {notice}{' '}
+        {edit.stale && !edit.uncertain.size && <div className="mt-1">
+          <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">{t('ours_calendar_stale_open', 'Open the latest Calendar in a new tab')}</a>
+        </div>}
         {!!edit.uncertain.size && <div className="flex flex-wrap items-center gap-x-4 mt-1">
           <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">Open Calendar in a new tab</a>{' '}
           <button type="button" className="rounded-lg bg-btnPrimary px-3 py-2 text-white font-semibold" onClick={() => run(check, true)}>Check before retrying</button>

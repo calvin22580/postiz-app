@@ -1,6 +1,6 @@
 'use client';
 // OURS: "Your graphics": the brand colour and logo every post graphic uses.
-import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, FC, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { WeekOption } from '@gitroom/frontend/ours/captions/week.option';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -62,13 +62,26 @@ const LogoPreview: FC<{ kit: BrandKit }> = ({ kit }) => {
   );
 };
 
-export const BrandKitPanel: FC = () => {
+// onSaved: the weekly posts reload, since each post's version includes the
+// brand kit its graphic is drawn with (QA R11-003). QA R15-004: onBusy says
+// when a change is saving, until the posts have reloaded, so approvals wait
+// for it; locked holds changes while posts are being approved or changed.
+export const BrandKitPanel: FC<{
+  onSaved?: () => unknown;
+  onBusy?: (busy: boolean) => void;
+  locked?: boolean;
+}> = ({ onSaved, onBusy, locked = false }) => {
   const { data: kit, error, mutate } = useBrandKit();
   const fetch = useFetch();
   const fileInput = useRef<HTMLInputElement>(null);
   const [colour, setColour] = useState('');
   const [busy, setBusy] = useState<'colour' | 'logo' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!onBusy) return;
+    onBusy(!!busy);
+    return () => onBusy(false);
+  }, [onBusy, busy]);
 
   useEffect(() => {
     if (kit) setColour(kit.colour);
@@ -95,22 +108,34 @@ export const BrandKitPanel: FC = () => {
     request: () => Promise<Response>,
     fallback: string
   ) => {
-    if (busy) return;
+    if (busy || locked) return;
     setBusy(field);
     setMessage(null);
+    let saved = false;
     try {
       const res = await request();
-      if (!res.ok) {
+      if (res.ok) {
+        // Previews redraw because their keys include the kit's version.
+        await mutate(await res.json(), { revalidate: false });
+        saved = true;
+      } else {
         setMessage((await readError(res)) || fallback);
-        return;
       }
-      // Previews redraw because their keys include the kit's version.
-      await mutate(await res.json(), { revalidate: false });
     } catch {
       setMessage('We couldn’t confirm the change. Check your graphics and try again.');
-    } finally {
-      setBusy(null);
     }
+    // QA R11-003: the panel stays busy until the posts have reloaded with
+    // their new versions. A failed reload is not a failed save: the week
+    // says so itself.
+    if (saved) {
+      try {
+        await onSaved?.();
+      } catch {
+        // the posts stay on screen (an owner's words are open in one)
+        setMessage('We saved your graphics, but couldn’t reload your posts. Reload this page to see them.');
+      }
+    }
+    setBusy(null);
   };
 
   const saveColour = async () => {
@@ -182,7 +207,7 @@ export const BrandKitPanel: FC = () => {
               className="h-[34px] w-[96px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px] uppercase"
             />
             {colour.toUpperCase() !== kit.colour.toUpperCase() && (
-              <SmallButton primary onClick={saveColour} disabled={!!busy}>
+              <SmallButton primary onClick={saveColour} disabled={!!busy || locked}>
                 {busy === 'colour' ? 'Saving…' : 'Save colour'}
               </SmallButton>
             )}
@@ -195,18 +220,18 @@ export const BrandKitPanel: FC = () => {
             <input
               ref={fileInput}
               type="file"
-              disabled={!!busy}
+              disabled={!!busy || locked}
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
               aria-label="Upload logo"
               data-testid="brand-logo-input"
               onChange={uploadLogo}
             />
-            <SmallButton onClick={() => fileInput.current?.click()} disabled={!!busy}>
+            <SmallButton onClick={() => fileInput.current?.click()} disabled={!!busy || locked}>
               {busy === 'logo' ? 'Saving…' : kit.hasLogo ? 'Change' : 'Upload logo'}
             </SmallButton>
             {kit.hasLogo && (
-              <SmallButton onClick={removeLogo} disabled={!!busy}>
+              <SmallButton onClick={removeLogo} disabled={!!busy || locked}>
                 Remove
               </SmallButton>
             )}

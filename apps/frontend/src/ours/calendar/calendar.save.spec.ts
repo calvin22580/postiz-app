@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCalendarSave } from './use.calendar.save';
 import { Action, Loaded, Save, channelSaves } from './calendar.save';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { calendarReloading, cardHeld } from './calendar.hold';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -19,6 +20,9 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request 
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useDecisionModal: () => ({ open: decide }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => account }));
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string) => fallback,
+}));
 // the organisation's channel list; empty until loaded, so the editor's own channels label them
 let listed: unknown[] = [];
 vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
@@ -86,9 +90,12 @@ beforeEach(() => {
   integrations = named;
   listed = [];
 });
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals();
   cleanup();
+  // Lets go of calendar cards a test's save left held for the reload.
+  calendarReloading(Promise.resolve());
+  await new Promise(resolve => setTimeout(resolve, 0));
 });
 
 describe('Calendar retry', () => {
@@ -785,6 +792,8 @@ describe('Calendar retry', () => {
     });
     expect(writes()).toHaveLength(1);
     expect(ui.refresh).toHaveBeenCalledTimes(source === 'chat' ? 0 : 1);
+    // A stored post's card waits for that reload, as after any editor save.
+    expect(cardHeld('first-root')).toBe(source === 'stored' ? 'moving' : undefined);
   });
 
   it('does not reload Calendar for an editor closed before anything was written', async () => {
@@ -852,5 +861,140 @@ describe('effective save comparison', () => {
     expect(fingerprint({ ...data, date: 'main changed' })).toBe(before);
     data.posts[0].date = 'changed';
     expect(fingerprint(data)).not.toBe(before);
+  });
+});
+
+// OURS (2026-12-22): each opened channel sends the version it loaded, and a
+// refusal of an older copy keeps the text and says why (QA R12-001).
+describe('stale editor copies', () => {
+  const version = new Date(second.posts[0].updatedAt!).toISOString();
+  const refusal = (calendarRefused = true) => Response.json(
+    { calendarStale: true, ...(calendarRefused ? { calendarRefused } : {}), message: 'Server wording' }, { status: 409 });
+
+  it('sends the loaded version for each opened channel, and none for a chat prefill', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(writes()[0].posts.map((p: { calendarVersion?: string }) => p.calendarVersion)).toEqual([version, version]);
+    cleanup();
+    request.mockReset();
+    const chat = editor({ integration: 'first', group: 'local', posts: [{ id: 'local' }] }, true);
+    request.mockResolvedValueOnce(success('first'));
+    await chat.save({ ...input(), posts: [post('first')] }, () => 'schedule');
+    expect(writes()[0].posts[0]).not.toHaveProperty('calendarVersion');
+  });
+
+  it('keeps the editor open, explains, refreshes Calendar and sends nothing more from that copy', async () => {
+    const ui = editor(second);
+    request.mockResolvedValueOnce(refusal());
+    const data = { ...input(), posts: [post('second')] };
+    expect(await ui.save(data, () => 'update')).toBe(false);
+    expect(ui.refresh).toHaveBeenCalled();
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Someone changed or withdrew this post after you opened it');
+    expect(screen.getByRole('alert').textContent).toContain('Your text is still here');
+    expect(screen.getByRole('link', { name: 'Open the latest Calendar in a new tab' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    expect(await ui.save(data, () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('treats a stale refusal for several channels as unconfirmed unless the server made it before any write', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(refusal(false));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(ui.result.current.pending('first')).toBe(true);
+    let notice = render(ui.result.current.notice);
+    expect(screen.getByRole('button', { name: 'Check before retrying' })).toBeTruthy();
+    notice.unmount();
+    cleanup();
+    request.mockReset();
+    const refused = editor();
+    request.mockResolvedValueOnce(refusal());
+    expect(await refused.save(input(), () => 'schedule')).toBe(false);
+    notice = render(refused.result.current.notice);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Someone changed or withdrew this post');
+    notice.unmount();
+  });
+
+  // OURS (2026-12-22): a stale channel must not block the channels that can still be saved.
+  it('lets the owner check, then save the unchanged channel, after a stale refusal that may follow a commit', async () => {
+    const ui = editor();
+    const schedule = () => 'schedule' as const;
+    request.mockResolvedValueOnce(refusal(false))
+      .mockResolvedValueOnce(Response.json({ ...first, group: 'rotated' }))
+      .mockResolvedValueOnce(Response.json(second))
+      .mockResolvedValueOnce(success('second'));
+    decide.mockResolvedValueOnce(true);
+    expect(await ui.save(input(), schedule)).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('At least one channel changed after you opened it. Check before retrying');
+    expect(screen.getByRole('alert').textContent).not.toContain('haven’t been saved');
+    notice.unmount();
+    await ui.check();
+    expect(ui.result.current.pending('second')).toBe(true);
+    await ui.save(input(), schedule);
+    expect(decide.mock.calls[0][0].approveLabel).toBe('Save remaining only');
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1].posts.map((p: { integration: { id: string } }) => p.integration.id)).toEqual(['second']);
+    expect(ui.result.current.pending('second')).toBe(false);
+  });
+
+  it('names only the refused channel when an earlier channel of the same save went through', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(refusal());
+    expect(await ui.save(input(), split)).toBe(false);
+    render(ui.result.current.notice);
+    const text = screen.getByRole('alert').textContent;
+    expect(text).toContain('Confirmed saves — Shop (update).');
+    expect(text).toContain('Original version changed or unavailable — Cafe.');
+    expect(text).toContain('Someone changed or withdrew these channels after you opened them, so they weren’t saved.');
+    expect(text).not.toContain('your changes haven’t been saved');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    expect(ui.result.current.pending('second')).toBe(false);
+    expect(ui.refresh).toHaveBeenCalled();
+  });
+});
+
+// OURS (2026-12-22): every save gives the post a new group, so the calendar's
+// cards for it are held until the calendar has reloaded. Moving or deleting
+// them meanwhile would send the replaced copy, and be refused (QA R14-003).
+describe('Calendar cards after a save', () => {
+  it('holds the opened posts’ cards until the calendar has reloaded, after the editor closes', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(cardHeld('first-root')).toBe('moving');
+    expect(cardHeld('second-root')).toBe('moving');
+    ui.unmount();
+    let reloaded!: () => void;
+    calendarReloading(new Promise<void>(resolve => { reloaded = resolve; }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(cardHeld('first-root')).toBe('moving');
+    reloaded();
+    await vi.waitFor(() => expect(cardHeld('first-root')).toBeUndefined());
+    expect(cardHeld('second-root')).toBeUndefined();
+  });
+
+  it('holds them through the reload after a partial save too', async () => {
+    const ui = editor();
+    let reloaded!: () => void;
+    ui.refresh.mockImplementation(() => calendarReloading(new Promise<void>(resolve => { reloaded = resolve; })));
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403));
+    expect(await ui.save()).toBe(false);
+    expect(ui.refresh).toHaveBeenCalledOnce();
+    expect(cardHeld('first-root')).toBe('moving');
+    reloaded();
+    await vi.waitFor(() => expect(cardHeld('first-root')).toBeUndefined());
+  });
+
+  it('holds no card for a post the chat has not saved yet', async () => {
+    const ui = editor({ integration: 'first', group: 'local', posts: [{ id: 'local' }] }, true);
+    request.mockResolvedValueOnce(success('first'));
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'schedule')).toBe(true);
+    expect(cardHeld('local')).toBeUndefined();
   });
 });

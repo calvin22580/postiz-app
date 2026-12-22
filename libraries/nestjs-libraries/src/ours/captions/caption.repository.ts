@@ -44,6 +44,9 @@ const DRAFT_SELECT = {
   previousText: true,
   previousFacts: true,
   previousEditedAt: true,
+  // QA R11-003: the version the screen shows, so an approval can say which
+  // one the owner saw
+  updatedAt: true,
 } satisfies Prisma.OursCaptionDraftSelect;
 
 export type StoredCaptionWeek = Prisma.OursCaptionWeekGetPayload<{
@@ -95,6 +98,15 @@ export class CaptionRepository {
     return this._draft.model.oursCaptionDraft.findFirst({
       where: { organizationId: orgId, id },
       select: DRAFT_SELECT,
+    });
+  }
+
+  // QA R11-003: where the posts of an "Approve all" stand now
+  getVersions(orgId: string, ids: string[]) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, id: { in: ids } },
+      // with what decides whether each has a graphic (part of its version)
+      select: { id: true, status: true, updatedAt: true, graphicLayout: true, scheduledFor: true },
     });
   }
 
@@ -239,14 +251,16 @@ export class CaptionRepository {
 
   // Only one approval can win: the update matches a draft still waiting, with
   // the text the post is built from (an edit or rewrite in between makes the
-  // claim fail rather than schedule the old wording).
-  async claimForApproval(orgId: string, id: string, integrationId: string, text: string) {
+  // claim fail rather than schedule the old wording), at the version the
+  // owner saw (QA R11-003: any change since, in another tab, fails it too).
+  async claimForApproval(orgId: string, id: string, integrationId: string, text: string, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
         organizationId: orgId,
         id,
         status: OursCaptionStatus.PENDING_APPROVAL,
         text,
+        updatedAt,
       },
       data: {
         status: OursCaptionStatus.APPROVED,
@@ -277,13 +291,18 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  releaseApproval(orgId: string, id: string) {
+  // Back to waiting, exactly as it was. QA R11-003: with the version the
+  // owner saw (updatedAt, as read before the claim), so their retry isn't
+  // refused as a change. Nothing can change a claimed post in between: every
+  // other write needs it waiting or rejected.
+  releaseApproval(orgId: string, id: string, updatedAt: Date) {
     return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id, postId: null },
+      where: { organizationId: orgId, id, status: OursCaptionStatus.APPROVED, postId: null },
       data: {
         status: OursCaptionStatus.PENDING_APPROVAL,
         integrationId: null,
         approvedAt: null,
+        updatedAt,
       },
     });
   }
@@ -304,12 +323,14 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  editText(orgId: string, id: string, text: string) {
-    return this.whileStatus(orgId, id, OursCaptionStatus.PENDING_APPROVAL, {
-      text,
-      editedAt: new Date(),
-      ...noPrevious,
+  // QA R13-001: only over the version the editor opened (updatedAt, as the
+  // service checked it). A change since, in another tab, fails it.
+  async editText(orgId: string, id: string, text: string, updatedAt: Date) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.PENDING_APPROVAL, updatedAt },
+      data: { text, editedAt: new Date(), ...noPrevious },
     });
+    return count === 1;
   }
 
   // back to the version before the AI rewrites
@@ -369,15 +390,18 @@ export class CaptionRepository {
   // Takes one of the caption's AI rewrites before the (billed) call is made,
   // so double clicks can't go past the limit. giveBackRewrite returns it when
   // the call failed without being billed.
-  async claimRewrite(orgId: string, id: string, max: number) {
+  // QA R11-003: the post's version (updatedAt, as just read) stays as it is,
+  // since only a saved rewrite changes the post. A change since fails it.
+  async claimRewrite(orgId: string, id: string, max: number, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
         organizationId: orgId,
         id,
         status: OursCaptionStatus.PENDING_APPROVAL,
         rewriteCount: { lt: max },
+        updatedAt,
       },
-      data: { rewriteCount: { increment: 1 } },
+      data: { rewriteCount: { increment: 1 }, updatedAt },
     });
     return count === 1;
   }
@@ -403,7 +427,14 @@ export class CaptionRepository {
     });
   }
 
-  giveBackRewrite(orgId: string, id: string) {
+  // QA R11-003: the version stays as it was claimed, unless the post has
+  // changed meanwhile (then it has a new version anyway)
+  async giveBackRewrite(orgId: string, id: string, updatedAt: Date) {
+    const kept = await this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, rewriteCount: { gt: 0 }, updatedAt },
+      data: { rewriteCount: { decrement: 1 }, updatedAt },
+    });
+    if (kept.count) return kept;
     return this._draft.model.oursCaptionDraft.updateMany({
       where: { organizationId: orgId, id, rewriteCount: { gt: 0 } },
       data: { rewriteCount: { decrement: 1 } },
