@@ -54,7 +54,7 @@ The homepage's calendar is built by `pages/calendar.mjs`. Its default
 bakery week remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
 simulates scheduling without a connection. For a first post in the app,
-use Add Channel in Calendar, then Create Post, then Add to Calendar.
+use Add Channel in Calendar, then Create Post, then Schedule.
 On phones, open the Post menu to find that action. A reopened draft uses
 Schedule. Each guide links to
 `/?example=<key>#try` using its trade slug or channel icon. Only a known

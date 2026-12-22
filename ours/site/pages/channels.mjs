@@ -19,7 +19,7 @@ export const examples = {
     steps: [
       ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose the Page for this branch. If it’s missing, check which account you used and whether you can create Page content.'],
       ['Lead with the change', 'Choose Create Post and select your Page. Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
-      ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Add to Calendar.'],
+      ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Schedule.'],
     ],
   },
   instagram: {
@@ -36,7 +36,7 @@ export const examples = {
     steps: [
       ['Check the link', 'Connect Instagram through Facebook in Kanosena. Choose the professional account. If it’s missing, check the Page link and your access to that Page.'],
       ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the knot gives people a reason to look closer.'],
-      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Add to Calendar.'],
+      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
     ],
   },
   discord: {
@@ -53,7 +53,7 @@ export const examples = {
     steps: [
       ['Add the bot', 'Connect Discord in Kanosena. Choose the café’s server on Discord and review the permissions before you authorise the bot.'],
       ['Pick a text channel', 'Choose Create Post, then select the server and text channel. Seeing #games-night in a list doesn’t prove the bot can send there. Check its channel permissions.'],
-      ['Check who can reply', 'Make sure newcomers can read and reply there. Check any mentions and pick a local time when someone can answer questions. Then choose Add to Calendar.'],
+      ['Check who can reply', 'Make sure newcomers can read and reply there. Check any mentions and pick a local time when someone can answer questions. Then choose Schedule.'],
     ],
   },
   tumblr: {
@@ -71,7 +71,7 @@ export const examples = {
     steps: [
       ['Find the studio blog', 'Connect Tumblr in Kanosena and choose the blog you write for. If you also keep a personal blog, check the address as well as the title.'],
       ['Give the post a shape', 'Choose Create Post and select your blog. Try a short Title like “A lighter wing”. Put the story in the body. Leave Title empty if your opening line already does the job.'],
-      ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you choose Add to Calendar.'],
+      ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you choose Schedule.'],
     ],
   },
 };
