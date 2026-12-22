@@ -6,7 +6,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 
 ## Principles
 
-1. **Our code runs the steps; models do one job each.** The engine is a fixed workflow, not an open-ended agent loop. Anthropic's guidance is to start with the simplest tier that works, and to use autonomous agents only for open-ended work. Our steps are known in advance, and the fact check and approval must sit between them.
+1. **Our code runs the steps; models do one job each.** The engine is a fixed workflow, not an open-ended agent loop. Anthropic's guidance is to start with the simplest tier that works, and to use autonomous agents only for open-ended work. Our steps are known in advance, and the fact check and approval must sit between them. One exception is being measured: a Managed Agents version of the hands-off month, which our checks and the owner's approval still follow.
 2. **Facts come only from the sourced business profile** (and our checked UK dates). Brand memory, results and owner signals change how we choose and phrase. They never add claims.
 3. **Nothing is published without the owner's approval.** No AI step can reach the scheduler. Approval stays in `CaptionService.approve` (and `BlogPostService.approve` for blog posts, which only marks the post approved for the owner to copy). It schedules on a Sandbox channel, or with `OURS_REAL_CHANNEL_POSTS=true` on the owner's own channel for the post's platform.
 4. **Every step follows the same shape:**
@@ -34,6 +34,9 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Blog writer | Built, off (B1) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, the owner's news for the month, titles of recent posts, brand brief (E4, when on) | One draft blog post (title, search description, sections) and the facts it used | `blog-post`, and `blog-rewrite` for a rewrite (current post and owner note) |
 | Blog Checker | Built, off (B1) | `OURS_AI_CHECKER_MODEL` (Sonnet 5.5 until the long-post test set decides) | The post, profile facts, the owner's news, brand memory `avoid` and `phrases` lessons (E4, when on) | Pass, small exact edits, or drop, before the blog hard rules | `blog-check` |
 | Photo editor | Built, off (photo touch-ups) | `OURS_PHOTO_EDIT_MODEL` (Google's Nano Banana 3, `gemini-nano-banana-3`, Gemini API; Claude can't edit images) | One of the owner's own photos, a fixed touch-up kind and, for "remove", the owner's note | A touched-up copy the owner can choose; never a new photo | `photo-edit` |
+| Month makers | Built, off, nothing calls them yet ([hands-off-month.md](hands-off-month.md)) | `OURS_AI_MONTH_MODEL` (Opus 5.6) plans, writes, edits and draws; or one Managed Agents session on the same model | Confirmed facts, UK dates, tone, lessons, the owner's photo notes, the channels' styles and limits | A month of draft posts with their cards, drawings and video scenes | `month` (`month-check` for the Checker's part) |
+| Month Checker | Built, off | `OURS_AI_MONTH_CHECK_MODEL` (Sonnet 5.6) | The month and the facts | Doubts, for the editor and the owner; never a deletion | `month-check` |
+| Month hard rules | Built, off | none (code) | Posts, cards and scenes, facts, the platform's limits | Keep, put right once, or leave out | none |
 | Blog hard rules | Built, off (B1) | none (code) | Title, search description and body, facts | Keep or drop: the caption hard rules over the whole post, a profile fact must be used, and length and placeholder checks | none |
 
 ## Platforms
