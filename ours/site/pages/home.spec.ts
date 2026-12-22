@@ -300,14 +300,14 @@ describe('your business', () => {
     expect(word()).toBe('dog groomers');
   });
 
-  it('sends a profession without a guide to the list of guides', async () => {
+  it('links a profession to its own guide', async () => {
     await start();
     chip('Recruiters').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(get('business').textContent).toBe('Example recruitment agency');
-    expect(get('later').textContent).toContain('Jobs this week');
-    expect(get('guide').getAttribute('href')).toBe('/social-media-for/');
-    expect(get('guide').textContent).toBe('See our guides by trade');
+    expect(get('later').textContent).toContain('Advice for employers');
+    expect(get('guide').getAttribute('href')).toBe('/social-media-for/recruiters/');
+    expect(get('guide').textContent).toBe('Read the guide for recruiters');
     chip('Shops').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(get('guide').textContent).toBe('Read the guide for shops');

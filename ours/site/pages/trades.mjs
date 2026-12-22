@@ -20,7 +20,7 @@ export const CHECKED = '27/11/2026';
 // The list of guides shows them in these groups, in this order. Each guide says
 // its `group`, `one` (for headings such as "What should a dentist post?") and
 // `also`: other names people might type in the search box.
-export const groups = ['Professional services', 'Health, care and pets', 'Home and property', 'Food, shops and beauty', 'Leisure and events'];
+export const groups = ['Professional services and industry', 'Health, care and pets', 'Childcare and education', 'Home and property', 'Food, shops and beauty', 'Leisure and events'];
 
 export const trades = [
   {
@@ -314,7 +314,7 @@ export const trades = [
 
   {
     slug: 'accountants',
-    group: 'Professional services',
+    group: 'Professional services and industry',
     one: 'an accountant',
     also: ['bookkeeper', 'tax adviser', 'payroll'],
     name: 'Accountants and bookkeepers',
@@ -625,8 +625,13 @@ export const trades = [
       },
       {
         h: 'In England, waste carriers move to permits',
-        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles. A current registration generally lasts until it expires.',
+        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles.',
         src: ['Waste reforms (Norton Rose Fulbright)', 'https://www.nortonrosefulbright.com/en/insights/publications/2026/12/waste-reforms-uk-wide-digital-tracking-and-new-permits-for-carr'],
+      },
+      {
+        h: 'In England, your current waste registration will end',
+        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
+        src: ['Reforming the waste carrier system (GOV.UK)', 'https://www.gov.uk/government/publications/reforming-the-waste-carrier-broker-and-dealer-system/reforming-the-waste-carrier-broker-and-dealer-system'],
       },
       {
         h: 'Give the full price',
@@ -860,6 +865,8 @@ export const trades = [
       ['What can I post out of season?', 'What it’s honestly like, what’s open and when you’re next free.'],
     ],
   },
+
+  // The second set, in professions.mjs.
   ...professions,
 ];
 

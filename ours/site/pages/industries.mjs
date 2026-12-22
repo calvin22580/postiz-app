@@ -128,7 +128,7 @@ export const industries = {
     drafts: [
       ['Sold near you', 'Sold in [area]: a [number]-bedroom [type]. It had [number] viewings in [time]. If you’re wondering what yours might fetch, we’ll come and look: [link].', 'The outside of the home, with permission', 'Once the sale is legally binding', 'Don’t reveal the price or the owners without their agreement.'],
       ['New on the market', 'New in [area]: [number] bedrooms, [best true feature]. [Price], [tenure], [any lease costs], EPC rating [rating], council tax band [band]. Viewings from [date]. Details at [link].', 'The best room', 'Thursday', 'Every detail must match the listing. Copy the rating from the EPC, and order one before you advertise. If the home is exempt, say so.'],
-      ['To let', 'To let in [area]: [number]-bedroom [type], [one rent] a month, free from [date]. Deposit [amount], EPC rating [rating], council tax band [band]. Book a viewing at [link].', 'The living space', 'When it’s listed', 'In England, give one rent, never a range or “offers over”. In Scotland, add the registration numbers. Copy the rating from the EPC, and order one before you advertise. Agents in England must also link to their fees.'],
+      ['To let', 'To let in [area]: [number]-bedroom [type], [one rent] a month, available from [date]. Deposit [amount], EPC rating [rating], council tax band [band]. Book a viewing at [link].', 'The living space', 'When it’s listed', 'In England, give one rent, never a range or “offers over”. In Scotland, add the registration numbers. Copy the rating from the EPC, and order one before you advertise. Agents in England must also link to their fees.'],
       ['Living in the area', 'Three things people like about [area]: [true thing], [true thing] and [true thing]. The station is [number] minutes’ walk from [place].', 'A street or a park', 'Any week', 'Time the walk yourself. Avoid saying who an area suits.'],
       ['A seller asked us', '“[Real question]” The short answer is [answer]. Every sale is different, so ask us about yours: [contact].', 'The person answering', 'Any week', 'Leave out names, and don’t give legal or tax advice.'],
       ['Before a valuation', 'Having your home valued? Have these ready: [boiler dates], [lease details], [planning papers]. It helps us, or anyone, give you a fair figure.', 'Papers on a table', 'January and March', 'Keep it useful whichever agent they choose.'],
@@ -164,7 +164,7 @@ export const industries = {
   'dental-practices': {
     lead: 'Lots of adults are anxious about the dentist, so calm posts help. Show who they’ll see, what it costs and what happens at a first visit.',
     facts: [
-      ['Many adults feel anxious', 'In the Adult Oral Health Survey 2023 for England, 40% of adults with natural teeth had moderate or severe dental anxiety and another 15% had extreme anxiety.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
+      ['Many adults feel anxious', 'The Adult Oral Health Survey 2023 interviewed 2,285 adults in England. 40% of adults with natural teeth had moderate or severe dental anxiety and another 15% had extreme anxiety.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
       ['People can’t always find NHS care', 'In the same survey, 39% of those who’d used private care said it was because they couldn’t find an NHS dentist. Say clearly which patients you’re taking.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
       ['Cost affects what people choose', 'In the same survey of adults in England, 30% said cost had influenced the type of dental care they chose, and 23% had delayed treatment because of it. Put your prices where people can see them.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
     ],
@@ -222,8 +222,8 @@ export const industries = {
     lead: 'People join to feel stronger and better, and many are nervous about walking in. Make a first visit feel possible, then say when to come.',
     facts: [
       ['It’s not only about looks', 'In a UK study of more than 10,000 members, past members and possible members, 82% wanted physical strength and fitness and 79% wanted better mental health.', ['Consumer engagement report 2024 (ukactive, in HCM)', 'https://leisureopportunities.co.uk/news/UK-Actives-first-Consumer-Engagement-report-deep-dives-into-motivations-for-joining-and-leaving-gyms/353222']],
-      ['Confidence gets in the way', 'In the same study, 43% said they lacked the confidence to join. Show the person who’ll meet them.', ['Consumer engagement report 2024 (ukactive, in HCM)', 'https://leisureopportunities.co.uk/news/UK-Actives-first-Consumer-Engagement-report-deep-dives-into-motivations-for-joining-and-leaving-gyms/353222']],
-      ['So does the cost', '69% saw membership as too expensive. If you have a single class price or a short pass, say so.', ['Consumer engagement report 2024 (ukactive, in HCM)', 'https://leisureopportunities.co.uk/news/UK-Actives-first-Consumer-Engagement-report-deep-dives-into-motivations-for-joining-and-leaving-gyms/353222']],
+      ['Confidence gets in the way', 'In the same study, 43% of possible members said they lacked the confidence to go. Show the person who’ll meet them.', ['Consumer engagement report (ukactive)', 'https://ukactive.com/news/national-report-reveals-growing-consumer-demand-for-gyms-and-leisure-centres-as-ukactive-calls-for-government-to-slash-health-costs-for-nhs-and-business/']],
+      ['So does the cost', 'The price put off 69% of possible members in that study. If you have a single class price or a short pass, say so.', ['Consumer engagement report (ukactive)', 'https://ukactive.com/news/national-report-reveals-growing-consumer-demand-for-gyms-and-leisure-centres-as-ukactive-calls-for-government-to-slash-health-costs-for-nhs-and-business/']],
     ],
     plan: [
       ['Where', 'Use Instagram for classes and coaches, and Facebook for local people and events. Keep your timetable and hours right on Google too.'],
@@ -295,7 +295,7 @@ export const industries = {
     ],
     drafts: [
       ['Dog of the day', 'This is [dog’s name], a [breed] from [town]. Today we did [what was done]. [One true detail about them]. Our next free slot is [day and time].', 'The dog, relaxed', 'Any day', 'Ask the owner first.'],
-      ['A slot this week', '[Service] is free on [day] at [time], for a [size] dog. It costs from [total price]. Message us with your dog’s breed and last groom.', 'The empty table', 'The same week', 'The “from” price must be one people really pay.'],
+      ['A slot this week', 'We have a [service] appointment on [day] at [time], for a [size] dog. It costs from [total price]. Message us with your dog’s breed and last groom.', 'The empty table', 'The same week', 'The “from” price must be one people really pay.'],
       ['A puppy’s first visit', 'First visits here are short. We [step one], [step two], and stop if they’ve had enough. Come from about [age], once your vet says it’s fine.', 'A puppy on the table', 'January', 'Describe your real routine.'],
       ['Check who you’re leaving them with', 'We hold [certificate], we’re insured for [amount] and our licence is [name and number, if you need one]. Ask anyone you use for the same.', 'Your certificate on the wall', 'Every couple of months', 'It must all be current. Don’t suggest you hold a licence that doesn’t exist.'],
       ['Holiday dates', 'We have [number] boarding places left for [dates]. New dogs need [trial stay or visit] first, and the next dates for that are [dates].', 'Where they sleep', 'April', 'Stay within your licence limit.'],
@@ -335,8 +335,8 @@ export const industries = {
     lead: 'Friends, family and searching online are the top sources of holiday ideas. Give past guests something to pass on, and post your gaps early enough to fill them.',
     facts: [
       ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online and 24% said social media. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
-      ['Dogs can bring bookings', 'Sykes says owners on its books who accept pets get 8 more bookings on average and earn 16% more. That’s one letting agency’s own figures. If you take dogs, say so.', ['Holiday Letting Outlook 2026 (Sykes Holiday Cottages)', 'https://www.sykescottages.co.uk/blog/wp-content/uploads/2026/04/PR-26-02-HolidayOutlookReportV5-2.pdf']],
-      ['January to plan, August to fill', 'UK Google searches for “dog friendly cottages” peak in January. Searches for “last minute cottages” peak in July and August.', ownSearches],
+      ['People plan with dogs in January', 'UK Google searches for “dog friendly cottages” peak in January. If you take dogs, say so in your winter posts.', ownSearches],
+      ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches],
     ],
     plan: [
       ['Where', 'Start with Facebook for past guests, and Instagram for the views, the rooms and the area. Keep your photos and directions right on Google too.'],
@@ -351,7 +351,7 @@ export const industries = {
       ['Christmas and New Year', 'December 2027', 'September', 'Dates left and what’s included'],
     ],
     drafts: [
-      ['A gap to fill', '[Room or cottage] is free from [date] to [date]. It sleeps [number] and costs [total price] for [number] nights, with everything included. Book at [link].', 'The room today', 'Two to four weeks before', 'Give the full price, with any visitor levy, and the energy rating if you have a certificate. In Scotland, add the licence number and the most guests allowed.'],
+      ['A gap to fill', '[Room or cottage] is available from [date] to [date]. It sleeps [number] and costs [total price] for [number] nights, with everything included. Book at [link].', 'The room today', 'Two to four weeks before', 'Give the full price, with any visitor levy, and the energy rating if you have a certificate. In Scotland, add the licence number and the most guests allowed.'],
       ['What’s good this week', 'If you’re here this week: [true thing] and [true thing]. We went to [place] on [day] and [honest opinion].', 'Your own photo', 'Monday', 'Check it’s open.'],
       ['Bringing the dog', 'Dogs are welcome in [rooms]. It costs [price], and we leave out [real items]. The best walk from the door is [route], about [time].', 'A dog guest, with permission', 'January', 'Say what isn’t allowed too. If it advertises a stay in Scotland, add your licence details.'],
       ['Who you’ll meet', 'We’re [names]. We took this place on in [year] because [true reason]. If you want to know about [topic], ask [name].', 'You, at the door', 'Twice a year', 'True facts only.'],
@@ -359,5 +359,6 @@ export const industries = {
       ['Getting in and around', 'There are [number] steps to the front door, and the bathroom has [detail]. Parking is [detail]. If you’re not sure it’ll suit you, call [number].', 'The entrance', 'Any week', 'Measure and count it yourself first.'],
     ],
   },
+
   ...professionResearch,
 };
