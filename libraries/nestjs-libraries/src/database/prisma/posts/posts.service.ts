@@ -49,6 +49,7 @@ import {
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
+import { assertChannelsAvailable } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability'; // OURS (2026-12-22): no schedule on a disabled or removed channel (QA R12-003)
 import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
 import { ownMedia } from '@gitroom/nestjs-libraries/ours/media/own.media'; // OURS (2026-12-21): media refresh scope
@@ -1249,6 +1250,7 @@ export class PostsService {
     calendar?: CalendarWrite<CreatePostDto['posts'][number]> // OURS (2026-12-12): calendar only
   ): Promise<any[]> {
     assertDirectPostingAllowed(creationMethod, body.type); // OURS (2026-11-16): posts from the API, CLI and MCP need the owner's approval (drafts only)
+    await assertChannelsAvailable(body, (id) => this._integrationService.getIntegrationById(orgId, id)); // OURS (2026-12-22): refuse a schedule on a channel disabled or removed since it was chosen (QA R12-003)
     const postList = [];
     const batchId = uuidv4();
 
