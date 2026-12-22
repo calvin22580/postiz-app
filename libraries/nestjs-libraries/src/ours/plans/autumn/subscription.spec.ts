@@ -163,9 +163,9 @@ describe('AutumnSubscription.overview', () => {
   it('says a trial was used only for the workspace that had it', async () => {
     const { subscription } = service();
     request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: 'org-2' }] })));
-    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: false, trialOffer: null });
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: false, trialElsewhere: true, trialOffer: null });
     request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
-    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: true, trialOffer: null });
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: true, trialElsewhere: false, trialOffer: null });
   });
 
   it('never shows the card or invoices to someone who is not an admin', async () => {

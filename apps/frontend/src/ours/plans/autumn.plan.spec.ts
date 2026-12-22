@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
   salesOpen: true, paysWith: null,
-  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialOffer: null, trialCharges: true,
+  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });
@@ -251,13 +251,15 @@ describe('Autumn plan screen', () => {
   });
 
   // OURS (2026-12-22)
-  it('tells a new business its owner’s free trial went to another account, and only then', async () => {
-    const used = 'You’ve already used your free trial on another account';
-    const fresh = { ...none, trialUsed: false } as const;
+  it('tells a new business why it has no free trial and what Standard costs, and only then', async () => {
+    const used = 'the owner of this business has already used theirs on another account.';
+    const fresh = { ...none, trialUsed: false, trialElsewhere: true } as const;
     const paid = { id: 'in_1', date: '2026-12-19', minor: 2900, currency: 'GBP', status: 'paid', url: null };
     for (const [overrides, said] of [
       [{}, true],
       [{ salesOpen: false }, true],
+      // held by an account that never finished starting it: no claim it was used
+      [{ trialElsewhere: false }, true],
       [{ trialUsed: true }, false],
       [{ trialCharges: false }, false],
       [{ invoices: [paid] }, false],
@@ -267,7 +269,7 @@ describe('Autumn plan screen', () => {
       request.mockResolvedValueOnce(reply(plan({ ...fresh, ...overrides } as Partial<AutumnPlan>)));
       const { unmount } = mount();
       const words = text(await screen.findByTestId('plan-none'));
-      expect(words.includes(used)).toBe(said);
+      expect(words.includes(used)).toBe(said && !('trialElsewhere' in overrides));
       expect(words.includes('already scheduled')).toBe(!said);
       if (said) {
         expect(words).toContain('Standard costs £29 a month.');

@@ -40,6 +40,8 @@ export type AutumnPlanView = {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // another workspace with this sign-up address had the one free trial
+  trialElsewhere: boolean;
   // days of free trial this workspace can start now, or null. It takes a card
   // and Standard is charged when it ends, unless cancelled first
   trialOffer: number | null;
@@ -267,6 +269,8 @@ export class AutumnSubscription {
     // this workspace's own trial: the list has others with the same sign-up address
     view.trialUsed = customer.trials_used.some(
       (t) => t.plan_id === STANDARD_PLAN_ID && (t.customer_id ?? organizationId) === organizationId);
+    view.trialElsewhere = customer.trials_used.some(
+      (t) => t.plan_id === STANDARD_PLAN_ID && !!t.customer_id && t.customer_id !== organizationId);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
     if (canManage && 'payment_methods' in customer) {
@@ -323,6 +327,7 @@ export class AutumnSubscription {
       trialEndsAt: day(plan?.trialEndsAt && (status === 'trialing' || +plan.trialEndsAt > Date.now()) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
+      trialElsewhere: false,
       trialOffer: null,
       trialCharges: true,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
