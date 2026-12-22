@@ -54,10 +54,11 @@ export async function guardedStatus(
 // V112 supplies its original snapshot with provider failures. A stale run
 // must never mark an edited revision, cancelled root or published post ERROR.
 export async function recordHeldOutcome(
-  db: PrismaClient, posts: PostsService, id: string, body?: (Post & { integration?: Integration })[]
+  db: PrismaClient, posts: PostsService, id: string, body?: (Post & { integration?: Integration })[],
+  err?: unknown
 ) {
-  // OURS (2026-12-22): a run that outlived the owner's draft or stopped repeat leaves the post as it is.
-  if (await keepsWithdrawnState(posts, id, body)) return true;
+  // OURS (2026-12-22): a run that outlived the owner's draft, stopped repeat or failure leaves the post as it is.
+  if (await keepsWithdrawnState(posts, id, body, err)) return true;
   const root = Array.isArray(body) && body[0];
   if (!root || root.id !== id || !root.organizationId || !root.group || !root.integration) {
     return guardedStatus(db, posts, id);

@@ -609,7 +609,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
-    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body)) return; // OURS (2026-12-17): protect newer revisions and receipts
+    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body, err)) return; // OURS (2026-12-22): protect newer revisions, receipts and posts no longer queued
     await this._postService.changeState(id, state, err, body);
   }
 

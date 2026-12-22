@@ -106,6 +106,7 @@ export class PostsRepository {
         organizationId: true,
         integration: { select: { providerIdentifier: true } },
         state: true,
+        intervalInDays: true, // OURS (2026-12-22): a stopped repeat is read without the channel's credentials
       },
     });
   }

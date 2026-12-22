@@ -136,3 +136,64 @@ it('still records a failure reported with the post it failed', async () => {
   await (queues.main as any).changeState('post', 'ERROR', 'comment failed', [{ ...row }]);
   expect(posts.changeState).toHaveBeenCalledTimes(1);
 });
+
+it('does not send a failed repeating post from a run that outlived the failure', async () => {
+  // the frozen workflows end a series at its first failure; only a run that
+  // was not stopped, or a stale "Already posted", can still reach it
+  row = { ...row, state: 'ERROR', error: 'bad body' };
+  await run(true);
+  expect(publish).not.toHaveBeenCalled();
+  expect(posts.changeState).not.toHaveBeenCalled();
+  expect(row).toMatchObject({ state: 'ERROR', error: 'bad body' });
+});
+
+it('does not send a published post whose interval is not a positive number of days', async () => {
+  for (const intervalInDays of [0, -1]) {
+    row = { ...row, state: 'PUBLISHED', intervalInDays };
+    await run(true);
+  }
+  expect(publish).not.toHaveBeenCalled();
+  expect(row.state).toBe('PUBLISHED');
+});
+
+it('leaves a repeating post that went out as it is when a stale run finds it already posted', async () => {
+  row = { ...row, state: 'PUBLISHED' };
+  await run();
+  expect(publish).not.toHaveBeenCalled();
+  expect(posts.changeState).not.toHaveBeenCalled();
+  expect(row).toMatchObject({ state: 'PUBLISHED', error: null });
+  // and its next repeats still go out: this one and the one after it
+  await run(true);
+  expect(publish).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a failed post\'s reason when a stale run finds it already posted', async () => {
+  row = { ...row, state: 'ERROR', error: 'bad body' };
+  await run();
+  expect(posts.changeState).not.toHaveBeenCalled();
+  expect(row.error).toBe('bad body');
+});
+
+it('decides without reading the channel or its credentials', async () => {
+  const read = posts.getPostById;
+  posts.getPostById = async () => { throw new Error('cannot decrypt the channel token'); };
+  try {
+    row = { ...row, state: 'PUBLISHED', intervalInDays: null };
+    await expect((queues.main as any).changeState('post', 'ERROR', 'No Post')).resolves.toBeUndefined();
+    expect(posts.changeState).not.toHaveBeenCalled();
+  } finally {
+    posts.getPostById = read;
+  }
+});
+
+it('records the failure as before when the state read fails', async () => {
+  const read = posts.getPostState;
+  posts.getPostState = async () => { throw new Error('database unavailable'); };
+  try {
+    row = { ...row, state: 'PUBLISHED', intervalInDays: null };
+    await (queues.main as any).changeState('post', 'ERROR', 'comment failed', [{ ...row }]);
+    expect(posts.changeState).toHaveBeenCalledTimes(1);
+  } finally {
+    posts.getPostState = read;
+  }
+});
