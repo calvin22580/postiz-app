@@ -331,7 +331,7 @@ describe('choosing pages', () => {
     // the homepage is in English, everything else isn't in a part at all
     expect(ownPart(new URL('https://a.example/en'), links)).toBe('');
     const addresses = new SiteAddresses(home, [], '/uk/en/');
-    ['/fr/fr/about', '/mena/en/about', '/uk/en/about', '/our-life/ethics'].forEach((p) => addresses.add(new URL(p, home).toString()));
+    ['/fr/fr/about', '/mena/en_ae/about', '/uk/en/mailto:hello@a.example', '/uk/en/about', '/our-life/ethics'].forEach((p) => addresses.add(new URL(p, home).toString()));
     expect([1, 2, 3].map(() => addresses.next('page')?.url)).toEqual(['https://a.example/uk/en/about', 'https://a.example/our-life/ethics', undefined]);
     // sitemaps are kept outside it
     expect(addresses.otherVersion('/sitemap.xml')).toBe(false);
@@ -549,6 +549,16 @@ describe('reading a whole site', () => {
       );
     };
     expect((await start({ '/': short })).pages).toHaveLength(1);
+  });
+
+  it('leaves out events that are over', async () => {
+    const { pages, skipped } = await start({
+      '/': `${text('home')}<a href="/events/fair">Fair</a><a href="/events/talk">Talk</a>`,
+      '/events/fair': `<p>This event has passed.</p>${text('fair')}`,
+      '/events/talk': text('talk'),
+    });
+    expect(paths(pages)).toEqual(['/', '/events/talk']);
+    expect(skipped).toEqual([{ url: 'https://a.example/events/fair', reason: 'over' }]);
   });
 
   it('gives up on a folder the site no longer has', async () => {

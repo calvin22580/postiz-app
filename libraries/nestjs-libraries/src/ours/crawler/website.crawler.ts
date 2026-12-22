@@ -9,6 +9,7 @@ import {
   dropRepeatedLines,
   forOurCountry,
   isBlogFront,
+  isOver,
   isPostSitemap,
   laterPage,
   MAX_SITE_PAGES,
@@ -409,6 +410,10 @@ export class WebsiteCrawler {
         const seemsPost = (page.article && knowsArticles) || (target.kind === 'post' && !!day);
         const kind = listed || (seemsPost && !never) ? 'post' : 'page';
         addresses.read(target.url, kind);
+        if (kind === 'page' && isOver(page.text)) {
+          skipped.push({ url: target.url, reason: 'over' });
+          continue;
+        }
         const same = pages.find((p) => saysTheSame(page.text, p.text));
         if (same) {
           addresses.copies(same.url, key);

@@ -40,7 +40,7 @@ const pageLink = (link: string) => {
 export const pageAddress = (link: string, home: URL): URL | null => {
   const u = pageLink(link);
   if (!u || siteKey(u.hostname) !== siteKey(home.hostname)) return null;
-  if (SKIP_EXT.test(u.pathname.toLowerCase())) return null;
+  if (SKIP_EXT.test(u.pathname.toLowerCase()) || /\/(mailto|tel):/i.test(u.pathname)) return null;
   u.search = '';
   return u;
 };
@@ -107,7 +107,7 @@ const SHOP_FOLDER = /^(products?|product-category|collections?|shop|store)$/;
 
 // The parts of a path, without the country or language it may start with
 // (/uk/en/about, /en-gb/about).
-const COUNTRY_OR_LANGUAGE = /^[a-z]{2}(-[a-z]{2})?$/;
+const COUNTRY_OR_LANGUAGE = /^[a-z]{2}([-_][a-z]{2})?$/;
 const partsOf = (path: string) => {
   const parts = path.toLowerCase().split('/').filter(Boolean);
   const from = parts.findIndex((p) => !COUNTRY_OR_LANGUAGE.test(p));
@@ -383,6 +383,9 @@ export class SiteAddresses {
     this._copies.set(key, known);
   }
 }
+
+// What calendars on a website say about an event once it is over
+export const isOver = (text: string) => /\bthis event (has|is) (now )?(passed|finished|ended|over)\b/i.test(text);
 
 // What a sitemap file lists. A sitemap is untrusted, so it is cut up without
 // regular expressions that could run away on a hostile file.
