@@ -43,7 +43,7 @@ test('simulated results are labelled, small samples change nothing, and the API 
     for (const c of approved) {
       const res = await page.request.post(`${BACKEND}/ours/captions/${c.id}/approve`, {
         headers,
-        data: { integrationId: channels[0].id },
+        data: { integrationId: channels[0].id, version: c.version },
       });
       expect(res.ok(), await res.text()).toBeTruthy();
     }

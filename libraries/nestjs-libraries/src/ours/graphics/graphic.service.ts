@@ -48,6 +48,12 @@ export class GraphicService {
     };
   }
 
+  // QA R11-003: when the colour or logo graphics are drawn with last changed
+  // (null: never chosen), so a post's version follows them
+  async brandKitUpdatedAt(orgId: string) {
+    return (await this._brandKitRepository.getKit(orgId))?.updatedAt ?? null;
+  }
+
   async setColour(orgId: string, colour: string) {
     await this._brandKitRepository.setColour(orgId, colour.toUpperCase());
     return this.getBrandKit(orgId);
@@ -103,7 +109,9 @@ export class GraphicService {
   }
 
   // The graphic for one post, or null when the profile has too little to put
-  // on it. Reads the profile and brand kit each time.
+  // on it. Reads the profile and brand kit each time, and says when the ones
+  // it drew from last changed (QA R11-003), so an approval can tell whether
+  // they are still the ones the owner saw.
   async render(
     orgId: string,
     body: { platform: CaptionPlatform; layout: GraphicLayout; facts: GraphicFact[] }
@@ -123,7 +131,11 @@ export class GraphicService {
       brandColour: kit?.colour || DEFAULT_BRAND_COLOUR,
       logo: kit?.logo ? Buffer.from(kit.logo) : null,
     });
-    return { png, layout: content.layout };
+    return {
+      png,
+      layout: content.layout,
+      drawnFrom: { profile: profile.updatedAt, brandKit: kit?.updatedAt ?? null },
+    };
   }
 
   // Saves a finished graphic to the organisation's media library (upstream's

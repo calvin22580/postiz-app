@@ -17,8 +17,10 @@ import {
   CaptionChannel,
   CaptionWeek,
   captionWeekKey,
+  CHANGED_SINCE_SEEN_ALL,
   isBusinessSwitchedRefusal,
   isCaptionWeekResponse,
+  isChangedSinceSeen,
   useCaptionChannels,
   useCaptionWeek,
   useChannelChoices,
@@ -29,17 +31,19 @@ import {
   readError,
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { useBrandKit } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { BRAND_KIT_KEY, useBrandKit } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
   aPlatform,
   CaptionCard,
   type CaptionCopy,
+  type CardActivity,
   Destination,
   PLATFORMS,
   PrimarySmallButton,
@@ -389,15 +393,33 @@ type BatchResult = {
   failed: { caption: Caption; reason: string }[];
   unconfirmed?: Caption;
   stopped?: boolean;
+  // QA R11-003: a post changed after this page showed it, so nothing more
+  // was approved
+  changed?: boolean;
+  // a refusal other than of that one post, so nothing more was tried
+  halted?: boolean;
+  // QA R14-002, R15-004: the owner started changing a post (typing, or a
+  // save on its way), so nothing more was approved
+  interrupted?: boolean;
   limitReached?: { reason: string; remaining: number };
+  // review P1: the posts sent for approval, apart from those the server
+  // said it didn't approve. They show as waiting until the posts reload.
+  sent: string[];
 };
 
-type BatchProgress = { current: number; total: number };
+type BatchProgress = { current: number; total: number; sent: string[] };
 type Batch = {
   result: BatchResult | null;
   progress: BatchProgress | null;
   busy: boolean;
+  // the posts couldn't be reloaded after the result, and are still on screen
+  reloadFailed: boolean;
+  // review P1: posts "Approve all" has sent, which can't be changed until
+  // the posts have reloaded (each is approved, or may be)
+  sent: string[];
   report: (value: BatchProgress | BatchResult) => void;
+  // review P1: reads the posts again after a failed reload
+  retry: () => void;
 };
 
 // An unsuccessful read hides the list, but an approval already sent may still
@@ -407,7 +429,13 @@ const useBatch = (
   org: string | undefined,
   weekId: string | undefined,
   checking: boolean,
-  refresh?: () => Promise<unknown>
+  refresh?: () => Promise<unknown>,
+  // review P1: the read the posts on screen came from, and the number the
+  // next read will get (useCaptionWeek). Posts read after the reload began
+  // (by it, a retry, or after a change to one post) show what was sent as it
+  // is, so it can be changed again. Posts read earlier can't.
+  loaded = 0,
+  nextRead?: () => number
 ): Batch => {
   const [receipt, setReceipt] = useState<{
     scope: { org?: string; weekId?: string };
@@ -421,16 +449,35 @@ const useBatch = (
   // from this page once per result, even if the original list has gone away.
   // On the error screen the owner's next retry will read the saved week.
   const handled = useRef<BatchResult | null>(null);
+  // review P1 #2: a reload that keeps the posts on screen (while an owner's
+  // words are open) isn't SWR's own check, so its state is kept here
+  // `need`: the number of the first read this reload makes, taken before it
+  // starts. Once the reload has settled, the posts on screen must come from
+  // that read or a later one, whatever became of the reload itself.
+  const [reload, setReload] = useState<{ result: BatchResult; settled: boolean; need: number } | null>(null);
+  const start = useCallback((result: BatchResult) => {
+    if (!refresh) return;
+    const attempt = { result, settled: false, need: nextRead ? nextRead() : 0 };
+    const settle = () => setReload((latest) => (latest === attempt ? { ...attempt, settled: true } : latest));
+    setReload(attempt);
+    Promise.resolve(refresh()).then(settle, settle);
+  }, [refresh, nextRead]);
   useLayoutEffect(() => {
     if (handled.current === result) return;
     handled.current = result;
-    if (result) void refresh?.();
-  }, [result, refresh]);
+    if (result) start(result);
+  }, [result, start]);
+  const reloading = !!result && reload?.result === result && !reload.settled;
+  const busy = !!progress || (!!result && (checking || reloading));
+  const reloadFailed = !!result && reload?.result === result && reload.settled && loaded < reload.need;
   return {
     result,
     progress,
-    busy: !!progress || (!!result && checking),
+    busy,
+    reloadFailed,
+    sent: progress ? progress.sent : result && (busy || reloadFailed) ? result.sent : [],
     report: (next) => setReceipt((latest) => latest.scope === scope ? { scope, value: next } : latest),
+    retry: () => { if (result && reloadFailed) start(result); },
   };
 };
 
@@ -440,13 +487,63 @@ const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
   </span>
 );
 
-const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
+// captions: the week's posts as they are now, when they could be loaded.
+// typed: posts holding words the owner typed (an edit, or a rewrite note).
+const BatchNotice: FC<{
+  result: BatchResult;
+  captions?: Caption[];
+  typed?: number;
+  reloadFailed?: boolean;
+  onRetry?: () => void;
+}> = ({ result, captions, typed = 0, reloadFailed = false, onRetry }) => {
+  const t = useT();
   const { limitReached } = result;
+  // QA R14-001: a post approved since (one by one, or in another tab) is no
+  // longer one we couldn't schedule
+  const failed = captions
+    ? result.failed.filter(({ caption }) =>
+        captions.some((c) => c.id === caption.id && c.status === 'PENDING_APPROVAL'))
+    : result.failed;
   return (
     <div className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
       {result.ok > 0 && <p>Approved and scheduled {result.ok} {result.ok === 1 ? 'post' : 'posts'}.</p>}
+      {result.changed && (
+        <p data-testid="captions-approve-all-changed">
+          {t('ours_captions_changed_since_seen', CHANGED_SINCE_SEEN_ALL)}
+        </p>
+      )}
       {result.stopped && (
         <p>The posts or channels changed, so we stopped. Review the remaining drafts before approving them.</p>
+      )}
+      {result.interrupted && (
+        <p data-testid="captions-approve-all-stopped-unsaved">
+          {/* review P1 #1: only while typed words are still open */}
+          {typed > 0
+            ? t(
+                'ours_captions_approve_all_stopped_unsaved',
+                'We stopped because a post has words you’ve typed and not saved yet. Finish or cancel them, then approve the rest.'
+              )
+            : t(
+                'ours_captions_approve_all_stopped_changed',
+                'We stopped because you changed a post while approving. Check it, then approve the rest when you’re ready.'
+              )}
+        </p>
+      )}
+      {reloadFailed && (
+        <p data-testid="captions-approve-all-reload-failed">
+          {/* review P1: the posts sent stay locked until a read succeeds */}
+          {t(
+            'ours_captions_approve_all_reload_failed',
+            'We couldn’t load your posts just now, so some may not show what was approved. Those stay locked until your posts load.'
+          )}
+          {typed > 0 &&
+            ` ${t('ours_captions_approve_all_reload_failed_typed', 'Your unsaved words are still here.')}`}{' '}
+          {onRetry && (
+            <button type="button" className="underline" data-testid="captions-approve-all-retry" onClick={onRetry}>
+              {t('ours_captions_approve_all_retry', 'Try again')}
+            </button>
+          )}
+        </p>
       )}
       {result.unconfirmed && (
         <p>
@@ -461,17 +558,22 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
           {` ${limitReached.remaining} ${limitReached.remaining === 1 ? 'post is' : 'posts are'} still waiting for you.`}
         </span>
       )}
-      {result.failed.length > 0 && (
+      {failed.length > 0 && (
         <>
-          <p>We couldn’t schedule {result.failed.length === 1 ? 'this post' : 'these posts'}.</p>
-          <ul className="list-disc pl-[20px]">
-            {result.failed.map(({ caption, reason }) => (
+          <p>We couldn’t schedule {failed.length === 1 ? 'this post' : 'these posts'}.</p>
+          <ul className="list-disc pl-[20px]" data-testid="captions-approve-all-failed">
+            {failed.map(({ caption, reason }) => (
               <li key={caption.id}>
                 {newDayjs(caption.scheduledFor).format('dddd')} {PLATFORMS[caption.platform].label}:{' '}
                 <PlanMessage text={reason} />
               </li>
             ))}
           </ul>
+          {result.halted && (
+            <p data-testid="captions-approve-all-halted">
+              {t('ours_captions_approve_all_halted', 'We stopped there, so the posts after it are still waiting for you.')}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -484,10 +586,20 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
 // channel or Pinterest board still to pick) are left waiting.
 const ApproveAll: FC<{
   waiting: Caption[];
+  // the week's posts as they are now
+  captions: Caption[];
   destinationFor: (caption: Caption) => Destination | null;
   batch: Batch;
-}> = ({ waiting: allWaiting, destinationFor, batch }) => {
+  // the brand kit the previews are drawn with
+  brandVersion?: string | null;
+  // QA R14-002, review P1: posts holding words the owner typed (an edit, or
+  // a rewrite note)
+  typed?: number;
+  // QA R15-004: changes to posts (or the brand kit) still on their way
+  saving?: number;
+}> = ({ waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, typed = 0, saving = 0 }) => {
   const fetch = useFetch();
+  const t = useT();
   const [confirming, setConfirming] = useState<string | null>(null);
   const waiting = allWaiting.flatMap((caption) => {
     const to = destinationFor(caption);
@@ -496,10 +608,26 @@ const ApproveAll: FC<{
   const leftOut = allWaiting.length - waiting.length;
   // Each confirmation belongs to these exact posts and destinations. A new
   // render with the same values is fine. Losing and regaining a channel is not.
-  const plan = JSON.stringify(waiting.map(({ caption, to }) => [
-    caption.id, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
-  ]));
-  if (confirming !== null && confirming !== plan) setConfirming(null);
+  // QA R11-003: nor is a new brand kit, which changes the pictures at once,
+  // before the posts' versions reload.
+  const plan = JSON.stringify([brandVersion, waiting.map(({ caption, to }) => [
+    caption.id, caption.version, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
+  ])]);
+  // QA R14-002: typed words (an edit, or a rewrite note) would be lost, and
+  // the saved wording scheduled, so the owner finishes or cancels them
+  // first. QA R15-004: a change on its way gives a post a new version, so
+  // approving waits for it.
+  // review P1: nor while the posts it sent may show as waiting (a failed
+  // reload), so none is sent twice
+  const held = typed > 0 || saving > 0 || batch.reloadFailed;
+  if (confirming !== null && (confirming !== plan || held)) setConfirming(null);
+  // interrupted: the owner started changing a post since the batch began,
+  // even if that change has already been saved
+  const hold = useRef({ held, interrupted: false });
+  useLayoutEffect(() => {
+    hold.current.held = held;
+    if (held) hold.current.interrupted = true;
+  });
   const current = useRef<{ running: boolean } | null>(null);
   useLayoutEffect(() => {
     current.current = { running: false };
@@ -516,19 +644,34 @@ const ApproveAll: FC<{
 
   const run = async () => {
     const confirmed = current.current;
-    if (!confirmed || confirmed.running || batch.busy || confirming !== plan) return;
+    if (!confirmed || confirmed.running || batch.busy || confirming !== plan || hold.current.held) return;
     confirmed.running = true;
+    hold.current.interrupted = false;
     setConfirming(null);
-    const result: BatchResult = { ok: 0, failed: [] };
+    const result: BatchResult = { ok: 0, failed: [], sent: [] };
     for (const [i, { caption, to }] of waiting.entries()) {
+      // the owner started changing a post (an edit, or another change) while
+      // the batch ran: said first, as it can also change the posts
+      if (hold.current.interrupted) {
+        result.interrupted = true;
+        break;
+      }
       if (current.current !== confirmed) {
         result.stopped = true;
         break;
       }
-      batch.report({ current: i + 1, total: waiting.length });
+      result.sent.push(caption.id);
+      batch.report({ current: i + 1, total: waiting.length, sent: [...result.sent] });
+      // QA R11-003: the version the owner confirmed, and the posts still to
+      // come as they saw them. If any has changed since, nothing is approved.
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ integrationId: to.channelId, choice: to.choice }),
+        body: JSON.stringify({
+          integrationId: to.channelId,
+          choice: to.choice,
+          version: caption.version,
+          batch: waiting.slice(i + 1).map((next) => ({ id: next.caption.id, version: next.caption.version })),
+        }),
       }).catch(() => null);
       // The server may already have scheduled this post. Stop without retrying.
       if (!res || res.status === 408 || res.status >= 500) {
@@ -537,6 +680,14 @@ const ApproveAll: FC<{
       }
       if (res.ok) {
         result.ok++;
+        continue;
+      }
+      // refused: this post was not approved
+      result.sent.pop();
+      if (await isChangedSinceSeen(res)) {
+        // the result reloads the week, with the changed post still waiting
+        result.changed = true;
+        break;
       } else {
         const reason = (await readError(res)) || 'We couldn’t schedule it.';
         if (res.status === 403) {
@@ -544,6 +695,13 @@ const ApproveAll: FC<{
           break;
         }
         result.failed.push({ caption, reason });
+        // Only a refusal of this one post (400) lets the rest go on. Anything
+        // else (a post gone, a clash, the session) stops the batch.
+        if (res.status !== 400) {
+          // only when there are posts after it still waiting
+          result.halted = i < waiting.length - 1;
+          break;
+        }
       }
     }
     confirmed.running = false;
@@ -570,15 +728,42 @@ const ApproveAll: FC<{
           <SecondaryButton onClick={() => setConfirming(null)}>Cancel</SecondaryButton>
         </div>
       ) : (
-        <div>
-          <PrimarySmallButton testId="captions-approve-all" onClick={() => setConfirming(plan)}>
-            Approve all {waiting.length} waiting
+        <div className="flex flex-wrap items-center gap-[10px]">
+          <PrimarySmallButton
+            testId="captions-approve-all"
+            disabled={held}
+            onClick={() => { if (!hold.current.held) setConfirming(plan); }}
+          >
+            {saving > 0 && typed === 0
+              ? t('ours_captions_approve_all_saving', 'Saving…')
+              : `Approve all ${waiting.length} waiting`}
           </PrimarySmallButton>
+          {typed > 0 && (
+            <span className="text-[14px]" data-testid="captions-approve-all-unsaved">
+              {typed === 1
+                ? t(
+                    'ours_captions_approve_all_unsaved_one',
+                    'A post has words you’ve typed and not saved yet. Finish or cancel them before approving all.'
+                  )
+                : t(
+                    'ours_captions_approve_all_unsaved_many',
+                    'Some posts have words you’ve typed and not saved yet. Finish or cancel them before approving all.'
+                  )}
+            </span>
+          )}
         </div>
       ))}
       <div role="status" className={!progress && !batch.result ? 'sr-only' : undefined}>
         {progress && <BatchProgressNotice progress={progress} />}
-        {batch.result && <BatchNotice result={batch.result} />}
+        {batch.result && (
+          <BatchNotice
+            result={batch.result}
+            captions={captions}
+            typed={typed}
+            reloadFailed={batch.reloadFailed}
+            onRetry={batch.retry}
+          />
+        )}
       </div>
     </div>
   );
@@ -619,9 +804,12 @@ const ReviewBar: FC<{
   destinationFor: (caption: Caption) => Destination | null;
   manualOnly: boolean;
   batch: Batch;
-}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch }) => {
+  brandVersion: string | null;
+  typed: number;
+  saving: number;
+}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch, brandVersion, typed, saving }) => {
   if (!week.captions.length) {
-    return <ApproveAll batch={batch} waiting={[]} destinationFor={destinationFor} />;
+    return <ApproveAll batch={batch} waiting={[]} captions={[]} destinationFor={destinationFor} />;
   }
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
@@ -663,7 +851,15 @@ const ReviewBar: FC<{
       </div>
       {/* A channel refresh can remove every destination while a batch is running.
           Keep its result visible. ApproveAll hides the action if none are ready. */}
-      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} />
+      <ApproveAll
+        batch={batch}
+        waiting={waiting}
+        captions={week.captions}
+        destinationFor={destinationFor}
+        brandVersion={brandVersion}
+        typed={typed}
+        saving={saving}
+      />
     </div>
   );
 };
@@ -672,8 +868,13 @@ const WeekList: FC<{
   week: CaptionWeek;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: Batch;
-  onChanged: () => Promise<unknown>;
-}> = ({ week, availability, batch, onChanged }) => {
+  // a change on one post (QA R13-001), or the brand kit (review P1 #3):
+  // never swaps the posts for an error, so no typed words are lost
+  onCardChanged: () => Promise<unknown>;
+  // review P1 #2: how many posts hold words the owner typed, for the page's
+  // reloads to keep them on screen
+  typedOpen: { current: number };
+}> = ({ week, availability, batch, onCardChanged, typedOpen }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -719,6 +920,36 @@ const WeekList: FC<{
     };
   };
   const [filter, setFilter] = useState<Filter>('all');
+  // QA R14-002, R15-001, R15-004: what each card is doing, by post
+  const [activity, setActivity] = useState<Record<string, CardActivity>>({});
+  const reportActivity = useCallback((id: string, next: CardActivity | null) => {
+    setActivity((all) => {
+      const current = all[id];
+      if (!next) {
+        if (!current) return all;
+        const rest = { ...all };
+        delete rest[id];
+        return rest;
+      }
+      if (current && current.saving === next.saving && current.typed === next.typed) {
+        return all;
+      }
+      return { ...all, [id]: next };
+    });
+  }, []);
+  const active = Object.entries(activity);
+  // QA R15-004: the brand kit gives every post with a graphic a new version
+  const [kitSaving, setKitSaving] = useState(false);
+  const saving = active.filter(([, a]) => a.saving).length + (kitSaving ? 1 : 0);
+  const typed = active.filter(([, a]) => a.typed).length;
+  useLayoutEffect(() => {
+    typedOpen.current = typed;
+  });
+  // review P1 #3: the reload after "Approve all" swaps the posts for an
+  // error if it fails while no words are typed, so none can be started
+  // meanwhile (posts with words already typed reload without that risk)
+  const batchReloading = batch.busy && !batch.progress;
+  useLayoutEffect(() => () => { typedOpen.current = 0; }, [typedOpen]);
 
   const days = week.captions.reduce((all, c) => {
     const key = newDayjs(c.scheduledFor).format('YYYY-MM-DD');
@@ -730,8 +961,14 @@ const WeekList: FC<{
   const daysCovered = Object.keys(days).length;
   const approvedCount = week.captions.filter((c) => c.status === 'APPROVED').length;
   const activeFilter: Filter = filter === 'APPROVED' && manualOnly && !approvedCount ? 'all' : filter;
+  // QA R15-001: a post with words the owner typed, or a change on its way,
+  // stays on screen whatever the filter, so nothing is lost or left unchecked
   const shown = Object.entries(days)
-    .map(([day, captions]) => [day, captions.filter((c) => activeFilter === 'all' || c.status === activeFilter)] as const)
+    .map(([day, captions]) => [day, captions.filter((c) => {
+      if (activeFilter === 'all' || c.status === activeFilter) return true;
+      const busy = activity[c.id];
+      return !!busy && (busy.typed || busy.saving);
+    })] as const)
     .filter(([, captions]) => captions.length);
 
   return (
@@ -796,7 +1033,15 @@ const WeekList: FC<{
         </p>
       )}
       <div className="flex flex-wrap gap-[8px]">
-        {hasDrafts && <BrandKitPanel />}
+        {hasDrafts && (
+          <BrandKitPanel
+            onSaved={onCardChanged}
+            onBusy={setKitSaving}
+            // QA R15-004: the kit changes every post's version, so it waits
+            // for approvals and changes to posts on their way
+            locked={batch.busy || batch.reloadFailed || active.some(([, a]) => a.saving)}
+          />
+        )}
         <UkDatesPanel />
       </div>
       {availability.error && (
@@ -829,6 +1074,9 @@ const WeekList: FC<{
         setFilter={setFilter}
         destinationFor={destinationFor}
         manualOnly={manualOnly}
+        brandVersion={brandVersion}
+        typed={typed}
+        saving={saving}
       />
       {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
@@ -864,9 +1112,12 @@ const WeekList: FC<{
               canConnect={realMode && !channelsFor(channels?.channels || [], c.platform).length}
               manualOnly={manualOnly}
               approvingAll={batch.busy}
+              locked={batch.sent.includes(c.id) || (batchReloading && !activity[c.id]?.typed)}
+              held={kitSaving}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
-              onChanged={onChanged}
+              onChanged={onCardChanged}
+              onActivity={reportActivity}
             />
           ))}
         </section>
@@ -878,7 +1129,7 @@ const WeekList: FC<{
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, isValidating, mutate, markSwitched } =
+  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } =
     useCaptionWeek(!profileSwitched);
   const availability = useCaptionChannels(!profileSwitched && !error && data?.week?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
@@ -886,6 +1137,25 @@ export const CaptionsPage: FC = () => {
   const memory = useBrandMemory();
   const fetch = useFetch();
   const { mutate: mutateWeek } = useSWRConfig();
+  // review P1 #2: how many posts hold words the owner typed (WeekList says)
+  const typedOpen = useRef(0);
+  // QA R11-003: a post's version includes the brand kit its graphic is drawn
+  // with, so the kit (its panel and the previews) reloads with the week.
+  // This is the reload after "Approve all". While an owner's typed words are
+  // open, a failed read rejects and leaves the posts on screen (as after a
+  // change on one post), so they're kept; no new words can be started while
+  // it runs (WeekList).
+  const reloadWeek = useCallback(() => {
+    void mutateWeek(BRAND_KIT_KEY);
+    return typedOpen.current > 0 ? loadLatest() : mutate();
+  }, [mutate, mutateWeek, loadLatest]);
+  // QA R13-001: after a change on one post, or the brand kit. A failed read rejects and keeps
+  // the posts on screen, so the card can say what happened and an editor
+  // keeps the owner's words.
+  const reloadForCard = useCallback(() => {
+    void mutateWeek(BRAND_KIT_KEY);
+    return loadLatest();
+  }, [loadLatest, mutateWeek]);
   // one start at a time, even from a quick double click
   const writing = useRef(false);
   // the business a start, or its error, is for: neither shows on another
@@ -901,7 +1171,9 @@ export const CaptionsPage: FC = () => {
     viewedOrg,
     switchedBusiness ? undefined : data?.week?.id,
     isValidating,
-    canRefreshWeek ? mutate : undefined
+    canRefreshWeek ? reloadWeek : undefined,
+    loaded,
+    nextRead
   );
   // Use the week's existing switch guard so a reconnect cannot dismiss the
   // reload request or fetch more data under the previous business's key.
@@ -1174,7 +1446,8 @@ export const CaptionsPage: FC = () => {
           week={week}
           availability={availability}
           batch={batch}
-          onChanged={() => mutate()}
+          onCardChanged={reloadForCard}
+          typedOpen={typedOpen}
         />
       )}
 
