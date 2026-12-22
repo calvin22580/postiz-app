@@ -26,6 +26,7 @@ import {
   SaveProblemNotice,
 } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
+import { LearningLink } from '@gitroom/frontend/ours/learning/learning.section';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 const GROUPS: {
@@ -503,6 +504,7 @@ const SetupView: FC<{
           </Link>
         )}
       </div>
+      <LearningLink />
       {saved && <KeepSaved opened={opened} writes={writes} />}
       <StartForm
         initialUrl={profile?.websiteUrl}
@@ -612,6 +614,7 @@ const ReadyView: FC<{
           </button>
         )}
       </div>
+      <LearningLink />
       {!read && websiteOpened && (
         <div
           id="ours-add-website"

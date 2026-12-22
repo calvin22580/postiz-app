@@ -1,0 +1,102 @@
+'use client';
+// OURS: data for business learning on the "What we've learned" screen: the
+// read of the owner's website, the facts it found and the owner's answers.
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import type {
+  FactCategory,
+  FactSourceKind,
+  FactStatus,
+} from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+
+export interface LearnedFact {
+  id: string;
+  category: FactCategory;
+  value: string;
+  sourceKind: FactSourceKind;
+  sourceUrl: string | null;
+  quote: string | null;
+  // the date on the page, and the last day it is true (YYYY-MM-DD)
+  statedOn: string | null;
+  trueUntil: string | null;
+  status: FactStatus;
+  // prices, offers, dates and credentials are confirmed one by one
+  needsOwnYes: boolean;
+  // its last day has passed, so posts no longer use it
+  over: boolean;
+}
+
+export interface ReadPage {
+  url: string;
+  title: string;
+  kind: 'page' | 'post';
+  publishedOn?: string;
+}
+
+export interface BusinessReading {
+  websiteUrl: string;
+  status: 'READING' | 'LEARNING' | 'READY' | 'FAILED';
+  progress: { stage: string; done: number; total: number; title?: string } | null;
+  errorMessage: string | null;
+  pages: ReadPage[];
+  demo: boolean;
+  finishedAt: string | null;
+}
+
+export interface WritingSample {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export type BusinessLearning =
+  | { on: false }
+  | {
+      on: true;
+      reading: BusinessReading | null;
+      facts: { suggested: LearnedFact[]; confirmed: LearnedFact[]; turnedDown: LearnedFact[] };
+      samples: WritingSample[];
+      maxSamples: number;
+      // the address to offer first
+      websiteUrl: string;
+      // whether how they sound is learned too
+      voice: boolean;
+      allowance: { used: number; limit: number; resetsOn: string | null };
+    };
+
+export type LearningOn = Extract<BusinessLearning, { on: true }>;
+
+export const isReading = (reading?: BusinessReading | null) =>
+  reading?.status === 'READING' || reading?.status === 'LEARNING';
+
+export const useBusinessLearning = () => {
+  const fetch = useFetch();
+  return useSWR<BusinessLearning>(
+    'ours-business-learning',
+    async () => {
+      const res = await fetch('/ours/learning');
+      if (!res.ok) throw new Error('load failed');
+      return res.json();
+    },
+    {
+      refreshInterval: (data) => (data?.on && isReading(data.reading) ? 1500 : 0),
+      revalidateOnFocus: false,
+    }
+  );
+};
+
+// Sends a change and reloads what we know. Returns the error to show, if any.
+export const useLearningAction = () => {
+  const fetch = useFetch();
+  const { mutate } = useBusinessLearning();
+  return async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: object) => {
+    const res = await fetch(`/ours/learning${path}`, {
+      method,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!res.ok) return (await readError(res)) || 'We couldn’t save that. Please try again.';
+    await mutate();
+    return null;
+  };
+};

@@ -36,6 +36,8 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
 }));
+// loads its own data; its browser test is ours/e2e/tests/learning.spec.ts
+vi.mock('@gitroom/frontend/ours/learning/learning.section', () => ({ LearningLink: () => null }));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {

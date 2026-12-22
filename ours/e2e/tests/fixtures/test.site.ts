@@ -18,17 +18,23 @@ const PAGES: Record<string, string> = {
   '/private/staff': '<html><body><h1>Staff only</h1></body></html>',
 };
 
-export const startTestSite = async () => {
+// `origin` is the address the pages use for themselves, in a sitemap say:
+// it becomes the address they are served on.
+export const startTestSite = async (pages: Record<string, string> = PAGES, origin?: string) => {
   const server = http.createServer((req, res) => {
     const path = new URL(req.url || '/', 'http://x').pathname;
-    const body = PAGES[path];
+    const body = origin ? pages[path]?.split(origin).join(`http://${req.headers.host}`) : pages[path];
     if (body === undefined) {
       res.writeHead(404).end('not found');
       return;
     }
     res
       .writeHead(200, {
-        'content-type': path.endsWith('.txt') ? 'text/plain' : 'text/html; charset=utf-8',
+        'content-type': path.endsWith('.txt')
+          ? 'text/plain'
+          : path.endsWith('.xml')
+            ? 'application/xml'
+            : 'text/html; charset=utf-8',
       })
       .end(body);
   });

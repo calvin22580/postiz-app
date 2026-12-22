@@ -12,6 +12,9 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
+import { useBusinessLearning } from '@gitroom/frontend/ours/learning/learning.hooks';
+import { LearningFacts, LearningSamples } from '@gitroom/frontend/ours/learning/learning.section';
+import { Card, Notice, quiet, WordsEditor } from '@gitroom/frontend/ours/memory/memory.parts';
 import {
   BrandMemoryOverview,
   LearnedLesson,
@@ -70,34 +73,6 @@ const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const Card: FC<{ children: React.ReactNode; testId?: string }> = ({ children, testId }) => (
-  <section
-    data-testid={testId}
-    className="flex flex-col gap-[16px] rounded-[14px] border border-newBorder bg-newBgColor p-[20px] mobile:p-[16px]"
-  >
-    {children}
-  </section>
-);
-
-const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'attention'; testId?: string }> = ({
-  children,
-  tone = 'plain',
-  testId,
-}) => (
-  <div
-    data-testid={testId}
-    className={clsx(
-      'rounded-[10px] border px-[16px] py-[12px] text-[14px] leading-[1.6]',
-      tone === 'attention' ? 'border-amber-500/40 bg-amber-500/10' : 'border-newBorder bg-newBgColor'
-    )}
-  >
-    {children}
-  </div>
-);
-
-const primary = 'h-[38px] px-[18px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[500]';
-const quiet = 'text-[14px] text-textItemBlur underline-offset-[3px] hover:text-newTextColor hover:underline';
-
 // Sends a change and reloads the screen. Returns the error to show, if any.
 const useLessonAction = () => {
   const fetch = useFetch();
@@ -113,71 +88,9 @@ const useLessonAction = () => {
   };
 };
 
-const LessonEditor: FC<{
-  initial: string;
-  label: string;
-  saveLabel: string;
-  onSave: (text: string) => Promise<string | null>;
-  onCancel?: () => void;
-  testId: string;
-}> = ({ initial, label, saveLabel, onSave, onCancel, testId }) => {
-  const [draft, setDraft] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const save = async () => {
-    if (!draft.trim()) return;
-    setSaving(true);
-    setError(null);
-    const problem = await onSave(draft.trim());
-    setSaving(false);
-    if (problem) setError(problem);
-    else if (!onCancel) setDraft('');
-  };
-  return (
-    <div className="flex flex-col gap-[10px]" data-testid={testId}>
-      <textarea
-        autoFocus={!!onCancel}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            save();
-          }
-        }}
-        rows={2}
-        maxLength={MAX_LESSON_LENGTH}
-        aria-label={label}
-        placeholder={onCancel ? undefined : 'For example: Don’t use exclamation marks'}
-        className="w-full rounded-[8px] border border-newBorder bg-newBgColor px-[14px] py-[10px] text-[15px] leading-[1.5] outline-none focus:border-btnPrimary"
-      />
-      {error && (
-        <div className="text-[14px] text-red-500" role="alert">
-          {error}
-        </div>
-      )}
-      <div className="flex items-center gap-[10px]">
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving || !draft.trim()}
-          className={clsx(primary, (saving || !draft.trim()) && 'opacity-60')}
-        >
-          {saving ? 'Saving…' : saveLabel}
-        </button>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className="h-[38px] px-[12px] text-[14px] text-textItemBlur hover:text-newTextColor">
-            Cancel
-          </button>
-        )}
-      </div>
-    </div>
-  );
-};
-
 const Examples: FC<{ lesson: LearnedLesson }> = ({ lesson }) => {
   const [open, setOpen] = useState(false);
-  if (!lesson.examples.length) return null;
+  if (!lesson.examples.length && !lesson.passages.length) return null;
   return (
     <div className="flex flex-col gap-[8px]">
       <button type="button" onClick={() => setOpen(!open)} className={clsx(quiet, 'w-fit')} aria-expanded={open}>
@@ -185,6 +98,20 @@ const Examples: FC<{ lesson: LearnedLesson }> = ({ lesson }) => {
       </button>
       {open && (
         <ul className="flex flex-col gap-[8px] border-l-2 border-newBorder pl-[14px]" data-testid="memory-examples">
+          {lesson.passages.map((p, i) => (
+            <li key={`passage-${i}`} className="flex flex-col gap-[2px]">
+              <span className="text-[14px] leading-[1.5]">{quote(p.quote)}</span>
+              <span className="text-[13px] text-textItemBlur">
+                {p.url ? (
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">
+                    On your website
+                  </a>
+                ) : (
+                  'In a post you gave us'
+                )}
+              </span>
+            </li>
+          ))}
           {lesson.examples.map((e, i) => (
             <li key={i} className="flex flex-col gap-[2px]">
               <span className="text-[14px] leading-[1.5]">{exampleText(e)}</span>
@@ -229,10 +156,11 @@ const LessonRow: FC<{ lesson: LearnedLesson }> = ({ lesson }) => {
   return (
     <li className="flex flex-col gap-[10px] py-[16px] first:pt-0 last:pb-0" data-testid="memory-lesson" data-status={lesson.status}>
       {editing ? (
-        <LessonEditor
+        <WordsEditor
           initial={lesson.lesson}
           label="Change this lesson"
           saveLabel="Save"
+          maxLength={MAX_LESSON_LENGTH}
           testId="memory-edit"
           onCancel={() => setEditing(false)}
           onSave={async (text) => {
@@ -253,6 +181,12 @@ const LessonRow: FC<{ lesson: LearnedLesson }> = ({ lesson }) => {
             <span className="flex flex-wrap gap-[8px] text-[13px] text-textItemBlur">
               {lesson.source === 'owner' ? (
                 <span>Set by you</span>
+              ) : lesson.source === 'website' ? (
+                <span>
+                  {lesson.status === 'active'
+                    ? 'From how you write already. In use in your posts'
+                    : 'From how you write already. Your changes point the other way, so we’ve stopped using it for now'}
+                </span>
               ) : lesson.status === 'active' ? (
                 <span>In use in your posts</span>
               ) : (
@@ -260,7 +194,7 @@ const LessonRow: FC<{ lesson: LearnedLesson }> = ({ lesson }) => {
               )}
             </span>
           </div>
-          {lesson.source === 'keeper' && <Examples lesson={lesson} />}
+          {lesson.source !== 'owner' && <Examples lesson={lesson} />}
           <div className={clsx('flex flex-wrap gap-x-[18px] gap-y-[6px]', busy && 'opacity-60 pointer-events-none')}>
             <button type="button" className={quiet} onClick={() => setEditing(true)}>
               Change
@@ -361,10 +295,12 @@ const AddLesson: FC = () => {
           instead.
         </p>
       </div>
-      <LessonEditor
+      <WordsEditor
         initial=""
         label="A lesson in your own words"
         saveLabel="Add"
+        maxLength={MAX_LESSON_LENGTH}
+        placeholder="For example: Don’t use exclamation marks"
         testId="memory-add-form"
         onSave={async (text) => {
           const problem = await act('/lessons', 'POST', { lesson: text });
@@ -378,6 +314,8 @@ const AddLesson: FC = () => {
 
 export const MemoryPage: FC = () => {
   const { data, error, mutate } = useBrandMemory();
+  // business learning (ours/learning): what we know about the business too
+  const { data: learning } = useBusinessLearning();
 
   return (
     <Shell>
@@ -386,10 +324,20 @@ export const MemoryPage: FC = () => {
           What we’ve learned
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          How you like your posts written, learned from the posts you approve, change and turn down. These only shape
-          wording and which ideas we pick: what your posts say about your business always comes from your profile.
+          {learning?.on
+            ? 'What we know about your business, and how you like your posts written. You have the last word on all of it.'
+            : 'How you like your posts written, learned from the posts you approve, change and turn down. These only shape wording and which ideas we pick: what your posts say about your business always comes from your profile.'}
         </p>
       </div>
+      <LearningFacts />
+      {learning?.on && (
+        <div className="flex flex-col gap-[6px] pt-[8px]">
+          <h2 className="text-[21px] font-[600]">How you like your posts written</h2>
+          <p className="text-[15px] leading-[1.6] text-textItemBlur">
+            Learned from how you write already, and from the posts you approve, change and turn down.
+          </p>
+        </div>
+      )}
       {error ? (
         <Notice testId="memory-error">
           We couldn’t load what we’ve learned.{' '}
@@ -416,6 +364,7 @@ export const MemoryPage: FC = () => {
             </Notice>
           )}
           <Lessons data={data} />
+          <LearningSamples />
           <AddLesson />
           <SwitchedOff lessons={data.switchedOff} />
         </>
