@@ -38,7 +38,7 @@ import copy from 'copy-to-clipboard';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { keyboardButton, keyboardDismiss } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel actions
-import { deleteChannelWarning } from '@gitroom/frontend/ours/calendar/channel.delete'; // OURS (2026-12-21): channel deletion warning
+import { deleteChannelWarning, disableChannelQuestion } from '@gitroom/frontend/ours/calendar/channel.delete'; // OURS (2026-12-21): channel deletion warning; (2026-12-22) the Delete and Disable confirmations name the channel
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 
 const RenameChannelModal: FC<{
@@ -163,7 +163,7 @@ export const Menu: FC<{
   const disableChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
-        t('are_you_sure_disable_channel', 'Are you sure you want to disable this channel?'),
+        disableChannelQuestion(t, findIntegration && channelLabel(integrations, findIntegration)), // OURS (2026-12-22): names the channel, apart from one of the same name (QA R10-001)
         t('disable_channel_title', 'Disable Channel')
       ))
     ) {
@@ -178,11 +178,11 @@ export const Menu: FC<{
     toast.show(t('channel_disabled', 'Channel Disabled'), 'success');
     setShow(false);
     onChange(false);
-  }, [t]);
+  }, [t, findIntegration, integrations]); // OURS (2026-12-22): the confirmation names the channel as it is now
   const deleteChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
-        deleteChannelWarning(t), // OURS (2026-12-21): say which posts deleting a channel removes
+        deleteChannelWarning(t, findIntegration && channelLabel(integrations, findIntegration)), // OURS (2026-12-21): say which posts deleting a channel removes; (2026-12-22) and name the channel (QA R10-001)
         t('delete_channel_title', 'Delete Channel')
       ))
     ) {
@@ -224,7 +224,7 @@ export const Menu: FC<{
     toast.show(t('channel_deleted', 'Channel Deleted'), 'success');
     setShow(false);
     onChange(true);
-  }, [t, extensionId, id]);
+  }, [t, extensionId, id, findIntegration, integrations]); // OURS (2026-12-22): the confirmation names the channel as it is now
 
   const enableChannel = useCallback(async () => {
     await fetch('/integrations/enable', {

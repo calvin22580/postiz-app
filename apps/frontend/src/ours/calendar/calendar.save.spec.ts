@@ -14,6 +14,11 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request 
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useDecisionModal: () => ({ open: decide }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => account }));
+// the organisation's channel list; empty until loaded, so the editor's own channels label them
+let listed: unknown[] = [];
+vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
+  useIntegrationList: () => ({ data: listed }),
+}));
 
 const channel = (id: string, assistant: boolean): Loaded => ({
   integration: id, group: id + '-group',
@@ -41,7 +46,8 @@ const earlier = (savedIntegrationIds?: unknown) =>
   Response.json({ calendarAlreadySaved: true, savedIntegrationIds, message: 'Earlier commit' }, { status: 409 });
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const writes = () => request.mock.calls.filter(([url]) => url === '/posts').map(([, init]) => JSON.parse(init.body));
-const integrations = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }, { id: 'third', name: 'Market' }];
+const named = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }, { id: 'third', name: 'Market' }];
+let integrations: { id: string; name: string; identifier?: string }[] = named;
 
 function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings: [second] }, prefilled = false) {
   const loading = vi.fn();
@@ -70,6 +76,8 @@ function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings:
 beforeEach(() => {
   vi.resetAllMocks();
   account = { id: 'owner', orgId: 'shop' };
+  integrations = named;
+  listed = [];
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -312,6 +320,30 @@ describe('Calendar retry', () => {
     render(ui.result.current.notice);
     expect(screen.getByRole('alert').textContent).toContain('Unconfirmed — Shop');
     expect(screen.getByRole('alert').textContent).toContain('Still to save — Cafe');
+  });
+
+  // QA R10-003: two Sandbox channels called Fog Blue were both named
+  // "Fog Blue" in the alert; the channel picker shows the second as "Fog Blue (2)"
+  describe('names channels of the same name as the channel picker does', () => {
+    const fog = [
+      { id: 'first', name: 'Fog Blue', identifier: 'sandbox' },
+      { id: 'second', name: 'Fog Blue', identifier: 'sandbox' },
+      { id: 'third', name: 'Fog Blue (2)', identifier: 'sandbox' },
+    ];
+    const refusal = () => Response.json({ message: 'Choose a time that has not passed.', calendarRefused: true }, { status: 400 });
+
+    it.each([
+      ['the editor was given every channel', fog, []],
+      ['only the list has every channel', fog.slice(0, 2), fog],
+    ])('when %s', async (_, given, list) => {
+      integrations = given;
+      listed = list;
+      const ui = editor({ integration: '', posts: [] });
+      request.mockResolvedValueOnce(refusal());
+      expect(await ui.save(input(), () => 'schedule')).toBe(false);
+      render(ui.result.current.notice);
+      expect(screen.getByRole('alert').textContent).toContain('Still to save — Fog Blue, Fog Blue (3).');
+    });
   });
 
   it('uses secure random bytes without randomUUID and retains the ID when randomness becomes unavailable', async () => {

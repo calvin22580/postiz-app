@@ -125,7 +125,8 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 | `first-five+standard-recognise` | first-five vars + a `standard-recognise` row | `FIRST_FIVE_CONFIRMED=true` | that row's lock and secrets, no project-funded provider key |
 | `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key |
 
-- Every first-five rule still applies: the exact cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
+- <!-- OURS (2026-12-21) --> Six places is the default. A larger `OURS_PUBLIC_TRIAL_CAP` also needs `TRIAL_PLACES_CONFIRMED` set to the same number on the deploy command (`ours/docs/trial-signup.md`, "More than six places").
+- Every first-five rule still applies: the cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
 - `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
 - While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
 - In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
