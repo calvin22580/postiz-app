@@ -11,8 +11,8 @@
 
 /* the guide: contents on the left, answers on the right */
 .guide{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,6vw,88px);align-items:start;margin-top:clamp(44px,5vw,72px)}
-.guide section{padding-top:clamp(56px,6vw,88px);scroll-margin-top:32px}
-.guide section:first-child{padding-top:0;scroll-margin-top:104px}
+.guide section{--gap:clamp(56px,6vw,88px)}
+.guide section:first-child{--gap:0px}
 .guide h2{font-size:clamp(27px,2.8vw,38px)}
 .guide .intro{max-width:38em;margin-top:12px}
 .jump{position:sticky;top:112px;font-size:16px}
@@ -27,6 +27,7 @@
 #short dt{font-weight:600}
 #short dd{font-size:16px;line-height:1.5}
 .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:28px}
+@media(min-width:760px){.findings:has(li:nth-child(4):last-child){grid-template-columns:1fr 1fr}}
 .findings li{display:flex;flex-direction:column;padding:24px 22px 18px;border-radius:20px;background:var(--tint)}
 .findings p{margin:8px 0 12px;font-size:16px;line-height:1.5;color:var(--muted)}
 .src{margin-top:auto;font-size:14px;line-height:1.45;color:var(--muted)}
@@ -37,12 +38,11 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .drafts li{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px clamp(20px,3vw,40px);align-items:start}
 .drafts h3{grid-column:1/-1}
 mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.drafts button{justify-self:start;min-height:44px;padding:0 18px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:600;transition:background .15s}
+.drafts button{min-height:44px;padding:0 18px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:600;transition:background .15s}
 .drafts button:hover{background:#E4E0EE}
 .drafts dl{grid-area:2/2/4/3;font-size:16px;line-height:1.5}
 .drafts dt{font-weight:600}
 .drafts dd{margin-bottom:12px;color:var(--muted)}
-#copied:not(:empty){margin-top:18px;font-weight:600;color:var(--k-violet-deep)}
 .dates{width:100%;margin-top:28px;border-collapse:collapse;text-align:left;font-size:16px;line-height:1.5}
 .dates caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .dates :is(th,td){padding:16px 24px 16px 0;border-top:1px solid var(--line);vertical-align:top}
@@ -81,7 +81,6 @@ mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;
   .jump{position:static;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
   .jump p{grid-column:1/-1}
   .jump a{min-height:46px;border-top:1px solid var(--line)}
-  .guide section:first-child{scroll-margin-top:32px}
   .group{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){

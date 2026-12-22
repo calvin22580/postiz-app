@@ -144,15 +144,15 @@
     </div>
     <div class="posts" id="example">
       <article>
-        <img class="photo" src="/photos/surgery.webp" width="840" height="600" alt="A bright dental surgery">
+        <img class="photo" src="/photos/surgery.webp" width="840" height="600" loading="lazy" alt="A bright dental surgery">
         <div><p class="when"><span class="slot">Monday 08:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.</p></div>
       </article>
       <article>
-        <img class="photo" src="/photos/toothbrush.webp" width="840" height="600" alt="Toothbrushes in a glass">
+        <img class="photo" src="/photos/toothbrush.webp" width="840" height="600" loading="lazy" alt="Toothbrushes in a glass">
         <div><p class="when"><span class="slot">Wednesday 12:30</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.</p></div>
       </article>
       <article>
-        <img class="photo" src="/photos/reception.webp" width="840" height="600" alt="A bright reception area">
+        <img class="photo" src="/photos/reception.webp" width="840" height="600" loading="lazy" alt="A bright reception area">
         <div><p class="when"><span class="slot">Friday 17:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">Our opening hours are on our website, along with who to call if you need urgent care while we are closed.</p></div>
       </article>
     </div>
@@ -210,41 +210,41 @@
           <li>
             <h3>Taking new patients</h3>
             <blockquote class="example-post"><p id="post-1" tabindex="-1">We’re taking new <mark>[NHS or private]</mark> patients at <mark>[practice]</mark>. The first visit takes about <mark>[time]</mark> and costs <mark>[total price]</mark>. Call <mark>[number]</mark> or book at <mark>[link]</mark>.</p></blockquote>
-            <button data-copy="post-1" aria-label="Copy “Taking new patients”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-1" aria-label="Copy “Taking new patients”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Your reception</dd><dt>When</dt><dd>January, then whenever it’s true</dd><dt>Check</dt><dd>Take it down when you’re full.</dd></dl>
           </li>
           <li>
             <h3>Your first visit</h3>
             <blockquote class="example-post"><p id="post-2" tabindex="-1">Been a while? At a first visit <mark>[name, GDC number]</mark> will <mark>[step one]</mark> and <mark>[step two]</mark>, then talk you through any options and costs. Nothing starts until you say so.</p></blockquote>
-            <button data-copy="post-2" aria-label="Copy “Your first visit”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-2" aria-label="Copy “Your first visit”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The dentist you’ll meet</dd><dt>When</dt><dd>January or September</dd><dt>Check</dt><dd>Only promise what always happens.</dd></dl>
           </li>
           <li>
             <h3>If you’re nervous</h3>
             <blockquote class="example-post"><p id="post-3" tabindex="-1">Lots of people find the dentist hard. Tell us when you book. We can offer <mark>[real options]</mark>, and you can stop us at any time by <mark>[signal]</mark>.</p></blockquote>
-            <button data-copy="post-3" aria-label="Copy “If you’re nervous”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-3" aria-label="Copy “If you’re nervous”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>A calm room</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>List only what you really offer.</dd></dl>
           </li>
           <li>
             <h3>Meet the team</h3>
             <blockquote class="example-post"><p id="post-4" tabindex="-1"><mark>[First name]</mark>, <mark>[registered title]</mark> (GDC <mark>[number]</mark>), joined us in <mark>[year]</mark>. Outside work they <mark>[true detail]</mark>.</p></blockquote>
-            <button data-copy="post-4" aria-label="Copy “Meet the team”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-4" aria-label="Copy “Meet the team”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Them at work</dd><dt>When</dt><dd>When someone joins</dd><dt>Check</dt><dd>Use the exact title. Only say “specialist” if they’re on a GDC specialist list.</dd></dl>
           </li>
           <li>
             <h3>What it costs</h3>
             <blockquote class="example-post"><p id="post-5" tabindex="-1">A <mark>[treatment]</mark> here costs <mark>[total price]</mark>, including <mark>[items]</mark>. It may not suit everyone, so we check first at an assessment, which costs <mark>[price]</mark>.</p></blockquote>
-            <button data-copy="post-5" aria-label="Copy “What it costs”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-5" aria-label="Copy “What it costs”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>A simple price card</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>Never list Botox or any other prescription-only medicine.</dd></dl>
           </li>
           <li>
             <h3>When we’re closed</h3>
             <blockquote class="example-post"><p id="post-6" tabindex="-1">We’re closed from <mark>[date]</mark> to <mark>[date]</mark>. If you need urgent dental care, call <mark>[your emergency number or local service]</mark>. We’re back on <mark>[date]</mark>.</p></blockquote>
-            <button data-copy="post-6" aria-label="Copy “When we’re closed”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-6" aria-label="Copy “When we’re closed”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Plain text</dd><dt>When</dt><dd>Before each holiday</dd><dt>Check</dt><dd>Check the urgent care number for your nation.</dd></dl>
           </li>
         </ul>
-        <p id="copied" role="status"></p>
+        <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
       </section>
 
       <section id="start">
@@ -352,7 +352,7 @@
         <a href="/data-deletion/">Data deletion</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 Steady Lamp Ltd. Kanosena is a trading name of Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
   </div>
 </footer>
 </body>

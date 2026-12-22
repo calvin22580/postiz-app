@@ -22,7 +22,9 @@ it('has a complete static sample and limits new connections to supported account
   expect(home.querySelectorAll('#week button')).toHaveLength(7);
   for (const id of ['week', 'add', 'reset']) expect(home.getElementById(id)?.hidden).toBe(true);
   expect(home.querySelector('form, iframe, #chat, #first-request, header [href*="ai-assistants"]')).toBeNull();
-  expect(read('demo.js') + read('trade.js') + read('marketing.js')).not.toMatch(
+  // The one request reads more example months from this site. It sends nothing.
+  const scripts = read('demo.js') + read('trade.js') + read('marketing.js');
+  expect(scripts.replace("fetch('/examples.json')", '')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|innerHTML)\b/,
   );
   const accounts = page('connected-accounts/');
@@ -125,11 +127,14 @@ describe('calendar preview', () => {
     const dialog = get('writer') as HTMLDialogElement;
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; };
+    vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
     vi.resetModules();
     const modulePath = '../public/demo.js';
     await import(modulePath);
+    await new Promise(done => setTimeout(done));
     return dialog;
   }
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('preserves the original on cancellation and requires text and time', async () => {
     const dialog = await start();
@@ -165,7 +170,7 @@ describe('calendar preview', () => {
     expect(last.querySelector('p')?.textContent).toBe('<b>Fictional post</b>');
     expect(last.querySelector('b')).toBeNull();
     expect(last.querySelector('button')).toBe(document.activeElement);
-    expect(get('week').querySelectorAll('b')[4].textContent).toBe('2');
+    expect(get('week').querySelectorAll('b')[4].textContent).toBe('4');
     expect(links()).toEqual(before);
     click('reset');
     expect(get('calendar').textContent).not.toContain('Fictional post');
@@ -260,7 +265,7 @@ describe('your business', () => {
       }
     }
     const links = Array.from(page().querySelectorAll('.guides a'), link => link.getAttribute('href'));
-    expect(links).toEqual([...businesses.filter(({ guide }) => guide).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
+    expect(links).toEqual([...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
   });
 
   it('gives a property for sale its price and EPC rating wherever it appears', () => {
@@ -318,16 +323,27 @@ describe('your business', () => {
     await vi.advanceTimersByTimeAsync(4_000);
     expect(word()).toBe('law firms');
     click('pause');
-    expect(get('pause').textContent).toBe('Play');
+    expect(get('pause').textContent).toBe('Play examples');
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('law firms');
+  });
+
+  it('stops by itself after five, or as soon as somebody touches the top of the page', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(word()).toBe('salons');
+    expect(get('pause').textContent).toBe('Play examples');
+    await start();
+    get('pick').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('cafés and pubs');
   });
 
   it('stays still for a visitor who asked for less motion', async () => {
     await start('', true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('cafés and pubs');
-    expect(get('pause').textContent).toBe('Play');
+    expect(get('pause').textContent).toBe('Play examples');
   });
 
   it('keeps an edited week until the visitor picks another trade', async () => {

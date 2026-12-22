@@ -3,7 +3,7 @@ main .wrap{max-width:1060px}
 .hero .lede a{display:block;width:fit-content;margin:6px auto 0;padding:6px 0;color:var(--k-ink);font-weight:600}
 .guide-start,.guide-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);align-items:start}
 .guide-start{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:24px;margin-top:12px}
-.chat-card,.prompt-card{padding:clamp(22px,2.8vw,36px);border-radius:24px;scroll-margin-top:96px}
+.chat-card,.prompt-card{padding:clamp(22px,2.8vw,36px);border-radius:24px;scroll-margin-top:12px}
 .chat-card{background:var(--k-butter)}
 .prompt-card{background:#fff;box-shadow:0 0 0 1px rgba(18,18,18,.08),0 26px 50px -30px rgba(18,18,18,.4)}
 .guide-start h2{font-size:26px}
@@ -11,7 +11,7 @@ main .wrap{max-width:1060px}
 .guide-block h3{font-size:20px}
 .guide-block h3:not(:first-child){margin-top:28px}
 .guide-start p,.guide-block p{margin-top:12px;font-size:16px}
-.guide-block.wrap{padding-top:clamp(56px,6vw,88px)}
+.guide-block.wrap{--gap:clamp(56px,6vw,88px)}
 .guide-start a,.guide-block a,.guide-start b,.guide-block b,.guide-block strong{font-weight:600}
 .permissions{margin:8px 0 0;padding-inline-start:1.2em;list-style:disc;font-size:16px}
 .permissions li+li{margin-top:6px}

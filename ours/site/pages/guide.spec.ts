@@ -55,6 +55,10 @@ it('finds a guide by the name people use for the work', () => {
   };
   const all = search('').length;
   expect(search('Plumbers')).toEqual(['/social-media-for/tradespeople/']);
+  expect(search('painter')).toEqual(['/social-media-for/tradespeople/']);
+  expect(search('B and B')).toEqual(['/social-media-for/bnbs-and-holiday-lets/']);
+  expect(search('car')).toContain('/social-media-for/garages/');
+  expect(search('car')).not.toContain('/social-media-for/nurseries-and-childminders/');
   expect(search('cafe')).toContain('/social-media-for/restaurants-and-cafes/');
   expect(get('found').textContent).toMatch(/^\d+ guides?$/);
   expect(search('zookeeper').every((href) => href!.startsWith('/guides/'))).toBe(true);
@@ -70,9 +74,10 @@ it('copies a post, or selects it when copying is refused', async () => {
   const button = document.querySelector<HTMLButtonElement>('[data-copy]')!;
   expect(button.hidden).toBe(false);
   button.click();
-  await vi.waitFor(() => expect(get('copied').textContent).toContain('Copied'));
+  const status = button.nextElementSibling!;
+  await vi.waitFor(() => expect(status.textContent).toContain('Copied'));
   expect(writeText).toHaveBeenCalledWith(get('post-1').textContent);
   button.click();
-  await vi.waitFor(() => expect(get('copied').textContent).toContain('Copy the selected text'));
+  await vi.waitFor(() => expect(status.textContent).toContain('Copy the selected text'));
   expect(document.activeElement).toBe(get('post-1'));
 });

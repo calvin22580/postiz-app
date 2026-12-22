@@ -55,7 +55,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
     'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
     'a few trial places at a time']) expect(pricingText).toContain(fact);
-  expect(home.querySelector('#pricing a.route')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL);
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(

@@ -22,7 +22,7 @@
     calendar.replaceChildren();
     later.forEach(week => week.replaceChildren());
     buttons.forEach((button, day) => {
-      const count = posts.filter(post => !post.week && post.day === day).length;
+      const count = posts.filter(post => post.day === day).length;
       button.querySelector('b').textContent = count || '+';
       button.classList.toggle('occupied', count > 0);
       button.setAttribute('aria-label', days[day].slice(0, 3) + ' ' + count + (count === 1 ? ' post' : ' posts') + '. Add a post on ' + days[day]);
@@ -36,6 +36,7 @@
       card.style.setProperty('--day', post.day + 1);
       if (post.art) thumbnail.src = post.art;
       else thumbnail.remove();
+      card.classList.toggle('words', !post.art);
       slot.textContent = days[post.day].slice(0, 3) + ' · ' + post.time;
       card.querySelector('h4 img').src = '/platforms/' + post.channel + '.png';
       network.textContent = channels[post.channel];
@@ -49,7 +50,11 @@
         edit.focus();
       }
     }
-    if (!calendar.children.length) calendar.textContent = 'This week is empty. Pick a day to add a post.';
+    if (!calendar.children.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'This week is empty. Pick a day to add a post.';
+      calendar.append(empty);
+    }
     get('feedback').textContent = message;
   }
 
@@ -123,4 +128,12 @@
   });
   for (const id of ['week', 'add', 'reset', 'instructions']) get(id).hidden = false;
   reset('');
+
+  if (key && !Object.hasOwn(weeks, key)) {
+    fetch('/examples.json').then(response => response.json()).then(months => {
+      if (edited || !Object.hasOwn(months, key)) return;
+      sample = months[key];
+      reset('');
+    }).catch(() => {});
+  }
 })();

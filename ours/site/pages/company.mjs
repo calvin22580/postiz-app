@@ -213,7 +213,7 @@ export const updates = [
     iso: '2026-12-12',
     title: 'Weekly drafts for X, Tumblr and Discord',
     bodyHtml:
-      'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them.',
+      'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them. New accounts don’t include weekly drafts.',
   },
   {
     date: '11/12/2026',
@@ -236,7 +236,7 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '10/12/2026',

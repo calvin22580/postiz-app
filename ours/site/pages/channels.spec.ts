@@ -36,9 +36,7 @@ it.each(channels)('shows an example and the requirements for %s before offering 
   expect(main.querySelector('#draft')?.textContent).toContain('simulated calendar');
   expect(main.querySelector('#draft')?.textContent).toContain('edit or cancel');
   expect(main.querySelector('#first-request')).toBeNull();
-  const home = new DOMParser().parseFromString(read('index.html'), 'text/html');
-  const data = home.querySelector<HTMLTemplateElement>('#examples')!.content.textContent!;
-  const [sample] = JSON.parse(data)[slug].posts;
+  const [sample] = JSON.parse(read('examples.json'))[slug].posts;
   expect(sample.channel).toBe(slug);
   expect(sample.copy).toBe(main.querySelector('.hero blockquote p')?.textContent);
   expect(doc.querySelector('form, iframe, script[src^="http"], img[src^="http"]')).toBeNull();

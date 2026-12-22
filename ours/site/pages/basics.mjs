@@ -239,11 +239,11 @@ const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       <p class="small">${esc(small)}</p>`;
 
 export const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
-        <table>
+        <table role="table">
           <caption>${esc(caption)}</caption>
-          <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
-          <tbody>
-            ${rows.map(([first, ...rest]) => `<tr><th scope="row">${esc(first)}</th>${rest.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
+          <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody role="rowgroup">
+            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row">${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
           </tbody>
         </table>
       </div>`;
@@ -348,7 +348,7 @@ function schedulePage(esc, { accountsPath, trialShort }) {
         ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to at least 29 days'],
         ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, and 25 posts a day'],
         ['A scheduling tool', 'Facebook, Instagram and other platforms', 'A Facebook Page. For Instagram, a business or creator account', 'Depends on the tool'],
-      ])}
+      ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],

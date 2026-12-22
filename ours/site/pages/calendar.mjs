@@ -15,7 +15,7 @@ const laterPosts = ([a, b, c, d, e, f]) => [a, b, 'Photo of the week', c, d, 'A 
     return { week, day, time, channel, copy };
   });
 
-export function calendar(platforms, esc) {
+function exampleMonths(platforms) {
   const weeks = {};
   for (const { icon } of platforms) {
     const { business, post, photo } = examples[icon];
@@ -37,11 +37,20 @@ export function calendar(platforms, esc) {
     name: 'Example roofer',
     posts: roofers.examples.map(({ post }, day) => ({ day, time: '08:00', channel: 'facebook', copy: post })),
   };
+  return weeks;
+}
+
+const onHomepage = new Set(businesses.map(({ slug }) => slug));
+// The months the homepage never shows by itself, fetched when a guide links to one.
+export const otherMonths = platforms => Object.fromEntries(Object.entries(exampleMonths(platforms)).filter(([slug]) => !onHomepage.has(slug)));
+
+export function calendar(platforms, esc) {
+  const weeks = Object.fromEntries(Object.entries(exampleMonths(platforms)).filter(([slug]) => onHomepage.has(slug)));
   const channels = platforms.map(({ icon }) => [icon, examples[icon].name]);
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const pencil = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg>';
   const first = weeks[businesses[0].slug];
-  const card = ({ day, time, channel, copy, art }) => `<article style="--day:${day + 1}">${art ? `
+  const card = ({ day, time, channel, copy, art }) => `<article${art ? '' : ' class="words"'} style="--day:${day + 1}">${art ? `
             <img class="thumbnail" width="840" height="600" loading="lazy" src="${art}" alt="">` : ''}
             <div><h4><span>${days[day].slice(0, 3)} · ${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h4>
               <p>${esc(copy)}</p></div>
@@ -77,8 +86,8 @@ export function calendar(platforms, esc) {
           <select id="channel">${channels.map(([key, name]) => `<option value="${key}">${esc(name)}</option>`).join('')}</select>
           <p class="cap" id="media" hidden>For a real Instagram feed post, attach your own picture.</p>
           <div class="timing">
-            <label>Week<select id="in-week">${[1, 2, 3, 4].map((week, i) => `<option value="${i}">${week}</option>`).join('')}</select></label>
             <label>Day<select id="day">${days.map((day, i) => `<option value="${i}">${day}</option>`).join('')}</select></label>
+            <label>Week<select id="in-week">${[1, 2, 3, 4].map((week, i) => `<option value="${i}">${week}</option>`).join('')}</select></label>
             <label>UK time<input id="time" type="time" required></label>
           </div>
           <div class="demo-actions">

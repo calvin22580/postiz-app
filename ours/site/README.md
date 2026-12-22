@@ -23,6 +23,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   headings, Instrument Sans for everything else, and Caveat for the one
   word written by hand in the homepage headline. That page loads a file with
   only the letters of "month"; the full file is for `/app/` and the legal pages.
+  Until they load, `look.css` shows a system font scaled to the same width, so
+  the page doesn't jump.
 - **Price and trial.** The words assume self-service sign-up is open and the
   trial charges by itself, so publish them only at step D8 of
   `ours/docs/go-live.md`, never before. The price, the short trial line and
@@ -91,6 +93,9 @@ Schedule. Each guide links to
 `/?example=<key>#try` using its trade slug or channel icon. Only a known
 example key selects a different sample. Example text comes from the
 existing guides and visitor edits never enter a link or leave the page.
+The page itself holds only the homepage's own businesses. The build writes
+every other guide's month to `public/examples.json`, which `demo.js` fetches
+when a guide links to it.
 The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
@@ -210,8 +215,9 @@ no build step:
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
-  general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
-  updated when the facts are re-checked. Record significant changes for
+  general good practice); the "checked on" date (the guide's own
+  `checked`, or `CHECKED` in trades.mjs) is updated when the facts are
+  re-checked. `checked` is also the guide's date in the sitemap. Record significant changes for
   individual pages in `lastModified()` in `build-pages.mjs`.
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update

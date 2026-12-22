@@ -1,6 +1,7 @@
 // OURS (2026-12-22): the layout of every guide by trade or profession, and of the
 // page that lists them. The words come from trades.mjs, industries.mjs and
-// showcase.mjs: a new guide is a new entry there, with nothing to change here.
+// professions.mjs: a new guide is a new entry there. Only roofers, a page of its
+// own, is named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
@@ -19,8 +20,8 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const plural = t.h1Html.replace(/^.* for /, '');
-  // Five others, the same kind of work first.
-  const rest = trades.filter(other => other !== t);
+  // Five others, the same kind of work first. Starting after this one gives every guide its share of links.
+  const rest = [...trades.slice(trades.indexOf(t) + 1), ...trades.slice(0, trades.indexOf(t))];
   const near = [...rest.filter(({ group }) => group === t.group), ...rest.filter(({ group }) => group !== t.group)].slice(0, 5);
   const contents = [
     ['In short', '#short'], [`How people choose`, '#customers'], ['What to post', '#ideas'], ['Posts to copy', '#fill-in'],
@@ -36,7 +37,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
     </div>
     <div class="posts" id="example">
       ${posts.map(({ day, time, channel, photo, alt, words }) => `<article>${photo ? `
-        <img class="photo" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
+        <img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}">` : ''}
         <div><p class="when"><span class="slot">${DAYS[day]} ${time}</span><img src="/platforms/${channel}.png" width="22" height="22" alt="${capital(channel)}"></p><p class="copy">${esc(words)}</p></div>
       </article>`).join('\n      ')}
     </div>
@@ -80,11 +81,11 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
           ${page.drafts.map(([h, text, photo, when, check], i) => `<li>
             <h3>${esc(h)}</h3>
             <blockquote class="example-post"><p id="post-${i + 1}" tabindex="-1">${blanks(esc, text)}</p></blockquote>
-            <button data-copy="post-${i + 1}" aria-label="Copy “${esc(h)}”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-${i + 1}" aria-label="Copy “${esc(h)}”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>${esc(photo)}</dd><dt>When</dt><dd>${esc(when)}</dd><dt>Check</dt><dd>${esc(check)}</dd></dl>
           </li>`).join('\n          ')}
         </ul>
-        <p id="copied" role="status"></p>
+        <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
       </section>
 
       <section id="start">
@@ -143,7 +144,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
 export function hubMain(hub, { crumbs, closing, accountsPath, email, esc }) {
   const guide = ({ slug, name, short, also = [] }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
-  const roofing = { slug: 'roofers', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.' };
+  const roofing = { slug: 'roofers', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.', also: ['roofing', 'roof repairs', 'guttering'] };
   return `<main id="main">
   <div class="hero">
     <div class="wrap">

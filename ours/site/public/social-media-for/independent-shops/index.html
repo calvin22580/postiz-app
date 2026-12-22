@@ -144,15 +144,15 @@
     </div>
     <div class="posts" id="example">
       <article>
-        <img class="photo" src="/photos/mugs.webp" width="840" height="600" alt="Three stoneware mugs on a shelf">
+        <img class="photo" src="/photos/mugs.webp" width="840" height="600" loading="lazy" alt="Three stoneware mugs on a shelf">
         <div><p class="when"><span class="slot">Monday 09:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.</p></div>
       </article>
       <article>
-        <img class="photo" src="/photos/wrap.webp" width="840" height="600" alt="Hands tying string round a wrapped present">
+        <img class="photo" src="/photos/wrap.webp" width="840" height="600" loading="lazy" alt="Hands tying string round a wrapped present">
         <div><p class="when"><span class="slot">Thursday 12:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.</p></div>
       </article>
       <article>
-        <img class="photo" src="/photos/candle.webp" width="840" height="600" alt="A candle beside a folded linen cloth">
+        <img class="photo" src="/photos/candle.webp" width="840" height="600" loading="lazy" alt="A candle beside a folded linen cloth">
         <div><p class="when"><span class="slot">Saturday 08:30</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.</p></div>
       </article>
     </div>
@@ -210,41 +210,41 @@
           <li>
             <h3>Just in</h3>
             <blockquote class="example-post"><p id="post-1" tabindex="-1">New in today: <mark>[item]</mark> by <mark>[maker]</mark>, <mark>[total price]</mark>. We have <mark>[number]</mark>. We’re open until <mark>[time]</mark>, or message us and we’ll keep one for you until <mark>[day]</mark>.</p></blockquote>
-            <button data-copy="post-1" aria-label="Copy “Just in”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-1" aria-label="Copy “Just in”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The item in someone’s hand</dd><dt>When</dt><dd>The day it arrives</dd><dt>Check</dt><dd>Give the real number, and do keep it aside.</dd></dl>
           </li>
           <li>
             <h3>Gifts under a price</h3>
             <blockquote class="example-post"><p id="post-2" tabindex="-1">Looking for a <mark>[occasion]</mark> gift under <mark>[amount]</mark>? Three we like: <mark>[item and price]</mark>, <mark>[item and price]</mark>, <mark>[item and price]</mark>.</p></blockquote>
-            <button data-copy="post-2" aria-label="Copy “Gifts under a price”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-2" aria-label="Copy “Gifts under a price”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The three items together</dd><dt>When</dt><dd>Three to four weeks before</dd><dt>Check</dt><dd>Check the prices are right today.</dd></dl>
           </li>
           <li>
             <h3>Who makes it</h3>
             <blockquote class="example-post"><p id="post-3" tabindex="-1"><mark>[Item]</mark> is made by <mark>[maker]</mark> in <mark>[place]</mark>. We found them <mark>[how]</mark>. We stock it because <mark>[real reason]</mark>.</p></blockquote>
-            <button data-copy="post-3" aria-label="Copy “Who makes it”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-3" aria-label="Copy “Who makes it”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The maker, with permission</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>Only say handmade or local if it is.</dd></dl>
           </li>
           <li>
             <h3>Late opening</h3>
             <blockquote class="example-post"><p id="post-4" tabindex="-1">We’re open until <mark>[time]</mark> on <mark>[date]</mark>. There’ll be <mark>[what’s on]</mark>. You can park at <mark>[where]</mark>.</p></blockquote>
-            <button data-copy="post-4" aria-label="Copy “Late opening”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-4" aria-label="Copy “Late opening”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The shop lit up</dd><dt>When</dt><dd>A week before, then on the day</dd><dt>Check</dt><dd>Change your hours on Google too.</dd></dl>
           </li>
           <li>
             <h3>Last order dates</h3>
             <blockquote class="example-post"><p id="post-5" tabindex="-1">For <mark>[occasion]</mark>, order by <mark>[date]</mark> for delivery or by <mark>[date]</mark> to collect. After that, pop in and we’ll help you choose.</p></blockquote>
-            <button data-copy="post-5" aria-label="Copy “Last order dates”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-5" aria-label="Copy “Last order dates”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>A wrapped order</dd><dt>When</dt><dd>Two weeks before</dd><dt>Check</dt><dd>Check your courier’s dates.</dd></dl>
           </li>
           <li>
             <h3>Why we opened</h3>
             <blockquote class="example-post"><p id="post-6" tabindex="-1">We opened on <mark>[street]</mark> in <mark>[year]</mark> because <mark>[true reason]</mark>. The first thing we sold was <mark>[item]</mark>.</p></blockquote>
-            <button data-copy="post-6" aria-label="Copy “Why we opened”" hidden>Copy</button>
+            <div class="copy-row"><button data-copy="post-6" aria-label="Copy “Why we opened”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>An old photo</dd><dt>When</dt><dd>The shop’s birthday</dd><dt>Check</dt><dd>Check the dates.</dd></dl>
           </li>
         </ul>
-        <p id="copied" role="status"></p>
+        <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
       </section>
 
       <section id="start">
@@ -304,9 +304,9 @@
         <ul class="guides">
           <li><a href="/social-media-for/restaurants-and-cafes/">Restaurants, cafés and pubs</a></li>
           <li><a href="/social-media-for/hair-and-beauty-salons/">Hair and beauty salons</a></li>
-          <li><a href="/social-media-for/tradespeople/">Plumbers, electricians and builders</a></li>
-          <li><a href="/social-media-for/estate-agents/">Estate and letting agents</a></li>
-          <li><a href="/social-media-for/accountants/">Accountants and bookkeepers</a></li>
+          <li><a href="/social-media-for/gyms-and-studios/">Gyms and fitness studios</a></li>
+          <li><a href="/social-media-for/gardeners-and-landscapers/">Gardeners and landscapers</a></li>
+          <li><a href="/social-media-for/pet-businesses/">Dog groomers and pet businesses</a></li>
           <li><a href="/social-media-for/">All guides</a></li>
         </ul>
       </section>
@@ -353,7 +353,7 @@
         <a href="/data-deletion/">Data deletion</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 Steady Lamp Ltd. Kanosena is a trading name of Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
   </div>
 </footer>
 </body>

@@ -11,9 +11,11 @@
   const key = new URLSearchParams(location.search).get('example');
   let at = 0;
   let timer;
+  let left;
   let swap;
 
-  const load = trade => trade.posts.map(post => {
+  // A phone shows the middle post only, so leave the other two alone.
+  const load = trade => trade.posts.filter((post, i) => cards[i].offsetParent).map(post => {
     const image = new Image();
     image.src = post.photo;
     return image.decode?.().catch(() => {});
@@ -58,25 +60,34 @@
     fading.forEach(part => part.classList.remove('fading'));
   }
 
-  function play() {
+  function play(turns) {
     clearInterval(timer);
+    left = turns;
     timer = setInterval(() => {
       if (document.hidden || cards[1].getBoundingClientRect().bottom < 0) return;
-      load(all[(at + 2) % all.length]);
+      left -= 1;
+      if (left) load(all[(at + 2) % all.length]);
       show((at + 1) % all.length, false);
+      if (!left) stop();
     }, 3600);
-    get('pause').textContent = 'Pause';
+    get('pause').textContent = 'Pause examples';
   }
 
   function stop() {
     clearInterval(timer);
     timer = undefined;
-    get('pause').textContent = 'Play';
+    get('pause').textContent = 'Play examples';
   }
 
   chips.forEach((chip, i) => { chip.onclick = () => { stop(); show(i, true); }; });
-  get('pause').onclick = () => (timer ? stop() : play());
+  get('pause').onclick = () => (timer ? stop() : play(all.length));
   get('try').addEventListener('click', stop);
+  // Nothing should move under a finger, a pointer or the keyboard.
+  const hero = document.querySelector('.hero');
+  for (const type of ['pointerdown', 'focusin']) {
+    hero.addEventListener(type, ({ target }) => { if (target !== get('pause')) stop(); });
+  }
+  for (const part of [get('pick'), get('guide')]) part.addEventListener('pointerenter', stop);
   calm.addEventListener('change', () => { if (calm.matches) stop(); });
   get('pick').hidden = false;
   get('pause').hidden = false;
@@ -89,5 +100,5 @@
     draw();
   }
   if (key || calm.matches) stop();
-  else play();
+  else play(5);
 })();
