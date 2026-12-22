@@ -334,17 +334,20 @@ export class PhotoService {
   async runEdit(
     orgId: string,
     // editStartedAt names this attempt: a late one never touches a newer one
-    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'editedPath' | 'width' | 'height'> & { editStartedAt: Date },
+    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'editedPath' | 'editProvider' | 'width' | 'height'> & { editStartedAt: Date },
     request: { kind: PhotoEditKind; note: string | null; background?: string; from?: PhotoVersion },
     ticket?: UsageTicket,
-    editor: PhotoEditor = createPhotoEditor(),
-    checker: PhotoRequestChecker = createPhotoRequestChecker()
+    given?: PhotoEditor,
+    givenChecker?: PhotoRequestChecker
   ) {
     // stored but not yet on the row: removed if the touch-up fails
     let unsaved: string | null = null;
     try {
+      // made here, so an editor or checker that can't start fails this
+      // touch-up at once
+      const editor = given ?? createPhotoEditor();
       if (request.kind === 'ask') {
-        await this.checkRequest(orgId, request.note || '', checker);
+        await this.checkRequest(orgId, request.note || '', givenChecker ?? createPhotoRequestChecker());
         // deleted, or given up on, while it was checked: nothing to pay for
         if (!(await this._photoRepository.isEditing(orgId, photo.id, photo.editStartedAt))) return;
       }
@@ -371,10 +374,13 @@ export class PhotoService {
       const clean = await cleanResult(output.image, output.cutout ? request.background || WHITE : WHITE);
       const editedPath = await this._photoStorage.store(clean.jpeg);
       unsaved = editedPath;
+      // a demo change to a photo AI has touched up still has AI in it, and
+      // keeps its label
+      const onAi = request.from === 'edited' && !!photo.editProvider && photo.editProvider !== 'demo';
       const done = await this._photoRepository.finishEdit(orgId, photo.id, photo.editStartedAt, {
         editedPath,
         kind: request.kind,
-        provider: editor.name,
+        provider: onAi ? photo.editProvider! : editor.name,
         model: output.model,
       });
       if (!done) {
@@ -497,9 +503,14 @@ export class PhotoService {
       throw new HttpException('Photo not found', 404);
     }
     await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
-    if (await this._photoRepository.remove(orgId, photoId)) {
-      await this._photoStorage.remove(photo.originalPath);
-      await this._photoStorage.remove(photo.editedPath);
+    // the files on the row as it was deleted: a touch-up that finished
+    // meanwhile is removed too, never left in storage
+    const removed = await this._photoRepository.remove(orgId, photoId);
+    // and again, for a post that chose it while it was being deleted
+    await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
+    if (removed) {
+      await this._photoStorage.remove(removed.originalPath);
+      await this._photoStorage.remove(removed.editedPath);
     }
     return this.overview(orgId);
   }
@@ -525,8 +536,10 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) return null;
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     if (!photo) return null;
-    const madeWithAi = photo.useEdited && !!photo.editedPath;
-    const fitted = await fitForPost(await this._photoStorage.read(madeWithAi ? photo.editedPath! : photo.originalPath));
+    const edited = photo.useEdited && !!photo.editedPath;
+    const fitted = await fitForPost(await this._photoStorage.read(edited ? photo.editedPath! : photo.originalPath));
+    // a demo touch-up uses no AI, so it asks for no "made with AI" label
+    const madeWithAi = edited && photo.editProvider !== 'demo';
     const words = this.wordsOn(photo);
     if (!words) {
       return { ...fitted, madeWithAi, version: this.present(photo).version };

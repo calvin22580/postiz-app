@@ -7,6 +7,7 @@
 // Off unless OURS_PHOTO_EDITS is "true". Touch-ups use Google's Nano Banana 3
 // (Gemini API) when OURS_GEMINI_API_KEY is set; otherwise a demo editor runs
 // and everything it makes is labelled as a demo.
+import { json, NextFunction, Request, Response } from 'express';
 
 export const isPhotoEditingEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   (env.OURS_PHOTO_EDITS || '').trim().toLowerCase() === 'true';
@@ -23,6 +24,15 @@ export const isPhotoAskEnabled = (env: NodeJS.ProcessEnv = process.env) =>
 // "Words on your photo": drawn by us in our own font, no AI and no cost
 export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   isPhotoEditingEnabled(env) && (env.OURS_PHOTO_WORDS || '').trim().toLowerCase() === 'true';
+
+// Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
+// JSON limit. The larger limit applies to /ours/photos only while photo
+// touch-ups are on; switched off, those requests keep the usual limit.
+export const photoUploadBody = (env: NodeJS.ProcessEnv = process.env) => {
+  const parse = json({ limit: '20mb' });
+  return (req: Request, res: Response, next: NextFunction) =>
+    isPhotoEditingEnabled(env) ? parse(req, res, next) : next();
+};
 
 // A paid-tier Gemini API key (Google AI Studio). Backend only, never sent to
 // the app. The Gemini API terms only allow paid services for apps used in the

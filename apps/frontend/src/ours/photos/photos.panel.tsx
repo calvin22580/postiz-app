@@ -476,7 +476,9 @@ export const PhotosPanel: FC = () => {
     previous.current = fingerprint;
   }, [fingerprint]);
 
-  if (error) {
+  // Only once photo touch-ups are known to be on: switched off, or before the
+  // first answer, a failed request shows nothing (as the blog panel does)
+  if (error && data?.on) {
     return (
       <div className="rounded-[18px] border border-newBorder bg-newBgColor p-[20px] text-[14px]">
         We couldn’t load your photos.{' '}

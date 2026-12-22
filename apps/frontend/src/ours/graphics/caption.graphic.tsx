@@ -60,6 +60,8 @@ export const CaptionGraphic: FC<{
       : null
   );
   const [saving, setSaving] = useState(false);
+  // a photo choice is saving: the layout waits for it
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const size = caption.graphic.size;
 
@@ -142,7 +144,7 @@ export const CaptionGraphic: FC<{
         <span className="sr-only">Graphic layout</span>
         <select
           value={caption.graphic.choice}
-          disabled={saving || disabled}
+          disabled={saving || photoSaving || disabled}
           onChange={(e) => choose(e.target.value)}
           data-testid="caption-graphic-layout"
           className="h-[32px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[8px] text-[13px]"
@@ -173,7 +175,15 @@ export const CaptionGraphic: FC<{
           )
         )}
       </label>
-      <CaptionPhotoPicker caption={caption} onChanged={onChanged} disabled={saving || disabled} onSaving={onSaving} />
+      <CaptionPhotoPicker
+        caption={caption}
+        onChanged={onChanged}
+        disabled={saving || disabled}
+        onSaving={(on) => {
+          setPhotoSaving(on);
+          onSaving?.(on);
+        }}
+      />
       {message && (
         <div role="alert" className="text-[13px] w-[180px] mobile:w-full">
           {message}
