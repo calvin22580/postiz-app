@@ -4,7 +4,6 @@
 // post more than two hours late is held back and the owner is told.
 import { Context } from '@temporalio/activity';
 import type { Post, PrismaClient } from '@prisma/client';
-import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { lastSend, movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
@@ -24,6 +23,7 @@ const missed = ({ state, intervalInDays, publishDate, updatedAt }: Root) =>
 
 // The owner is told first: once the post is marked failed nothing finds it
 // again. What they save meanwhile stands: false, and the post isn't held back.
+// So what they are told has to be true of that post as well.
 async function holdBack(
   db: PrismaClient, notifications: NotificationService, { id, organizationId, updatedAt, content }: Root, platform: string,
   [subject, message, error] = ['Your post didn’t go out', missedMessage, missedMessage]
@@ -87,7 +87,7 @@ export const waitingRepeats = (db: PrismaClient) => db.post.findMany({
 });
 
 // The same for any other post: it was never sent and nobody was told.
-export async function holdBackForgotten(db: PrismaClient, posts: PostsService, notifications: NotificationService) {
+export async function holdBackForgotten(db: PrismaClient, notifications: NotificationService) {
   const forgotten = await db.post.findMany({
     where: {
       state: 'QUEUE', deletedAt: null, parentPostId: null, integration: { deletedAt: null },
@@ -100,16 +100,20 @@ export async function holdBackForgotten(db: PrismaClient, posts: PostsService, n
     },
   });
   for (const root of forgotten.filter(missed)) {
-    const { providerIdentifier } = root.integration;
+    const { id, organizationId, updatedAt, integration: { providerIdentifier } } = root;
     try {
-      const sent = await lastSend(db, root.organizationId, root.id);
-      if (sent?.state === 'SENT') await posts.updatePost(root.id, sent.releaseId || '', sent.releaseURL || '');
+      const sent = await lastSend(db, organizationId, id);
+      // as PostsRepository.updatePost does, unless the owner saved it meanwhile
+      if (sent?.state === 'SENT') await db.post.updateMany({
+        where: { id, organizationId, state: 'QUEUE', updatedAt, deletedAt: null },
+        data: { state: 'PUBLISHED', releaseId: sent.releaseId || '', releaseURL: sent.releaseURL || '', publishedAt: new Date() },
+      });
       else if (!sent) await holdBack(db, notifications, root, providerIdentifier);
       else await holdBack(db, notifications, root, providerIdentifier, [
         'Check your post', new LostAnswer(providerIdentifier).message, 'Could not confirm the post status',
       ]);
     } catch (err) {
-      skipBadPost(root.id, err);
+      skipBadPost(id, err);
     }
   }
 }

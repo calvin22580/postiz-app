@@ -111,25 +111,40 @@ it('the hourly search tells the owner about a post it can no longer reach, once'
   db.posts.push(...rows);
   db.post.findMany = async () => rows.map(row => ({ ...row }));
   db.sends = [asked('SENT', 'live'), asked('SENDING', 'unclear')];
-  await holdBackForgotten(db as any, posts as any, notifications as any);
+  await holdBackForgotten(db as any, notifications as any);
   expect(rows.map(({ state, error }) => [state, error])).toEqual([
-    ['ERROR', missedMessage], ['QUEUE', undefined], ['QUEUE', undefined], ['ERROR', 'Could not confirm the post status'],
+    ['ERROR', missedMessage], ['QUEUE', undefined], ['PUBLISHED', undefined], ['ERROR', 'Could not confirm the post status'],
   ]);
-  expect(posts.updatePost).toHaveBeenCalledExactlyOnceWith('live', 'live', 'url');
+  expect(rows[2]).toMatchObject({ releaseId: 'live', releaseURL: 'url', publishedAt: expect.any(Date) });
   expect(notifications.inAppNotification.mock.calls.map(([, subject, message]) => [subject, message])).toEqual([
-    ['Your post didn’t go out', expect.stringContaining('held it back')],
+    ['Your post didn’t go out', expect.stringContaining('didn’t send it late')],
     ['Check your post', expect.stringContaining('may already be live')],
   ]);
 });
 
 describe('the hourly search', () => {
+  it('leaves a new date the owner saves while the search runs, also on a post that went out', async () => {
+    const integration = { providerIdentifier: 'example' };
+    const rows = ['live', 'missed'].map(id => post({ id, publishDate: ago(72), integration }));
+    const later = { publishDate: ago(-24), updatedAt: ago(0) };
+    db.posts.push(...rows.map(row => ({ ...row, ...later })));
+    db.post.findMany = async () => rows;
+    db.sends = [asked('SENT', 'live')];
+    await holdBackForgotten(db as any, notifications as any);
+    for (const row of db.posts) expect(row).toMatchObject({ state: 'QUEUE', ...later });
+    // They are told all the same, so the words fit both posts.
+    expect(notifications.inAppNotification).toHaveBeenCalledExactlyOnceWith(
+      'org', 'Your post didn’t go out', expect.stringContaining('If you haven’t already, choose a new time'), true, false, 'fail'
+    );
+  });
+
   it('goes on after a post it can’t handle', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const rows = ['bad', 'good'].map(id => post({ id, publishDate: ago(72), updatedAt: ago(72), integration: { providerIdentifier: 'example' } }));
     db.posts.push(...rows);
     db.post.findMany = async () => rows.map(row => ({ ...row }));
     notifications.inAppNotification.mockRejectedValueOnce(new Error('unexpected'));
-    await holdBackForgotten(db as any, posts as any, notifications as any);
+    await holdBackForgotten(db as any, notifications as any);
     expect(rows.map(({ state }) => state)).toEqual(['QUEUE', 'ERROR']);
   });
 

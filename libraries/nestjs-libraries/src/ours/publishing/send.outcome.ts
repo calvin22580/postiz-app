@@ -42,8 +42,10 @@ export const publishedWithoutId = (identifier: string) =>
 // two hours upstream allows a repeating post (REANCHOR_GRACE_MS).
 export const LATE_MS = 2 * 60 * 60 * 1000;
 
-// Stored in Post.error and shown to the owner as they are (curatedError).
+// Stored in Post.error and shown to the owner as they are (curatedError). The
+// first is also sent before the post is marked, so it has to be true as well of
+// a post the owner has saved again just then (late.post.ts).
 export const missedMessage =
-  'This post couldn’t go out on time and is now more than two hours late, so we held it back. Choose a new time, or use Post now.';
+  'This post missed its time by more than two hours, so we didn’t send it late. If you haven’t already, choose a new time or use Post now.';
 export const notSentMessage =
   'Something went wrong on our side, so this post wasn’t sent. Try again, or contact support if it keeps happening.';

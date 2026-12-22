@@ -131,7 +131,7 @@ export class PostActivity {
   @ActivityMethod()
   async searchForMissingThreeHoursPosts() {
     return keepSearching(async () => { // OURS (2026-12-22): the search itself never ends
-    await holdBackForgotten(this.publishDb, this._postService, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
+    await holdBackForgotten(this.publishDb, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
     const list = [...await this._postService.searchForMissingThreeHoursPosts(), ...await waitingRepeats(this.publishDb)]; // OURS (2026-12-22): repeats older than the search
     let failed: unknown; // OURS (2026-12-22)
     for (const post of list) {
