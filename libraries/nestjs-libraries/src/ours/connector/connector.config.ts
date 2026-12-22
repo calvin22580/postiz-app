@@ -138,4 +138,4 @@ export const RESTRICTED_NOTE =
 const LOOPBACK = /^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::\d{1,5})?(?=[/?]|$)/;
 export const registeredRedirect = (registered: string[], uri?: string) =>
   !!uri && (registered.includes(uri) ||
-    (LOOPBACK.test(uri) && registered.some((r) => LOOPBACK.test(r) && r.replace(LOOPBACK, '$1') === uri.replace(LOOPBACK, '$1'))));
+    (URL.canParse(uri) && LOOPBACK.test(uri) && registered.some((r) => LOOPBACK.test(r) && r.replace(LOOPBACK, '$1') === uri.replace(LOOPBACK, '$1'))));

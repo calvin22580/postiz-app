@@ -37,7 +37,7 @@ const setup = () => {
     integrationSchedulePostTool: new IntegrationSchedulePostTool(posts as never, integrations as never).run(),
   };
   const assertCanSave = vi.fn();
-  const tools = connectorTools({
+  const deps = {
     upstream,
     connectorService: {
       assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn(),
@@ -47,14 +47,15 @@ const setup = () => {
       unknownSettings: (_platform: string, keys: string[]) => keys.filter((key) => key === 'madeUp'), savedCopy: vi.fn(async () => null), postDetails: vi.fn(),
     },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
-    profileOn: false, access: 'draft', allowDelete: true,
-  });
+    profileOn: false, access: 'draft' as const, allowDelete: true,
+  };
+  const tools = connectorTools(deps);
   const save = tools.saveDraftsForReview;
   const execute = (socialPost: unknown[]) =>
     runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
       save.execute!({ socialPost }, { requestContext: new Map() } as never)
     );
-  return { tools, schema: save.inputSchema as unknown as z.AnyZodObject, assertCanSave, posts, execute };
+  return { deps, tools, schema: save.inputSchema as unknown as z.AnyZodObject, assertCanSave, posts, execute };
 };
 
 describe('assistant connector tool guidance', () => {
@@ -273,14 +274,24 @@ describe('assistant draft inputs', () => {
 
   // OURS (2026-12-22)
   it('saves nothing for a past date or a channel this business doesn’t have, and names a setting the channel lacks', async () => {
-    const { tools, posts, execute } = setup();
+    const { deps, posts, execute } = setup();
     expect(await execute([post, { ...post, date: '2020-01-04T10:00:00Z' }])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\. A suggested date is in the past/) } });
     expect(await execute([post, { ...post, integrationId: 'gone' }])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\..*no connected channel with the ID gone/) } });
+    // an hour's grace, and a retry whose first attempt did save is still found
     expect(posts.createPost).not.toHaveBeenCalled();
+    deps.connectorService.savedCopy.mockResolvedValueOnce({ id: 'copy', state: 'DRAFT' } as never);
+    expect((await execute([{ ...post, date: '2020-01-04T10:00:00Z' }]) as any).output).toEqual([expect.objectContaining({ postId: 'copy', alreadySaved: true })]);
+    expect(posts.createPost).not.toHaveBeenCalled();
+    await execute([{ ...post, date: new Date(Date.now() - 30 * 60 * 1000).toISOString() }]);
+    expect(posts.createPost).toHaveBeenCalledOnce();
     expect((await execute([{ ...post, settings: [{ key: 'madeUp', value: 1 }] }]) as any).warnings).toEqual([
       expect.stringContaining('no setting called madeUp'),
     ]);
-    expect(tools.saveDraftsForReview.description).toContain('warnings');
+    // the draft is saved by then, so a failed check can't hide it
+    deps.connectorService.unknownSettings = () => { throw new Error('Invalid `prisma.x()` invocation'); };
+    expect(await execute([post])).toEqual(expect.objectContaining({
+      output: [expect.objectContaining({ status: 'waiting_for_review' })], warnings: [expect.stringContaining('could not be checked')],
+    }));
   });
 
   // OURS (2026-12-22): Mastra sent "Required, Required" and its own JSON.
@@ -289,6 +300,9 @@ describe('assistant draft inputs', () => {
     const plain = withPlainErrors({
       ...tools,
       thrown: createTool({ id: 'thrown', description: '', inputSchema: z.object({}), execute: async () => { throw new Error('Unknown platform.'); } }) as never,
+      internal: createTool({ id: 'internal', description: '', inputSchema: z.object({}), execute: async () => { throw new Error('connect ECONNREFUSED 10.0.0.1:5432'); } }) as never,
+      stopped: createTool({ id: 'stopped', description: '', inputSchema: z.object({}), execute: async () => ({ error: 'Media not found' }) }) as never,
+      failedFile: createTool({ id: 'failedFile', description: '', inputSchema: z.object({}), execute: async () => ({ id: 'm', status: 'failed', error: 'Too large' }) }) as never,
     });
     const problems = (tool: string, input: unknown) =>
       (plain[tool].inputSchema as unknown as z.ZodTypeAny).safeParse(input).error?.issues.map((i) => i.message);
@@ -302,6 +316,9 @@ describe('assistant draft inputs', () => {
     expect(await run('saveDraftsForReview', { socialPost: [{ ...post, integrationId: 'gone' }] }))
       .toEqual({ error: true, message: expect.stringMatching(/^Nothing was saved/), validationErrors: {} });
     expect(await run('thrown', {})).toEqual({ error: true, message: 'Unknown platform.', validationErrors: {} });
+    expect(await run('stopped', {})).toEqual({ error: true, message: 'Media not found', validationErrors: {} });
+    expect((await run('internal', {}) as any).message).not.toContain('ECONNREFUSED');
+    expect(await run('failedFile', {})).toEqual({ id: 'm', status: 'failed', error: 'Too large' });
   });
 
   it('still requires attachments and validates their paths even on drafts', () => {

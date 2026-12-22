@@ -364,7 +364,8 @@ The connector lives in
   returns the signed-in `business` (ID and workspace name only), `saving`
   (whether this connection can save drafts right now: read-only grants and
   lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
-  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  `reconnect_needed`, `setup_incomplete`). Only when asked with
+  `includeAvailable: true`, it adds `availableToConnect`, the same list
   as Add channel for this business, with `alreadyConnected` where it has a
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in

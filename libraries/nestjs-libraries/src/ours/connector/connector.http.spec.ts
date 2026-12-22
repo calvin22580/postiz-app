@@ -479,6 +479,12 @@ function assistant(
     // Stand in for the browser. Use the same APIs and issuer helper as the page.
     const query = new URLSearchParams(consent.searchParams);
     query.set('kanosena_connector', '1');
+    // OURS (2026-12-22): an app on this computer may return to another port, but not to another path.
+    for (const [uri, status] of [['http://127.0.0.1:4555/callback', 200], ['http://127.0.0.1:4555/other', 400]] as const) {
+      const other = new URLSearchParams(query);
+      other.set('redirect_uri', uri);
+      expect((await localFetch(origin + '/api/oauth/authorize?' + other)).status).toBe(status);
+    }
     const check = await localFetch(origin + '/api/oauth/authorize?' + query);
     const request = await check.json();
     expect(request).toMatchObject({
@@ -725,7 +731,7 @@ async function checkCatalogue(
       'cannot publish, schedule, update or delete posts', 'saving.allowed in integrationList', 'one post on one channel',
       'suggested UTC date and time', 'returned with alreadySaved', 'Any other change saves a new draft',
       'Attachment links may be fetched', 'links and possibly the business ID go to a link shortening service',
-      'redirects can outlast the draft', 'some drafts may already be saved', 'reviewAt, the exact link', 'schedules it there'],
+      'redirects remain even if saving fails', 'some drafts may already be saved', 'reviewAt link to open it', 'schedules it there'],
     deleteWaitingAssistantDraft: ['Delete an assistant draft', 'owner has confirmed the exact draft, channel and permanent removal',
       'any connected assistant in this workspace', 'main post from postsListTool', 'together with its replies',
       'does not remove imported media or reverse link shortening', 'cannot delete scheduled or published posts', 'cannot be undone'],
@@ -934,6 +940,7 @@ it.each([
   });
   // Twice for integrationList's saving check, once for the save.
   expect(fixture.assertActive.mock.calls).toEqual([[business.id], [business.id], [business.id]]);
+  expect((await client.callTool({ name: 'integrationList', arguments: {} })).structuredContent).not.toHaveProperty('availableToConnect');
   expect(fixture.integrations.getIntegrationById).toHaveBeenCalledWith(business.id, channel.id);
   expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     create: expect.objectContaining({

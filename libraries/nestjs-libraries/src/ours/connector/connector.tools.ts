@@ -229,8 +229,8 @@ const saveDraftTool = (deps: ConnectorToolDeps) => {
 Save posts the owner has confirmed as drafts waiting for review in the ${name} calendar. Each item is one post on one channel, with a suggested UTC date and time. Not for requests only to publish: this tool cannot publish, schedule, update or delete posts. An authorised team member opens each draft in the calendar editor, where replies can be added, and schedules it there.
 Channel settings come from integrationSchema. Saving needs saving.allowed in integrationList.
 An identical post already in the calendar is returned with alreadySaved instead of a copy. Formatting, links, alt text and thumbnails are not compared. Any other change saves a new draft.
-Attachment links may be fetched to check them, and channel rules may remove links. With shortLink true, links and possibly the business ID go to a link shortening service, and those redirects can outlast the draft.
-Returns each draft’s status and reviewAt, the exact link that opens it in ${name}, and warnings to settle before scheduling. An error says if some drafts may already be saved.
+Attachment links may be fetched to check them, and channel rules may remove links. With shortLink true, links and possibly the business ID go to a link shortening service, and those redirects remain even if saving fails or the draft is deleted.
+Returns each draft’s status, a reviewAt link to open it in ${name}, and warnings to settle before scheduling. An error says if some drafts may already be saved.
 `,
     mcp: {
       annotations: {
@@ -254,12 +254,12 @@ Returns each draft’s status and reviewAt, the exact link that opens it in ${na
             status: z.enum(['waiting_for_review', 'already_in_calendar'])
               .describe('already_in_calendar: an identical post is already scheduled or published, so nothing was saved'),
             alreadySaved: z.boolean().optional().describe('True when an identical post already existed and no copy was made'),
-            reviewAt: z.string().optional(),
+            reviewAt: z.string().optional().describe('Opens this draft, when several were saved'),
           })
         )
         .or(z.object({ errors: z.string() })),
       business: businessSchema.optional(),
-      reviewAt: z.string().optional(),
+      reviewAt: z.string().optional().describe('Opens the one waiting draft. For several drafts, or one already in the calendar, it opens the review page.'),
       warnings: z.array(z.string()).optional(),
     }),
     execute: async (inputData, context) => {
@@ -277,10 +277,6 @@ Returns each draft’s status and reviewAt, the exact link that opens it in ${na
         return { output: { errors: ownerMessage(e, NOT_CHECKED) } };
       }
       const socialPost = (inputData.socialPost as SocialPostInput[]).map((p) => ({ ...p, date: explicitTime(p.date) }));
-      // An hour's grace for a time the owner chose a little while ago.
-      if (socialPost.some((p) => Date.parse(p.date) < Date.now() - 60 * 60 * 1000)) {
-        return { output: { errors: PAST_DATE } };
-      }
       const known = await deps.connectorService.channelPlatforms(organizationId)
         .catch((e) => ({ errors: ownerMessage(e, NOT_CHECKED) }));
       if (!(known instanceof Map)) return { output: known };
@@ -299,6 +295,10 @@ Returns each draft’s status and reviewAt, the exact link that opens it in ${na
       }))).catch((e) => ({ errors: ownerMessage(e, NOT_CHECKED) }));
       if (!Array.isArray(copies)) return { output: copies };
       const fresh = socialPost.filter((_, i) => !copies[i]);
+      // An hour's grace for a time the owner chose a little while ago.
+      if (fresh.some((p) => Date.parse(p.date) < Date.now() - 60 * 60 * 1000)) {
+        return { output: { errors: PAST_DATE } };
+      }
       let result: any = { output: [] };
       try {
         if (fresh.length) {
@@ -323,14 +323,15 @@ Returns each draft’s status and reviewAt, the exact link that opens it in ${na
           : { output: { errors: result?.message || 'The posts could not be saved.' } };
       }
       // The drafts are saved by now, so a failed check must not hide them.
-      const warnings = await draftWarnings(deps.postsService, organizationId, socialPost)
+      const checked = async () => [
+        ...(await draftWarnings(deps.postsService, organizationId, socialPost)),
+        ...socialPost.flatMap((p) => {
+          const unknown = deps.connectorService.unknownSettings(known.get(p.integrationId)!, p.settings.map((s) => s.key));
+          return unknown.length ? [`This channel has no setting called ${unknown.join(', ')}, so it has no effect. Check integrationSchema.`] : [];
+        }),
+      ];
+      const warnings = await checked()
         .catch((e) => [ownerMessage(e, 'These posts could not be checked. Check them in the calendar editor.')]);
-      for (const p of socialPost) {
-        const unknown = deps.connectorService.unknownSettings(known.get(p.integrationId)!, p.settings.map((s) => s.key));
-        if (unknown.length) {
-          warnings.push(`This channel has no setting called ${unknown.join(', ')}, so it has no effect. Check integrationSchema.`);
-        }
-      }
       const overview = reviewUrl(deps.env);
       const link = (id: string) => overview + '#draft=' + reviewHandle(id);
       const saved = result.output.map((p: any) => ({ postId: p.postId, integration: p.integration, waiting: true, alreadySaved: false }));
@@ -513,8 +514,9 @@ const inOwnWords = (
 // OURS (2026-12-21): the most calendar posts one answer lists.
 export const POSTS_SHOWN = 100;
 // OURS (2026-12-22): and about how long it may get. Assistants cut off or
-// refuse answers over roughly 150,000 characters.
-export const POSTS_LENGTH = 80_000;
+// refuse answers over roughly 150,000 characters, and each is sent twice, as
+// text and as data.
+export const POSTS_LENGTH = 65_000;
 
 const ownDescriptions = (name: string): Partial<Record<string, string>> => ({
   integrationList: 'List connected channels in this workspace with each channel’s status, the business this connection is signed in to and whether it can save drafts now. Set includeAvailable to true to add the platforms the owner can still connect.',
@@ -836,10 +838,11 @@ export const withPlainErrors = (tools: Record<string, ToolReturn>) =>
     own.execute = (async (inputData: any, context: any) => {
       try {
         const result: any = await execute!(inputData, context);
-        const reason = result?.output?.errors ?? result?.error;
+        // A failed file is still an answer to a status check.
+        const reason = result?.status ? undefined : result?.output?.errors ?? result?.error;
         return typeof reason === 'string' ? failed(reason) : result;
       } catch (e) {
-        return failed(e instanceof Error ? e.message : READ_FAILED);
+        return failed(e instanceof Error && !internalText(e.message) ? e.message : READ_FAILED);
       }
     }) as any;
     return [key, own];

@@ -75,7 +75,7 @@ describe('connector settings', () => {
     for (const uri of [
       undefined, '', 'http://localhost:4555/other', 'http://localhost:4555/callback?x=1', 'https://localhost:4555/callback',
       'http://[::1]:4555/callback', 'https://claude.ai:8443/api/mcp/auth_callback', 'http://localhost:4555@example.test/callback',
-      'http://localhost.example.test/callback', 'http://localhost:4555x/callback',
+      'http://localhost.example.test/callback', 'http://localhost:4555x/callback', 'http://localhost:99999/callback',
     ]) {
       expect(registeredRedirect(registered, uri), uri).toBe(false);
     }
