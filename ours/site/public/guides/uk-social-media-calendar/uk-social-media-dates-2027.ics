@@ -1,0 +1,537 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+X-WR-CALNAME:UK social media dates 2027
+BEGIN:VEVENT
+UID:20270101-new-year-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:New Year’s Day (Bank holiday)
+DESCRIPTION:Post your New Year hours a week before\, and the day you’re b
+ ack.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270104-2nd-january-holiday-substitute-day-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270104
+DTEND;VALUE=DATE:20270105
+SUMMARY:2nd January holiday (substitute day) (Bank holiday in Scotland)
+DESCRIPTION:Serving customers in Scotland? Say whether you’re open and wh
+ en orders restart.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270125-burns-night@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270125
+DTEND;VALUE=DATE:20270126
+SUMMARY:Burns Night
+DESCRIPTION:A supper menu\, a whisky or a ribbon of tartan in the window. T
+ ake bookings from the second week of January.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270131-self-assessment-deadline@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270131
+DTEND;VALUE=DATE:20270201
+SUMMARY:Self Assessment deadline
+DESCRIPTION:Online returns and tax for 2025 to 2026 are due by 11:59pm. It 
+ falls on a Sunday\, so remind clients on a weekday.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270205-men-s-six-nations@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270205
+DTEND;VALUE=DATE:20270314
+SUMMARY:Men’s Six Nations
+DESCRIPTION:Showing the rugby? Post the kick-off time\, whether to book and
+  what’s on the menu before each round.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270206-lunar-new-year@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270206
+DTEND;VALUE=DATE:20270207
+SUMMARY:Lunar New Year
+DESCRIPTION:The Year of the Goat begins. If your family or team celebrates\
+ , share what you do.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270208-ramadan-begins@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270209
+SUMMARY:Ramadan begins (expected)
+DESCRIPTION:Expected date\, set by the sighting of the moon. If you’re op
+ ening later or serving iftar\, tell people your hours.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270209-pancake-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Pancake Day
+DESCRIPTION:Easy to join in with: a favourite topping poll or a photo of th
+ e team’s best flip.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270214-valentine-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270214
+DTEND;VALUE=DATE:20270215
+SUMMARY:Valentine’s Day
+DESCRIPTION:It’s a Sunday. Take table\, treatment and flower orders from 
+ the last week of January\, and post your last order date.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270301-st-david-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270302
+SUMMARY:St David’s Day (Wales)
+DESCRIPTION:Daffodils\, Welsh cakes or a few words of Welsh from the team.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270304-world-book-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270304
+DTEND;VALUE=DATE:20270305
+SUMMARY:World Book Day
+DESCRIPTION:Parents need costumes at short notice. Others can share a book 
+ that helped them learn the trade.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270307-mothering-sunday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270307
+DTEND;VALUE=DATE:20270308
+SUMMARY:Mothering Sunday
+DESCRIPTION:Start two or three weeks ahead. Post gift vouchers for people w
+ ho’ve left it late.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270308-international-women-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270308
+DTEND;VALUE=DATE:20270309
+SUMMARY:International Women’s Day
+DESCRIPTION:Introduce a woman in your team or a supplier\, in her own words
+  and with her agreement.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270309-eid-al-fitr@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270309
+DTEND;VALUE=DATE:20270310
+SUMMARY:Eid al-Fitr (expected)
+DESCRIPTION:Expected date\, set by the sighting of the moon. Food\, beauty 
+ and gift businesses are often busiest just before.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270317-st-patrick-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270317
+DTEND;VALUE=DATE:20270318
+SUMMARY:St Patrick’s Day (Bank holiday in Northern Ireland)
+DESCRIPTION:Events and music for pubs. Businesses in Northern Ireland shoul
+ d post their hours.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270322-holi@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:Holi
+DESCRIPTION:A colourful day to share if you or your customers celebrate it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270326-good-friday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Good Friday (Bank holiday)
+DESCRIPTION:Post one clear list of hours for the whole weekend and pin it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270328-easter-sunday-and-the-clocks-go-forward@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270328
+DTEND;VALUE=DATE:20270329
+SUMMARY:Easter Sunday\, and the clocks go forward
+DESCRIPTION:Everyone loses an hour the same morning. Remind anyone with an 
+ early booking.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270329-easter-monday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270329
+DTEND;VALUE=DATE:20270330
+SUMMARY:Easter Monday (Bank holiday except in Scotland)
+DESCRIPTION:Say whether you’re open and when normal hours start again.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270406-new-tax-year@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270406
+DTEND;VALUE=DATE:20270407
+SUMMARY:New tax year
+DESCRIPTION:Making Tax Digital for Income Tax now covers sole traders and l
+ andlords with qualifying income over £30\,000 in the 2025 to 2026 tax yea
+ r. Bookkeepers can explain who’s affected.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270414-vaisakhi@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270414
+DTEND;VALUE=DATE:20270415
+SUMMARY:Vaisakhi
+DESCRIPTION:Local processions can change parking and opening hours. Wish cu
+ stomers well if you’re part of it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270421-passover-begins-evening-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270421
+DTEND;VALUE=DATE:20270422
+SUMMARY:Passover begins (evening)
+DESCRIPTION:Food businesses can post what they’re making and their last o
+ rder date.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270423-st-george-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270423
+DTEND;VALUE=DATE:20270424
+SUMMARY:St George’s Day (England)
+DESCRIPTION:It’s a Friday. A themed special or a local event is enough.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270503-early-may-bank-holiday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270504
+SUMMARY:Early May bank holiday (Bank holiday)
+DESCRIPTION:Share your hours by the Thursday before\, while people are maki
+ ng plans.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270516-eid-al-adha@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270516
+DTEND;VALUE=DATE:20270517
+SUMMARY:Eid al-Adha (expected)
+DESCRIPTION:Expected date\, set by the sighting of the moon. Post order dea
+ dlines and any change to your hours.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270531-spring-bank-holiday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270531
+DTEND;VALUE=DATE:20270601
+SUMMARY:Spring bank holiday (Bank holiday)
+DESCRIPTION:Half term in many areas. Post what families can do with you tha
+ t week.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270620-father-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270620
+DTEND;VALUE=DATE:20270621
+SUMMARY:Father’s Day
+DESCRIPTION:Gift ideas from early June\, then a last order date.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270624-women-s-world-cup@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270624
+DTEND;VALUE=DATE:20270726
+SUMMARY:Women’s World Cup
+DESCRIPTION:Played in Brazil\, so check UK kick-off times before you promis
+ e to show a match.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270626-armed-forces-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270626
+DTEND;VALUE=DATE:20270627
+SUMMARY:Armed Forces Day
+DESCRIPTION:If someone on your team has served and is happy to share it\, l
+ et them tell the story.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270628-wimbledon@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270628
+DTEND;VALUE=DATE:20270712
+SUMMARY:Wimbledon
+DESCRIPTION:Provisional dates. Strawberries\, screens and shady tables all 
+ make a simple photo post.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270702-tour-de-france-in-britain@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270702
+DTEND;VALUE=DATE:20270705
+SUMMARY:Tour de France in Britain
+DESCRIPTION:Edinburgh to Carlisle\, Keswick to Liverpool\, then Welshpool t
+ o Cardiff. On the route? Post road closures\, hours and where to watch.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270712-battle-of-the-boyne@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270712
+DTEND;VALUE=DATE:20270713
+SUMMARY:Battle of the Boyne (Bank holiday in Northern Ireland)
+DESCRIPTION:Tell customers your hours for the holiday and the days around i
+ t.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270730-tour-de-france-femmes-in-britain@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270802
+SUMMARY:Tour de France Femmes in Britain
+DESCRIPTION:Leeds to Manchester\, Manchester to Sheffield\, then London. Th
+ e same advice applies if you’re near the route.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270731-second-self-assessment-payment@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270731
+DTEND;VALUE=DATE:20270801
+SUMMARY:Second Self Assessment payment
+DESCRIPTION:Due from people who make payments on account. A short reminder 
+ in mid July saves a surprise.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270802-summer-bank-holiday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270802
+DTEND;VALUE=DATE:20270803
+SUMMARY:Summer bank holiday (Bank holiday in Scotland)
+DESCRIPTION:Four weeks before the rest of the UK. Say so if you serve custo
+ mers on both sides of the border.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270812-a-level-results-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:A level results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Congratulate a team member\, or offer a table for the family. A
+ sk before naming anyone.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270819-gcse-results-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:GCSE results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Taking on an apprentice or a Saturday helper? Post the job toda
+ y.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270830-summer-bank-holiday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20270830
+DTEND;VALUE=DATE:20270831
+SUMMARY:Summer bank holiday (Bank holiday except in Scotland)
+DESCRIPTION:The last long weekend before Christmas. Post your hours and any
+  spare tables or slots.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-men-s-rugby-world-cup@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271114
+SUMMARY:Men’s Rugby World Cup
+DESCRIPTION:Played in Australia\, so many matches will be in the UK morning
+ . A breakfast opening could suit.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-rosh-hashanah-begins-evening-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:Rosh Hashanah begins (evening)
+DESCRIPTION:Jewish New Year. Post any change to your hours and wish custome
+ rs well.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271005-register-for-self-assessment@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:Register for Self Assessment
+DESCRIPTION:The deadline for people who need to send a return for the first
+  time. Useful for anyone who started a business last tax year.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271029-diwali@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271029
+DTEND;VALUE=DATE:20271030
+SUMMARY:Diwali
+DESCRIPTION:Share sweets\, lights or your own family’s traditions. Take o
+ rders at least two weeks before.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271031-halloween-and-the-clocks-go-back@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271031
+DTEND;VALUE=DATE:20271101
+SUMMARY:Halloween\, and the clocks go back
+DESCRIPTION:Both on a Sunday. Post costume\, pumpkin and party plans from t
+ he middle of the month.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271105-bonfire-night@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271105
+DTEND;VALUE=DATE:20271106
+SUMMARY:Bonfire Night
+DESCRIPTION:It’s a Friday. Share event times\, hot food or tips for keepi
+ ng pets calm.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271114-remembrance-sunday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:Remembrance Sunday
+DESCRIPTION:Keep it simple and pause any sales posts for the morning.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271126-black-friday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271126
+DTEND;VALUE=DATE:20271127
+SUMMARY:Black Friday
+DESCRIPTION:You don’t need a discount. A reminder that you’re open\, lo
+ cal and bookable works too.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271129-cyber-monday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271129
+DTEND;VALUE=DATE:20271130
+SUMMARY:Cyber Monday
+DESCRIPTION:One for online shops and gift vouchers. Say when the offer ends
+ .
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271130-st-andrew-s-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:St Andrew’s Day (Bank holiday in Scotland)
+DESCRIPTION:Check whether your team and suppliers are working\, then post y
+ our hours.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271204-small-business-saturday@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271204
+DTEND;VALUE=DATE:20271205
+SUMMARY:Small Business Saturday
+DESCRIPTION:Your day. Thank customers\, name a neighbouring business you ra
+ te and post what’s special in the shop.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271224-christmas-eve-and-hanukkah-begins-evening-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271224
+DTEND;VALUE=DATE:20271225
+SUMMARY:Christmas Eve\, and Hanukkah begins (evening)
+DESCRIPTION:Post last collection times early in the day\, then your emergen
+ cy number if you have one.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271225-christmas-day@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271225
+DTEND;VALUE=DATE:20271226
+SUMMARY:Christmas Day
+DESCRIPTION:Schedule a short thank you in advance and take the day off.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271227-christmas-day-bank-holiday-substitute-day-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271227
+DTEND;VALUE=DATE:20271228
+SUMMARY:Christmas Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Easy to forget this one. Include it in the hours you post the w
+ eek before.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271228-boxing-day-bank-holiday-substitute-day-@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271228
+DTEND;VALUE=DATE:20271229
+SUMMARY:Boxing Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Say when normal hours\, deliveries and bookings start again.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271231-new-year-s-eve@kanosena.com
+DTSTAMP:20261221T000000Z
+DTSTART;VALUE=DATE:20271231
+DTEND;VALUE=DATE:20280101
+SUMMARY:New Year’s Eve
+DESCRIPTION:Party tickets and last tables\, or a look back at your favourit
+ e job of the year.
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

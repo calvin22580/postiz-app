@@ -4,11 +4,13 @@
 // Upstream's API serves its Swagger reference at /docs (with /docs-json and
 // /docs-yaml), which names Postiz, so the Worker answers "not found" for
 // /api/docs and everything under it before the request reaches the app.
+// /api/ours/health counts late and failed posts for our alerts (alerts.ts),
+// which ask the container directly, so visitors get "not found" there too.
 // The check reads the path the way the container's nginx does: every %XX
 // decoded as a byte (also %2F, and bytes that are not UTF-8), repeated
 // slashes merged, and "." and ".." segments resolved. Express matches routes
 // whatever their letter case, so the check ignores case too.
-const HIDDEN = ['/api/docs'];
+const HIDDEN = ['/api/docs', '/api/ours/health'];
 
 const decodeBytes = (pathname: string) =>
   pathname.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));

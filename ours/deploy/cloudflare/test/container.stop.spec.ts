@@ -155,6 +155,16 @@ describe('replacing the running container', () => {
     expect(await visit(open())).toContain('trouble starting');
     expect(container.start).toHaveBeenCalledTimes(1);
   });
+
+  it('does not start for a visitor who was already waiting when another instance took over', async () => {
+    const { container, visit, open } = await running();
+    container.stopped();
+    const app = open();
+    const visiting = visit(app);
+    await app.retire();
+    expect(await visiting).toContain('trouble starting');
+    expect(container.start).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('start.sh', () => {

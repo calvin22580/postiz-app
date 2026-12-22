@@ -4,6 +4,7 @@ import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): 
 import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { deliveryNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
+import { withdrawn } from '../ours/withdrawn.post'; // OURS (2026-12-22): draft or stopped repeat
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -222,7 +223,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (getPosts[0].state === 'DRAFT') return []; // OURS (2026-12-21): never send a post put back to draft while its run slept
+    if (withdrawn(getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
@@ -608,7 +609,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
-    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body)) return; // OURS (2026-12-17): protect newer revisions and receipts
+    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body, err)) return; // OURS (2026-12-22): protect newer revisions, receipts and posts no longer queued
     await this._postService.changeState(id, state, err, body);
   }
 
