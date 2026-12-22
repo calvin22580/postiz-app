@@ -514,6 +514,22 @@ it.each([
   expect(flow.startChild).toHaveBeenCalledTimes(root.intervalInDays ? 1 : 0);
 });
 
+it('sends a post that was saved again while its failure was being told', async () => {
+  answers = [refuse];
+  const { call } = flow;
+  flow.call = async (name: string, args: any[], options: any) => {
+    if (name === 'inAppNotification' && !sent.length) {
+      Object.assign(root, { state: 'QUEUE', group: 'edited', publishDate: new Date(Date.now() + HOUR) });
+      db.sends.length = 0;
+      flow.poke();
+    }
+    return call(name, args, options);
+  };
+  await run();
+  expect(sent).toEqual([{ at: NOW + 10 * MINUTE + HOUR, what: 'post' }]);
+  expect(root.state).toBe('PUBLISHED');
+});
+
 describe('comments', () => {
   const thread = (count: number) => {
     for (let i = 1; i <= count; i++) db.posts.push({ ...root, id: 'comment' + i, parentPostId: 'root', integration: undefined });

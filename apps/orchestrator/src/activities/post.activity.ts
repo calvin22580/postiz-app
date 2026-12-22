@@ -133,6 +133,7 @@ export class PostActivity {
     return keepSearching(async () => { // OURS (2026-12-22): the search itself never ends
     await holdBackForgotten(this.publishDb, this._postService, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
     const list = [...await this._postService.searchForMissingThreeHoursPosts(), ...await waitingRepeats(this.publishDb)]; // OURS (2026-12-22): repeats older than the search
+    let failed: unknown; // OURS (2026-12-22)
     for (const post of list) {
       try { // OURS (2026-12-22): one bad post never stops the others
       // the list can be long, the post may have been published since it was loaded
@@ -170,8 +171,9 @@ export class PostActivity {
             },
           ]),
         });
-      } catch (err) { skipBadPost(post.id, err); } // OURS (2026-12-22)
+      } catch (err) { skipBadPost(post.id, err); failed = err; } // OURS (2026-12-22)
     }
+    if (failed) throw failed; // OURS (2026-12-22): tried again in two minutes
     }); // OURS (2026-12-22)
   }
 

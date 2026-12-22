@@ -464,14 +464,17 @@ export async function oursPostWorkflowV1({
 
   // Saved again since, while the scheduler couldn't be reached to end this
   // run. It is woken once that is back, and starts over with what was saved.
+  const lookAgain = async () => {
+    poked = false;
+    const post = await getPost(organizationId, postId).catch(() => undefined);
+    if (post && post.state === 'QUEUE') {
+      await continueAsNew<typeof oursPostWorkflowV1>({ taskQueue, postId, organizationId });
+    }
+  };
   const savedAgain = async () => {
     for (;;) {
       await condition(() => poked);
-      poked = false;
-      const post = await getPost(organizationId, postId).catch(() => undefined);
-      if (post && post.state === 'QUEUE') {
-        await continueAsNew<typeof oursPostWorkflowV1>({ taskQueue, postId, organizationId });
-      }
+      await lookAgain();
     }
   };
 
@@ -479,6 +482,8 @@ export async function oursPostWorkflowV1({
     // Stored and told first. Until then the post still reads as waiting, and
     // the hourly search may have woken this run while it was sending.
     await report(live);
+    // It may be the last thing this run does, so look once before it ends.
+    if (poked) await lookAgain();
     await Promise.race([repeatNext(live.failed === 'skipped' ? misses : misses + 1), savedAgain()]);
     return;
   }

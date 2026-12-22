@@ -141,7 +141,9 @@ describe('Telegram', () => {
 
 it.each([
   ['can’t be asked', () => Response.json({ error: { code: 2, message: 'unavailable' } }, { status: 503 }), 'unconfirmed'],
+  ['turns the question away', () => Response.json({ error: { code: 190, message: 'Expired' } }, { status: 400 }), 'unconfirmed'],
   ['knows it isn’t live', () => Response.json({ status_code: 'FINISHED' }), undefined],
+  ['knows it failed', () => Response.json({ status_code: 'ERROR', status: 'Error: 2207026' }), undefined],
 ])('looks up an unclear Instagram post, and when Instagram %s says so', async (_, status, outcome) => {
   const provider = new InstagramProvider();
   const post = { id: 'root', organizationId: 'org', deletedAt: null as null, state: 'QUEUE', group: 'g', publishDate: new Date(0), updatedAt: new Date(0) };

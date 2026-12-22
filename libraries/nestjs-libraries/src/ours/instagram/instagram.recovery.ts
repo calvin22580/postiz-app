@@ -24,6 +24,11 @@ export class UnconfirmedPublish extends BadBody {}
 export const unconfirmedPublish = (err: unknown) =>
   err instanceof UnconfirmedPublish || err instanceof LostAnswer;
 
+// What igContainerStatus throws for a container that failed or expired. Any
+// other error means that the container couldn't be read.
+export const containerVerdict = (err: unknown) =>
+  err instanceof BadBody && !!(err.details as { json?: string }[])?.[0]?.json?.includes('status_code');
+
 export function checkInstagramPublishError(url: string, body: string) {
   if (!url.split('?')[0].endsWith('/media_publish')) return;
   // Match the provider's existing error classification, including a code
