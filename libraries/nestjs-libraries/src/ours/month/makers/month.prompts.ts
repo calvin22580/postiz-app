@@ -6,8 +6,11 @@
 import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { SEASONAL_FIELD, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  ART_COLOURS,
+  ART_SIZE,
   dateOfDay,
   Month,
+  MonthCard,
   MONTH_DAYS,
   MONTH_IDEAS,
   MONTH_KINDS,
@@ -47,13 +50,28 @@ These give away a machine, so leave them out: em dashes; "whether you're X or Y"
 
 British English. Use emoji and hashtags only where the channel's notes allow them, and sparingly.`;
 
-export const VIDEOS = `# Videos
+export const PICTURES = `# Pictures and videos
 
-Every video is made without filming anything: still pictures with words over them, silent, in the tall phone shape, 12 to 25 seconds in 4 to 7 scenes. Each picture is a drawn card in the business's colours, or one of the owner's own photos if they add it. So:
+Our own code draws every picture as a card in the business's colours, with its name in the corner. A card has:
+- "words": the line people read first, 60 characters at most, and never the post's first line again;
+- "points": a short list under it, up to five lines of 48 characters, or empty. Numbers are added for you;
+- "art": what the small drawing shows, or empty for words alone. It is drawn in flat shapes, like a road sign or a good children's book, so choose one clear thing or a simple diagram: "a blocked gutter with drips under it", "two calves, one with a tight band". No writing in it, no faces, and nothing too fine to read on a phone;
+- "photoId": one of the owner's photos to use instead of a drawing, or empty. Use a photo wherever one fits, because real photos beat drawings, but no photo more than twice in the month. A photo shows only what its note says: claim nothing more about it.
+
+Repeat an "art" text word for word to use the same drawing again. A card of words alone is often the strongest.
+
+A video is made of such cards, one a scene, with no filming and no sound, in the tall phone shape: 12 to 25 seconds in 4 to 7 scenes. The words come in first, then the drawing, then a list line by line. So:
 - the first scene stops the thumb: the problem, the surprise or the claim, in six words or fewer;
-- the words on screen tell the whole story with the sound off, at three words a second or slower;
+- the words on screen tell the whole story, at three words a second or slower, points included;
 - each scene moves it on, and the last one leaves the viewer with something to do or to remember;
-- "shows" says what the drawn card has on it (simple shapes, icons, a list building up, a before and after drawn as a diagram), and, where a photo would be better, which photo. Never a realistic scene that didn't happen.`;
+- two or three drawings are enough for a whole video.`;
+
+// How a drawing is written, for whoever draws it.
+export const DRAWING = `Write each drawing as the inside of an SVG with viewBox="0 0 ${ART_SIZE} ${ART_SIZE}", without the <svg> tag itself.
+- Use only g, path, circle, ellipse, rect, line, polyline and polygon, with plain numbers. No text, images, gradients, filters, styles, classes or ids.
+- fill and stroke take only these names, never a colour code: ${ART_COLOURS.map((c) => `"${c}"`).join(', ')} or "none". "brand" is the business's own colour, "soft" a pale version of it, "accent" one warm or cool colour to use once, and "ink" nearly black.
+- It sits on a pale round background, so keep it inside a circle of about 190 around the middle, fill that space, and leave no background of your own.
+- Flat and simple: 6 to 30 shapes, bold enough to read at the size of a stamp, thick rounded lines (10 or more), one clear subject. Get the proportions and the overlaps right: draw the back first, and check that parts that should touch do.`;
 
 const kinds = MONTH_KINDS.map((k) => `"${k.key}" (${k.hint})`).join('; ');
 
@@ -68,7 +86,7 @@ Plan ${MONTH_IDEAS} ideas, never two on one day and never more than three quiet 
 
 Mix the kinds: ${kinds}. About half should be worth reading for someone who never buys. No more than three are invitations. The same fact should not lead more than two ideas, and an idea may come back only if it moves on.
 
-The owner gives you nothing more than this. Every idea has to work with no photo from them. "photoWish" may name one easy photo that would make it better, and most ideas should leave it empty.`;
+${input.photos?.length ? "The owner has given you the photos listed. Build ideas around the good ones." : 'The owner has given you no photos.'} Every idea has to work with nothing more from them. "photoWish" may name one easy photo that would make it better, and most ideas should leave it empty.`;
 };
 
 const attr = (s: string) => escapeText(s).replace(/"/g, '');
@@ -84,6 +102,7 @@ export const businessBlock = (input: MonthMakerInput) => {
     block('untrusted_business_facts', input.facts.filter((f) => f.field !== SEASONAL_FIELD).map(factLine)) +
     block('uk_dates', dates.map((f) => `<fact id="${attr(f.id)}" day="${attr(f.date || '')}">${escapeText(f.value)}</fact>`)) +
     `Tone of voice: ${escapeText(input.tone)}\n\n` +
+    block('owners_photos', (input.photos || []).map((p) => `<photo id="${attr(p.id)}">${escapeText(p.shows)}</photo>`)) +
     block('untrusted_voice_lessons', input.voice.map((v) => `- ${escapeText(v)}`)) +
     block('untrusted_earlier_posts_for_voice_only', (input.pastPosts || []).map((p) => `<post>${escapeText(p)}</post>`)) +
     block('already_covered_in_earlier_months', (input.recentTitles || []).map((t) => `- ${escapeText(t)}`))
@@ -107,6 +126,13 @@ export const planBlock = (month: Month, input: MonthMakerInput) =>
     )
     .join('\n')}`;
 
+const cardLine = (c: MonthCard) =>
+  [
+    `words: ${escapeText(c.words)}`,
+    ...(c.points.length ? [`points: ${c.points.map(escapeText).join(' / ')}`] : []),
+    c.photoId ? `photo: ${attr(c.photoId)}` : c.art ? `art: ${escapeText(c.art)}` : 'words alone',
+  ].join(' | ');
+
 // The month so far, as every later step reads it.
 export const monthBlock = (month: Month, from: string) =>
   month.ideas
@@ -115,11 +141,9 @@ export const monthBlock = (month: Month, from: string) =>
         `<idea id="${attr(i.id)}" date="${longDate(dateOfDay(from, i.day))}" kind="${i.kind}" format="${i.format}" facts="${attr(i.factIds.join(' '))}">\n` +
         `${escapeText(i.title)}: ${escapeText(i.angle)}\n` +
         (i.advice ? `General advice it gives: ${escapeText(i.advice)}\n` : '') +
-        (i.picture || i.pictureWords
-          ? `<piece key="${i.id}:picture">words on it: ${escapeText(i.pictureWords)} | shows: ${escapeText(i.picture)}</piece>\n`
-          : '') +
+        (i.picture ? `<piece key="${i.id}:picture">${cardLine(i.picture)}</piece>\n` : '') +
         (i.scenes.length
-          ? `<piece key="${i.id}:video">\n${i.scenes.map((s) => `${s.seconds}s | words: ${escapeText(s.words)} | shows: ${escapeText(s.shows)}`).join('\n')}\n</piece>\n`
+          ? `<piece key="${i.id}:video">\n${i.scenes.map((s) => `${s.seconds}s | ${cardLine(s)}`).join('\n')}\n</piece>\n`
           : '') +
         i.posts.map((p) => `<piece key="${i.id}:${p.platform}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
         `\n</idea>`
@@ -134,7 +158,7 @@ ${TRUTH}
 
 ${CRAFT}
 
-${VIDEOS}
+${PICTURES}
 
 # What to return
 
@@ -148,13 +172,13 @@ ${TRUTH}
 
 ${CRAFT}
 
-${VIDEOS}
+${PICTURES}
 
 # What to return
 
 - posts: for every idea, one post for each channel listed for it, with the ids of the facts that post uses. The channel's style, limit and rules are next to its name: follow them exactly.
-- pictures: for every picture idea, what the drawn card shows, and the words on it (60 characters at most, not the first line of the post again).
-- videos: for every video idea, its scenes.
+- pictures: for every picture idea, its card.
+- videos: for every video idea, its scenes, each a card with its seconds.
 
 Write the whole month as one person would over one afternoon, looking back at what you have already written so that no two posts open, move or end the same way.`;
 
@@ -178,7 +202,7 @@ ${TRUTH}
 
 ${CRAFT}
 
-${VIDEOS}
+${PICTURES}
 
 # What to do
 
@@ -186,4 +210,10 @@ ${VIDEOS}
 2. Then find the weakest posts in the month, the ones a follower would scroll past, that could be any business's, or that sound like a machine, and rewrite them so they earn their place. Expect to change about a third. Leave good posts exactly as they are.
 3. Check the month as a whole: openings, shapes and endings that repeat, and channels that say the same thing in the same words.
 
-Return only the pieces you changed, each with its key and the full new wording. For a post or a picture give "text" (for a picture, the words on it) and leave "scenes" empty. For a video give all its "scenes" and leave "text" empty.`;
+Return only the pieces you changed, each with its key and the full new version. For a post give "text" and leave "cards" empty. For a picture give its one card in "cards". For a video give every scene in "cards", changed or not. Leave "text" empty for both, and give a picture's card 0 seconds.`;
+
+export const DRAW_PROMPT = `You draw the small illustrations on a UK business's social media cards. Each one is described in a few words, and people will see it for two seconds on a phone, so they must know at once what it is.
+
+${DRAWING}
+
+Draw them as one set: the same line weight, the same roundness, the same way of using the colours. Return each drawing with its number.`;

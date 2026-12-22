@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Month, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
+import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
 import { monthProblems, MonthRules, readMonth, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
@@ -18,6 +18,7 @@ const facts: MonthFact[] = [
 const rules: MonthRules = { facts, platforms: ['facebook', 'instagram', 'tiktok'], from: '2027-01-04' };
 const input: MonthMakerInput = { ...rules, tone: 'cheerful', voice: [] };
 
+const card = (words: string, over: Partial<MonthCard> = {}): MonthCard => ({ words, points: [], art: 'a blocked gutter', photoId: '', ...over });
 const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   id: 'i01',
   day: 0,
@@ -28,13 +29,12 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   factIds: ['services.0'],
   advice: '',
   photoWish: '',
-  picture: 'A drawn gutter',
-  pictureWords: 'Three signs of a blocked gutter',
+  picture: card('Three signs of a blocked gutter'),
   scenes: [],
   posts: [{ platform: 'facebook', text: 'Green streaks down the wall under a gutter mean water is going over the edge.', factIds: ['services.0'] }],
   ...over,
 });
-const month = (...ideas: MonthIdea[]): Month => ({ voice: [], ideas, questions: [] });
+const month = (...ideas: MonthIdea[]): Month => ({ voice: [], ideas, drawings: [], questions: [] });
 const hard = (m: Month, r = rules) => monthProblems(m, r).filter((p) => p.hard).map((p) => `${p.key}: ${p.problem}`);
 const soft = (m: Month, r = rules) => monthProblems(m, r).filter((p) => !p.hard).map((p) => `${p.key}: ${p.problem}`);
 const post = (text: string, platform: MonthIdea['posts'][number]['platform'] = 'facebook') => ({ platform, text, factIds: [] });
@@ -57,9 +57,9 @@ describe('hard rules', () => {
   });
 
   it('refuses details no fact supports, in posts, on pictures and in videos', () => {
-    const scenes = [1, 2, 3].map(() => ({ seconds: 4, shows: 'a card', words: 'From £15 a visit' }));
+    const scenes = [1, 2, 3].map(() => ({ seconds: 4, ...card('From £15 a visit') }));
     expect(hard(month(idea({ posts: [post('Gutters cleared for £40, guaranteed.')] })))[0]).toMatch(/^i01:facebook: not in the facts/);
-    expect(hard(month(idea({ pictureWords: 'Rated 5 stars' })))[0]).toMatch(/^i01:picture: not in the facts/);
+    expect(hard(month(idea({ picture: card('Rated 5 stars') })))[0]).toMatch(/^i01:picture: not in the facts/);
     expect(hard(month(idea({ format: 'video', scenes })))[0]).toMatch(/^i01:video: not in the facts/);
   });
 
@@ -79,7 +79,7 @@ describe('hard rules', () => {
   });
 
   it('needs a video to have scenes and a watchable length', () => {
-    expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, shows: '', words: 'Look up' }] })))[0]).toMatch(/needs at least 3 scenes/);
+    expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, ...card('Look up') }] })))[0]).toMatch(/needs at least 3 scenes/);
   });
 });
 
@@ -104,7 +104,7 @@ describe('what makes a page dull', () => {
   });
 
   it('says when a scene has too many words to read', () => {
-    const scenes = [1, 2, 3].map(() => ({ seconds: 3, shows: '', words: 'one two three four five six seven eight nine ten' }));
+    const scenes = [1, 2, 3].map(() => ({ seconds: 3, ...card('one two three four five six', { points: ['seven eight', 'nine ten'] }) }));
     expect(soft(month(idea({ format: 'video', scenes }))).join()).toMatch(/scene 1 has 10 words to read in 3 seconds/);
   });
 });
@@ -137,13 +137,13 @@ describe('reading what a maker returns', () => {
     const video = idea({ id: 'i02', format: 'video' });
     const two = idea({ posts: [post('One'), post('Two', 'instagram')] });
     const left = withoutPieces(month(two, video), new Set(['i01:facebook', 'i01:picture', 'i02:video']));
-    expect(left.ideas.map((i) => [i.id, i.pictureWords, i.posts.map((p) => p.text)])).toEqual([['i01', '', ['Two']]]);
+    expect(left.ideas.map((i) => [i.id, i.picture?.words, i.picture?.art, i.posts.map((p) => p.text)])).toEqual([['i01', '', 'a blocked gutter', ['Two']]]);
   });
 
   it('puts the editor’s changes in and says which pieces changed', () => {
     const { month: after, changed } = applyChanges(month(idea()), [
-      { key: 'i01:facebook', text: 'New words', scenes: [] },
-      { key: 'i09:facebook', text: 'No such piece', scenes: [] },
+      { key: 'i01:facebook', text: 'New words', cards: [] },
+      { key: 'i09:facebook', text: 'No such piece', cards: [] },
     ]);
     expect(after.ideas[0].posts[0].text).toBe('New words');
     expect([...changed]).toEqual(['i01:facebook']);
@@ -174,7 +174,7 @@ const answers = (list: unknown[]) => {
   return { stream, client: { beta: { messages: { stream } } } as any };
 };
 const plan = { voice: ['dry'], questions: [], ideas: [{ ...idea({ posts: [] }), id: undefined }] };
-const written = (text: string) => ({ posts: [{ idea: 'i01', platform: 'facebook', text, factIds: ['services.0'] }], pictures: [{ idea: 'i01', shows: 'a gutter', words: 'Look up' }], videos: [] });
+const written = (text: string) => ({ posts: [{ idea: 'i01', platform: 'facebook', text, factIds: ['services.0'] }], pictures: [{ idea: 'i01', card: card('Look up') }], videos: [] });
 
 describe('our own steps', () => {
   it('plans, writes, checks, edits, then checks only what changed', async () => {
@@ -182,22 +182,24 @@ describe('our own steps', () => {
       plan,
       written('Dave cleared one like this on Tuesday.'),
       { problems: [{ key: 'i01:facebook', words: 'Dave', kind: 'unsupported', why: 'Nobody called Dave is in the facts.' }] },
-      { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', scenes: [] }] },
+      { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', cards: [] }] },
       { problems: [] },
+      { drawings: [{ number: 1, svg: '<rect width="9" height="9" fill="brand"/>' }] },
     ]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
     expect(out.doubts).toEqual([]);
     expect(out.dropped).toEqual([]);
-    expect(out.usages.length).toBe(5);
-    expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes']);
+    expect(out.usages.length).toBe(6);
+    expect(out.month.drawings).toEqual([{ shows: 'a blocked gutter', svg: '<rect width="9" height="9" fill="brand"/>' }]);
+    expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes', 'draw']);
     // the editor is told what the Checker found, and the second check is told what to read
     expect(stream.mock.calls[3][0].messages[0].content).toMatch(/Nobody called Dave/);
     expect(stream.mock.calls[4][0].messages[0].content).toMatch(/Only these pieces changed[^]*i01:facebook/);
   });
 
   it('tries once more to put a hard rule right, then leaves the post out', async () => {
-    const broken = { changes: [{ key: 'i01:facebook', text: 'Gutters cleared for £40 a visit.', scenes: [] }] };
+    const broken = { changes: [{ key: 'i01:facebook', text: 'Gutters cleared for £40 a visit.', cards: [] }] };
     const { client } = answers([plan, written('Gutters cleared for £40 a visit.'), { problems: [] }, broken, { problems: [] }, broken, { problems: [] }]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas).toEqual([]);

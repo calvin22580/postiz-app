@@ -20,9 +20,10 @@ import {
   businessBlock,
   channelsBlock,
   CRAFT,
+  DRAWING,
+  PICTURES,
   planBrief,
   TRUTH,
-  VIDEOS,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
 import { checkMonth, monthCheckModel, monthModel } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
@@ -39,7 +40,11 @@ ${TRUTH}
 
 ${CRAFT}
 
-${VIDEOS}
+${PICTURES}
+
+# The drawings
+
+${DRAWING}
 
 # How you work
 
@@ -47,6 +52,7 @@ ${VIDEOS}
 - Write the month to /mnt/session/outputs/${RESULT}, in the shape below. Edit that file as you improve it rather than writing it out again.
 - Run \`node ${UPLOADS}/check.cjs /mnt/session/outputs/${RESULT}\` whenever you have changed it. It runs the business's own rules. Everything it marks "must be put right" would be thrown away, so fix all of those. The other lines are things to weigh.
 - When the draft is complete, put it down and read it as a follower would, in order. Then rewrite the posts you would scroll past, the ones that could be any business's, and the ones that sound like a machine. Check every claim against the facts one last time.
+- Make the drawings last. Turn each into a PNG and look at it: people must know at once what it is. Redraw the ones that fail.
 - There is no internet, and you don't need any other tool or file.
 
 # The shape of ${RESULT}
@@ -60,14 +66,15 @@ ${VIDEOS}
     "factIds": ["ids of the facts it uses, the leading one first"],
     "advice": "the general advice it relies on, or empty",
     "photoWish": "one easy photo that would make it better, or empty",
-    "picture": "for a picture: what the drawn card shows", "pictureWords": "for a picture: the words on it, 60 characters at most",
-    "scenes": [{ "seconds": 3, "shows": "for a video: what is on screen", "words": "the words over it" }],
+    "picture": { "words": "", "points": [], "art": "", "photoId": "" },
+    "scenes": [{ "seconds": 3, "words": "", "points": [], "art": "", "photoId": "" }],
     "posts": [{ "platform": "the channel's key", "text": "the post exactly as it goes out", "factIds": ["ids"] }]
   }],
+  "drawings": [{ "shows": "an \"art\" text, word for word", "svg": "<g>…</g>" }],
   "questions": ["up to three things only the owner knows that would make next month better"]
 }
 
-"day" counts from 0 to ${MONTH_DAYS - 1}. A video goes to every channel; pictures and words go to every channel that isn't videos only.`;
+"picture" is only for picture ideas and "scenes" only for videos. Every "art" text needs its drawing. "day" counts from 0 to ${MONTH_DAYS - 1}. A video goes to every channel. Pictures go to every channel that isn't videos only, and so do words, except where the channel needs a picture.`;
 
 // What the grader marks. Each line can be judged from the file and the brief.
 export const PRODUCER_RUBRIC = `# A month of posts the owner approves without changing a word
@@ -91,6 +98,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
 - The voice stays the same from the first week to the last, and fits the tone and voice notes in the brief.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.
+- Every drawing named on a card is there, and is recognisable as what it says it shows.
 
 ## No work for the owner
 - No idea depends on a photo, an answer or filming from the owner.`;
@@ -156,7 +164,7 @@ export class ManagedMonthMaker implements MonthMaker {
     const upload = async (name: string, content: string) =>
       (await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) })).id;
     const brief = `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`;
-    const rules = JSON.stringify({ facts: input.facts, platforms: input.platforms, from: input.from });
+    const rules = JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from });
     const files = [
       { name: 'brief.md', id: await upload('brief.md', brief) },
       { name: 'rules.json', id: await upload('rules.json', rules) },

@@ -5,7 +5,7 @@
 // (demo.month.maker.ts). All three get the same facts and rules, and
 // monthProblems() checks whatever comes back.
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
-import { Month, MonthFact, MonthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { Month, MonthFact, MonthPhoto, MonthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface MonthMakerInput {
@@ -19,6 +19,8 @@ export interface MonthMakerInput {
   pastPosts?: string[];
   // what earlier months were about, so this one doesn't repeat them
   recentTitles?: string[];
+  // the owner's own photos, which the month may use
+  photos?: MonthPhoto[];
   platforms: MonthPlatform[];
   // the month's first Monday, YYYY-MM-DD
   from: string;

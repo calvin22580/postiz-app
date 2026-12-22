@@ -175,6 +175,12 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 - `--businesses`: another file of the same shape. Months about real companies must be written outside the repository with `--out`.
 - `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
 
+To see a month the way its owner would, draw its pictures and videos (free, needs ffmpeg) and open the page it writes:
+
+```
+ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marrow.json --colour "#6B3F2A"
+```
+
 For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month also adds a line to `runs/tally.csv`. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given.
 
 ## Photo touch-ups

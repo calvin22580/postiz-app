@@ -12,14 +12,17 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  cardsOf,
   dateOfDay,
   Month,
+  MonthCard,
   MONTH_DAYS,
   MONTH_FORMATS,
   MONTH_IDEAS,
   MONTH_KINDS,
   MonthFact,
   MonthIdea,
+  MonthPhoto,
   monthPlatform,
   MonthPlatform,
   PICTURE_KEY,
@@ -40,6 +43,7 @@ export interface MonthProblem {
 export interface MonthRules {
   facts: MonthFact[];
   platforms: MonthPlatform[];
+  photos?: MonthPhoto[];
   // the month's first Monday, YYYY-MM-DD
   from: string;
   ideas?: number;
@@ -50,6 +54,8 @@ const VIDEO_MAX_SECONDS = 35;
 // about three words a second is comfortable to read over a moving picture
 const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
+const POINTS_MAX = 5;
+const POINT_LENGTH_MAX = 48;
 
 // Wording people now recognise as written by a machine.
 const MACHINE_WORDING: [RegExp, string][] = [
@@ -62,6 +68,8 @@ const MACHINE_WORDING: [RegExp, string][] = [
   [/\bwill thank you\b/i, 'says something "will thank you"'],
   [/\bin today(?:'|’)?s\b/i, 'says "in today’s…"'],
 ];
+
+const cardText = (card: MonthCard) => [card.words, ...card.points].filter(Boolean).join('\n');
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
 
@@ -91,6 +99,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
       ? 'platform not in this month'
       : info.videoOnly && idea.format !== 'video'
       ? 'this platform only takes videos'
+      : info.needsPicture && idea.format === 'text'
+      ? 'this platform needs a picture'
       : platformRulesProblem(info, post.text);
     if (broken) add(post.platform, broken, true);
     const details = detailProblems(post.text, idea, post.factIds, rules);
@@ -107,10 +117,17 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
     if (past) add(post.platform, `goes out after ${past.label}`, true);
   }
 
-  if (idea.pictureWords) {
-    const details = detailProblems(idea.pictureWords, idea, [], rules);
-    if (details.length) add(PICTURE_KEY, `not in the facts: ${details.join(', ')}`, true);
-    if (idea.pictureWords.length > PICTURE_WORDS_MAX) {
+  const cardProblems = (part: string, cards: MonthCard[]) => {
+    const details = detailProblems(cards.map(cardText).join('\n'), idea, [], rules);
+    if (details.length) add(part, `not in the facts: ${details.join(', ')}`, true);
+    if (cards.some((c) => c.points.length > POINTS_MAX || c.points.some((p) => p.length > POINT_LENGTH_MAX))) {
+      add(part, `a list on a card has at most ${POINTS_MAX} lines of ${POINT_LENGTH_MAX} characters`, true);
+    }
+  };
+
+  if (idea.picture) {
+    cardProblems(PICTURE_KEY, [idea.picture]);
+    if (idea.picture.words.length > PICTURE_WORDS_MAX) {
       add(PICTURE_KEY, `the words on the picture are over ${PICTURE_WORDS_MAX} characters`, true);
     }
   }
@@ -120,10 +137,9 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
     if (idea.scenes.length < 3 || seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
       add(VIDEO_KEY, `needs at least 3 scenes and ${VIDEO_MIN_SECONDS} to ${VIDEO_MAX_SECONDS} seconds in all (it has ${idea.scenes.length} and ${seconds})`, true);
     }
-    const details = detailProblems(idea.scenes.map((s) => s.words).join('\n'), idea, [], rules);
-    if (details.length) add(VIDEO_KEY, `not in the facts: ${details.join(', ')}`, true);
+    cardProblems(VIDEO_KEY, idea.scenes);
     idea.scenes.forEach((s, i) => {
-      const count = wordsOf(s.words).length;
+      const count = wordsOf(cardText(s)).length;
       if (count > Math.ceil(s.seconds * WORDS_A_SECOND)) {
         add(VIDEO_KEY, `scene ${i + 1} has ${count} words to read in ${s.seconds} seconds`, false);
       }
@@ -170,6 +186,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (by.length > 3) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
   }
 
+  for (const { id } of rules.photos || []) {
+    const by = ideas.filter((idea) => cardsOf(idea).some((c) => c.photoId === id)).map((idea) => idea.id);
+    if (by.length > 2) add('month', `${by.join(', ')} all use the same photo (${id})`);
+  }
+
   for (const platform of rules.platforms) {
     const posts = ideas.flatMap((idea) =>
       idea.posts.filter((p) => p.platform === platform).map((p) => ({ key: pieceKey(idea, platform), text: p.text }))
@@ -206,15 +227,15 @@ export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] =
 ];
 
 // Pieces that still break a hard rule are taken out: a post on its own, a
-// picture's words (the picture is then drawn without them), or a whole video
-// idea, because its posts lean on it.
+// picture's words (its drawing or photo stays), or a whole video idea, because
+// its posts lean on it.
 export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
   ...month,
   ideas: month.ideas
     .filter((idea) => !keys.has(pieceKey(idea, VIDEO_KEY)))
     .map((idea) => ({
       ...idea,
-      pictureWords: keys.has(pieceKey(idea, PICTURE_KEY)) ? '' : idea.pictureWords,
+      picture: idea.picture && keys.has(pieceKey(idea, PICTURE_KEY)) ? { ...idea.picture, words: '', points: [] } : idea.picture,
       posts: idea.posts.filter((p) => !keys.has(pieceKey(idea, p.platform))),
     }))
     .filter((idea) => idea.posts.length),
@@ -228,6 +249,13 @@ const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 export const readMonth = (raw: any, rules: MonthRules): Month => {
   const known = new Set(rules.facts.map((f) => f.id));
   const ids = (value: unknown) => [...new Set(list(value).map(String).filter((id) => known.has(id)))];
+  const photos = new Set((rules.photos || []).map((p) => p.id));
+  const card = (c: any): MonthCard => ({
+    words: text(c?.words, 200),
+    points: list(c?.points).map((p) => text(p, 200)).filter(Boolean),
+    art: text(c?.art, 200),
+    photoId: photos.has(String(c?.photoId)) ? String(c.photoId) : '',
+  });
   const ideas = list(raw?.ideas)
     .filter((i) => Number.isInteger(i?.day) && i.day >= 0 && i.day < MONTH_DAYS)
     .sort((a, b) => a.day - b.day)
@@ -244,15 +272,10 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
         factIds: ids(i.factIds),
         advice: text(i.advice, 600),
         photoWish: text(i.photoWish, 200),
-        picture: format === 'picture' ? text(i.picture, 400) : '',
-        pictureWords: format === 'picture' ? text(i.pictureWords, 200) : '',
+        picture: format === 'picture' ? card(i.picture) : null,
         scenes:
           format === 'video'
-            ? list(i.scenes).map((s) => ({
-                seconds: Math.max(1, Math.round(Number(s?.seconds) || 0)),
-                shows: text(s?.shows, 300),
-                words: text(s?.words, 200),
-              }))
+            ? list(i.scenes).map((s) => ({ ...card(s), seconds: Math.max(1, Math.round(Number(s?.seconds) || 0)) }))
             : [],
         posts: allowed.flatMap((platform) => {
           const post = list(i.posts).find((p) => p?.platform === platform && text(p?.text));
@@ -263,6 +286,9 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
   return {
     voice: list(raw?.voice).map((v) => text(v, 200)).filter(Boolean).slice(0, 8),
     ideas,
+    drawings: list(raw?.drawings)
+      .map((d) => ({ shows: text(d?.shows, 200), svg: text(d?.svg, 20_000) }))
+      .filter((d) => d.shows && d.svg),
     questions: list(raw?.questions).map((q) => text(q, 200)).filter(Boolean).slice(0, 3),
   };
 };

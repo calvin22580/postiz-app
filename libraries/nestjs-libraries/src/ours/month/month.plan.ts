@@ -74,11 +74,17 @@ export const MONTH_KINDS = [
 
 export type MonthKind = (typeof MONTH_KINDS)[number]['key'];
 
-// text: words only. picture: one picture, which is a drawn card with
-// pictureWords on it unless the owner has a photo. video: the scenes, made
-// from the owner's photos or drawn cards.
+// text: words only. picture: one card, or the owner's own photo. video:
+// scenes, each a card or a photo (month.card.ts draws both).
 export const MONTH_FORMATS = ['text', 'picture', 'video'] as const;
 export type MonthFormat = (typeof MONTH_FORMATS)[number];
+
+// One of the owner's own photos, and what someone looking at it can see. It
+// supports nothing beyond that.
+export interface MonthPhoto {
+  id: string;
+  shows: string;
+}
 
 // Something the business has said about itself, or a UK date. The same shape
 // as a caption's fact, but the field may also be one of the categories the
@@ -87,12 +93,25 @@ export interface MonthFact extends Omit<CaptionFact, 'field'> {
   field: string;
 }
 
-export interface MonthScene {
-  seconds: number;
-  // what is on screen
-  shows: string;
-  // the words over it, readable with the sound off
+// A drawing's canvas, and the colours it may name: the business's own colour
+// is only known when a card is drawn.
+export const ART_SIZE = 400;
+export const ART_COLOURS = ['ink', 'brand', 'soft', 'white', 'accent'] as const;
+
+// One drawn card: a post's picture, or a scene of a video.
+export interface MonthCard {
+  // the line people read first
   words: string;
+  // a short list under it, when it needs one
+  points: string[];
+  // what the small drawing on it shows; empty for words alone
+  art: string;
+  // the owner's photo to use instead of a drawing; empty for none
+  photoId: string;
+}
+
+export interface MonthScene extends MonthCard {
+  seconds: number;
 }
 
 export interface MonthPost {
@@ -116,9 +135,8 @@ export interface MonthIdea {
   advice: string;
   // a photo that would make it better. Never needed: the post works without
   photoWish: string;
-  // what the picture shows, and the words drawn on it
-  picture: string;
-  pictureWords: string;
+  // a picture idea's card; null for the other formats
+  picture: MonthCard | null;
   scenes: MonthScene[];
   posts: MonthPost[];
 }
@@ -127,6 +145,8 @@ export interface Month {
   // how the business sounds, worked out once and used for every post
   voice: string[];
   ideas: MonthIdea[];
+  // the drawings its cards name, as SVG (month.card.ts rebuilds it safely)
+  drawings: { shows: string; svg: string }[];
   // things only the owner knows that would make the next month better
   questions: string[];
 }
@@ -134,9 +154,13 @@ export interface Month {
 export const dateOfDay = (from: string, day: number) =>
   dayjs(from).add(day, 'day').format('YYYY-MM-DD');
 
-// The channels an idea is posted to: a video-only channel takes only videos.
+// The channels an idea is posted to: a video-only channel takes only videos,
+// and a post of words alone can't go where a picture is needed.
 export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatform[]) =>
-  platforms.filter((p) => format === 'video' || !monthPlatform(p)?.videoOnly);
+  platforms.filter((p) => {
+    const info = monthPlatform(p);
+    return format === 'video' || (!info?.videoOnly && !(format === 'text' && info?.needsPicture));
+  });
 
 export const videosFor = (platforms: readonly MonthPlatform[]) =>
   platforms.some((p) => monthPlatform(p)?.videoOnly) ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_VIDEOS;
@@ -145,4 +169,10 @@ export const videosFor = (platforms: readonly MonthPlatform[]) =>
 // the checks, the editor and the owner's screen all point at it.
 export const PICTURE_KEY = 'picture';
 export const VIDEO_KEY = 'video';
+// The cards of an idea, and every drawing the month's cards name.
+export const cardsOf = (idea: MonthIdea): MonthCard[] => [...(idea.picture ? [idea.picture] : []), ...idea.scenes];
+export const drawingsNamed = (month: Pick<Month, 'ideas'>) => [
+  ...new Set(month.ideas.flatMap(cardsOf).filter((c) => c.art && !c.photoId).map((c) => c.art)),
+];
+
 export const pieceKey = (idea: Pick<MonthIdea, 'id'>, part: string) => `${idea.id}:${part}`;

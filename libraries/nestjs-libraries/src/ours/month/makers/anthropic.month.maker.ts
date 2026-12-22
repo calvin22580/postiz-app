@@ -1,12 +1,14 @@
 // OURS: writes a hands-off month with our own fixed steps on the Messages
-// API: plan the month, write it, check every claim, edit it as a whole, then
-// check again what changed. One model call a step, each with one job, and our
+// API: plan the month, write it, check every claim, edit it as a whole, check
+// again what changed, then draw the small drawings on its cards. One model call a step, each with one job, and our
 // code decides what happens next (ours/docs/content-engine.md, principle 1).
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
+import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import {
+  drawingsNamed,
   Month,
   MONTH_FORMATS,
   MONTH_KINDS,
@@ -26,6 +28,7 @@ import {
   businessBlock,
   channelsBlock,
   CHECK_PROMPT,
+  DRAW_PROMPT,
   EDIT_PROMPT,
   monthBlock,
   planBlock,
@@ -46,7 +49,8 @@ const object = (properties: Record<string, unknown>) => ({
 const string = { type: 'string' };
 const strings = { type: 'array', items: string };
 const listOf = (properties: Record<string, unknown>) => ({ type: 'array', items: object(properties) });
-const scenes = listOf({ seconds: { type: 'integer' }, shows: string, words: string });
+const card = { words: string, points: strings, art: string, photoId: string };
+const cards = listOf({ seconds: { type: 'integer' }, ...card });
 
 export const planSchema = object({
   voice: strings,
@@ -70,8 +74,8 @@ export const writeSchema = object({
     text: string,
     factIds: strings,
   }),
-  pictures: listOf({ idea: string, shows: string, words: string }),
-  videos: listOf({ idea: string, scenes }),
+  pictures: listOf({ idea: string, card: object(card) }),
+  videos: listOf({ idea: string, scenes: cards }),
 });
 
 export const checkSchema = object({
@@ -84,7 +88,11 @@ export const checkSchema = object({
 });
 
 export const editSchema = object({
-  changes: listOf({ key: string, text: string, scenes }),
+  changes: listOf({ key: string, text: string, cards }),
+});
+
+export const drawSchema = object({
+  drawings: listOf({ number: { type: 'integer' }, svg: string }),
 });
 
 type MessagesClient = Pick<Anthropic, 'beta'>;
@@ -105,8 +113,8 @@ export const applyChanges = (month: Month, changes: any[]) => {
     const video = idea.format === 'video' && take(pieceKey(idea, VIDEO_KEY));
     return {
       ...idea,
-      pictureWords: picture?.text?.trim() || idea.pictureWords,
-      scenes: video?.scenes?.length ? video.scenes : idea.scenes,
+      picture: picture?.cards?.[0] || idea.picture,
+      scenes: video?.cards?.length ? video.cards : idea.scenes,
       posts: idea.posts.map((p) => {
         const change = take(pieceKey(idea, p.platform));
         return change?.text?.trim() ? { ...p, text: change.text.trim() } : p;
@@ -120,7 +128,7 @@ const pieceKeys = (month: Month) =>
   new Set(
     month.ideas.flatMap((idea) => [
       ...idea.posts.map((p) => pieceKey(idea, p.platform)),
-      ...(idea.pictureWords ? [pieceKey(idea, PICTURE_KEY)] : []),
+      ...(idea.picture ? [pieceKey(idea, PICTURE_KEY)] : []),
       ...(idea.scenes.length ? [pieceKey(idea, VIDEO_KEY)] : []),
     ])
   );
@@ -232,10 +240,14 @@ export class AnthropicMonthMaker implements MonthMaker {
       steps.push({ name, seconds: Math.round((Date.now() - started) / 1000) });
       return result;
     };
-    const ask = (step: string, system: string, content: string, schema: Record<string, unknown>) =>
-      timed(step, () =>
-        askMonthModel(this._client, usages, { step, model: this.model, effort: 'high', system, content, schema })
-      );
+    const ask = (
+      step: string,
+      system: string,
+      content: string,
+      schema: Record<string, unknown>,
+      effort: 'medium' | 'high' = 'high'
+    ) =>
+      timed(step, () => askMonthModel(this._client, usages, { step, model: this.model, effort, system, content, schema }));
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
     const voice = () => `How this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n`;
 
@@ -252,8 +264,7 @@ export class AnthropicMonthMaker implements MonthMaker {
         ideas: month.ideas.map((idea) => ({
           ...idea,
           posts: (draft?.posts || []).filter((p: any) => p?.idea === idea.id),
-          picture: of(draft?.pictures, idea.id)?.shows,
-          pictureWords: of(draft?.pictures, idea.id)?.words,
+          picture: of(draft?.pictures, idea.id)?.card,
           scenes: of(draft?.videos, idea.id)?.scenes,
         })),
       },
@@ -293,6 +304,22 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
+
+    const wanted = drawingsNamed(month);
+    if (wanted.length) {
+      const drawn = await ask(
+        'draw',
+        DRAW_PROMPT,
+        `The business: ${escapeText(input.facts.find((f) => f.field === 'whatTheyDo')?.value || '')}\n\n` +
+          wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n'),
+        drawSchema,
+        'medium'
+      );
+      month.drawings = wanted.flatMap((shows, i) => {
+        const svg = (drawn?.drawings || []).find((d: any) => d?.number === i + 1)?.svg;
+        return svg ? [{ shows, svg }] : [];
+      });
+    }
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
     return { month, doubts, dropped, usages, otherCostUsd: 0, steps };
   }

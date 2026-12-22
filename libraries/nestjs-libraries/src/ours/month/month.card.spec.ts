@@ -1,0 +1,71 @@
+import sharp from 'sharp';
+import { describe, expect, it } from 'vitest';
+import { artSvg, drawCard, flatten } from './month.card';
+
+const brand = { name: 'Ninepenny Glass Rounds', colour: '#1F6F8B' };
+const card = { words: 'Three signs of a blocked gutter', points: [] as string[], art: 'a gutter', photoId: '' };
+const art = '<g><rect x="40" y="90" width="320" height="50" rx="10" fill="brand"/><circle cx="200" cy="220" r="30" fill="ink"/></g>';
+
+describe('drawings', () => {
+  it('uses the business’s own colour and keeps the shapes', () => {
+    const out = artSvg(art, brand.colour)!;
+    expect(out).toContain('fill="#1F6F8B"');
+    expect(out).toMatch(/<g ><rect [^>]*\/><circle [^>]*\/><\/g>/);
+  });
+
+  it('leaves out anything that isn’t a plain shape', () => {
+    const nasty =
+      '<script>alert(1)</script><image href="https://example.test/x.png"/><rect width="9" height="9" fill="url(#a)" style="x" onload="y" transform="rotate(3)"/>' +
+      '<text>Free!</text><foreignObject><rect width="1"/></foreignObject><g><circle r="4" fill="#ff0000"/>';
+    const out = artSvg(nasty, brand.colour)!;
+    expect(out).not.toMatch(/script|href|url|style|onload|text|foreign|Free|ff0000/);
+    expect(out).toContain('transform="rotate(3)"');
+    // an unfinished group is closed
+    expect(out.match(/<g /g)?.length).toBe(out.match(/<\/g>/g)?.length);
+  });
+
+  it('is nothing when there is no shape in it', () => {
+    expect(artSvg('<text>hello</text>', brand.colour)).toBeNull();
+    expect(artSvg('a gutter', brand.colour)).toBeNull();
+  });
+});
+
+describe('cards', () => {
+  const size = { width: 1080, height: 1350 };
+
+  it('draws the words, then the drawing, then the name', async () => {
+    const drawn = await drawCard({ card, brand, ...size, art });
+    expect(drawn.layers.map((l) => l.role)).toEqual(['words', 'art', 'name']);
+    const { width, height, format } = await sharp(await flatten(drawn)).metadata();
+    expect([width, height, format]).toEqual([1080, 1350, 'png']);
+  });
+
+  it('keeps every part inside the picture and off its neighbours', async () => {
+    const points = ['Green streaks down the wall under it', 'Drips where there is no joint at all', 'Plants growing along the edge', 'A damp patch indoors', 'A gutter that sags'];
+    for (const look of [0, 1, 2]) {
+      const { layers } = await drawCard({ card: { ...card, points }, brand, ...size, look, art });
+      for (const [i, l] of layers.entries()) {
+        expect(l.left).toBeGreaterThanOrEqual(0);
+        expect(l.left + l.width).toBeLessThanOrEqual(size.width);
+        expect(l.top + l.height).toBeLessThanOrEqual(size.height);
+        if (i && l.role !== 'art') expect(l.top).toBeGreaterThanOrEqual(layers[i - 1].role === 'art' ? 0 : layers[i - 1].top + layers[i - 1].height);
+      }
+    }
+  });
+
+  it('puts the words on a panel under the owner’s photo', async () => {
+    const photo = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#88AA66' } }).jpeg().toBuffer();
+    const drawn = await drawCard({ card: { ...card, photoId: 'p1' }, brand, ...size, photo });
+    expect(drawn.layers.map((l) => l.role)).toEqual(['words']);
+  });
+
+  it('says whose it is when it has no words left', async () => {
+    const drawn = await drawCard({ card: { ...card, words: '' }, brand, ...size });
+    expect(drawn.layers.map((l) => l.role)).toEqual(['art', 'words']);
+  });
+
+  it('still makes a card when a drawing can’t be used', async () => {
+    const drawn = await drawCard({ card, brand, ...size, art: '<path d="nonsense"/>' });
+    expect(drawn.layers.map((l) => l.role)).toContain('words');
+  });
+});

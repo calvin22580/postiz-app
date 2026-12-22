@@ -21,9 +21,11 @@ import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service'
 import {
   dateOfDay,
   Month,
+  MonthCard,
   MONTH_DAYS,
   MonthFact,
   monthPlatform,
+  MonthPhoto,
   MonthPlatform,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem, monthProblems, readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
@@ -47,6 +49,7 @@ interface Business {
   facts: MonthFact[];
   voice?: string[];
   pastPosts?: string[];
+  photos?: MonthPhoto[];
   platforms?: MonthPlatform[];
   nation?: UkNation;
 }
@@ -103,7 +106,8 @@ class WeeklyFourTimes implements MonthMaker {
           title: posts[0].theme,
           format: 'picture',
           factIds: posts[0].facts.map((f) => f.id),
-          picture: 'The weekly graphic: the theme on a card in the business’s colours',
+          // the weekly graphic: the theme on a card
+          picture: { words: posts[0].theme },
           posts: posts.map((c) => ({ platform: c.platform, text: c.text, factIds: c.facts.map((f) => f.id) })),
         });
       }
@@ -137,6 +141,16 @@ const makerFor = async (): Promise<MonthMaker> => {
   );
 };
 
+// A card in words, for reading and for the judges.
+const described = (c: MonthCard) =>
+  [
+    c.words && `“${c.words}”`,
+    c.points.length && `with the list: ${c.points.join(' / ')}`,
+    c.photoId ? `(the owner’s photo ${c.photoId})` : c.art ? `(a drawing in the business’s colours: ${c.art})` : '(words on the business’s colour)',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
 const kindOf = (format: string) => (format === 'picture' ? 'photo' : format);
 
 // The shape the judges mark (project files, brand-test/scoring-sheet.md).
@@ -154,15 +168,13 @@ const judgeSet = (slug: string, month: Month, cost: number) => ({
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,
-      ...(idea.format === 'picture'
-        ? { picture: [idea.picture, idea.pictureWords && `Words on it: “${idea.pictureWords}”`].filter(Boolean).join(' ') }
-        : {}),
+      ...(idea.picture ? { picture: described(idea.picture) } : {}),
       ...(idea.format === 'video'
         ? {
             video: {
               seconds: idea.scenes.reduce((sum, s) => sum + s.seconds, 0),
-              shots: idea.scenes.map((s) => s.shows),
-              onScreenText: idea.scenes.map((s) => s.words),
+              shots: idea.scenes.map(described),
+              onScreenText: idea.scenes.map((s) => [s.words, ...s.points].join(' / ')),
             },
           }
         : {}),
@@ -187,8 +199,8 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       '',
       ...(idea.advice ? [`General advice: ${idea.advice}`, ''] : []),
       ...(idea.photoWish ? [`Photo that would help: ${idea.photoWish}`, ''] : []),
-      ...(idea.format === 'picture' ? [`Picture: “${idea.pictureWords}”. ${idea.picture}`, ''] : []),
-      ...idea.scenes.map((s) => `- ${s.seconds}s “${s.words}” (${s.shows})`),
+      ...(idea.picture ? [`Picture: ${described(idea.picture)}`, ''] : []),
+      ...idea.scenes.map((s) => `- ${s.seconds}s ${described(s)}`),
       ...(idea.scenes.length ? [''] : []),
       ...idea.posts.flatMap((p) => [`**${monthPlatform(p.platform)!.label}**`, '', ...p.text.split('\n').map((l) => `> ${l}`), '']),
     ]),
@@ -217,6 +229,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       tone: business.tone,
       voice: business.voice || [],
       pastPosts: business.pastPosts,
+      photos: business.photos,
       platforms: business.platforms || platforms,
       from,
     };
