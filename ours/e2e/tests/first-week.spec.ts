@@ -130,6 +130,8 @@ const walk = async (page: Page) => {
 
   // the starter: gaps first, then the owner's own words in the usual editor
   await step(page, 3).getByRole('button', { name: /Say hello/ }).click();
+  // the page moves to the form just after the press
+  await expect(page.locator('#starter')).toBeFocused();
   await expect(page.getByLabel('Your business name')).toHaveValue('E2E Test Cafe');
   await page.getByRole('button', { name: 'Open in the editor' }).click();
   await expect(page.getByLabel(/Finish the sentence/)).toBeFocused();
@@ -244,6 +246,15 @@ test('says what to do when something is in the way', async ({ page }) => {
   await page.goto('/launches');
   await expect(page.getByTestId('first-week-prompt')).toBeVisible();
   await expect(page).toHaveURL(/\/launches/);
+
+  // a channel that opens a form instead of a sign-in page
+  await page.goto('/first-week');
+  await step(page, 2).getByRole('button', { name: 'Bluesky' }).click();
+  await expect(page.getByTestId('first-week-needs')).toContainText('An app password, not the one you sign in with');
+  await expect(page.getByTestId('first-week-needs')).toContainText('A short form opens.');
+  await page.getByRole('button', { name: 'Connect Bluesky' }).click();
+  await expect(page.getByLabel('App password')).toBeVisible();
+  await shoot(page, '10a-form');
 
   // a second channel, once there is one
   const channelId = await connectSandbox(orgId);

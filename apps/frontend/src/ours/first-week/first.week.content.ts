@@ -8,10 +8,10 @@ export interface ChannelNeeds {
   name?: string;
   // what to have ready, one line each
   before: string[];
-  // our help page about it
-  help: string;
-  // said again beside the starter posts
-  photo?: string;
+  // our help page about it, where there is one
+  help?: string;
+  // what the editor will ask for, said beside the starter posts
+  editor?: string;
 }
 
 // By provider identifier. A channel without an entry can still be connected,
@@ -33,7 +33,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'A photo or video for every post. Instagram doesn’t take words on their own.',
     ],
     help: '/help-instagram.html',
-    photo: 'Instagram needs a photo or video. Add one in the editor before you schedule.',
+    editor: 'Instagram needs a photo or video. Add one in the editor before you schedule.',
   },
   tumblr: {
     before: ['A Tumblr blog you can post on.', 'The Tumblr login for that blog.'],
@@ -45,6 +45,27 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'A text channel in that server where the bot may post.',
     ],
     help: '/help-tumblr-discord.html',
+  },
+  // these three open a form instead of a sign-in page
+  bluesky: {
+    before: [
+      'Your Bluesky handle, such as yourbusiness.bsky.social.',
+      'An app password, not the one you sign in with. In Bluesky, go to Settings, Privacy and security, App passwords.',
+    ],
+  },
+  wordpress: {
+    before: [
+      'A website that runs on WordPress, and your username for it.',
+      'An application password, not the one you sign in with. In WordPress, go to Users, Profile, Application Passwords.',
+    ],
+    editor: 'WordPress publishes your post as an article on your website. Give it a title in the editor before you schedule.',
+  },
+  listmonk: {
+    before: [
+      'Your own Listmonk server, which sends email newsletters. If you haven’t got one, choose another channel.',
+      'An API user and its token. Whoever looks after the server can make them.',
+    ],
+    editor: 'Listmonk emails your post to a mailing list. Choose the list and write a subject in the editor before you schedule.',
   },
 };
 

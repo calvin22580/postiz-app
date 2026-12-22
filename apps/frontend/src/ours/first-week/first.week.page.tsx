@@ -11,7 +11,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { AddProviderComponent } from '@gitroom/frontend/components/launches/add.provider.component';
+import { AddProviderComponent, CustomVariables } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
@@ -90,15 +90,34 @@ const Step: FC<{
   </li>
 );
 
-// Starts a connection the way Add Channel does. A platform that needs a form
-// or an extension opens Add Channel's own screen for that one platform.
+// Starts a connection the way Add Channel does, with its own form for a
+// platform that has one. Anything rarer opens Add Channel for that platform.
 const useConnect = () => {
   const fetch = useFetch();
+  const router = useRouter();
   const modal = useModals();
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
   const connect = async (channel: OfferedChannel) => {
-    if (channel.customFields || channel.isExternal || channel.isWeb3 || channel.isChromeExtension) {
+    if (channel.customFields) {
+      modal.openModal({
+        title: `Connect ${channel.name}`,
+        withCloseButton: true,
+        children: (
+          <CustomVariables
+            identifier={channel.identifier}
+            variables={channel.customFields}
+            onboarding={true}
+            gotoUrl={(url) => {
+              rememberConnect(true);
+              router.push(url);
+            }}
+          />
+        ),
+      });
+      return;
+    }
+    if (channel.isExternal || channel.isWeb3 || channel.isChromeExtension) {
       rememberConnect(true);
       modal.openModal({
         title: 'Add Channel',
@@ -205,10 +224,11 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
             <button type="button" className={primaryButton} disabled={busy} onClick={() => connect(channel)}>
               {busy ? 'Opening…' : `Connect ${channel.name}`}
             </button>
-            {needs && <HelpLink href={needs.help}>Not sure? Read the short guide</HelpLink>}
+            {needs?.help && <HelpLink href={needs.help}>Not sure? Read the short guide</HelpLink>}
           </div>
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            You’ll sign in on their site and come straight back here. Connecting doesn’t post anything.
+            {channel.customFields ? 'A short form opens.' : 'You’ll sign in on their site and come straight back here.'} Connecting
+            doesn’t post anything.
           </p>
         </div>
       )}
@@ -291,7 +311,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
     );
   }
 
-  const photo = CHANNEL_NEEDS[ready[0].identifier]?.photo;
+  const editor = CHANNEL_NEEDS[ready[0].identifier]?.editor;
   return (
     <>
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
@@ -350,7 +370,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
               <p key={index} className="text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{line}</p>
             ))}
           </div>
-          {photo && <Notice testId="first-week-photo">{photo}</Notice>}
+          {editor && <Notice testId="first-week-editor-needs">{editor}</Notice>}
           <button type="submit" className={clsx(primaryButton, 'self-start')} disabled={busy}>
             {busy ? 'Opening…' : 'Open in the editor'}
           </button>
