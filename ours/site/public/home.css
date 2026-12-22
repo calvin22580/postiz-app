@@ -56,6 +56,10 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
 .steps li{padding-top:20px;border-top:1px solid var(--k-ink)}
 .steps p{margin-top:6px;color:var(--muted)}
 .steps b{font-weight:600;color:var(--k-ink)}
+.screens{position:relative;margin:clamp(44px,5vw,72px) 0 0;padding-right:20%}
+.screens img{display:block;width:100%;height:auto;border-radius:20px;box-shadow:0 0 0 1px var(--line),0 30px 70px rgba(18,18,18,.14)}
+.screens img+img{position:absolute;right:0;bottom:0;width:24%;border:7px solid var(--k-ink);border-radius:30px;box-shadow:0 24px 50px rgba(18,18,18,.24)}
+.screens .cap{margin-top:22px;font-weight:400}
 
 /* the calendar to try */
 .tint{margin-top:var(--gap);padding:clamp(68px,8vw,116px) 0;background:var(--tint)}
@@ -199,6 +203,9 @@ noscript .cap{padding:0 24px 20px}
   .acts{gap:12px;padding:10px 12px 12px}
   .steps,.facts,.included,.promises{grid-template-columns:minmax(0,1fr)}
   .steps,.facts{gap:26px}
+  .screens{padding:0;text-align:center}
+  .screens img:first-child{display:none}
+  .screens img+img{position:static;width:min(100%,290px);margin:auto}
   .any{display:grid}
   .planner{margin-inline:-6px}
   #writer .timing label:first-child{flex-basis:100%}

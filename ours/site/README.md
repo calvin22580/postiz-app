@@ -83,6 +83,10 @@ need an entry: add one only for a profession the homepage should show.
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
+The two pictures of the app in `public/screens/` are real, taken from a local
+copy with a made-up café. Take them again when Create Post or the calendar
+changes, and leave out previews that show likes or comments.
+
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
 café month remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
