@@ -5,7 +5,7 @@
 import { FC, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { photoShown, usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
@@ -20,11 +20,12 @@ export const CaptionPhotoPicker: FC<{
   onSaving?: (saving: boolean) => void;
 }> = ({ caption, onChanged, disabled = false, onSaving }) => {
   const fetch = useFetch();
-  const { data } = usePhotos();
+  const { data, error, mutate: reloadPhotos } = usePhotos();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  if (!data?.on || !data.photos.length) return null;
+  // switched to another business in another tab: its photos are not this post's
+  if (!data?.on || !data.photos.length || error instanceof BusinessSwitchedError) return null;
   const chosen = caption.graphic.photo?.id || null;
 
   const choose = async (photoId: string | null) => {
@@ -38,6 +39,9 @@ export const CaptionPhotoPicker: FC<{
       });
       if (!res.ok) {
         setMessage((await readError(res)) || 'We couldn’t change the picture. Please try again.');
+        // the post or the photos may have changed meanwhile (a photo deleted
+        // just as it was chosen, say): show them as they are now
+        await Promise.allSettled([onChanged(), reloadPhotos()]);
         return;
       }
       setOpen(false);

@@ -26,7 +26,7 @@ export class PhotosController {
 
   @Post('/')
   upload(@GetOrgFromRequest() org: Organization, @Body() body: PhotoUploadDto) {
-    return this._photoService.upload(org.id, body.dataUrl);
+    return this._photoService.upload(org.id, body.dataUrl, body.organizationId);
   }
 
   // starts a touch-up in the background; the screen polls the overview

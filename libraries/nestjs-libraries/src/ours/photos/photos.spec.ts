@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { Readable } from 'stream';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { ApiError, Background, FinishReason, ImageTask, MediaModality } from '@google/genai';
 import Anthropic from '@anthropic-ai/sdk';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
@@ -70,23 +71,35 @@ describe('photo settings', () => {
     expect(isPhotoAskEnabled({ ...on, OURS_GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' })).toBe(true);
   });
 
-  it('reads large photo uploads only while touch-ups are on', async () => {
+  it('reads large photo uploads only while touch-ups are on, and only when signed in', async () => {
+    const secret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-secret';
     const big = JSON.stringify({ dataUrl: 'x'.repeat(2_000_000) });
-    const send = (env: NodeJS.ProcessEnv) =>
+    const send = (env: NodeJS.ProcessEnv, signIn: Record<string, string> = {}) =>
       new Promise<{ body: unknown; error?: unknown }>((resolve) => {
         const req = Readable.from([Buffer.from(big)]) as any;
         Object.assign(req, {
-          headers: { 'content-type': 'application/json', 'content-length': String(big.length) },
+          headers: { 'content-type': 'application/json', 'content-length': String(big.length), ...signIn },
           method: 'POST',
           url: '/ours/photos',
         });
         photoUploadBody(env)(req, {} as any, (error?: unknown) => resolve({ body: req.body, error }));
       });
+    const token = AuthService.signJWT({ id: 'user-1' });
+    const on = { OURS_PHOTO_EDITS: 'true' };
     // switched off: left for the app's usual parser and its 100 kB limit
-    expect(await send({})).toEqual({ body: undefined, error: undefined });
-    const on = await send({ OURS_PHOTO_EDITS: 'true' });
-    expect(on.error).toBeUndefined();
-    expect((on.body as { dataUrl: string }).dataUrl).toHaveLength(2_000_000);
+    expect(await send({}, { auth: token })).toEqual({ body: undefined, error: undefined });
+    // on, but not signed in (no token, or one that isn't ours): the same
+    expect(await send(on)).toEqual({ body: undefined, error: undefined });
+    expect(await send(on, { auth: 'not-a-token' })).toEqual({ body: undefined, error: undefined });
+    // on and signed in, by header or by cookie
+    for (const signIn of [{ auth: token }, { cookie: `auth=${token}` }]) {
+      const read = await send(on, signIn);
+      expect(read.error).toBeUndefined();
+      expect((read.body as { dataUrl: string }).dataUrl).toHaveLength(2_000_000);
+    }
+    process.env.JWT_SECRET = secret;
+    if (secret === undefined) delete process.env.JWT_SECRET;
   });
 
   it('shows the touch-up allowance only while touch-ups are on, and counts them as AI work', () => {
@@ -468,24 +481,35 @@ describe('PhotoService', () => {
     delete process.env.OURS_PHOTO_EDITS;
     const { service } = makeService();
     expect(await service.overview('org-1')).toEqual({ on: false });
-    await expect(service.upload('org-1', dataUrl(await photo(800, 600)))).rejects.toThrow('Not found');
+    await expect(service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1')).rejects.toThrow('Not found');
     expect(await service.photoForPost('org-1', 'p1')).toBeNull();
   });
 
   it('keeps an upload as a clean JPEG and lists it, in demo mode without a Gemini key', async () => {
     const { service, storage } = makeService();
-    const overview: any = await service.upload('org-1', dataUrl(await photo(1200, 900)));
+    const overview: any = await service.upload('org-1', dataUrl(await photo(1200, 900)), 'org-1');
     expect(storage.store).toHaveBeenCalledTimes(1);
     expect(overview.on).toBe(true);
     expect(overview.demo).toBe(true);
     expect(overview.photos).toHaveLength(1);
     expect(overview.photos[0]).toMatchObject({ width: 1200, height: 900, edit: null, useEdited: false, editsLeft: MAX_EDITS_PER_PHOTO });
-    await expect(service.upload('org-1', 'data:image/png;base64,')).rejects.toThrow('Choose a JPEG');
+    await expect(service.upload('org-1', 'data:image/png;base64,', 'org-1')).rejects.toThrow('Choose a JPEG');
+  });
+
+  it('says which business the photos are, and adds no photo for a screen showing another one', async () => {
+    const { service, storage, rows } = makeService();
+    expect(await service.overview('org-1')).toMatchObject({ on: true, organizationId: 'org-1' });
+    // switched to org-1 in another tab while this screen showed org-2
+    const switched = service.upload('org-1', dataUrl(await photo(800, 600)), 'org-2');
+    await expect(switched).rejects.toMatchObject({ status: 409, response: { businessSwitched: true } });
+    await expect(service.upload('org-1', dataUrl(await photo(800, 600)), '')).rejects.toThrow('another business');
+    expect(storage.store).not.toHaveBeenCalled();
+    expect(rows.size).toBe(0);
   });
 
   it('touches up a photo: one allowance, the editor’s cost logged, the result kept and used', async () => {
     const { service, rows, plans, usage, storage, files } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const editor = {
       name: 'gemini' as const,
       edit: vi.fn(async () => ({
@@ -513,7 +537,7 @@ describe('PhotoService', () => {
 
   it('gives the allowance and the attempt back when a touch-up fails, and still logs what was billed', async () => {
     const { service, rows, plans, usage } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
     const unbilled = {
@@ -543,7 +567,7 @@ describe('PhotoService', () => {
 
   it('gives a touch-up that never finished back once, and a late result never lands on a newer attempt', async () => {
     const { service, rows, plans, storage, files } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     const lost = new Date(Date.now() - 10 * 60 * 1000);
     Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: lost, editPeriod: '2026-12' });
@@ -579,8 +603,8 @@ describe('PhotoService', () => {
 
   it('answers a malformed photo with the plain message, and fails a lost touch-up before starting another', async () => {
     const { service, rows, plans } = makeService();
-    await expect(service.upload('org-1', 'data:image/png,%E0%A4%A')).rejects.toThrow('Choose a JPEG');
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await expect(service.upload('org-1', 'data:image/png,%E0%A4%A', 'org-1')).rejects.toThrow('Choose a JPEG');
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     Object.assign(rows.get('p1'), { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date(Date.now() - 10 * 60 * 1000), editPeriod: '2026-12' });
     await service.startEdit('org-1', 'p1', { kind: 'light' });
     expect(plans.giveBack).toHaveBeenCalledWith('org-1', { metric: 'photoEdits', period: '2026-12' });
@@ -591,10 +615,10 @@ describe('PhotoService', () => {
   it('removes a stored file that never made it onto a row', async () => {
     const { service, repo, rows, files } = makeService();
     repo.create.mockRejectedValueOnce(new Error('db down'));
-    await expect(service.upload('org-1', dataUrl(await photo(800, 600)))).rejects.toThrow('db down');
+    await expect(service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1')).rejects.toThrow('db down');
     expect(files.size).toBe(0);
 
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
     repo.finishEdit.mockRejectedValueOnce(new Error('db down'));
@@ -609,7 +633,7 @@ describe('PhotoService', () => {
 
   it('looks up the brand colour before taking from the allowance', async () => {
     const { service, plans, brandKit, rows } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     brandKit.getKit.mockRejectedValueOnce(new Error('db down'));
     await expect(service.startEdit('org-1', 'p1', { kind: 'background', background: 'brand' })).rejects.toThrow('db down');
     expect(plans.claim).not.toHaveBeenCalled();
@@ -618,7 +642,7 @@ describe('PhotoService', () => {
 
   it('starts a touch-up from the overview and runs the demo editor in the background', async () => {
     const { service, rows, plans } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     await service.startEdit('org-1', 'p1', { kind: 'background', background: 'brand' });
     expect(plans.claim).toHaveBeenCalledWith('org-1', 'photoEdits');
     await vi.waitFor(() => expect(rows.get('p1').editStatus).toBe('READY'));
@@ -635,7 +659,7 @@ describe('PhotoService', () => {
 
   it('needs words for "remove", and stops at the touch-ups a photo may have', async () => {
     const { service, rows, plans } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     await expect(service.startEdit('org-1', 'p1', { kind: 'remove', note: '   ' })).rejects.toThrow('Say what you’d like removed');
     await expect(service.startEdit('org-1', 'p1', { kind: 'paint' })).rejects.toThrow('Choose a touch-up');
     rows.get('p1').editCount = MAX_EDITS_PER_PHOTO;
@@ -645,7 +669,7 @@ describe('PhotoService', () => {
 
   it('lets the owner choose the original again, and gives posts the version chosen, fitted to feeds', async () => {
     const { service, rows, files } = makeService();
-    await service.upload('org-1', dataUrl(await photo(900, 1600)));
+    await service.upload('org-1', dataUrl(await photo(900, 1600)), 'org-1');
     const row = rows.get('p1');
     files.set('https://media.example/edited.jpeg', await photo(900, 1600, '#EEEEEE'));
     Object.assign(row, { editStatus: 'READY', editKind: 'light', editedPath: 'https://media.example/edited.jpeg', useEdited: true });
@@ -662,7 +686,7 @@ describe('PhotoService', () => {
 
   it('deletes a photo with its files, and puts waiting posts back on their graphic', async () => {
     const { service, repo, files, rows } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const original = rows.get('p1').originalPath;
     await service.remove('org-1', 'p1');
     // before and after the delete, so a post choosing it meanwhile lets go too
@@ -673,9 +697,19 @@ describe('PhotoService', () => {
     await expect(service.remove('org-1', 'p1')).rejects.toThrow('Photo not found');
   });
 
+  it('removes the files as soon as the photo is deleted, even if the posts can’t be put back after', async () => {
+    const { service, repo, files, rows } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
+    const original = rows.get('p1').originalPath;
+    repo.clearFromWaitingPosts.mockResolvedValueOnce({ count: 0 }).mockRejectedValueOnce(new Error('db blip'));
+    await service.remove('org-1', 'p1');
+    expect(files.has(original)).toBe(false);
+    expect(rows.size).toBe(0);
+  });
+
   it('removes a touch-up that finished while the photo was being deleted, never leaving it in storage', async () => {
     const { service, repo, files, rows } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const original = rows.get('p1').originalPath;
     // read before the delete: no touch-up yet; the delete then finds one
     const late = 'https://media.example/late.jpeg';
@@ -692,7 +726,7 @@ describe('PhotoService', () => {
   it('labels a demo touch-up as edited but not "made with AI"', async () => {
     process.env.OURS_PHOTO_EDITS = 'true';
     const { service, rows } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     Object.assign(row, { editedPath: row.originalPath, useEdited: true, editProvider: 'demo' });
     expect((await service.photoForPost('org-1', 'p1'))?.madeWithAi).toBe(false);
@@ -731,7 +765,7 @@ describe('Ask for a change', () => {
   const TICKET = { metric: 'photoEdits' as const, period: '2026-12' };
   const started = async () => {
     const made = makeService();
-    await made.service.upload('org-1', dataUrl(await photo(800, 600)));
+    await made.service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = made.rows.get('p1');
     Object.assign(row, { editStatus: 'EDITING', editKind: 'ask', editCount: 1, editStartedAt: new Date() });
     return { ...made, row };
@@ -740,7 +774,7 @@ describe('Ask for a change', () => {
   it('is only offered, and only accepted, while it is switched on', async () => {
     delete process.env.OURS_PHOTO_ASK;
     const { service, plans } = makeService();
-    const off: any = await service.upload('org-1', dataUrl(await photo(800, 600)));
+    const off: any = await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     expect(off.kinds.map((k: any) => k.key)).toEqual(['light', 'remove', 'background', 'sharper']);
     await expect(service.startEdit('org-1', 'p1', { kind: 'ask', note: 'blur the background' })).rejects.toThrow('Choose a touch-up');
     process.env.OURS_PHOTO_ASK = 'true';
@@ -940,7 +974,7 @@ describe('Words on your photo', () => {
   const WORDS = { text: 'Fresh sourdough, £4', place: 'bottom' as const, style: 'band' as const, logo: false };
   const uploaded = async () => {
     const made = makeService();
-    await made.service.upload('org-1', dataUrl(await photo(1000, 1000)));
+    await made.service.upload('org-1', dataUrl(await photo(1000, 1000)), 'org-1');
     return { ...made, row: made.rows.get('p1') };
   };
 

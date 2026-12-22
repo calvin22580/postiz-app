@@ -9,7 +9,7 @@ import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { captionWeekKey } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -18,6 +18,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
 import {
   editedLabel,
+  isOtherBusiness,
   Photo,
   photoShown,
   PhotosOverview,
@@ -98,7 +99,7 @@ const AddPhoto: FC<{ data: Ready; onAdded: (next: PhotosOverview) => void }> = (
     try {
       const res = await fetch('/ours/photos', {
         method: 'POST',
-        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto }),
+        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto, organizationId: data.organizationId }),
       });
       if (!res.ok) {
         setError((await readError(res)) || fallback);
@@ -477,6 +478,15 @@ export const PhotosPanel: FC = () => {
     previous.current = fingerprint;
   }, [fingerprint]);
 
+  // switched to another business in another tab or window: nothing here is
+  // that business's, so nothing is shown or changed until a reload
+  if (error instanceof BusinessSwitchedError) {
+    return (
+      <div className="rounded-[18px] border border-newBorder bg-newBgColor p-[20px] text-[14px]" role="alert" data-testid="photos-switched">
+        You switched to another business in another tab or window. Reload this page to see its photos.
+      </div>
+    );
+  }
   // Only once photo touch-ups are known to be on: switched off, or before the
   // first answer, a failed request shows nothing (as the blog panel does)
   if (error && data?.on) {
@@ -493,6 +503,12 @@ export const PhotosPanel: FC = () => {
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
   const changed = (next?: PhotosOverview) => {
+    // a change answered for another business is never kept as this one's:
+    // reading the photos again shows the switch
+    if (isOtherBusiness(next, orgId)) {
+      void mutate();
+      return;
+    }
     mutate(next, { revalidate: !next });
   };
 
