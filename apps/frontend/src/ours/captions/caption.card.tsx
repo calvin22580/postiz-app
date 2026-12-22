@@ -118,13 +118,12 @@ export type CaptionCopy = { id: string; clear: () => void };
 // What the page needs to know about a card, so approving never goes over a
 // change the owner is making and the owner's words are never lost.
 export type CardActivity = {
-  // QA R14-002: the editor holds words other than the saved post's
-  unsavedEdit: boolean;
   // QA R15-004: a change to the post (its words, graphic or status) is on
   // its way, until the post shows its new version
   saving: boolean;
-  // QA R15-001: words the owner typed that only this card holds (an edit, or
-  // a note for a rewrite), so the card stays on screen
+  // QA R14-002, R15-001: words the owner typed that only this card holds (an
+  // edit, or a note for a rewrite): the card stays on screen, and "Approve
+  // all" waits for them to be used or cancelled
   typed: boolean;
 };
 
@@ -150,8 +149,10 @@ export const CaptionCard: FC<{
   manualOnly?: boolean;
   // "Approve all" is running: nothing else may change the posts meanwhile
   approvingAll?: boolean;
-  // QA R15-004 review: "Approve all" is approving this post right now
-  approvingThis?: boolean;
+  // review P1: nothing may change this post now: "Approve all" has sent it
+  // and the posts haven't reloaded since, or the posts are reloading after
+  // "Approve all" and a failed reload would take new words with it
+  locked?: boolean;
   // QA R15-004: a change elsewhere on the page that changes this post's
   // version (the brand kit) is saving, so approving waits for it
   held?: boolean;
@@ -161,7 +162,7 @@ export const CaptionCard: FC<{
   // what this card is doing, or null when nothing (see CardActivity)
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
-  caption, week, destination, canConnect, manualOnly = false, approvingAll = false, approvingThis = false,
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
   held = false, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
@@ -219,22 +220,22 @@ export const CaptionCard: FC<{
       setChangedWhileEditing(false);
     }
   }, [caption.status]);
-  // the editor shows words other than the saved post's
-  const unsavedEdit = mode === 'edit' && draft !== caption.text;
   // QA R15-004: a graphic layout change, until the post shows its new version
   const [graphicSaving, setGraphicSaving] = useState(false);
   const saving = !!busy || graphicSaving;
-  const typed = unsavedEdit || (mode === 'rewrite' && note.trim() !== '');
+  // the editor shows words other than the saved post's, or a rewrite note
+  const typed = (mode === 'edit' && draft !== caption.text) || (mode === 'rewrite' && note.trim() !== '');
   // QA R15-003: the editor takes no more words while it saves them, so none
-  // are lost when it closes; nor while "Approve all" schedules this post
-  const editLocked = busy === 'save' || approvingThis;
+  // are lost when it closes; nor while the post is locked
+  const editLocked = busy === 'save' || locked;
+  const noteLocked = busy === 'rewrite' || locked;
   // reported before paint, so "Approve all" never starts its next post in
   // between (review P2)
   useLayoutEffect(() => {
     if (!onActivity) return;
-    onActivity(caption.id, unsavedEdit || saving || typed ? { unsavedEdit, saving, typed } : null);
+    onActivity(caption.id, saving || typed ? { saving, typed } : null);
     return () => onActivity(caption.id, null);
-  }, [onActivity, caption.id, unsavedEdit, saving, typed]);
+  }, [onActivity, caption.id, saving, typed]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
   // Keep keyboard users on this draft, unless they moved on during a save.
@@ -746,9 +747,10 @@ export const CaptionCard: FC<{
             <input
               value={note}
               maxLength={NOTE_MAX}
-              // QA R15-003: no more words while the note is being used
-              readOnly={busy === 'rewrite'}
-              onChange={(e) => { if (busy !== 'rewrite') setNote(e.target.value); }}
+              // QA R15-003: no more words while the note is being used, or
+              // the post is locked
+              readOnly={noteLocked}
+              onChange={(e) => { if (!noteLocked) setNote(e.target.value); }}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
               disabled={week.demoRewrites || !canRewrite}
@@ -788,7 +790,7 @@ export const CaptionCard: FC<{
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={saving || approvingThis || !draft.trim() || draftLength > caption.maxLength}
+            disabled={saving || locked || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
@@ -824,7 +826,7 @@ export const CaptionCard: FC<{
             {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
-              disabled={saving || approvingThis}
+              disabled={saving || locked}
               onClick={() => {
                 setDraft(caption.text);
                 setEditBase({ version: caption.version, text: caption.text });
