@@ -11,6 +11,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 }));
 vi.mock('node-telegram-bot-api', () => ({ default: class { sendMediaGroup = telegram; } }));
 
+import { BlueskyProvider } from '@gitroom/nestjs-libraries/integrations/social/bluesky.provider';
 import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
@@ -134,6 +135,17 @@ describe('Telegram', () => {
       message: expect.stringContaining('Some of this is already live on Telegram'), details: [{ outcome: 'unconfirmed' }],
     });
   });
+});
+
+it.each([[429, 'busy'], [400, undefined], [502, undefined]])('knows whether Bluesky created the post after a %s', async (status, outcome) => {
+  const provider = new BlueskyProvider();
+  const post = vi.fn().mockRejectedValue(Object.assign(new Error('no'), { status }));
+  vi.spyOn(provider as any, 'getAgent').mockResolvedValue({ post });
+  const failure = await provider.finalizePost('', { message: 'Hello', attempting: true, confirmed: true } as any, {} as any).catch((err) => err);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(failure.details?.[0]?.outcome).toBe(outcome);
+  // only a clear refusal is one
+  expect(failure.type === 'bad_body').toBe(status === 400);
 });
 
 it('treats an answer from Tumblr that can’t be read as a post that may be live', async () => {
