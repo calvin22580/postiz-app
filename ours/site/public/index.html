@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- OURS (2026-12-16): home template in ours/site/pages/home.html. -->
+<!-- OURS (2026-12-22): home template in ours/site/pages/home.html. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Kanosena | Plan your week of social posts">
+<meta property="og:title" content="Kanosena | Schedule a month of social media posts">
 <meta property="og:description" content="Try a weekly calendar in an offline demo. 14-day free trial, then £29 a month, charged automatically unless you cancel. Card needed.">
 <meta property="og:url" content="https://kanosena.com/">
 <meta property="og:image" content="https://kanosena.com/share-home.png">
@@ -24,7 +24,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kanosena.com/share-home.png">
 <meta name="twitter:image:alt" content="Kanosena. Your posts. Your week. A social media scheduler for UK small businesses.">
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"Organization","@id":"https://kanosena.com/#organization","name":"Kanosena","legalName":"Steady Lamp Ltd","url":"https://kanosena.com/","logo":"https://kanosena.com/logo-512.png","email":"support@kanosena.com","foundingDate":"2026-10-21","founder":{"@type":"Person","name":"Calvin Holloway","jobTitle":"Founder and director"},"address":{"@type":"PostalAddress","streetAddress":"128 City Road","addressLocality":"London","postalCode":"EC1V 2NX","addressCountry":"GB"},"sameAs":["https://www.linkedin.com/company/147004963/","https://find-and-update.company-information.service.gov.uk/company/17533499"]},
@@ -33,11 +33,12 @@
 </script>
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
+<link rel="preload" href="/fonts/Caveat-Bold-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/photos/lunch.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="/home.css">
 <script defer src="/marketing.js"></script>
 <script defer src="/demo.js"></script>
+<script defer src="/trade.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -45,67 +46,101 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <a href="/#try">Try the calendar</a>
-      <a href="/#how">How it works</a>
-      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
-      <div popover class="nav-panel" id="channels-menu">
-        <a href="/connected-accounts/">Channels overview</a>
-        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-      </div>
-      <a href="/social-media-for/">Guides by trade</a>
-      <a href="/#questions">Questions</a>
+      <a href="#how">How it works</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="#pricing">Price</a>
+      <a href="#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
-      <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
-        <a href="/#try">Try the calendar</a>
-        <a href="/#how">How it works</a>
-        <details><summary>Channels</summary>
-          <a href="/connected-accounts/">All accounts</a>
-          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-        </details>
-        <a href="/social-media-for/">Guides by trade</a>
-        <a href="/sample-week/">Sample week</a>
-        <a href="/#pricing">Price and trial</a>
-        <a href="/#questions">Questions</a>
-        <a href="/about/">About us</a>
+      <a href="#how">How it works</a>
+      <a href="#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="#pricing">Price</a>
+      <a href="#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
 <main id="main">
-  <div class="hero home">
-    <div class="wrap showcase">
-      <svg class="glints" viewBox="0 0 100 100" aria-hidden="true">
-        <path fill="#ffe15a" d="M55 4Q52 41 22 41Q52 44 55 79Q59 44 89 41Q58 40 55 4Z"/>
-        <path fill="white" d="M22 55Q21 74 5 76Q21 78 22 97Q24 78 40 76Q23 74 22 55Z"/>
-      </svg>
-      <div class="intro">
-        <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
-          <span class="outcome">Plan a week<br>of <em>social posts.</em></span></h1>
-        <p class="lede">Bring your own posts. Connect a channel, write or paste your text and schedule each post in one weekly calendar.</p>
-        <div class="ctas">
-          <a class="btn btn-butter" href="#try" id="start">Try the calendar <span aria-hidden="true">→</span></a>
-          <a class="tour" href="#how">How it works</a>
+  <div class="hero">
+    <div class="wrap">
+      <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
+        <span class="outcome"><span>Schedule a <span class="fix"><i class="was" aria-hidden="true"></i><span class="now">month</span></span></span> <span>of social media posts</span> <span class="trade">for <em id="word">cafés and pubs</em></span></span></h1>
+      <p class="lede">Write a post once, tick your accounts and pick a time. Kanosena puts it everywhere you’ve chosen.</p>
+      <a class="btn" href="#pricing">Start free trial</a>
+      <p class="small">Free for 14 days, then £29 a month unless you cancel. Card needed to start.</p>
+    </div>
+    <div class="stack">
+      <article>
+        <img class="photo" src="/photos/pies.webp" width="840" height="600" alt="Mince pies dusted with sugar on a plate">
+        <div><p class="when"><span class="slot">Monday 08:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">Mince pies are on the counter from today. Grab one with your coffee on the way in.</p></div>
+      </article>
+      <article>
+        <img class="photo" src="/photos/lunch.webp" width="840" height="600" alt="A table by the window laid with two plates of lunch">
+        <div><p class="when"><span class="slot">Wednesday 12:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.</p></div>
+      </article>
+      <article>
+        <img class="photo" src="/photos/cafe-dusk.webp" width="840" height="600" alt="A corner café lit up at dusk">
+        <div><p class="when"><span class="slot">Friday 17:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">We’re open until 9pm every Friday in December. Come in out of the cold.</p></div>
+      </article>
+    </div>
+    <div class="wrap">
+      <div class="chips" id="pick" role="group" aria-label="Your trade" hidden>
+        <button aria-pressed="true">Cafés and pubs</button>
+        <button aria-pressed="false">Shops</button>
+        <button aria-pressed="false">Salons</button>
+        <button aria-pressed="false">Plumbers</button>
+        <button aria-pressed="false">Estate agents</button>
+        <button aria-pressed="false">Dog groomers</button>
+        <button aria-pressed="false">Gardeners</button>
+        <button aria-pressed="false">Gyms</button>
+        <button aria-pressed="false">Dentists</button>
+        <button aria-pressed="false">Accountants</button>
+        <button aria-pressed="false">Photographers</button>
+        <button aria-pressed="false">Guest houses</button>
+      </div>
+      <p class="note">Example posts for made-up businesses. <a id="guide" href="/social-media-for/restaurants-and-cafes/">Read the guide for <span>cafés and pubs</span></a> <button id="pause" hidden>Pause</button></p>
+      <template id="trade-posts">[{&quot;slug&quot;:&quot;restaurants-and-cafes&quot;,&quot;business&quot;:&quot;Example café&quot;,&quot;word&quot;:&quot;cafés and pubs&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;Mince pies dusted with sugar on a plate&quot;,&quot;copy&quot;:&quot;Mince pies are on the counter from today. Grab one with your coffee on the way in.&quot;,&quot;photo&quot;:&quot;/photos/pies.webp&quot;,&quot;when&quot;:&quot;Monday 08:00&quot;},{&quot;alt&quot;:&quot;A table by the window laid with two plates of lunch&quot;,&quot;copy&quot;:&quot;We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.&quot;,&quot;photo&quot;:&quot;/photos/lunch.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:00&quot;},{&quot;alt&quot;:&quot;A corner café lit up at dusk&quot;,&quot;copy&quot;:&quot;We’re open until 9pm every Friday in December. Come in out of the cold.&quot;,&quot;photo&quot;:&quot;/photos/cafe-dusk.webp&quot;,&quot;when&quot;:&quot;Friday 17:00&quot;}]},{&quot;slug&quot;:&quot;independent-shops&quot;,&quot;business&quot;:&quot;Example gift shop&quot;,&quot;word&quot;:&quot;shops&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;Three stoneware mugs on a shelf&quot;,&quot;copy&quot;:&quot;New on the shelf: hand-thrown stoneware mugs in three colours, £18 each.&quot;,&quot;photo&quot;:&quot;/photos/mugs.webp&quot;,&quot;when&quot;:&quot;Monday 09:00&quot;},{&quot;alt&quot;:&quot;Hands tying string round a wrapped present&quot;,&quot;copy&quot;:&quot;We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.&quot;,&quot;photo&quot;:&quot;/photos/wrap.webp&quot;,&quot;when&quot;:&quot;Thursday 12:00&quot;},{&quot;alt&quot;:&quot;A candle, a linen towel and a small tin&quot;,&quot;copy&quot;:&quot;Looking for a present under £20? Our picks: a candle, a linen tea towel and a tin of fudge.&quot;,&quot;photo&quot;:&quot;/photos/gifts.webp&quot;,&quot;when&quot;:&quot;Saturday 08:30&quot;}]},{&quot;slug&quot;:&quot;hair-and-beauty-salons&quot;,&quot;business&quot;:&quot;Example salon&quot;,&quot;word&quot;:&quot;salons&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;Long wavy hair seen from behind in a salon chair&quot;,&quot;copy&quot;:&quot;December fills up quickly. If you want your hair done for a Christmas do, book now.&quot;,&quot;photo&quot;:&quot;/photos/hair.webp&quot;,&quot;when&quot;:&quot;Monday 09:00&quot;},{&quot;alt&quot;:&quot;A gift envelope tied with string on a salon shelf&quot;,&quot;copy&quot;:&quot;Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.&quot;,&quot;photo&quot;:&quot;/photos/voucher.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;Copper-coloured hair being rinsed at a basin&quot;,&quot;copy&quot;:&quot;A tip from our colourists: cooler water and a colour-safe shampoo help your colour last.&quot;,&quot;photo&quot;:&quot;/photos/copper.webp&quot;,&quot;when&quot;:&quot;Friday 18:00&quot;}]},{&quot;slug&quot;:&quot;tradespeople&quot;,&quot;business&quot;:&quot;Example heating engineer&quot;,&quot;word&quot;:&quot;plumbers&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;Gloved hands working on the pipes under a boiler&quot;,&quot;copy&quot;:&quot;Cold mornings show up a tired boiler. We still have service slots in December.&quot;,&quot;photo&quot;:&quot;/photos/boiler.webp&quot;,&quot;when&quot;:&quot;Monday 07:30&quot;},{&quot;alt&quot;:&quot;A hand turning the brass stopcock under a kitchen sink&quot;,&quot;copy&quot;:&quot;Do you know where your stopcock is? It’s often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.&quot;,&quot;photo&quot;:&quot;/photos/stopcock.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:00&quot;},{&quot;alt&quot;:&quot;A tool bag on a frosty doorstep&quot;,&quot;copy&quot;:&quot;We’re on call for heating and plumbing emergencies over Christmas.&quot;,&quot;photo&quot;:&quot;/photos/toolbag.webp&quot;,&quot;when&quot;:&quot;Friday 17:00&quot;}]},{&quot;slug&quot;:&quot;estate-agents&quot;,&quot;business&quot;:&quot;Example estate agency&quot;,&quot;word&quot;:&quot;estate agents&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A brick semi-detached house&quot;,&quot;copy&quot;:&quot;Just listed: a three-bedroom semi close to the station. Full details are on our website.&quot;,&quot;photo&quot;:&quot;/photos/semi.webp&quot;,&quot;when&quot;:&quot;Monday 08:30&quot;},{&quot;alt&quot;:&quot;An empty, sunlit living room&quot;,&quot;copy&quot;:&quot;Letting a home in England? There’s a plain-English guide to the rules for landlords on our website.&quot;,&quot;photo&quot;:&quot;/photos/room.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:00&quot;},{&quot;alt&quot;:&quot;A hand holding keys in front of a blue door&quot;,&quot;copy&quot;:&quot;Thinking about a move in the new year? Book a free valuation.&quot;,&quot;photo&quot;:&quot;/photos/keys.webp&quot;,&quot;when&quot;:&quot;Friday 17:30&quot;}]},{&quot;slug&quot;:&quot;pet-businesses&quot;,&quot;business&quot;:&quot;Example dog groomer&quot;,&quot;word&quot;:&quot;dog groomers&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A freshly groomed cockapoo on a grooming table&quot;,&quot;copy&quot;:&quot;We have a slot on Thursday at 2pm for a small or medium dog. Message us to book it.&quot;,&quot;photo&quot;:&quot;/photos/cockapoo.webp&quot;,&quot;when&quot;:&quot;Monday 09:00&quot;},{&quot;alt&quot;:&quot;A puppy wrapped in a towel&quot;,&quot;copy&quot;:&quot;A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.&quot;,&quot;photo&quot;:&quot;/photos/puppy.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;A spaniel being brushed at home&quot;,&quot;copy&quot;:&quot;Two minutes with a brush behind the ears each day helps to stop knots.&quot;,&quot;photo&quot;:&quot;/photos/spaniel.webp&quot;,&quot;when&quot;:&quot;Saturday 10:00&quot;}]},{&quot;slug&quot;:&quot;gardeners-and-landscapers&quot;,&quot;business&quot;:&quot;Example gardening business&quot;,&quot;word&quot;:&quot;gardeners&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A striped lawn and full borders&quot;,&quot;copy&quot;:&quot;We have space for three more regular gardens on Thursdays. Send us a photo of yours.&quot;,&quot;photo&quot;:&quot;/photos/lawn.webp&quot;,&quot;when&quot;:&quot;Monday 08:00&quot;},{&quot;alt&quot;:&quot;Gloved hands spreading mulch on a border&quot;,&quot;copy&quot;:&quot;If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.&quot;,&quot;photo&quot;:&quot;/photos/mulch.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:00&quot;},{&quot;alt&quot;:&quot;Shears cutting a hedge&quot;,&quot;copy&quot;:&quot;We check every hedge for nests before we cut. Book now for September.&quot;,&quot;photo&quot;:&quot;/photos/hedge.webp&quot;,&quot;when&quot;:&quot;Friday 16:30&quot;}]},{&quot;slug&quot;:&quot;gyms-and-studios&quot;,&quot;business&quot;:&quot;Example fitness studio&quot;,&quot;word&quot;:&quot;gyms&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;Yoga mats laid out in a bright studio&quot;,&quot;copy&quot;:&quot;Four spaces left in Tuesday’s 6.30pm yoga class. Beginners are welcome and we have mats.&quot;,&quot;photo&quot;:&quot;/photos/yoga.webp&quot;,&quot;when&quot;:&quot;Monday 07:00&quot;},{&quot;alt&quot;:&quot;The open door of a small gym&quot;,&quot;copy&quot;:&quot;Never been to a class before? One of our coaches will meet you at the door and show you round.&quot;,&quot;photo&quot;:&quot;/photos/gym.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;Three coffees and a gym bag on a café table&quot;,&quot;copy&quot;:&quot;A few of us go for a coffee after Saturday’s 9am class. New faces are always welcome.&quot;,&quot;photo&quot;:&quot;/photos/coffees.webp&quot;,&quot;when&quot;:&quot;Friday 17:00&quot;}]},{&quot;slug&quot;:&quot;dental-practices&quot;,&quot;business&quot;:&quot;Example dental practice&quot;,&quot;word&quot;:&quot;dentists&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A bright dental surgery&quot;,&quot;copy&quot;:&quot;We’re taking on new private patients for check-ups and hygiene appointments.&quot;,&quot;photo&quot;:&quot;/photos/surgery.webp&quot;,&quot;when&quot;:&quot;Monday 08:00&quot;},{&quot;alt&quot;:&quot;Two bamboo toothbrushes in a glass&quot;,&quot;copy&quot;:&quot;Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.&quot;,&quot;photo&quot;:&quot;/photos/brushes.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;A brick building with a wreath on its front door&quot;,&quot;copy&quot;:&quot;Our Christmas opening hours are on our website, with who to call if you need urgent care.&quot;,&quot;photo&quot;:&quot;/photos/practice.webp&quot;,&quot;when&quot;:&quot;Friday 17:00&quot;}]},{&quot;slug&quot;:&quot;accountants&quot;,&quot;business&quot;:&quot;Example accountancy firm&quot;,&quot;word&quot;:&quot;accountants&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A tidy desk with a stack of papers and a lamp&quot;,&quot;copy&quot;:&quot;The online Self Assessment deadline is 31/01/2027. Send us your records and we’ll take it from there.&quot;,&quot;photo&quot;:&quot;/photos/desk.webp&quot;,&quot;when&quot;:&quot;Monday 08:00&quot;},{&quot;alt&quot;:&quot;A laptop and an open notebook on a kitchen table&quot;,&quot;copy&quot;:&quot;Sole trader or landlord? Making Tax Digital for Income Tax may apply to you from April 2027. We can help you get set up.&quot;,&quot;photo&quot;:&quot;/photos/laptop.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:00&quot;},{&quot;alt&quot;:&quot;A hand photographing a receipt with a phone&quot;,&quot;copy&quot;:&quot;Take a photo of each business receipt as you go. It makes your tax return quicker.&quot;,&quot;photo&quot;:&quot;/photos/receipt.webp&quot;,&quot;when&quot;:&quot;Friday 16:00&quot;}]},{&quot;slug&quot;:&quot;photographers-and-weddings&quot;,&quot;business&quot;:&quot;Example wedding photographer&quot;,&quot;word&quot;:&quot;photographers&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A photographer holding a camera&quot;,&quot;copy&quot;:&quot;If we haven’t met: I photograph relaxed weddings, then keep out of the way.&quot;,&quot;photo&quot;:&quot;/photos/camera.webp&quot;,&quot;when&quot;:&quot;Monday 19:00&quot;},{&quot;alt&quot;:&quot;A long wedding table in a summer meadow&quot;,&quot;copy&quot;:&quot;I have two Saturdays left next summer. Send me your date and venue and I’ll tell you if I’m free.&quot;,&quot;photo&quot;:&quot;/photos/table.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;A wedding party seen from behind under confetti&quot;,&quot;copy&quot;:&quot;Keep your list of group photos to eight. It leaves you more time with your guests.&quot;,&quot;photo&quot;:&quot;/photos/guests.webp&quot;,&quot;when&quot;:&quot;Saturday 10:00&quot;}]},{&quot;slug&quot;:&quot;bnbs-and-holiday-lets&quot;,&quot;business&quot;:&quot;Example guest house&quot;,&quot;word&quot;:&quot;guest houses&quot;,&quot;posts&quot;:[{&quot;alt&quot;:&quot;A path through bluebell woods&quot;,&quot;copy&quot;:&quot;The bluebells are out in the woods behind us, about twenty minutes’ walk from our door.&quot;,&quot;photo&quot;:&quot;/photos/bluebells.webp&quot;,&quot;when&quot;:&quot;Monday 08:45&quot;},{&quot;alt&quot;:&quot;Scrambled eggs on toast with a mug of tea&quot;,&quot;copy&quot;:&quot;Scrambled eggs on toast this morning, with eggs from the farm down the lane. Tell us if there’s anything you can’t eat.&quot;,&quot;photo&quot;:&quot;/photos/eggs.webp&quot;,&quot;when&quot;:&quot;Wednesday 12:30&quot;},{&quot;alt&quot;:&quot;A terrier asleep by the back door&quot;,&quot;copy&quot;:&quot;Dogs are welcome in two of our rooms, and there’s a towel by the back door.&quot;,&quot;photo&quot;:&quot;/photos/terrier.webp&quot;,&quot;when&quot;:&quot;Friday 17:00&quot;}]}]</template>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="same">
+        <div>
+          <h2>Write it once. <br>Check it everywhere.</h2>
+          <p>See how your post will look on each account before it goes out.</p>
+          <ul class="networks" aria-label="Accounts you can connect"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a></li></ul>
         </div>
-        <p class="small">Try the offline demo without an account. Nothing gets posted. In the app: 14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
-        <div class="networks">
-          <ul aria-label="Channel guides"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="Facebook Pages"></a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="Instagram professional accounts"></a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="Discord servers"></a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="Tumblr"></a></li></ul>
-          <a href="/connected-accounts/#now">Check account types</a>
+        <div class="previews">
+          <figure><figcaption>On Facebook</figcaption>
+            <div class="mock"><p class="by"><span class="initial" aria-hidden="true">C</span><b class="business">Example café</b></p><p class="copy">We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.</p><img class="photo" src="/photos/lunch.webp" width="840" height="600" alt="A table by the window laid with two plates of lunch"><p class="acts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p></div></figure>
+          <figure><figcaption>On Instagram</figcaption>
+            <div class="mock tall"><p class="by"><span class="initial" aria-hidden="true">C</span><b class="business">Example café</b></p><img class="photo" src="/photos/lunch.webp" width="840" height="600" alt="A table by the window laid with two plates of lunch"><p class="acts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p><p class="copy">We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.</p></div></figure>
         </div>
       </div>
+      <p class="cap">A made-up business, with simplified drawings of the previews in Kanosena.</p>
+      <ol class="steps" role="list">
+        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></li>
+        <li><h3>Write the post</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo.</p></li>
+        <li><h3>Pick a time</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="tint">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>See what’s going out, and when</h2>
+        <p>Every post for every account sits in one calendar. Try it here with an example week: open a post to change it, or pick a day to add one.</p>
+      </div>
       <div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top"><h2 id="demo-title">Weekly calendar</h2><span class="stk">Demo</span></div>
-        <p class="demo-note"><strong id="business">Daily Bread</strong> · Fictional example · UK time</p>
-        <p class="demo-note" id="instructions" hidden>Choose a post to edit or a day to add one.</p>
+        <div class="demo-top"><h3 id="demo-title">Weekly calendar</h3><p><strong id="business">Example café</strong> · Made-up business · UK time</p></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           <button><span>Mon</span><b></b></button>
           <button><span>Tue</span><b></b></button>
@@ -116,139 +151,126 @@
           <button><span>Sun</span><b></b></button>
         </div>
         <div id="calendar">
-          <article>
-            <img class="thumbnail" width="88" height="76" src="/loaf.svg" alt="">
-            <div><h3><span>Mon · 08:00</span><img width="18" height="18" alt="" src="/platforms/facebook.png"><span>Facebook</span></h3>
-              <p>Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.</p></div>
-            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          <article style="--day:1">
+            <img class="thumbnail" width="840" height="600" loading="lazy" src="/photos/pies.webp" alt="">
+            <div><h4><span>Mon · 08:00</span><img width="18" height="18" alt="" src="/platforms/instagram.png"><span>Instagram</span></h4>
+              <p>Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.</p></div>
+            <button hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
           </article>
-          <article>
-            <img class="thumbnail" width="88" height="76" src="/bun.svg" alt="">
-            <div><h3><span>Wed · 12:30</span><img width="18" height="18" alt="" src="/platforms/instagram.png"><span>Instagram</span></h3>
-              <p>That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.</p></div>
-            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          <article style="--day:3">
+            <img class="thumbnail" width="840" height="600" loading="lazy" src="/photos/lunch.webp" alt="">
+            <div><h4><span>Wed · 12:00</span><img width="18" height="18" alt="" src="/platforms/facebook.png"><span>Facebook</span></h4>
+              <p>We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.</p></div>
+            <button hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
           </article>
-          <article>
-            <img class="thumbnail" width="88" height="76" src="/loaf.svg" alt="">
-            <div><h3><span>Fri · 17:00</span><img width="18" height="18" alt="" src="/platforms/facebook.png"><span>Facebook</span></h3>
-              <p>Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.</p></div>
-            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          <article style="--day:5">
+            <img class="thumbnail" width="840" height="600" loading="lazy" src="/photos/cafe-dusk.webp" alt="">
+            <div><h4><span>Fri · 17:00</span><img width="18" height="18" alt="" src="/platforms/instagram.png"><span>Instagram</span></h4>
+              <p>We are open until 9pm every Friday in December. Come in out of the cold.</p></div>
+            <button hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
           </article>
         </div>
         <div class="demo-actions">
-          <button class="btn btn-violet" id="add" hidden>+ Add a post</button>
+          <button class="btn" id="add" hidden>Add a post</button>
           <button id="reset" hidden>Reset week</button>
+          <p id="feedback" role="status"></p>
+          <p class="cap">Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
         </div>
-        <p id="feedback" role="status"></p>
-        <p class="demo-note">Simulation only. Nothing is sent or published. Reload to clear edits.</p>
-        <noscript>Turn on JavaScript to edit this example week.</noscript>
+        <noscript><p class="cap">Turn on JavaScript to edit this example week.</p></noscript>
         <dialog id="writer" aria-labelledby="edit-title" aria-describedby="local">
-          <div class="demo-top"><h2 id="edit-title">Edit post</h2><button id="cancel" aria-label="Cancel">×</button></div>
-          <p class="demo-note" id="local">Demo only. Use fictional details. Nothing leaves this page.</p>
+          <div class="demo-top"><h3 id="edit-title">Edit post</h3><button id="cancel" aria-label="Cancel">×</button></div>
+          <p class="cap" id="local">Demo only. Use made-up details. Nothing leaves this page.</p>
           <label for="caption">Post text</label>
           <textarea id="caption" rows="4" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="error" required></textarea>
           <p id="error" role="alert"></p>
           <label for="channel">Channel</label>
           <select id="channel"><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="discord">Discord</option><option value="tumblr">Tumblr</option></select>
-          <p class="demo-note" id="media" hidden>For a real Instagram feed post, attach your own picture.</p>
+          <p class="cap" id="media" hidden>For a real Instagram feed post, attach your own picture.</p>
           <div class="timing">
             <label>Day<select id="day"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
             <label>UK time<input id="time" type="time" required></label>
           </div>
           <div class="demo-actions">
-            <button class="btn btn-violet" id="schedule">Schedule in demo</button>
+            <button class="btn" id="schedule">Schedule in demo</button>
             <button id="remove">Remove from week</button>
           </div>
         </dialog>
-        <template id="examples">{&quot;bakery&quot;:{&quot;name&quot;:&quot;Daily Bread&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;art&quot;:&quot;/loaf.svg&quot;,&quot;copy&quot;:&quot;Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;art&quot;:&quot;/bun.svg&quot;,&quot;copy&quot;:&quot;That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;art&quot;:&quot;/loaf.svg&quot;,&quot;copy&quot;:&quot;Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.&quot;}]},&quot;facebook&quot;:{&quot;name&quot;:&quot;Towpath Cycles&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.&quot;,&quot;art&quot;:&quot;/channels/facebook/example.svg&quot;}]},&quot;instagram&quot;:{&quot;name&quot;:&quot;Stem &amp; Spool&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Coral tulips, a twist of blue ribbon and a knot you can undo with one hand. Which colour would you pair with coral?&quot;,&quot;art&quot;:&quot;/channels/instagram/example.svg&quot;}]},&quot;discord&quot;:{&quot;name&quot;:&quot;Dice Cup Café&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;discord&quot;,&quot;copy&quot;:&quot;Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.&quot;,&quot;art&quot;:&quot;/channels/discord/example.svg&quot;}]},&quot;tumblr&quot;:{&quot;name&quot;:&quot;Orchard Press&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;tumblr&quot;,&quot;copy&quot;:&quot;In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.&quot;,&quot;art&quot;:&quot;/channels/tumblr/example.svg&quot;}]},&quot;restaurants-and-cafes&quot;:{&quot;name&quot;:&quot;Example café&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are open until 9pm every Friday in December. Come in out of the cold.&quot;}]},&quot;hair-and-beauty-salons&quot;:{&quot;name&quot;:&quot;Example salon&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;18:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.&quot;}]},&quot;tradespeople&quot;:{&quot;name&quot;:&quot;Example heating engineer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;07:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are on call for heating and plumbing emergencies over Christmas. Our holiday hours are on our website.&quot;}]},&quot;estate-agents&quot;:{&quot;name&quot;:&quot;Example estate agency&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.&quot;}]},&quot;accountants&quot;:{&quot;name&quot;:&quot;Example accountancy firm&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;16:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.&quot;}]},&quot;dental-practices&quot;:{&quot;name&quot;:&quot;Example dental practice&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Our Christmas and New Year opening hours are on our website, along with who to call if you need urgent care while we are closed.&quot;}]},&quot;independent-shops&quot;:{&quot;name&quot;:&quot;Example gift shop&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;08:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.&quot;}]},&quot;gyms-and-studios&quot;:{&quot;name&quot;:&quot;Example fitness studio&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;07:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We have four spaces in Tuesday’s 6.30pm yoga class. It suits complete beginners, and we have mats you can borrow. Book on our website.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Never been to a class before? One of our coaches will meet you at the door, show you round and help you set up. You don’t need to be fit to start.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A few of us go for a coffee after Saturday’s 9am class. New faces are always welcome.&quot;}]},&quot;gardeners-and-landscapers&quot;:{&quot;name&quot;:&quot;Example gardening business&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We have space for three more regular gardens on Thursdays. Send us your postcode area and a photo and we’ll tell you what a visit costs.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;16:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We check every hedge for nests before we cut. If yours needs doing, tell us now and we’ll book it in for September.&quot;}]},&quot;pet-businesses&quot;:{&quot;name&quot;:&quot;Example dog groomer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;10:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.&quot;}]},&quot;photographers-and-weddings&quot;:{&quot;name&quot;:&quot;Example wedding photographer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;19:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;If we haven’t met: I photograph relaxed weddings across the county. I’ll help with the group shots, then keep out of the way for the rest.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;I have two Saturdays left next summer, and plenty of weekdays. Send me your date and venue and I’ll tell you if I’m free.&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;10:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Try to keep your list of group photos to eight. It leaves you more time with your guests.&quot;}]},&quot;bnbs-and-holiday-lets&quot;:{&quot;name&quot;:&quot;Example guest house&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:45&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;The bluebells are out in the woods behind us. It’s about a twenty-minute walk from our door, and the tea room at the far end is open until four.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Scrambled eggs on toast this morning, with eggs from the farm down the lane. Tell us when you book if there’s anything you can’t eat.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Dogs are welcome in two of our rooms. There’s a towel by the back door and a good walk straight from the garden gate.&quot;}]},&quot;roofers&quot;:{&quot;name&quot;:&quot;Example roofer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.&quot;},{&quot;day&quot;:1,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Thinking of replacing a garage roof in York? A useful first message can be as simple as “Single garage in Acomb, flat roof, looking to replace it this summer.” Send it privately and we’ll arrange a look before we price the work.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;When we quote for new fascia boards, we list the boards, access equipment and removal of the old boards separately. Want a written quote for yours? Message us with your area and whether it’s the front, the back or both.&quot;}]}}</template>
+        <template id="examples">{&quot;facebook&quot;:{&quot;name&quot;:&quot;Towpath Cycles&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.&quot;,&quot;art&quot;:&quot;/channels/facebook/example.svg&quot;}]},&quot;instagram&quot;:{&quot;name&quot;:&quot;Stem &amp; Spool&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Coral tulips, a twist of blue ribbon and a knot you can undo with one hand. Which colour would you pair with coral?&quot;,&quot;art&quot;:&quot;/channels/instagram/example.svg&quot;}]},&quot;discord&quot;:{&quot;name&quot;:&quot;Dice Cup Café&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;discord&quot;,&quot;copy&quot;:&quot;Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.&quot;,&quot;art&quot;:&quot;/channels/discord/example.svg&quot;}]},&quot;tumblr&quot;:{&quot;name&quot;:&quot;Orchard Press&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;tumblr&quot;,&quot;copy&quot;:&quot;In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.&quot;,&quot;art&quot;:&quot;/channels/tumblr/example.svg&quot;}]},&quot;restaurants-and-cafes&quot;:{&quot;name&quot;:&quot;Example café&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.&quot;,&quot;art&quot;:&quot;/photos/pies.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.&quot;,&quot;art&quot;:&quot;/photos/lunch.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are open until 9pm every Friday in December. Come in out of the cold.&quot;,&quot;art&quot;:&quot;/photos/cafe-dusk.webp&quot;}]},&quot;hair-and-beauty-salons&quot;:{&quot;name&quot;:&quot;Example salon&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.&quot;,&quot;art&quot;:&quot;/photos/hair.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.&quot;,&quot;art&quot;:&quot;/photos/voucher.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;18:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.&quot;,&quot;art&quot;:&quot;/photos/copper.webp&quot;}]},&quot;tradespeople&quot;:{&quot;name&quot;:&quot;Example heating engineer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;07:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.&quot;,&quot;art&quot;:&quot;/photos/boiler.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.&quot;,&quot;art&quot;:&quot;/photos/stopcock.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are on call for heating and plumbing emergencies over Christmas. Our holiday hours are on our website.&quot;,&quot;art&quot;:&quot;/photos/toolbag.webp&quot;}]},&quot;estate-agents&quot;:{&quot;name&quot;:&quot;Example estate agency&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.&quot;,&quot;art&quot;:&quot;/photos/semi.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.&quot;,&quot;art&quot;:&quot;/photos/room.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.&quot;,&quot;art&quot;:&quot;/photos/keys.webp&quot;}]},&quot;accountants&quot;:{&quot;name&quot;:&quot;Example accountancy firm&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.&quot;,&quot;art&quot;:&quot;/photos/desk.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.&quot;,&quot;art&quot;:&quot;/photos/laptop.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;16:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.&quot;,&quot;art&quot;:&quot;/photos/receipt.webp&quot;}]},&quot;dental-practices&quot;:{&quot;name&quot;:&quot;Example dental practice&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.&quot;,&quot;art&quot;:&quot;/photos/surgery.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.&quot;,&quot;art&quot;:&quot;/photos/brushes.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Our Christmas and New Year opening hours are on our website, along with who to call if you need urgent care while we are closed.&quot;,&quot;art&quot;:&quot;/photos/practice.webp&quot;}]},&quot;independent-shops&quot;:{&quot;name&quot;:&quot;Example gift shop&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.&quot;,&quot;art&quot;:&quot;/photos/mugs.webp&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.&quot;,&quot;art&quot;:&quot;/photos/wrap.webp&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;08:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.&quot;,&quot;art&quot;:&quot;/photos/gifts.webp&quot;}]},&quot;gyms-and-studios&quot;:{&quot;name&quot;:&quot;Example fitness studio&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;07:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We have four spaces in Tuesday’s 6.30pm yoga class. It suits complete beginners, and we have mats you can borrow. Book on our website.&quot;,&quot;art&quot;:&quot;/photos/yoga.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Never been to a class before? One of our coaches will meet you at the door, show you round and help you set up. You don’t need to be fit to start.&quot;,&quot;art&quot;:&quot;/photos/gym.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A few of us go for a coffee after Saturday’s 9am class. New faces are always welcome.&quot;,&quot;art&quot;:&quot;/photos/coffees.webp&quot;}]},&quot;gardeners-and-landscapers&quot;:{&quot;name&quot;:&quot;Example gardening business&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We have space for three more regular gardens on Thursdays. Send us your postcode area and a photo and we’ll tell you what a visit costs.&quot;,&quot;art&quot;:&quot;/photos/lawn.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.&quot;,&quot;art&quot;:&quot;/photos/mulch.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;16:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We check every hedge for nests before we cut. If yours needs doing, tell us now and we’ll book it in for September.&quot;,&quot;art&quot;:&quot;/photos/hedge.webp&quot;}]},&quot;pet-businesses&quot;:{&quot;name&quot;:&quot;Example dog groomer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.&quot;,&quot;art&quot;:&quot;/photos/cockapoo.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.&quot;,&quot;art&quot;:&quot;/photos/puppy.webp&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;10:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.&quot;,&quot;art&quot;:&quot;/photos/spaniel.webp&quot;}]},&quot;photographers-and-weddings&quot;:{&quot;name&quot;:&quot;Example wedding photographer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;19:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;If we haven’t met: I photograph relaxed weddings across the county. I’ll help with the group shots, then keep out of the way for the rest.&quot;,&quot;art&quot;:&quot;/photos/camera.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;I have two Saturdays left next summer, and plenty of weekdays. Send me your date and venue and I’ll tell you if I’m free.&quot;,&quot;art&quot;:&quot;/photos/table.webp&quot;},{&quot;day&quot;:5,&quot;time&quot;:&quot;10:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Try to keep your list of group photos to eight. It leaves you more time with your guests.&quot;,&quot;art&quot;:&quot;/photos/guests.webp&quot;}]},&quot;bnbs-and-holiday-lets&quot;:{&quot;name&quot;:&quot;Example guest house&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:45&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;The bluebells are out in the woods behind us. It’s about a twenty-minute walk from our door, and the tea room at the far end is open until four.&quot;,&quot;art&quot;:&quot;/photos/bluebells.webp&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Scrambled eggs on toast this morning, with eggs from the farm down the lane. Tell us when you book if there’s anything you can’t eat.&quot;,&quot;art&quot;:&quot;/photos/eggs.webp&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Dogs are welcome in two of our rooms. There’s a towel by the back door and a good walk straight from the garden gate.&quot;,&quot;art&quot;:&quot;/photos/terrier.webp&quot;}]},&quot;roofers&quot;:{&quot;name&quot;:&quot;Example roofer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.&quot;},{&quot;day&quot;:1,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Thinking of replacing a garage roof in York? A useful first message can be as simple as “Single garage in Acomb, flat roof, looking to replace it this summer.” Send it privately and we’ll arrange a look before we price the work.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;When we quote for new fascia boards, we list the boards, access equipment and removal of the old boards separately. Want a written quote for yours? Message us with your area and whether it’s the front, the back or both.&quot;}]}}</template>
       </div>
-    </div>
-  </div>
-
-  <section id="how">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Plan a <span class="hl">reminder</span></h2>
-        <p>Here’s how to schedule your first post in the app. For Saturday collections, a baker might send a reminder on Friday afternoon.</p>
-      </div>
-      <ol class="ideas" role="list">
-        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage, such as your shop’s Facebook Page.</p></li>
-        <li><h3>Write the reminder</h3><p>Choose <b>Create Post</b> and select your Page. Write or paste your reminder. Include the order deadline and the collection day.</p></li>
-        <li><h3>Set the time</h3><p>Check the wording, Page and local time, then choose <b>Schedule</b>. On a phone, open the <b>Post</b> menu first. Plans changed? Edit or cancel the post before it goes out.</p></li>
-      </ol>
-      <p class="guide-link">Working on site? <a href="/sample-week/">Edit five posts about one roofing job</a> or <a href="/?example=roofers#try">plan a roofer’s week in the demo</a>.</p>
     </div>
   </section>
 
   <section id="trades">
     <div class="wrap">
-      <div class="section-head">
-        <h2>What works for <span class="hl">your trade?</span></h2>
-        <p>Pick a trade to try its example week, find key dates and check UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
-      </div>
-      <ul class="trades">
-        <li><a href="/social-media-for/restaurants-and-cafes/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#restaurants-and-cafes"/></svg><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/hair-and-beauty-salons/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#hair-and-beauty-salons"/></svg><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/tradespeople/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#tradespeople"/></svg><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/estate-agents/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#estate-agents"/></svg><h3>Estate and letting agents</h3><p>Listings, local guides and the material information rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/accountants/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#accountants"/></svg><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/dental-practices/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#dental-practices"/></svg><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p><span class="go">Read the guide</span></a></li>
+      <h2>What to post, for your line of work</h2>
+      <p class="intro">Free guides with posts to copy, the dates that matter and the rules to know.</p>
+      <ul class="guides">
+        <li><a href="/social-media-for/restaurants-and-cafes/">Restaurants, cafés and pubs</a></li>
+        <li><a href="/social-media-for/independent-shops/">Independent shops</a></li>
+        <li><a href="/social-media-for/hair-and-beauty-salons/">Hair and beauty salons</a></li>
+        <li><a href="/social-media-for/tradespeople/">Plumbers, electricians and builders</a></li>
+        <li><a href="/social-media-for/estate-agents/">Estate and letting agents</a></li>
+        <li><a href="/social-media-for/pet-businesses/">Dog groomers and pet businesses</a></li>
+        <li><a href="/social-media-for/gardeners-and-landscapers/">Gardeners and landscapers</a></li>
+        <li><a href="/social-media-for/gyms-and-studios/">Gyms and fitness studios</a></li>
+        <li><a href="/social-media-for/dental-practices/">Dental practices</a></li>
+        <li><a href="/social-media-for/accountants/">Accountants and bookkeepers</a></li>
+        <li><a href="/social-media-for/photographers-and-weddings/">Photographers and wedding suppliers</a></li>
+        <li><a href="/social-media-for/bnbs-and-holiday-lets/">B&amp;Bs and holiday lets</a></li>
       </ul>
-      <p class="guide-link">On the tools? <a href="/social-media-for/roofers/">See five Facebook posts for roofers</a>.</p>
-      <p class="guide-link">Any trade: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> · <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> · <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
+      <p class="any">For any trade: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
     </div>
   </section>
 
   <section id="control">
     <div class="wrap">
-      <div class="section-head">
-        <h2>You stay <span class="hl">in charge</span></h2>
-        <p>Steady Lamp Ltd runs Kanosena. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>.</p>
-      </div>
-      <ul class="rules">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
-      </ul>
-      <p class="guide-link"><a href="/connected-accounts/">Which accounts can I connect?</a> · <a href="/connected-accounts/#earlier">Can I connect X?</a> · <a href="/connected-accounts/#next">Platforms on the way</a></p>
-    </div>
-  </section>
-
-  <section id="google" style="padding-top:0">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Connecting <span class="hl">Google Business Profile</span></h2>
-        <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
-      </div>
-      <ul class="promises">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-2 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
-      </ul>
-      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
+      <h2>You decide what goes out</h2>
+      <dl class="facts">
+        <div><dt>Review before scheduling</dt><dd>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</dd></div>
+        <div><dt>Your words, your call</dt><dd>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</dd></div>
+        <div><dt>Your accounts stay yours</dt><dd>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</dd></div>
+        <div><dt>Your data isn’t for sale</dt><dd>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</dd></div>
+      </dl>
+      <p class="who">Kanosena is a trading name of Steady Lamp Ltd, a UK software company founded by Calvin Holloway. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.</p>
     </div>
   </section>
 
   <section id="pricing">
-    <div class="wrap split">
-      <h2>Free for 14 days, then <span class="hl">£29 a month</span></h2>
-      <div class="copy">
-        <p>There’s one plan, Standard. Schedule your own posts in Calendar with up to 5 connected channels. Disabled channels still count towards the 5. We’re not registered for VAT, so no VAT is added.</p>
-        <p>Every new business can start one 14-day free trial. Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</p>
-        <p>When your trial ends, we charge your card £29 automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.</p>
-        <p>We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
-        <a class="route" href="https://app.kanosena.com/auth/trial">Start free trial</a>
+    <div class="wrap">
+      <div class="plan">
+        <div>
+          <h2>One plan</h2>
+          <p class="amount"><b>£29</b> a month</p>
+          <a class="btn route" href="https://app.kanosena.com/auth/trial">Start free trial</a>
+          <p class="cap">14-day free trial first. We’re not registered for VAT, so no VAT is added.</p>
+        </div>
+        <div>
+          <ul class="included">
+            <li>Schedule to up to 5 connected channels</li>
+            <li>One calendar for every post</li>
+            <li>Works on your phone and computer</li>
+            <li>Cancel any time, in the app</li>
+          </ul>
+          <dl class="when">
+            <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
+            <div><dt>For 14 days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
+            <div><dt>After that</dt><dd>When your trial ends, we charge your card £29 automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.</dd></div>
+          </dl>
+          <p class="cap">Disabled channels still count towards the 5. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
+        </div>
       </div>
     </div>
   </section>
 
   <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
+    <div class="wrap split">
+      <div>
+        <h2>Questions</h2>
+        <p>Anything else? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+      </div>
       <div class="faq">
         <details><summary>Can I use posts I’ve already written?</summary><p>Yes. Verify your email, create your account and start your free trial. In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Schedule. A website is optional.</p></details>
+        <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>For Facebook and Instagram, yes. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you post in more places than that, or want one calendar for all of them.</p></details>
         <details><summary>Which accounts can I use?</summary><p>New Kanosena accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Our <a href="/connected-accounts/">account guides</a> explain each one. Personal Facebook profiles aren’t supported.</p></details>
         <details><summary>Do I need an AI assistant?</summary><p>No. You can write and schedule your own posts. If your workspace offers weekly drafts, approving a draft doesn’t schedule it. Our <a href="/ai-assistants/">optional assistant guides</a> explain permissions if access is enabled.</p></details>
         <details><summary>What happens when my trial ends?</summary><p>When your trial ends, we charge your card £29 automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged. After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. You can disconnect your accounts and <a href="/data-deletion/">ask us to delete your data</a>.</p></details>
@@ -258,15 +280,29 @@
     </div>
   </section>
 
+  <section id="google">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Connecting Google Business Profile</h2>
+        <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
+      </div>
+      <ul class="promises">
+        <li><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
+        <li><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
+        <li><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
+        <li><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
+      </ul>
+      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
+    </div>
+  </section>
+
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Ready to try</span><br><span class="hl w">your own week?</span></h2>
-      <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
-      <div class="ctas">
+      <h2>Get next month’s posts done today</h2>
+      <div>
         <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial">Start free trial</a>
-        <a class="btn btn-ghost" href="#try">Try the calendar</a>
+        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
-      <p class="small">Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
     </div>
   </section>
 </main>

@@ -8,7 +8,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** the page follows the Story Mode design language in
+- **Design:** the homepage has its own look and stylesheet
+  (`public/home.css`, which stands alone): white page, the logo font for the
+  headline, one yellow panel and one black one. Every other page follows the
+  Story Mode design language in
   `ours/design-language` (colours, type, stickers and the rules on what may
   touch a customer's post). The colour tokens are copied into the shared stylesheet’s
   `:root` block as `--k-*`, matching `ours/design-language/tokens.css`.
@@ -54,11 +57,25 @@ Edit `pages/home.html` and `pages/sample-week.html`. Run
 `node ours/site/build-pages.mjs` from the repository root and commit the
 generated output in `public/` with the sources. The builder fills the shared
 navigation, footer, email links, guide cards and supported account list.
-Use the existing `public/site.css` as the base. Marketing styles live in
-`public/marketing.css` to keep the reviewed app page unchanged.
+Except on the homepage, use the existing `public/site.css` as the base.
+Marketing styles live in `public/marketing.css` to keep the reviewed app page
+unchanged.
+
+The homepage opens on one trade at a time. `pages/showcase.mjs` holds each
+trade's headline ending and three short example posts, and `public/trade.js`
+moves through the trades until the visitor picks one, presses Pause or has
+asked their device for less motion. The headline, posts, previews, guide link
+and calendar all follow the trade. In the headline, the crossed-out "week" is
+drawn by `home.css`, so search engines and screen readers get only "Schedule a
+month of social media posts". Every trade with a guide needs an entry (a test
+checks).
+
+The photos in `public/photos/` are AI-made stand-ins: swap in licensed photos
+before this page goes live. Many examples are about December, so refresh them,
+and the example weeks in `pages/trades.mjs`, when the season changes.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
-bakery week remains readable without scripts. `public/demo.js` adds a
+café week remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.

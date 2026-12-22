@@ -6,7 +6,7 @@
 
   const weeks = JSON.parse(get('examples').content.textContent);
   const key = new URLSearchParams(location.search).get('example');
-  const sample = Object.hasOwn(weeks, key) ? weeks[key] : weeks.bakery;
+  let sample = weeks[Object.hasOwn(weeks, key) ? key : 'restaurants-and-cafes'];
   const calendar = get('calendar');
   const row = calendar.querySelector('article');
   const days = Array.from(get('day').options, option => option.text);
@@ -15,6 +15,7 @@
   const caption = get('caption');
   let posts;
   let editing;
+  let edited = false;
 
   function render(message, selected) {
     calendar.replaceChildren();
@@ -30,10 +31,11 @@
       const [slot, network] = card.querySelectorAll('span');
       const thumbnail = card.querySelector('.thumbnail');
       const edit = card.querySelector('button');
+      card.style.setProperty('--day', post.day + 1);
       if (post.art) thumbnail.src = post.art;
       else thumbnail.remove();
       slot.textContent = days[post.day].slice(0, 3) + ' · ' + post.time;
-      card.querySelector('h3 img').src = '/platforms/' + post.channel + '.png';
+      card.querySelector('h4 img').src = '/platforms/' + post.channel + '.png';
       network.textContent = channels[post.channel];
       card.querySelector('p').textContent = post.copy;
       edit.hidden = false;
@@ -66,14 +68,12 @@
   }
 
   function reset(message) {
+    edited = false;
     posts = sample.posts.slice();
+    get('business').textContent = sample.name;
     render(message);
   }
 
-  get('start').onclick = event => {
-    event.preventDefault();
-    openEditor(posts[0], posts[0]?.day ?? 0);
-  };
   caption.oninput = () => {
     caption.removeAttribute('aria-invalid');
     get('error').textContent = '';
@@ -96,12 +96,14 @@
     const post = { ...editing, day, time, channel, copy };
     if (editing) posts.splice(posts.indexOf(editing), 1);
     posts.push(post);
+    edited = true;
     dialog.close();
     render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + ' at ' + time + '.', post);
   };
   get('cancel').onclick = () => dialog.close();
   get('remove').onclick = () => {
     posts.splice(posts.indexOf(editing), 1);
+    edited = true;
     dialog.close();
     render('Post removed from the demo.');
     get('add').focus();
@@ -109,7 +111,12 @@
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
   get('reset').onclick = () => reset('Example week restored.');
-  get('business').textContent = sample.name;
+  // trade.js shows another trade's week. Edits are only replaced when the visitor picked it.
+  addEventListener('trade', ({ detail }) => {
+    if (edited && !detail.picked) return;
+    sample = weeks[detail.slug];
+    reset('');
+  });
   for (const id of ['week', 'add', 'reset', 'instructions']) get(id).hidden = false;
   reset('');
 })();

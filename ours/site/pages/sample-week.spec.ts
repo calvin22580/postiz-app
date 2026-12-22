@@ -34,13 +34,14 @@ const editor = () => get('editor') as HTMLTextAreaElement;
 
 it('offers an immediate sample and a way to start a trial from the homepage', () => {
   const home = html(read('index.html'));
-  const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
-  expect(heroPrimary?.getAttribute('href')).toBe('#try');
-  expect(heroPrimary?.textContent).toContain('Try the calendar');
-  expect(home.querySelector('.hero .ctas a[href="#how"]')).toBeTruthy();
+  // the main button goes to the price and how to cancel, never straight to sign-up
+  const heroPrimary = home.querySelector('.hero a.btn');
+  expect(heroPrimary?.getAttribute('href')).toBe('#pricing');
+  expect(heroPrimary?.textContent).toBe('Start free trial');
+  expect(home.querySelector('.hero .small')?.textContent).toBe(
+    'Free for 14 days, then £29 a month unless you cancel. Card needed to start.');
+  expect(home.querySelector('#menu a[href="#try"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
-  expect(home.querySelector('#how a[href="/sample-week/"]')).toBeTruthy();
-  expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe('/#pricing');
 
@@ -66,11 +67,10 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
-  expect(home.querySelector('h1')?.textContent).toContain('social posts');
-  expect(home.querySelector('.intro .lede')?.textContent).toContain('Bring your own posts');
+  expect(home.querySelector('h1')?.textContent).toContain('social media posts');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write a post once');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('weekly calendar');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
-  expect(home.querySelector('.hero .small')?.textContent).toContain('offline demo');
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
   expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
 });
@@ -108,7 +108,7 @@ it('connects a channel before composing the first post in the app', () => {
   }
   const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
   for (const path of ['index.html', ...guides]) {
-    const steps = html(read(path)).querySelectorAll('#how li');
+    const steps = html(read(path)).querySelectorAll('#how li:not(.networks > li)');
     expect(steps[0]?.textContent, path).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
     expect(steps[1]?.textContent, path).toContain('Create Post');
     expect(steps[steps.length - 1]?.textContent, path).toContain('Schedule');
@@ -176,8 +176,9 @@ it('keeps the same promise on every page and in link previews', () => {
     } else if (!NON_MARKETING_PAGES.has(path)) {
       expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
-      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe('/#try');
-      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe('/#try');
+      const first = path === 'index.html' ? '#how' : '/#try';
+      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
+      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
       expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
       if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);

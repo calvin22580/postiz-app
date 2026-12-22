@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- OURS (2026-12-16): home template in ours/site/pages/home.html. -->
+<!-- OURS (2026-12-22): home template in ours/site/pages/home.html. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -13,11 +13,11 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Kanosena | Plan your week of social posts">
+<meta property="og:title" content="Kanosena | Schedule a month of social media posts">
 <meta property="og:description" content="Try a weekly calendar in an offline demo. 14-day free trial, then <!-- price --> a month, charged automatically unless you cancel. Card needed.">
 <meta property="og:url" content="https://kanosena.com/">
 <!-- share image -->
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":"Organization","@id":"https://kanosena.com/#organization","name":"Kanosena","legalName":"Steady Lamp Ltd","url":"https://kanosena.com/","logo":"https://kanosena.com/logo-512.png","email":"support@kanosena.com","foundingDate":"2026-10-21","founder":{"@type":"Person","name":"Calvin Holloway","jobTitle":"Founder and director"},"address":{"@type":"PostalAddress","streetAddress":"128 City Road","addressLocality":"London","postalCode":"EC1V 2NX","addressCountry":"GB"},"sameAs":["https://www.linkedin.com/company/147004963/","https://find-and-update.company-information.service.gov.uk/company/17533499"]},
@@ -26,115 +26,137 @@
 </script>
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
+<link rel="preload" href="/fonts/Caveat-Bold-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/photos/lunch.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="/home.css">
 <script defer src="/marketing.js"></script>
 <script defer src="/demo.js"></script>
+<script defer src="/trade.js"></script>
 </head>
 <body>
-<!-- header -->
+<a class="skip" href="#main">Skip to content</a>
+<header id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home"><!-- logo --><span>Kanosena</span></a>
+    <nav class="wide" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="#pricing">Price</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+      <a href="#how">How it works</a>
+      <a href="#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="#pricing">Price</a>
+      <a href="#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+    </nav>
+  </div>
+</header>
 <main id="main">
-  <div class="hero home">
-    <div class="wrap showcase">
-      <svg class="glints" viewBox="0 0 100 100" aria-hidden="true">
-        <path fill="#ffe15a" d="M55 4Q52 41 22 41Q52 44 55 79Q59 44 89 41Q58 40 55 4Z"/>
-        <path fill="white" d="M22 55Q21 74 5 76Q21 78 22 97Q24 78 40 76Q23 74 22 55Z"/>
-      </svg>
-      <div class="intro">
-        <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
-          <span class="outcome">Plan a week<br>of <em>social posts.</em></span></h1>
-        <p class="lede">Bring your own posts. Connect a channel, write or paste your text and schedule each post in one weekly calendar.</p>
-        <div class="ctas">
-          <a class="btn btn-butter" href="#try" id="start">Try the calendar <span aria-hidden="true">→</span></a>
-          <a class="tour" href="#how">How it works</a>
-        </div>
-        <p class="small">Try the offline demo without an account. Nothing gets posted. In the app: <!-- trial short --></p>
-        <div class="networks">
-          <ul aria-label="Channel guides"><!-- networks --></ul>
-          <a href="/connected-accounts/#now">Check account types</a>
-        </div>
-      </div>
-      <!-- calendar -->
+  <div class="hero">
+    <div class="wrap">
+      <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
+        <span class="outcome"><span>Schedule a <span class="fix"><i class="was" aria-hidden="true"></i><span class="now">month</span></span></span> <span>of social media posts</span> <span class="trade">for <em id="word"><!-- word --></em></span></span></h1>
+      <p class="lede">Write a post once, tick your accounts and pick a time. Kanosena puts it everywhere you’ve chosen.</p>
+      <a class="btn" href="#pricing">Start free trial</a>
+      <p class="small">Free for 14 days, then <!-- price --> a month unless you cancel. Card needed to start.</p>
     </div>
+    <!-- showcase -->
   </div>
 
   <section id="how">
     <div class="wrap">
-      <div class="section-head">
-        <h2>Plan a <span class="hl">reminder</span></h2>
-        <p>Here’s how to schedule your first post in the app. For Saturday collections, a baker might send a reminder on Friday afternoon.</p>
+      <div class="same">
+        <div>
+          <h2>Write it once. <br>Check it everywhere.</h2>
+          <p>See how your post will look on each account before it goes out.</p>
+          <ul class="networks" aria-label="Accounts you can connect"><!-- networks --></ul>
+        </div>
+        <!-- previews -->
       </div>
-      <ol class="ideas" role="list">
-        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage, such as your shop’s Facebook Page.</p></li>
-        <li><h3>Write the reminder</h3><p>Choose <b>Create Post</b> and select your Page. Write or paste your reminder. Include the order deadline and the collection day.</p></li>
-        <li><h3>Set the time</h3><p>Check the wording, Page and local time, then choose <b>Schedule</b>. On a phone, open the <b>Post</b> menu first. Plans changed? Edit or cancel the post before it goes out.</p></li>
+      <p class="cap">A made-up business, with simplified drawings of the previews in Kanosena.</p>
+      <ol class="steps" role="list">
+        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></li>
+        <li><h3>Write the post</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo.</p></li>
+        <li><h3>Pick a time</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p></li>
       </ol>
-      <p class="guide-link">Working on site? <a href="/sample-week/">Edit five posts about one roofing job</a> or <a href="/?example=roofers#try">plan a roofer’s week in the demo</a>.</p>
+    </div>
+  </section>
+
+  <section class="tint">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>See what’s going out, and when</h2>
+        <p>Every post for every account sits in one calendar. Try it here with an example week: open a post to change it, or pick a day to add one.</p>
+      </div>
+      <!-- calendar -->
     </div>
   </section>
 
   <section id="trades">
     <div class="wrap">
-      <div class="section-head">
-        <h2>What works for <span class="hl">your trade?</span></h2>
-        <p>Pick a trade to try its example week, find key dates and check UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
-      </div>
-      <ul class="trades">
+      <h2>What to post, for your line of work</h2>
+      <p class="intro">Free guides with posts to copy, the dates that matter and the rules to know.</p>
+      <ul class="guides">
         <!-- trades -->
       </ul>
-      <p class="guide-link">On the tools? <a href="/social-media-for/roofers/">See five Facebook posts for roofers</a>.</p>
-      <p class="guide-link">Any trade: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> · <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> · <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
+      <p class="any">For any trade: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
     </div>
   </section>
 
   <section id="control">
     <div class="wrap">
-      <div class="section-head">
-        <h2>You stay <span class="hl">in charge</span></h2>
-        <p>Steady Lamp Ltd runs Kanosena. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>.</p>
-      </div>
-      <ul class="rules">
-        <!-- promises -->
-      </ul>
-      <p class="guide-link"><a href="/connected-accounts/">Which accounts can I connect?</a> · <a href="/connected-accounts/#earlier">Can I connect X?</a> · <a href="/connected-accounts/#next">Platforms on the way</a></p>
-    </div>
-  </section>
-
-  <section id="google" style="padding-top:0">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Connecting <span class="hl">Google Business Profile</span></h2>
-        <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
-      </div>
-      <ul class="promises">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-2 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
-      </ul>
-      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
+      <h2>You decide what goes out</h2>
+      <dl class="facts">
+        <!-- facts -->
+      </dl>
+      <p class="who">Kanosena is a trading name of Steady Lamp Ltd, a UK software company founded by Calvin Holloway. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.</p>
     </div>
   </section>
 
   <section id="pricing">
-    <div class="wrap split">
-      <h2>Free for 14 days, then <span class="hl"><!-- price --> a month</span></h2>
-      <div class="copy">
-        <p>There’s one plan, Standard. Schedule your own posts in Calendar with up to 5 connected channels. Disabled channels still count towards the 5. We’re not registered for VAT, so no VAT is added.</p>
-        <p>Every new business can start one 14-day free trial. Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</p>
-        <p><!-- trial expiry --></p>
-        <p>We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
-        <a class="route" href="<!-- trial link -->">Start free trial</a>
+    <div class="wrap">
+      <div class="plan">
+        <div>
+          <h2>One plan</h2>
+          <p class="amount"><b><!-- price --></b> a month</p>
+          <a class="btn route" href="<!-- trial link -->">Start free trial</a>
+          <p class="cap">14-day free trial first. We’re not registered for VAT, so no VAT is added.</p>
+        </div>
+        <div>
+          <ul class="included">
+            <li>Schedule to up to 5 connected channels</li>
+            <li>One calendar for every post</li>
+            <li>Works on your phone and computer</li>
+            <li>Cancel any time, in the app</li>
+          </ul>
+          <dl class="when">
+            <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
+            <div><dt>For 14 days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
+            <div><dt>After that</dt><dd><!-- trial expiry --></dd></div>
+          </dl>
+          <p class="cap">Disabled channels still count towards the 5. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
+        </div>
       </div>
     </div>
   </section>
 
   <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
+    <div class="wrap split">
+      <div>
+        <h2>Questions</h2>
+        <p>Anything else? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+      </div>
       <div class="faq">
         <details><summary>Can I use posts I’ve already written?</summary><p>Yes. Verify your email, create your account and start your free trial. In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Schedule. A website is optional.</p></details>
+        <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>For Facebook and Instagram, yes. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you post in more places than that, or want one calendar for all of them.</p></details>
         <details><summary>Which accounts can I use?</summary><p>New Kanosena accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Our <a href="/connected-accounts/">account guides</a> explain each one. Personal Facebook profiles aren’t supported.</p></details>
         <details><summary>Do I need an AI assistant?</summary><p>No. You can write and schedule your own posts. If your workspace offers weekly drafts, approving a draft doesn’t schedule it. Our <a href="/ai-assistants/">optional assistant guides</a> explain permissions if access is enabled.</p></details>
         <details><summary>What happens when my trial ends?</summary><p><!-- trial expiry --> After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. You can disconnect your accounts and <a href="/data-deletion/">ask us to delete your data</a>.</p></details>
@@ -144,15 +166,29 @@
     </div>
   </section>
 
+  <section id="google">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Connecting Google Business Profile</h2>
+        <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
+      </div>
+      <ul class="promises">
+        <li><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
+        <li><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
+        <li><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
+        <li><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
+      </ul>
+      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
+    </div>
+  </section>
+
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Ready to try</span><br><span class="hl w">your own week?</span></h2>
-      <p><!-- trial short --></p>
-      <div class="ctas">
+      <h2>Get next month’s posts done today</h2>
+      <div>
         <a class="btn btn-butter" href="<!-- trial link -->">Start free trial</a>
-        <a class="btn btn-ghost" href="#try">Try the calendar</a>
+        <p><!-- trial short --> Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
-      <p class="small">Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
     </div>
   </section>
 </main>

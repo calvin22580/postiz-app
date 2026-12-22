@@ -20,6 +20,7 @@ import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar } from './pages/calendar.mjs';
+import { showcase } from './pages/showcase.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { INDUSTRIES_CHECKED, industries, industryLinks, industrySections } from './pages/industries.mjs';
@@ -203,9 +204,9 @@ const legalDestinations = [
   ['Account eligibility', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
 ];
 const links = (items) => items.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join('\n        ');
-const channelLink = (p, compact = false) => {
+const channelLink = (p) => {
   const label = esc(p.name);
-  return `<a href="${channelPath(p)}" title="${label}"><img src="/platforms/${p.icon}.png" width="36" height="36" alt="${compact ? label : ''}">${compact ? '' : label}</a>`;
+  return `<a href="${channelPath(p)}" title="${label}"><img src="/platforms/${p.icon}.png" width="36" height="36" alt="">${label}</a>`;
 };
 const assistantLinks = links([
   ['Connection prompt', AI_PATH + '#request'],
@@ -519,6 +520,56 @@ ${footer}`;
 function tradeArt(t) {
   return `<svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#${t.slug}"/></svg>`;
 }
+
+// The homepage's example posts: three at the top, and the middle one again as
+// it looks on Facebook and Instagram. trade.js fills them for the other trades.
+const shownTrades = Object.keys(showcase).map(slug => trades.find(t => t.slug === slug));
+const showcasePosts = shownTrades.map(({ slug, example }) => ({
+  slug,
+  business: example.label,
+  word: showcase[slug].word,
+  posts: showcase[slug].posts.map(({ photo, ...post }, i) => ({
+    ...post,
+    photo: `/photos/${photo}.webp`,
+    when: `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][example.cards[i].day]} ${example.cards[i].time}`,
+  })),
+}));
+const showcaseWord = () => showcasePosts[0].word;
+const picture = ({ photo, alt }) => `<img class="photo" src="${photo}" width="840" height="600" alt="${esc(alt)}">`;
+const accountIcons = ['facebook', 'instagram']
+  .map(icon => `<img src="/platforms/${icon}.png" width="22" height="22" alt="${esc(examples[icon].name)}">`).join('');
+
+const showcaseCards = () => `<div class="stack">
+      ${showcasePosts[0].posts.map(post => `<article>
+        ${picture(post)}
+        <div><p class="when"><span class="slot">${post.when}</span>${accountIcons}</p><p class="copy">${esc(post.copy)}</p></div>
+      </article>`).join('\n      ')}
+    </div>
+    <div class="wrap">
+      <div class="chips" id="pick" role="group" aria-label="Your trade" hidden>
+        ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n        ')}
+      </div>
+      <p class="note">Example posts for made-up businesses. <a id="guide" href="${HUB_PATH}${shownTrades[0].slug}/">Read the guide for <span>${esc(showcaseWord())}</span></a> <button id="pause" hidden>Pause</button></p>
+      <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
+    </div>`;
+
+const stroke = (paths) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const HEART = stroke('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/>');
+const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
+const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
+const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/>');
+
+const showcasePreviews = () => {
+  const { business, posts } = showcasePosts[0];
+  const post = posts[1];
+  const name = `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span><b class="business">${esc(business)}</b>`;
+  return `<div class="previews">
+          <figure><figcaption>On Facebook</figcaption>
+            <div class="mock"><p class="by">${name}</p><p class="copy">${esc(post.copy)}</p>${picture(post)}<p class="acts">${THUMB}${BUBBLE}${SEND}</p></div></figure>
+          <figure><figcaption>On Instagram</figcaption>
+            <div class="mock tall"><p class="by">${name}</p>${picture(post)}<p class="acts">${HEART}${BUBBLE}${SEND}</p><p class="copy">${esc(post.copy)}</p></div></figure>
+        </div>`;
+};
 
 function tradeCard(t) {
   return `<li><a href="${HUB_PATH}${t.slug}/">${tradeArt(t)}<h3>${esc(t.name)}</h3><p>${esc(t.short)}</p><span class="go">Read the guide</span></a></li>`;
@@ -1064,10 +1115,14 @@ function template(file, path) {
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
     .replaceAll('<!-- trial expiry -->', TRIAL_EXPIRY)
-    .replace('<!-- promises -->', promiseList)
-    .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p, true)}</li>`).join(''))
+    .replace('<!-- logo -->', () => LOGO('#121212'))
+    .replace('<!-- word -->', () => esc(showcaseWord()))
+    .replace('<!-- showcase -->', showcaseCards)
+    .replace('<!-- previews -->', showcasePreviews)
+    .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- calendar -->', () => calendar(available, esc))
-    .replace('<!-- trades -->', () => trades.slice(0, 6).map(tradeCard).join('\n        '))
+    .replace('<!-- trades -->', () => shownTrades.map(t => `<li><a href="${HUB_PATH}${t.slug}/">${esc(t.name)}</a></li>`).join('\n        '))
     .replace('<!-- footer -->', () => footer);
 }
 
