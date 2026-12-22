@@ -3,7 +3,7 @@
 import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
-import { calendarCardVersion, useCalendarMove } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card
+import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
 import React, {
   FC,
   Fragment,
@@ -867,7 +867,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
-      if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
+      if (post?.creationMethod === 'MCP' || cardHeld(item.id)) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving
       const dropDate = () => calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
       let getDate = dropDate(); // OURS (2026-12-21)
       let action: 'schedule' | 'update' = 'schedule';
@@ -942,7 +942,7 @@ export const CalendarColumn: FC<{
         getDate = checked; // OURS (2026-12-21)
       }
 
-      const { status } = await move(`/posts/${item.id}/date`, { // OURS (2026-12-22): refused when the card is stale
+      const { status } = await move(item.id, { // OURS (2026-12-22): refused when the card is stale, the card held until the server answers
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
@@ -1287,6 +1287,7 @@ export const CalendarItem: FC<{
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
   const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
+  const held = useCardHeld(post.id); // OURS (2026-12-22): a move or deletion of this card is waiting for the server (QA R14-003)
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
@@ -1304,7 +1305,8 @@ export const CalendarItem: FC<{
   return (
     <div
       // @ts-ignore
-      ref={assistant ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source
+      ref={assistant || held ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source; (2026-12-22) none while the card is saving
+      inert={!!held} // OURS (2026-12-22): no second drag, edit or delete while the card is saving
       // OURS (2026-12-15): distinguish public previews from platform links.
       title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
       className={clsx(
@@ -1317,6 +1319,7 @@ export const CalendarItem: FC<{
         opacity,
       }}
     >
+      <CardSaving hold={held} />{/* OURS (2026-12-22): says the card is saving */}
       {state === 'ERROR' && (
         <div
           className={clsx(
