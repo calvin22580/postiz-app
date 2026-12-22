@@ -421,9 +421,10 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
             : `${photo.editsLeft} ${photo.editsLeft === 1 ? 'touch-up' : 'touch-ups'} left for this photo.`}
         </p>
         <p className="text-[13px] leading-[1.6] text-textItemBlur" data-testid="photo-ai-note">
-          A touched-up photo is labelled “made with AI” on Facebook and Instagram
-          {data.demo ? '' : ', and Google adds an invisible SynthID watermark to it'}. Nothing is posted until
-          you approve the post.
+          {data.demo
+            ? 'Demo touch-ups use no AI, so they aren’t labelled “made with AI”.'
+            : 'A touched-up photo is labelled “made with AI” on Facebook and Instagram, and Google adds an invisible SynthID watermark to it.'}{' '}
+          Nothing is posted until you approve the post.
         </p>
       </div>
 

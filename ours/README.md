@@ -745,7 +745,8 @@ photo of the business, its work, its premises or its people.
    centre crop only when needed), saved to the media library as the post's
    own copy and attached. A touched-up photo sets upstream's `made_with_ai`
    post setting, which Facebook and Instagram turn into their "AI info"
-   label; the Sandbox page shows that it was asked for. Google also adds an
+   label; the Sandbox page shows that it was asked for. Demo touch-ups use no
+   AI and don't ask for it. Google also adds an
    invisible SynthID watermark to every image it edits.
 
 Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
