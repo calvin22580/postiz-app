@@ -1,8 +1,9 @@
 // OURS (2026-12-20): the one place Kanosena calls Autumn's API for billing
 // (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md). fetch and zod, no
 // SDK: autumn-js would mean editing upstream's package.json and lockfile.
-// Autumn's replies and errors are never passed on to callers or logs.
-import { HttpException } from '@nestjs/common';
+// Autumn's replies and errors are never passed on to callers; the logs get
+// only the status and error code of a call that failed.
+import { HttpException, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { autumnMode } from '../plans.config';
 
@@ -108,8 +109,12 @@ async function customerCall<T extends typeof customer | typeof billingCustomer =
 }
 const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 
+// Autumn's error codes are short words ("rate_limit_exceeded").
+const refusal = z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) });
+
 async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
   const { key, env } = autumnKey();
+  let reason = 'no answer';
   try {
     const response = await fetch(API + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -123,10 +128,17 @@ async function call<T extends z.ZodTypeAny>(method: string, body: object, schema
       // A customer from the other side (test or live) is never used.
       const side = (parsed.data as { env?: unknown } | undefined)?.env;
       if (parsed.success && (side === undefined || side === env)) return parsed.data as z.output<T>;
+      reason = 'a reply we don’t recognise';
+    } else {
+      const code = refusal.safeParse(data);
+      reason = response.status + (code.success ? ' ' + code.data.code : '');
     }
   } catch {
     // Network errors and Autumn's own messages are not safe to pass on.
   }
+  // OURS (2026-12-22): why, for our logs only: Autumn's status and its error
+  // code, never its message, the body or whose call it was.
+  Logger.warn(`Autumn ${method} failed: ${reason}`, 'AutumnClient');
   throw new AutumnUnavailable();
 }
 
