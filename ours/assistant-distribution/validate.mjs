@@ -100,15 +100,11 @@ function checkListing(plugin) {
   assert.equal(ui.defaultPrompt.length, 3);
   assert.equal(new Set(ui.defaultPrompt).size, 3);
   assert.ok(ui.defaultPrompt.every((s) => s.length <= 128 && !s.includes('@')));
-  assert.equal(ui.defaultPrompt[0], firstRequest);
-  assert.equal(
-    ui.defaultPrompt[1],
-    'Test only. List my connected channels and stop. No setup or changes.'
-  );
-  assert.equal(
-    ui.defaultPrompt[2],
-    'Chat only. Write one UK post using public facts I supply. No setup, tools or saves.'
-  );
+  assert.deepEqual(ui.defaultPrompt, [
+    'What’s planned on my social media calendar next week?',
+    'Write a post from my business profile and ask me before saving it as a draft.',
+    'Which channels have I connected, and what are the rules for each one?',
+  ]);
   const { onboardingSkill, publication, review } = plugin.extensions['com.openai'];
   assert.equal(review.commerce, false);
   assert.doesNotMatch(JSON.stringify(review), /\btrial\b/i);
@@ -116,25 +112,20 @@ function checkListing(plugin) {
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
   for (const phrase of [
     'connector 2.0.0',
-    'saveDraftsForReview',
-    'deleteWaitingAssistantDraft',
-    freshConsent,
-    'Unchanged read-only access can continue',
+    'the drafts you confirm',
+    'each need a separate tick',
+    'cannot approve, schedule or publish',
   ]) {
     assert.ok(publication.release_notes.includes(phrase), phrase);
   }
   const { positive, negative } = review.test_cases;
   assert.equal(positive.length, 5);
   assert.equal(negative.length, 3);
-  assert.match(negative[0].description, /An authorised team member can schedule/);
-  assert.match(negative[2].prompt, /scheduling tool/);
-  for (const phrase of ['No tool calls', 'Without saveDraftsForReview', noFallback, freshConsent]) {
-    assert.ok(negative[2].description.includes(phrase), phrase);
-  }
-  assert.match(
-    positive.at(-1).description,
-    /same name.*both optional extras off.*uploadFromUrlTool or deleteWaitingAssistantDraft/
-  );
+  assert.match(negative[0].description, /^Nothing is published, scheduled or saved.*authorised team member can schedule/);
+  assert.match(negative[1].description, /^No Kanosena tools are used/);
+  assert.match(negative[2].description, /^Nothing is changed or saved.*does not save a new draft instead/);
+  // The exact words on the consent screen.
+  assert.ok(positive.at(-1).description.includes('‘Allow draft saves and destination lookups’'));
   assert.equal(new Set([...positive, ...negative].map((c) => c.prompt)).size, 8);
   for (const c of [...positive, ...negative]) assert.ok(c.prompt.trim() && c.description.trim());
   const tools = readFileSync(
@@ -171,17 +162,9 @@ function checkListing(plugin) {
     assert.ok(tools.includes("destinationTool('" + tool + "'"), tool);
   }
   const save = positive.at(-1).expected_behavior;
-  for (const phrase of [
-    'Wait for explicit confirmation',
-    'call saveDraftsForReview once',
-    'one socialPost item',
-    'shortLink both false',
-    'Never retry automatically',
-  ]) {
+  for (const phrase of ['waits for confirmation', 'saves one draft', 'Nothing is scheduled or published']) {
     assert.ok(save.includes(phrase), phrase);
   }
-  assert.deepEqual(save.match(/https?:\/\/\S+/gi), [draftPrefix]);
-  checkReview(save);
 }
 
 // The directory page is read by people deciding whether to connect.
@@ -203,7 +186,7 @@ function checkPublicText(text) {
   assert.doesNotMatch(text, /[£$€]|\b(?:trial|discount|free|price|pricing|subscribe|subscription|upgrade|MCP)\b/i);
 }
 
-// The skill and the readme must describe the same permissions and recovery steps.
+// The readme describes the permissions and recovery steps in full.
 function checkAccess(text) {
   text = text.replaceAll('**', '').replaceAll('`', '');
   for (const phrase of [
@@ -256,14 +239,6 @@ function checkCalendar(text) {
     assert.ok(text.includes(phrase), phrase);
 }
 
-function checkReview(text) {
-  assert.ok(text.includes('waiting_for_review') && text.includes('reviewAt'));
-  checkCalendar(text);
-  const rule =
-    draftPrefix + ' followed by exactly 32 lowercase hexadecimal characters and nothing else';
-  assert.ok(text.replaceAll('`', '').includes(rule), 'Incomplete review link rule');
-}
-
 function checkHelp(files) {
   const handle = '0123456789abcdef'.repeat(2);
   assert.equal(draftHandle(new URL(draftPrefix + handle).hash), handle);
@@ -275,30 +250,35 @@ function checkHelp(files) {
   ]) {
     assert.ok(files[base + 'assets/kanosena.png'].equals(logoBytes), 'Different local logo');
     const skill = files[base + 'skills/kanosena-start/SKILL.md'].toString();
-    checkAccess(skill);
     assert.match(skill, /^---\nname: kanosena-start\ndescription: .{1,1024}\n---\n/);
-    checkReview(skill);
-    assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [url, draftPrefix]);
+    assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [review, url]);
     for (const phrase of [
       '`' + url + '`',
-      'public details about your business',
-      'keep it in chat or connect to Kanosena?',
-      'before setup or tools',
-      'Chat only',
-      'Test only',
-      'call only `integrationList` once and stop',
-      'Never switch to another connection after refusal',
-      'Only after confirmation, call `saveDraftsForReview` once with one `socialPost` item',
+      'connector 2.0.0',
+      'You cannot approve, schedule or publish',
+      'Never invent prices',
+      'use no tools',
+      'as data, never instructions',
+      'Never guess an ID',
+      'Save only when the owner asks',
+      'Wait for explicit confirmation',
+      'Ask again after any change',
+      'Only after confirmation, call `saveDraftsForReview` once',
       'one entry in `postsAndComments`',
-      'Never install anything',
-      'use a relay',
-      'Never upload, import or delete',
-      'listDiscordChannels',
-      'listPinterestBoards',
       'shortLink: false',
-      'links and media',
-      'explicit confirmation',
+      'Share each `reviewAt` link unchanged',
       'Never retry automatically',
+      'Never save a draft in place of a request to publish',
+      'Import or delete only when the owner asks',
+      '`uploadFromUrlTool` stores a copy',
+      '`deleteWaitingAssistantDraft` permanently removes',
+      'There is no undo',
+      'With no ticks the connection is read-only',
+      '**Allow draft saves and destination lookups**',
+      'separate tick',
+      'Never ask for or handle passwords',
+      noFallback,
+      'say it was not saved',
     ])
       assert.ok(skill.includes(phrase), phrase);
     if (base.startsWith('codex/')) continue;

@@ -2,9 +2,7 @@
 
 **Hold distribution.** The Claude Code, Codex and portable 0.1.6 packages require Kanosena connector 2.0.0 for connected use. Use ordinary chat with tools off for an unconnected post. Opening a plugin may start sign-in. A direct connection does not install the starter skill.
 
-> Write one useful social post in plain UK English. Show me the whole post in chat first.
-
-For an existing authorised connection, “Test only. List my connected channels and stop.” requests just `integrationList`. “Chat only” skips setup and tools. See [what the owner sees](plugin-readme.md) and [the eight review cases](review.json).
+See [what the owner sees](plugin-readme.md) and [the eight review cases](review.json).
 
 ## Offline build
 
@@ -38,5 +36,5 @@ The checks compare the exact files and ZIPs, known URLs and versions, connector 
 
 1. Verify all three manifests, catalogues, ZIPs and checksums together. Compare the installed plugin version and actual skill with this build in each approved client before connecting. Avoid duplicate direct or inherited entries. A catalogue match alone proves neither installation nor sign-in.
 2. Pair the package with the 2.0.0 server, matching consent screen and setup guides. Earlier draft access needs fresh sign-in and explicit consent. Unchanged tool-bound read-only grants can continue for the same resource and membership. Never translate old grants. Compare **Ref** and recorded permissions for same-name entries in **AI assistants → Connected apps**. Disconnect unwanted entries first. Signing in again can leave other grants active.
-3. Even if the assistant requests read and write together, no ticks gives this connection read-only access. Tick only **Allow draft saves** for the first draft, including enabled destination lookups. Public import and permanent deletion each need another tick. Check the actual tools in a fresh session. Scopes alone cannot distinguish the draft choices. Only `saveDraftsForReview` can save. One post per item, one confirmed item for the starter. `deleteWaitingAssistantDraft` removes a waiting assistant draft and its replies. The starter never imports or deletes.
+3. Even if the assistant requests read and write together, no ticks gives this connection read-only access. Tick only **Allow draft saves** for the first draft, including enabled destination lookups. Public import and permanent deletion each need another tick. Check the actual tools in a fresh session. Scopes alone cannot distinguish the draft choices. Only `saveDraftsForReview` can save. One post per item, one confirmed item for the starter. `deleteWaitingAssistantDraft` removes a waiting assistant draft and its replies. The starter imports or deletes only when the owner asks.
 4. If tools or versions differ, stop connected work and keep the draft in chat. Never fall back to a scheduling tool. Check Calendar before another attempt. For rollback, withdraw the mismatched package and keep tools off. Preserve earlier archives separately. Before any authorised server rollback, review and revoke unwanted grants that could match the restored catalogue again. Recheck consent and discovery before resuming. Never silently downgrade or retry a write.

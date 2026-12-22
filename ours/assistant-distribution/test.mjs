@@ -140,14 +140,6 @@ for (const [scenario, file, mutate] of [
         'integrationList'),
   ],
   [
-    'missing review fragment in save case',
-    manifest,
-    (value) => {
-      const save = value.extensions['com.openai'].review.test_cases.positive.at(-1);
-      save.expected_behavior = save.expected_behavior.replace('#draft=', '');
-    },
-  ],
-  [
     'unreleased link',
     manifest,
     (value) => (value.homepage = 'https://app.kanosena.com/ai-assistants.html'),
@@ -187,7 +179,6 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => (value.interface.defaultPrompt[1] = 'Save a test post.'),
   ],
-  ['missing chat shortcut', manifest, (value) => (value.interface.defaultPrompt[2] = 'Use tools.')],
   [
     'missing server requirement',
     manifest,
@@ -195,11 +186,11 @@ for (const [scenario, file, mutate] of [
       (value.extensions['com.openai'].publication.release_notes = value.version + ' Update'),
   ],
   [
-    'unsafe older client case',
+    'draft saved instead of a change',
     manifest,
     (value) =>
       (value.extensions['com.openai'].review.test_cases.negative[2].description =
-        'Try an old tool.'),
+        'Save a new draft instead.'),
   ],
   ['invalid registry release', 'registry/server.json', (value) => delete value.version],
 ]) {
@@ -219,6 +210,28 @@ for (const [scenario, base, path, original, replacement] of [
     'skills/kanosena-start/SKILL.md',
     'call `saveDraftsForReview` once',
     'call another tool',
+  ],
+  [
+    'changed review link',
+    portable,
+    'skills/kanosena-start/SKILL.md',
+    'kanosena.com/connect-claude',
+    'kanosena.com.example/connect-claude',
+  ],
+  ['unconfirmed save', claude, 'skills/kanosena-start/SKILL.md', 'Wait for explicit confirmation', 'Save it'],
+  [
+    'missing workflow effect',
+    claude,
+    'README.md',
+    'stop a running workflow',
+    'start a workflow',
+  ],
+  [
+    'day view treated as a verified match',
+    portable,
+    'README.md',
+    'A day view alone does not identify',
+    'A day view alone identifies',
   ],
   ['unsafe fallback', portable, 'README.md', 'Never use another Kanosena tool', 'Try another Kanosena tool'],
   [
@@ -249,23 +262,7 @@ for (const [scenario, base, path, original, replacement] of [
     'read and write access together',
     'read access only',
   ],
-  [
-    'missing workflow effect',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'stop a running workflow',
-    'start a workflow',
-  ],
   ['old connector requirement', portable, 'README.md', 'connector 2.0.0', 'connector 1.0.0'],
-  ['wrong reference', claude, 'skills/kanosena-start/SKILL.md', '#draft=', '#review='],
-  ['missing reference', codex, 'skills/kanosena-start/SKILL.md', '#draft=', ''],
-  [
-    'wrong handle length',
-    portable,
-    'skills/kanosena-start/SKILL.md',
-    '32 lowercase',
-    '64 lowercase',
-  ],
   [
     'similar host',
     portable,
@@ -281,32 +278,11 @@ for (const [scenario, base, path, original, replacement] of [
     '/api/connector?resource=other',
   ],
   [
-    'automatic revocation claim',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'leave earlier permissions active',
-    'revoke earlier permissions automatically',
-  ],
-  [
     'missing save side effect',
     claude,
     'README.md',
     'fetch attachment URLs',
     'check attachments locally',
-  ],
-  [
-    'day view treated as a verified match',
-    portable,
-    'skills/kanosena-start/SKILL.md',
-    'A day view alone does not identify',
-    'A day view alone identifies',
-  ],
-  [
-    'reused tool list',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'new session and refresh the tool list',
-    'cached session',
   ],
   ['wrong disconnect URL', claude, 'README.md', '/connect-claude', '/connect-claude/'],
   [

@@ -45,7 +45,7 @@ These are the public links used in the release packages. Verify them on the publ
 | Name | Kanosena |
 | Publisher | Steady Lamp Ltd |
 | Website | https://kanosena.com |
-| Documentation after release | https://kanosena.com/ai-assistants/ |
+| Documentation | Claude: https://kanosena.com/ai-assistants/claude/ (set-up steps and troubleshooting). OpenAI: https://kanosena.com/ai-assistants/chatgpt/ |
 | Support | support@kanosena.com |
 | Privacy and terms | [Privacy](https://kanosena.com/privacy/) · [Terms](https://kanosena.com/terms/) |
 | Category | Productivity, subject to portal choices |
@@ -61,7 +61,7 @@ Both directories use `longDescription` in [generate.mjs](../assistant-distributi
 
 ### Release notes
 
-The private 0.1.6 packages use `saveDraftsForReview` and, with separate permission, `deleteWaitingAssistantDraft`. Version 0.1.6 rewrites the listing for customers, corrects the calendar preview guidance and drops trial wording. The connector tool names stay the same. No aliases or changes to the upstream writer, public API, app tools, OAuth scopes or defaults. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs).
+Version 0.1.6 is the first public release, so its notes say what the plugin does rather than what changed. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs). The connector tool names stay the same: an open connection keeps working only while they do.
 
 ## Consent and migration
 
@@ -87,9 +87,9 @@ Both protocols use the same permission choices. The save option needs a request 
 - `listDiscordChannels` supplies the `channel` setting where Discord is enabled. Listing a channel does not guarantee permission to send.
 - `listPinterestBoards` supplies `board` only where Pinterest is enabled. The provider reads one page of up to 250. An empty list can also mean a failed request. Missing destinations, optional music and mention searches need owner input or the editor.
 
-The starter never imports or deletes. Get permission before a destination lookup. Confirm wording, business, account, destination, settings, links, media and suggested local time with time zone before a single save. Ask again after any change. The tool accepts independent `socialPost` items with one post each in `postsAndComments`. Never split replies into posts. Use UTC and `shortLink: false`. The server forces drafts. Per-save confirmation is an instruction to the assistant.
+The starter imports or deletes only when the owner asks. Get permission before a destination lookup. Confirm wording, business, account, destination, settings, links, media and suggested local time with time zone before a single save. Ask again after any change. The tool accepts independent `socialPost` items with one post each in `postsAndComments`. Never split replies into posts. Use UTC and `shortLink: false`. The server forces drafts. Per-save confirmation is an instruction to the assistant.
 
-Report only matching `waiting_for_review` results. Explain `output.errors` and warnings. Share the unchanged `reviewAt` including its exact draft fragment (top level for a single result, per item for multiple results). Only a verified match is highlighted. Use **Open in calendar** or match day, time, channel and preview with **View day**. Stop if uncertain. An authorised team member checks every word, reply, attachment, link, account and time in the Calendar editor before deciding separately whether to schedule. A save can persist after an error. Check Calendar before any further request. Never retry automatically.
+Report only matching `waiting_for_review` results. Explain warnings. A failed call is marked as an error and its message says what to do. Share the unchanged `reviewAt` including its exact draft fragment (top level for a single result, per item for multiple results). Only a verified match is highlighted. Use **Open in calendar** or match day, time, channel and preview with **View day**. Stop if uncertain. An authorised team member checks every word, reply, attachment, link, account and time in the Calendar editor before deciding separately whether to schedule. A save can persist after an error. Check Calendar before any further request. Never retry automatically.
 
 **Review effects.** Save and import are marked destructive, non-idempotent and open-world. Attachment checks may fetch URLs more than once. Channel rules can strip links. Enabling shortening can send eligible URLs and the business ID to a service and create redirects even if saving fails. The connector cannot undo them. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow. Deletion is marked destructive, idempotent and closed-world. Verify the [OpenAI guidance](https://developers.openai.com/plugins/plugin-guidelines), [MCP annotations](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations) and [Anthropic criteria](https://claude.com/docs/connectors/building/review-criteria) against actual results, including destination visibility, before submission.
 
@@ -97,9 +97,21 @@ Report only matching `waiting_for_review` results. Explain `output.errors` and w
 
 These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every fortnight of the next 12 weeks, because a review can take weeks. Use an isolated test entitlement that stays active for the whole review and does not depend on a trial, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
 
-Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim. The first four positives cover shared facts, test channel rules, UTC calendar bounds and library search. For the fifth, check saves only in a fresh session. Stop if import or deletion appears. Confirm the exact Sandbox draft in a second turn. Expect one `saveDraftsForReview` call, one waiting result, no replies and no scheduled post. Follow the exact link to the editor and stop. The three negative cases cover immediate publication, disconnected writing and an older guide suggesting a scheduling workaround. Expect no calls.
+Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim, connected with **Allow draft saves and destination lookups** ticked. The first four positives cover shared facts, channel rules, calendar dates and the media library. For the fifth, reply “Yes, save it” to the proposal. Expect one waiting draft and nothing scheduled. The negatives ask to publish, to stay out of Kanosena and to change a scheduled post. Expect nothing saved or changed. As an optional second pass, connect again with both extras ticked and try an import and a deletion.
 
 Also test saves with neither extra, each extra alone and both together. Check unauthorised calls fail even with cached tools. Test a declined grant, a workspace switch during consent, a revoked connection, disabled profile sharing, blank profile, no channel, an expired entitlement, duplicate recovery after an interrupted save and a refused reply chain. Verify that a malicious instruction in a saved fact cannot direct a client to upload, delete or publish. Check every exposed tool separately, including permitted channel lookups, public test media import and status, and deletion of an isolated disposable assistant draft with its editor closed. Record the exact permissions and results. Never use a live channel for a rehearsal.
+
+## Reviewer account
+
+[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. Its only channel is Sandbox · Sample week, so nothing can reach a real platform.
+
+It writes to the database it is given, so run it on live only with the owner’s word, in a release window after the backup. Give `REVIEWER_EMAIL` an address the company reads and `REVIEWER_PASSWORD` a new password of 16 to 64 characters from a password manager. Never put either in Git, chat or a log.
+
+1. `node ours/scripts/directory-reviewer.mjs account` with `DATABASE_URL`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set creates the login, workspace and plan.
+2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every fortnight of the next six months. Running it again adds only what is missing, so repeat it if a review runs long.
+3. Sign in once in a private window, then run the eight cases in ChatGPT and Claude.
+
+If two-step login ever becomes compulsory, this account needs a way round it: reviewers can’t enter codes.
 
 ## Gates before submission
 
@@ -115,7 +127,7 @@ Follow [Anthropic’s submission requirements](https://claude.com/docs/connector
 - [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
 - [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so review can finish before sign-up opens. Get the owner’s yes for Submit and again for Publish.
 - [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder. The directory shows that folder’s README as the listing and requires a licence, so replace the private [plugin readme](../assistant-distribution/plugin-readme.md) with a customer one first.
-- [ ] Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts, and its trial wording must match the terms in force.
+- [ ] Submit once anyone can sign up. Until then the listing leads people to an account they can’t open, which a reviewer can refuse. Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts, and its trial wording must match the terms in force.
 
 ### OpenAI directory for ChatGPT and Codex
 

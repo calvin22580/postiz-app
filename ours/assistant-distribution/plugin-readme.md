@@ -13,7 +13,7 @@ Use a Kanosena account with AI assistants enabled. Check privately for an existi
 Your assistant may request read and write access together. You choose what this connection gets. Check **Your choice** before you approve.
 
 - For **read-only**, choose **Allow access** with no ticks. The app and its provider can receive team data including unpublished posts, settings, channels, media links and shared business facts. You can read existing drafts. New drafts stay in chat.
-- For one draft, tick only **Allow draft saves** if offered. The label adds **and destination lookups** for enabled Discord channel or Pinterest board lookups. Leave both optional extras off.
+- For one draft, tick only **Allow draft saves** if offered. The label adds **and destination lookups** for Discord channel lookups. Leave both optional extras off.
 - **Import pictures and videos from public links** (`uploadFromUrlTool`). The source gets a request. Anyone with the link can view the copy. Adjusting it can replace the imported file.
 - **Permanently delete waiting drafts** (`deleteWaitingAssistantDraft`). This covers drafts saved for this business by any assistant, including past connections, and their replies. There is no undo. Imported media and shortened links remain.
 

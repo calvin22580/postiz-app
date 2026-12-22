@@ -26,7 +26,7 @@ const manifest = {
   version,
   author,
   description:
-    'Write one post in chat or save a confirmed draft for review with Kanosena connector 2.0.0.',
+    'Write social posts, check your calendar and save drafts for review with Kanosena connector 2.0.0.',
   homepage: 'https://kanosena.com/ai-assistants/',
   license: 'AGPL-3.0-only',
 };
@@ -62,7 +62,7 @@ const listing = {
     'Read a shared business profile',
     'Find media in the library',
     'Import public media copies with separate permission alongside draft saves',
-    'Look up Discord channels or Pinterest boards with draft access where enabled',
+    'Look up the channels of a connected Discord server with draft access',
     'Save drafts for calendar review',
     'Permanently delete waiting assistant drafts and replies with separate permission alongside draft saves',
   ],
@@ -71,9 +71,9 @@ const listing = {
   privacyPolicyURL: privacy,
   termsOfServiceURL: terms,
   defaultPrompt: [
-    'Write one useful social post in plain UK English. Show me the whole post in chat first.',
-    'Test only. List my connected channels and stop. No setup or changes.',
-    'Chat only. Write one UK post using public facts I supply. No setup, tools or saves.',
+    'What’s planned on my social media calendar next week?',
+    'Write a post from my business profile and ask me before saving it as a draft.',
+    'Which channels have I connected, and what are the rules for each one?',
   ],
   brandColor: '#6B3BFF',
   composerIcon: './' + icon,
@@ -86,7 +86,7 @@ const openAI = {
   publication: {
     release_notes:
       version +
-      ' requires Kanosena connector 2.0.0 for connected use. Only saveDraftsForReview saves drafts. Permanent removal via deleteWaitingAssistantDraft needs a separate tick. Earlier draft access needs fresh sign-in and explicit consent. Unchanged read-only access can continue. Calendar previews now include attachments and replies.',
+      ' is the first public release. It reads your channels, calendar, media library and shared business profile, and saves the drafts you confirm for review in Kanosena. Importing media and deleting waiting drafts each need a separate tick. It cannot approve, schedule or publish a post. Uses Kanosena connector 2.0.0.',
   },
 };
 const auth = {
