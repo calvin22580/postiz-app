@@ -2,7 +2,7 @@
 
 Everything needed to get the YouTube channel verified by Google and switch it on.
 
-- **Checked on:** 09/12/2026, against the Google pages linked below and our fork's code (`libraries/nestjs-libraries/src/integrations/social/youtube.provider.ts`, upstream v2.26.0 merged up to `820a02f0`).
+- **Checked on:** 09/12/2026, against the Google pages linked below and our fork's code (`libraries/nestjs-libraries/src/integrations/social/youtube.provider.ts`, upstream v2.26.0 merged up to `820a02f0`). Google's verification rules and our page addresses checked again on 21/12/2026.
 - **Company:** Steady Lamp Ltd (company number 17533499), trading as Kanosena, support@kanosena.com, https://kanosena.com.
 - Anything only Calvin knows is marked **[FILL IN]**. Never guess these.
 
@@ -13,8 +13,8 @@ Everything needed to get the YouTube channel verified by Google and switch it on
 | Channel code | Done upstream: provider `youtube` (resumable upload, title, description, privacy, tags, thumbnail, made-for-kids and AI-content flags, channel picker, post statistics). Ours (`libraries/nestjs-libraries/src/ours/youtube/youtube.provider.ts`) asks for three scopes instead of upstream's eight |
 | Hidden on the live site | Yes: `youtube` is in `HIDDEN_PROVIDERS`. Leave it there until Google verifies the scopes |
 | Deploy wiring | Done: GitHub secrets `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` are sent with each deploy once set |
-| Legal wording (YouTube's required notices) | In the legal pages PR. Must be live before applying |
-| Google Cloud project `kanosena-youtube` | Not started |
+| Legal wording (YouTube's required notices) | Done and live |
+| Google Cloud project `kanosena-youtube` | Not started. Calvin can create it now; **send the branding and verification requests only after Google has decided the Google Business Profile branding** (see Steps) |
 | Consent screen, OAuth client | Not started |
 | YouTube channel for Kanosena (test channel) | Not started |
 | Demo video | Not started |
@@ -31,9 +31,9 @@ Until 02/11/2026, videos uploaded through the API by a project that hadn't passe
 
 From [Sensitive scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) (checked 09/12/2026):
 
-1. **Brand verification first:** app name, support email, home page and privacy policy on the consent screen match the app; the authorised domain (`kanosena.com`) is verified in Search Console by an Owner or Editor of the project. Branding must be published before data access can be verified, and can't be changed while verification runs.
-2. **Home page:** public, about the app, and links the privacy policy. `https://kanosena.com` does (the footer links `https://app.kanosena.com/privacy.html`).
-3. **Privacy policy:** on the same domain as the home page, linked from the consent screen, and says how we access, use, store and share Google user data.
+1. **Brand verification first:** app name, support email, home page and privacy policy on the consent screen match the app; the authorised domain (`kanosena.com`) is verified in Search Console by an Owner or Editor of the project. Branding must be verified and published before data access can be verified (a branding result that isn't published lapses after 7 days), and can't be changed while verification runs.
+2. **Home page:** public, about the app, and links the privacy policy. We give `https://kanosena.com/app/`, the page written for Google's check ([google-business-profile.md](google-business-profile.md)). Don't change that page while either review is open.
+3. **Privacy policy:** on the same domain as the home page (so `https://kanosena.com/privacy/`, not the copy on `app.kanosena.com`), linked from the consent screen, and says how we access, use, store and share Google user data.
 4. **Scopes:** the narrowest that work, all declared on the Data Access page, each sensitive one with a justification of why a narrower one won't do.
 5. **Demo video:** unlisted on YouTube, in English, showing the whole grant flow, the consent screen with the app name, the browser address bar with our OAuth client ID, and what each sensitive scope is used for.
 6. **Time:** "up to 10 days". While unverified, the app stays in Testing: up to 100 test users we add by hand, a warning screen, and refresh tokens that expire after 7 days (so scheduled uploads stop working after a week). Fine for recording the demo, not for customers.
@@ -61,9 +61,9 @@ YouTube gets its own project, `kanosena-youtube`, rather than adding scopes to t
 | Branding | App name | `Kanosena` |
 | | User support email | `support@kanosena.com` |
 | | App logo | `assets/kanosena-google-logo-120.png` (same as Google Business Profile) |
-| | App home page | `https://kanosena.com` |
-| | Privacy policy | `https://app.kanosena.com/privacy.html` |
-| | Terms of service | `https://app.kanosena.com/terms.html` |
+| | App home page | `https://kanosena.com/app/` |
+| | Privacy policy | `https://kanosena.com/privacy/` |
+| | Terms of service | `https://kanosena.com/terms/` |
 | | Authorised domain | `kanosena.com` |
 | | Developer contact | `support@kanosena.com` |
 | Audience | User type | External |
@@ -92,9 +92,9 @@ From the [YouTube API Services Developer Policies](https://developers.google.com
 
 | Rule | Where |
 |---|---|
-| Show a link to YouTube's Terms of Service, and say in our terms that users agree to be bound by them | Terms of service, platforms section (legal pages PR) |
-| Privacy policy says we use YouTube API Services, links the Google Privacy Policy, says what we access, store, use and share, and how to revoke access at Google's security settings page (`https://security.google.com/settings/security/permissions`) | Privacy policy (legal pages PR) |
-| Delete a user's data within 7 days of their request, or of them revoking access in our app; within 30 days of revoking at Google | Data deletion page says 7 days for YouTube (legal pages PR). **Gap:** upstream's channel delete doesn't revoke the Google token; fix before any YouTube audit |
+| Show a link to YouTube's Terms of Service, and say in our terms that users agree to be bound by them | Terms of service, platforms section (live) |
+| Privacy policy says we use YouTube API Services, links the Google Privacy Policy, says what we access, store, use and share, and how to revoke access at Google's security settings page (`https://security.google.com/settings/security/permissions`) | Privacy policy (live) |
+| Delete a user's data within 7 days of their request, or of them revoking access in our app; within 30 days of revoking at Google | Data deletion page says 7 days for YouTube (live). **Gap:** upstream's channel delete doesn't revoke the Google token; fix before any YouTube audit |
 | Refresh or delete stored API data (channel name, thumbnail) every 30 days | **Gap:** upstream saves the channel name and picture at connect time and doesn't refresh them. Not checked by OAuth verification; fix before any YouTube audit |
 | The user expressly agrees before we upload | Every post is approved by the owner first |
 | Uploads let the user set title, description and privacy (public, private, unlisted) | Upstream's YouTube settings panel |
@@ -126,6 +126,8 @@ Upload to YouTube Studio as **Unlisted** and paste the link into the verificatio
 1. Sign in to Google Cloud as `support@kanosena.com`, create project `kanosena-youtube`, accept the terms if asked.
 2. Create the Kanosena YouTube channel on the same account.
 3. Press Submit on the verification request when the form is filled in.
+
+**When to send it:** steps 1 and 2 can be done at any time. Hold the branding and verification requests until Google has decided the branding of the Google Business Profile project (still under review on 21/12/2026). Both projects show Google the same app name and the same pages, and Google's automatic check kept refusing them until a person looked, so a second request now would very likely be refused for the same reason.
 
 **A Remote Control session on the Mac can do the rest:** enable the YouTube Data API, fill in Branding, Audience, Data Access and the client, set the GitHub secrets, invite Calvin's main account as Owner, and fill in the verification form up to Submit. Recording the demo needs the Mac unlocked and awake.
 
