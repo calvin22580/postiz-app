@@ -5,11 +5,14 @@ vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: { pin
 import { HealthService } from './health.service';
 
 const since = new Date('2026-12-21T09:00:00Z');
-const setup = (overdue: () => Promise<number>, platforms: (string | null)[] = []) =>
+const setup = (overdue: () => Promise<number>, channels: [string | null, number][] = []) =>
   new HealthService({
     overdue,
     failedSince: async () =>
-      platforms.map((providerIdentifier) => ({ integration: providerIdentifier ? { providerIdentifier } : null })),
+      channels.map(([, _count], index) => ({ integrationId: `${index}`, _count })),
+    platforms: async (ids: string[]) =>
+      channels.flatMap(([providerIdentifier], index) =>
+        providerIdentifier && ids.includes(`${index}`) ? [{ id: `${index}`, providerIdentifier }] : []),
   } as never);
 
 describe('health for the operator', () => {
@@ -24,8 +27,8 @@ describe('health for the operator', () => {
   });
 
   it('counts late posts, and failed ones by platform', async () => {
-    expect(await setup(async () => 2, ['facebook', 'x', 'facebook', null]).check(since))
-      .toEqual({ problems: ['overdue'], overdue: 2, failed: { facebook: 2, x: 1, unknown: 1 } });
+    expect(await setup(async () => 2, [['facebook', 1200], ['x', 1], ['facebook', 1], [null, 1]]).check(since))
+      .toEqual({ problems: ['overdue'], overdue: 2, failed: { facebook: 1201, x: 1, unknown: 1 } });
   });
 
   it('names each part that fails, or never answers', async () => {

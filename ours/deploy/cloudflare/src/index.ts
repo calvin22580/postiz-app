@@ -359,7 +359,8 @@ async function tick(env: Env): Promise<void> {
     return false;
   });
   await currentApp(env).checkHealth().catch((err: unknown) => console.error('Health check failed', err));
-  if (oldRunning && ready) {
+  // Asked again, as the new one may have stopped during the health check.
+  if (oldRunning && ready && (await currentApp(env).isReady().catch(() => false))) {
     // Code from before the deploy has no retire(); the next minute asks again.
     await oldApp(env).retire().catch((err: unknown) => console.warn('Could not stop the old instance yet', err));
   }

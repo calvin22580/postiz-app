@@ -94,6 +94,17 @@ describe('moving the app to the EU', () => {
     expect(current.checkHealth).toHaveBeenCalledTimes(1);
     expect(await visit()).toBe('old');
   });
+
+  it('keeps the old instance when the new one stops during the health check', async () => {
+    const { old, current, tick } = await setup(true);
+    current.state.ready = true;
+    current.checkHealth.mockImplementationOnce(async () => { current.state.ready = false; return undefined; });
+    await tick();
+    expect(old.retire).not.toHaveBeenCalled();
+    current.state.ready = true;
+    await tick();
+    expect(old.retire).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('database connections', () => {

@@ -10,9 +10,13 @@ const OVERDUE_MINUTES = 35;
 
 @Injectable()
 export class HealthRepository {
-  constructor(private _post: PrismaRepository<'post'>) {}
+  constructor(
+    private _post: PrismaRepository<'post'>,
+    private _integration: PrismaRepository<'integration'>
+  ) {}
 
-  // The same posts upstream's missingPostWorkflow looks for.
+  // The same posts upstream's missingPostWorkflow looks for. Without its two
+  // days, one abandoned post would keep the alert open and hide the next one.
   overdue() {
     return this._post.model.post.count({
       where: {
@@ -34,15 +38,22 @@ export class HealthRepository {
   }
 
   failedSince(since: Date) {
-    return this._post.model.post.findMany({
+    return this._post.model.post.groupBy({
+      by: ['integrationId'],
       where: {
         state: 'ERROR',
         updatedAt: { gte: since },
         deletedAt: null,
         parentPostId: null,
       },
-      select: { integration: { select: { providerIdentifier: true } } },
-      take: 1000,
+      _count: true,
+    });
+  }
+
+  platforms(ids: string[]) {
+    return this._integration.model.integration.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, providerIdentifier: true },
     });
   }
 }

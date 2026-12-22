@@ -38,11 +38,11 @@ describe('operator alerts', () => {
     expect(sent[0].text).toContain('has not answered');
   });
 
-  it('names what is wrong after five minutes, and emails again when more goes wrong', () => {
+  it('names late posts at once and other problems after five minutes, and emails again when more goes wrong', () => {
     const late: Health = { ...fine, problems: ['overdue'], overdue: 4 };
     const both: Health = { ...late, problems: ['worker', 'overdue'] };
     const { sent } = run([...minutes(10, late), ...minutes(10, both), ...minutes(20, late)]);
-    expect(sent.map(({ minute }) => minute)).toEqual([5, 15]);
+    expect(sent.map(({ minute }) => minute)).toEqual([0, 15]);
     expect(sent[0].text).toContain('Posts late: 4');
     expect(sent[1].text).toContain('background worker');
   });
@@ -80,8 +80,9 @@ describe('operator alerts', () => {
     const late: Health = { ...fine, problems: ['overdue'], overdue: 1 };
     expect(subjects([...minutes(20, undefined), ...minutes(20, late), ...minutes(20, undefined), late, ...minutes(9, fine)])).toEqual([
       [15, 'Kanosena alert: something is not working'],
-      [25, 'Kanosena alert: something is not working'],
+      [20, 'Kanosena alert: something is not working'],
       [55, 'Kanosena alert: something is not working'],
+      [60, 'Kanosena alert: something is not working'],
       [65, 'Kanosena is working again'],
     ]);
     // No checks for 6 minutes, and still broken after that.

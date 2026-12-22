@@ -255,7 +255,7 @@ Every minute the Worker's cron asks the app how it is (`GET /api/ours/health`, h
 
 - the app hasn't answered, or keeps crashing, for 15 minutes (a deploy takes less);
 - the database, Redis or the background worker (with Temporal) hasn't answered for 5 minutes;
-- posts are more than 35 minutes late (a slow video can take 30);
+- posts are more than 35 minutes late (a slow video can take 30), until they are two days late: one that will never go out would hide the next late one;
 - posts failed to publish: straight away, then at most once an hour, counted by channel.
 
 One email per problem, and one when all of them have been gone for 5 minutes. The code is `src/alerts.ts`. The emails go through the Worker's own `send_email` binding, so they don't need the container, and count towards the 3,000 a month in Workers Paid. The check runs in the same Durable Object that runs the container, so an outage of that, of Cloudflare or of the domain needs a monitor outside Cloudflare.

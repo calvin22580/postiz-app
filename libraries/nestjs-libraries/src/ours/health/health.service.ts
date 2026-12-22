@@ -46,14 +46,17 @@ export class HealthService {
   }
 
   private async posts(since: Date) {
-    const [overdue, posts] = await Promise.all([
+    const [overdue, channels] = await Promise.all([
       this._healthRepository.overdue(),
       this._healthRepository.failedSince(since),
     ]);
+    const platforms = channels.length
+      ? await this._healthRepository.platforms(channels.map(({ integrationId }) => integrationId))
+      : [];
     const failed: Record<string, number> = {};
-    for (const { integration } of posts) {
-      const platform = integration?.providerIdentifier || 'unknown';
-      failed[platform] = (failed[platform] || 0) + 1;
+    for (const { integrationId, _count } of channels) {
+      const platform = platforms.find(({ id }) => id === integrationId)?.providerIdentifier || 'unknown';
+      failed[platform] = (failed[platform] || 0) + _count;
     }
     return { overdue, failed };
   }

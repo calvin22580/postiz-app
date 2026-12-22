@@ -22,6 +22,8 @@ const MINUTE = 60 * 1000;
 // A deploy takes up to 4 minutes to finish posts and 5 to start.
 const APP_WAIT = 15 * MINUTE;
 const WAIT = 5 * MINUTE;
+// Overdue posts have waited 35 minutes already.
+const WAITS: Record<string, number> = { app: APP_WAIT, overdue: 0 };
 // A problem counts as gone once it hasn't been seen for this long, so one that
 // keeps coming back (an app that crashes on every start, say) is still reported.
 const CLEAR = 5 * MINUTE;
@@ -55,7 +57,7 @@ export function nextAlert(
 
   const due = Object.keys(open).filter((problem) => {
     const { since, last, told } = open[problem];
-    return !told && last === now && now - since >= (problem === 'app' ? APP_WAIT : WAIT);
+    return !told && last === now && now - since >= (WAITS[problem] ?? WAIT);
   });
   if (due.length) {
     const told = Object.fromEntries(due.map((problem) => [problem, { ...open[problem], told: true }]));
@@ -75,7 +77,7 @@ export function nextAlert(
     return {
       state,
       sent: { ...state, owed: false },
-      alert: { subject: 'Kanosena is working again', text: 'The app answers and reports no problems.' },
+      alert: { subject: 'Kanosena is working again', text: 'The app answers and reports no problems. Posts more than two days late are not counted.' },
     };
   }
 
