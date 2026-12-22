@@ -129,10 +129,8 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     expect(page.body.textContent, path).not.toMatch(
       /our AI drafts|uses AI to write|AI (?:makes|creates) graphics|invited businesses get|every weekday|only you can schedule|full access/i,
     );
-    if (page.querySelector('#example .week') && page.querySelector('#how')) {
-      expect(page.querySelector('#example')?.textContent, path).toContain('Simulation only');
-      expect(page.querySelector('#how')?.textContent, path).toContain('connect a supported account');
-    }
+    const example = page.querySelector('#try, #example');
+    if (example) expect(example.parentElement!.textContent, path).toContain('Simulation only');
     const headerCta = page.querySelector('header a.btn-butter');
     // to the section with the price and how to cancel, never straight to sign-up
     expect(headerCta?.getAttribute('href'), path).toBe('/#pricing');

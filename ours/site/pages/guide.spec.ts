@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { industries } from './industries.mjs';
-import { exampleWeeks } from './showcase.mjs';
+import { businesses, exampleWeeks } from './showcase.mjs';
 import { groups, trades } from './trades.mjs';
 
 const root = join(__dirname, '..', 'public');
@@ -61,6 +61,10 @@ it('finds a guide by the name people use for the work', () => {
   expect(search('car')).not.toContain('/social-media-for/nurseries-and-childminders/');
   expect(search('cafe')).toContain('/social-media-for/restaurants-and-cafes/');
   expect(get('found').textContent).toMatch(/^\d+ guides?$/);
+  expect(search('plumbers in Leeds')).toEqual(['/social-media-for/tradespeople/']);
+  expect(search('I am a financial advisor')).toEqual(['/social-media-for/financial-advisers/']);
+  // every name in the homepage's picker finds its guide
+  for (const { slug, word, guide } of businesses) if (guide) expect(search(word), word).toContain(`/social-media-for/${slug}/`);
   expect(search('zookeeper').every((href) => href!.startsWith('/guides/'))).toBe(true);
   expect(get('found').textContent).toContain('No guide for that yet');
   expect(search('')).toHaveLength(all);

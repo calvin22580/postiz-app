@@ -45,7 +45,7 @@ details.help,.prompt-card details{margin-top:22px;border-top:1px solid var(--lin
 ol.setup-list h3::before{content:counter(step) ". "}
 .setup-list p{max-width:44em;margin-top:6px;color:var(--muted)}
 .setup-list .btn{margin-top:16px}
-.owner-checks{margin-top:clamp(56px,6vw,88px);padding:0 0 clamp(56px,6vw,88px);background:var(--tint)}
+.owner-checks{margin-top:clamp(56px,6vw,88px);padding:clamp(56px,6vw,88px) 0;background:var(--tint)}
 .owner-checks h2{margin-bottom:28px}
 .guide-block blockquote{margin:22px 0;padding:22px;border-radius:20px;background:var(--k-butter);font-weight:600}
 @media (max-width:840px){.guide-start,.guide-pair,.client-list{grid-template-columns:minmax(0,1fr)}}

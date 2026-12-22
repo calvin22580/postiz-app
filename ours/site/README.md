@@ -208,7 +208,7 @@ no build step:
   guide says its `group` in the list, `one` for the question headings ("a law
   firm") and `also`, the other names people type in the search box.
 - A guide's three example posts can each name a `photo` in `public/photos/` and
-  its `alt`. They look fine without. `lead` is the largest text after the
+  its `alt`. Without one, the page shows its `shot`: the photo to take. `lead` is the largest text after the
   heading, so start it with the advice.
 - `public/guide.js` adds the Copy buttons and the search box. The guides read
   the same without it.
@@ -228,7 +228,8 @@ no build step:
   `INDUSTRIES_CHECKED` when the sources are read again.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
   27/11/2026). The next six were added on
-  22/12/2026 from the industry research.
+  22/12/2026 from the industry research, and the professions in
+  `pages/professions.mjs` after them.
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
 
@@ -308,12 +309,11 @@ node ours/site/build-pages.mjs
 
 The exporter embeds the site's fonts, favicon and photos as data URLs
 in an offline Chromium page. To select an existing headless shell, set
-`E2E_CHROMIUM_PATH` to its executable path. Use the same browser and OS for
-byte comparisons (original export on macOS with Chromium 159.0.8154.6).
-Check the full images and a 320 × 168 thumbnail. Keep the wordmark and all
-copy inside the central 630 × 600 area so square and 2:1 centre crops work.
-The side illustrations can fall outside a square. Commit the PNGs and the
-generated HTML together and update the expected descriptions in the site tests.
+`E2E_CHROMIUM_PATH` to its executable path.
+Check the full images and a 320 × 168 thumbnail. Some apps cut previews to a
+square, so keep the homepage's words inside the central 630px. Commit the
+pictures and the generated HTML together and update the expected descriptions
+in the site tests.
 
 ## Look at it locally
 

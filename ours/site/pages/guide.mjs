@@ -36,9 +36,9 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
       <p class="start"><a class="btn" href="/?example=${t.slug}#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
     </div>
     <div class="posts" id="example">
-      ${posts.map(({ day, time, channel, photo, alt, words }) => `<article>${photo ? `
+      ${posts.map(({ day, time, channel, photo, alt, shot, words }) => `<article>${photo ? `
         <img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}">` : ''}
-        <div><p class="when"><span class="slot">${DAYS[day]} ${time}</span><img src="/platforms/${channel}.png" width="22" height="22" alt="${capital(channel)}"></p><p class="copy">${esc(words)}</p></div>
+        <div><p class="when"><span class="slot">${DAYS[day]} ${time}</span><img src="/platforms/${channel}.png" width="22" height="22" alt="${capital(channel)}"></p><p class="copy">${esc(words)}</p>${photo || !shot ? '' : `<p class="shot"><b>Photo to take:</b> ${esc(shot[0].toLowerCase() + shot.slice(1))}</p>`}</div>
       </article>`).join('\n      ')}
     </div>
     <p class="note">${esc(t.example.label)}: a made-up business. Simulation only, nothing is scheduled.</p>

@@ -84,6 +84,7 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
 .planner h4 span:first-child{margin-right:auto}
 .planner h4 span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .planner h4 img{border-radius:4px}
+@media (min-width:921px){#calendar .words h4{gap:4px;padding-right:28px;white-space:nowrap}}
 .planner p{margin-top:5px;font-size:14px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
 .planner article button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#fff}
 .planner article button::after{content:"";position:absolute;inset:-8px -8px -600px -600px}
@@ -213,4 +214,6 @@ noscript .cap{padding:0 24px 20px}
   #week button{flex-direction:column;justify-content:center;gap:3px;min-height:64px;padding:0;font-size:13px}
   #calendar article{grid-template-columns:84px minmax(0,1fr)}
   .plan .when div{grid-template-columns:minmax(0,1fr);gap:2px;padding:16px 0}
+  #guide{flex-basis:100%;text-align:center}
 }
+@media (max-width:360px){#calendar h4 span:last-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}

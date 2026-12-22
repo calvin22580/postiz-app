@@ -20,7 +20,7 @@ export const CHECKED = '27/11/2026';
 // The list of guides shows them in these groups, in this order. Each guide says
 // its `group`, `one` (for headings such as "What should a dentist post?") and
 // `also`: other names people might type in the search box.
-export const groups = ['Professional services and industry', 'Health, care and pets', 'Childcare and education', 'Home and property', 'Food, shops and beauty', 'Leisure and events'];
+export const groups = ['Professional services and industry', 'Health, care and pets', 'Childcare, education and charities', 'Home and property', 'Cars and driving', 'Food, shops and beauty', 'Leisure and events'];
 
 export const trades = [
   {
@@ -98,7 +98,7 @@ export const trades = [
     slug: 'hair-and-beauty-salons',
     group: 'Food, shops and beauty',
     one: 'a hair or beauty salon',
-    also: ['hairdresser', 'barber', 'nail salon', 'beautician', 'beauty therapist', 'massage', 'tattoo', 'aesthetics', 'spa'],
+    also: ['hairdresser', 'barber', 'nail salon', 'beautician', 'beauty therapist', 'massage', 'tattoo', 'makeup artist', 'spa'],
     name: 'Hair and beauty salons',
     short: 'Your work, free appointments, vouchers and the Botox advertising rule.',
     title: 'Social media for hair and beauty salons | Kanosena',
@@ -728,7 +728,7 @@ export const trades = [
     slug: 'photographers-and-weddings',
     group: 'Leisure and events',
     one: 'a wedding photographer or supplier',
-    also: ['photographer', 'videographer', 'florist', 'cake maker', 'wedding venue', 'dj', 'events'],
+    also: ['photographer', 'videographer', 'florist', 'cake maker', 'wedding venue', 'wedding planner', 'dj', 'events'],
     checked: '22/12/2026',
     name: 'Photographers and wedding suppliers',
     short: 'Dates left, real weddings, and permission to share pictures.',
@@ -798,7 +798,7 @@ export const trades = [
     slug: 'bnbs-and-holiday-lets',
     group: 'Leisure and events',
     one: 'a B&B or holiday let',
-    also: ['bed and breakfast', 'guest house', 'hotel', 'airbnb', 'holiday cottage', 'campsite', 'glamping'],
+    also: ['bed and breakfast', 'guest house', 'guesthouse', 'hotel', 'airbnb', 'holiday cottage', 'campsite', 'glamping'],
     checked: '22/12/2026',
     name: 'B&Bs and holiday lets',
     short: 'Gaps to fill, past guests and what your adverts must show.',

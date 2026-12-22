@@ -131,7 +131,7 @@
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
-      if (edited || !Object.hasOwn(months, key)) return;
+      if (edited || dialog.open || !Object.hasOwn(months, key)) return;
       sample = months[key];
       reset('');
     }).catch(() => {});

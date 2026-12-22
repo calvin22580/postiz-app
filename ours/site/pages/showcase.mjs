@@ -60,8 +60,8 @@ const showcase = {
         copy: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.' },
       { photo: 'library', alt: 'Inside a library reading room',
         copy: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.' },
-      { photo: 'highstreet', alt: 'A grand stone building with tall columns',
-        copy: 'Our city branch now opens on Saturday mornings, from 9am to 1pm.' },
+      { photo: 'branch', alt: 'A bright waiting area with blue chairs',
+        copy: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.' },
     ],
   },
   'hair-and-beauty-salons': {
@@ -213,7 +213,7 @@ const fromGuide = ({ slug, example, ideas }) => ({
   slug,
   business: example.label,
   ideas: ideas.map(([heading]) => heading),
-  posts: example.cards.map(({ day, time, channel, cp, photo, alt }) => ({ day, time, channel, words: cp, photo, alt })),
+  posts: example.cards.map(({ day, time, channel, cp, photo, alt, shot }) => ({ day, time, channel, words: cp, photo, alt, shot })),
 });
 
 export const businesses = Object.entries(showcase).map(([slug, { posts, ...own }]) => {
