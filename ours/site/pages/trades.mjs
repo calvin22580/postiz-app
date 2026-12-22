@@ -250,17 +250,17 @@ export const trades = [
       },
       {
         h: 'Give the EPC rating',
-        p: 'Across the UK, adverts to sell or let a home must show the energy rating from its certificate, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert.',
+        p: 'Across the UK, adverts to sell or let a home must show the energy rating from its certificate, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert. The guide below covers those two; Scotland and Northern Ireland set the same duty in their own regulations.',
         src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
       },
       {
         h: 'In Scotland, show registration numbers',
-        p: 'Adverts to let must give the landlord’s registration number, or say “landlord registration pending” while the application is being processed. Letting agents should add their own number too.',
+        p: 'Adverts to let must give the landlord’s registration number, or say “landlord registration pending” while the application is being processed. Letting agents must also take all reasonable steps to include their own number (Housing (Scotland) Act 2014).',
         src: ['Landlord registration (mygov.scot)', 'https://www.mygov.scot/landlord-registration'],
       },
       {
         h: 'In England, link to your letting fees',
-        p: 'If you advertise homes to let on another website, Facebook included, your fees and your redress and client money protection schemes must be shown there or on a page you link to.',
+        p: 'If you advertise homes to let on another website, Facebook included, your fees and any redress and client money protection schemes you must belong to have to be shown there or on a page you link to.',
         src: ['Publishing fees and scheme information (National Trading Standards)', 'https://www.bristol.gov.uk/ntslat/letting-agency/publishing-fees-and-scheme-information'],
       },
       {
