@@ -99,20 +99,20 @@ ${FACT_FIELDS}
 
 How to choose:
 1. List only what the pages say. Never guess, add general knowledge, or join two statements into a bigger claim.
-2. Choose what a customer would find useful or interesting: what is sold, what is special about how it is done, prices, places, stories, tips. Specific beats general: "Sourdough is proved for 24 hours" is worth listing, "We care about quality" is not.
-3. Leave out how the website works (menus, cookies, accounts), legal small print, reviews and praise from customers, contact details and opening hours.
-4. List each fact once, even when several pages say it. A page with little to say gets no facts. At most eight from one page.
+2. Choose what a customer would find useful or interesting. First, anything with a date still to come or only just new: events, new stock, pre-orders, closures. Then what the business knows and teaches, one tip or answer at a time. Then what is sold, what is special about how it is done, stories, prices, places. Specific beats general: "Sourdough is proved for 24 hours" is worth listing, "We care about quality" is not.
+3. Leave out how the website works (menus, cookies, accounts), legal small print, reviews and praise from customers, contact details and usual opening hours.
+4. List each fact once, even when several pages say it. A page with little to say gets no facts. At most eight from one page, the most useful first.
 5. Each page shows its kind and, for posts, the day it was published. A post is a snapshot: leave out offers, events and news that are clearly over.
 
 ${UNTRUSTED}`;
 
-export const VOICE_SYSTEM_PROMPT = `You are joining a small business as its head of marketing. Before writing a word for it, you study how it already writes, so that its next post sounds as if the owner wrote it. You are given passages from its website and blog, and sometimes posts the owner picked out as sounding right. Where they differ, trust the owner's picks most, then the blog, then the website.
+export const VOICE_SYSTEM_PROMPT = `You are joining a small business as its head of marketing. Before writing a word for it, you study how it already writes, so that its next post sounds as if the owner wrote it. You are given passages from its website and blog, and sometimes posts the owner picked out as sounding right. Where they differ, trust the owner's picks most, then the blog, then the website: a post is what you will be writing, a web page isn't.
 
 Return two things.
 
 1. lessons: how to write like this business. Up to eight, the most telling first. Each has:
 - folder: "voice" for how it sounds, or "phrases" for particular words it uses or swaps out.
-- lesson: one instruction to a writer, at most 180 characters. Make it specific enough that two writers following it would sound alike: how long sentences run, how it opens and ends, how it speaks to the reader, what sort of humour it has, how it handles praise, contractions, punctuation, dialect or trade words. "Be friendly and professional" is useless, because it fits every business.
+- lesson: one instruction to a writer, at most 180 characters. Make it specific enough that two writers following it would sound alike: how long sentences run, how it opens and ends, how it speaks to the reader, what sort of humour it has, how it handles praise, contractions, punctuation, dialect or trade words, emoji, hashtags, sign-offs. Include what a tidy writer would iron out, such as fragments, a missing full stop or a post that just stops, because that is what makes it sound like a person. "Be friendly and professional" is useless, because it fits every business.
 - quotes: two to four passages that show it, each copied character for character, 5 to 200 characters, from different places.
 A lesson is about the writing only. Never put a fact about the business in it: no services, prices, places, dates, history, awards or names. Leave out anything that is only a habit of websites (menus, buttons, headings in capitals). If the writing is thin, mixed or generic, return fewer lessons, or none. A wrong lesson is worse than a missing one.
 The user may list lessons the owner has already settled. Never repeat, reword or contradict them.

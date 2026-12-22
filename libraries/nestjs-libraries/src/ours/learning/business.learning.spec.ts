@@ -1,5 +1,6 @@
 // OURS: business learning: what counts as a fact, what counts as a lesson,
 // how Claude is asked, and that nothing is used before the owner's yes.
+import dayjs from 'dayjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
@@ -70,6 +71,33 @@ describe('facts from a website', () => {
       NOW
     );
     expect(story.facts).toHaveLength(1);
+  });
+
+  it('lets news end by itself, and trusts only news that is recent', () => {
+    const news = (over: Partial<RawFact>, p: Partial<SitePage>) => {
+      const text = 'Our winter blend is back on the shelf.';
+      return groundFacts([raw({ category: 'news', value: text, quote: text, ...over })], [page({ text, ...p })], NOW);
+    };
+    expect(news({}, {}).facts[0].trueUntil).toBe(dayjs(NOW).add(60, 'day').format('YYYY-MM-DD'));
+    expect(news({}, { kind: 'post', publishedOn: '2026-12-01' }).facts[0].trueUntil).toBe('2027-01-30');
+    expect(news({ until: '2027-03-31' }, { kind: 'post', publishedOn: '2026-09-01' }).facts[0].trueUntil).toBe('2027-03-31');
+    expect(news({}, { kind: 'post', publishedOn: '2026-09-01' }).dropped).toEqual(['over']);
+    expect(news({}, { kind: 'post' }).dropped).toEqual(['too old to rely on']);
+    expect(needsOwnYes({ category: 'news', value: 'Our winter blend is back' })).toBe(true);
+  });
+
+  it('takes facts from every page in turn, so the first ones do not use up the room', () => {
+    const colours = ['red', 'blue', 'green', 'black', 'white', 'pink', 'grey', 'brown'];
+    const pages = Array.from({ length: 20 }, (_, n) =>
+      page({ url: `https://a.example/${n}`, text: colours.map((c) => `We stock ${c} item${n} cups.`).join(' ') })
+    );
+    const kinds = ['service', 'product', 'how-it-works', 'area', 'history', 'advice', 'message', 'policy'];
+    const found = pages.flatMap((p, n) =>
+      colours.map((c, i) => raw({ category: kinds[(i + n) % 8], value: `We stock ${c} item${n} cups`, quote: `We stock ${c} item${n} cups`, url: p.url }))
+    );
+    const { facts } = groundFacts(found, pages, NOW);
+    expect(facts).toHaveLength(80);
+    expect(new Set(facts.map((f) => f.sourceUrl)).size).toBe(20);
   });
 
   it('suggests the same thing once', () => {

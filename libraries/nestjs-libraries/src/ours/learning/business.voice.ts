@@ -19,6 +19,9 @@ export const MAX_STARTING_LESSONS = 10;
 const MIN_EXAMPLES = 2;
 const MAX_EXAMPLES = 4;
 
+// How many posts an owner can paste in
+export const MAX_SAMPLES = 10;
+
 // The most of each passage and how many of each kind the learner reads
 const SAMPLE_CHARS = 4000;
 const MAX_MAIN_PAGES = 7;

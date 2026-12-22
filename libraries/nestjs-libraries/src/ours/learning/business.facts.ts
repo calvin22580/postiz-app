@@ -35,6 +35,7 @@ export const FACT_CATEGORIES = [
   { key: 'credentials', hint: 'a qualification, membership, insurance, award or rating' },
   { key: 'policy', hint: 'a rule customers should know, such as booking, returns or dogs welcome' },
   { key: 'event', hint: 'something happening on a date, or a regular session' },
+  { key: 'news', hint: 'something new or changing now: new stock, a launch, a pre-order, a move, a closure with its dates' },
   { key: 'advice', hint: 'a useful tip or answer the business gives its readers' },
 ] as const;
 
@@ -81,11 +82,17 @@ export const factKey = (value: string) =>
 // Prices, offers, dates and credentials do the most harm when they are wrong,
 // so the owner says yes to each on its own, never in one go with others.
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null }) =>
-  ['price', 'offer', 'event', 'credentials'].includes(f.category) || !!f.trueUntil || /[£$€%]/.test(f.value);
+  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || /[£$€%]/.test(f.value);
 
 // These go out of date, so an old post is no source for them.
-const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'policy'];
+const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
 const STALE_MS = 365 * 24 * 60 * 60 * 1000;
+
+// Nothing stays news. Without a last day of its own, it stops being used this
+// long after the page was published, or after we read it.
+const NEWS_DAYS = 60;
+const newsEnds = (publishedOn: string | undefined, now: Date) =>
+  dayjs(publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
 
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
@@ -134,15 +141,32 @@ const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   return '';
 };
 
+// One fact from each page, then a second from each, and so on. The first few
+// pages of a big website would otherwise use up all the room, and its news and
+// tips come from the later ones.
+const inTurns = (found: RawFact[]) => {
+  const taken = new Map<string, number>();
+  return found
+    .map((fact) => {
+      const url = String(fact?.url || '');
+      const turn = taken.get(url) || 0;
+      taken.set(url, turn + 1);
+      return { fact, turn };
+    })
+    .sort((a, b) => a.turn - b.turn)
+    .map(({ fact }) => fact);
+};
+
 export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date()) => {
   const byUrl = new Map(pages.map((p) => [p.url, p]));
   const facts: FoundFact[] = [];
   // why, not the fact itself, so the checks can be tuned from logs
   const dropped: string[] = [];
-  for (const f of found) {
+  for (const f of inTurns(found)) {
     // a day it can't be right about is treated as none given
-    const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until: lastDay(f?.until, now) };
-    const page = byUrl.get(String(raw.url || ''));
+    const page = byUrl.get(String(f?.url || ''));
+    const until = lastDay(f?.until, now) || (f?.category === 'news' ? newsEnds(page?.publishedOn, now) : undefined);
+    const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
     if (reason) {

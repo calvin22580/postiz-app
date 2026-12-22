@@ -18,7 +18,7 @@ The business profile links here. If there is no profile yet, the same read fills
 
 | | Facts | Voice |
 |---|---|---|
-| What | Services, prices, story, areas and so on (`FACT_CATEGORIES`, 13 kinds) | How they write, words they use |
+| What | Services, prices, story, areas and so on (`FACT_CATEGORIES`, 14 kinds) | How they write, words they use |
 | Where | `ours_business_fact` | `ours_brand_memory`, `source` = `website` |
 | Used in posts | Only after the owner's yes, and only when still true on the day the post is for (`trueUntil`) | Straight away, as a preference for wording |
 | Who has the last word | The owner. A changed fact is a new row and the old one is `replaced` | The owner. One of their actions against a lesson puts it on hold, two retire it |
@@ -33,7 +33,7 @@ Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profi
 
 1. **Read** (`WebsiteCrawler.crawlSite`): addresses from the sitemaps and the links on each page. At most 60 pages: half for main pages, the most telling first, then posts, the newest first, up to 40. A shop on Shopify publishes a list of its products, which is read in one request instead of a page for each. It follows robots.txt and its crawl delay, waits between pages, says who it is, and stops after 5 minutes. When a site says it is too busy (429) it leaves that part alone for as long as the site asks. It reads one of several near-identical pages, and the UK version of a site that has one for each country. It never leaves the owner's site, except for the same name with another ending. It leaves out reviews, comments, bylines, repeated menus and lines that read like instructions to an AI.
 2. **Learn** (`AnthropicBusinessLearner`): the facts in batches on Haiku, and the voice and the business's message in one call on the profile's model. Pages go in as a tool result, as JSON, never as instructions. Without `ANTHROPIC_API_KEY` a labelled demo learner runs.
-3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. A lesson needs two real quotes.
+3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. News always ends: on the day the page gives, or 60 days after it was published or read. A lesson needs two real quotes.
 4. **Write**: confirmed facts go to the caption and blog writers beside the profile's facts, marked `learned`. The hard rules let a caption use a learned fact only when it names it.
 
 A read uses one website read from the plan (`profileBuilds`) and gives it back if it fails. A read stuck for more than 10 minutes counts as failed. Everything is deleted with the account.

@@ -36,6 +36,7 @@ const CATEGORIES: Record<FactCategory, string> = {
   price: 'A price',
   offer: 'An offer',
   event: 'An event or a date',
+  news: 'Some news',
   credentials: 'A qualification or an award',
   advice: 'A tip you share',
 };
@@ -61,6 +62,7 @@ const GROUP_OF: Record<FactCategory, Group> = {
   price: 'one-by-one',
   offer: 'one-by-one',
   event: 'one-by-one',
+  news: 'one-by-one',
   credentials: 'one-by-one',
 };
 

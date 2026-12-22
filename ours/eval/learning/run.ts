@@ -10,7 +10,7 @@ import { MAX_SITE_PAGES } from '@gitroom/nestjs-libraries/ours/crawler/site.page
 import { normaliseWebsiteUrl } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { groundFacts, needsOwnYes } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
-import { groundLessons, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
+import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
 
@@ -23,6 +23,9 @@ const url = arg('url');
 // pages from an earlier run (its JSON, or a plain list of pages), so the
 // website isn't read twice
 const pagesFile = arg('pages');
+// posts the business wrote before, as an owner would paste them in: a JSON list
+// of texts, or of objects with a text (also under "past"), the newest first
+const samplesFile = arg('samples');
 const out = arg('out');
 // "none" reads the website only
 const learnerName = arg('learner', process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo')!;
@@ -57,6 +60,17 @@ const read = async () => {
   return { pages, skipped, reader: firecrawl ? `firecrawl (${firecrawlFor})` : 'own', cost: firecrawl?.source.costUsd() || 0 };
 };
 
+// As many as the app takes, unless --max-samples says otherwise, each long
+// enough to learn from.
+const pastPosts = () => {
+  if (!samplesFile) return [];
+  const saved = JSON.parse(readFileSync(samplesFile, 'utf8'));
+  return ((Array.isArray(saved) ? saved : saved.past) as (string | { text: string })[])
+    .map((p) => (typeof p === 'string' ? p : p.text || '').trim())
+    .filter((text) => text.length >= 20)
+    .slice(0, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10));
+};
+
 const main = async () => {
   const from = Date.now();
   const { pages, skipped, reader, cost: readingCost } = await read();
@@ -71,7 +85,9 @@ const main = async () => {
   let learningCost = 0;
   if (learnerName !== 'none') {
     const learner = learnerName === 'anthropic' ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
-    const samples = voiceSamples(pages, []);
+    const past = pastPosts();
+    const samples = voiceSamples(pages, past);
+    if (samplesFile) console.log(`Learning the voice from ${past.length} earlier posts too`);
     const [listed, heard] = await Promise.all([learner.readFacts(pages), learner.readVoice({ samples, settled: [] })]);
     learningCost = spent(listed.usages) + spent(heard.usages);
     const grounded = groundFacts([...heard.facts, ...listed.facts], pages);

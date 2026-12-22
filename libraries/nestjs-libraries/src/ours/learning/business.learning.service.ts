@@ -16,7 +16,7 @@ import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-librari
 import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
 import { groundFacts, MAX_FACT_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
-import { groundLessons, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
+import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
@@ -31,7 +31,6 @@ const STALE_AFTER_MS = 10 * 60 * 1000;
 const TOO_LONG = 'Reading your website took too long. Please try again.';
 // the profile is about the business as a whole, so its main pages are enough
 const PROFILE_PAGES = 11;
-export const MAX_SAMPLES = 10;
 
 export const createBusinessLearner = (): BusinessLearner =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
