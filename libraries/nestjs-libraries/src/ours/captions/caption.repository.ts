@@ -323,12 +323,14 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  editText(orgId: string, id: string, text: string) {
-    return this.whileStatus(orgId, id, OursCaptionStatus.PENDING_APPROVAL, {
-      text,
-      editedAt: new Date(),
-      ...noPrevious,
+  // QA R13-001: only over the version the editor opened (updatedAt, as the
+  // service checked it). A change since, in another tab, fails it.
+  async editText(orgId: string, id: string, text: string, updatedAt: Date) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.PENDING_APPROVAL, updatedAt },
+      data: { text, editedAt: new Date(), ...noPrevious },
     });
+    return count === 1;
   }
 
   // back to the version before the AI rewrites

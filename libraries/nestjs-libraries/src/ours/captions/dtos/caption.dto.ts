@@ -84,12 +84,22 @@ export class ApproveCaptionDto {
   batch?: SeenCaptionDto[];
 }
 
+const RELOAD_TO_EDIT = 'Reload this page and check your post before changing it.';
+
 // Milestone 5: the owner's own wording. The longest platform limit is
 // LinkedIn's 3,000 characters; the service checks each platform's own limit.
 export class EditCaptionDto {
   @IsString()
   @MaxLength(3000)
   text: string;
+
+  // QA R13-001: the post's version when the editor opened. Nothing is saved
+  // when it has changed since (another tab's edit); a page from before this
+  // sends none and saves nothing until it is reloaded.
+  @IsString({ message: RELOAD_TO_EDIT })
+  @MinLength(1, { message: RELOAD_TO_EDIT })
+  @MaxLength(64, { message: RELOAD_TO_EDIT })
+  version: string;
 }
 
 // What the owner would like changed in a rewrite (optional).

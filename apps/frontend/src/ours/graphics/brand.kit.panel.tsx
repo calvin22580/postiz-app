@@ -100,20 +100,30 @@ export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
     if (busy) return;
     setBusy(field);
     setMessage(null);
+    let saved = false;
     try {
       const res = await request();
-      if (!res.ok) {
+      if (res.ok) {
+        // Previews redraw because their keys include the kit's version.
+        await mutate(await res.json(), { revalidate: false });
+        saved = true;
+      } else {
         setMessage((await readError(res)) || fallback);
-        return;
       }
-      // Previews redraw because their keys include the kit's version.
-      await mutate(await res.json(), { revalidate: false });
-      void onSaved?.();
     } catch {
       setMessage('We couldn’t confirm the change. Check your graphics and try again.');
-    } finally {
-      setBusy(null);
     }
+    // QA R11-003: the panel stays busy until the posts have reloaded with
+    // their new versions. A failed reload is not a failed save: the week
+    // says so itself.
+    if (saved) {
+      try {
+        await onSaved?.();
+      } catch {
+        // the week shows its own error
+      }
+    }
+    setBusy(null);
   };
 
   const saveColour = async () => {

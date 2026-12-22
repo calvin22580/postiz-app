@@ -374,6 +374,8 @@ const SAVED_AT = new Date('2029-12-31T09:00:00.000Z');
 const PROFILE_AT = new Date('2030-01-01T00:00:00Z');
 const SEEN = captionVersion({ updatedAt: SAVED_AT }, { profile: PROFILE_AT, brandKit: null });
 const PLAIN = SAVED_AT.toISOString();
+// what a graphic drawn from that profile, and no brand kit, reports
+const DRAWN = { profile: PROFILE_AT, brandKit: null as Date | null };
 
 const makeService = () => {
   const repo = {
@@ -426,7 +428,7 @@ const makeService = () => {
   };
   const graphics = {
     // no graphic unless a test draws one
-    render: vi.fn(async (): Promise<{ png: Buffer; layout: string } | null> => null),
+    render: vi.fn(async (): Promise<{ png: Buffer; layout: string; drawnFrom: { profile: Date | null; brandKit: Date | null } } | null> => null),
     saveToMediaLibrary: vi.fn(async () => ({ id: 'media-1', path: 'http://localhost:4200/uploads/2030/01/01/abc.png' })),
     removeFromMediaLibrary: vi.fn(async () => undefined),
     // QA R11-003: no brand kit chosen yet unless a test sets one
@@ -615,8 +617,8 @@ describe('CaptionService.approve', () => {
       const { service, repo, posts } = makeService();
       repo.getDraft.mockResolvedValue(draft());
       repo.getVersions.mockResolvedValueOnce([
-        { id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT },
-        { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT },
+        { id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor },
+        { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor },
       ]);
       await service.approve('org-1', 'd1', 'sbx', undefined, SEEN, [
         { id: 'd2', version: SEEN },
@@ -644,9 +646,9 @@ describe('CaptionService.approve', () => {
       repo.getDraft.mockResolvedValue(draft());
       const batch = [{ id: 'd2', version: SEEN }, { id: 'd3', version: SEEN }];
       for (const now of [
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }, { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: LATER }],
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }],
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }, { id: 'd3', status: 'REJECTED', updatedAt: SAVED_AT }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }, { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: LATER, scheduledFor: draft().scheduledFor }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }, { id: 'd3', status: 'REJECTED', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }],
       ]) {
         repo.getVersions.mockResolvedValueOnce(now);
         await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN, batch)).rejects.toMatchObject(changed);
@@ -735,6 +737,43 @@ describe('CaptionService.approve', () => {
         PLAIN,
       ]);
       expect(graphics.brandKitUpdatedAt).toHaveBeenCalledWith('org-1');
+      // the preview's key follows the brand kit of this version, as it does the profile
+      expect(week?.captions.map((c) => c.graphic.brandVersion)).toEqual([LATER.getTime(), LATER.getTime()]);
+      expect(week?.captions[0].graphic.profileVersion).toBe(PROFILE_AT.getTime());
+    });
+
+    // P1: the profile or brand kit changes after the version was checked,
+    // while the plan allowance is claimed and the post is held
+    it.each([
+      ['profile', { profile: LATER, brandKit: null }],
+      ['brand kit', { profile: PROFILE_AT, brandKit: LATER }],
+    ])('approves nothing when the %s changes before its graphic is drawn', async (_, used) => {
+      const { service, repo, posts, plans, graphics } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: used });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
+      expect(repo.claimForApproval).toHaveBeenCalledTimes(1);
+      expect(graphics.saveToMediaLibrary).not.toHaveBeenCalled();
+      expect(posts.createPost).not.toHaveBeenCalled();
+      // back as it was, at the version the owner saw, with the allowance returned
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      expect(plans.giveBack).toHaveBeenCalledTimes(1);
+      // drawn from what was shown, it is approved
+      graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
+      await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      expect(posts.createPost).toHaveBeenCalledTimes(1);
+    });
+
+    it('approves nothing when no graphic could be drawn because the profile changed meanwhile', async () => {
+      const { service, repo, posts, plans, profiles } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      profiles.getProfile
+        .mockResolvedValueOnce({ profile: { status: 'READY', fields: profileFields(), updatedAt: PROFILE_AT } })
+        .mockResolvedValueOnce({ profile: { status: 'READY', fields: profileFields(), updatedAt: LATER } });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
+      expect(posts.createPost).not.toHaveBeenCalled();
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      expect(plans.giveBack).toHaveBeenCalledTimes(1);
     });
 
     it('puts a post whose scheduling failed back at the version the owner saw, so their retry works', async () => {
@@ -899,7 +938,7 @@ describe('CaptionService graphics', () => {
   it('attaches the drawn graphic to the scheduled post', async () => {
     const { service, repo, posts, graphics } = makeService();
     repo.getDraft.mockResolvedValue(draft({ graphicLayout: 'card' }));
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
     await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
 
     expect(graphics.render).toHaveBeenCalledWith('org-1', {
@@ -929,7 +968,7 @@ describe('CaptionService graphics', () => {
     repo.getDraft.mockResolvedValue(draft());
     graphics.render.mockRejectedValueOnce(new Error('font missing'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
     graphics.saveToMediaLibrary.mockRejectedValueOnce(new Error('storage down'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
     expect(posts.createPost).not.toHaveBeenCalled();
@@ -939,7 +978,7 @@ describe('CaptionService graphics', () => {
   it('takes the graphic out of the media library again if the post can’t be scheduled', async () => {
     const { service, repo, posts, graphics } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
     posts.createPost.mockRejectedValueOnce(new Error('db down'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
     expect(graphics.removeFromMediaLibrary).toHaveBeenCalledWith('org-1', 'media-1');
@@ -997,22 +1036,82 @@ describe('CaptionService review', () => {
   it('saves the owner’s own wording, trimmed, only while waiting', async () => {
     const { service, repo } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    await service.editText('org-1', 'd1', '  Fresh sourdough at Harbour Lane Bakery.\r\nSee you soon!  ');
-    expect(repo.editText).toHaveBeenCalledWith('org-1', 'd1', 'Fresh sourdough at Harbour Lane Bakery.\nSee you soon!');
-    await expect(service.editText('org-1', 'd1', '   ')).rejects.toThrow('Write something');
-    await expect(service.editText('org-1', 'd1', 'x'.repeat(2001))).rejects.toThrow('under 2000 characters');
+    await service.editText('org-1', 'd1', '  Fresh sourdough at Harbour Lane Bakery.\r\nSee you soon!  ', SEEN);
+    expect(repo.editText).toHaveBeenCalledWith('org-1', 'd1', 'Fresh sourdough at Harbour Lane Bakery.\nSee you soon!', SAVED_AT);
+    await expect(service.editText('org-1', 'd1', '   ', SEEN)).rejects.toThrow('Write something');
+    await expect(service.editText('org-1', 'd1', 'x'.repeat(2001), SEEN)).rejects.toThrow('under 2000 characters');
     // LinkedIn allows longer posts
     repo.getDraft.mockResolvedValueOnce(draft({ platform: 'linkedin' }));
-    await service.editText('org-1', 'd1', 'x'.repeat(2500));
+    await service.editText('org-1', 'd1', 'x'.repeat(2500), SEEN);
     repo.getDraft.mockResolvedValueOnce(draft({ status: 'APPROVED' }));
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('already approved');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('already approved');
     repo.getDraft.mockResolvedValueOnce(draft({ status: 'REJECTED' }));
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('Bring this post back');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('Bring this post back');
     // approved by another tab between the read and the write
     repo.editText.mockResolvedValueOnce(false);
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('only be changed while it is waiting');
+    repo.getDraft.mockResolvedValueOnce(draft()).mockResolvedValueOnce(draft({ status: 'APPROVED' }));
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('only be changed while it is waiting');
     repo.getDraft.mockResolvedValueOnce(null);
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('Caption not found');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('Caption not found');
+  });
+
+  // QA R13-001: two tabs editing the same post. The older editor's save
+  // must not silently replace the newer correction.
+  describe('only over the version the editor opened', () => {
+    const LATER = new Date(SAVED_AT.getTime() + 60_000);
+    const changed = { status: 409, response: expect.objectContaining({ changedSinceSeen: true }) };
+
+    it('refuses a save from an editor opened before another tab’s change, and keeps that change', async () => {
+      const { service, repo, signals } = makeService();
+      repo.getDraft.mockResolvedValue(draft({ text: 'Reed Tuesday closed for repairs', editedAt: LATER, updatedAt: LATER }));
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', SEEN)).rejects.toMatchObject(changed);
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', PLAIN)).rejects.toMatchObject(changed);
+      // a page from before versions were sent
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', '')).rejects.toMatchObject(changed);
+      expect(repo.editText).not.toHaveBeenCalled();
+      expect(signals.record).not.toHaveBeenCalled();
+    });
+
+    it('saves an edit when the post hasn’t changed since the editor opened, checking that version in the write', async () => {
+      const { service, repo } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      await service.editText('org-1', 'd1', 'Reed Tuesday open until noon', PLAIN);
+      expect(repo.editText).toHaveBeenLastCalledWith('org-1', 'd1', 'Reed Tuesday open until noon', SAVED_AT);
+      // the same words again are still saved
+      await service.editText('org-1', 'd1', draft().text, SEEN);
+      expect(repo.editText).toHaveBeenCalledTimes(2);
+    });
+
+    it('saves twice in a row when the second save sends the version the first one made', async () => {
+      const { service, repo } = makeService();
+      repo.getDraft.mockResolvedValueOnce(draft());
+      await service.editText('org-1', 'd1', 'First correction', SEEN);
+      // the week reloaded after the first save shows its new version
+      repo.getDraft.mockResolvedValueOnce(draft({ text: 'First correction', editedAt: LATER, updatedAt: LATER }));
+      await service.editText('org-1', 'd1', 'Second correction', LATER.toISOString());
+      expect(repo.editText).toHaveBeenNthCalledWith(1, 'org-1', 'd1', 'First correction', SAVED_AT);
+      expect(repo.editText).toHaveBeenNthCalledWith(2, 'org-1', 'd1', 'Second correction', LATER);
+    });
+
+    it('doesn’t refuse a text edit because the profile or brand kit its graphic is drawn from changed', async () => {
+      const { service, repo, graphics, profiles } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      graphics.brandKitUpdatedAt.mockResolvedValue(LATER);
+      profiles.getProfile.mockResolvedValue({ profile: { status: 'READY', fields: profileFields(), updatedAt: LATER } });
+      // the version the screen showed before the brand kit changed
+      await service.editText('org-1', 'd1', 'New text', SEEN);
+      // and the version shown after it
+      await service.editText('org-1', 'd1', 'New text', captionVersion({ updatedAt: SAVED_AT }, { profile: LATER, brandKit: LATER }));
+      expect(repo.editText).toHaveBeenCalledTimes(2);
+    });
+
+    it('says so like any change when the post changes between the check and the write', async () => {
+      const { service, repo, signals } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      repo.editText.mockResolvedValueOnce(false);
+      await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toMatchObject(changed);
+      expect(signals.record).not.toHaveBeenCalled();
+    });
   });
 
   it('points out details in the owner’s wording that the profile doesn’t have, without removing them', async () => {
@@ -1196,7 +1295,7 @@ describe('CaptionService review', () => {
 
     repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date(Date.now() + 60 * 1000) }));
     await expect(service.rewrite('org-1', 'd1', undefined, busy)).rejects.toThrow('has passed');
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('has passed');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('has passed');
     expect(busy.rewrite).toHaveBeenCalledTimes(1);
   });
 
@@ -1265,7 +1364,7 @@ describe('owner signals (content engine E1)', () => {
   it('keeps the text before and after an owner’s edit, and nothing when the text didn’t change', async () => {
     const { service, repo, signals } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    await service.editText('org-1', 'd1', 'Fresh sourdough today.');
+    await service.editText('org-1', 'd1', 'Fresh sourdough today.', SEEN);
     expect(signals.record).toHaveBeenCalledWith('org-1', {
       kind: 'edited',
       ...target,
@@ -1274,7 +1373,7 @@ describe('owner signals (content engine E1)', () => {
       edited: false,
     });
     signals.record.mockClear();
-    await service.editText('org-1', 'd1', `  ${draft().text}  `);
+    await service.editText('org-1', 'd1', `  ${draft().text}  `, SEEN);
     expect(signals.record).not.toHaveBeenCalled();
   });
 
@@ -2395,7 +2494,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     expect(body.posts[0].settings).toEqual({ __type: 'discord', channel: '1234567890' });
 
     repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'card' }));
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
     await expect(service.approve('org-1', 'd1', 'pin', undefined, SEEN)).rejects.toThrow('Choose a board for this post first.');
     await service.approve('org-1', 'd1', 'pin', '987654', SEEN);
     [, body] = posts.createPost.mock.calls[1] as unknown as [string, any];

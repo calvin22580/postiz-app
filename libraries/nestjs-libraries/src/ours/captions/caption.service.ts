@@ -124,6 +124,11 @@ export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource
   drawnFrom
     ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
     : d.updatedAt.toISOString();
+// QA R13-001: whether a version the screen showed is still the post's own
+// (its updatedAt). Saving an edit replaces only the words, so a change to the
+// profile or brand kit a graphic is drawn from doesn't refuse it.
+const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
+  !!version && version.split('~')[0] === d.updatedAt.toISOString();
 // A post as the owner saw it, from an "Approve all"
 export interface SeenCaption {
   id: string;
@@ -142,6 +147,9 @@ const schedulable = (identifier: string, sandboxEnabled: boolean, realEnabled: b
 
 const CHANGED_SINCE_SEEN =
   'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
+// QA R13-001: an edit over words changed elsewhere since the editor opened
+const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
 const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
@@ -666,11 +674,21 @@ export class CaptionService {
     let mediaId: string | null = null;
     // why the channel's own rules refused the post, to tell the owner
     let refused = '';
+    // QA R11-003: the profile or brand kit changed while this was approved
+    let changed = false;
     try {
       // the graphic is drawn now, from the profile and brand kit as they are,
       // and saved to the media library so the post carries it
       const image = [] as { id: string; path: string }[];
       const graphic = await this.renderDraftGraphic(orgId, draft);
+      // Only from the profile and brand kit checked above: a change since
+      // would put a picture on the post that the owner never saw. With no
+      // picture drawn, they are read again now, after the drawing.
+      const used = graphic?.drawnFrom ?? (this.graphicLayoutFor(draft) ? await this.drawnFrom(orgId) : null);
+      if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
+        changed = true;
+        throw new Error('the profile or brand kit changed after the version was checked');
+      }
       if (graphic) {
         const media = await this._graphicService.saveToMediaLibrary(orgId, graphic.png);
         image.push(media);
@@ -732,6 +750,8 @@ export class CaptionService {
         // back as it was, at the version the owner saw, so a retry works
         await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        // the screen reloads the post with its new graphic, and "Approve all" stops
+        if (changed) throw changedSinceSeen();
         throw new HttpException(
           refused
             ? `${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`
@@ -763,8 +783,14 @@ export class CaptionService {
   // Milestone 5: the owner rewrites a caption in their own words. It is their
   // claim about their own business, so it is not dropped like AI text, but
   // the screen points out details the profile doesn't have (see present()).
-  async editText(orgId: string, draftId: string, text: string) {
+  // version: the post's version when the editor opened (QA R13-001). If it
+  // was changed since (in another tab), nothing is saved, so the owner's
+  // edit never silently replaces a newer correction.
+  async editText(orgId: string, draftId: string, text: string, version: string) {
     const draft = await this.waitingDraft(orgId, draftId);
+    if (!sameText(version, draft)) {
+      throw changedSinceSeen(CHANGED_WHILE_EDITING);
+    }
     const clean = text.replace(/\r\n/g, '\n').trim();
     const maxLength =
       CAPTION_PLATFORMS.find((p) => p.key === draft.platform)?.maxLength || 0;
@@ -778,7 +804,12 @@ export class CaptionService {
         400
       );
     }
-    if (!(await this._captionRepository.editText(orgId, draftId, clean))) {
+    // the version checked above, in the write itself: a change since fails it
+    if (!(await this._captionRepository.editText(orgId, draftId, clean, draft.updatedAt))) {
+      const now = await this._captionRepository.getDraft(orgId, draftId);
+      if (now?.status === OursCaptionStatus.PENDING_APPROVAL) {
+        throw changedSinceSeen(CHANGED_WHILE_EDITING);
+      }
       throw new HttpException('This post can only be changed while it is waiting for your approval.', 400);
     }
     // Content engine E1: keep what the text was, so the change can be learnt
@@ -1218,6 +1249,9 @@ export class CaptionService {
           path: d.graphicPath,
           // changes when the profile does, so previews redraw
           profileVersion: profile ? new Date(profile.updatedAt).getTime() : null,
+          // QA R11-003: the same for the brand kit, so a reload that brings a
+          // new version always brings the picture it was drawn with
+          brandVersion: drawnFrom?.brandKit ? new Date(drawnFrom.brandKit).getTime() : null,
         },
       })),
     };

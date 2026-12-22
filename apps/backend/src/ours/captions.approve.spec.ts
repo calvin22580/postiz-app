@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ValidationPipe } from '@nestjs/common';
 import type { Organization } from '@prisma/client';
 import { CaptionsController } from '@gitroom/backend/ours/captions.controller';
-import { ApproveCaptionDto } from '@gitroom/nestjs-libraries/ours/captions/dtos/caption.dto';
+import { ApproveCaptionDto, EditCaptionDto } from '@gitroom/nestjs-libraries/ours/captions/dtos/caption.dto';
 
 vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', () => ({ CaptionService: class {} }));
 
@@ -50,5 +50,27 @@ describe('POST /ours/captions/:id/approve', () => {
     expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', 'general', VERSION, [
       expect.objectContaining(batch[0]),
     ]);
+  });
+});
+
+// QA R13-001: an edit names the version of the post the editor opened
+describe('PUT /ours/captions/:id/text', () => {
+  const validateEdit = (body: unknown): Promise<EditCaptionDto> =>
+    pipe.transform(body, { type: 'body', metatype: EditCaptionDto });
+
+  it('refuses an edit that names no version of the post', async () => {
+    for (const version of [undefined, '', 42, null, 'x'.repeat(65)]) {
+      await expect(validateEdit({ text: 'New words', version })).rejects.toMatchObject({
+        status: 400,
+        response: { message: expect.arrayContaining([expect.stringContaining('Reload this page')]) },
+      });
+    }
+  });
+
+  it('passes the version the editor opened to the service', async () => {
+    const service = { editText: vi.fn(async () => ({ week: null })) };
+    const controller = new CaptionsController(service as never);
+    await controller.editText({ id: 'business-a' } as Organization, 'd1', await validateEdit({ text: 'New words', version: VERSION }));
+    expect(service.editText).toHaveBeenCalledWith('business-a', 'd1', 'New words', VERSION);
   });
 });

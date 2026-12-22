@@ -17,6 +17,9 @@ import {
   type CaptionWeek,
   CHANGED_SINCE_SEEN_ONE,
   CHANGED_SINCE_SEEN_RELOAD,
+  CHANGED_WHILE_EDITING,
+  CHANGED_WHILE_EDITING_RELOAD,
+  isCaptionWeekResponse,
   isChangedSinceSeen,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -153,6 +156,18 @@ export const CaptionCard: FC<{
   const [changedNotice, setChangedNotice] = useState<string | null>(null);
   const shownError = error ?? (caption.status === 'PENDING_APPROVAL' ? changedNotice : null);
   const [draft, setDraft] = useState(caption.text);
+  // QA R13-001: the post the editor's words replace: as it was when the
+  // editor opened, or as shown after a refusal. A save is only over its
+  // version, so a change made since in another tab is never silently
+  // replaced, even if the week reloads in the background meanwhile.
+  const [editBase, setEditBase] = useState({ version: caption.version, text: caption.text });
+  // a save was refused: the editor shows editBase, the post as it was then
+  const [changedWhileEditing, setChangedWhileEditing] = useState(false);
+  // the post as last shown, for a reload that doesn't return the week
+  const latestCaption = useRef(caption);
+  useLayoutEffect(() => {
+    latestCaption.current = caption;
+  });
   const [note, setNote] = useState('');
   // counted the platform's way (on X an emoji counts as two)
   const draftLength = countLength(caption.platform, draft.trim());
@@ -182,7 +197,11 @@ export const CaptionCard: FC<{
   // (for example by "Approve all") or rejected meanwhile, the panels close
   const mode: Mode = caption.status === 'PENDING_APPROVAL' ? chosenMode : 'view';
   useEffect(() => {
-    if (caption.status !== 'PENDING_APPROVAL') setMode('view');
+    if (caption.status !== 'PENDING_APPROVAL') {
+      setMode('view');
+      setChangedNotice(null);
+      setChangedWhileEditing(false);
+    }
   }, [caption.status]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
@@ -305,11 +324,26 @@ export const CaptionCard: FC<{
     </>
   );
 
+  // The post as it is now, after a refusal: from the week the reload
+  // returns, or as shown once reloaded. null: it couldn't be loaded.
+  const reloadPost = async (): Promise<Caption | null> => {
+    try {
+      const result = await onChanged();
+      if (!isCaptionWeekResponse(result)) return latestCaption.current;
+      return result.week?.captions.find((c) => c.id === caption.id) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  // refused: what to do instead when the post changed since it was shown
+  // (QA R13-001: an edit keeps the owner's words in the editor)
   const act = async (
     kind: NonNullable<typeof busy>,
     path: string,
     init: RequestInit,
-    fallback: string
+    fallback: string,
+    refused?: (latest: Caption | null) => void
   ) => {
     setBusy(kind);
     setError(null);
@@ -320,12 +354,11 @@ export const CaptionCard: FC<{
         // QA R11-003: the post changed in another tab. Show the latest version.
         // Nothing was approved, even if it can't be loaded.
         if (await isChangedSinceSeen(res)) {
-          try {
-            await onChanged();
-            setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
-          } catch {
-            setChangedNotice(t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD));
-          }
+          const latest = await reloadPost();
+          if (refused) refused(latest);
+          else if (!latest) setChangedNotice(t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD));
+          // not about a post that is no longer waiting (approved or rejected elsewhere)
+          else if (latest.status === 'PENDING_APPROVAL') setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
           return false;
         }
         setError((await readError(res)) || fallback);
@@ -359,15 +392,44 @@ export const CaptionCard: FC<{
     );
 
   const save = async () => {
-    if (
-      await act(
+    // only over the post this editor opened, or the one it showed after a
+    // refusal
+    let base = editBase;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const refusal: { latest?: Caption | null } = {};
+      const saved = await act(
         'save',
         'text',
-        { method: 'PUT', body: JSON.stringify({ text: draft }) },
-        'We couldn’t save your changes. Please try again.'
-      )
-    ) {
-      setMode('view');
+        { method: 'PUT', body: JSON.stringify({ text: draft, version: base.version }) },
+        'We couldn’t save your changes. Please try again.',
+        (latest) => { refusal.latest = latest; }
+      );
+      if (saved) {
+        setChangedWhileEditing(false);
+        setMode('view');
+        return;
+      }
+      // not refused for a change: the error says why
+      if (refusal.latest === undefined) return;
+      const latest = refusal.latest;
+      if (!latest) {
+        // the latest version couldn't be loaded: never offer an older wording
+        setChangedWhileEditing(false);
+        setChangedNotice(t('ours_caption_changed_while_editing_reload', CHANGED_WHILE_EDITING_RELOAD));
+        return;
+      }
+      // approved or rejected elsewhere: the card shows it as it is now
+      if (latest.status !== 'PENDING_APPROVAL') return;
+      // Only something other than the words changed (its graphic layout,
+      // say): the owner's words still replace exactly the wording they
+      // opened, so save once more over the new version.
+      const unchanged = latest.text === base.text;
+      base = { version: latest.version, text: latest.text };
+      setEditBase(base);
+      if (!unchanged || attempt > 0) {
+        setChangedWhileEditing(true);
+        return;
+      }
     }
   };
 
@@ -539,6 +601,23 @@ export const CaptionCard: FC<{
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
+              {changedWhileEditing && (
+                <div
+                  role="alert"
+                  data-testid="caption-edit-changed"
+                  className="flex flex-col gap-[8px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+                >
+                  <p>{t('ours_caption_changed_while_editing', CHANGED_WHILE_EDITING)}</p>
+                  <span className="text-textItemBlur">{t('ours_caption_changed_current_wording', 'The post as it is now:')}</span>
+                  {/* the wording the next save replaces, not a later reload's */}
+                  <p
+                    data-testid="caption-edit-current"
+                    className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px]"
+                  >
+                    {editBase.text}
+                  </p>
+                </div>
+              )}
               <textarea
                 id={`caption-edit-${caption.id}`}
                 data-testid="caption-edit-text"
@@ -681,7 +760,15 @@ export const CaptionCard: FC<{
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
-          <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'save'}>
+          <SecondaryButton
+            onClick={() => {
+              setChangedWhileEditing(false);
+              setChangedNotice(null);
+              setError(null);
+              setMode('view');
+            }}
+            disabled={busy === 'save'}
+          >
             Cancel
           </SecondaryButton>
         </div>
@@ -704,7 +791,10 @@ export const CaptionCard: FC<{
               disabled={!!busy}
               onClick={() => {
                 setDraft(caption.text);
+                setEditBase({ version: caption.version, text: caption.text });
+                setChangedWhileEditing(false);
                 setError(null);
+                setChangedNotice(null);
                 setMode('edit');
               }}
             >
@@ -715,6 +805,7 @@ export const CaptionCard: FC<{
               disabled={!!busy || !canRewrite}
               onClick={() => {
                 setError(null);
+                setChangedNotice(null);
                 setMode('rewrite');
               }}
             >

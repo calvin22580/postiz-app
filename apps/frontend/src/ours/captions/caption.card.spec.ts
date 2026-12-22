@@ -51,7 +51,7 @@ const caption = (over: Partial<Caption> = {}): Caption => ({
   previousText: null,
   maxLength: 63206,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
   ...over,
 });
 
@@ -564,6 +564,213 @@ describe('approving a post that changed since it was shown', () => {
     expect(screen.queryByTestId('caption-error')).toBeNull();
     expect(screen.queryByText(/Check it before approving/)).toBeNull();
     view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+    expect(screen.queryByText(/Check it before approving/)).toBeNull();
+  });
+
+  it('doesn’t bring the notice back when the post is restored, or keep it while editing or rewriting', async () => {
+    serverFetch.mockResolvedValue(changed());
+    const view = render(card(props()));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+    // restored in another tab: the owner hasn't just tried to approve it
+    view.rerender(card(props()));
+    expect(screen.queryByText(/Check it before approving/)).toBeNull();
+    for (const action of ['caption-edit', 'caption-rewrite']) {
+      await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+      expect(screen.getByTestId('caption-error').textContent).toContain('Check it before approving');
+      fireEvent.click(screen.getByTestId(action));
+      expect(screen.queryByText(/Check it before approving/)).toBeNull();
+      view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+      view.rerender(card(props()));
+    }
+  });
+});
+
+// QA R13-001: two tabs edit the same post. The older editor's save must not
+// silently replace the newer correction.
+describe('saving an edit after the post changed elsewhere', () => {
+  const OPENED = '2026-12-12T09:00:00.000Z';
+  const NEWER = '2026-12-12T09:05:00.000Z';
+  const CORRECTION = 'Reed Tuesday closed for repairs';
+  const MINE = 'Reed Tuesday open until noon';
+  const changed = () => ({
+    ok: false,
+    status: 409,
+    clone() { return this; },
+    json: async () => ({ statusCode: 409, message: 'changed', changedSinceSeen: true }),
+  });
+  const sent = (call: number) => JSON.parse(serverFetch.mock.calls[call][1].body);
+  const textarea = () => screen.getByTestId('caption-edit-text') as HTMLTextAreaElement;
+
+  it('sends the version the editor opened, keeps the owner’s words and shows the post as it is now', async () => {
+    serverFetch.mockResolvedValueOnce(changed());
+    const p = props({ caption: caption({ version: OPENED }) });
+    const view = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    // the week reloads in the background with the other tab's correction
+    view.rerender(card({ ...p, caption: caption({ version: NEWER, text: CORRECTION }) }));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+
+    expect(serverFetch).toHaveBeenCalledWith('/ours/captions/caption-1/text', expect.objectContaining({ method: 'PUT' }));
+    expect(sent(0)).toEqual({ text: MINE, version: OPENED });
+    expect(p.onChanged).toHaveBeenCalledTimes(1);
+    // still editing, with the owner's words, told plainly, and shown the current wording
+    expect(textarea().value).toBe(MINE);
+    expect(screen.getByTestId('caption-edit-changed').textContent).toContain('changed somewhere else');
+    expect(screen.getByTestId('caption-edit-changed').textContent).toContain('haven’t saved your changes');
+    expect(screen.getByTestId('caption-edit-current').textContent).toBe(CORRECTION);
+    expect(screen.queryByTestId('caption-text')).toBeNull();
+
+    // choosing to save their words now is over the version they were shown
+    serverFetch.mockResolvedValueOnce({ ok: true });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(sent(1)).toEqual({ text: MINE, version: NEWER });
+    expect(screen.queryByTestId('caption-edit-text')).toBeNull();
+  });
+
+  it('saves twice in a row, each time over the version the editor opened', async () => {
+    serverFetch.mockResolvedValue({ ok: true });
+    const p = props({ caption: caption({ version: OPENED }) });
+    const view = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: CORRECTION } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    // the reloaded week carries the first save's version
+    view.rerender(card({ ...p, caption: caption({ version: NEWER, text: CORRECTION }) }));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    expect(textarea().value).toBe(CORRECTION);
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+
+    expect(sent(0)).toEqual({ text: CORRECTION, version: OPENED });
+    expect(sent(1)).toEqual({ text: MINE, version: NEWER });
+    expect(screen.queryByTestId('caption-edit-changed')).toBeNull();
+    expect(screen.queryByTestId('caption-error')).toBeNull();
+  });
+
+  it('keeps the owner’s words and says to reload when the latest version can’t be loaded', async () => {
+    const onChanged = vi.fn(async () => { throw new Error('offline'); });
+    serverFetch.mockResolvedValueOnce(changed());
+    render(card(props({ onChanged })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(textarea().value).toBe(MINE);
+    const alert = screen.getByTestId('caption-error').textContent;
+    expect(alert).toContain('haven’t saved your changes');
+    expect(alert).toContain('reload this page');
+    expect(alert).not.toContain('approved');
+    // the old wording isn't offered as the current one
+    expect(screen.queryByTestId('caption-edit-changed')).toBeNull();
+  });
+
+  const THIRD = 'Reed Tuesday closed all day';
+  const LATEST = '2026-12-12T09:10:00.000Z';
+  // what the week reload answers with: this post as it is now
+  const reloaded = (post: Partial<Caption>) => ({
+    week: { captions: [caption(post)] },
+    nextWeekStart: '2026-12-14',
+    organizationId: 'org-1',
+  });
+
+  it('keeps saving over the wording it showed after a refusal, even when a background reload brings a newer one', async () => {
+    const onChanged = vi.fn(async () => reloaded({ version: NEWER, text: CORRECTION }));
+    serverFetch.mockResolvedValue(changed());
+    const p = props({ caption: caption({ version: OPENED }), onChanged });
+    const view = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(screen.getByTestId('caption-edit-current').textContent).toBe(CORRECTION);
+
+    // another tab saves a third wording, and the week reloads in the background
+    view.rerender(card({ ...p, caption: caption({ version: LATEST, text: THIRD }) }));
+    // the box still shows the wording the next save replaces
+    expect(screen.getByTestId('caption-edit-current').textContent).toBe(CORRECTION);
+    onChanged.mockResolvedValueOnce(reloaded({ version: LATEST, text: THIRD }));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    // over the version shown, so the third wording is refused, not replaced
+    expect(sent(1)).toEqual({ text: MINE, version: NEWER });
+    expect(screen.getByTestId('caption-edit-current').textContent).toBe(THIRD);
+    expect(textarea().value).toBe(MINE);
+  });
+
+  it('drops the wording it offered when a second refusal can’t load the latest version', async () => {
+    const onChanged = vi.fn(async (): Promise<unknown> => reloaded({ version: NEWER, text: CORRECTION }));
+    serverFetch.mockResolvedValue(changed());
+    render(card(props({ caption: caption({ version: OPENED }), onChanged })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(screen.getByTestId('caption-edit-changed')).toBeTruthy();
+    onChanged.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(textarea().value).toBe(MINE);
+    expect(screen.queryByTestId('caption-edit-changed')).toBeNull();
+    expect(screen.getByTestId('caption-error').textContent).toContain('reload this page');
+  });
+
+  it.each([
+    ['the week the reload returns', true],
+    ['the week as shown once reloaded', false],
+  ])('saves the owner’s words when only the post’s graphic changed meanwhile (%s)', async (_how, returnsWeek) => {
+    // the layout changed in this tab or another: a new version, the same words
+    const onChanged = vi.fn(async () => (returnsWeek ? reloaded({ version: NEWER }) : undefined));
+    serverFetch.mockResolvedValueOnce(changed()).mockResolvedValueOnce({ ok: true });
+    const p = props({ caption: caption({ version: OPENED }), onChanged });
+    const view = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    if (!returnsWeek) view.rerender(card({ ...p, caption: caption({ version: NEWER }) }));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(sent(0)).toEqual({ text: MINE, version: OPENED });
+    expect(sent(1)).toEqual({ text: MINE, version: NEWER });
+    expect(screen.queryByTestId('caption-edit-text')).toBeNull();
+    expect(screen.queryByTestId('caption-edit-changed')).toBeNull();
+    expect(screen.queryByTestId('caption-error')).toBeNull();
+  });
+
+  it('still refuses when the words changed too, after saving once more over a graphic change', async () => {
+    const onChanged = vi.fn(async () => reloaded({ version: NEWER }));
+    serverFetch.mockResolvedValue(changed());
+    render(card(props({ caption: caption({ version: OPENED }), onChanged })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    onChanged.mockResolvedValueOnce(reloaded({ version: NEWER })).mockResolvedValueOnce(reloaded({ version: LATEST, text: THIRD }));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(serverFetch).toHaveBeenCalledTimes(2);
+    expect(sent(1)).toEqual({ text: MINE, version: NEWER });
+    expect(screen.getByTestId('caption-edit-current').textContent).toBe(THIRD);
+    expect(textarea().value).toBe(MINE);
+  });
+
+  it('clears what it said about the refused save when the owner cancels', async () => {
+    const onChanged = vi.fn(async () => { throw new Error('offline'); });
+    serverFetch.mockResolvedValueOnce(changed());
+    render(card(props({ onChanged })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(screen.getByTestId('caption-error')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('caption-edit-text')).toBeNull();
+    expect(screen.queryByTestId('caption-error')).toBeNull();
+  });
+
+  it('says nothing about checking a refused approval once the reload shows the post rejected elsewhere', async () => {
+    const rejectedElsewhere = { status: 'REJECTED' as const, rejectedAt: '2026-12-12T10:00:00Z' };
+    // the reloaded week reaches the card before the reload's answer does
+    const onChanged = vi.fn(async () => {
+      view.rerender(card({ ...p, caption: caption(rejectedElsewhere) }));
+      return reloaded(rejectedElsewhere);
+    });
+    serverFetch.mockResolvedValueOnce(changed());
+    const p = props({ onChanged });
+    const view = render(card(p));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    // brought back in that tab later
+    view.rerender(card(p));
     expect(screen.queryByText(/Check it before approving/)).toBeNull();
   });
 });

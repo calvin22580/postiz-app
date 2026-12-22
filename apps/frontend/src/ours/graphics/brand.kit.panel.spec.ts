@@ -87,3 +87,26 @@ it('reloads the weekly posts after the brand kit changes', async () => {
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   expect(mutate).toHaveBeenCalledWith(updated, { revalidate: false });
 });
+
+// QA R11-003: the posts' versions are stale until they reload, so the panel
+// waits for that; a failed reload is not reported as a failed save
+it('stays busy until the weekly posts have reloaded, and survives a failed reload', async () => {
+  let finish: (value?: unknown) => void = () => undefined;
+  const onSaved = vi.fn()
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+    .mockRejectedValueOnce(new Error('week reload failed'));
+  render(createElement(BrandKitPanel, { onSaved }));
+  fireEvent.click(screen.getByText('Your graphics'));
+  fireEvent.change(screen.getByLabelText('Brand colour'), { target: { value: '#345678' } });
+  const updated = { ...kit, colour: '#345678', updatedAt: '2026-12-22T09:20:00Z' };
+  request.mockResolvedValue({ ok: true, json: async () => updated });
+  fireEvent.click(screen.getByText('Save colour'));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect((screen.getByLabelText('Brand colour') as HTMLInputElement).disabled).toBe(true);
+  finish();
+  await waitFor(() => expect((screen.getByLabelText('Brand colour') as HTMLInputElement).disabled).toBe(false));
+  fireEvent.click(screen.getByText('Save colour'));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect((screen.getByLabelText('Brand colour') as HTMLInputElement).disabled).toBe(false));
+  expect(screen.queryByRole('alert')).toBeNull();
+});

@@ -2,7 +2,7 @@
 // OURS (2026-12-21): a graphic preview is asked for only once the brand kit
 // is known, so it is drawn once.
 import { createElement } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { CaptionGraphic } from './caption.graphic';
@@ -11,7 +11,8 @@ const { useCaptionGraphic } = vi.hoisted(() => ({
   useCaptionGraphic: vi.fn((_id: string, _version: string | null): { data?: string; error?: Error } => ({})),
 }));
 
-vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => vi.fn() }));
+const serverFetch = vi.hoisted(() => vi.fn());
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ useCaptionGraphic }));
 
 afterEach(() => {
@@ -39,7 +40,7 @@ const caption = (over: Partial<Caption> = {}): Caption => ({
   previousText: null,
   maxLength: 63206,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1 },
+  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1, brandVersion: null },
   ...over,
 });
 const versions = () => useCaptionGraphic.mock.calls.map(([, version]) => version);
@@ -64,11 +65,44 @@ it('asks for the preview with the brand kit in its key once the kit is known', (
 it('shows an approved post’s attached graphic straight away, without a preview', () => {
   render(
     createElement(CaptionGraphic, {
-      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1 } }),
+      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1, brandVersion: null } }),
       brandVersion: null,
       onChanged: vi.fn(),
     })
   );
   expect(screen.getByTestId('caption-graphic-image').getAttribute('src')).toBe('/uploads/g.png');
   expect(new Set(versions())).toEqual(new Set([null]));
+});
+
+// QA R11-003: another tab changed the brand kit. The approval answered 409
+// and the week reloaded with a new version, while this tab's own copy of the
+// kit is unchanged. The old picture must not stay on screen.
+it('asks for a new preview when the week reloads with a newer brand kit, even if this tab’s kit hasn’t', () => {
+  const props = { brandVersion: '#123456-2026-12-01', onChanged: vi.fn() };
+  const before = caption({ graphic: { ...caption().graphic, brandVersion: 1 } });
+  const view = render(createElement(CaptionGraphic, { caption: before, ...props }));
+  const old = versions().at(-1);
+  useCaptionGraphic.mockClear();
+  const after = caption({
+    version: '2026-12-12T09:00:00.000Z~1~2',
+    graphic: { ...caption().graphic, brandVersion: 2 },
+  });
+  view.rerender(createElement(CaptionGraphic, { caption: after, ...props }));
+  expect(versions().at(-1)).not.toBeNull();
+  expect(versions().at(-1)).not.toBe(old);
+});
+
+// QA R13-001: the week reload after a layout change rejects when it fails
+// (the posts stay on screen), so the graphic says so instead of leaving an
+// unhandled rejection.
+it('says the graphic changed but can’t be shown yet when the posts can’t be reloaded', async () => {
+  serverFetch.mockResolvedValueOnce({ ok: true });
+  const onChanged = vi.fn(async () => { throw new Error('offline'); });
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged }));
+  await act(async () => {
+    fireEvent.change(screen.getByTestId('caption-graphic-layout'), { target: { value: 'card' } });
+  });
+  expect(serverFetch).toHaveBeenCalledWith('/ours/captions/caption-1/graphic', expect.objectContaining({ method: 'PUT' }));
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toContain('Reload this page to see it');
 });
