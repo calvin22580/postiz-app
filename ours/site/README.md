@@ -215,7 +215,8 @@ no build step:
 - The layout lives in `pages/guide.mjs`. To add a guide, add its words: the page,
   the list, the search box, the sitemap and its example month all follow. Each
   guide says its `group` in the list, `one` for the question headings ("a law
-  firm") and `also`, the other names people type in the search box.
+  firm"), `also`, the other names people type in the search box, and `related`,
+  the two guides its reader would look at next.
 - A guide's three example posts can each name a `photo` in `public/photos/` and
   its `alt`. Without one, the page shows its `shot`: the photo to take. `lead` is the largest text after the
   heading, so start it with the advice.

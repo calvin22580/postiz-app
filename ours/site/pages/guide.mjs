@@ -22,9 +22,10 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const plural = t.h1Html.replace(/^.* for /, '');
-  // Five others, the same kind of work first. Starting after this one gives every guide its share of links.
+  // Five others: the two its reader would look at next (`related`), then the same kind of work. Starting after this one gives every guide its share of links.
   const rest = [...trades.slice(trades.indexOf(t) + 1), ...trades.slice(0, trades.indexOf(t))];
-  const near = [...rest.filter(({ group }) => group === t.group), ...rest.filter(({ group }) => group !== t.group)].slice(0, 5);
+  const related = t.related.map(slug => trades.find(other => other.slug === slug));
+  const near = [...new Set([...related, ...rest.filter(({ group }) => group === t.group), ...rest])].slice(0, 5);
   const contents = [
     ['In short', '#short'], [`How people choose`, '#customers'], ['What to post', '#ideas'], ['Posts to copy', '#fill-in'],
     ['When to start', '#start'], ['Your year', '#year'], ['Advertising rules', '#rules'], ['Questions', '#questions'],

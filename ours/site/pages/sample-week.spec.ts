@@ -104,8 +104,9 @@ it('shows the price and channels Autumn sells', () => {
 });
 
 it('connects a channel before composing the first post in the app', () => {
-  const firstAnswer = html(read('index.html')).querySelector('.faq details p');
-  expect(firstAnswer?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*Create Post.*Schedule/);
+  const answers = [...html(read('index.html')).querySelectorAll('.faq details')];
+  const written = answers.find((answer) => answer.querySelector('summary')?.textContent === 'Can I use posts I’ve already written?');
+  expect(written?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*Create Post.*Schedule/);
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
     expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
   }

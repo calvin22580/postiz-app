@@ -26,17 +26,18 @@ export const trades = [
   {
     slug: 'restaurants-and-cafes',
     group: 'Food, shops and beauty',
-    one: 'a restaurant, café or pub',
+    one: 'a restaurant or café',
     also: ['bar', 'coffee shop', 'takeaway', 'bakery', 'caterer', 'food truck'],
+    related: ['pubs', 'butchers-and-farm-shops'],
     name: 'Restaurants and cafés',
     short: 'Specials, bookings, events and the drinks advertising rules.',
-    title: 'Social media for restaurants, cafés and pubs | Kanosena',
+    title: 'Social media for restaurants and cafés | Kanosena',
     description:
-      'Plan a week of social posts for your UK restaurant, café or pub. Try a sample calendar and check the rules for food and drink advertising.',
-    h1Html: '<span class="hl">Social media</span> for restaurants, cafés and pubs',
+      'Plan a week of social posts for your UK restaurant or café. Try a sample calendar and check the rules for food and drink advertising.',
+    h1Html: '<span class="hl">Social media</span> for restaurants and cafés',
     lede:
       'Lunch bookings and late openings need different reminders. Plan a week around when customers make their plans, then check the rules for food and drink posts.',
-    ideasIntro: 'Posts that give people a reason to visit, and a reason to come back.',
+    ideasIntro: 'Six ways to answer “where shall we go?”',
     ideas: [
       ['Specials and new dishes', 'Show the plate, say what is in it and when it is on. A weekly special gives people a reason to come back and a reason to follow you.'],
       ['Opening hours and changes', 'Bank holiday hours, a private event, a closed kitchen. Posting changes early saves wasted journeys and phone calls.'],
@@ -99,6 +100,7 @@ export const trades = [
     group: 'Food, shops and beauty',
     one: 'a hair or beauty salon',
     also: ['hairdresser', 'barber', 'nail salon', 'beautician', 'beauty therapist', 'massage', 'tattoo', 'makeup artist', 'spa'],
+    related: ['aesthetic-clinics', 'photographers-and-weddings'],
     name: 'Hair and beauty salons',
     short: 'Your work, free appointments, vouchers and the Botox advertising rule.',
     title: 'Social media for hair and beauty salons | Kanosena',
@@ -107,7 +109,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for hair and beauty salons',
     lede:
       'An empty chair on Friday needs an early reminder. A colour care tip can wait until the weekend. Try putting both in your salon calendar.',
-    ideasIntro: 'Posts that show your work and give clients a reason to come back.',
+    ideasIntro: 'Start with the chair, the colour and the person holding the scissors.',
     ideas: [
       ['Recent work, with permission', 'A fresh cut, a colour, a set of nails. Ask the client before you post, and say which service it was.'],
       ['Gaps in the book', 'A free slot on Thursday afternoon is worth a quick post. Give the day, the time and how to book.'],
@@ -165,15 +167,16 @@ export const trades = [
     group: 'Home and property',
     one: 'a tradesperson',
     also: ['plumber', 'electrician', 'builder', 'heating engineer', 'gas engineer', 'boiler', 'roofer', 'roofing', 'plasterer', 'painter', 'decorator', 'joiner', 'carpenter', 'tiler', 'kitchen fitter', 'bathroom fitter', 'locksmith', 'handyman'],
+    related: ['builders', 'garages'],
     name: 'Plumbers, electricians and other trades',
     short: 'Finished jobs, seasonal reminders and the rules on logos and reviews.',
-    title: 'Social media for tradespeople | Kanosena',
+    title: 'Social media for tradespeople: what to post | Kanosena',
     description:
       'Plan social posts around jobs and seasonal reminders. A sample calendar and advertising rules for UK plumbers, electricians, builders and roofers.',
     h1Html: '<span class="hl">Social media</span> for plumbers, electricians and builders',
     lede:
       'A winter service reminder can go in the calendar before the first cold spell. See how to fit practical tips and examples of finished jobs around it.',
-    ideasIntro: 'Posts that show you are local, reliable and good at what you do.',
+    ideasIntro: 'You can take most of these photos before you pack the van.',
     ideas: [
       ['Finished jobs, with the customer’s agreement', 'Before and after photos, what the problem was and how you fixed it. Leave out house numbers, number plates and anything that shows where someone lives.'],
       ['Seasonal reminders', 'Boiler services before winter, gutters after the leaves fall, outdoor work in spring.'],
@@ -232,15 +235,16 @@ export const trades = [
     group: 'Home and property',
     one: 'an estate agent',
     also: ['property', 'real estate', 'realtor'],
+    related: ['letting-agents', 'mortgage-brokers'],
     name: 'Estate agents',
     short: 'Listings, local guides and the material information rules.',
-    title: 'Social media for estate agents | Kanosena',
+    title: 'Social media for estate agents: what to post | Kanosena',
     description:
-      'Plan social posts for UK estate and letting agents. Try a sample week of listings and local updates, and check material information rules.',
-    h1Html: '<span class="hl">Social media</span> for estate and letting agents',
+      'Plan social posts for UK estate agents. Try a sample week of listings and local updates, and check material information rules.',
+    h1Html: '<span class="hl">Social media</span> for estate agents',
     lede:
       'Give a new listing room in the calendar alongside local news and advice for landlords. Check the details again before a scheduled property post goes out.',
-    ideasIntro: 'Posts that show sellers and landlords how well you know the area.',
+    ideasIntro: 'Sellers and landlords want to see that you know their street.',
     ideas: [
       ['New listings and price changes', 'Include the price or rent, EPC rating if the home needs one, council tax band and tenure, so the post works as a proper listing.'],
       ['Sold and let agreed', 'A simple “sold” or “let agreed” post shows you are busy. Never share buyers’ or tenants’ details.'],
@@ -317,15 +321,16 @@ export const trades = [
     group: 'Professional services and industry',
     one: 'an accountant',
     also: ['bookkeeper', 'tax adviser', 'payroll'],
+    related: ['financial-advisers', 'law-firms'],
     name: 'Accountants and bookkeepers',
     short: 'Tax deadlines, Making Tax Digital and how you describe your firm.',
-    title: 'Social media for accountants | Kanosena',
+    title: 'Social media for accountants: what to post | Kanosena',
     description:
       'Plan reminders around UK tax dates. Try a sample social media calendar for accountants and bookkeepers and check the rules for describing your firm.',
     h1Html: '<span class="hl">Social media</span> for accountants and bookkeepers',
     lede:
       'A reminder is worth more while clients still have time to act. Work back from the deadline to plan when to ask for records and when to follow up.',
-    ideasIntro: 'Posts that keep you in mind when a deadline comes round.',
+    ideasIntro: 'Clients remember you at the deadline. These are for the months in between.',
     ideas: [
       ['Deadline reminders', 'Self Assessment, payments on account, VAT and year end. Post early, then again close to the date.'],
       ['What has changed', 'New thresholds, Making Tax Digital, Budget announcements. A short, plain explanation and an offer to help.'],
@@ -387,9 +392,10 @@ export const trades = [
     group: 'Health, care and pets',
     one: 'a dentist',
     also: ['dentist', 'orthodontist', 'hygienist'],
+    related: ['aesthetic-clinics', 'opticians'],
     name: 'Dental practices',
     short: 'New patients, oral health tips and what the GDC expects.',
-    title: 'Social media for dental practices | Kanosena',
+    title: 'Social media for dental practices: what to post | Kanosena',
     description:
       'Plan a week of social posts for a UK dental practice, from patient updates to everyday tips. Review the GDC advertising rules.',
     h1Html: '<span class="hl">Social media</span> for dental practices',
@@ -453,16 +459,17 @@ export const trades = [
     group: 'Food, shops and beauty',
     one: 'an independent shop',
     also: ['retail', 'boutique', 'gift shop', 'florist', 'bookshop', 'butcher', 'deli'],
+    related: ['bed-and-furniture-shops', 'butchers-and-farm-shops'],
     checked: '22/12/2026',
     name: 'Independent shops',
     short: 'New stock, gift dates and the rules for sales and giveaways.',
-    title: 'Social media for independent shops | Kanosena',
+    title: 'Social media for independent shops: what to post | Kanosena',
     description:
       'Plan a week of social posts for your UK independent shop. See gift dates for 2027, posts to fill in and the rules for prices, sales and giveaways.',
     h1Html: '<span class="hl">Social media</span> for independent shops',
     lede:
       'Something new arrives most weeks, so you’re rarely short of a post. Show the item, the price and when you’re open, and plan ahead for the big gift dates.',
-    ideasIntro: 'Posts that bring local people through the door this week.',
+    ideasIntro: 'What’s on the shelf, who’s behind the till and why to come in today.',
     ideas: [
       ['New arrivals', 'One item, one clear photo, the price and how many you have.'],
       ['Gift ideas by budget', 'Three things under a set amount, a few weeks before the date.'],
@@ -520,6 +527,7 @@ export const trades = [
     group: 'Leisure and events',
     one: 'a gym or studio',
     also: ['personal trainer', 'pt', 'yoga', 'pilates', 'fitness', 'martial arts', 'dance'],
+    related: ['osteopaths-and-chiropractors', 'childrens-classes'],
     checked: '22/12/2026',
     name: 'Gyms and fitness studios',
     short: 'Beginners, class spaces and the rules on results and prices.',
@@ -529,7 +537,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for gyms and studios',
     lede:
       'Many people want to start and feel nervous about it. Show them who’ll meet them at the door, then say exactly when to turn up and what it costs.',
-    ideasIntro: 'Posts that make a first visit feel possible.',
+    ideasIntro: 'Write for the person who’s been meaning to come since last year.',
     ideas: [
       ['Spaces in classes', 'The class, the day, who it suits and how to book.'],
       ['What a first visit is like', 'Who meets you, what to bring and how long it takes.'],
@@ -591,6 +599,7 @@ export const trades = [
     group: 'Home and property',
     one: 'a gardener or landscaper',
     also: ['landscaping', 'tree surgeon', 'lawn care', 'garden design'],
+    related: ['tradespeople', 'pet-businesses'],
     checked: '22/12/2026',
     name: 'Gardeners and landscapers',
     short: 'Before and afters, busy months, nesting birds and garden waste.',
@@ -600,7 +609,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for gardeners and landscapers',
     lede:
       'Your work changes with the seasons, and so does the number of people looking for it. Take photos all summer, then use them when it’s quiet.',
-    ideasIntro: 'Posts that show what you do and where you do it.',
+    ideasIntro: 'Name the job, name the village and show the hedge.',
     ideas: [
       ['Before and after', 'Same spot, same height, with the owner’s permission. Name the town, not the street.'],
       ['Space on your round', 'How many gardens you can take on, where, and on which days.'],
@@ -663,6 +672,7 @@ export const trades = [
     group: 'Health, care and pets',
     one: 'a dog groomer or pet business',
     also: ['dog groomer', 'dog walker', 'pet sitter', 'kennels', 'cattery', 'dog trainer'],
+    related: ['vets', 'gardeners-and-landscapers'],
     checked: '22/12/2026',
     name: 'Dog groomers and pet businesses',
     short: 'Free slots, first visits and the rules on licences and claims.',
@@ -672,7 +682,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for dog groomers and pet businesses',
     lede:
       'People everywhere will like a dog photo. The ones who book live nearby, so name the town, the service and the next free slot.',
-    ideasIntro: 'Posts that turn a nice photo into a local booking.',
+    ideasIntro: 'You’ll never run out of photos. These give them something to say.',
     ideas: [
       ['Dog of the day', 'A calm, happy dog, what you did, and your next free slot. Ask the owner first.'],
       ['Free slots', 'The day, the time, the size of dog it suits and the price.'],
@@ -729,6 +739,7 @@ export const trades = [
     group: 'Leisure and events',
     one: 'a wedding photographer or supplier',
     also: ['photographer', 'videographer', 'florist', 'cake maker', 'wedding venue', 'wedding planner', 'dj', 'events'],
+    related: ['bnbs-and-holiday-lets', 'hair-and-beauty-salons'],
     checked: '22/12/2026',
     name: 'Photographers and wedding suppliers',
     short: 'Dates left, real weddings, and permission to share pictures.',
@@ -738,7 +749,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for photographers and wedding suppliers',
     lede:
       'Couples are choosing a person as well as a portfolio. Let them see who’ll turn up on the day, and be clear about the dates you have left.',
-    ideasIntro: 'Posts that show your work and what you’re like to work with.',
+    ideasIntro: 'Couples and families are choosing a person as well as a picture.',
     ideas: [
       ['Who you are', 'Your face, how you work and where. One post like this now and then.'],
       ['One real wedding', 'A few pictures, one true moment and a credit for every supplier. Ask the couple first.'],
@@ -799,6 +810,7 @@ export const trades = [
     group: 'Leisure and events',
     one: 'a B&B or holiday let',
     also: ['bed and breakfast', 'guest house', 'guesthouse', 'hotel', 'airbnb', 'holiday cottage', 'campsite', 'glamping'],
+    related: ['travel-agents', 'photographers-and-weddings'],
     checked: '22/12/2026',
     name: 'B&Bs and holiday lets',
     short: 'Gaps to fill, past guests and what your adverts must show.',
@@ -808,7 +820,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for B&amp;Bs and holiday lets',
     lede:
       'Your past guests are the easiest to bring back. Share what’s good nearby, be honest about the season, and post a gap while there’s still time to fill it.',
-    ideasIntro: 'Posts that fill gaps and bring guests back.',
+    ideasIntro: 'The view is a start. Then tell people what it’s like to stay.',
     ideas: [
       ['Gaps to fill', 'The dates, who it sleeps and the full price. Post it a few weeks before.'],
       ['What’s good this week', 'Somewhere you went yourself, and what you honestly thought.'],

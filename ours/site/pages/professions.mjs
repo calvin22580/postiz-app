@@ -68,6 +68,7 @@ export const professions = [
     group: 'Childcare, education and charities',
     one: 'a nursery',
     also: ['nursery', 'childminder', 'pre-school', 'playgroup', 'childcare', 'day nursery'],
+    related: ['childrens-classes', 'tutors'],
     checked: '22/12/2026',
     name: 'Nurseries and childminders',
     short: 'Funded hours, open days and keeping children’s photos private.',
@@ -77,7 +78,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for nurseries and childminders',
     lede:
       'Parents want to picture their child’s day with you. Show the room, the food and the garden, say when places come up, and keep the children themselves off the page.',
-    ideasIntro: 'Posts that answer what parents ask on a visit.',
+    ideasIntro: 'Think of what parents ask as they put their coats back on.',
     ideas: [
       ['Places coming up', 'The age group, the days and the start date. Parents plan months ahead.'],
       ['The room before anyone arrives', 'Paint out, blocks stacked, coat pegs empty. It shows the day without showing a child.'],
@@ -138,6 +139,7 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a law firm',
     also: ['solicitor', 'solicitors', 'lawyer', 'conveyancer', 'conveyancing', 'wills', 'family law'],
+    related: ['estate-agents', 'accountants'],
     checked: '22/12/2026',
     name: 'Law firms',
     short: 'Plain-English explainers, fees and what the SRA expects.',
@@ -147,7 +149,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for law firms',
     lede:
       'Most people meet a solicitor a few times in their life and don’t know what happens next. Explain one stage at a time, say who they’ll speak to, and keep every client out of it.',
-    ideasIntro: 'Posts for people buying a home, making a will or going through a separation.',
+    ideasIntro: 'Your readers are buying a home, making a will or going through a separation. They may never have needed a lawyer before.',
     ideas: [
       ['One stage, explained', 'What searches are, what exchange means, what probate involves. One idea in each post.'],
       ['What to bring', 'The papers and proof of identity you need at a first meeting.'],
@@ -210,6 +212,7 @@ export const professions = [
     group: 'Cars and driving',
     one: 'a garage',
     also: ['garage', 'mechanic', 'MOT centre', 'car repairs', 'tyres', 'bodyshop'],
+    related: ['car-dealers', 'driving-instructors'],
     checked: '22/12/2026',
     name: 'Garages and MOT centres',
     short: 'MOT rushes, honest repairs and prices with VAT in.',
@@ -219,7 +222,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for garages',
     lede:
       'Drivers worry about paying for work they didn’t need. Show the worn part, say what it cost to put right, and remind people about their MOT before everyone else does.',
-    ideasIntro: 'Posts that show drivers how you work.',
+    ideasIntro: 'Drivers can’t see under the car. You can show them.',
     ideas: [
       ['The worn part', 'The old brake pad next to the new one. No sales pitch needed.'],
       ['MOT reminders', 'Post before the September rush, while you still have slots.'],
@@ -282,6 +285,7 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'a therapist',
     also: ['counsellor', 'counselling', 'therapy', 'psychotherapist', 'psychologist', 'CBT', 'couples counselling'],
+    related: ['osteopaths-and-chiropractors', 'tutors'],
     checked: '22/12/2026',
     name: 'Therapists and counsellors',
     short: 'Being found without breaking confidence or making claims.',
@@ -354,10 +358,11 @@ export const professions = [
     group: 'Home and property',
     one: 'a builder',
     also: ['builder', 'building company', 'extensions', 'loft conversions', 'renovation', 'construction'],
+    related: ['architects', 'kitchen-and-bathroom-showrooms'],
     checked: '22/12/2026',
     name: 'Builders',
     short: 'Long projects, stage by stage, and contracts signed at home.',
-    title: 'Social media for builders | Kanosena',
+    title: 'Social media for builders: what to post | Kanosena',
     description:
       'Turn one extension or loft into months of posts. See how UK homeowners choose a builder, when they start looking in 2027 and the rules on contracts.',
     h1Html: '<span class="hl">Social media</span> for builders',
@@ -417,7 +422,7 @@ export const professions = [
     faq: [
       ['What can I post when every job takes months?', 'Post the stage you’re at. Groundworks, walls, roof, first fix, plaster and snagging are six posts from one house.'],
       ['Can I show a customer’s home?', 'Ask them first, and again when it’s finished. Leave out the address, the number and anything that shows when they’re away.'],
-      ['How is this different from the tradespeople guide?', 'It’s for projects that run for weeks or months. If most of your jobs take a day or two, use the guide for tradespeople.'],
+      ['How is this different from the tradespeople guide?', 'It’s for builders and construction firms whose projects run for weeks or months. If most of your jobs take a day or two, use the guide for tradespeople.'],
     ],
   },
 
@@ -426,6 +431,7 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'a vet practice',
     also: ['vet', 'veterinary practice', 'veterinary surgery', 'animal hospital', 'vet nurse'],
+    related: ['pet-businesses', 'pharmacies'],
     checked: '22/12/2026',
     name: 'Vets',
     short: 'New price list rules, seasonal warnings and medicines you can’t advertise.',
@@ -498,6 +504,7 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a bank',
     also: ['building society', 'credit union', 'bank branch', 'savings', 'lender'],
+    related: ['mortgage-brokers', 'charities'],
     checked: '22/12/2026',
     name: 'Banks, building societies and credit unions',
     short: 'Branch news, scam warnings and the FCA’s rules for posts.',
@@ -507,7 +514,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for banks',
     lede:
       'Most customers rarely come in, so a post may be the only time they hear from a real person. Use it for opening hours, scam warnings and help with everyday jobs, and leave the products to compliance.',
-    ideasIntro: 'Useful posts that don’t sell anything.',
+    ideasIntro: 'Useful things to say when you’re not selling anything.',
     ideas: [
       ['Branch and hub hours', 'Changed hours, a quiet time to visit, the days you’re at a banking hub or library.'],
       ['The scam going round', 'What it looks like, what you’d never ask for and who to ring.'],
@@ -570,6 +577,7 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a financial adviser',
     also: ['IFA', 'independent financial adviser', 'financial advice', 'wealth manager', 'pension adviser', 'financial planner'],
+    related: ['mortgage-brokers', 'accountants'],
     checked: '22/12/2026',
     name: 'Financial advisers',
     short: 'Pensions in plain words, tax year dates and approval first.',
@@ -579,7 +587,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for financial advisers',
     lede:
       'People often put off seeing an adviser because they don’t know what will happen or what it costs. Answer that in public. Save anything about their own money for the meeting.',
-    ideasIntro: 'Posts that explain, without telling anyone what to do.',
+    ideasIntro: 'Explain how things work, without telling anyone what to do.',
     ideas: [
       ['What a first meeting is like', 'Who’s there, how long it takes, what to bring and whether you charge for it.'],
       ['Jargon in one sentence', 'Drawdown, annuity, ongoing advice. One word in each post.'],
@@ -643,16 +651,17 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'an architect',
     also: ['architecture practice', 'architectural designer', 'planning drawings', 'extensions', 'loft conversions'],
+    related: ['builders', 'surveyors'],
     checked: '22/12/2026',
     name: 'Architects',
     short: 'Projects from sketch to site, and who may use the title.',
-    title: 'Social media for architects | Kanosena',
+    title: 'Social media for architects: what to post | Kanosena',
     description:
       'Turn drawings, models and site visits into posts for a UK architecture practice, with 2027 search trends and the rules on using the title “architect”.',
     h1Html: '<span class="hl">Social media</span> for architects',
     lede:
       'One project gives you months of posts: the sketch, the model, the frame going up, the first morning in the finished room. Show the thinking as well as the photograph.',
-    ideasIntro: 'Posts from work that’s already on your desk.',
+    ideasIntro: 'It’s all on your desk already.',
     ideas: [
       ['The problem, then the plan', 'A dark kitchen, an awkward stair, a tight site. Say what you changed and why.'],
       ['Models and sketches', 'The version you threw away is often more interesting than the final one.'],
@@ -715,6 +724,7 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a recruitment agency',
     also: ['recruiter', 'recruitment consultant', 'recruitment agency', 'employment agency', 'temp agency', 'staffing', 'headhunter'],
+    related: ['manufacturers', 'care-homes'],
     checked: '22/12/2026',
     name: 'Recruitment agencies',
     short: 'Job posts with the pay in, and what the law says to include.',
@@ -724,7 +734,7 @@ export const professions = [
     h1Html: '<span class="hl">Social media</span> for recruiters',
     lede:
       'A job title and “DM me” won’t do it. Put the pay, the place and the hours in the post, then use the days between vacancies to help people get hired.',
-    ideasIntro: 'Posts for candidates, and a few for the people who hire them.',
+    ideasIntro: 'Mostly for candidates, with a few for the people who hire them.',
     ideas: [
       ['One job, properly described', 'Your agency’s full name, the work, the pay, the place, temporary or permanent, and what people need to apply.'],
       ['What the job is really like', 'The early start, the parking, the team. Ask someone who does it.'],
@@ -788,16 +798,17 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a manufacturer',
     also: ['factory', 'engineering firm', 'fabricator', 'machine shop', 'maker', 'CNC'],
+    related: ['recruiters', 'hauliers-and-couriers'],
     checked: '22/12/2026',
     name: 'Manufacturers and engineers',
     short: 'The shop floor, apprentices and what “Made in Britain” means.',
-    title: 'Social media for manufacturers | Kanosena',
+    title: 'Social media for manufacturers: what to post | Kanosena',
     description:
       'Show how it’s made. Post ideas for UK manufacturers, when apprentices look for places in 2027, and the rules on “Made in Britain” and green claims.',
     h1Html: '<span class="hl">Social media</span> for manufacturers',
     lede:
       'Few people ever see inside a factory. A part coming off the machine, or an apprentice’s first good weld, does more for you than a photo of the building.',
-    ideasIntro: 'Posts for buyers, future staff and the people who live nearby.',
+    ideasIntro: 'You have three readers: buyers, future staff and the people who live nearby.',
     ideas: [
       ['From drawing to part', 'The drawing, the raw material and the finished piece, side by side.'],
       ['One machine', 'What it does, how fine it can go and who runs it.'],
@@ -861,16 +872,17 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a mortgage broker',
     also: ['mortgage adviser', 'mortgage advisor', 'remortgage', 'first-time buyer mortgages', 'protection adviser'],
+    related: ['estate-agents', 'surveyors'],
     checked: '22/12/2026',
     name: 'Mortgage brokers',
     short: 'First-time buyers, deals that are ending and FCA rules.',
-    title: 'Social media for mortgage brokers | Kanosena',
+    title: 'Social media for mortgage brokers: what to post | Kanosena',
     description:
       'What a UK mortgage broker can post for first-time buyers and people whose deal is ending, when they search in 2027, and the FCA rules to follow.',
     h1Html: '<span class="hl">Social media</span> for mortgage brokers',
     lede:
       'Buying a home is full of things nobody explains. Take them one at a time: what a lender looks at, which papers to find, when to ring about a deal that’s ending.',
-    ideasIntro: 'Posts for people buying, moving or coming to the end of a deal.',
+    ideasIntro: 'Someone is buying, someone is moving and someone’s deal ends in June.',
     ideas: [
       ['Papers to dig out', 'Payslips, bank statements, proof of deposit. What you need, and how recent it has to be.'],
       ['What lenders look at', 'One thing at a time: overtime, a new job, childcare, an old missed payment.'],
@@ -922,7 +934,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Can a mortgage broker advertise on Facebook?', 'Yes. If a post promotes a mortgage or your advice on one, it has to meet the FCA’s rules, and an appointed representative needs it approved the way their network asks.'],
+      ['Can a mortgage broker or adviser advertise on Facebook?', 'Yes. If a post promotes a mortgage or your advice on one, it has to meet the FCA’s rules, and an appointed representative needs it approved the way their network asks.'],
       ['Can we post when a client gets their keys?', 'With their clear permission, yes. Leave out the address, the price, the lender and anything about their credit history.'],
       ['Can we say “whole of market”?', 'Only if it’s true of your firm. If you work from a panel of lenders, say so.'],
     ],
@@ -933,16 +945,17 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'a care home',
     also: ['nursing home', 'residential care', 'dementia care', 'respite care', 'home care agency', 'carer'],
+    related: ['audiologists', 'charities'],
     checked: '22/12/2026',
     name: 'Care homes',
     short: 'Ordinary days, honest fees and photos with real consent.',
-    title: 'Social media for care homes | Kanosena',
+    title: 'Social media for care homes: what to post | Kanosena',
     description:
       'Show families an ordinary day in a UK care home. Post ideas, who chooses and how, and the rules on fees, ratings, reviews and photos of residents.',
     h1Html: '<span class="hl">Social media</span> for care homes',
     lede:
       'Most families start looking when something has gone wrong, and they have questions they feel awkward asking. Show an ordinary Tuesday, and answer the awkward ones in public.',
-    ideasIntro: 'Posts for whoever in the family is doing the looking.',
+    ideasIntro: 'Picture the daughter or son who’s doing the looking, late in the evening.',
     ideas: [
       ['An ordinary day', 'Breakfast, the garden, the quiz nobody agrees about. Not only the parties.'],
       ['Who’s on shift', 'A carer, a cook, a night nurse. What they do, and how long they’ve been with you.'],
@@ -1006,10 +1019,11 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'an optician',
     also: ['optometrist', 'optical practice', 'eye tests', 'glasses', 'contact lenses', 'hearing tests'],
+    related: ['audiologists', 'pharmacies'],
     checked: '22/12/2026',
     name: 'Opticians',
     short: 'Eye tests, frames and who gets a free NHS test.',
-    title: 'Social media for opticians | Kanosena',
+    title: 'Social media for opticians: what to post | Kanosena',
     description:
       'Post ideas for UK opticians: eye problems, new frames and NHS tests, with what people do first, 2027 search trends and the rules on price claims.',
     h1Html: '<span class="hl">Social media</span> for opticians',
@@ -1080,16 +1094,17 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a funeral director',
     also: ['undertaker', 'funeral home', 'funeral celebrant', 'memorial mason', 'cremation'],
+    related: ['law-firms', 'charities'],
     checked: '22/12/2026',
     name: 'Funeral directors',
     short: 'Calm answers, clear prices and what not to post.',
-    title: 'Social media for funeral directors | Kanosena',
+    title: 'Social media for funeral directors: what to post | Kanosena',
     description:
       'Gentle, useful posts for a UK funeral director: common questions, prices and the people behind the door, with the CMA rules on showing your price list.',
     h1Html: '<span class="hl">Social media</span> for funeral directors',
     lede:
       'People read your page long before they need you, and again on the worst day. Answer the practical questions quietly, show who’ll pick up the phone, and never sound as if you’re selling.',
-    ideasIntro: 'Posts that would still feel right to someone who lost a parent this morning.',
+    ideasIntro: 'Read each one as if you’d lost a parent this morning. These should still feel right.',
     ideas: [
       ['What to do first', 'Who to ring at home, in hospital or at night. One situation in each post.'],
       ['Things you’re allowed to do', 'Choose the music, carry the coffin, wear yellow, have no service at all.'],
@@ -1154,6 +1169,7 @@ export const professions = [
     group: 'Childcare, education and charities',
     one: 'a tutor',
     also: ['private tutor', 'tuition centre', 'maths tutor', '11 plus tutor', 'music teacher', 'language teacher'],
+    related: ['childrens-classes', 'driving-instructors'],
     checked: '22/12/2026',
     name: 'Tutors and tuition centres',
     short: 'Exam dates, how you teach and proof parents can trust.',
@@ -1237,6 +1253,7 @@ export const professions = [
     group: 'Childcare, education and charities',
     one: 'a charity',
     also: ['charity', 'community group', 'food bank', 'hospice', 'voluntary group', 'social enterprise', 'charity shop'],
+    related: ['visitor-attractions', 'childrens-classes'],
     checked: '22/12/2026',
     name: 'Charities and community groups',
     short: 'Where the money went, volunteers and the fundraising rules.',
@@ -1325,10 +1342,11 @@ export const professions = [
     group: 'Home and property',
     one: 'a surveyor',
     also: ['surveyor', 'chartered surveyor', 'building surveyor', 'home survey', 'party wall surveyor', 'valuer'],
+    related: ['estate-agents', 'mortgage-brokers'],
     checked: '22/12/2026',
     name: 'Surveyors',
     short: 'Survey levels in plain English, and what RICS lets you say.',
-    title: 'Social media for surveyors | Kanosena',
+    title: 'Social media for surveyors: what to post | Kanosena',
     description:
       'Posts for UK surveyors: explain survey levels, show what you look for and be known before a buyer needs you. Includes a 2027 plan and the RICS rules.',
     h1Html: '<span class="hl">Social media</span> for surveyors',
@@ -1408,10 +1426,11 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'an insurance broker',
     also: ['insurance broker', 'commercial insurance', 'insurance adviser', 'landlord insurance', 'fleet insurance'],
+    related: ['car-dealers', 'financial-advisers'],
     checked: '22/12/2026',
     name: 'Insurance brokers',
     short: 'Cover explained simply, and claims you can stand behind.',
-    title: 'Social media for insurance brokers | Kanosena',
+    title: 'Social media for insurance brokers: what to post | Kanosena',
     description:
       'Post ideas for UK insurance brokers: what small firms misunderstand about cover, posts to fill in for 2027, and the FCA rules on savings and status.',
     h1Html: '<span class="hl">Social media</span> for insurance brokers',
@@ -1480,10 +1499,11 @@ export const professions = [
     group: 'Cars and driving',
     one: 'a used car dealer',
     also: ['car dealer', 'used cars', 'car sales', 'van sales', 'motorbike dealer', 'car showroom'],
+    related: ['garages', 'insurance-brokers'],
     checked: '22/12/2026',
     name: 'Used car dealers',
     short: 'History, honest photos and prices with the fees in.',
-    title: 'Social media for used car dealers | Kanosena',
+    title: 'Social media for used car dealers: what to post | Kanosena',
     description:
       'Sell used cars with posts people believe: what worries UK buyers, six posts to fill in, a 2027 plan for plate changes, and the rules on fees and finance.',
     h1Html: '<span class="hl">Social media</span> for used car dealers',
@@ -1549,7 +1569,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Should I post every car I get?', 'No. Your listings do that. Post the ones with a story, and link to the rest.'],
+      ['Should a dealership post every car it gets?', 'No. Your listings do that. Post the ones with a story, and link to the rest.'],
       ['What if someone leaves a bad review?', 'Answer once, calmly, and offer to talk. Buyers read how you reply as well as what was said.'],
       ['Can I mention finance?', 'Only if you’re authorised by the Financial Conduct Authority to arrange it, or you’re an appointed representative of a firm that is. Then keep payments out of short posts unless the full example fits.'],
       ['Can I post a buyer collecting their car?', 'Yes, if they agree. Cover the number plate, and leave their name out unless they’re happy with it.'],
@@ -1561,6 +1581,7 @@ export const professions = [
     group: 'Cars and driving',
     one: 'a driving instructor',
     also: ['driving school', 'driving lessons', 'ADI', 'intensive driving course', 'automatic driving lessons'],
+    related: ['car-dealers', 'tutors'],
     checked: '22/12/2026',
     name: 'Driving instructors and schools',
     short: 'Fill your diary, explain the new test rules, claim pass rates fairly.',
@@ -1638,16 +1659,17 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'an aesthetic clinic',
     also: ['aesthetics clinic', 'skin clinic', 'laser clinic', 'dermal filler', 'chemical peel', 'microneedling', 'cosmetic clinic'],
+    related: ['hair-and-beauty-salons', 'dental-practices'],
     checked: '22/12/2026',
     name: 'Aesthetic and skin clinics',
     short: 'Honest results, no pressure, and what you can’t advertise.',
-    title: 'Social media for aesthetic and skin clinics | Kanosena',
+    title: 'Social media for aesthetics and skin clinics | Kanosena',
     description:
       'What an aesthetic clinic can safely post in the UK: consultations, qualifications, real results and a 2027 plan, with the advertising and licence rules.',
     h1Html: '<span class="hl">Social media</span> for aesthetic clinics',
     lede:
       'Few people check who’s treating them. Tell them how to, let them check you, and you’ll look better than the clinic with the countdown clock.',
-    ideasIntro: 'Posts for someone who’s nervous, and right to be careful.',
+    ideasIntro: 'Your reader is nervous, and right to be careful.',
     ideas: [
       ['How to check a practitioner', 'The questions to ask any clinic, including yours.'],
       ['What happens at a consultation', 'How long it takes, what you’ll ask and that they can go home and think.'],
@@ -1708,7 +1730,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Can a clinic post before-and-after photos?', 'For a treatment that isn’t prescription-only, yes, with written permission and proof. Same light, same angle, no make-up, and say how long after it was taken.'],
+      ['Can an aesthetics clinic post before-and-after photos?', 'For a treatment that isn’t prescription-only, yes, with written permission and proof. Same light, same angle, no make-up, and say how long after it was taken.'],
       ['Can I post about fillers?', 'Yes, if you’re honest about risks and don’t rush people. Make sure nobody could read the post as being about a prescription-only treatment.'],
       ['Can I use an influencer?', 'The same rules apply to what they post for you. It must be labelled as an advert, and they can’t mention a prescription-only treatment.'],
     ],
@@ -1719,6 +1741,7 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'an audiologist',
     also: ['audiologist', 'hearing aids', 'hearing test', 'hearing centre', 'hearing aid dispenser', 'ear wax removal'],
+    related: ['opticians', 'care-homes'],
     checked: '22/12/2026',
     name: 'Audiologists and hearing centres',
     short: 'Help families spot the signs, without overselling.',
@@ -1795,10 +1818,11 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'a pharmacy',
     also: ['pharmacy', 'chemist', 'community pharmacy', 'travel clinic', 'flu jab', 'Pharmacy First'],
+    related: ['opticians', 'dental-practices'],
     checked: '22/12/2026',
     name: 'Pharmacies',
     short: 'What you can treat, when to come in and which words to avoid.',
-    title: 'Social media for pharmacies | Kanosena',
+    title: 'Social media for pharmacies: what to post | Kanosena',
     description:
       'Many people don’t know what a pharmacist can treat. A year of posts for UK community pharmacies, with fill-in wording and the rules on medicines.',
     h1Html: '<span class="hl">Social media</span> for pharmacies',
@@ -1868,6 +1892,7 @@ export const professions = [
     group: 'Home and property',
     one: 'a solar or heat pump installer',
     also: ['solar panels', 'solar installer', 'heat pump installer', 'battery storage', 'EV charger installer', 'renewable energy'],
+    related: ['tradespeople', 'builders'],
     checked: '22/12/2026',
     name: 'Solar and heat pump installers',
     short: 'Real numbers, fair grant wording and jobs people can see.',
@@ -1945,10 +1970,11 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'an IT support company',
     also: ['IT support', 'managed service provider', 'computer repair', 'cyber security', 'IT consultant', 'tech company'],
+    related: ['accountants', 'recruiters'],
     checked: '22/12/2026',
     name: 'IT support and cyber security firms',
     short: 'Plain warnings, quick fixes and badges used properly.',
-    title: 'Social media for IT support companies | Kanosena',
+    title: 'Social media for IT companies and MSPs | Kanosena',
     description:
       'Small firms go to an outside IT company for security advice more than anywhere else. Jargon-free posts, dates for 2027 and the rules on using badges.',
     h1Html: '<span class="hl">Social media</span> for IT support firms',
@@ -2011,7 +2037,7 @@ export const professions = [
     faq: [
       ['Do business owners really use Facebook?', 'Plenty do, in the evening and in local groups. Write as you’d talk to them at a networking breakfast.'],
       ['Isn’t it bad to post about scams?', 'Not if you show people what to look for. Skip the scary pictures of hooded figures and give one thing to do.'],
-      ['How technical should we be?', 'One idea and no abbreviations. If you must use one, explain it in the same sentence.'],
+      ['How technical should an IT company or MSP be?', 'One idea and no abbreviations. If you must use one, explain it in the same sentence.'],
     ],
   },
   {
@@ -2019,10 +2045,11 @@ export const professions = [
     group: 'Home and property',
     one: 'a letting agent',
     also: ['letting agent', 'lettings', 'property management', 'landlord services', 'student lettings', 'block management'],
+    related: ['estate-agents', 'tradespeople'],
     checked: '22/12/2026',
     name: 'Letting agents',
     short: 'What landlords must do in 2027, and fair adverts for tenants.',
-    title: 'Social media for letting agents | Kanosena',
+    title: 'Social media for letting agents: what to post | Kanosena',
     description:
       'Landlords in England face new deadlines through 2027. A year of posts for UK letting agents, with the dates by region and the rules on rent and fees.',
     h1Html: '<span class="hl">Social media</span> for letting agents',
@@ -2085,7 +2112,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Should we post every property?', 'Post the ones people will want to talk about, and link to the rest. Take a post down, or say “let”, as soon as the home has gone.'],
+      ['Should a letting agent post every property?', 'Post the ones people will want to talk about, and link to the rest. Take a post down, or say “let”, as soon as the home has gone.'],
       ['Can we post a video tour of a home someone lives in?', 'Only if the tenant agrees. Agree a time, let them move anything private and show them the video first.'],
       ['How do we answer angry comments?', 'Once, politely, with a phone number. Never mention that person’s address, arrears or repair in public.'],
     ],
@@ -2096,6 +2123,7 @@ export const professions = [
     group: 'Leisure and events',
     one: 'a visitor attraction',
     also: ['museum', 'farm park', 'zoo', 'historic house', 'castle', 'heritage railway', 'theme park', 'garden', 'days out'],
+    related: ['charities', 'travel-agents'],
     checked: '22/12/2026',
     name: 'Museums and visitor attractions',
     short: 'Fill the school holidays, and show the day as it really is.',
@@ -2170,6 +2198,7 @@ export const professions = [
     group: 'Health, care and pets',
     one: 'an osteopath or chiropractor',
     also: ['osteopath', 'chiropractor', 'back pain clinic', 'sports injury', 'sports massage'],
+    related: ['gyms-and-studios', 'therapists-and-counsellors'],
     checked: '22/12/2026',
     name: 'Osteopaths and chiropractors',
     short: 'Explain what you do, and stick to what you can prove.',
@@ -2246,6 +2275,7 @@ export const professions = [
     group: 'Childcare, education and charities',
     one: 'a children’s class',
     also: ['swimming lessons', 'dance school', 'gymnastics club', 'football coaching', 'drama classes', 'holiday club', 'music lessons', 'baby classes'],
+    related: ['nurseries-and-childminders', 'gyms-and-studios'],
     checked: '22/12/2026',
     name: 'Swim schools, dance schools and children’s classes',
     short: 'Fill each term early, without showing a child’s face.',
@@ -2320,6 +2350,7 @@ export const professions = [
     group: 'Food, shops and beauty',
     one: 'a butcher or farm shop',
     also: ['butcher', 'farm shop', 'deli', 'greengrocer', 'fishmonger', 'pick your own', 'meat box'],
+    related: ['restaurants-and-cafes', 'independent-shops'],
     checked: '22/12/2026',
     name: 'Butchers and farm shops',
     short: 'What’s in, how to cook it and where it came from.',
@@ -2388,10 +2419,11 @@ export const professions = [
     group: 'Food, shops and beauty',
     one: 'a pub',
     also: ['pub', 'bar', 'inn', 'gastropub', 'landlord', 'publican', 'brewery', 'taproom'],
+    related: ['restaurants-and-cafes', 'butchers-and-farm-shops'],
     checked: '22/12/2026',
     name: 'Pubs',
     short: 'Roasts, quiz nights and beer gardens, and who can be in the photo.',
-    title: 'Social media for pubs | Kanosena',
+    title: 'Social media for pubs: what to post | Kanosena',
     description:
       'Post ideas for UK pubs: Sunday roasts, quiz nights, the garden and the dog. With a 2027 plan and the rules on photos of people drinking.',
     h1Html: '<span class="hl">Social media</span> for pubs',
@@ -2456,10 +2488,11 @@ export const professions = [
     group: 'Leisure and events',
     one: 'a travel agent',
     also: ['travel agency', 'holiday company', 'tour operator', 'homeworker', 'cruise agent', 'travel consultant'],
+    related: ['bnbs-and-holiday-lets', 'visitor-attractions'],
     checked: '22/12/2026',
     name: 'Travel agents',
     short: 'Places you’ve been, honest prices and the ATOL line.',
-    title: 'Social media for travel agents | Kanosena',
+    title: 'Social media for travel agents: what to post | Kanosena',
     description:
       'What a UK travel agent can post beyond late deals: places you know, passport reminders and real prices, plus the 2026 ATOL advert rule and a 2027 plan.',
     h1Html: '<span class="hl">Social media</span> for travel agents',
@@ -2514,7 +2547,7 @@ export const professions = [
     },
     faq: [
       ['Can I use the tour operator’s photos?', 'Use the ones they give agents for that purpose, and check their terms. Your own slightly wonky photo of the breakfast often says more.'],
-      ['Should every post have a price?', 'No. Prices go out of date within hours. Use them when you can keep watch, and write about places the rest of the time.'],
+      ['Should a travel agency put a price in every post?', 'No. Prices go out of date within hours. Use them when you can keep watch, and write about places the rest of the time.'],
       ['Can I share a customer’s holiday photo?', 'Ask first, wait until they’re home, and leave out children’s faces. An empty house is worth keeping quiet about.'],
     ],
   },
@@ -2524,6 +2557,7 @@ export const professions = [
     group: 'Home and property',
     one: 'a kitchen or bathroom showroom',
     also: ['kitchen showroom', 'bathroom showroom', 'kitchen designer', 'bathroom designer', 'kitchen fitter', 'bathroom fitter', 'kbb'],
+    related: ['builders', 'bed-and-furniture-shops'],
     checked: '22/12/2026',
     name: 'Kitchen and bathroom showrooms',
     short: 'Finished rooms, honest sale prices and what a fitting week is like.',
@@ -2592,6 +2626,7 @@ export const professions = [
     group: 'Food, shops and beauty',
     one: 'a bed or furniture shop',
     also: ['bed shop', 'furniture shop', 'sofa shop', 'mattress shop', 'antiques', 'upholsterer', 'carpet shop', 'interiors shop'],
+    related: ['kitchen-and-bathroom-showrooms', 'independent-shops'],
     checked: '22/12/2026',
     name: 'Bed and furniture shops',
     short: 'Try it in store, will it fit, and sales that are really sales.',
@@ -2660,6 +2695,7 @@ export const professions = [
     group: 'Professional services and industry',
     one: 'a haulage or courier firm',
     also: ['haulage', 'haulier', 'courier', 'logistics', 'transport company', 'lorry', 'hgv', 'man and van', 'delivery driver'],
+    related: ['garages', 'manufacturers'],
     checked: '22/12/2026',
     name: 'Hauliers and couriers',
     short: 'Find drivers and customers, and keep phones out of the cab.',
@@ -2721,7 +2757,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Does social media help find drivers?', 'It can. A third of the 16 to 25-year-olds in one survey said it influences their choice of career. For older drivers, ask your own team to share the post, because they know who’s fed up elsewhere.'],
+      ['Does social media help a logistics firm find drivers?', 'It can. A third of the 16 to 25-year-olds in one survey said it influences their choice of career. For older drivers, ask your own team to share the post, because they know who’s fed up elsewhere.'],
       ['Can we use dashcam clips?', 'Think hard first. Number plates and faces can identify people, and a clip of a near miss might be needed by an insurer or the police. Leave those off your page.'],
       ['We only deal with businesses. Is it worth it?', 'Yes, but keep it small: one post a week showing the kind of load you want more of, so there’s something recent when a buyer looks you up.'],
     ],
@@ -2734,7 +2770,7 @@ export const professionResearch = {
     facts: [
       ['Word of mouth leads, social media counts', 'In a 2025 survey of 4,953 parents in England with children aged 14 or under, 43% got information about childcare by word of mouth, 36% from school and 22% from social media.', parents],
       ['Many parents still can’t find enough', 'In the same survey, 33% of parents whose children were all under five said there was too little information about local childcare. Opening hours, ages and spaces are worth repeating.', parents],
-      ['Looking peaks twice', 'UK Google searches for “nursery near me” are highest in January and September, and lowest in December.', ownSearches],
+      ['Looking peaks twice', '“Nursery near me” is searched most in January and September. December is its lowest month.', ownSearches],
     ],
     plan: [
       ['Where', 'Start with your Facebook Page, because parents share it. Add Instagram if someone will take photos of the room and the food each week.'],
@@ -2790,7 +2826,7 @@ export const professionResearch = {
     facts: [
       ['Fixing it properly beats being cheap', 'In a survey of 2,000 UK drivers published in August 2026, 42% put reliability and correct repairs first when choosing a garage. 19% put cost first.', ['Motorists and garages (Tempcover, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/trust-between-uk-motorists-and-garages-explored/']],
       ['Clear work and prices matter most', 'In a separate survey of 2,000 drivers published in October 2025, 47% said transparent work and pricing mattered most to them, and 28% struggled to find a garage they fully trust.', ['Driver challenges with garages (FixMyCar, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/survey-reveals-top-driver-challenges-with-garages/']],
-      ['Two rushes you can see coming', 'UK Google searches for “MOT near me” are highest in September and October. “Car air con regas” is even sharper: June runs at more than three times its monthly average.', ownSearches],
+      ['Two rushes you can see coming', 'September and October are the top months for “MOT near me”. Air con is a sharper rush: in June, “car air con regas” is searched more than three times as often as usual.', ownSearches],
     ],
     plan: [
       ['Where', 'Start with Facebook, where local people ask each other for a good garage. Keep your opening hours and phone number right on Google.'],
@@ -2818,7 +2854,7 @@ export const professionResearch = {
     facts: [
       ['Confidentiality matters to nearly everyone', 'In a 2026 survey of 5,058 UK adults for BACP, 91% of those who’d had therapy said confidentiality was an important factor. Show it by never hinting at a client.', therapyViews],
       ['Few people check', 'In the same survey, only 26% of people who’d seen a therapist checked their qualifications and whether they were on a register. Tell people how to check yours.', therapyViews],
-      ['January, then October', 'UK Google searches for “therapist near me” are highest in January, rise again in October and are lowest in December.', ownSearches],
+      ['January, then October', 'More people search “therapist near me” in January than in any other month. October brings a second rise, and December is quietest.', ownSearches],
     ],
     plan: [
       ['Where', 'One page you can keep up is enough. Instagram suits short, calm posts. Facebook is easier for people to pass on to a relative.'],
@@ -2846,7 +2882,7 @@ export const professionResearch = {
     facts: [
       ['Word of mouth wins', 'In a February 2026 survey, 834 UK homeowners who had used a builder were asked what mattered most. 55% put recommendations from friends, neighbours and family in their top three, and 23% put online reviews.', builderChoice],
       ['Trust stops projects', 'In the same research, 19% of 1,233 homeowners had put off building work in the last five years because they couldn’t find a builder they trusted.', builderChoice],
-      ['Lofts are a January idea', 'UK Google searches for “loft conversion” peaked in January in each of the four years we checked. “House extension” is highest in January and March.', ownSearches],
+      ['Lofts are a January idea', 'Four years running, January was the top month for “loft conversion” on Google. For “house extension” it’s January and March.', ownSearches],
     ],
     plan: [
       ['Where', 'Use Facebook for updates that neighbours will share, and Instagram for finished rooms. Photos do most of the work on both.'],
@@ -2874,7 +2910,7 @@ export const professionResearch = {
     facts: [
       ['Near, then recommended', 'The competition regulator’s survey asked 1,757 UK pet owners who’d joined their practice in the last ten years why they chose it. 68% gave its location, 44% a recommendation and 17% online reviews. The survey ran in November 2024.', vetChoice],
       ['Half looked at one practice', 'In the same group, 51% considered only one practice. Most were choosing for routine care or before they needed any, so a healthy week is a good time to be seen.', vetChoice],
-      ['Summer is flea season online', 'UK Google searches for “flea treatment for cats” peak in August. “Vets near me” is highest in July and August.', ownSearches],
+      ['Summer is flea season online', 'Owners search “flea treatment for cats” most in August. “Vets near me” is at its highest in July and August too.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook first, because warnings and lost-pet posts get shared in local groups. Use Instagram if a nurse enjoys taking photos.'],
@@ -2901,7 +2937,7 @@ export const professionResearch = {
     facts: [
       ['Few customers come in', 'In 2024, 18% of people with a day-to-day account visited a branch at least once a month. In 2017 it was 40%. The figures are from the FCA’s Financial Lives survey.', ['Access to Banking Review 2026 (GOV.UK)', 'https://assets.publishing.service.gov.uk/media/6b00158c2c7ef31e8b2078fa/ACCESS_TO_BANKING_REVIEW_REPORT_2026.pdf']],
       ['Most payment scams start online', 'Of the 2025 cases where someone was tricked into sending money themselves, 66% began online. A warning in the same place can reach people first.', ['Annual Fraud Report 2026 (UK Finance)', 'https://www.ukfinance.org.uk/news-and-insight/press-release/fraud-report-2026-press-release']],
-      ['August is student account month', 'UK Google searches for “student bank account” run at about three times their monthly average in August. Searches for “switch bank account” are highest in November.', ownSearches],
+      ['August is student account month', 'In August, “student bank account” is searched about three times as often as usual. “Switch bank account” has its high point in November.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook first, for local news and warnings people pass on. Instagram if you have a branch team happy to be seen.'],
@@ -2929,7 +2965,7 @@ export const professionResearch = {
     facts: [
       ['People who use advisers trust them', 'In a June 2026 survey for Aviva, 81% of people who had used a financial adviser found them trustworthy. Financial influencers scored 56%.', ['Financial information online (Aviva)', 'https://www.aviva.co.uk/financial-advice/knowledge-centre/financial-information-online/']],
       ['Most don’t check credentials', 'In a 2026 survey of 2,000 UK credit card holders, 76% said they wouldn’t check a financial professional’s credentials before following advice. Show them how.', ['Britons fail to check credentials (Zable, in The Intermediary)', 'https://theintermediary.co.uk/2026/07/76-of-britons-fail-to-check-credentials-before-following-financial-advice/']],
-      ['Pension questions come early in the year', 'UK Google searches for “pension advice” run about a quarter above average from January to March, and are lowest in December.', ownSearches],
+      ['Pension questions come early in the year', 'From January to March, “pension advice” is searched about a quarter more than usual. It drops to its lowest in December.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook reaches people nearing retirement and their families. Many advisers also use LinkedIn, which we’re still adding, so post there by hand for now.'],
@@ -2957,7 +2993,7 @@ export const professionResearch = {
     facts: [
       ['One in four renovators hired one', 'In a 2025 survey of UK homeowners on Houzz, 25% of the 508 who had renovated in 2024 hired an architect. That was five points up on the year before.', ['UK Houzz and Home study 2025 (Houzz)', 'https://st.hzcdn.com/static/econ/2025HHUK.pdf']],
       ['Home projects are half of planning', 'Councils in England decided 36,800 householder applications from July to September 2026. That was half of all their decisions, and 91% were granted.', ['Planning applications in England, July to September 2026 (GOV.UK)', 'https://www.gov.uk/government/statistics/planning-applications-in-england-july-to-september-2026/planning-applications-in-englandjuly-to-september-2026-statistical-release']],
-      ['Fees first, then permission', 'UK Google searches for “architect fees” and “loft conversion” are highest in January. “Planning permission” is highest in March.', ownSearches],
+      ['Fees first, then permission', 'January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.', ownSearches],
     ],
     plan: [
       ['Where', 'Instagram for drawings, models and finished rooms. Add Facebook if you do extensions and lofts for local families.'],
@@ -2985,7 +3021,7 @@ export const professionResearch = {
     facts: [
       ['Pay decides it', 'In an August 2026 survey of 1,043 UK jobseekers, 41% said they wouldn’t apply without salary information, and 66% called pay the most important part of a job advert.', ['Candidate Behaviour Barometer 2026 (CV-Library, in Onrec)', 'https://www.onrec.com/node/129440']],
       ['Posts won’t fill every job', 'Of 791 UK organisations that tried to recruit, 14% named unpaid posts on sites such as Facebook among their most effective methods. Use posts beside your job boards, not in place of them.', ['Resourcing and talent planning report 2026 (CIPD)', 'https://www.cipd.org/globalassets/media/knowledge/knowledge-hub/reports/2026-pdfs/9218-resource-and-talent-planning-2026-report-web.pdf']],
-      ['Two rushes a year', 'UK Google searches for “recruitment agency near me” are highest in January and October, and nearly a third below average in August.', ownSearches],
+      ['Two rushes a year', 'January and October are the high points for “recruitment agency near me”. August is nearly a third below average, so use it to get ready.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for local, shift and temporary work. LinkedIn matters for office and senior roles. We’re still adding it, so post those there yourself for now.'],
@@ -3013,7 +3049,7 @@ export const professionResearch = {
     facts: [
       ['People can’t tell what’s made here', 'In a YouGov survey of 2,095 UK consumers published in May 2026, 54% said labels on non-food goods don’t clearly show when something is made in Britain. 49% knew the Made in Britain mark.', ['Britons struggling to find UK-made goods (The Manufacturer)', 'https://www.themanufacturer.com/articles/britons-struggling-to-find-uk-made-goods-on-shelves-despite-rising-demand/']],
       ['Parents are coming round', 'In a 2023 survey of 2,436 people, 44% of parents would encourage a son to work in manufacturing and 36% a daughter. In 2018 it was 24% and 14%. Post for parents as well as school leavers.', ['Perceptions of manufacturing (Savanta for Make UK)', 'https://www.makeuk.org/news-and-events/news/2023/12/07/public-believes-manufacturing-is-critical-to-the-uk-economy']],
-      ['Apprentices look in August', 'UK Google searches for “apprenticeships near me” are about 30% above average in August, when results come out, and stay high in September.', ownSearches],
+      ['Apprentices look in August', 'Exam results come out in August, and “apprenticeships near me” climbs to about 30% above average. It stays high in September.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for jobs, apprentices and the people who live near you. Instagram for how it’s made. Trade buyers are more likely to be on LinkedIn, which we’re still adding.'],
@@ -3040,7 +3076,7 @@ export const professionResearch = {
     facts: [
       ['Six in ten use a broker', 'In a February 2026 survey of 2,059 UK adults, six in ten of those who had taken out a mortgage in the past five years used a broker.', ['Should you use a mortgage broker? (Which?)', 'https://www.which.co.uk/news/article/should-you-use-a-broker-to-get-a-mortgage-a4Hfu2W2oWa9']],
       ['It’s the reassurance they value', 'A lender’s 2026 survey asked 500 UK adults who had recently bought, remortgaged or spoken to a broker. 84% said brokers give them a sense of security.', ['Broker survey, June 2026 (Santander)', 'https://www.santander.co.uk/about-santander/media-centre/press-releases/mortgage-brokers-continue-to-score-with-homeowners']],
-      ['January is your month', 'UK Google searches for “mortgage broker near me” run more than a third above average in January, and are lowest in December.', ownSearches],
+      ['January is your month', '“Mortgage broker near me” goes from its lowest month, December, straight to its highest. January is more than a third above average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for home movers and people whose deal is ending. Instagram if you help a lot of first-time buyers.'],
@@ -3068,7 +3104,7 @@ export const professionResearch = {
     facts: [
       ['Directories, search and word of mouth', 'In a 2026 survey of 1,000 families who support or organise someone’s care, 55% used NHS or council directories, 40% online search and 38% word of mouth. Among those paying for it themselves, search (50%) and word of mouth (48%) came first.', familyCare],
       ['Reputation comes before cost', 'In the same survey, 30% said reputation shaped their final choice and 29% said safety. 25% said cost. The survey covered all kinds of care, not only care homes.', familyCare],
-      ['Two times of year to be ready', 'UK Google searches for “care homes near me” are a little higher in January and October. “Respite care near me” is highest in July.', ownSearches],
+      ['Two times of year to be ready', 'Families search “care homes near me” all year, slightly more in January and October. “Respite care near me” is different, with its peak in July.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook. It’s where families, staff and neighbours will look for you, and relatives like to see what’s going on.'],
@@ -3096,7 +3132,7 @@ export const professionResearch = {
     facts: [
       ['Many still go to the GP', 'In a survey of 2,014 UK people in early 2026, 41% said they’d go to an optician first with an eye problem. 23% would go to their GP and 13% to a pharmacy.', opticalSurvey],
       ['Younger people shop around', 'In the same survey, 33% of people who’d had a recent sight test compared practices first. Among 16 to 44 year olds it was 49%. Of those who bought glasses, 83% did so where they had the test.', opticalSurvey],
-      ['New year, new glasses', 'UK Google searches for “eye test near me” run about 30% above average in January. “Contact lenses” is highest in October.', ownSearches],
+      ['New year, new glasses', 'January is about 30% above average for “eye test near me”. If you’d like to talk about contact lenses, October is their top month.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for families and older patients, Instagram for frames.'],
@@ -3125,7 +3161,7 @@ export const professionResearch = {
       ['Many choices are already made', 'In a 2025 survey of 1,500 people who had arranged a funeral in the past four years, 46% said the person who died had named the funeral director they wanted.', costOfDying],
       ['Four in ten compare prices', 'In the same survey, 39% compared prices, and most of those did it online. A clear price list helps people who can’t face ringing round.', costOfDying],
       ['Wishes often go unsaid', 'Over half of the people arranging a funeral didn’t know whether the person wanted to be buried or cremated. A gentle post can start that conversation.', costOfDying],
-      ['Cost questions rise in January', 'UK Google searches for “funeral cost” are about a quarter above average in January, with a smaller rise in September.', ownSearches],
+      ['Cost questions rise in January', '“Funeral cost” is searched about a quarter more than usual in January. There’s a smaller rise in September.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, because it’s where local families and community groups are. Leave paid adverts alone on days such as Mothering Sunday.'],
@@ -3153,7 +3189,7 @@ export const professionResearch = {
     facts: [
       ['Nearly three in ten have had a tutor', 'In a 2025 survey of secondary school pupils aged 11 to 17 in England and Wales, 29% of the 2,958 who were asked had had private tuition at some point. In London it was 45%.', ['Private Tutoring 2026 (Sutton Trust)', 'https://www.suttontrust.com/wp-content/uploads/2026/02/Private-Tutoring-2026.pdf']],
       ['Parents ask other parents', 'Researchers spoke to 42 parents in England who had paid for tuition. Many relied on recommendations, and one said of searching online: “how do I trust them?” It’s a small study, but a useful one.', ['Parental choice of private tuition (British Educational Research Journal)', 'https://discovery.ucl.ac.uk/id/eprint/10216416/1/British%20Educational%20Res%20J%20-%202025%20-%20Holloway%20-%20Parental%20choice%20of%20private%20tuition%20%20Valuing%20attention%20%20judging%20quality%20and.pdf']],
-      ['September, then January', 'UK Google searches for “tutor near me” run more than half as high again as usual in September. January is next.', ownSearches],
+      ['September, then January', 'In September, “tutor near me” is searched more than half as often again as usual. January comes second.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where parents ask each other. Instagram suits short worked examples.'],
@@ -3180,7 +3216,7 @@ export const professionResearch = {
     facts: [
       ['Show where the money goes', 'In a January 2026 survey of 4,681 people in England and Wales, 55% said most of the money reaching the cause was key to their trust. 51% said making a real difference.', ['Public trust in charities 2026 (Charity Commission)', 'https://www.gov.uk/government/publications/research-into-public-trust-in-charities-and-research-with-charity-trustees-2026/public-trust-in-charities-2026']],
       ['People who see it give more', 'In a UK survey of 12,913 people, 51% of those who’d noticed local charities doing good had given locally. Among everyone else, it was 26%.', ['Local giving research 2026 (CAF, reported by Civil Society)', 'https://www.civilsociety.co.uk/news/people-seeing-positive-impact-of-charities-locally-twice-as-likely-to-donate-caf-finds.html']],
-      ['New year, new volunteers', 'UK Google searches for “volunteering near me” run about 40% above average in January. It’s been the top month four years in a row.', ownSearches],
+      ['New year, new volunteers', 'For four years in a row, January has been the top month for “volunteering near me”. It’s about 40% above average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for volunteers, events and local groups. Instagram if you have good pictures of the work.'],
@@ -3207,7 +3243,7 @@ export const professionResearch = {
     facts: [
       ['A friend’s word comes first', 'RICS held six discussion groups with 34 UK buyers in April 2026. Friends and family were the main place to start. Without a name, people turned to searches, reviews and the RICS directory.', surveyViews],
       ['The levels are a mystery', 'In the same groups, buyers knew there was a “basic” and an “in-depth” survey but not much more. First-time buyers knew least.', surveyViews],
-      ['March starts it', 'UK Google searches for “home buyers survey” run almost a fifth above average in March, stay high through spring, and are lowest in December.', ownSearches],
+      ['March starts it', '“Home buyers survey” rises to almost a fifth above average in March and stays up through spring. December is the low.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for buyers in your area. Instagram for close-ups of roofs, walls and old houses.'],
@@ -3233,7 +3269,7 @@ export const professionResearch = {
     facts: [
       ['The smallest firms go without', 'In an August 2025 survey of 1,002 small and medium-sized firms, fewer than one in five sole traders used a broker. Nearly half of firms with ten or more staff did. 28% of sole traders had no insurance at all.', underinsurance],
       ['They’re surer than they should be', 'In the same survey, 79% said they clearly understood what their insurance included. Yet 35% said they could explain a type of cover the researchers had made up.', underinsurance],
-      ['March, then January', 'UK Google searches for “insurance broker” run about a quarter above average in March. “Insurance broker near me” is highest in January.', ownSearches],
+      ['March, then January', 'March is about a quarter above average for “insurance broker”. Add “near me” and the top month is January.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where sole traders and local firms already are.'],
@@ -3260,7 +3296,7 @@ export const professionResearch = {
     facts: [
       ['They expect hidden faults', 'In a survey of 2,025 used car buyers, published in October 2026, 68% worried about hidden faults or damage. 61% said making full history reports easier to get would build trust.', ['Used car buyers and trust (Cazoo research, Car Dealer Magazine)', 'https://cardealermagazine.co.uk/only-a-third-of-used-car-buyers-trust-dealers-as-concerns-are-raised-over-hidden-damage/328411']],
       ['Reviews and replies count', 'In a survey of 301 people looking for a used car, published in February 2026, 62% said poor reviews would make them think twice. 61% said the same of slow communication.', ['Used Car Tracker (Startline, Car Dealer Magazine)', 'https://cardealermagazine.co.uk/used-car-dealers-warned-that-poor-online-reviews-are-now-the-biggest-red-flag-among-customers/322164']],
-      ['January is the busiest', 'UK Google searches for “used cars” run more than a quarter above average in January and are lowest in December.', ownSearches],
+      ['January is the busiest', 'Searches for “used cars” sink to their lowest in December, then come back in January at more than a quarter above average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook first. Instagram for walk-rounds and anything unusual.'],
@@ -3287,7 +3323,7 @@ export const professionResearch = {
     facts: [
       ['More instructors had space', 'In October 2025, 45% of the 3,448 driving instructors who answered a government survey could take new pupils. In September 2024 it was 37%.', instructorSurvey],
       ['Half charge £36 to £40', 'That was the most common price for an hour in the same survey. Nearly half had put theirs up in the past year, and about as many hadn’t.', instructorSurvey],
-      ['January fills diaries', 'UK Google searches for “driving instructor near me” run about a quarter above average in January and fall well below it in December.', ownSearches],
+      ['January fills diaries', '“Driving instructor near me” falls well below average in December, then jumps to about a quarter above it in January.', ownSearches],
     ],
     plan: [
       ['Where', 'Instagram for learners, Facebook for the parents who often pay.'],
@@ -3340,7 +3376,7 @@ export const professionResearch = {
     facts: [
       ['A third waited over six years', 'A 2025 UK survey asked 718 hearing aid owners how long they’d known about their hearing loss before getting one. A third said more than six years. About half said three years or less.', hearingSurvey],
       ['Seven in ten wish they’d gone sooner', 'In the same survey, 71% of the 523 owners who answered said so. A better social life was the reason most of them gave.', hearingSurvey],
-      ['January brings tests', 'UK Google searches for “hearing test” run about 12% above average in January and March. They’re lowest in December.', ownSearches],
+      ['January brings tests', 'The change is gentle. “Hearing test” is about 12% above average in January and March, and lowest in December.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook. Partners, sons and daughters often see it first.'],
@@ -3367,7 +3403,7 @@ export const professionResearch = {
     facts: [
       ['They don’t know you can treat it', 'In a spring 2025 poll of 7,029 adults in England, some said they’d be unlikely to go to a pharmacy for the seven Pharmacy First conditions. 29% of them didn’t know it could treat them, though more said they’d rather see a doctor.', pharmacyFirst],
       ['Those who come are glad', 'In the same poll, 44% had been to a pharmacy for at least one of the seven, and 86% of those said it went well.', pharmacyFirst],
-      ['Flu is an autumn job', 'In 2022, 2023 and 2024, UK Google searches for “flu jab near me” peaked in October. In 2025 it was December. From March to July there are hardly any.', ownSearches],
+      ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, including your village or neighbourhood group if its rules allow.'],
@@ -3394,7 +3430,7 @@ export const professionResearch = {
     facts: [
       ['A third want to know who to trust', 'The government asked 2,152 homeowners without solar panels in spring 2026 what would encourage them, and they could pick several answers. 75% said better financial support, 50% a guarantee against faults and 35% more information about trusted, reliable installers.', energyAttitudes],
       ['The money still puts them off', 'Of those unlikely to install panels, 55% said they cost too much, down from 63% a year before. 53% said they take too long to pay back.', energyAttitudes],
-      ['March is the month', 'UK Google searches for “solar panel installation” run about half as high again as usual in March.', ownSearches],
+      ['March is the month', 'As the days get longer, people look up. “Solar panel installation” is searched about half as much again as usual in March.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for homeowners. Instagram for the work itself.'],
@@ -3421,7 +3457,7 @@ export const professionResearch = {
     facts: [
       ['You’re who they ask', 'In the government’s 2025/26 survey, 39% of firms with 10 to 49 staff had asked an outside IT or cyber security company for information or advice. It was their most common source. Among the smallest firms it was 24%.', cyberSurvey],
       ['Nearly half spotted an attack', 'In the same survey, 46% of firms with 10 to 49 staff had found a breach or an attack in the past year. Of the smallest firms, it was 42%. Often it was only fake emails or websites.', cyberSurvey],
-      ['January, then September', 'UK Google searches for “IT support” run about a fifth above average in both months and are lowest in December.', ownSearches],
+      ['January, then September', 'Back at work, back to problems: “IT support” is about a fifth above average in both months. Its lowest is December.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for local owners, Instagram for the people behind the helpdesk. Bigger clients are more likely to look on LinkedIn, which we’re still adding.'],
@@ -3477,7 +3513,7 @@ export const professionResearch = {
     facts: [
       ['People are watching the cost', 'VisitBritain asked 856 UK adults about day trips in July 2026. 31% planned fewer or none because of the cost of living, and 20% would look for more free things to do.', ['Domestic Sentiment Tracker, July 2026 (VisitBritain)', 'https://www.visitbritain.org/media/6018/download?attachment=']],
       ['Facebook is where you all are', 'Of the attractions in England that answered a survey about 2024, 90% used Facebook, 71% Instagram and 16% TikTok. On average, they said about 35% of their visitors came in family groups.', ['Visitor Attraction Trends in England 2024 (VisitEngland)', 'https://www.visitbritain.org/media/4750/download']],
-      ['August is more than double', 'UK Google searches for “days out near me” in August are more than twice the monthly average. In December they’re a third of it.', ownSearches],
+      ['August is more than double', 'August brings more than twice the usual number of searches for “days out near me”. December brings about a third.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s on and what’s open. Instagram for the collection, the animals or the view.'],
@@ -3505,7 +3541,7 @@ export const professionResearch = {
     facts: [
       ['Patients trust you', 'In early 2023, YouGov asked 1,014 UK adults and 502 recent patients about osteopaths. 96% of patients had a lot or a fair amount of confidence in them, against 46% of the public. Another 36% of the public didn’t know.', osteopathSurvey],
       ['Training counts', 'In the same survey, 91% of the public said recognised education or training was important for confidence in any health professional. Just as many said so about keeping skills up to date.', osteopathSurvey],
-      ['Steady until December', 'UK Google searches for “chiropractor near me” change little through the year, then drop to more than a quarter below average in December.', ownSearches],
+      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” is much the same from month to month, until December, when it’s more than a quarter below average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for local people with a bad back. Instagram for short, simple movements.'],
@@ -3533,7 +3569,7 @@ export const professionResearch = {
     facts: [
       ['One in four Year 7s can’t swim 25 metres', 'Sport England’s 2025-26 survey of over 130,000 children in England found that 75% of Year 7 children could swim 25 metres unaided.', activeChildren],
       ['Better-off children are more active', 'In the same survey, 57% of children from the best-off families were active for an hour a day on average. For the least well-off it was 42%.', activeChildren],
-      ['Two different peaks', 'UK Google searches for “dance classes near me” are about 44% above average in January. “Holiday clubs near me” runs at nearly three times the average in July.', ownSearches],
+      ['Two different peaks', '“Dance classes near me” is a January search, about 44% above average. “Holiday clubs near me” belongs to July, at nearly three times its average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where parents’ groups are. Ask the group’s admin before you post.'],
@@ -3561,7 +3597,7 @@ export const professionResearch = {
     facts: [
       ['They’d like to buy more', 'In an October 2025 survey of 1,000 people in Northern Ireland, 88% wanted to buy more food made in Northern Ireland or on the island of Ireland. Asked what might stop them, 61% of those said cost and 52% said there wasn’t enough of it about.', localFood],
       ['Food from here is trusted more', 'In a 2025 government survey in England, Wales and Northern Ireland, asked of people who answered online, 63% worried that food from abroad wasn’t what it claimed to be. For food from here it was 35%.', ['Food and You 2, wave 11 (Food Standards Agency)', 'https://assets.publishing.service.gov.uk/media/6a57511f9e631544544136c1/Final_v_3_Food_and_You_2_W11_trends_report_v10_Final_published_1_May.pdf']],
-      ['Butchers in December, farm shops in August', 'UK Google searches for “butchers near me” run about 46% above average in December. For “farm shop near me”, August is 40% above.', ownSearches],
+      ['Butchers in December, farm shops in August', 'In December, “butchers near me” is about 46% above average. “Farm shop near me” has its best month in August, at 40% above.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s in and what to order. Instagram for finished plates and the farm.'],
@@ -3589,7 +3625,7 @@ export const professionResearch = {
     facts: [
       ['Cosy beats stylish', 'In a June 2026 poll of 2,087 UK adults about the perfect pub, 33% chose a cosy, traditional atmosphere and 6% a modern, stylish one. A beer garden got 32% and pub food 31%.', ['The perfect pub (More in Common for the BBPA)', 'https://www.beerguild.co.uk/news/what-makes-the-perfect-pub-new-polling-reveals-all-on-bank-holiday']],
       ['Money keeps regulars at home', 'In a July 2025 survey of 833 adults who go to a pub at least once a month, 45% said they were going less often because of the cost of living. Say what a meal costs, and what’s free, like the garden or the band.', ['Pub visits (YouGov for the BBPA)', 'https://www.beerguild.co.uk/news/polling-shows-nearly-half-of-uk-public-visiting-pubs-less']],
-      ['Roasts in October, gardens in May', 'UK Google searches for “Sunday roast near me” run about 60% above average in October. “Beer garden near me” is more than double its average in May and June, and close to nothing in January.', ownSearches],
+      ['Roasts in October, gardens in May', '“Sunday roast near me” is about 60% above average in October. In May and June it’s “beer garden near me” that more than doubles, and in January almost nobody searches for one.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s on and the roast. Instagram for plates, the garden and the dog. Keep your Google opening hours right as well.'],
@@ -3619,7 +3655,7 @@ export const professionResearch = {
     facts: [
       ['Friends first, then a search', 'ABTA asked 2,082 UK adults in July and August 2026 where they’d found holiday ideas in the past year. Family and friends came top with 42%, then general internet searches with 37%. Travel agents and tour operators had 21%.', holidayHabits],
       ['They come to you to make it easier', 'In the same survey, 38% of people who’d booked a holiday abroad had used a travel professional. The top reasons were how easy it was (60%), saving time (45%) and value for money (44%).', holidayHabits],
-      ['January, June and July', 'UK Google searches for “travel agents” run about 36% above average in January. “All inclusive holidays” peaks in June, and “last minute holidays” in July, at 85% above.', ownSearches],
+      ['January, June and July', 'January is about 36% above average for “travel agents”. Then the searches change: “all inclusive holidays” peaks in June, and “last minute holidays” is 85% above average in July.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where families plan together. Add Instagram if you travel often enough to have your own pictures.'],
@@ -3648,7 +3684,7 @@ export const professionResearch = {
     facts: [
       ['It starts with something broken', 'In a late 2025 survey of 402 UK homeowners on Houzz who’d just done up a kitchen, were doing one or planned to start within six months, 37% said the old one had worn out or didn’t work. For 32% it was a new home they wanted to make their own.', ['Kitchen Trends Study 2026 (Houzz UK)', 'https://st.hzcdn.com/static/econ/UK2026HouzzKitchenTrendsReport.Final.pdf']],
       ['Most bathrooms get a professional', 'In June 2026 Houzz asked 569 UK homeowners with a bathroom project. 88% hired someone: 47% used a general tradesperson, 45% a bathroom fitter and 25% a bathroom designer. Some used more than one.', ['Bathroom Trends Study 2026 (Houzz UK, in kbbfocus)', 'https://kbbfocus.com/news/6510-key-findings-from-the-2026-uk-houzz-bathroom-trends-study']],
-      ['January is your month', 'UK Google searches for “kitchen showroom near me” run about 38% above average in January and 47% below in December. Bathrooms follow the same pattern.', ownSearches],
+      ['Quiet December, busy January', 'Kitchens and bathrooms go the same way. “Kitchen showroom near me” is 47% below average in December and about 38% above it a month later.', ownSearches],
     ],
     plan: [
       ['Where', 'Instagram for finished rooms and close-ups. Facebook for local people, opening hours and reviews.'],
@@ -3677,7 +3713,7 @@ export const professionResearch = {
       ['Online leads, shops aren’t far behind', 'In an August 2026 survey of 1,000 UK adults who’d bought a new bed or mattress in the past year, 55% bought online and 41% in a shop.', bedBuying],
       ['They won’t remember the brand', 'In the same survey, 40% couldn’t name the brand they’d bought. Talk about how it feels and how big it is before you mention the maker.', bedBuying],
       ['Some look on social media first', 'In the 2025 survey, also of 1,000 buyers, 20% had used social media to research a bed or mattress. Among people aged 25 to 34 it was 38%.', ['Bed-buying survey 2025 (National Bed Federation, in Interior Daily)', 'https://www.interiordaily.com/article/9753716/national-bed-federation-reveals-how-beds-budgets-and-behaviour-are-shifting-in-2025/']],
-      ['Sales are a winter habit', 'UK Google searches for “mattress sale” run at about twice their average in December and nearly that in January. “Bed shop near me” is highest in January and October.', ownSearches],
+      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, the best months are January and October.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for deliveries, sales and last ones left. Instagram for rooms and close-ups of fabric.'],
@@ -3707,7 +3743,7 @@ export const professionResearch = {
       ['Driving appeals, long hours don’t', 'In a September 2025 survey of 1,001 people in the UK aged 16 to 25, 58% found a driving career in transport appealing. Flexibility was the biggest draw at 47%, and long hours the biggest worry at 45%.', youngDrivers],
       ['Social media has a say', 'Asked what influences their choice of career, 33% of the same group said social media. Parents came first with 50%, so write a post a parent could forward.', youngDrivers],
       ['People want to know where it is', 'In Ofcom’s 2026 survey of 4,179 people who’d used a delivery company in the past six months, 79% wanted something improved. Better tracking came top with 18%, and following delivery instructions had 15%.', ['Experience of parcel delivery services 2026 (Yonder for Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/postal-services/monitoring-reports/2026-27/experience-of-parcel-delivery-services-2026-report.pdf']],
-      ['Both searches start the year high', 'UK Google searches for “HGV driver jobs” run about 34% above average in January, and “haulage companies near me” about 23% above.', ownSearches],
+      ['Both searches start the year high', 'Drivers and customers both look in January. “HGV driver jobs” is about 34% above average, and “haulage companies near me” about 23%.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for drivers and local jobs. LinkedIn, which we’re still adding, is where transport managers and buyers are.'],
