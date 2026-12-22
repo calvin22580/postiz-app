@@ -9,6 +9,7 @@ import {
   CaptionFact,
   CaptionPlatform,
   isCaptionPlatform,
+  isLearnedFact,
   isSeasonalFact,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { RawCaptionPlan } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
@@ -193,10 +194,12 @@ export const groundCaptions = (
       const key = `${day}:${platform}`;
 
       // a UK date's name and date are allowed only where the caption cites
-      // it; everything else is checked against the profile alone
+      // it, and so are the details of a learned fact: there can be dozens, so
+      // one's price must never pass for another's. Everything else is checked
+      // against the profile alone.
       const problems = unsupportedDetails(
         withoutCitedDates(text, used.filter(isSeasonalFact)),
-        facts.filter((f) => !isSeasonalFact(f))
+        facts.filter((f) => !isSeasonalFact(f) && (!isLearnedFact(f) || used.includes(f)))
       );
       const broken = isCaptionPlatform(platform) ? platformProblem(platform, text) : '';
       const reason = !(Number.isInteger(day) && day >= 0 && day < dayCount)

@@ -2323,8 +2323,13 @@ model OursBrandMemory {
   against        String[]
   // tentative | active | retired: worked out by our code from the evidence
   status         String
-  // keeper | owner (the owner wrote or edited it; the keeper can't change it)
+  // keeper | website (business learning's starting lessons, from how the
+  // owner's website is written) | owner (the owner wrote or edited it; the
+  // keeper can't change it)
   source         String    @default("keeper")
+  // website lessons only: the words they were learned from, { url, quote }[]
+  // (no url for a post the owner pasted in)
+  examples       Json?
   // switched off or deleted by the owner: kept hidden so it can't come back
   offAt          DateTime?
   // E5: deleted by the owner (offAt is set too): no longer listed as switched off
@@ -2956,4 +2961,86 @@ model OursUsageOutbox {
   @@index([sentAt, nextAttemptAt])
   @@index([organizationId])
   @@map("ours_usage_outbox")
+}
+
+// OURS (2026-12-22): business learning (ours/docs/business-learning.md). What
+// we learn from a new owner's website before writing for them, in two banks:
+// facts, each with the page it came from, used only once the owner says yes;
+// and how they sound, which goes in brand memory (OursBrandMemory). Off
+// unless OURS_BUSINESS_LEARNING=true. Erased with the organisation.
+enum OursReadingStatus {
+  READING
+  LEARNING
+  READY
+  FAILED
+}
+
+// The latest read of the owner's website: one per organisation. The pages'
+// addresses and titles are kept, never their text.
+model OursBusinessReading {
+  id             String            @id @default(uuid())
+  organizationId String            @unique
+  websiteUrl     String
+  status         OursReadingStatus
+  progress       Json?
+  errorMessage   String?
+  // { url, title, kind: page | post, publishedOn? }[]
+  pages          Json              @default("[]")
+  // which learner read them: "anthropic" or "demo"
+  learner        String?
+  // when, and which user, said they may let us read this website
+  permittedAt    DateTime
+  permittedBy    String
+  // only the read that started then may write its progress and result
+  startedAt      DateTime
+  finishedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@map("ours_business_reading")
+}
+
+// One fact about the business. An id always means the same words: when the
+// owner changes them, a new fact is made and this one is marked replaced.
+model OursBusinessFact {
+  id             String    @id @default(uuid())
+  organizationId String
+  // one of FACT_CATEGORIES in ours/learning/business.facts.ts
+  category       String
+  value          String
+  // website | blog | owner | photo
+  sourceKind     String
+  // what the source is called on our side, such as a photo's id
+  sourceRef      String?
+  sourceUrl      String?
+  // the words on that page it was read from
+  quote          String?
+  // YYYY-MM-DD: when the page said it, and the last day it is true
+  statedOn       String?
+  trueUntil      String?
+  // suggested | confirmed | turned-down | replaced
+  status         String    @default("suggested")
+  decidedAt      DateTime?
+  replacedById   String?
+  // the same words, however they are typed: keeps a fact the owner turned
+  // down or changed from being suggested again
+  matchKey       String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([organizationId, matchKey])
+  @@index([organizationId, status])
+  @@map("ours_business_fact")
+}
+
+// A post the owner pasted in to show us how they like to sound. Read for
+// their style only, never for facts.
+model OursWritingSample {
+  id             String   @id @default(uuid())
+  organizationId String
+  text           String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("ours_writing_sample")
 }

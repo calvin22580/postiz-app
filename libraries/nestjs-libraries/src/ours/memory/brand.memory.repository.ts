@@ -1,12 +1,15 @@
 // OURS: content engine E4. Stores brand memory lessons and the Memory
 // keeper's runs. Every query is scoped to the organisation.
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   Lesson,
   LessonSource,
   lessonStatus,
+  MEMORY_ROOT,
   SIGNAL_REF_LENGTH,
+  StartingLesson,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import { MemoryRefusal, SwitchedOffLesson } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.workspace';
 
@@ -14,6 +17,9 @@ import { MemoryRefusal, SwitchedOffLesson } from '@gitroom/nestjs-libraries/ours
 export const MAX_SIGNALS_PER_RUN = 150;
 
 const lessonFields = { path: true, lesson: true, evidence: true, against: true, source: true } as const;
+
+export const lessonSlug = (lesson: string) =>
+  lesson.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'lesson';
 
 export interface MemoryRunLog {
   lastSignalAt: Date;
@@ -104,10 +110,31 @@ export class BrandMemoryRepository {
     }
     if (removed.length) {
       await this._ours.model.oursBrandMemory.updateMany({
-        where: { organizationId: orgId, path: { in: removed }, source: 'keeper', offAt: null },
+        where: { organizationId: orgId, path: { in: removed }, source: { not: 'owner' }, offAt: null },
         data: { status: 'retired' },
       });
     }
+  }
+
+  // Business learning: the starting lessons, in place of the ones from an
+  // earlier read that no owner action has touched yet.
+  async saveStartingLessons(orgId: string, lessons: StartingLesson[]) {
+    await this._ours.model.oursBrandMemory.deleteMany({
+      where: { organizationId: orgId, source: 'website', offAt: null, evidence: { isEmpty: true }, against: { isEmpty: true } },
+    });
+    await this._ours.model.oursBrandMemory.createMany({
+      data: lessons.map((l) => ({
+        organizationId: orgId,
+        path: `${MEMORY_ROOT}/${l.folder}/start-${lessonSlug(l.lesson)}.md`,
+        lesson: l.lesson,
+        evidence: [],
+        against: [],
+        status: 'active',
+        source: 'website',
+        examples: l.examples as unknown as Prisma.InputJsonValue,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   // E5: everything the owner sees on the "What we've learned" screen: the
@@ -117,7 +144,7 @@ export class BrandMemoryRepository {
     const [lessons, lastRun] = await Promise.all([
       this._ours.model.oursBrandMemory.findMany({
         where: { organizationId: orgId, deletedAt: null, OR: [{ offAt: { not: null } }, { status: { not: 'retired' } }] },
-        select: { id: true, ...lessonFields, offAt: true, updatedAt: true },
+        select: { id: true, ...lessonFields, examples: true, offAt: true, updatedAt: true },
         orderBy: { createdAt: 'asc' },
       }),
       this._ours.model.oursBrandMemoryRun.findFirst({

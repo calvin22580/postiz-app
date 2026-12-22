@@ -1,0 +1,119 @@
+// OURS: business learning. Reads one website with the app's own reader and
+// learner, through the same checks, and writes what it learned as JSON.
+// Nobody has confirmed any of it, so every fact is marked "suggested".
+// How to run, and what it costs: ours/eval/README.md.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
+import { MAX_SITE_PAGES } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
+import { normaliseWebsiteUrl } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
+import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { groundFacts, needsOwnYes } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { groundLessons, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
+import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
+import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
+
+const arg = (name: string, fallback?: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : fallback;
+};
+
+const url = arg('url');
+// pages from an earlier run (its JSON, or a plain list of pages), so the
+// website isn't read twice
+const pagesFile = arg('pages');
+const out = arg('out');
+// "none" reads the website only
+const learnerName = arg('learner', process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo')!;
+const maxPages = Number.parseInt(arg('max-pages', String(MAX_SITE_PAGES))!, 10);
+// Firecrawl, with OURS_FIRECRAWL_API_KEY set: when-empty or all
+const firecrawlFor = arg('firecrawl');
+
+const spent = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+const counts = (reasons: string[]) =>
+  Object.entries(
+    reasons.reduce<Record<string, number>>((all, r) => ({ ...all, [r.split(':')[0]]: (all[r.split(':')[0]] || 0) + 1 }), {})
+  )
+    .map(([r, n]) => `${n} ${r}`)
+    .join(', ') || 'none';
+
+const read = async () => {
+  if (pagesFile) {
+    const saved = JSON.parse(readFileSync(pagesFile, 'utf8'));
+    const pages = (Array.isArray(saved) ? saved : saved.pages) as SitePage[];
+    return { pages: pages.map((p) => ({ ...p, kind: p.kind || ('page' as const) })), skipped: [], reader: 'saved', cost: 0 };
+  }
+  if (!url) throw new Error('Give a website with --url, or pages from an earlier run with --pages');
+  const firecrawl = firecrawlFor ? firecrawlSource({ ...process.env, OURS_FIRECRAWL: firecrawlFor }) : null;
+  if (firecrawlFor && !firecrawl) throw new Error('--firecrawl needs OURS_FIRECRAWL_API_KEY, and is when-empty or all');
+  const { pages, skipped } = await new WebsiteCrawler().crawlSite(normaliseWebsiteUrl(url), {
+    maxPages,
+    ...firecrawl,
+    onProgress: (p) => {
+      if (p.title) process.stderr.write(`  ${p.done}/${p.total} ${p.title.slice(0, 80)}\n`);
+    },
+  });
+  return { pages, skipped, reader: firecrawl ? `firecrawl (${firecrawlFor})` : 'own', cost: firecrawl?.source.costUsd() || 0 };
+};
+
+const main = async () => {
+  const from = Date.now();
+  const { pages, skipped, reader, cost: readingCost } = await read();
+  const readIn = Date.now() - from;
+  const posts = pages.filter((p) => p.kind === 'post');
+  console.log(
+    `Read ${pages.length - posts.length} pages and ${posts.length} posts (${posts.filter((p) => p.publishedOn).length} dated), ${pages.reduce((n, p) => n + p.text.length, 0).toLocaleString('en-GB')} characters, in ${Math.round(readIn / 1000)}s with ${reader}. Skipped ${skipped.length}: ${counts(skipped.map((s) => s.reason))}`
+  );
+
+  let facts: object[] = [];
+  let voice: object[] = [];
+  let learningCost = 0;
+  if (learnerName !== 'none') {
+    const learner = learnerName === 'anthropic' ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
+    const samples = voiceSamples(pages, []);
+    const [listed, heard] = await Promise.all([learner.readFacts(pages), learner.readVoice({ samples, settled: [] })]);
+    learningCost = spent(listed.usages) + spent(heard.usages);
+    const grounded = groundFacts([...heard.facts, ...listed.facts], pages);
+    const lessons = groundLessons(heard.lessons, samples);
+    facts = grounded.facts.map(({ matchKey, ...f }) => ({
+      id: matchKey,
+      ...f,
+      needsOwnYes: needsOwnYes(f),
+      status: 'suggested',
+    }));
+    voice = lessons.lessons.map((l) => ({
+      category: l.folder,
+      lesson: l.lesson,
+      examples: l.examples.map((e) => e.quote),
+    }));
+    console.log(
+      `Facts: kept ${facts.length} of ${heard.facts.length + listed.facts.length}. Dropped: ${counts(grounded.dropped)}\n` +
+        `Voice: kept ${voice.length} of ${heard.lessons.length}. Dropped: ${counts(lessons.dropped)}\n` +
+        `Learning took ${Math.round((Date.now() - from - readIn) / 1000)}s and cost $${learningCost.toFixed(4)} (facts $${spent(listed.usages).toFixed(4)}, voice $${spent(heard.usages).toFixed(4)})`
+    );
+  }
+
+  const result = {
+    website: url || pages[0]?.url,
+    readAt: new Date().toISOString(),
+    reader,
+    learner: learnerName,
+    costUsd: Math.round((readingCost + learningCost) * 1e6) / 1e6,
+    pages: pages.map(({ url: at, title, kind, publishedOn, text }) => ({ url: at, title, kind, publishedOn, text })),
+    skipped,
+    facts,
+    voice,
+  };
+  if (out) {
+    writeFileSync(out, JSON.stringify(result, null, 2));
+    console.log(`Written to ${out}`);
+  } else {
+    console.log(JSON.stringify({ facts, voice }, null, 2));
+  }
+};
+
+main().catch((e) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});

@@ -1,0 +1,158 @@
+// OURS: business learning. The rules for facts about the business: what kinds
+// we keep, which ones the owner has to say yes to one by one, and the "never
+// invent facts" check. A fact read from a website survives only if its quote
+// is really on the page it names and backs up every detail in it. It is still
+// only a suggestion: posts use it once the owner has said yes.
+import { createHash } from 'crypto';
+import { looksLikeInstruction, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
+
+// The order is the order on the screen. Contact details and opening hours are
+// kept in the business profile only, so there is one place to change them.
+export const FACT_CATEGORIES = [
+  { key: 'message', hint: 'what the business stands for, promises or keeps coming back to' },
+  { key: 'service', hint: 'a service it provides, with what is included' },
+  { key: 'product', hint: 'a product or range it sells' },
+  { key: 'price', hint: 'a price, exactly as stated, with what it covers' },
+  { key: 'offer', hint: 'a discount, deal, free extra or special offer' },
+  { key: 'customers', hint: 'who it is for' },
+  { key: 'area', hint: 'where it works, delivers or is based' },
+  { key: 'how-it-works', hint: 'how something is made, done, booked or ordered' },
+  { key: 'history', hint: 'how it started and what has changed since' },
+  { key: 'credentials', hint: 'a qualification, membership, insurance, award or rating' },
+  { key: 'policy', hint: 'a rule customers should know, such as booking, returns or dogs welcome' },
+  { key: 'event', hint: 'something happening on a date, or a regular session' },
+  { key: 'advice', hint: 'a useful tip or answer the business gives its readers' },
+] as const;
+
+export type FactCategory = (typeof FACT_CATEGORIES)[number]['key'];
+export const FACT_CATEGORY_KEYS = FACT_CATEGORIES.map((c) => c.key) as FactCategory[];
+
+export type FactSourceKind = 'website' | 'blog' | 'owner' | 'photo';
+export type FactStatus = 'suggested' | 'confirmed' | 'turned-down' | 'replaced';
+
+export const MAX_FACT_LENGTH = 240;
+const MIN_FACT_LENGTH = 8;
+const MIN_QUOTE = 8;
+const MAX_QUOTE = 400;
+export const MAX_FACTS = 80;
+const MAX_PER_CATEGORY = 12;
+
+// What a learner returns before the checks
+export interface RawFact {
+  category?: string;
+  value?: string;
+  url?: string;
+  quote?: string;
+  // the last day it is true, when the page says so
+  until?: string;
+  // it names or describes a particular person
+  aboutPerson?: boolean;
+}
+
+export interface FoundFact {
+  category: FactCategory;
+  value: string;
+  sourceKind: 'website' | 'blog';
+  sourceUrl: string;
+  quote: string;
+  statedOn: string | null;
+  trueUntil: string | null;
+  matchKey: string;
+}
+
+// The same words, however they are typed.
+export const factKey = (value: string) =>
+  createHash('sha256').update(normaliseForMatch(value).replace(/[.!\s]+$/, '')).digest('hex').slice(0, 40);
+
+// Prices, offers, dates and credentials do the most harm when they are wrong,
+// so the owner says yes to each on its own, never in one go with others.
+export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null }) =>
+  ['price', 'offer', 'event', 'credentials'].includes(f.category) || !!f.trueUntil || /[£$€%]/.test(f.value);
+
+// These go out of date, so an old post is no source for them.
+const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'policy'];
+const STALE_MS = 365 * 24 * 60 * 60 * 1000;
+
+const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
+const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
+
+const words = (s: string) => new Set(normaliseForMatch(s).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
+const numbers = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort().join(' ');
+
+// Nearly the same fact in other words: most words in common, same numbers.
+export const similarFacts = (a: { category: string; value: string }, b: { category: string; value: string }) => {
+  if (a.category !== b.category || numbers(a.value) !== numbers(b.value)) return false;
+  const wa = words(a.value);
+  const wb = words(b.value);
+  if (!wa.size || !wb.size) return false;
+  return [...wa].filter((w) => wb.has(w)).length / Math.min(wa.size, wb.size) >= 0.8;
+};
+
+// Why a fact can't be suggested, or nothing when it can.
+const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
+  const value = String(raw.value || '');
+  const quote = normaliseForMatch(String(raw.quote || ''));
+  if (!FACT_CATEGORY_KEYS.includes(raw.category as FactCategory)) return 'no such category';
+  if (value.length < MIN_FACT_LENGTH || value.length > MAX_FACT_LENGTH) return 'length';
+  if (!page) return 'no such page';
+  if (quote.length < MIN_QUOTE || quote.length > MAX_QUOTE || !normaliseForMatch(page.text).includes(quote)) {
+    return 'quote not on the page';
+  }
+  const details = unsupportedDetails(value, [{ value: String(raw.quote) }]);
+  if (details.length) return `not in its quote: ${details.join(', ')}`;
+  if (looksLikeInstruction(value) || looksLikeInstruction(String(raw.quote))) return 'reads like an instruction';
+  if (raw.aboutPerson || TITLED_NAME.test(value) || EMAIL_OR_PHONE.test(value)) return 'about a person';
+  const today = now.toISOString().slice(0, 10);
+  if (raw.until && raw.until < today) return 'over';
+  if (
+    page.kind === 'post' &&
+    GOES_STALE.includes(raw.category as FactCategory) &&
+    (!page.publishedOn || now.getTime() - Date.parse(page.publishedOn) > STALE_MS)
+  ) {
+    return 'too old to rely on';
+  }
+  return '';
+};
+
+export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date()) => {
+  const byUrl = new Map(pages.map((p) => [p.url, p]));
+  const facts: FoundFact[] = [];
+  // why, not the fact itself, so the checks can be tuned from logs
+  const dropped: string[] = [];
+  for (const f of found) {
+    // a day it can't be right about is treated as none given
+    const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until: lastDay(f?.until, now) };
+    const page = byUrl.get(String(raw.url || ''));
+    const reason = problemWith(raw, page, now);
+    const category = raw.category as FactCategory;
+    if (reason) {
+      dropped.push(reason);
+      continue;
+    }
+    if (
+      facts.length >= MAX_FACTS ||
+      facts.filter((k) => k.category === category).length >= MAX_PER_CATEGORY ||
+      facts.some((k) => k.matchKey === factKey(raw.value) || similarFacts(k, { category, value: raw.value }))
+    ) {
+      dropped.push('already have it, or enough like it');
+      continue;
+    }
+    facts.push({
+      category,
+      value: raw.value,
+      sourceKind: page!.kind === 'post' ? 'blog' : 'website',
+      sourceUrl: page!.url,
+      quote: String(raw.quote).trim(),
+      statedOn: page!.publishedOn || null,
+      trueUntil: raw.until || null,
+      matchKey: factKey(raw.value),
+    });
+  }
+  return { facts, dropped };
+};
+
+// YYYY-MM-DD within the next five years or in the past, otherwise nothing.
+const lastDay = (raw: unknown, now: Date) => pageDate(raw, new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000));

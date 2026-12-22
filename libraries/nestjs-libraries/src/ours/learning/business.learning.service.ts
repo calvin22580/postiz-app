@@ -1,0 +1,269 @@
+// OURS: business learning. Reads the whole of a new owner's website, with
+// their say-so, and learns two things from it before we write for them: facts
+// about the business (business.fact.service.ts), which wait for the owner's
+// yes, and how they sound, which goes in brand memory. Off unless
+// OURS_BUSINESS_LEARNING is "true". The read runs in the background and the
+// screen polls for progress, as for the business profile. It also fills in
+// the profile when there isn't one yet, so a new owner gives us their
+// website once.
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { OursReadingStatus, Prisma } from '@prisma/client';
+import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
+import { assertPublicUrl, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
+import { CrawlError, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
+import { groundFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
+import { groundLessons, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
+import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
+import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
+import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
+import { BrandMemoryService, brandMemoryOn } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+
+export const LEARNING_FACTS_FEATURE = 'learning-facts';
+export const LEARNING_VOICE_FEATURE = 'learning-voice';
+export const LEARNING_PAGES_FEATURE = 'learning-pages';
+const STALE_AFTER_MS = 10 * 60 * 1000;
+const TOO_LONG = 'Reading your website took too long. Please try again.';
+// the profile is about the business as a whole, so its main pages are enough
+const PROFILE_PAGES = 11;
+export const MAX_SAMPLES = 10;
+
+export const createBusinessLearner = (): BusinessLearner =>
+  process.env.ANTHROPIC_API_KEY ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
+
+const isRunning = (r: Pick<StoredReading, 'status'>) =>
+  r.status === OursReadingStatus.READING || r.status === OursReadingStatus.LEARNING;
+
+// The read took too long, or its row is gone: it stops and saves nothing.
+class ReadingReplacedError extends Error {}
+
+@Injectable()
+export class BusinessLearningService {
+  private _logger = new Logger(BusinessLearningService.name);
+
+  constructor(
+    private _businessReadingRepository: BusinessReadingRepository,
+    private _businessFactService: BusinessFactService,
+    private _businessProfileService: BusinessProfileService,
+    private _brandMemoryService: BrandMemoryService,
+    private _websiteCrawler: WebsiteCrawler,
+    private _aiUsageService: AiUsageService,
+    private _planService: PlanService
+  ) {}
+
+  private assertOn() {
+    if (!businessLearningOn()) {
+      throw new HttpException('Not found', 404);
+    }
+  }
+
+  async overview(orgId: string) {
+    if (!businessLearningOn()) {
+      return { on: false as const };
+    }
+    const [reading, facts, samples, { profile }, allowance] = await Promise.all([
+      this.settle(orgId),
+      this._businessFactService.overview(orgId),
+      this._businessReadingRepository.samples(orgId),
+      this._businessProfileService.getProfile(orgId),
+      this._planService.allowance(orgId, 'profileBuilds'),
+    ]);
+    return {
+      on: true as const,
+      reading: reading && {
+        websiteUrl: reading.websiteUrl,
+        status: reading.status,
+        progress: reading.progress,
+        errorMessage: reading.errorMessage,
+        pages: (reading.pages || []) as unknown as Pick<SitePage, 'url' | 'title' | 'kind' | 'publishedOn'>[],
+        demo: reading.learner === 'demo',
+        finishedAt: reading.finishedAt,
+      },
+      facts,
+      samples,
+      maxSamples: MAX_SAMPLES,
+      // the address to offer first
+      websiteUrl: reading?.websiteUrl || profile?.websiteUrl || '',
+      // whether how they sound is learned too
+      voice: brandMemoryOn(),
+      allowance,
+    };
+  }
+
+  // A read stuck for too long (for example after a restart) counts as
+  // failed, so the owner can try again.
+  private async settle(orgId: string) {
+    const reading = await this._businessReadingRepository.get(orgId);
+    if (!reading || !isRunning(reading) || Date.now() - reading.startedAt.getTime() <= STALE_AFTER_MS) {
+      return reading;
+    }
+    const { count } = await this._businessReadingRepository.fail(orgId, reading.startedAt, TOO_LONG);
+    if (count) await this._planService.releaseStale?.(orgId, 'profileBuilds', reading.startedAt.toISOString());
+    return this._businessReadingRepository.get(orgId);
+  }
+
+  async start(orgId: string, userId: string, rawUrl: string) {
+    this.assertOn();
+    let url: URL;
+    try {
+      url = normaliseWebsiteUrl(rawUrl);
+      await assertPublicUrl(url);
+    } catch (e) {
+      if (e instanceof UnsafeUrlError) {
+        throw new HttpException(e.message, 400);
+      }
+      throw e;
+    }
+    const current = await this.settle(orgId);
+    if (current && isRunning(current)) {
+      return this.overview(orgId);
+    }
+    // one website read from the plan's monthly allowance
+    const ticket = await this._planService.claim(orgId, 'profileBuilds');
+    let started: StoredReading | null = null;
+    try {
+      started = await this._businessReadingRepository.start(orgId, url.toString(), userId);
+    } finally {
+      if (!started) await this._planService.giveBack(orgId, ticket);
+    }
+    if (started) {
+      if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, started.startedAt.toISOString());
+      // background: the request returns now, the screen polls for progress
+      this.run(orgId, url, started.startedAt, ticket).catch((e) =>
+        this._logger.error(`Learning crashed for org=${orgId}: ${e?.message}`)
+      );
+    }
+    return this.overview(orgId);
+  }
+
+  async run(orgId: string, url: URL, startedAt: Date, ticket?: UsageTicket, learner: BusinessLearner = createBusinessLearner()) {
+    const progress = async (status: OursReadingStatus, p: Prisma.InputJsonValue) => {
+      const { count } = await this._businessReadingRepository.progress(orgId, startedAt, status, p);
+      if (!count) throw new ReadingReplacedError();
+    };
+    try {
+      const pages = await this.readSite(orgId, url, (p) => progress(OursReadingStatus.READING, { ...p }));
+      await progress(OursReadingStatus.LEARNING, { stage: 'learning', done: pages.length, total: pages.length });
+
+      // The facts are what the owner came for. The profile can be filled in
+      // on its own screen, and posts can be written without a voice, so
+      // those two failing doesn't undo the rest.
+      const [facts, voice] = await Promise.all([
+        this.learnFacts(orgId, pages, learner),
+        this.learnVoice(orgId, pages, learner).catch((e) => {
+          this._logger.error(`Could not learn the voice for org=${orgId}: ${(e as Error)?.message}`);
+          return null;
+        }),
+        this._businessProfileService
+          .buildFromPages(orgId, url, pages.filter((p) => p.kind === 'page').slice(0, PROFILE_PAGES))
+          .catch((e) => this._logger.error(`Could not fill in the profile for org=${orgId}: ${(e as Error)?.message}`)),
+      ]);
+
+      // still ours to save?
+      await progress(OursReadingStatus.LEARNING, { stage: 'saving', done: pages.length, total: pages.length });
+      const { facts: found, dropped } = groundFacts([...(voice?.facts || []), ...facts], pages);
+      const suggested = await this._businessFactService.suggest(orgId, found);
+      const lessons = voice ? await this._brandMemoryService.startWith(orgId, voice.lessons) : 0;
+      const { count } = await this._businessReadingRepository.finish(orgId, startedAt, {
+        pages: pages.map((p) => ({
+          url: p.url,
+          title: p.title,
+          kind: p.kind,
+          ...(p.publishedOn ? { publishedOn: p.publishedOn } : {}),
+        })),
+        learner: learner.name,
+      });
+      if (!count) throw new ReadingReplacedError();
+      if (ticket?.period === null) await this._planService.confirm(orgId, ticket);
+      this._logger.log(
+        `Learned about org=${orgId} from ${pages.length} pages: ${suggested} facts to check (${dropped.length} dropped), ${lessons} starting lessons`
+      );
+    } catch (e) {
+      // a read that taught us nothing doesn't count towards the plan
+      await this._planService.giveBack(orgId, ticket);
+      if (e instanceof ReadingReplacedError) {
+        this._logger.log(`Learning for org=${orgId} was replaced before it finished`);
+        return;
+      }
+      const known = e instanceof CrawlError || e instanceof UnsafeUrlError || e instanceof LearnerError;
+      if (!known) this._logger.error(`Learning failed for org=${orgId}: ${(e as Error)?.stack}`);
+      await this._businessReadingRepository.fail(
+        orgId,
+        startedAt,
+        known ? (e as Error).message : 'Something went wrong while reading your website. Please try again.'
+      );
+    }
+  }
+
+  private async readSite(orgId: string, url: URL, onProgress: Parameters<WebsiteCrawler['crawlSite']>[1]['onProgress']) {
+    const firecrawl = firecrawlSource();
+    try {
+      const { pages } = await this._websiteCrawler.crawlSite(url, { ...firecrawl, onProgress });
+      return pages;
+    } finally {
+      const cost = firecrawl?.source.costUsd();
+      if (cost) {
+        await this._aiUsageService.logDataCall(orgId, LEARNING_PAGES_FEATURE, {
+          provider: 'firecrawl',
+          endpoint: 'scrape',
+          costUsd: cost,
+        });
+      }
+    }
+  }
+
+  private async learnFacts(orgId: string, pages: SitePage[], learner: BusinessLearner) {
+    const { facts } = await this.counted(orgId, LEARNING_FACTS_FEATURE, () => learner.readFacts(pages));
+    return facts;
+  }
+
+  // Nothing while brand memory is off: there is nowhere to keep it, and
+  // nothing would use it.
+  private async learnVoice(orgId: string, pages: SitePage[], learner: BusinessLearner) {
+    if (!brandMemoryOn()) return null;
+    const [pasted, settled] = await Promise.all([
+      this._businessReadingRepository.samples(orgId),
+      this._brandMemoryService.settled(orgId),
+    ]);
+    const samples = voiceSamples(pages, pasted.map((s) => s.text));
+    const output = await this.counted(orgId, LEARNING_VOICE_FEATURE, () => learner.readVoice({ samples, settled }));
+    const { lessons, dropped } = groundLessons(output.lessons, samples);
+    if (dropped.length) this._logger.log(`Starting lessons dropped for org=${orgId}: ${dropped.join('; ')}`);
+    return { lessons, facts: output.facts };
+  }
+
+  // Every call is paid for, also when what came back couldn't be used.
+  private async counted<T extends { usages: LearnerError['usages'] }>(orgId: string, feature: string, call: () => Promise<T>) {
+    const log = async (usages: LearnerError['usages']) => {
+      for (const usage of usages) await this._aiUsageService.logCall(orgId, feature, usage);
+    };
+    try {
+      const output = await call();
+      await log(output.usages);
+      return output;
+    } catch (e) {
+      if (e instanceof LearnerError) await log(e.usages);
+      throw e;
+    }
+  }
+
+  // ---- posts the owner pasted in ----
+
+  async addSample(orgId: string, text: string) {
+    this.assertOn();
+    const samples = await this._businessReadingRepository.samples(orgId);
+    if (samples.length >= MAX_SAMPLES) {
+      throw new HttpException(`You’ve added ${MAX_SAMPLES} posts, which is plenty. Take one away to add another.`, 400);
+    }
+    return this._businessReadingRepository.addSample(orgId, text.trim());
+  }
+
+  async deleteSample(orgId: string, id: string) {
+    this.assertOn();
+    await this._businessReadingRepository.deleteSample(orgId, id);
+  }
+}

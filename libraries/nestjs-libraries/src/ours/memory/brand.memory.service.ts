@@ -14,8 +14,10 @@ import {
   MemoryFolder,
   parseMemoryPath,
   SIGNAL_REF_LENGTH,
+  similarLessons,
+  StartingLesson,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
-import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
+import { BrandMemoryRepository, lessonSlug } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
 import { MemoryWorkspace } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.workspace';
 import {
   MemoryKeeper,
@@ -114,6 +116,28 @@ export class BrandMemoryService {
     }
   }
 
+  // Business learning: lessons the owner has already decided on. Theirs win
+  // over anything a website shows.
+  async settled(orgId: string) {
+    const [lessons, switchedOff] = await Promise.all([
+      this._brandMemoryRepository.lessons(orgId),
+      this._brandMemoryRepository.switchedOff(orgId),
+    ]);
+    return [
+      ...lessons.filter((l) => l.source !== 'website').map((l) => ({ lesson: l.lesson, off: false })),
+      ...switchedOff.map((l) => ({ lesson: l.lesson, off: true })),
+    ];
+  }
+
+  // Business learning: how the business already sounds, in use until the
+  // owner's own actions say otherwise.
+  async startWith(orgId: string, lessons: StartingLesson[]) {
+    const settled = await this.settled(orgId);
+    const fresh = lessons.filter((l) => !settled.some((s) => similarLessons(s.lesson, l.lesson)));
+    await this._brandMemoryRepository.saveStartingLessons(orgId, fresh);
+    return fresh.length;
+  }
+
   // The lessons in use, as text for the writer, rewriter and Checker. Empty
   // when memory is off or has nothing to say.
   async brief(orgId: string, only?: MemoryFolder[]) {
@@ -141,6 +165,8 @@ export class BrandMemoryService {
         .filter((s) => l.evidence.some((ref) => s.id.toLowerCase().startsWith(ref)))
         .slice(0, EXAMPLES_PER_LESSON)
         .map(({ id: _id, ...s }) => s),
+      // starting lessons: the passages they were learned from
+      passages: l.source === 'website' ? ((l.examples || []) as StartingLesson['examples']) : [],
       changedAt: l.updatedAt,
     });
     return {
@@ -156,8 +182,7 @@ export class BrandMemoryService {
   async addLesson(orgId: string, text: string) {
     const folder = ownerLessonFolder(text);
     const lesson = this.ownerText(text, folder);
-    const slug = lesson.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'lesson';
-    const path = `${MEMORY_ROOT}/${folder}/owner-${slug}-${randomBytes(3).toString('hex')}.md`;
+    const path = `${MEMORY_ROOT}/${folder}/owner-${lessonSlug(lesson)}-${randomBytes(3).toString('hex')}.md`;
     return this._brandMemoryRepository.addOwnerLesson(orgId, path, lesson);
   }
 

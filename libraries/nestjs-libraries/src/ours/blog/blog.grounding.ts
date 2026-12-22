@@ -4,6 +4,7 @@
 // specific detail in its title, description and body (numbers, prices,
 // emails, links, handles, offer or award words) is in the facts.
 import { unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { LEARNED_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { bodyFromSections, cleanBlogText, wordCount } from '@gitroom/nestjs-libraries/ours/blog/blog.text';
 import {
   BlogContent,
@@ -77,7 +78,8 @@ export const groundBlogContent = (content: BlogContent, factIds: unknown[] | und
     ).values()
   );
   const shape = blogShapeProblem(post);
-  const problems = unsupportedBlogDetails(post, facts);
+  // a learned fact backs up only a post that cites it, as for captions
+  const problems = unsupportedBlogDetails(post, facts.filter((f) => f.field !== LEARNED_FIELD || used.includes(f)));
   const reason = shape
     ? `shape: ${shape}`
     : !used.some((f) => f.field !== NEWS_FIELD)

@@ -173,3 +173,20 @@ OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3
 With the key set, the four touch-ups cost about $0.25 in all. The run fails
 if any touch-up errors, which is how a wrong request shape would show up. Run
 it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
+
+## Business learning
+
+`learning/run.sh` reads one real website with the app's own reader and learner, through the same checks, and prints what the app would learn: facts with their page and quote, and how the business sounds. Nothing is saved except the file you name. Nobody has confirmed any of it, so every fact is marked `suggested`.
+
+```
+ours/eval/learning/run.sh --url bakery.example --learner demo
+ANTHROPIC_API_KEY=… ours/eval/learning/run.sh --url bakery.example --out /tmp/bakery.json
+ANTHROPIC_API_KEY=… ours/eval/learning/run.sh --pages /tmp/bakery.json --out /tmp/bakery-2.json
+```
+
+- `--learner`: `anthropic` (the default with a key), `demo` (free) or `none` (read the website only).
+- `--pages`: learn again from an earlier run's pages, without reading the website again.
+- `--max-pages N`: at most 60, the app's own limit.
+- `--firecrawl when-empty|all`: open pages through Firecrawl (1 credit a page), with `OURS_FIRECRAWL_API_KEY` set.
+
+It prints the time, the cost, and why anything was dropped. Keep real businesses' pages and names out of the repository: write results outside it.

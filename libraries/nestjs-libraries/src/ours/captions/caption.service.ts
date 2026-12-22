@@ -82,6 +82,7 @@ import {
   NO_GRAPHIC,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
@@ -248,7 +249,8 @@ export class CaptionService {
     private _brandSignalService: BrandSignalService,
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
-    private _calendar?: CalendarRepository
+    private _calendar?: CalendarRepository,
+    private _businessFactService?: BusinessFactService
   ) {}
 
   async getWeek(orgId: string) {
@@ -292,7 +294,7 @@ export class CaptionService {
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
     return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
+      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), await this.learnedFacts(orgId)),
       nextWeekStart: nextWeek,
     };
   }
@@ -386,10 +388,12 @@ export class CaptionService {
       const platforms = await this.platformsForWeek(orgId);
       // Milestone 6: UK dates that fit this week, if the owner wants them
       const seasonal = await this.seasonalFacts(orgId, weekStart);
+      // Business learning: what the owner confirmed about the business
+      const learned = await this.learnedFacts(orgId, weekStart);
       // Milestone 8: kinds of post that clearly did better or worse before
       const preferences = await this._performanceService.writerPreferences(orgId);
       // background: the request returns now, the screen polls for progress
-      this.runWriting(orgId, week, [...facts, ...seasonal], toneFromProfile(profile.fields), undefined, preferences, platforms, undefined, ticket).catch(
+      this.runWriting(orgId, week, [...facts, ...learned, ...seasonal], toneFromProfile(profile.fields), undefined, preferences, platforms, undefined, ticket).catch(
         (e) =>
           this._logger.error(`Caption writing crashed for org=${orgId}: ${e?.message}`)
       );
@@ -940,6 +944,7 @@ export class CaptionService {
     const local = dayjs(draft.scheduledFor).tz(week?.timezone || captionTimezone());
     const facts = [
       ...factsFromProfile(fields),
+      ...(await this.learnedFacts(orgId, week?.weekStart)),
       ...(week ? await this.seasonalFacts(orgId, week.weekStart) : []),
     ];
     // Milestone 7: one rewrite from the plan's monthly allowance, on top of
@@ -1254,6 +1259,17 @@ export class CaptionService {
     }
   }
 
+  // Business learning is an extra like the UK dates: a week still gets written
+  // without it. Only facts still true that week.
+  private async learnedFacts(orgId: string, weekStart?: string): Promise<CaptionFact[]> {
+    try {
+      return (await this._businessFactService?.forWriters(orgId, weekStart)) || [];
+    } catch (e) {
+      this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
+
   // Content engine E2: the Checker passes, fixes or drops each caption before
   // the hard rules. If the check itself fails, the captions go on to the hard
   // rules unchanged: those still run, and the owner still approves each post.
@@ -1307,10 +1323,11 @@ export class CaptionService {
     profile?: { fields: unknown; updatedAt: Date | string } | null,
     calendar: Map<string, CalendarPost> = new Map(),
     drawnFrom: GraphicSource | null = null,
-    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
+    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map(),
+    learned: CaptionFact[] = []
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
-    const profileFacts = fields ? factsFromProfile(fields) : [];
+    const profileFacts = fields ? [...factsFromProfile(fields), ...learned] : [];
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
     const maxRewrites = captionBudgetOn() ? 0 : MAX_REWRITES;
     const photoOf = (d: StoredCaptionDraft) => (d.photoId ? photos.get(d.photoId) || null : null);

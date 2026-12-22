@@ -89,6 +89,9 @@ export class ErasureRepository {
       | 'oursBlogPost'
       | 'oursTrackedSearch'
       | 'oursPhoto'
+      | 'oursBusinessReading'
+      | 'oursBusinessFact'
+      | 'oursWritingSample'
     >
   ) {}
 
@@ -346,6 +349,9 @@ export class ErasureRepository {
     await this._ours.model.oursSeasonalSettings.deleteMany({ where: org });
     await this._ours.model.oursTrackedSearch.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
+    await this._ours.model.oursBusinessReading.deleteMany({ where: org });
+    await this._ours.model.oursBusinessFact.deleteMany({ where: org });
+    await this._ours.model.oursWritingSample.deleteMany({ where: org });
 
     // upstream rows nothing points at
     await this._upstream.model.errors.deleteMany({ where: org });
