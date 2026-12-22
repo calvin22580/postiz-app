@@ -3,6 +3,7 @@ import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { listDateWindow } from '@gitroom/nestjs-libraries/ours/publishing/list.window'; // OURS (2026-12-21): list view keeps past drafts
+import { listWithRepeating, occurrenceFrom } from '@gitroom/nestjs-libraries/ours/publishing/repeating.posts'; // OURS (2026-12-22): repeating posts in the list view
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
@@ -343,13 +344,7 @@ export class PostsRepository {
       }
 
       const firstDate = dayjs.utc(post.publishDate);
-      let occurrence = firstDate;
-      if (rangeStart.isAfter(firstDate)) {
-        const skip = Math.ceil(
-          rangeStart.diff(firstDate, 'day', true) / post.intervalInDays
-        );
-        occurrence = firstDate.add(skip * post.intervalInDays, 'day');
-      }
+      let occurrence = occurrenceFrom(firstDate, post.intervalInDays, rangeStart); // OURS (2026-12-22): the list view's next date uses the same rule
 
       while (!occurrence.isAfter(rangeEnd)) {
         result.push({
@@ -422,11 +417,9 @@ export class PostsRepository {
       },
     };
 
-    const [posts, total] = await Promise.all([
+    const [posts, total] = await listWithRepeating({ where, skip, limit, stateFilter, now: dayjs.utc().toDate() }, (page) => // OURS (2026-12-22): repeating posts once, at their next date
       this._post.model.post.findMany({
-        where,
-        skip,
-        take: limit,
+        ...page, // OURS (2026-12-22): this page's where, skip and take
         orderBy: {
           publishDate: orderDirection,
         },
@@ -461,8 +454,8 @@ export class PostsRepository {
           },
         },
       }),
-      this._post.model.post.count({ where }),
-    ]);
+      (countWhere) => this._post.model.post.count({ where: countWhere }) // OURS (2026-12-22)
+    ); // OURS (2026-12-22)
 
     return {
       posts: posts.map((row) => ({ ...row, error: row.state === State.ERROR ? this.curatedError(row.error, row.integration) : null })), // OURS (2026-12-21): only a failed post's curated reason, as in Month
