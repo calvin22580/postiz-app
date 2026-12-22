@@ -32,3 +32,13 @@ describe('approvedState', () => {
     ).toBe('deleted');
   });
 });
+
+// QA R12-004: an approved post edited in the calendar
+describe('approvedState after an edit in the calendar', () => {
+  it('says it was edited while it is still going out, and what became of it otherwise', () => {
+    expect(approvedState({ scheduledFor: planned, calendar: calendar({ edited: true }) })).toEqual({ state: 'edited', at });
+    expect(approvedState({ scheduledFor: planned, calendar: calendar({ edited: true, state: 'PUBLISHED' }) }).state).toBe('sent');
+    expect(approvedState({ scheduledFor: planned, calendar: calendar({ edited: true, deleted: true }) }).state).toBe('deleted');
+    expect(approvedState({ scheduledFor: planned, calendar: calendar({ edited: false }) }).state).toBe('scheduled');
+  });
+});
