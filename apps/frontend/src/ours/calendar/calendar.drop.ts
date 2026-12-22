@@ -3,7 +3,9 @@
 // day cells are one hour and keep upstream's slot. Dates stay in the user's
 // time zone because they are set on the cell's own date.
 import type { Dayjs } from 'dayjs';
+import { useCallback } from 'react';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 
 // the editor opens the current hour ten minutes ahead; the same margin here
 const SOON = 10 * 60 * 1000;
@@ -50,4 +52,24 @@ export async function recheckDropDate(
     shown = next;
   }
   return shown;
+}
+
+// OURS (2026-12-22): QA R13-003. A drag the server refuses (a channel
+// disabled since, or a time that has passed) left the card where it was with
+// no word of why. The calendar cell's move (useCalendarMove) goes through
+// this, so a refusal meant for the owner (calendarRefused, the editor's own
+// words) is shown.
+export function useShownRefusals<F extends (...args: any[]) => Promise<Response>>(fetch: F): F {
+  const { show } = useToaster(); // a new object every render; show is the same
+  return useCallback(
+    (async (...args: Parameters<F>) => {
+      const response = await fetch(...args);
+      if (response.status === 400) {
+        const body = await response.clone().json().catch(() => null);
+        if (body?.calendarRefused && typeof body.message === 'string') show(body.message, 'warning');
+      }
+      return response;
+    }) as F,
+    [fetch, show]
+  );
 }

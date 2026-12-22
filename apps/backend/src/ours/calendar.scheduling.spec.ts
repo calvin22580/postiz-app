@@ -16,6 +16,7 @@ import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/pla
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
 import { FAILED_RETRY_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.failed';
+import { CHANNEL_REMOVED_MESSAGE, channelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { calendarEdit } from '@gitroom/frontend/ours/calendar/calendar.edit';
 import { CalendarDateDto, type CalendarCardDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/calendar.card.dto';
 import { CalendarPlanGuard } from './calendar.plan.guard';
@@ -174,7 +175,11 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   } };
   const repository = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
   const provider = { checkValidity: () => true, maxLength: () => 100 };
-  const integrations = { getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: 'sandbox' }) };
+  // channels disabled or removed since the editor chose them (QA R12-003)
+  const off = new Set<string>();
+  const removed = new Set<string>();
+  const integrations = { getIntegrationById: async (_org: string, id: string) =>
+    removed.has(id) ? null : ({ id, name: 'Sandbox · ' + id, providerIdentifier: 'sandbox', disabled: off.has(id) }) };
   const media = { getMediaById: async (id: string) => ({ id, organizationId: org.id, status: 'ready', path: 'https://media.invalid/ready.jpg' }) };
   const posts = new PostsService(
     repository, { getSocialIntegration: () => provider } as never, integrations as never,
@@ -195,7 +200,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
     return controller.changeDate(org, id, when, action, calendarCard && { calendarCard });
   };
-  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
+  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, off, removed, used: () => used };
 }
 
 describe('signed-in calendar scheduling', () => {
@@ -769,6 +774,40 @@ describe('just updating the details of a stored post', () => {
     await app.save(body('schedule', channel('queued')));
     expect(app.rows.get('queued')?.publishDate).toEqual(new Date(date));
     expect(app.workflow).toHaveBeenCalledOnce();
+  });
+});
+
+// QA R12-003 review: a channel disabled or removed after the editor chose it
+describe('a channel disabled or removed since it was chosen, through the Calendar route', () => {
+  it('still saves an edit of a post queued before its channel was disabled, and its enabled siblings', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'), { ...stored('sibling', 'QUEUE'), integrationId: 'b' });
+    app.off.add('a');
+    // the editor's "Update" sends a queued post as a schedule
+    await expect(app.save(body('schedule', channel('queued')))).resolves.toHaveLength(1);
+    await expect(app.save(body('schedule', channel('queued'), channel('sibling', 'b')))).resolves.toHaveLength(2);
+    // its enabled sibling saved as a draft, with the queued one in its own batch
+    await expect(app.save(body('draft', channel('sibling', 'b')))).resolves.toHaveLength(1);
+    expect(app.rows.get('queued')).toMatchObject({ state: 'QUEUE', integrationId: 'a' });
+    expect(app.used()).toBe(0);
+  });
+
+  it('refuses a new schedule on the disabled channel before anything is written, and gives its place back', async () => {
+    const app = setup();
+    app.off.add('a');
+    await expect(app.save(body('schedule', channel('new-a'), channel('new-b', 'b')))).rejects.toMatchObject({
+      status: 400, response: { message: channelDisabledMessage('Sandbox · a'), calendarRefused: true },
+    });
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.used()).toBe(0);
+  });
+
+  it('says a channel was removed, without a raw id, so the editor may offer the save again', async () => {
+    const app = setup();
+    app.removed.add('b');
+    await expect(app.save(body('schedule', channel('new-a'), channel('new-b', 'b')))).rejects.toMatchObject({
+      status: 400, response: { message: CHANNEL_REMOVED_MESSAGE, calendarRefused: true },
+    });
+    expect(app.onWrite).not.toHaveBeenCalled();
   });
 });
 
