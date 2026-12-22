@@ -59,16 +59,16 @@ export async function recheckDropDate(
 // no word of why. The calendar cell's fetch goes through this, so a refusal
 // meant for the owner (calendarRefused, the editor's own words) is shown.
 export function useShownRefusals<F extends (...args: any[]) => Promise<Response>>(fetch: F): F {
-  const toaster = useToaster();
+  const { show } = useToaster(); // a new object every render; show is the same
   return useCallback(
     (async (...args: Parameters<F>) => {
       const response = await fetch(...args);
       if (response.status === 400) {
         const body = await response.clone().json().catch(() => null);
-        if (body?.calendarRefused && typeof body.message === 'string') toaster.show(body.message, 'warning');
+        if (body?.calendarRefused && typeof body.message === 'string') show(body.message, 'warning');
       }
       return response;
     }) as F,
-    [fetch, toaster]
+    [fetch, show]
   );
 }

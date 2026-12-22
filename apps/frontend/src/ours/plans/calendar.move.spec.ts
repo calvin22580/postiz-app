@@ -143,3 +143,26 @@ it('says why a drag was refused, in the words the server gives the editor', asyn
   await ui.drop({ id: 'post' });
   expect(ui.toast).not.toHaveBeenCalled();
 });
+
+// PR 217 review: a refused "Just update" on a past-due queued post was left
+// shown at the date it was dropped on
+it('puts a refused "Just update" back where the post is saved', async () => {
+  const due = '2020-01-10T10:00:00';
+  const disabled = '“Sandbox · Orb” is disabled, so this post wasn’t saved. Enable the channel in Calendar, or remove it from this post, then try again.';
+  ui.rows = [{ id: 'post', state: 'QUEUE', publishDate: due }];
+  let shown = due;
+  ui.move.mockImplementation((_id: string, date: dayjs.Dayjs) => {
+    shown = date.utc().format('YYYY-MM-DDTHH:mm:ss');
+  });
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 400, message: disabled, calendarRefused: true }), { status: 400 }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const result = ui.drop({ id: 'post' });
+  fireEvent.click(screen.getByText('Just update the post details'));
+  await result;
+  expect(ui.request).toHaveBeenCalledWith('/posts/post/date', {
+    method: 'PUT', body: JSON.stringify({ date: '2030-01-12T11:00:00', action: 'update' }),
+  });
+  expect(ui.toast).toHaveBeenCalledWith(disabled, 'warning');
+  expect(shown).toBe(due);
+  expect(ui.reload).toHaveBeenCalledOnce();
+});

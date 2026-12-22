@@ -22,6 +22,11 @@ const server = vi.hoisted(() => ({
   // the next save waits for this, or fails with this status
   held: [] as Promise<void>[],
   fail: 0,
+  // the next reload reads the choices, then waits for this before answering
+  heldReloads: [] as Promise<void>[],
+  reloads: 0,
+  failReload: false,
+  offline: false,
   toast: (() => undefined) as (text: string, type?: string) => void,
 }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
@@ -48,10 +53,15 @@ const pipe = new ValidationPipe({ transform: true }); // as in main.ts
 server.handle = async (path, init) => {
   expect(path).toBe('/user/email-notifications');
   if (!init?.method || init.method === 'GET') {
+    server.reloads++;
     const choices = await repository.getEmailNotifications('owner');
+    await server.heldReloads.shift();
+    if (server.offline) throw new TypeError('Failed to fetch');
+    if (server.failReload) return { status: 500, ok: false, json: async () => ({ statusCode: 500, message: 'Internal server error' }) };
     return { status: 200, ok: true, json: async () => choices };
   }
   await server.held.shift();
+  if (server.offline) throw new TypeError('Failed to fetch');
   if (server.fail) return { status: server.fail, ok: false, json: async () => ({}) };
   try {
     const body = await pipe.transform(JSON.parse(String(init.body)), { type: 'body', metatype: EmailNotificationsDto });
@@ -79,6 +89,10 @@ afterEach(() => {
   prisma.model.user.update.mockClear();
   server.held = [];
   server.fail = 0;
+  server.heldReloads = [];
+  server.reloads = 0;
+  server.failReload = false;
+  server.offline = false;
   server.toast = () => undefined;
 });
 
@@ -158,5 +172,71 @@ describe('email switches in two tabs (R12-002)', () => {
     await waitFor(() => expect(server.user.sendSuccessEmails).toBe(false));
     await waitFor(() => expect(shown('A', 'Success Emails')).toBe('false'));
     expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+  });
+  // PR 217 review: the reload after one switch answered after a later switch
+  // had saved and reloaded, and flipped that later switch back
+  it('never shows an older reload over a newer change', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true };
+    tab('A');
+    await loaded('A');
+    const before = server.reloads;
+    let release = () => undefined as void;
+    server.heldReloads = [new Promise<void>((resolve) => { release = resolve; })];
+    await toggle('A', 'Success Emails');
+    // its reload has read Streak as on, and is slow to answer
+    await waitFor(() => expect(server.reloads).toBe(before + 1));
+    await toggle('A', 'Streak Reminder Emails');
+    await waitFor(() => expect(server.reloads).toBe(before + 2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => release());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.user).toMatchObject({ sendSuccessEmails: false, sendStreakEmails: false });
+    expect(shown('A', 'Success Emails')).toBe('false');
+    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+  });
+
+  it('saves one switch’s changes in the order they were made', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true };
+    tab('A');
+    await loaded('A');
+    let release = () => undefined as void;
+    server.held = [new Promise<void>((resolve) => { release = resolve; })];
+    await toggle('A', 'Success Emails'); // off, slow to save
+    await toggle('A', 'Success Emails'); // on again
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => release());
+    await waitFor(() => expect(prisma.model.user.update).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.user.sendSuccessEmails).toBe(true);
+    expect(shown('A', 'Success Emails')).toBe('true');
+  });
+
+  it('keeps the saved choices when the save and the reload both fail with a server error', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: false, sendStreakEmails: true, sendInfoEmails: true };
+    const toasts: [string, string | undefined][] = [];
+    server.toast = (text, type) => toasts.push([text, type]);
+    tab('A');
+    await loaded('A');
+    server.fail = 500;
+    server.failReload = true;
+    await toggle('A', 'Failure Emails');
+    await waitFor(() => expect(toasts).toEqual([['That change wasn’t saved. Please try again.', 'warning']]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // the error isn't read as every email turned off
+    expect(['Success Emails', 'Failure Emails', 'Streak Reminder Emails', 'Channel Status Emails'].map((label) => shown('A', label)))
+      .toEqual(['true', 'false', 'true', 'true']);
+  });
+
+  it('keeps the saved choices, and says so, when the network is down', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true };
+    const toasts: [string, string | undefined][] = [];
+    server.toast = (text, type) => toasts.push([text, type]);
+    tab('A');
+    await loaded('A');
+    server.offline = true;
+    await toggle('A', 'Channel Status Emails');
+    await waitFor(() => expect(toasts).toEqual([['That change wasn’t saved. Please try again.', 'warning']]));
+    await waitFor(() => expect(shown('A', 'Channel Status Emails')).toBe('true'));
+    expect(server.user.sendInfoEmails).toBe(true);
   });
 });

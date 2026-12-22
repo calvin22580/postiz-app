@@ -949,6 +949,7 @@ export const CalendarColumn: FC<{
           action,
         }),
       });
+      if (status >= 400 && !item.interval && action === 'update' && post) { changeDate(item.id, dayjs.utc(post.publishDate)); reloadCalendarView(); return; } // OURS (2026-12-22): a refused "Just update" goes back where it is saved (PR 217 review)
       if (status !== 500) {
         if (item.interval || action === 'schedule') {
           reloadCalendarView();

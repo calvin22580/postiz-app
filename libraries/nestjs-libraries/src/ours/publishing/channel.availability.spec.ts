@@ -68,7 +68,7 @@ const setup = () => {
     null as never, null as never, null as never, null as never, null as never, null as never
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined as never);
-  vi.spyOn(posts, 'detachStaleAnchors' as never).mockResolvedValue(undefined as never);
+  vi.spyOn(posts as any, 'detachStaleAnchors').mockResolvedValue(undefined);
   // a channel id, or "channel:root post id" for a post already stored
   const send = (method: 'WEB' | 'API' | 'MCP', type: string, ...ids: string[]) => posts.createPost(ORG, {
     type, date: '2099-01-01T10:00:00', shortLink: false, tags: [],
@@ -245,7 +245,7 @@ describe('saving a post on a channel disabled or removed since it was chosen (R1
 
   it('checks each channel once, however many posts name it', async () => {
     const find = vi.fn(async () => channels[0]);
-    await assertChannelsAvailable({ type: 'schedule', posts: [{ integration: { id: 'live' } }, { integration: { id: 'live' } }] }, find);
+    await assertChannelsAvailable({ type: 'schedule', posts: [{ integration: { id: 'live' } }, { integration: { id: 'live' } }] }, find, async () => null);
     expect(find).toHaveBeenCalledTimes(1);
   });
 
@@ -253,10 +253,11 @@ describe('saving a post on a channel disabled or removed since it was chosen (R1
     // the refusal as Nest sends it to the editor
     const refused = await assertChannelsAvailable(
       { type: 'schedule', posts: [{ integration: { id: 'off' } }] },
-      async (id) => channels.find((c) => c.id === id)
+      async (id) => channels.find((c) => c.id === id),
+      async () => null
     ).catch((error) => error);
     const fetch = vi.fn(async () => new Response(JSON.stringify(refused.getResponse()), { status: refused.getStatus() }));
-    const post = (id: string) => ({ integration: { id }, group: 'g', value: [{ content: 'Kite stale route' }] });
+    const post = (id: string): Save['posts'][number] => ({ integration: { id }, group: 'g', value: [{ content: 'Kite stale route' } as { id?: string }] });
     const data: Save = { type: 'schedule', posts: [post('live'), post('off')], date: '2099-01-01T10:00:00', tags: [], shortLink: false };
     const channel = (id: string) => ({ id, type: 'schedule' as const, post: post(id), fingerprint: id });
     const result = await sendChannels(fetch, data, [channel('live'), channel('off')], [], new Map());
