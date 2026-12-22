@@ -39,7 +39,7 @@ export const trades = [
     year: [
       ['January', 'Veganuary and Dry January: good months for plant-based dishes and alcohol-free drinks. Burns Night (25 January) matters most in Scotland.'],
       ['February and March', 'Valentine’s Day (14 February), Pancake Day (Shrove Tuesday), and the Six Nations for pubs that show the rugby.'],
-      ['March or April', 'Mothering Sunday falls three weeks before Easter Sunday, and tables go quickly. Start reminding people two or three weeks ahead.'],
+      ['March or April', 'Mothering Sunday falls three weeks before Easter Sunday, and tables go quickly. Start about a month ahead.'],
       ['May to August', 'Bank holiday weekends, outdoor seating, Father’s Day (the third Sunday in June) and the school holidays.'],
       ['September to November', 'Christmas party bookings start early. Halloween and Bonfire Night (5 November) suit themed menus and events.'],
       ['December', 'Opening hours over Christmas and New Year, gift vouchers, and last-minute tables.'],
@@ -57,7 +57,13 @@ export const trades = [
       },
       {
         h: 'Offers must match the till',
-        p: 'If a post mentions a deal or a price, say what it includes and when it ends, and make sure people pay what the post says.',
+        p: 'If a post mentions a deal or a price, give the full price with VAT and any charge people can’t avoid. Say when it ends.',
+        src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
+      },
+      {
+        h: 'Taking orders? Give allergen details first',
+        p: 'In England, Wales and Northern Ireland, if people order by phone or online, they need allergen information before they finish the order and again when the food arrives. Scotland has its own guidance.',
+        src: ['Allergen guidance for food businesses (Food Standards Agency)', 'https://www.gov.uk/government/publications/allergen-guidance-for-food-businesses/allergen-guidance-for-food-businesses'],
       },
       {
         h: 'Ask before you post people',
@@ -90,7 +96,7 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for hair and beauty salons',
     lede:
       'An empty chair on Friday needs an early reminder. A colour care tip can wait until the weekend. Try putting both in your salon calendar.',
-    ideasIntro: 'Posts that fill the book and keep clients coming back.',
+    ideasIntro: 'Posts that show your work and give clients a reason to come back.',
     ideas: [
       ['Recent work, with permission', 'A fresh cut, a colour, a set of nails. Ask the client before you post, and say which service it was.'],
       ['Gaps in the book', 'A free slot on Thursday afternoon is worth a quick post. Give the day, the time and how to book.'],
@@ -115,7 +121,8 @@ export const trades = [
       },
       {
         h: 'Results photos must be honest',
-        p: 'Don’t use filters or edits that make a treatment look more effective than it is. Adverts, including your own posts, must not mislead.',
+        p: 'Don’t use filters or edits that make a treatment look more effective than it is. For before and after photos, keep signed and dated proof that they’re genuine.',
+        src: ['Before and after photos (ASA)', 'https://www.asa.org.uk/Advice-Training-on-the-rules/Advice-Online-Database/Before-and-After-Photos.aspx'],
       },
       {
         h: 'Ask before you post a client',
@@ -123,7 +130,8 @@ export const trades = [
       },
       {
         h: 'Prices and offers must be real',
-        p: 'If a post mentions a price or a discount, it should match what clients pay and say when it ends.',
+        p: 'If a post mentions a price or a discount, it should match what clients pay, with any VAT included, and say when it ends.',
+        src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
       },
     ],
     example: {
@@ -187,7 +195,8 @@ export const trades = [
       },
       {
         h: 'Say what a price includes',
-        p: 'If you mention a price, say whether it includes VAT, parts and call-out, so it matches what people pay.',
+        p: 'If you give homeowners a price, include VAT and any charge they can’t avoid, such as a call-out fee. A “from” price must include them too.',
+        src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
       },
     ],
     example: {
@@ -216,14 +225,14 @@ export const trades = [
     h1Html: '<span class="hl">Social media</span> for estate and letting agents',
     lede:
       'Give a new listing room in the calendar alongside local news and advice for landlords. Check the details again before a scheduled property post goes out.',
-    ideasIntro: 'Posts that win valuations and instructions, not just likes.',
+    ideasIntro: 'Posts that show sellers and landlords how well you know the area.',
     ideas: [
-      ['New listings and price changes', 'Include the price or rent, the council tax band and the tenure, so the post works as a proper listing.'],
+      ['New listings and price changes', 'Include the price or rent, EPC rating, council tax band and tenure, so the post works as a proper listing.'],
       ['Sold and let agreed', 'A simple “sold” or “let agreed” post shows you are busy. Never share buyers’ or tenants’ details.'],
       ['Local area guides', 'Schools, parks, transport, the high street. Help people picture living there.'],
       ['Market updates', 'Plain-English updates on what is happening locally, using figures you can source.'],
       ['Meet the team', 'Who will value the home, show buyers round and answer the phone.'],
-      ['Tips for sellers and landlords', 'Getting ready for viewings, what an EPC is, what landlords need to know when rules change.'],
+      ['Tips for sellers and landlords', 'Getting ready for viewings, what an EPC is, and what landlords need to know about the renting rules.'],
     ],
     year: [
       ['January', 'New year, new move. People start looking and booking valuations.'],
@@ -231,13 +240,33 @@ export const trades = [
       ['June to August', 'Families want to move before the new school year starts in September.'],
       ['September to November', 'The last chance to move before Christmas. Use your own figures on how long sales are taking.'],
       ['December', 'Office hours over Christmas, and a look back at your year.'],
-      ['When rules change', 'Changes to Stamp Duty or to renting law (such as the Renters’ Rights Act in England) are good moments for a clear explainer.'],
+      ['When rules change', 'Changes to Stamp Duty or renting law are good moments for a clear explainer. Say which nation it applies to.'],
     ],
     rules: [
       {
         h: 'Property posts need material information',
-        p: 'National Trading Standards says agents must not leave material information out of property listings. “Part A” information (the price or rent, the council tax band or rate, and tenure for sales) is always material. Treat a post about a specific property as a listing, and include these there too.',
-        src: ['Material information guidance (National Trading Standards)', 'https://www.nationaltradingstandards.uk/news/full-material-information-guidance-published/'],
+        p: 'The Digital Markets, Competition and Consumers Act 2024 says you must not leave out information people need to make a decision, and the price usually counts. Treat a post about a specific property as a listing. Always give the price or rent. We suggest the council tax band, tenure and any lease costs too.',
+        src: ['Unfair commercial practices guidance, CMA207 (CMA)', 'https://assets.publishing.service.gov.uk/media/691b9bd821ef5aaa6543ee6f/Unfair_commercial_practices_CMA207_18_Nov_2025__2_.pdf'],
+      },
+      {
+        h: 'Give the EPC rating',
+        p: 'Across the UK, adverts to sell or let a home must show the energy rating from its certificate, and adverts online count. In England and Wales, leaving it out can mean a £200 fine for each advert. The guide below covers those two; Scotland and Northern Ireland set the same duty in their own regulations.',
+        src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
+      },
+      {
+        h: 'In Scotland, show registration numbers',
+        p: 'Adverts to let must give the landlord’s registration number, or say “landlord registration pending” while the application is being processed. Letting agents must also take all reasonable steps to include their own number (Housing (Scotland) Act 2014).',
+        src: ['Landlord registration (mygov.scot)', 'https://www.mygov.scot/landlord-registration'],
+      },
+      {
+        h: 'In England, link to your letting fees',
+        p: 'If you advertise homes to let on another website, Facebook included, your fees and any redress and client money protection schemes you must belong to have to be shown there or on a page you link to.',
+        src: ['Publishing fees and scheme information (National Trading Standards)', 'https://www.bristol.gov.uk/ntslat/letting-agency/publishing-fees-and-scheme-information'],
+      },
+      {
+        h: 'In England, advertise one rent',
+        p: 'A written rental advert must give one specific rent, and that includes social media posts and messages. You can’t give a range, invite higher offers or accept more than the advertised rent. Fines go up to £7,000 for a first breach.',
+        src: ['Rental bidding guide (GOV.UK)', 'https://www.gov.uk/guidance/renting-out-your-property-guidance-for-landlords-and-letting-agents/rental-bidding-a-guide-for-landlords'],
       },
       {
         h: 'Reviews must be real',
@@ -256,8 +285,8 @@ export const trades = [
     example: {
       label: 'Example estate agency',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'For landlords', big: 'Renting rules are changing', cp: 'Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#735520', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 2, time: '12:00', channel: 'facebook', kick: 'For landlords', big: 'One rent, no bidding', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#735520', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { day: 4, time: '17:30', channel: 'instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
       ],
     },

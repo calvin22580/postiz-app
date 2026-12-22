@@ -239,7 +239,7 @@ const hero = (esc, { eyebrow, h1Html, lede, ctas, small }) => `<span class="eyeb
       </div>
       <p class="small">${esc(small)}</p>`;
 
-const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
+export const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
         <table>
           <caption>${esc(caption)}</caption>
           <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
