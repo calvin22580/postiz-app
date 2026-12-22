@@ -23,7 +23,7 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
 }));
 
 const overview = (over = {}) => ({
-  on: true, organizationId: 'org-1', active: true, dismissed: false, trial: { over: false },
+  on: true, organizationId: 'org-1', active: true, dismissed: false, plan: 'on',
   steps: { trial: true, channel: true, post: false, published: false, week: false },
   channels: [], post: null, days: 0, daysNeeded: 3, reminders: { on: false, ask: false, wording: '' }, question: null, ...over,
 });
@@ -121,8 +121,8 @@ describe('on every other screen', () => {
   it('sends an answer once, and lets them skip', async () => {
     const question = { key: 'start', title: 'What nearly stopped you?', choices: [{ key: 'ideas', label: 'Ideas' }], noteLength: 500 };
     for (const [press, body] of [
-      [['Ideas', 'Send'], { question: 'start', choice: 'ideas', note: '' }],
-      [['Skip'], { question: 'start' }],
+      [['Ideas', 'Send'], { question: 'start', choice: 'ideas', note: '', organizationId: 'org-1' }],
+      [['Skip'], { question: 'start', organizationId: 'org-1' }],
     ] as const) {
       request.mockReset();
       request.mockImplementation(async (_path: string, init?: RequestInit) => Response.json(overview({ question: init ? null : question })));
@@ -135,8 +135,16 @@ describe('on every other screen', () => {
       cleanup();
     }
   });
+  it('does not ask over the plan screen', async () => {
+    state.path = '/plan';
+    const question = { key: 'stay', title: 'Why did you stay?', choices: [], noteLength: 500 };
+    request.mockImplementation(async () => Response.json(overview({ question })));
+    show();
+    await screen.findByTestId('first-week-prompt');
+    expect(screen.queryByTestId('first-week-question')).toBeNull();
+  });
   it('keeps the question when an answer cannot be saved', async () => {
-    const question = { key: 'end', title: 'Why did you stay?', choices: [{ key: 'time', label: 'Time' }], noteLength: 500 };
+    const question = { key: 'stay', title: 'Why did you stay?', choices: [{ key: 'time', label: 'Time' }], noteLength: 500 };
     request.mockImplementation(async (_path: string, init?: RequestInit) =>
       init ? new Response('', { status: 500 }) : Response.json(overview({ question })));
     show();
@@ -161,5 +169,19 @@ describe('links from our emails', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop reminders' }));
     await screen.findByTestId('reminders-stopped');
     expect(stop).toHaveBeenCalledWith('https://app.example.test/api/ours/stop-reminders?t=a.b', { method: 'POST' });
+  });
+  it('let you try again unless the link itself is wrong', async () => {
+    const stop = vi.fn();
+    vi.stubGlobal('fetch', stop);
+    render(createElement(StopReminders, { token: 'a.b', backendUrl: '', contactEmail: 'help@example.test' }));
+    for (const failure of [() => Promise.reject(new Error('offline')), async () => new Response('', { status: 500 })]) {
+      stop.mockImplementation(failure);
+      fireEvent.click(screen.getByRole('button', { name: 'Stop reminders' }));
+      await screen.findByText(/Please try again/);
+      await screen.findByRole('button', { name: 'Stop reminders' });
+    }
+    stop.mockImplementation(async () => new Response('', { status: 400 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop reminders' }));
+    await screen.findByTestId('reminders-not-stopped');
   });
 });

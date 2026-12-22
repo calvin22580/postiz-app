@@ -16,7 +16,7 @@ import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { escapeHtml, oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
-import { DAY, firstWeekFrom, REMINDER_DAYS, reminderProvider, welcomeEmailOn } from './first.week.config';
+import { DAY, firstWeekFrom, REMINDER_DAYS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 import { FirstWeekService, stopToken } from './first.week.service';
 
@@ -41,7 +41,7 @@ export const welcomeEmail = (trialEndsAt: Date) => ({
   subject: `Your ${brandName()} free trial has started`,
   html:
     `<p>Your free trial has started. It runs until ${date(trialEndsAt)}.</p>` +
-    `<p>${link('/plan', 'Plan and usage')} shows what happens after that date. It is also where you change your card or cancel.</p>` +
+    `<p>${link('/plan', 'Plan and usage')} shows when your first payment is due and how much it is. It’s also where you change your card or cancel.</p>` +
     `<p>${link('/first-week', 'Your first week')} lists the steps from connecting a channel to your first post. Nothing is posted until you schedule it.</p>` +
     `<p>${link('/help.html', 'Help')} has short guides and how to reach us.</p>`,
 });
@@ -51,6 +51,11 @@ const REMINDERS = {
     subject: 'Next step: connect your first channel',
     html: 'You asked us to remind you about your first post. The next step is connecting a channel, which takes a few minutes. The page shows what you need for each one before you start.',
     button: 'Connect a channel',
+  },
+  reconnect: {
+    subject: 'Your channel needs you to sign in again',
+    html: 'You asked us to remind you about your first post. Your channel can’t take posts at the moment. Usually signing in to it again puts that right. The page shows where.',
+    button: 'Open your first week',
   },
   post: {
     subject: 'Next step: write your first post',
@@ -88,7 +93,7 @@ export const remindersDue = (
   row: Pick<OursFirstWeek, 'startedAt' | 'trialEndsAt' | 'remindersSent' | 'remindersAt' | 'lastReminderAt'>, now: Date
 ) => {
   if (!row.startedAt || !row.trialEndsAt || !row.remindersAt) return null;
-  if (+now > +row.trialEndsAt - QUIET_BEFORE_TRIAL_END) return null;
+  if (+now > +row.trialEndsAt - QUIET_BEFORE_TRIAL_END || +now >= +row.startedAt + REMINDERS_END * DAY) return null;
   const hour = dayjs(now).tz(captionTimezone()).hour();
   if (hour < 9 || hour >= 18) return null;
   if (+now - Math.max(+row.remindersAt, +(row.lastReminderAt ?? 0)) < DAY) return null;
@@ -153,8 +158,10 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   // Quick while the trial could start any minute, so the welcome is prompt.
+  // Once a day for a while after they pay, so the report sees who leaves.
   private nextCheck({ row, over }: Week, now: Date) {
-    if (row.paidAt || (row.leftAt && over)) return null;
+    if (row.leftAt && over) return null;
+    if (row.paidAt) return +now < +row.paidAt + 60 * DAY ? new Date(+now + DAY) : null;
     if (row.startedAt) return new Date(+now + 30 * MINUTE);
     const age = +now - +row.createdAt;
     return age > 60 * DAY ? null : new Date(+now + (age < 2 * DAY ? 2 : 360) * MINUTE);
@@ -164,18 +171,18 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
     if (!welcomeEmailOn() || !this._mail.hasProvider() || row.welcomeSentAt) return;
     // Switched on later, it doesn't greet people who have been here a while.
     if (!row.startedAt || !row.trialEndsAt || +now - +row.startedAt > 2 * DAY || row.trialEndsAt <= now) return;
-    const owner = await this._repository.owner(orgId);
+    const owner = await this._plans.owner(orgId);
     if (!owner || !(await this._repository.claimWelcome(orgId, now))) return;
     await this.deliver(this._mail.emailService, owner.email, welcomeEmail(row.trialEndsAt));
   }
 
   private async remind(orgId: string, { row, next }: Week, now: Date) {
     const provider = reminderProvider();
-    if (!provider || !row.reminders || row.remindersStoppedAt || row.publishedAt || !next || next === 'wait') return;
+    if (!provider || !row.reminders || row.remindersStoppedAt || row.dismissedAt || row.publishedAt || !next || next === 'wait') return;
     const due = remindersDue(row, now);
     if (due === null) return;
     // The yes belongs to a person: only them, and only while they own this.
-    const owner = await this._repository.owner(orgId);
+    const owner = await this._plans.owner(orgId);
     if (!owner || owner.id !== row.remindersUserId) return;
     if (!(await this._repository.claimReminder(orgId, owner.id, row.remindersSent, due, now))) return;
     await this.deliver(this._mail.selectProvider(provider), owner.email, reminderEmail(next, row));

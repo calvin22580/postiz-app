@@ -33,48 +33,54 @@ export const reminderProvider = (env: NodeJS.ProcessEnv = process.env): 'ses' | 
 // The words beside the "Yes, remind me" button. Saved with the answer as the
 // record of what the owner agreed to, so change them here and nowhere else.
 export const REMINDER_WORDING =
-  'Shall we email you a reminder if your first post hasn’t gone out yet? Three at most, in your first five days. You can stop them at any time.';
+  'Shall we email you a reminder if your first post hasn’t gone out yet? Three at most, in the first week of your trial. You can stop them at any time.';
 
-// How many reminders, and on which days of the trial.
+// How many reminders, and after how many days of the trial. The last one goes
+// before the week that REMINDER_WORDING promises is over.
 export const REMINDER_DAYS = [1, 3, 5];
+export const REMINDERS_END = 7;
 
 // What counts as a full first week.
 export const WEEK_DAYS = 3;
 
-export const START_QUESTION = {
-  title: 'What nearly stopped you?',
-  choices: [
-    { key: 'nothing', label: 'Nothing, it was easy' },
-    { key: 'connecting', label: 'Connecting my channel' },
-    { key: 'ideas', label: 'Knowing what to post' },
-    { key: 'finding', label: 'Finding my way around' },
-    { key: 'card', label: 'Giving my card details' },
-    { key: 'price', label: 'The price' },
-    { key: 'other', label: 'Something else' },
-  ],
+// The two questions, by the key each answer is saved under. The second is
+// "stay" or "leave", never both.
+export const QUESTIONS = {
+  start: {
+    title: 'What nearly stopped you?',
+    choices: [
+      { key: 'nothing', label: 'Nothing, it’s been easy' },
+      { key: 'connecting', label: 'Connecting my channel' },
+      { key: 'ideas', label: 'Knowing what to post' },
+      { key: 'finding', label: 'Finding my way around' },
+      { key: 'card', label: 'Giving my card details' },
+      { key: 'price', label: 'The price' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
+  stay: {
+    title: 'Why did you stay?',
+    choices: [
+      { key: 'time', label: 'It saves me time' },
+      { key: 'easy', label: 'It’s easy to use' },
+      { key: 'regular', label: 'It keeps me posting' },
+      { key: 'value', label: 'It’s good value' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
+  leave: {
+    title: 'Why did you decide not to stay?',
+    choices: [
+      { key: 'unused', label: 'I didn’t use it enough' },
+      { key: 'connecting', label: 'I couldn’t connect my channel' },
+      { key: 'missing', label: 'It didn’t do what I needed' },
+      { key: 'price', label: 'The price' },
+      { key: 'elsewhere', label: 'I’m using something else' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
 };
-
-export const STAY_QUESTION = {
-  title: 'Why did you stay?',
-  choices: [
-    { key: 'time', label: 'It saves me time' },
-    { key: 'easy', label: 'It’s easy to use' },
-    { key: 'regular', label: 'It keeps me posting' },
-    { key: 'value', label: 'It’s good value' },
-    { key: 'other', label: 'Something else' },
-  ],
-};
-
-export const LEAVE_QUESTION = {
-  title: 'Why did you decide not to stay?',
-  choices: [
-    { key: 'unused', label: 'I didn’t use it enough' },
-    { key: 'connecting', label: 'I couldn’t connect my channel' },
-    { key: 'missing', label: 'It didn’t do what I needed' },
-    { key: 'price', label: 'The price' },
-    { key: 'elsewhere', label: 'I’m using something else' },
-    { key: 'other', label: 'Something else' },
-  ],
-};
+// The first one, for an owner whose first post isn't out yet.
+export const STILL_STARTING = 'What’s making it hard to get started?';
 
 export const NOTE_LENGTH = 500;

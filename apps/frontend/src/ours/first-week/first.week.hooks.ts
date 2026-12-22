@@ -5,12 +5,12 @@
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
 export interface FirstWeekChannel {
   id: string;
   name: string;
   identifier: string;
-  picture: string | null;
   // unfinished: signed in, but the Page or account isn't chosen yet
   state: 'ready' | 'unfinished' | 'reconnect' | 'off';
 }
@@ -21,16 +21,22 @@ export interface FirstWeek {
   // still shown in the menu and under other screens
   active: boolean;
   dismissed: boolean;
-  // over: it ended, or the plan did, so step one is open again
-  trial: { over: boolean };
+  // over: the trial or the plan ended; unpaid: the last payment was declined
+  plan: 'none' | 'on' | 'over' | 'unpaid';
   steps: { trial: boolean; channel: boolean; post: boolean; published: boolean; week: boolean };
   channels: FirstWeekChannel[];
-  post: { state: 'published' | 'waiting' | 'failed'; at: string; url: string | null; channel: string } | null;
+  post: {
+    state: 'published' | 'waiting' | 'failed';
+    at: string;
+    url: string | null;
+    channel: string;
+    channelReady: boolean;
+  } | null;
   days: number;
   daysNeeded: number;
   reminders: { on: boolean; ask: boolean; wording: string };
   question: {
-    key: 'start' | 'end';
+    key: 'start' | 'stay' | 'leave';
     title: string;
     choices: { key: string; label: string }[];
     noteLength: number;
@@ -43,8 +49,8 @@ const read = async (res: Response, orgId: string): Promise<FirstWeekOverview> =>
   if (!res.ok) throw new Error('load failed');
   const data = await res.json();
   if (data?.on !== true) return { on: false };
-  // switched to another business in another tab
-  if (data.organizationId !== orgId || !data.steps || !Array.isArray(data.channels)) throw new Error('load failed');
+  if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+  if (!data.steps || !Array.isArray(data.channels)) throw new Error('load failed');
   return data;
 };
 
@@ -58,6 +64,7 @@ export const useFirstWeek = (live = false) => {
     async () => read(await fetch('/ours/first-week'), orgId!),
     {
       revalidateOnFocus: live,
+      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
       refreshInterval: (latest) => (live && latest?.on && latest.post?.state === 'waiting' ? 30000 : 0),
     }
   );
@@ -72,11 +79,17 @@ export const useFirstWeekActions = () => {
   const send = async (path: string, body: object = {}) => {
     try {
       const next = await read(
-        await fetch('/ours/first-week' + path, { method: 'POST', body: JSON.stringify(body) }), user!.orgId
+        await fetch('/ours/first-week' + path, {
+          method: 'POST',
+          // the business on this screen: the server refuses if it isn't the session's any more
+          body: JSON.stringify({ ...body, organizationId: user!.orgId }),
+        }),
+        user!.orgId
       );
       await mutate(next, { revalidate: false });
       return true;
     } catch {
+      void mutate();
       return false;
     }
   };

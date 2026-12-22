@@ -13,7 +13,12 @@ import { CHANNEL_NEEDS } from '@gitroom/frontend/ours/first-week/first.week.cont
 import { firstWeekFrom } from '@gitroom/nestjs-libraries/ours/first-week/first.week.config';
 
 const Link: FC<{ href: string; children: ReactNode }> = ({ href, children }) => (
-  <a href={href} className="text-btnPrimary underline underline-offset-2">{children}</a>
+  <a
+    href={href}
+    className="rounded-[4px] text-btnPrimary underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2"
+  >
+    {children}
+  </a>
 );
 
 // What to have ready: the same words as the First week page.
@@ -46,7 +51,7 @@ export const HELP_PAGES = {
             <li>Open {firstWeek}, choose Facebook Page and then Connect.</li>
             <li>Sign in to Facebook with the login that manages your Page.</li>
             <li>Tick the Page you want and leave the permissions on. We use them to list your Pages, publish the posts you schedule and show you how they did.</li>
-            <li>Back here, choose the Page and save. It’s now a channel.</li>
+            <li>Back in {brand.name}, choose the Page and save. It’s now a channel.</li>
           </Steps>
         </Section>
         <Section id="missing" title="If your Page isn’t in the list">
@@ -78,7 +83,7 @@ export const HELP_PAGES = {
             <li>Open {firstWeek}, choose Instagram and then Connect.</li>
             <li>Sign in to Facebook, with the login that manages the linked Page. This is how Instagram business accounts are connected.</li>
             <li>Tick both the Page and the Instagram account, and leave the permissions on.</li>
-            <li>Back here, choose the Instagram account and save.</li>
+            <li>Back in {brand.name}, choose the Instagram account and save.</li>
           </Steps>
         </Section>
         <Section id="missing" title="If your account isn’t in the list">
@@ -99,7 +104,7 @@ export const HELP_PAGES = {
       <>
         <Section id="tumblr" title="Tumblr">
           <Before channel="tumblr" />
-          <p>Open {firstWeek}, choose Tumblr and then Connect. Sign in to Tumblr and allow access. If you have more than one blog, choose which one to use.</p>
+          <p>Open {firstWeek}, choose Tumblr and then Connect. Sign in to Tumblr and allow access. Back in {brand.name}, choose the blog and save.</p>
         </Section>
         <Section id="discord" title="Discord">
           <Before channel="discord" />
@@ -123,7 +128,7 @@ export const HELP_PAGES = {
             <li>Open {firstWeek} and pick a starter. Fill in the gaps with your own words, or start with an empty post.</li>
             <li>In the editor, read it through and change anything you like. Add a photo if you have one. Instagram always needs a photo or video.</li>
             <li>Pick the day and time it should go out.</li>
-            <li>Choose Schedule. On a phone, choose Post first. The post is now in your calendar.</li>
+            <li>Choose Schedule. On a phone, choose Post, then Schedule. The post is now in your calendar.</li>
           </Steps>
           <p>It goes out at that time on its own. You don’t need to be online.</p>
         </Section>
@@ -151,12 +156,14 @@ export const HELP_PAGES = {
         <Section id="reason" title="Find the reason">
           <p>
             Open your <Link href="/launches">calendar</Link>. A post that didn’t go out has a red border and a red
-            exclamation mark. Point at the mark, or tap it, to read the reason.
+            exclamation mark. Point at the mark, or tap it, to read the reason. On a phone, switch to Week if you’re looking at the
+            whole month: the mark doesn’t show there.
           </p>
+          <p>If it only says that an error occurred, check the causes below.</p>
         </Section>
         <Section id="causes" title="The usual causes">
           <List>
-            <li><strong>The channel was signed out.</strong> This can happen when you change a password or remove our access. Choose the channel in the list beside your calendar and sign in again.</li>
+            <li><strong>The channel was signed out.</strong> This can happen when you change a password or remove our access. Choose the channel in the list beside your calendar and sign in again. On a phone, tap the picture beside Create Post to see the list.</li>
             <li><strong>Something was missing.</strong> Instagram needs a photo or video in every post.</li>
             <li><strong>Permission changed.</strong> Check your login can still post on that Page, account, blog or server.</li>
             <li><strong>The platform had a problem.</strong> If nothing looks wrong, wait a little and try again.</li>
@@ -165,7 +172,7 @@ export const HELP_PAGES = {
         <Section id="again" title="Try again">
           <p>
             First look at your Page or account, in case the post is there after all. If it isn’t, open the post in your calendar, pick a
-            new time and choose Update. On a phone, choose Post first.
+            new time and choose Update. On a phone, choose Post, then Update.
           </p>
         </Section>
       </>

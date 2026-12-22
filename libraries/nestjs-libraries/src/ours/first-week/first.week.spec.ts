@@ -1,6 +1,6 @@
 // OURS (2026-12-22): the guided first week: who gets it, what counts as done,
 // and the rules its emails keep.
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstWeekFrom, REMINDER_WORDING, reminderProvider } from './first.week.config';
 import { FirstWeekEmails, reminderEmail, remindersDue, welcomeEmail } from './first.week.emails';
@@ -20,12 +20,12 @@ const weekRow = (over = {}) => ({
   lastReminderAt: null, checkAt: at(0), ...over,
 });
 const channel = (over = {}) => ({
-  id: 'c1', name: 'Towpath Cycles', customName: null, picture: null, providerIdentifier: 'facebook', createdAt: at(-1),
+  id: 'c1', name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook', createdAt: at(-1),
   disabled: false, refreshNeeded: false, inBetweenSteps: false, internalId: '1', rootInternalId: '1', ...over,
 });
 const post = (over = {}) => ({
   id: 'p1', state: 'QUEUE', publishDate: at(1), publishedAt: null, releaseURL: null, createdAt: at(-1),
-  integration: { name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook' }, ...over,
+  integration: { id: 'c1', name: 'Towpath Cycles', customName: null }, ...over,
 });
 
 const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [] }: Record<string, any> = {}) => {
@@ -41,7 +41,6 @@ const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels 
     answered: vi.fn().mockResolvedValue([]),
     answer: vi.fn(),
     stopReminders: vi.fn(),
-    owner: vi.fn().mockResolvedValue({ id: 'owner-1', email: 'owner@example.test' }),
     claimWelcome: vi.fn().mockResolvedValue(true),
     claimReminder: vi.fn().mockResolvedValue(true),
   };
@@ -101,11 +100,21 @@ describe('who gets it', () => {
     const { service, repository } = setup({ row: null, plan: trial({ status: 'none', trialEndsAt: null, periodEnd: null }) });
     const overview = await service.overview(org, true);
     expect(repository.enrol).toHaveBeenCalledWith(org);
-    expect(overview).toMatchObject({ on: true, active: true, steps: { trial: false, channel: false }, trial: { over: false } });
+    expect(overview).toMatchObject({ on: true, active: true, steps: { trial: false, channel: false }, plan: 'none' });
   });
   it('refuses changes from a teammate and from outside the guided week', async () => {
-    await expect(setup().service.dismiss(org, false)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(setup({ plan: null }).service.dismiss(org, true)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(setup().service.dismiss(org, false, org)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(setup({ plan: null }).service.dismiss(org, true, org)).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('saves nothing for a business the screen was not showing', async () => {
+    const { service, repository } = setup();
+    for (const change of [
+      service.dismiss(org, true, 'org-2'),
+      service.setReminders(org, true, 'owner-1', { on: true, organizationId: 'org-2' }),
+      service.answer(org, true, { question: 'start', organizationId: 'org-2' }),
+    ]) await expect(change).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(repository.answer).not.toHaveBeenCalled();
   });
 });
 
@@ -160,8 +169,42 @@ describe('what counts as done', () => {
     expect(await setup({ posts: [failed, post()] }).service.overview(org, true)).toMatchObject({ post: { state: 'waiting' } });
   });
   it('knows a cancelled trial from one that is over', async () => {
-    expect(await setup({ plan: trial({ status: 'canceling' }) }).service.overview(org, true)).toMatchObject({ steps: { trial: true }, trial: { over: false } });
-    expect(await setup({ plan: trial({ status: 'canceling', periodEnd: at(-1) }) }).service.overview(org, true)).toMatchObject({ steps: { trial: false }, trial: { over: true } });
+    expect(await setup({ plan: trial({ status: 'canceling' }) }).service.overview(org, true)).toMatchObject({ steps: { trial: true }, plan: 'on' });
+    expect(await setup({ plan: trial({ status: 'canceling', periodEnd: at(-1) }) }).service.overview(org, true)).toMatchObject({ steps: { trial: false }, plan: 'over' });
+  });
+  it('says when the last payment was declined', async () => {
+    expect(await setup({ plan: trial({ status: 'past_due', trialEndsAt: at(-1) }) }).service.overview(org, true))
+      .toMatchObject({ steps: { trial: false }, plan: 'unpaid' });
+  });
+  it('counts someone as paying two days after the trial, or at once without one', async () => {
+    const paidAt = async (plan: object, row = {}) => {
+      const { service, stored } = setup({ plan: trial({ status: 'active', ...plan }), row: weekRow({ startedAt: at(-16), ...row }) });
+      await service.overview(org, true);
+      return stored().paidAt;
+    };
+    expect(await paidAt({ trialEndsAt: at(-1) })).toBeNull();
+    expect(await paidAt({ trialEndsAt: at(-2) })).toEqual(now);
+    expect(await paidAt({ trialEndsAt: null }, { trialEndsAt: at(-1) })).toBeNull();
+    expect(await paidAt({ trialEndsAt: null })).toEqual(now);
+  });
+  it('warns about a waiting post whose channel can’t take it', async () => {
+    const waiting = async (channels: object[]) => {
+      const overview = await setup({ channels, posts: [post()] }).service.overview(org, true);
+      return overview.on && overview.post?.channelReady;
+    };
+    expect(await waiting([channel()])).toBe(true);
+    expect(await waiting([channel({ refreshNeeded: true }), channel({ id: 'c2' })])).toBe(false);
+    expect(await waiting([channel({ disabled: true })])).toBe(false);
+  });
+  it('putting the guide away also stops its reminders', async () => {
+    const asked = setup({ row: weekRow({ reminders: true, remindersAt: at(-1), remindersUserId: 'owner-1' }) });
+    await asked.service.dismiss(org, true, org);
+    expect(asked.repository.update).toHaveBeenLastCalledWith(org, { dismissedAt: now, remindersStoppedAt: now });
+    expect(await asked.service.overview(org, true)).toMatchObject({ on: true, active: false, dismissed: true, reminders: { on: false, ask: false } });
+    const never = setup();
+    await never.service.dismiss(org, true, org);
+    expect(never.repository.update).toHaveBeenLastCalledWith(org, { dismissedAt: now });
+    expect(await never.service.overview(org, true)).toMatchObject({ reminders: { on: false, ask: false } });
   });
 });
 
@@ -175,21 +218,31 @@ describe('the two questions', () => {
   });
   it('asks the first on day three', async () => {
     expect(await question(started(2))).toBeUndefined();
-    expect(await question(started(3))).toBe('What nearly stopped you?');
+    expect(await question(started(3))).toBe('What’s making it hard to get started?');
+    expect(await question(started(3, { publishedAt: at(-1) }))).toBe('What nearly stopped you?');
   });
   it('asks why they stayed or why they left, for 30 days', async () => {
     expect(await question({ ...started(15, { paidAt: at(-1) }), plan: trial({ status: 'active' }) })).toBe('Why did you stay?');
     expect(await question({ ...started(5), plan: trial({ status: 'canceling' }) })).toBe('Why did you decide not to stay?');
     expect(await question({ ...started(50, { paidAt: at(-31) }), plan: trial({ status: 'active' }) })).toBeUndefined();
+    // nothing to stay after when there was no trial
+    expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'active', trialEndsAt: null }) })).toBeUndefined();
   });
   it('is quiet when switched off, and takes only its own answers', async () => {
     const { service, repository } = setup(started(4));
-    await expect(service.answer(org, true, { question: 'start', choice: 'time' })).rejects.toBeInstanceOf(BadRequestException);
-    await service.answer(org, true, { question: 'start', choice: 'ideas', note: '  more ideas  ' });
+    await expect(service.answer(org, true, { question: 'start', choice: 'time', organizationId: org })).rejects.toBeInstanceOf(BadRequestException);
+    await service.answer(org, true, { question: 'start', choice: 'ideas', note: '  more ideas  ', organizationId: org });
     expect(repository.answer).toHaveBeenCalledWith(org, { question: 'start', choice: 'ideas', note: 'more ideas' });
     vi.stubEnv('OURS_FIRST_WEEK_QUESTIONS', '');
     expect(await question(started(4))).toBeUndefined();
-    await expect(service.answer(org, true, { question: 'start' })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.answer(org, true, { question: 'start', organizationId: org })).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('asks only one of the two at the end', async () => {
+    const { service, repository } = setup({ ...started(16, { paidAt: at(-1) }), plan: trial({ status: 'canceling', trialEndsAt: at(-2) }) });
+    repository.answered.mockResolvedValue(['start']);
+    expect(await service.overview(org, true)).toMatchObject({ question: { key: 'leave' } });
+    repository.answered.mockResolvedValue(['start', 'stay']);
+    expect(await service.overview(org, true)).toMatchObject({ question: null });
   });
 });
 
@@ -197,20 +250,20 @@ describe('asking for reminders', () => {
   it('keeps who said yes, when, and the words they saw', async () => {
     const { service, repository } = setup();
     expect(await service.overview(org, true)).toMatchObject({ reminders: { on: false, ask: true, wording: REMINDER_WORDING } });
-    const overview = await service.setReminders(org, true, 'owner-1', true);
+    const overview = await service.setReminders(org, true, 'owner-1', { on: true, organizationId: org });
     expect(repository.update).toHaveBeenLastCalledWith(org, {
       reminders: true, remindersUserId: 'owner-1', remindersAt: now, remindersWording: REMINDER_WORDING, remindersStoppedAt: null,
     });
     expect(overview).toMatchObject({ reminders: { on: true, ask: false } });
     // taking it back keeps the record
-    await service.setReminders(org, true, 'owner-1', false);
+    await service.setReminders(org, true, 'owner-1', { on: false, organizationId: org });
     expect(repository.update).toHaveBeenLastCalledWith(org, { remindersStoppedAt: now });
   });
   it('is not offered without a provider that takes reminders', async () => {
     vi.stubEnv('OURS_FIRST_WEEK_REMINDERS', '');
     const { service } = setup();
     expect(await service.overview(org, true)).toMatchObject({ reminders: { on: false, ask: false } });
-    await expect(service.setReminders(org, true, 'owner-1', true)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.setReminders(org, true, 'owner-1', { on: true, organizationId: org })).rejects.toBeInstanceOf(NotFoundException);
   });
   it('stops from the signed link only', async () => {
     const { service, repository } = setup();
@@ -242,6 +295,11 @@ describe('when a reminder is due', () => {
     expect(remindersDue(row(), new Date('2026-12-23T08:59:00Z'))).toBeNull();
     expect(remindersDue(row({ startedAt: at(-7), trialEndsAt: at(7) }), now)).toBeNull();
   });
+  it('is finished after the first week, as promised, however long the trial', () => {
+    const late = { remindersAt: at(-2), remindersSent: 0, trialEndsAt: at(30) };
+    expect(remindersDue(row({ ...late, startedAt: at(-6.9) }), now)).toBe(3);
+    expect(remindersDue(row({ ...late, startedAt: at(-7) }), now)).toBeNull();
+  });
 });
 
 describe('the emails', () => {
@@ -250,7 +308,11 @@ describe('the emails', () => {
     const live = { sendEmail: vi.fn().mockResolvedValue({}) };
     const ses = { sendEmail: vi.fn().mockResolvedValue({}) };
     const mail = { hasProvider: () => true, emailService: live, selectProvider: vi.fn(() => ses) };
-    const emails = new FirstWeekEmails(repository as never, service, { closure: vi.fn().mockResolvedValue(closure) } as never, mail as never);
+    const plans = {
+      closure: vi.fn().mockResolvedValue(closure),
+      owner: vi.fn().mockResolvedValue({ id: 'owner-1', email: 'owner@example.test' }),
+    };
+    const emails = new FirstWeekEmails(repository as never, service, plans as never, mail as never);
     return { emails, live, ses, repository, stored };
   };
   const asked = { reminders: true, remindersUserId: 'owner-1', remindersAt: at(-1.5), welcomeSentAt: at(-2) };
@@ -285,10 +347,12 @@ describe('the emails', () => {
   it('reminds over the chosen provider, about the step that is next', async () => {
     for (const [given, words] of [
       [{}, 'The next step is connecting a channel'],
+      [{ channels: [channel({ refreshNeeded: true })], channelAt: at(-1) }, 'Usually signing in to it again puts that right'],
+      [{ channels: [channel({ refreshNeeded: true })], posts: [post()], channelAt: at(-1) }, 'Usually signing in to it again puts that right'],
       [{ channels: [channel()] }, 'the next step is writing it'],
-      [{ channels: [channel()], posts: [post({ state: 'ERROR' })] }, 'didn’t go out'],
-    ] as const) {
-      const { emails, live, ses, repository } = send({ ...given, row: weekRow(asked) });
+      [{ channels: [channel({ refreshNeeded: true })], posts: [post({ state: 'ERROR' })], channelAt: at(-1) }, 'didn’t go out'],
+    ] as [{ channelAt?: Date }, string][]) {
+      const { emails, live, ses, repository } = send({ ...given, row: weekRow({ ...asked, channelAt: given.channelAt ?? null }) });
       await emails.visit(org);
       expect(live.sendEmail).not.toHaveBeenCalled();
       expect(repository.claimReminder).toHaveBeenCalledWith(org, 'owner-1', 0, 1, now);
@@ -303,6 +367,7 @@ describe('the emails', () => {
     ['nobody said yes', {}, {}],
     ['they said no', { reminders: false }, {}],
     ['they stopped them', { ...asked, remindersStoppedAt: at(-0.1) }, {}],
+    ['they put the guide away', { ...asked, dismissedAt: at(-0.1) }, {}],
     ['someone else said yes', { ...asked, remindersUserId: 'former-owner' }, {}],
     ['a post is waiting to go out', asked, { posts: [post()], channels: [channel()] }],
     ['the first post is out', asked, { posts: [post({ state: 'PUBLISHED', publishedAt: at(-0.5) })] }],
@@ -318,6 +383,15 @@ describe('the emails', () => {
     await emails.visit(org);
     expect(live.sendEmail).toHaveBeenCalledTimes(1);
     expect(+stored().checkAt).toBe(+now + 30 * 60_000);
+  });
+  it('looks once a day for a while after they pay, to see who leaves', async () => {
+    const paid = (days: number) => send({ row: weekRow({ startedAt: at(-90), trialEndsAt: at(-76), paidAt: at(-days) }), plan: trial({ status: 'active', trialEndsAt: at(-76) }) });
+    const soon = paid(10);
+    await soon.emails.visit(org);
+    expect(soon.stored().checkAt).toEqual(at(1));
+    const long = paid(60);
+    await long.emails.visit(org);
+    expect(long.stored().checkAt).toBeNull();
   });
   it('says when they asked and links to the page', () => {
     const { footer, html } = reminderEmail('channel', weekRow(asked) as never);

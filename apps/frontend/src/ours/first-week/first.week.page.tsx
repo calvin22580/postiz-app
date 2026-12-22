@@ -17,15 +17,16 @@ import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.m
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
 import { Card, Notice, Shell } from '@gitroom/frontend/ours/plans/plan.ui';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
   CHANNEL_NEEDS, missingFields, Starter, starterContent, starterLines, STARTERS,
 } from '@gitroom/frontend/ours/first-week/first.week.content';
 import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 
-const focusRing = 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
 const primaryButton = clsx(
   'inline-flex min-h-[44px] items-center justify-center rounded-full bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
 );
@@ -34,16 +35,31 @@ const plainButton = clsx(
 );
 const textLink = clsx('rounded-[4px] underline underline-offset-4', focusRing);
 
+// Something further down (or up) has just changed: go there, on a phone and
+// with a screen reader too. After the screen has been drawn again.
+const goTo = (id: string) =>
+  setTimeout(() => {
+    const target = document.getElementById(id);
+    target?.scrollIntoView?.({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }, 50);
+
+// Where the calendar keeps its channels, which a phone hides behind a picture.
+const OnAPhone: FC = () => (
+  <span className="hidden mobile:inline"> Tap the picture beside Create Post to see your channels.</span>
+);
+
 // Opens in a new tab, so nobody loses their place.
 const HelpLink: FC<{ href: string; children: ReactNode }> = ({ href, children }) => (
   <a href={href} target="_blank" rel="noopener" className={textLink}>
     {children}
+    <span className="sr-only"> (opens in a new tab)</span>
   </a>
 );
 
 const Step: FC<{
-  number: number; title: string; done: boolean; open: boolean; summary?: string; children?: ReactNode;
-}> = ({ number, title, done, open, summary, children }) => (
+  number: number; title: string; done: boolean; open: boolean; summary?: string; action?: ReactNode; children?: ReactNode;
+}> = ({ number, title, done, open, summary, action, children }) => (
   <li data-testid={`first-week-step-${number}`} data-done={done} aria-current={open && !done ? 'step' : undefined}>
     <Card className={clsx(!open && !done && 'opacity-70')}>
       <div className="flex items-center gap-[14px]">
@@ -60,13 +76,14 @@ const Step: FC<{
             </svg>
           ) : number}
         </span>
-        <span className="flex min-w-0 flex-col">
-          <h2 className="text-[17px] font-[600] leading-[1.35]">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 id={`first-week-${number}`} tabIndex={-1} className={clsx('rounded-[4px] text-[17px] font-[600] leading-[1.35]', focusRing)}>
             {title}
             {done && <span className="sr-only"> (done)</span>}
           </h2>
-          {summary && <span className="text-[14px] leading-[1.5] text-textItemBlur [overflow-wrap:anywhere]">{summary}</span>}
-        </span>
+          {summary && <p className="text-[14px] leading-[1.5] text-textItemBlur [overflow-wrap:anywhere]">{summary}</p>}
+          {action}
+        </div>
       </div>
       {open && children}
     </Card>
@@ -81,26 +98,30 @@ const useConnect = () => {
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
   const connect = async (channel: OfferedChannel) => {
-    rememberConnect(true);
     if (channel.customFields || channel.isExternal || channel.isWeb3 || channel.isChromeExtension) {
+      rememberConnect(true);
       modal.openModal({
         title: 'Add Channel',
         withCloseButton: true,
+        onClose: () => rememberConnect(false),
         children: <AddProviderComponent invite={false} social={[channel]} article={[]} onboarding={true} />,
       });
       return;
     }
     setBusy(true);
+    // useFetch opens its own message for a refusal (a limit, say) and then
+    // never answers, so the button comes back by itself
+    const again = setTimeout(() => setBusy(false), 10_000);
     const response = await fetch(`/integrations/social/${channel.identifier}?onboarding=true`).catch(() => null);
-    const url = response && response.status !== 402 && (await connectionLink(response));
+    const url = response && (await connectionLink(response));
     if (url) {
+      rememberConnect(true);
       window.location.href = url;
       return;
     }
+    clearTimeout(again);
     setBusy(false);
-    rememberConnect(false);
-    // a 402 already opened its own message
-    if (response?.status !== 402) toaster.show(`We couldn’t reach ${channel.name}. Please try again in a minute.`, 'warning');
+    toaster.show(`We couldn’t open the ${channel.name} sign-in. Please try again in a minute.`, 'warning');
   };
   return { busy, connect };
 };
@@ -128,7 +149,7 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
       {lapsed && (
         <Notice tone="attention" testId="first-week-lapsed">
           {lapsed.name} needs you to sign in again. <Link href="/launches" className={textLink}>Open your calendar</Link> and choose
-          it in the channel list.
+          it in the channel list.<OnAPhone />
         </Notice>
       )}
       <p className="text-[15px] leading-[1.6]">
@@ -150,7 +171,10 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
               key={c.identifier}
               type="button"
               aria-pressed={picked === c.identifier}
-              onClick={() => setPicked(c.identifier)}
+              onClick={() => {
+                setPicked(c.identifier);
+                goTo('first-week-needs');
+              }}
               className={clsx(
                 'flex min-h-[56px] items-center gap-[12px] rounded-[12px] border-[2px] px-[14px] text-start text-[15px] font-[600]',
                 picked === c.identifier ? 'border-btnPrimary bg-newBgColorInner' : 'border-newBorder hover:bg-newBgLineColor', focusRing
@@ -165,7 +189,10 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
         </div>
       )}
       {channel && (
-        <div className="flex flex-col gap-[14px]" data-testid="first-week-needs">
+        <div
+          id="first-week-needs" tabIndex={-1} role="group" aria-label={`Connect ${channel.name}`}
+          className={clsx('flex flex-col gap-[14px] rounded-[4px]', focusRing)} data-testid="first-week-needs"
+        >
           {needs && (
             <>
               <h3 className="text-[15px] font-[600]">Before you connect</h3>
@@ -190,7 +217,7 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
 };
 
 // Starter posts, then the usual editor with the owner's words in it.
-const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved }) => {
+const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week, onSaved }) => {
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -206,13 +233,18 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
   const pick = (next: Starter) => {
     setStarter(next);
     setTried(false);
-    // @ts-ignore the business name typed at sign-up
-    const name: string = user?.orgName || '';
-    setValues(Object.fromEntries(next.fields.map((field) => [field.key, field.business ? name : ''])));
+    // the business name typed at sign-up
+    setValues(Object.fromEntries(next.fields.map((field) => [field.key, field.business ? user?.orgName || '' : ''])));
+    goTo('starter');
   };
 
   const open = async (content?: string) => {
     if (busy) return;
+    const opener = document.activeElement as HTMLElement | null;
+    // where to look next: after the first post, the step that says when it
+    // goes out; after another one, how many days are planned
+    const step = week.steps.post ? 5 : 4;
+    let saved = false;
     setBusy(true);
     const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
     setBusy(false);
@@ -236,7 +268,12 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
           selectedChannels={ready.slice(0, 1).map((c) => c.id)}
           {...(content ? { onlyValues: [{ content }] } : {})}
           reopenModal={() => open(content)}
-          mutate={onSaved}
+          mutate={() => { saved = true; }}
+          onClose={() => {
+            modal.closeAll();
+            if (saved) onSaved(step);
+            else opener?.focus();
+          }}
           date={fromUtc(slot.date)}
         />
       ),
@@ -248,8 +285,8 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
   if (!ready.length) {
     return (
       <Notice tone="attention" testId="first-week-no-channel">
-        None of your channels can take a post at the moment. <Link href="/launches" className={textLink}>Open your calendar</Link> to
-        sign in to one again, turn one back on or add another.
+        None of your channels can take a post at the moment. In <Link href="/launches" className={textLink}>your calendar</Link>,
+        choose the channel to sign in again, or choose Add Channel.<OnAPhone />
       </Notice>
     );
   }
@@ -277,8 +314,8 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
       </div>
       {starter && (
         <form
-          noValidate
-          className="flex flex-col gap-[14px]"
+          id="starter" tabIndex={-1} aria-label={starter.title} noValidate
+          className={clsx('flex flex-col gap-[14px] rounded-[4px]', focusRing)}
           onSubmit={(event) => {
             event.preventDefault();
             setTried(true);
@@ -288,8 +325,8 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
           }}
         >
           {starter.fields.map((field) => (
-            <label key={field.key} className="flex flex-col gap-[6px] text-[14px] font-[600]">
-              {field.label}
+            <div key={field.key} className="flex flex-col gap-[6px] text-[14px]">
+              <label htmlFor={'starter-' + field.key} className="font-[600]">{field.label}</label>
               <input
                 id={'starter-' + field.key}
                 value={values[field.key] || ''}
@@ -298,14 +335,14 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
                 aria-invalid={missing.includes(field.key)}
                 aria-describedby={`starter-${field.key}-hint`}
                 className={clsx(
-                  'h-[44px] rounded-[10px] border-[2px] bg-newBgColorInner px-[12px] text-[15px] font-[400]', focusRing,
+                  'h-[44px] rounded-[10px] border-[2px] bg-newBgColorInner px-[12px] text-[15px]', focusRing,
                   missing.includes(field.key) ? 'border-amber-500' : 'border-newBorder'
                 )}
               />
-              <span id={`starter-${field.key}-hint`} className="font-[400] text-textItemBlur">
+              <span id={`starter-${field.key}-hint`} className="text-textItemBlur">
                 {missing.includes(field.key) ? 'Fill this in first. ' : ''}For example, “{field.example}”
               </span>
-            </label>
+            </div>
           ))}
           <div className="rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px]" data-testid="starter-preview">
             <p className="pb-[8px] text-[13px] text-textItemBlur">Your post so far</p>
@@ -322,7 +359,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         In the editor, check the words, pick a day and time, then choose{' '}
         <span className="mobile:hidden">Schedule.</span>
-        <span className="hidden mobile:inline">Post and Schedule.</span>{' '}
+        <span className="hidden mobile:inline">Post, then Schedule.</span>{' '}
         <button type="button" className={textLink} disabled={busy} onClick={() => open()}>Start with an empty post</button>
       </p>
     </>
@@ -338,6 +375,14 @@ const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
       <Notice tone="attention" testId="first-week-post-failed">
         Your post for {post.channel} didn’t go out. <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
         <Link href="/launches" className={textLink}>open it in your calendar</Link> to try again.
+      </Notice>
+    );
+  }
+  if (!post.channelReady) {
+    return (
+      <Notice tone="attention" testId="first-week-post-stuck">
+        Your post is due on {at.format('DD/MM/YYYY')} at {at.format('HH:mm')}, but {post.channel} can’t take posts at the moment. In{' '}
+        <Link href="/launches" className={textLink}>your calendar</Link>, choose the channel to sign in again before then.<OnAPhone />
       </Notice>
     );
   }
@@ -357,12 +402,18 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   const [busy, setBusy] = useState(false);
   const choose = async (on: boolean) => {
     setBusy(true);
-    if (!(await setReminders(on))) toaster.show('We couldn’t save that. Please try again.', 'warning');
+    const saved = await setReminders(on);
     setBusy(false);
+    if (!saved) toaster.show('We couldn’t save that. Please try again.', 'warning');
+    // the button that was pressed is gone
+    else goTo(on ? 'first-week-reminders' : 'first-week-more');
   };
   if (week.reminders.on) {
     return (
-      <p className="text-[14px] text-textItemBlur" data-testid="first-week-reminders-on">
+      <p
+        id="first-week-reminders" tabIndex={-1} data-testid="first-week-reminders-on"
+        className={clsx('rounded-[4px] text-[14px] text-textItemBlur', focusRing)}
+      >
         Email reminders are on.{' '}
         <button type="button" className={textLink} disabled={busy} onClick={() => choose(false)}>Turn them off</button>
       </p>
@@ -380,24 +431,41 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
-const Steps: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved }) => {
-  const { steps } = week;
+const Steps: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week, onSaved }) => {
+  const { steps, plan } = week;
+  const [another, setAnother] = useState(false);
   const ready = week.channels.find((c: FirstWeekChannel) => c.state === 'ready');
   const next = !steps.trial ? 1 : !steps.channel ? 2 : !steps.post ? 3 : !steps.published ? 4 : 5;
   const out = week.post?.state === 'published' ? week.post : null;
   return (
     <ol className="flex flex-col gap-[12px]">
-      <Step number={1} title={week.trial.over ? 'Choose a plan' : 'Start your free trial'} done={steps.trial} open={next === 1}>
+      <Step
+        number={1} done={steps.trial} open={next === 1}
+        title={plan === 'over' ? 'Choose a plan' : plan === 'unpaid' ? 'Update your card' : 'Start your free trial'}
+      >
         <p className="text-[15px] leading-[1.6]">
-          {week.trial.over
+          {plan === 'over'
             ? 'You don’t have a plan at the moment. You need one to schedule posts.'
-            : 'You need a plan before you can connect a channel or schedule a post.'}
+            : plan === 'unpaid'
+            ? 'Your last payment didn’t go through. Update your card to carry on scheduling posts.'
+            : 'The free trial lets you connect a channel and schedule posts. Plan and usage shows the price and the dates before you add a card.'}
         </p>
         <Link href="/plan" className={clsx(primaryButton, 'self-start')}>Open Plan and usage</Link>
       </Step>
       <Step
-        number={2} title="Connect your first channel" done={steps.channel} open={next === 2}
+        number={2} title="Connect your first channel" done={steps.channel} open={next === 2 || another}
         summary={steps.channel && ready ? ready.name : undefined}
+        action={steps.trial && steps.channel && !another && (
+          <button
+            type="button" className={clsx(textLink, '-mb-[8px] min-h-[44px] self-start text-[14px]')}
+            onClick={() => {
+              setAnother(true);
+              goTo('first-week-2');
+            }}
+          >
+            Connect another channel
+          </button>
+        )}
       >
         <ConnectStep week={week} />
       </Step>
@@ -417,7 +485,8 @@ const Steps: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved }) 
         summary={steps.trial && steps.post && !steps.week ? `${week.days} of ${week.daysNeeded} days have a post` : undefined}
       >
         <p className="text-[15px] leading-[1.6]">
-          Posts on {week.daysNeeded} different days make a full first week. Write them in one sitting and they go out on their own.
+          Posts on {week.daysNeeded} different days make a full first week. The editor suggests the next free time, which can be the
+          same day, so check the day before you schedule.
         </p>
         <WriteStep week={week} onSaved={onSaved} />
       </Step>
@@ -459,6 +528,10 @@ export const FirstWeekPage: FC = () => {
   }, [off, router]);
 
   const week = data?.on ? data : null;
+  const saved = async (step: number) => {
+    await mutate();
+    goTo('first-week-' + step);
+  };
   const count = week ? Object.values(week.steps).filter(Boolean).length : 0;
   const total = 5;
   return (
@@ -466,10 +539,17 @@ export const FirstWeekPage: FC = () => {
       <div className="flex flex-col gap-[6px]">
         <h1 className="k-display text-[28px] leading-[1.15]" data-testid="first-week-heading">Your first week</h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Five steps from a new account to a full week of posts. Nothing goes out until you schedule it.
+          Five steps from a new account to your first week of posts. Nothing goes out until you schedule it.
         </p>
       </div>
-      {error && !week ? (
+      {error instanceof BusinessSwitchedError ? (
+        <Notice tone="attention" testId="first-week-switched">
+          Your business has changed.{' '}
+          <button type="button" className={textLink} onClick={() => window.location.reload()}>
+            Reload to see the current business
+          </button>
+        </Notice>
+      ) : error && !week ? (
         <Notice testId="first-week-error">
           We couldn’t load your first week.{' '}
           <button type="button" className={textLink} onClick={() => mutate()}>Try again</button>
@@ -478,13 +558,13 @@ export const FirstWeekPage: FC = () => {
         <div className="h-[160px] animate-pulse rounded-[18px] bg-newBgLineColor" aria-busy="true" />
       ) : (
         <>
-          {arrived?.problem && !week.steps.channel && (
+          {arrived?.problem && !week.steps.channel && !week.channels.some((c) => c.state === 'unfinished') && (
             <Notice tone="attention" testId="first-week-problem">
               Your channel wasn’t connected. Choose it below to see what it needs, then try again.{' '}
               <HelpLink href="/help.html">Help with connecting</HelpLink>
             </Notice>
           )}
-          {arrived?.added && week.channels.some((c) => c.identifier === arrived.added && c.state === 'ready') && (
+          {arrived?.added && !week.steps.post && week.channels.some((c) => c.identifier === arrived.added && c.state === 'ready') && (
             <Notice testId="first-week-connected">Your channel is connected. Next, write your first post.</Notice>
           )}
           {count === total ? (
@@ -502,9 +582,12 @@ export const FirstWeekPage: FC = () => {
               </div>
             </div>
           )}
-          <Steps week={week} onSaved={() => mutate()} />
+          <Steps week={week} onSaved={saved} />
           <Reminders week={week} />
-          <p className="flex flex-wrap gap-x-[20px] gap-y-[8px] text-[14px] text-textItemBlur">
+          <div
+            id="first-week-more" tabIndex={-1}
+            className={clsx('flex flex-wrap items-center gap-x-[28px] rounded-[4px] text-[14px] text-textItemBlur [&>*]:py-[12px]', focusRing)}
+          >
             <HelpLink href="/help.html">Help</HelpLink>
             {week.active && (
               <button
@@ -518,7 +601,7 @@ export const FirstWeekPage: FC = () => {
                 I don’t need this guide
               </button>
             )}
-          </p>
+          </div>
         </>
       )}
     </Shell>

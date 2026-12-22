@@ -2,7 +2,7 @@
 // reads from the workspace. Every query is scoped to one organisation, except
 // the sweep's two lookups of which workspaces to look at next.
 import { Injectable } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 const signup = { period: 'lifetime', metric: 'publicTrialSignups' };
@@ -54,9 +54,10 @@ export class FirstWeekRepository {
       this.plan(orgId),
     ]);
     if (!organisation || !plan || plan.carriedTrialEndsAt) return null;
-    return this._weeks.model.oursFirstWeek.upsert({
-      where: { organizationId: orgId }, create: { organizationId: orgId }, update: {},
-    });
+    // the sweep and the owner's first look can get here together: an upsert
+    // that changes nothing would fail for one of them
+    await this._weeks.model.oursFirstWeek.createMany({ data: { organizationId: orgId }, skipDuplicates: true });
+    return this.find(orgId);
   }
 
   plan(orgId: string) {
@@ -71,7 +72,7 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, type: 'social' },
       orderBy: { createdAt: 'asc' },
       select: {
-        id: true, name: true, customName: true, picture: true, providerIdentifier: true, createdAt: true,
+        id: true, name: true, customName: true, providerIdentifier: true, createdAt: true,
         disabled: true, refreshNeeded: true, inBetweenSteps: true, internalId: true, rootInternalId: true,
       },
     });
@@ -86,28 +87,13 @@ export class FirstWeekRepository {
       orderBy: { publishDate: 'asc' }, take: 100,
       select: {
         id: true, state: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
-        integration: { select: { name: true, customName: true, providerIdentifier: true } },
+        integration: { select: { id: true, name: true, customName: true } },
       },
     });
   }
 
   update(orgId: string, data: Prisma.OursFirstWeekUpdateManyMutationInput) {
     return this._weeks.model.oursFirstWeek.updateMany({ where: { organizationId: orgId }, data });
-  }
-
-  // The owner, as they are now. Never a deleted or unactivated one.
-  async owner(orgId: string) {
-    const org = await this._organisations.model.organization.findFirst({
-      where: { id: orgId, deletedAt: null },
-      select: {
-        users: {
-          where: { role: Role.SUPERADMIN, disabled: false, user: { deletedAt: null, activated: true } },
-          orderBy: { createdAt: 'asc' }, take: 1,
-          select: { user: { select: { id: true, email: true } } },
-        },
-      },
-    });
-    return org?.users[0]?.user ?? null;
   }
 
   // The stop link: the row's own id, so it works whoever is signed in.
@@ -145,7 +131,7 @@ export class FirstWeekRepository {
     const { count } = await this._weeks.model.oursFirstWeek.updateMany({
       where: {
         organizationId: orgId, remindersSent: sent, reminders: true, remindersUserId: userId,
-        remindersStoppedAt: null, publishedAt: null, leftAt: null,
+        remindersStoppedAt: null, dismissedAt: null, publishedAt: null, leftAt: null,
       },
       data: { remindersSent: next, lastReminderAt: now },
     });
@@ -161,9 +147,6 @@ export class FirstWeekRepository {
 
   // The first answer stands: a second tab can't replace it.
   async answer(orgId: string, data: { question: string; choice: string | null; note: string | null }) {
-    await this._answers.model.oursFirstWeekAnswer.upsert({
-      where: { organizationId_question: { organizationId: orgId, question: data.question } },
-      create: { organizationId: orgId, ...data }, update: {}, select: { id: true },
-    });
+    await this._answers.model.oursFirstWeekAnswer.createMany({ data: { organizationId: orgId, ...data }, skipDuplicates: true });
   }
 }

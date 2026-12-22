@@ -146,6 +146,9 @@ const walk = async (page: Page) => {
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await isDone(page, 3);
   await expect(page.getByTestId('first-week-post-waiting')).toContainText('Test Page (sandbox)');
+  // the page has moved on with them
+  await expect(step(page, 4).getByRole('heading')).toBeFocused();
+  await expect(step(page, 4)).toBeInViewport();
   await expect(step(page, 5)).toContainText('1 of 3 days have a post');
   await shoot(page, '5-waiting');
   return orgId;
@@ -221,6 +224,50 @@ test('the first post goes out through the scheduler and the page says so by itse
   // the worker takes it from here
   await expect(page.getByTestId('first-week-post-out')).toContainText('Your first post is on Test Page (sandbox)', { timeout: 120_000 });
   await isDone(page, 4);
+});
+
+test('says what to do when something is in the way', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const orgId = await organisationOf(await signUp(page, /\/plan/));
+  await publicSignUp(orgId);
+  await startTrial(orgId);
+
+  // a sign-in page that can't be opened: say so, and let them try again
+  await page.route('**/integrations/social/tumblr*', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/first-week');
+  await step(page, 2).getByRole('button', { name: 'Tumblr' }).click();
+  await expect(page.getByTestId('first-week-needs')).toBeFocused();
+  await page.getByRole('button', { name: 'Connect Tumblr' }).click();
+  await expect(page.getByText('We couldn’t open the Tumblr sign-in')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Connect Tumblr' })).toBeEnabled();
+  // and the calendar doesn't take that for a connection that came back empty
+  await page.goto('/launches');
+  await expect(page.getByTestId('first-week-prompt')).toBeVisible();
+  await expect(page).toHaveURL(/\/launches/);
+
+  // a second channel, once there is one
+  const channelId = await connectSandbox(orgId);
+  await page.goto('/first-week');
+  await step(page, 2).getByRole('button', { name: 'Connect another channel' }).click();
+  await expect(step(page, 2).getByRole('button', { name: 'Facebook Page' })).toBeVisible();
+
+  // a waiting post whose channel was signed out
+  await step(page, 3).getByRole('button', { name: 'Start with an empty post' }).click();
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.type('Our first post.');
+  await page.getByRole('button', { name: 'Post', exact: true }).click();
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByTestId('first-week-post-waiting')).toBeVisible();
+  await query(`update "Integration" set "refreshNeeded" = true where id = $1`, [channelId]);
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-post-stuck')).toContainText('can’t take posts at the moment');
+  await shoot(page, '10-signed-out');
+
+  // a payment that was declined
+  await query(`update ours_autumn_customer set status = 'past_due' where "organizationId" = $1`, [orgId]);
+  await page.goto('/first-week');
+  await expect(step(page, 1)).toContainText('Your last payment didn’t go through');
+  await shoot(page, '11-unpaid');
 });
 
 test('help pages and the stop link work signed out', async ({ page }) => {

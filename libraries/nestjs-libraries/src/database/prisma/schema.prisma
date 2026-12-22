@@ -2947,7 +2947,7 @@ model OursFirstWeek {
 model OursFirstWeekAnswer {
   id             String   @id @default(uuid())
   organizationId String
-  // "start" (day 3) or "end" (when the trial ends or is cancelled)
+  // "start" (from day 3), then "stay" or "leave" (once they pay or cancel)
   question       String
   choice         String?
   note           String?

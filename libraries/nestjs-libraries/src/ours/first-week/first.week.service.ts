@@ -3,7 +3,7 @@
 // step comes from what has really happened in the workspace, never from a
 // click on "done".
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { OursFirstWeek, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -12,10 +12,10 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
-import { FirstWeekAnswerDto } from './dtos/first.week.dto';
+import { FirstWeekAnswerDto, RemindersDto } from './dtos/first.week.dto';
 import {
-  DAY, firstWeekFrom, LEAVE_QUESTION, NOTE_LENGTH, questionsOn, REMINDER_DAYS, REMINDER_WORDING, reminderProvider,
-  START_QUESTION, STAY_QUESTION, WEEK_DAYS,
+  DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, REMINDER_DAYS, REMINDER_WORDING, reminderProvider, STILL_STARTING,
+  WEEK_DAYS,
 } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 
@@ -25,9 +25,13 @@ dayjs.extend(timezone);
 type Channel = Awaited<ReturnType<FirstWeekRepository['channels']>>[number];
 type Post = Awaited<ReturnType<FirstWeekRepository['posts']>>[number];
 
+// A first charge that is declined shows within a day or so of the trial's
+// end; until then "active" doesn't mean anyone has paid.
+const PAID_AFTER = 2 * DAY;
+
 // The post to show: one that is out, else the next one due, else one that
-// didn't go out.
-const shownPost = (posts: Post[]) => {
+// didn't go out. channelReady: whether its channel could take it now.
+const shownPost = (posts: Post[], ready: Set<string>) => {
   const post = posts.find((p) => p.state === 'PUBLISHED') ??
     posts.find((p) => p.state === 'QUEUE') ?? posts[posts.length - 1];
   if (!post) return null;
@@ -36,6 +40,7 @@ const shownPost = (posts: Post[]) => {
     at: (post.state === 'PUBLISHED' ? post.publishedAt ?? post.publishDate : post.publishDate).toISOString(),
     url: post.state === 'PUBLISHED' && /^https:\/\//.test(post.releaseURL ?? '') ? post.releaseURL : null,
     channel: post.integration.customName || post.integration.name,
+    channelReady: ready.has(post.integration.id),
   };
 };
 
@@ -44,12 +49,13 @@ const daysPlanned = (posts: Post[]) => new Set(
 ).size;
 
 // What the owner still has to do before their first post is out.
-const nextStep = (channels: { state: string }[], post: ReturnType<typeof shownPost>) =>
+const nextStep = (connected: boolean, ready: boolean, post: ReturnType<typeof shownPost>) =>
   post?.state === 'published' ? null
-    : post?.state === 'waiting' ? 'wait' as const
-    : !channels.some((c) => c.state === 'ready') ? 'channel' as const
+    : post?.state === 'waiting' ? (post.channelReady ? 'wait' as const : 'reconnect' as const)
     : post?.state === 'failed' ? 'failed' as const
-    : 'post' as const;
+    : ready ? 'post' as const
+    : connected ? 'reconnect' as const
+    : 'channel' as const;
 
 // The stop link in a reminder carries the row's id with our signature, so it
 // works without signing in and says nothing about the owner.
@@ -86,8 +92,9 @@ export class FirstWeekService {
     if (!plan || plan.carriedTrialEndsAt) return null;
     const channels = found.map((channel) => ({
       id: channel.id, name: channel.customName || channel.name, identifier: channel.providerIdentifier,
-      picture: channel.picture, state: this.channelState(channel),
+      state: this.channelState(channel),
     }));
+    const ready = new Set(channels.filter((c) => c.state === 'ready').map((c) => c.id));
 
     const hasPlan = plan.status !== 'none';
     const trialEndsAt = plan.trialEndsAt ?? row.trialEndsAt;
@@ -98,11 +105,12 @@ export class FirstWeekService {
     const seen: Partial<OursFirstWeek> = {
       startedAt: row.startedAt ?? (!hasPlan ? null : trialEndsAt ? new Date(+trialEndsAt - STANDARD_TRIAL_DAYS * DAY) : now),
       trialEndsAt,
-      channelAt: row.channelAt ?? found.find((c) => this.channelState(c) === 'ready')?.createdAt ?? null,
+      channelAt: row.channelAt ?? found.find((c) => ready.has(c.id))?.createdAt ?? null,
       scheduledAt: row.scheduledAt ?? posts[0]?.createdAt ?? null,
       publishedAt: row.publishedAt ?? (published ? published.publishedAt ?? published.publishDate : null),
       weekAt: row.weekAt ?? (daysPlanned(posts) >= WEEK_DAYS ? now : null),
-      paidAt: row.paidAt ?? (plan.status === 'active' ? now : null),
+      // no trial, no waiting: that plan was paid for at the checkout
+      paidAt: row.paidAt ?? (plan.status === 'active' && (!trialEndsAt || +now >= +trialEndsAt + PAID_AFTER) ? now : null),
     };
     // The one step that can be taken back: an owner who carries on after all.
     seen.leftAt = seen.startedAt && (over || plan.status === 'canceling') ? row.leftAt ?? now : null;
@@ -113,10 +121,10 @@ export class FirstWeekService {
     if (!row.checkAt && (data.startedAt || (row.leftAt && !seen.leftAt))) data.checkAt = now;
     if (Object.keys(data).length) await this._repository.update(orgId, data);
 
-    const post = shownPost(posts);
+    const post = shownPost(posts, ready);
     return {
-      row: { ...row, ...seen } as OursFirstWeek, over, channels, post,
-      days: Math.min(daysPlanned(posts), WEEK_DAYS), next: nextStep(channels, post),
+      row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
+      days: Math.min(daysPlanned(posts), WEEK_DAYS), next: nextStep(!!seen.channelAt, ready.size > 0, post),
     };
   }
 
@@ -126,16 +134,16 @@ export class FirstWeekService {
     const week = isOwner ? await this.current(orgId, now) : null;
     if (!week) return { on: false as const };
     const { row } = week;
-    const started = !!row.startedAt && !week.over;
+    const plan = !row.startedAt ? 'none' as const : week.over ? 'over' as const : week.unpaid ? 'unpaid' as const : 'on' as const;
     return {
       on: true as const,
       organizationId: orgId,
       // shown in the menu and under other screens until it's done or put away
       active: !row.dismissedAt && !(row.publishedAt && row.weekAt),
       dismissed: !!row.dismissedAt,
-      trial: { over: !!row.startedAt && week.over },
+      plan,
       steps: {
-        trial: started, channel: !!row.channelAt, post: !!row.scheduledAt, published: !!row.publishedAt, week: !!row.weekAt,
+        trial: plan === 'on', channel: !!row.channelAt, post: !!row.scheduledAt, published: !!row.publishedAt, week: !!row.weekAt,
       },
       channels: week.channels,
       post: week.post,
@@ -150,16 +158,20 @@ export class FirstWeekService {
     };
   }
 
-  async dismiss(orgId: string, isOwner: boolean) {
-    await this.ownWeek(orgId, isOwner);
-    await this._repository.update(orgId, { dismissedAt: new Date() });
+  // Someone who puts the guide away doesn't want emails about it either.
+  async dismiss(orgId: string, isOwner: boolean, shownOrgId: string) {
+    const { row } = await this.ownWeek(orgId, isOwner, shownOrgId);
+    const now = new Date();
+    await this._repository.update(orgId, {
+      dismissedAt: now, ...(row.reminders ? { remindersStoppedAt: row.remindersStoppedAt ?? now } : {}),
+    });
     return this.overview(orgId, isOwner);
   }
 
   // Keeps who answered, when and the words they saw. A "yes" that is taken
   // back later keeps that record, with the time it stopped.
-  async setReminders(orgId: string, isOwner: boolean, userId: string, on: boolean) {
-    const { row } = await this.ownWeek(orgId, isOwner);
+  async setReminders(orgId: string, isOwner: boolean, userId: string, { on, organizationId }: RemindersDto) {
+    const { row } = await this.ownWeek(orgId, isOwner, organizationId);
     if (on && !reminderProvider()) throw new NotFoundException();
     const now = new Date();
     await this._repository.update(orgId, !on && row.reminders
@@ -169,10 +181,9 @@ export class FirstWeekService {
   }
 
   async answer(orgId: string, isOwner: boolean, body: FirstWeekAnswerDto) {
-    const { row } = await this.ownWeek(orgId, isOwner);
+    await this.ownWeek(orgId, isOwner, body.organizationId);
     if (!questionsOn()) throw new NotFoundException();
-    const choices = (body.question === 'start' ? START_QUESTION : row.leftAt ? LEAVE_QUESTION : STAY_QUESTION).choices;
-    if (body.choice && !choices.some((c) => c.key === body.choice)) throw new BadRequestException();
+    if (body.choice && !QUESTIONS[body.question].choices.some((c) => c.key === body.choice)) throw new BadRequestException();
     await this._repository.answer(orgId, {
       question: body.question, choice: body.choice || null, note: body.note?.trim() || null,
     });
@@ -192,8 +203,10 @@ export class FirstWeekService {
     return { stopped: true };
   }
 
-  private async ownWeek(orgId: string, isOwner: boolean) {
+  // Nothing is saved for a business the screen wasn't showing.
+  private async ownWeek(orgId: string, isOwner: boolean, shownOrgId: string) {
     if (!isOwner) throw new ForbiddenException();
+    if (shownOrgId !== orgId) throw new ConflictException();
     const week = await this.current(orgId);
     if (!week) throw new NotFoundException();
     return week;
@@ -209,19 +222,22 @@ export class FirstWeekService {
 
   // Asked once, while a reminder could still be sent.
   private asksAboutReminders(row: OursFirstWeek, now: Date) {
-    return !!reminderProvider() && row.reminders === null && !!row.startedAt && !row.leftAt && !row.publishedAt &&
+    return !!reminderProvider() && row.reminders === null && !!row.startedAt && !row.leftAt && !row.publishedAt && !row.dismissedAt &&
       +now < +row.startedAt + (REMINDER_DAYS[REMINDER_DAYS.length - 1] - 1) * DAY;
   }
 
-  // The question to ask now, if any: one on day 3, one when the trial is
-  // over or cancelled. Each is asked for a while, not for ever.
+  // The question to ask now, if any: one on day 3, one when they have paid
+  // or cancelled. Each is asked for a while, not for ever. Without a free
+  // trial there was nothing to decide at the end of it.
   private async question(row: OursFirstWeek, now: Date) {
     if (!questionsOn() || !row.startedAt) return null;
     const ended = row.leftAt ?? row.paidAt;
-    const key = ended ? 'end' as const : 'start' as const;
-    const asks = ended ? +now < +ended + 30 * DAY : +now >= +row.startedAt + 3 * DAY;
-    if (!asks || (await this._repository.answered(row.organizationId)).includes(key)) return null;
-    const { title, choices } = key === 'start' ? START_QUESTION : row.leftAt ? LEAVE_QUESTION : STAY_QUESTION;
-    return { key, title, choices, noteLength: NOTE_LENGTH };
+    const key = row.leftAt ? 'leave' as const : ended ? 'stay' as const : 'start' as const;
+    const asks = ended ? +now < +ended + 30 * DAY && !!row.trialEndsAt : +now >= +row.startedAt + 3 * DAY;
+    if (!asks) return null;
+    const answered = await this._repository.answered(row.organizationId);
+    if (answered.includes(key) || (ended && answered.some((a) => a !== 'start'))) return null;
+    const { title, choices } = QUESTIONS[key];
+    return { key, title: key === 'start' && !row.publishedAt ? STILL_STARTING : title, choices, noteLength: NOTE_LENGTH };
   }
 }

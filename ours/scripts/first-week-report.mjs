@@ -19,22 +19,24 @@ try {
   const weeks = await prisma.oursFirstWeek.findMany({
     where: recent ? { createdAt: { gte: new Date(Date.now() - days * DAY) } } : {},
     select: {
-      organizationId: true, startedAt: true, channelAt: true, scheduledAt: true, publishedAt: true, weekAt: true,
+      organizationId: true, startedAt: true, trialEndsAt: true, channelAt: true, scheduledAt: true, publishedAt: true, weekAt: true,
       paidAt: true, leftAt: true, reminders: true, remindersSent: true,
     },
   });
   if (!weeks.length) {
     console.log('No new sign-ups for this selection.');
   } else {
-    const trials = weeks.filter((week) => week.startedAt);
+    const started = weeks.filter((week) => week.startedAt);
+    const trials = started.filter((week) => week.trialEndsAt);
     const share = (n, of) => (of ? `${Math.round((n / of) * 100)}%` : '-');
     const step = (name, test) => {
       const n = trials.filter(test).length;
       return { step: name, workspaces: n, 'of trials': share(n, trials.length) };
     };
-    // Too early to say for a trial younger than three days, unless it is out already.
+    // Only trials that have had their three days: counting the quick ones
+    // before that would make the number look better than it is.
     const early = (week) => week.publishedAt && +week.publishedAt - +week.startedAt <= 3 * DAY;
-    const judged = trials.filter((week) => early(week) || Date.now() - +week.startedAt > 3 * DAY);
+    const judged = trials.filter((week) => Date.now() - +week.startedAt >= 3 * DAY);
 
     console.log(`First weeks${recent ? `, signed up in the last ${days} days` : ''}\n`);
     console.table([
@@ -47,6 +49,7 @@ try {
       step('Became a paying customer', (week) => week.paidAt),
       step('Cancelled or ended', (week) => week.leftAt),
     ]);
+    if (started.length > trials.length) console.log(`Paid without a free trial (not in the table): ${started.length - trials.length}`);
     const inTime = judged.filter(early).length;
     console.log(`First post out within 3 days of starting the trial: ${inTime} of ${judged.length} (${share(inTime, judged.length)})`);
     console.log(
@@ -55,18 +58,15 @@ try {
 
     const answers = await prisma.oursFirstWeekAnswer.findMany({
       where: { organizationId: { in: weeks.map((week) => week.organizationId) } },
-      select: { organizationId: true, question: true, choice: true, note: true, createdAt: true },
+      select: { question: true, choice: true, note: true },
       orderBy: { createdAt: 'asc' },
     });
-    // which of the two end questions they were asked: had they left by then?
-    const leftAt = new Map(weeks.map((week) => [week.organizationId, week.leftAt]));
-    const left = (a) => !!leftAt.get(a.organizationId) && leftAt.get(a.organizationId) <= a.createdAt;
-    for (const [title, picks] of [
-      ['What nearly stopped you?', (a) => a.question === 'start'],
-      ['Why did you stay?', (a) => a.question === 'end' && !left(a)],
-      ['Why did you decide not to stay?', (a) => a.question === 'end' && left(a)],
+    for (const [title, key] of [
+      ['What nearly stopped you, or makes it hard to get started?', 'start'],
+      ['Why did you stay?', 'stay'],
+      ['Why did you decide not to stay?', 'leave'],
     ]) {
-      const given = answers.filter(picks);
+      const given = answers.filter((answer) => answer.question === key);
       const counts = {};
       for (const { choice } of given) counts[choice || 'skipped'] = (counts[choice || 'skipped'] || 0) + 1;
       console.log(`${title} ${given.length ? '' : 'No answers yet.'}`);

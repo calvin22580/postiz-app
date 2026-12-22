@@ -1,11 +1,11 @@
 // OURS (2026-12-22): the guided first week, under /ours/first-week.
 // The organisation and the owner always come from the signed-in session.
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Redirect } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
-import { FirstWeekAnswerDto, RemindersDto } from '@gitroom/nestjs-libraries/ours/first-week/dtos/first.week.dto';
+import { FirstWeekAnswerDto, FirstWeekDto, RemindersDto } from '@gitroom/nestjs-libraries/ours/first-week/dtos/first.week.dto';
 import { FirstWeekService } from '@gitroom/nestjs-libraries/ours/first-week/first.week.service';
 
 // The signed-in user's role in this organisation is users[0], as in
@@ -25,8 +25,8 @@ export class FirstWeekController {
   }
 
   @Post('/dismiss')
-  dismiss(@GetOrgFromRequest() org: Organization) {
-    return this._firstWeekService.dismiss(org.id, isOwner(org));
+  dismiss(@GetOrgFromRequest() org: Organization, @Body() body: FirstWeekDto) {
+    return this._firstWeekService.dismiss(org.id, isOwner(org), body.organizationId);
   }
 
   @Post('/reminders')
@@ -35,7 +35,7 @@ export class FirstWeekController {
     @GetUserFromRequest() user: User,
     @Body() body: RemindersDto
   ) {
-    return this._firstWeekService.setReminders(org.id, isOwner(org), user.id, body.on);
+    return this._firstWeekService.setReminders(org.id, isOwner(org), user.id, body);
   }
 
   @Post('/answers')
@@ -51,6 +51,14 @@ export class FirstWeekController {
 @Controller('/ours/stop-reminders')
 export class StopRemindersController {
   constructor(private _firstWeekService: FirstWeekService) {}
+
+  // Some mail apps open the address in a browser instead. That only shows the
+  // page with the button, because scanners open links too.
+  @Get('/')
+  @Redirect()
+  page(@Query('t') token: string) {
+    return { url: `${process.env.FRONTEND_URL}/stop-reminders.html?t=${encodeURIComponent(String(token ?? ''))}` };
+  }
 
   @Post('/')
   @HttpCode(200)
