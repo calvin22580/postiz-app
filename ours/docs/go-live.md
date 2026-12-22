@@ -116,8 +116,11 @@ afterwards, every charge failed with "No such product".
 6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
    email that reminds customers 7 days before a free trial ends, with its link
    to cancel, and check on the same page that the link is on. The terms promise
-   it. It is never sent on the test side, so the first real trial (D7) is the
-   first proof of it.
+   it. On the test side Stripe sends it only to the confirmed address of a team
+   member of the sandbox, and we haven't tried that, so the first real trial (D7)
+   is the first proof of it. On the same page and under "Customer emails", note
+   whether finalised invoices and receipts are sent: a trial starts with a £0
+   invoice, and a new customer shouldn't get a second email about it.
 7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 
@@ -230,14 +233,17 @@ afterwards, every charge failed with "No such product".
    Stripe's page must show nothing due today and £29.00 a month from the date the
    screen showed, and Stripe must show a subscription in trial and no payment. A
    channel connects, a post goes out (a public post needs Calvin's word). If
-   anything is wrong, close sign-up again. Then keep the trial for at least 8 days:
-   it is the only proof that Stripe sends the reminder about 7 days before the
-   first payment. If it doesn't come, email everyone on a trial by hand before
-   theirs charges (few, while places are capped), and don't raise the number of
-   places until it is fixed. After that Calvin cancels it, or keeps it to see
-   the first automatic £29.
-8. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
-   deploy kanosena.com and read the homepage.
+   anything is wrong, close sign-up again. If all is well, do D8 straight away:
+   until then the public site still says access is by invitation, with no card.
+8. Publish item 2a's wording, without waiting for D9: bring its branch up to date
+   with `main` (which now has D1's terms), run `node ours/site/build-pages.mjs`,
+   commit what changes, merge it, deploy kanosena.com from `main` and read the
+   homepage.
+9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the
+   reminder about 7 days before the first payment. If it doesn't come, email
+   everyone on a trial by hand before theirs charges (few, while places are
+   capped), and don't raise the number of places until it is fixed. After that
+   Calvin cancels it, or keeps it to see the first automatic £29.
 
 Watch daily for the first week:
 
@@ -311,8 +317,9 @@ proved:
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
   needed no card, and Part B checks it reaches the live site.
-- **Stripe's reminder email before a trial ends**: Stripe doesn't send it on the
-  test side. A6 turns it on, and D7 is its first proof.
+- **Stripe's reminder email before a trial ends**: on the test side Stripe sends
+  it only to a team member's address, which we haven't tried. A6 turns it on, and
+  D7 is its first proof.
 - **A trial that was cancelled**, then reaching its end. The app does this when an
   account closes during its trial.
 - **Paying twice from two tabs.** An unpaid page was shared by both tabs every

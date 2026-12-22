@@ -283,6 +283,24 @@ describe('AutumnSubscription changes', () => {
     const carried = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000) });
     request.mockResolvedValueOnce(reply(customer([past], used)));
     expect(await carried.subscription.overview(org, true)).toMatchObject({ status: 'none', trialEndsAt: null, trialOffer: null });
+    // Autumn still lists it: nothing is changed, and each reason is true
+    request.mockClear();
+    for (const [act, reason] of [['start', 'has just ended'], ['cancel', 'no plan to cancel'], ['resume', 'isn’t set to end']] as const) {
+      request.mockResolvedValueOnce(reply(customer([past], used)));
+      await expect(carried.subscription[act](org, true)).rejects.toMatchObject({ status: 409, message: expect.stringContaining(reason) });
+    }
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get', 'customers.get']);
+    // once it's gone, Standard can be bought, and cancelled like any other
+    request
+      .mockResolvedValueOnce(reply(customer([], used)))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
+    expect((await carried.subscription.start(org, true)).redirect).toBe('https://checkout.stripe.com/c/1');
+    const bought = { trial_ends_at: null, current_period_end: now + 30 * day };
+    request
+      .mockResolvedValueOnce(reply(customer([standard(bought)], used)))
+      .mockResolvedValueOnce(reply({ customer_id: org }))
+      .mockResolvedValueOnce(reply(customer([standard({ ...bought, canceled_at: now })], used)));
+    expect(await carried.subscription.cancel(org, true)).toMatchObject({ status: 'canceling' });
     const { subscription } = service();
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - day, current_period_end: now + 30 * day, canceled_at: now })], used)));
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: null });
