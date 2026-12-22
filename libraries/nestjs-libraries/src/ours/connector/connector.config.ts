@@ -131,3 +131,11 @@ export const restrictedProviders = (env: NodeJS.ProcessEnv = process.env) =>
 
 export const RESTRICTED_NOTE =
   'Limited until the platform finishes reviewing this app. Connecting may fail or be limited to test accounts, and posts may stay private until the review passes.';
+
+// OURS (2026-12-22): an app on the owner's own computer, such as Claude Code,
+// opens a free port each time it signs in, so for those addresses only the
+// port may differ from the registered one (RFC 8252, section 7.3).
+const LOOPBACK = /^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::\d{1,5})?(?=[/?]|$)/;
+export const registeredRedirect = (registered: string[], uri?: string) =>
+  !!uri && (registered.includes(uri) ||
+    (LOOPBACK.test(uri) && registered.some((r) => LOOPBACK.test(r) && r.replace(LOOPBACK, '$1') === uri.replace(LOOPBACK, '$1'))));

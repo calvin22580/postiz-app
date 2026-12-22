@@ -707,7 +707,7 @@ async function checkCatalogue(
   expect(visible).not.toMatch(/triggerTool|methodName|dataSchema|callable-tools|Postiz|groupList|uploadWidget|schedulePostTool|deletePostTool/i);
   // Check what the SDK actually receives, including the effect of each opt-in.
   const guidance: Record<string, [string, ...string[]]> = {
-    integrationList: ['List Integrations', 'connected channels', 'group filter', 'business this connection is signed in to',
+    integrationList: ['List Integrations', 'connected channels', 'includeAvailable', 'business this connection is signed in to',
       'whether it can save drafts now', 'platforms the owner can still connect'],
     integrationSchema: ['Read channel rules and settings', 'character limit', 'does not verify live account permissions'],
     postsListTool: [
@@ -721,14 +721,11 @@ async function checkCatalogue(
     listPinterestBoards: ['List Pinterest boards', 'first 250 board IDs and names', 'connected Pinterest account'],
     uploadFromUrlTool: ['Import public media from a URL', 'owner permission', 'public copy', 'source receives a request',
       'retry may create another copy', 'replaces the imported original', 'mediaStatusTool'],
-    saveDraftsForReview: ['Save drafts for calendar review', 'owner asks to save independent drafts for review',
-      'cannot publish, schedule, update or delete posts', 'saving.allowed in integrationList', 'exactly one post in postsAndComments',
-      'suggested UTC date and time', 'returns the existing post with alreadySaved', 'check the calendar before retrying',
-      'stops a draft reaching another business',
-      'Media checks can fetch URLs', 'shortLink is false unless the owner explicitly agrees', 'eligible URLs and the business ID',
-      'redirects that this connector cannot undo, even if saving fails', 'running workflows with the saved post ID',
-      'can stop a match', 'starts no publishing workflow', 'status waiting_for_review', 'output.errors',
-      'Only items with status waiting_for_review', 'already_in_calendar', 'some drafts may already be saved', 'reviewAt is the exact link', 'schedule it only there'],
+    saveDraftsForReview: ['Save drafts for calendar review', 'owner has confirmed as drafts waiting for review',
+      'cannot publish, schedule, update or delete posts', 'saving.allowed in integrationList', 'one post on one channel',
+      'suggested UTC date and time', 'returned with alreadySaved', 'Any other change saves a new draft',
+      'Attachment links may be fetched', 'links and possibly the business ID go to a link shortening service',
+      'redirects can outlast the draft', 'some drafts may already be saved', 'reviewAt, the exact link', 'schedules it there'],
     deleteWaitingAssistantDraft: ['Delete an assistant draft', 'owner has confirmed the exact draft, channel and permanent removal',
       'any connected assistant in this workspace', 'main post from postsListTool', 'together with its replies',
       'does not remove imported media or reverse link shortening', 'cannot delete scheduled or published posts', 'cannot be undone'],
@@ -768,7 +765,7 @@ async function checkCatalogue(
   expect(instructions.includes('listPinterestBoards')).toBe(pinterest);
   expect(instructions.includes('public copy')).toBe(allowImport);
   expect(instructions.includes('permanent deletion')).toBe(allowDelete);
-  expect(instructions).toContain('Media checks can fetch URLs');
+  expect(instructions).toContain('Attachment links may be fetched');
   expect(instructions.includes('deleteWaitingAssistantDraft')).toBe(allowDelete);
   if (!allowDelete) expect(visible).not.toContain('deleteWaitingAssistantDraft');
   if (!allowImport) expect(visible).not.toContain('uploadFromUrlTool');
@@ -887,7 +884,7 @@ it.each([
   });
   expect(fixture.getProfile).toHaveBeenCalledWith(business.id);
   vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok');
-  const accounts = await client.callTool({ name: 'integrationList', arguments: {} });
+  const accounts = await client.callTool({ name: 'integrationList', arguments: { includeAvailable: true } });
   // OURS (2026-12-20): the business, whether saving works and each channel's availability.
   expect(accounts.structuredContent).toEqual({
     business,
@@ -902,7 +899,7 @@ it.each([
   expect(fixture.trialChannels.available).toHaveBeenCalledWith(business.id);
   // The channels still list when the extra details can't be read.
   fixture.trialChannels.available.mockRejectedValueOnce(new Error('lookup failed'));
-  const partial = await client.callTool({ name: 'integrationList', arguments: {} });
+  const partial = await client.callTool({ name: 'integrationList', arguments: { includeAvailable: true } });
   expect(partial.isError).not.toBe(true);
   expect(partial.structuredContent).toEqual({
     business, saving: { allowed: true },
@@ -968,7 +965,7 @@ it.each([
     reviewAt: (saved.structuredContent as { reviewAt: string }).reviewAt,
   });
   const elsewhere = await client.callTool({ name: 'saveDraftsForReview', arguments: { ...again, businessId: 'other-business' } });
-  expect(elsewhere.structuredContent).toEqual({ output: { errors: expect.stringContaining('signed in to Example Roofing (example-roofing)') } });
+  expect(elsewhere).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('signed in to Example Roofing (example-roofing)') }] });
   expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
 
   await client.close();
@@ -1215,7 +1212,7 @@ it('can shorten a link before a failed write and stops a matching workflow only 
   fixture.post.upsert.mockRejectedValueOnce(new Error('Simulated write failure'));
   // OURS (2026-12-21): the failure is explained without its internal text.
   const failed = await save(true);
-  expect(failed.structuredContent).toEqual({ output: { errors: expect.stringMatching(/^Saving stopped before it finished.*Check the calendar/) } });
+  expect(failed).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Saving stopped before it finished.*Check the calendar/) }] });
   expect(JSON.stringify(failed)).not.toContain('Simulated write');
   expect(fixture.convertTextToShortLinks).toHaveBeenCalledBefore(fixture.post.upsert);
   expect(fixture.rows).toHaveLength(0);

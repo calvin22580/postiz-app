@@ -18,6 +18,7 @@ import {
   resourceMetadataPath,
   upstreamMcpOn,
   issuerIfSet,
+  registeredRedirect,
   openAiChallenge,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import {
@@ -63,6 +64,21 @@ describe('connector settings', () => {
     expect(issuerIfSet(LIVE_ENV)).toBe('https://app.kanosena.com');
     expect(issuerIfSet({})).toBeUndefined();
     expect(issuerIfSet({ NEXT_PUBLIC_BACKEND_URL: '/api' })).toBeUndefined();
+  });
+
+  // OURS (2026-12-22)
+  it('lets an app on the owner’s own computer return to any port, and nothing else', () => {
+    const registered = ['http://localhost/callback', 'http://127.0.0.1:3118/callback', 'https://claude.ai/api/mcp/auth_callback'];
+    for (const uri of [...registered, 'http://localhost:4555/callback', 'http://127.0.0.1/callback']) {
+      expect(registeredRedirect(registered, uri), uri).toBe(true);
+    }
+    for (const uri of [
+      undefined, '', 'http://localhost:4555/other', 'http://localhost:4555/callback?x=1', 'https://localhost:4555/callback',
+      'http://[::1]:4555/callback', 'https://claude.ai:8443/api/mcp/auth_callback', 'http://localhost:4555@example.test/callback',
+      'http://localhost.example.test/callback', 'http://localhost:4555x/callback',
+    ]) {
+      expect(registeredRedirect(registered, uri), uri).toBe(false);
+    }
   });
 
   it('reads ChatGPT’s domain check text only when set', () => {
@@ -182,6 +198,8 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
     channelAvailability: vi.fn(async () => ({ channels: {}, availableToConnect: [] })),
     savingAllowed: vi.fn(async () => ({ allowed: true as const })),
+    channelPlatforms: vi.fn(async () => new Map([['int-1', 'instagram'], ['int-2', 'facebook']])),
+    unknownSettings: vi.fn((_platform: string, _keys: string[]): string[] => []),
     savedCopy: vi.fn(async (_org: string, _draft: unknown): Promise<{ id: string; state: string; content: string; image: string | null } | null> => null),
     postDetails: vi.fn(async () => ({})),
   },
@@ -207,7 +225,7 @@ const ctx = () => ({ requestContext: new Map<string, string>() });
 const post = (type: string) => ({
   integrationId: 'int-1',
   isPremium: false,
-  date: '2026-12-20T10:00:00',
+  date: '2027-12-20T10:00:00',
   shortLink: false,
   type,
   settings: [] as const,
@@ -323,7 +341,7 @@ describe('connector tools', () => {
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
     expect((upstreamSchedule.mock.calls[0][0] as any).socialPost).toHaveLength(1);
     expect(deps.connectorService.savedCopy).toHaveBeenCalledWith('org-1', {
-      integrationId: 'int-1', date: new Date('2026-12-20T10:00:00Z'), content: '<p>Hello</p>', attachments: [], settings: {},
+      integrationId: 'int-1', date: new Date('2027-12-20T10:00:00Z'), content: '<p>Hello</p>', attachments: [], settings: {},
     });
     expect(result.output).toEqual([
       { postId: 'post-0', integration: 'int-1', status: 'waiting_for_review', reviewAt: expect.stringContaining('#draft=') },
@@ -687,6 +705,18 @@ describe('ConnectorService', () => {
     } finally {
       delete process.env.OURS_RESTRICTED_PROVIDERS;
     }
+  });
+
+  // OURS (2026-12-22)
+  it('names the settings a platform doesn’t have', () => {
+    const { service } = setup();
+    const rules = vi.spyOn(service, 'channelRules');
+    rules.mockReturnValue({ rules: '', maxLength: 1, settings: { properties: { title: {}, url: {} } } } as never);
+    expect(service.unknownSettings('facebook', ['title', 'madeUp'])).toEqual(['madeUp']);
+    rules.mockReturnValue({ rules: '', maxLength: 1, settings: 'No additional settings required' } as never);
+    expect(service.unknownSettings('sandbox', ['madeUp'])).toEqual(['madeUp']);
+    rules.mockReturnValue(null);
+    expect(service.unknownSettings('gone', ['madeUp'])).toEqual(['madeUp']);
   });
 
   it('reports whether saving is allowed without throwing', async () => {

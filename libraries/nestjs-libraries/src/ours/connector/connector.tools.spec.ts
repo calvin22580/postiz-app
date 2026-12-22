@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import dayjs from 'dayjs';
 import { standardSchemaToJSONSchema } from '@mastra/core/schema';
-import type { z } from 'zod';
+import { createTool } from '@mastra/core/tools';
+import { z } from 'zod';
 import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
 import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
 import { PostsListTool } from '@gitroom/nestjs-libraries/chat/tools/posts.list.tool';
 import { IntegrationSchedulePostTool } from '@gitroom/nestjs-libraries/chat/tools/integration.schedule.post';
-import { connectorInstructions, connectorTools, POSTS_SHOWN } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
+import { connectorInstructions, connectorTools, POSTS_LENGTH, POSTS_SHOWN, withPlainErrors } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
@@ -17,7 +18,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => (
 const post = {
   integrationId: 'sample-week',
   isPremium: false,
-  date: '2026-12-15T10:00:00Z',
+  date: '2027-12-15T10:00:00Z',
   shortLink: false,
   postsAndComments: [{ content: 'We repair porch roofs.', attachments: [] }],
   settings: [],
@@ -41,7 +42,9 @@ const setup = () => {
     connectorService: {
       assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn(),
       channelRules: vi.fn(), supportsLookup: () => false, discordChannels: vi.fn(), pinterestBoards: vi.fn(),
-      channelAvailability: vi.fn(), savingAllowed: vi.fn(), savedCopy: vi.fn(async () => null), postDetails: vi.fn(),
+      channelAvailability: vi.fn(), savingAllowed: vi.fn(),
+      channelPlatforms: vi.fn(async () => new Map([['sample-week', 'sandbox']])),
+      unknownSettings: (_platform: string, keys: string[]) => keys.filter((key) => key === 'madeUp'), savedCopy: vi.fn(async () => null), postDetails: vi.fn(),
     },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
     profileOn: false, access: 'draft', allowDelete: true,
@@ -55,14 +58,16 @@ const setup = () => {
 };
 
 describe('assistant connector tool guidance', () => {
-  it('keeps the optional channel filter without pointing to an unavailable tool', () => {
+  // OURS (2026-12-22): no tool gives a customer group's ID, and a wrong one
+  // used to answer with no channels, as if none were connected.
+  it('offers no filter whose ID no tool gives', () => {
     const { tools } = setup();
     const list = tools.integrationList;
     const schema = list.inputSchema as unknown as z.AnyZodObject;
-    expect(list.description).not.toMatch(/groupList/i);
-    expect(schema.shape.group.description).not.toMatch(/groupList/i);
+    expect(list.description).not.toMatch(/group/i);
     expect(schema.parse({})).toEqual({});
-    expect(schema.parse({ group: 'customer-1' })).toEqual({ group: 'customer-1' });
+    expect(schema.parse({ includeAvailable: true })).toEqual({ includeAvailable: true });
+    expect(schema.safeParse({ group: 'customer-1' }).success).toBe(false);
   });
 
   // OURS (2026-12-21): a bad date used to return the database query.
@@ -98,22 +103,48 @@ describe('assistant connector tool guidance', () => {
     }
   });
 
+  // OURS (2026-12-22)
+  it('leaves long posts out of an answer an assistant would refuse, but never all of them', async () => {
+    const read = async (content: string) => {
+      const getPosts = vi.fn(async () => Array.from({ length: 40 }, (_, i) => ({
+        id: `p${i}`, group: `g${i}`, content, state: 'DRAFT', settings: '{}', publishDate: new Date(Date.UTC(2027, 5, 8, 0, i)),
+        integration: { id: 'c', providerIdentifier: 'sandbox', name: 'Sample week' },
+      })));
+      const list = connectorTools({
+        upstream: { postsListTool: new PostsListTool({ getPosts } as never).run() },
+        connectorService: { postDetails: vi.fn(async () => ({})) } as never,
+        postsService: {} as never, profileOn: false, access: 'read',
+      }).postsListTool;
+      return (await runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+        list.execute!({ startDate: '2027-06-08', endDate: '2027-07-08' }, { requestContext: new Map() } as never)) as any).output;
+    };
+    const long = await read('x'.repeat(5000));
+    expect(JSON.stringify(long).length).toBeLessThan(POSTS_LENGTH + 1000);
+    expect(long.posts.length + long.notShown).toBe(40);
+    expect(long.posts[0]).not.toHaveProperty('group');
+    expect(await read('x'.repeat(POSTS_LENGTH))).toMatchObject({ posts: [{ id: 'p0' }], notShown: 39 });
+    expect(await read('short')).not.toHaveProperty('notShown');
+  });
+
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
-    for (const text of [connectorInstructions(tools), tools.saveDraftsForReview.description]) {
-      expect(text).toMatch(/not for requests only to publish, skip approval or change a scheduled post/i);
-      expect(text).toContain('one post only');
-      expect(text).toMatch(/owner asks to save/i);
-      expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
-      expect(text).toContain('local date, time and time zone the owner has seen');
-      expect(text).toMatch(/explicitly confirmed in this session\. Any change needs a new confirmation/);
-      expect(text).toMatch(/identical save .*returns the existing post with alreadySaved instead of a copy/i);
-      expect(text).toMatch(/changed retry saves a new draft.*calendar before retrying/i);
-      expect(text).toContain('businessId');
-      expect(text).toContain('Previews can differ from the editor');
-      expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
-      expect(text).not.toContain('approveAt');
-    }
+    // OURS (2026-12-22): the instructions say how to save, the description
+    // only what the tool does (Claude's directory asks for that split).
+    const text = connectorInstructions(tools);
+    expect(text).toMatch(/not for requests only to publish, skip approval or change a scheduled post/i);
+    expect(text).toMatch(/owner asks to save/i);
+    expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
+    expect(text).toMatch(/local date, time and time zone, and save once the owner has confirmed them\. A change needs a new confirmation/);
+    expect(text).toMatch(/changed retry saves a new draft.*calendar before retrying/i);
+    expect(text).toContain('businessId');
+    expect(text).toContain('Previews can differ from the editor');
+    expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
+    const description = tools.saveDraftsForReview.description;
+    expect(description.length).toBeLessThan(1500);
+    expect(description).toMatch(/cannot publish, schedule, update or delete posts/);
+    expect(description).toMatch(/one post on one channel/);
+    expect(description).toMatch(/identical post .* returned with alreadySaved instead of a copy/i);
+    expect(description).toMatch(/link shortening service/);
     const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
     expect(content.description).toMatch(/plain text/i);
     expect(tools.deleteWaitingAssistantDraft.description).toContain('any connected assistant');
@@ -210,18 +241,18 @@ describe('assistant draft inputs', () => {
       { ...post, type: 'now' },
       {
         ...post,
-        date: '2026-12-20T10:00:00',
+        date: '2027-12-20T10:00:00',
         type: 'schedule',
         postsAndComments: [{ ...post.postsAndComments[0], content: '<p>Hello</p>' }],
       },
       { ...post, date: '2028-02-29T09:30:00.125Z' },
-      { ...post, date: '2026-12-20T11:00:00+01:00' },
+      { ...post, date: '2027-12-20T11:00:00+01:00' },
     ];
     expect(schema.parse({ socialPost: inputs }).socialPost[0]).toEqual(post);
     await execute(inputs);
     expect(posts.createPost).toHaveBeenCalledTimes(inputs.length);
     inputs.forEach(({ date }, index) => {
-      const expected = index === 1 ? '2026-12-20T10:00:00Z' : date;
+      const expected = index === 1 ? '2027-12-20T10:00:00Z' : date;
       expect(posts.createPost).toHaveBeenNthCalledWith(
         index + 1,
         'workspace',
@@ -238,6 +269,39 @@ describe('assistant draft inputs', () => {
     expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\. Integration with id sample-week not found/) } });
     posts.createPost.mockRejectedValueOnce(new Error('Invalid `prisma.post.upsert()` invocation'));
     expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Saving stopped before it finished\. Some drafts may/) } });
+  });
+
+  // OURS (2026-12-22)
+  it('saves nothing for a past date or a channel this business doesn’t have, and names a setting the channel lacks', async () => {
+    const { tools, posts, execute } = setup();
+    expect(await execute([post, { ...post, date: '2020-01-04T10:00:00Z' }])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\. A suggested date is in the past/) } });
+    expect(await execute([post, { ...post, integrationId: 'gone' }])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\..*no connected channel with the ID gone/) } });
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect((await execute([{ ...post, settings: [{ key: 'madeUp', value: 1 }] }]) as any).warnings).toEqual([
+      expect.stringContaining('no setting called madeUp'),
+    ]);
+    expect(tools.saveDraftsForReview.description).toContain('warnings');
+  });
+
+  // OURS (2026-12-22): Mastra sent "Required, Required" and its own JSON.
+  it('names the field that is wrong and marks every failure as one, in plain words', async () => {
+    const { tools } = setup();
+    const plain = withPlainErrors({
+      ...tools,
+      thrown: createTool({ id: 'thrown', description: '', inputSchema: z.object({}), execute: async () => { throw new Error('Unknown platform.'); } }) as never,
+    });
+    const problems = (tool: string, input: unknown) =>
+      (plain[tool].inputSchema as unknown as z.ZodTypeAny).safeParse(input).error?.issues.map((i) => i.message);
+    expect(problems('saveDraftsForReview', { socialPost: [{ ...post, date: undefined, isPremium: 'no' }] })).toEqual(
+      expect.arrayContaining(['socialPost.0.date: Required', 'socialPost.0.isPremium: Expected boolean, received string']));
+    expect(problems('saveDraftsForReview', { socialPost: [{ ...post, date: 'soon' }] })?.[0]).toMatch(/^Use a valid date and time in UTC/);
+    expect(standardSchemaToJSONSchema(plain.saveDraftsForReview.inputSchema!, { io: 'input' }))
+      .toEqual(standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' }));
+    const run = (tool: string, input: unknown) => runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+      plain[tool].execute!(input as never, { requestContext: new Map() } as never));
+    expect(await run('saveDraftsForReview', { socialPost: [{ ...post, integrationId: 'gone' }] }))
+      .toEqual({ error: true, message: expect.stringMatching(/^Nothing was saved/), validationErrors: {} });
+    expect(await run('thrown', {})).toEqual({ error: true, message: 'Unknown platform.', validationErrors: {} });
   });
 
   it('still requires attachments and validates their paths even on drafts', () => {

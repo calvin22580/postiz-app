@@ -263,6 +263,19 @@ export class ConnectorService {
     };
   }
 
+  // OURS (2026-12-22): the business's channels by ID, checked before a save.
+  async channelPlatforms(orgId: string) {
+    return new Map((await this._integrations.getIntegrationsList(orgId)).map((c) => [c.id, c.providerIdentifier]));
+  }
+
+  // OURS (2026-12-22): the settings an assistant supplied that this platform
+  // doesn't have.
+  unknownSettings(platform: string, keys: string[]) {
+    const settings: any = this.channelRules(platform, false)?.settings;
+    const known = typeof settings === 'object' ? settings.properties : {};
+    return known ? keys.filter((key) => !(key in known)) : [];
+  }
+
   // OURS (2026-12-20): whether saving would work right now, without saving.
   // Only plan messages are meant for the owner; anything else stays generic.
   async savingAllowed(orgId: string) {
@@ -320,7 +333,7 @@ export class ConnectorService {
     if (!integration) return null;
     const schema = integration.dto && getValidationSchemas()[integration.dto.name];
     return {
-      rules: this._providers.getAllRulesDescription()[platform] || '',
+      rules: this._providers.getAllRulesDescription()[platform] || 'No extra rules for this platform.',
       maxLength: integration.maxLength(isPremium),
       settings: schema || 'No additional settings required',
     };
