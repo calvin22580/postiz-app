@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { trades } from './trades.mjs';
+import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
-const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 const LOGIN_URL = 'https://app.kanosena.com/auth/login';
 const NON_MARKETING_PAGES = new Set([
   'app/index.html',
@@ -31,7 +32,7 @@ const days = () => Array.from(document.querySelectorAll<HTMLButtonElement>('#day
 const copy = () => document.querySelector<HTMLElement>('#drafts article:not([hidden]) p')!;
 const editor = () => get('editor') as HTMLTextAreaElement;
 
-it('offers an immediate sample and a way to request early access from the homepage', () => {
+it('offers an immediate sample and a way to start a trial from the homepage', () => {
   const home = html(read('index.html'));
   const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
   expect(heroPrimary?.getAttribute('href')).toBe('#try');
@@ -41,9 +42,9 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(home.querySelector('#how a[href="/sample-week/"]')).toBeTruthy();
   expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
-  expect(home.querySelector('header a.btn-butter .hide-xs')?.textContent).toBe('Request early access');
-  expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Early access');
+  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(home.querySelector('header a.btn-butter .hide-xs')?.textContent).toBe('Start free trial');
+  expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Free trial');
 
   const howText = home.querySelector('#how')!.textContent || '';
   expect(howText).toContain('Edit or cancel');
@@ -51,18 +52,15 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(howText).toMatch(/connect a supported account/i);
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
-  expect(pricingText).toContain('Access is by invitation');
-  expect(home.body.textContent).not.toMatch(/£\s*\d/);
-  expect(pricingText).toMatch(/14-day free trial/i);
-  expect(pricingText).toMatch(/no card needed/i);
-  expect(pricingText).toMatch(/no automatic charge/i);
-  expect(pricingText).toMatch(/paid checkout is not open yet/i);
-  for (const limit of ['first checks your plan', '3 channel slots', 'Disabled channels', '15 new posts',
-    'counting each channel separately', 'Post now counts too']) expect(pricingText).toContain(limit);
+  // the price, the first payment and how to cancel sit beside the button
+  for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
+    'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
+    'a few trial places at a time']) expect(pricingText).toContain(fact);
+  expect(home.querySelector('#pricing a.route')?.getAttribute('href')).toBe(TRIAL_URL);
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
-    /we handle the rest|schedules them|sign up now|start free trial|invite a few/i,
+    /we handle the rest|schedules them|sign up now|invite a few/i,
   );
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
@@ -79,22 +77,30 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
 });
 
-it('explains scheduling and charges without promising drafts in either trial expiry notice', () => {
+it('says the trial charges by itself, and how to stop it, in both trial notices', () => {
   const home = html(read('index.html'));
   const expiry = Array.from(home.querySelectorAll('.faq details')).find(
     item => item.querySelector('summary')?.textContent?.includes('trial ends'),
   );
   for (const notice of [home.querySelector('#pricing'), expiry]) {
-    expect(notice?.textContent).toContain('When the trial ends, you can’t schedule new posts.');
-    expect(notice?.textContent).toContain('There’s no automatic charge.');
+    expect(notice?.textContent).toContain('When your trial ends, we charge your card £29 automatically, then every month until you cancel.');
+    expect(notice?.textContent).toContain('choose Cancel plan on the Plan and usage page');
+    expect(notice?.textContent).toContain('Cancel before the trial ends and you won’t be charged.');
     expect(notice?.textContent).not.toMatch(/draft|writ(e|ing)/i);
-    expect(notice?.textContent).toContain('Queued posts may still go out unless you cancel them');
   }
+  expect(expiry?.textContent).toContain('Queued posts may still go out unless you cancel them');
+});
+
+it('shows the price and channels Autumn sells', () => {
+  const pricing = html(read('index.html')).querySelector('#pricing')!.textContent;
+  expect(pricing).toContain(`£${STANDARD_MONTHLY} a month`);
+  expect(pricing).toContain(`${TRIAL_DAYS}-day free trial`);
+  expect(pricing).toContain(`up to ${STANDARD_CHANNELS} connected channels`);
 });
 
 it('connects a channel before composing the first post in the app', () => {
   const firstAnswer = html(read('index.html')).querySelector('.faq details p');
-  expect(firstAnswer?.textContent).toMatch(/invit.*verify your email.*Add Channel.*Create Post.*Add to Calendar/);
+  expect(firstAnswer?.textContent).toMatch(/verify your email.*free trial.*Add Channel.*Create Post.*Add to Calendar/);
   expect(firstAnswer?.textContent).toMatch(/saved draft.*Schedule/);
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
     expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Add to Calendar/);
@@ -102,13 +108,13 @@ it('connects a channel before composing the first post in the app', () => {
   const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
   for (const path of ['index.html', ...guides]) {
     const steps = html(read(path)).querySelectorAll('#how li');
-    expect(steps[0]?.textContent, path).toMatch(/invit.*verify your email.*Add Channel.*connect/);
+    expect(steps[0]?.textContent, path).toMatch(/verify your email.*free trial.*Add Channel.*connect/);
     expect(steps[1]?.textContent, path).toContain('Create Post');
     expect(steps[steps.length - 1]?.textContent, path).toContain('Add to Calendar');
   }
 });
 
-it('keeps every early access link independent of edits while self-service sign-up is closed', () => {
+it('offers the same trial on every marketing page, with its price, and no old promise', () => {
   const marketingPages = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path));
   expect(marketingPages).toContain('index.html');
   expect(marketingPages).toContain('social-media-for/roofers/index.html');
@@ -126,21 +132,24 @@ it('keeps every early access link independent of edits while self-service sign-u
       expect(page.querySelector('#how')?.textContent, path).toContain('connect a supported account');
     }
     const headerCta = page.querySelector('header a.btn-butter');
-    expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
-    expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Request early access');
-    expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Early access');
+    expect(headerCta?.getAttribute('href'), path).toBe(TRIAL_URL);
+    expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Start free trial');
+    expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Free trial');
 
     const closing = page.querySelector('.closing');
     if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
 
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));
-    expect(emailLinks.filter((link) => link === ACCESS_URL).length, path).toBeGreaterThanOrEqual(2);
-    for (const link of emailLinks) {
-      expect([ACCESS_URL, 'mailto:support@kanosena.com'], path).toContain(link);
+    for (const link of emailLinks) expect(link, path).toBe('mailto:support@kanosena.com');
+    // every button to the trial says what it costs on the same page
+    const trialLinks = Array.from(page.querySelectorAll('main a[href*="/auth/trial"]'));
+    for (const link of trialLinks) expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
+    if (trialLinks.length) {
+      expect(page.querySelector('main')?.textContent, path).toMatch(/£29 a month, charged automatically unless you cancel/);
     }
     expect(source, path).not.toMatch(
-      /\/auth\/trial|start (?:a |your )?(?:14-day )?free trial|sign up now|request (?:a|my|your own) sample|email us your web/i,
+      /by invitation|once invited|request early access|no card|needs? no card|no automatic charge|checkout is not open|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
   }
 });
@@ -222,13 +231,13 @@ it.each(['home', 'assistants', 'roofers'])('ships a 1200 × 630 PNG for %s', (na
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
 });
 
-it('keeps five readable drafts, early access and support email without JavaScript', () => {
+it('keeps five readable drafts, the trial and support email without JavaScript', () => {
   const page = html(sample);
   expect(page.body.textContent).toContain('fictional UK roofer');
   expect(page.querySelector('#trial')!.textContent).toContain('support@kanosena.com');
-  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
   expect(page.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
   expect(page.querySelector('form')).toBeNull();
   expect(page.querySelectorAll('#drafts article:not([hidden]) p')).toHaveLength(5);
   expect(page.querySelector('script[src="./week.js"][defer]')).toBeTruthy();
@@ -287,8 +296,8 @@ describe('sample week', () => {
     expect(document.activeElement).toBe(get('summary'));
     expect(get('kept').textContent).toBe('Monday' + own);
     expect(get('kept').querySelector('b')).toBeNull();
-    expect(document.querySelector('#results a')?.getAttribute('href')).toBe(ACCESS_URL);
-    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
+    expect(document.querySelector('#results a')?.getAttribute('href')).toBe(TRIAL_URL);
+    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
     for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
       expect(link.getAttribute('href')).not.toContain('Example only');
     }

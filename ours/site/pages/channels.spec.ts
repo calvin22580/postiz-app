@@ -12,7 +12,7 @@ const channels = [
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
 ];
 
-it.each(channels)('shows an example and the requirements for %s before asking for access', (slug, account, check) => {
+it.each(channels)('shows an example and the requirements for %s before offering a trial', (slug, account, check) => {
   const path = '/channels/' + slug + '/';
   const doc = new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
   const main = doc.querySelector('main')!;
@@ -28,9 +28,9 @@ it.each(channels)('shows an example and the requirements for %s before asking fo
   expect(main.querySelectorAll('#steps ol li')).toHaveLength(3);
   for (const target of [
     '#steps', '/connected-accounts/#' + slug, '/?example=' + slug + '#try', '/#pricing',
-    'https://app.kanosena.com/auth/login',
+    'https://app.kanosena.com/auth/login', 'https://app.kanosena.com/auth/trial',
   ]) expect(main.querySelector('a[href="' + target + '"]'), target).toBeTruthy();
-  expect(main.querySelector('#steps')?.textContent).toContain('varies by workspace');
+  expect(main.querySelector('.closing')?.textContent).toContain('£29 a month, charged automatically unless you cancel');
   expect(main.querySelector('#steps')?.textContent).toMatch(/Add Channel[\s\S]*Connect [\s\S]*Create Post[\s\S]*Add to Calendar/);
   expect(main.querySelector('#draft')?.textContent).toContain('simulated calendar');
   expect(main.querySelector('#draft')?.textContent).toContain('edit or cancel');

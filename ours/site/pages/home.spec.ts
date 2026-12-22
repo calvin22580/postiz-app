@@ -49,8 +49,8 @@ it('has a complete static sample and limits new connections to supported account
   expect(home.querySelector('footer [href="/app/"]')).toBeNull();
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
   expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');
-  expect(accounts.querySelector('#earlier')?.textContent).toContain('Check Add Channel in your calendar');
-  expect(accounts.querySelector('#now')?.textContent).toContain('Access varies');
+  expect(accounts.querySelector('#earlier')?.textContent).toContain('New Kanosena accounts can’t connect these yet');
+  expect(accounts.querySelector('#now')?.textContent).toContain('Every new Kanosena account can connect these');
   expect(accounts.querySelector('#now')?.textContent).not.toContain('Available now');
 });
 

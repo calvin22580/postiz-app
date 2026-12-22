@@ -118,6 +118,6 @@ it('names the studies it quotes and says who can use Kanosena', () => {
     expect(times.querySelector(`#facebook a[href^="https://${host}/"]`), host).toBeTruthy();
   }
   const pitch = html(SCHEDULE_PATH).querySelector('#kanosena')!.textContent;
-  expect(pitch).toContain('Access is by invitation');
-  expect(pitch).toContain('vary by workspace');
+  expect(pitch).toContain('14-day free trial, then £29 a month, charged automatically unless you cancel');
+  expect(pitch).toContain('which accounts you can connect');
 });

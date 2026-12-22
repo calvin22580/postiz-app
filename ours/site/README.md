@@ -1,4 +1,4 @@
-<!-- OURS (2026-12-16): scheduler preview and invitation limits. -->
+<!-- OURS (2026-12-22): scheduler preview, price and free trial. -->
 # kanosena.com homepage
 
 The public marketing site at `https://kanosena.com` (and `www.kanosena.com`).
@@ -16,25 +16,31 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Open Font Licence (licence text beside each file): Dela Gothic One for
   headings, Instrument Sans for everything else, and Caveat for the short
   handwritten notes.
-- **Early access** is by invitation. Keep the existing `#pricing` link for
-  visitors with bookmarks. It explains what happens during and after the
-  invited trial. Leave paid prices and self-service trial links out. The
-  frozen terms in section 8 still say writing pauses. Avoid promising draft access
-  after the trial.
-  The invited 14-day trial begins on first plan read. Disabled connections
-  count towards the three channel slots. The trial allows 15 new schedules
-  in total, counting each channel separately and including Post now.
-  When the trial ends, new scheduling pauses. Queued posts may still
-  publish unless cancelled. There’s no automatic charge.
-  Keep both homepage notices in sync via `TRIAL_EXPIRY`.
-  Check Add Channel for workspace eligibility. Keep public signup closed.
-- While public sign-up is closed, lead with the weekly calendar and offer
-  **Request early access** by email. Keep the subject fixed, with no visitor
-  data or tracking. Switch to trial links only after verifying admission is
-  open on the running app. Log in goes to `https://app.kanosena.com/auth/login`,
-  and the footer links our About us, Connected accounts and Updates pages, our
-  copies of the legal pages (`/privacy/`, `/terms/`, `/data-deletion/`), the
-  support address, our LinkedIn Page and the source code.
+- **Price and trial.** The words assume self-service sign-up is open and the
+  trial charges by itself, so publish them only at step D8 of
+  `ours/docs/go-live.md`, never before. The price, the short trial line and
+  the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
+  and `TRIAL_EXPIRY` in `build-pages.mjs`. They must match Standard in
+  `ours/autumn/catalogue.ts` (a test compares the price, channels and trial
+  length), the app's Plan and usage page and section 8 of the terms.
+  Any page with a button to the trial says on the same page that a card is
+  needed and that it charges £29 a month unless cancelled. Keep the `#pricing`
+  link for visitors with bookmarks.
+  Disabled channels count towards the five. New accounts can connect only the
+  platforms in `trial.channel.service.ts`.
+  Remove "a few trial places at a time" from the homepage once places aren't
+  limited.
+- **Buttons** go to `https://app.kanosena.com/auth/trial` with no visitor data
+  or tracking. If sign-up closes for more than a short while, go back to the
+  invitation wording: the page they open only says it's closed. Log in goes to
+  `https://app.kanosena.com/auth/login`, and the footer links our About us,
+  Connected accounts and Updates pages, our copies of the legal pages
+  (`/privacy/`, `/terms/`, `/data-deletion/`), the support address, our LinkedIn
+  Page and the source code. The legal pages and `/app/` keep their "Request
+  early access" header while Google's branding review is open.
+- **On the day it is published:** set the changed pages' dates in
+  `lastModified()`, add an entry to `updates` in `pages/company.mjs` with that
+  date, saying that anyone can start a trial and what it costs, then build.
 - **Google section** (`#google`): what Kanosena will do with a Google Business
   Profile, the "no sexual or intimate images" line and the Limited Use
   sentence. Google's brand check (10/12/2026) asked for exactly this on the

@@ -38,6 +38,9 @@ const DELETION_PATH = '/data-deletion/';
 const ROOFERS_PATH = HUB_PATH + 'roofers/';
 const available = platforms.filter(p => p.status === 'now' && !p.limitedAccess);
 const channelPaths = available.map(channelPath);
+// Self-service sign-up in the app. OURS (2026-12-22): only publish links to it once sign-up is open.
+const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
+// The legal pages keep the header Google's branding review saw (legalFrame below).
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
@@ -66,10 +69,14 @@ const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%
 // submitted. The connected-accounts page carries the current list.
 const APP_REVIEW_PLATFORMS =
   'You can connect Facebook Pages, Instagram professional accounts, X, Discord servers and Tumblr today. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, Telegram channels and groups, Mastodon, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk are on the way: we switch each one on once the platform has approved our app and we have tested it.';
+// OURS (2026-12-22): the one place for the price and the trial. They must match
+// Standard in ours/autumn and section 8 of the terms.
+const PRICE = '£29';
+const TRIAL_SHORT =
+  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel before the trial ends. You need a card to start.`;
 const TRIAL_EXPIRY =
-  'When the trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. There’s no automatic charge.';
-const CLOSING_LINE =
-  `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
+  `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
+const CLOSING_LINE = `${TRIAL_SHORT} Questions? Email ${COMPANY.email}.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
 const esc = (s) =>
@@ -186,7 +193,7 @@ const reviewFooter = `<footer>
 
 const destinations = [
   ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Guides by trade', HUB_PATH],
-  ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], ['Early access', '/#pricing'],
+  ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], ['Price and trial', '/#pricing'],
 ];
 // Keep the reviewed legal frame intact, including its original menu labels.
 const legalDestinations = [
@@ -224,7 +231,9 @@ const marketingHeader = (target, label, legalFrame = false) => {
     </nav>
     <nav aria-label="Access">
       <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="${ACCESS_URL}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      ${legalFrame
+        ? `<a class="btn btn-butter btn-sm" href="${ACCESS_URL}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>`
+        : `<a class="btn btn-butter btn-sm" href="${TRIAL_URL}"><span class="hide-xs">Start free trial</span><span class="show-xs">Free trial</span></a>`}
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
@@ -237,7 +246,7 @@ const marketingHeader = (target, label, legalFrame = false) => {
           <a href="${ACCOUNTS_PATH}">All accounts</a>
           ${channelLinks}
         </details>
-        ${links([['Guides by trade', HUB_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'], ['Questions', '/#questions'], ['About us', ABOUT_PATH]])}
+        ${links([['Guides by trade', HUB_PATH], ['Sample week', '/sample-week/'], [legalFrame ? 'Early access' : 'Price and trial', '/#pricing'], ['Questions', '/#questions'], ['About us', ABOUT_PATH]])}
     </nav>
   </div>
 </header>`;
@@ -295,8 +304,8 @@ const closing = (
   how,
   {
     heading = '<span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span>',
-    ctaHref = ACCESS_URL,
-    ctaLabel = 'Request early access',
+    ctaHref = TRIAL_URL,
+    ctaLabel = 'Start free trial',
   } = {},
 ) => `<section class="closing">
     <div class="wrap">
@@ -392,7 +401,7 @@ ${header}
             <a class="btn btn-butter" href="/?example=${t.slug}#try">Try this week in the demo</a>
             <a class="btn btn-ghost" href="#example">See example posts</a>
           </div>
-          <p class="small">Access is by invitation. If offered, the 14-day free trial needs no card and has no automatic charge.</p>
+          <p class="small">${TRIAL_SHORT}</p>
         </div>
         ${tradeArt(t)}
       </div>
@@ -472,7 +481,7 @@ ${header}
         <p>Start with a date your customers care about and work backwards.</p>
       </div>
       <ul class="helps">
-        <li><b>Connect an account</b><span>Once invited, verify your email. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> for your workspace.</span></li>
+        <li><b>Connect an account</b><span>Create your account, verify your email and start your free trial. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> first.</span></li>
         <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
         <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
         <li><b>Check the details</b><span>Review the post, account and time, then choose Add to Calendar. You can edit or cancel before the post goes out.</span></li>
@@ -560,7 +569,7 @@ ${header}
         <a class="btn btn-butter" href="#guides">Find your trade</a>
         <a class="btn btn-ghost" href="/#try">Try the calendar</a>
       </div>
-      <p class="small">Try the offline demo with fictional posts and no account. Early access is by invitation.</p>
+      <p class="small">Try the offline demo with fictional posts and no account. The app has a ${TRIAL_SHORT}</p>
     </div>
   </div>
 
@@ -592,7 +601,7 @@ ${header}
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
       <p>In Calendar, choose Add Channel to connect a <a href="${ACCOUNTS_PATH}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Add to Calendar.</p>
-      <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> with a short description of your business to request early access.</p>
+      <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> if you’re not sure Kanosena suits your business. Tell us what you do and where you work.</p>
     </div>
   </section>
 
@@ -697,7 +706,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Add to Calendar. You can change or cancel a scheduled post before it goes out.</p>
-      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> as access varies by workspace. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel before the trial ends. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -769,8 +778,8 @@ function accountsPage() {
   <section id="now">
     <div class="wrap">
       <div class="section-head">
-        <h2>Check <span class="hl">your workspace</span></h2>
-        <p>Look under Add Channel in Calendar. Access varies for invited workspaces. Where supported, you choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them.</p>
+        <h2>Accounts you <span class="hl">can connect</span></h2>
+        <p>Every new Kanosena account can connect these. Look under Add Channel in Calendar. Where supported, you choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them.</p>
       </div>
       <ul class="accts">
         ${available.map(platformCard).join('\n        ')}
@@ -782,7 +791,7 @@ function accountsPage() {
     <div class="wrap">
       <div class="section-head">
         <h2>Available in some workspaces</h2>
-        <p>Check Add Channel in your calendar to see which of these you can connect. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
+        <p>New Kanosena accounts can’t connect these yet. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
       </div>
       <ul class="accts">
         ${earlier.map(platformCard).join('\n        ')}
@@ -824,7 +833,7 @@ function accountsPage() {
     description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it and how to disconnect it.',
     eyebrow: 'Connected accounts',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
-    lede: 'Schedule on supported connected accounts only. Early access is by invitation. Check which accounts your workspace supports and what each connection shares.',
+    lede: 'Schedule on supported connected accounts only. Check which accounts you can connect and what each connection shares.',
     body,
   });
 }
@@ -894,7 +903,7 @@ function appPage() {
 function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap narrow">
-      <p class="history">These are historical announcements. Early access is by invitation. Channels vary by workspace. <a href="/connected-accounts/#now">Check current availability</a>.</p>
+      <p class="history">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">the current price and trial</a>.</p>
       <ol class="updates">
         ${updates
           .map(
@@ -1049,7 +1058,9 @@ function template(file, path) {
   return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : header)
-    .replaceAll('<!-- access -->', ACCESS_URL)
+    .replaceAll('<!-- trial link -->', TRIAL_URL)
+    .replaceAll('<!-- price -->', PRICE)
+    .replaceAll('<!-- trial short -->', TRIAL_SHORT)
     .replaceAll('<!-- trial expiry -->', TRIAL_EXPIRY)
     .replace('<!-- promises -->', promiseList)
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p, true)}</li>`).join(''))
@@ -1069,7 +1080,7 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-for (const page of basicsPages(esc, { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH })) {
+for (const page of basicsPages(esc, { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, trialShort: TRIAL_SHORT })) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media for your trade', HUB_PATH]] }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
@@ -1077,7 +1088,7 @@ write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {
-  const page = channelPage(platform, esc, ACCOUNTS_PATH, ACCESS_URL);
+  const page = channelPage(platform, esc, ACCOUNTS_PATH, { url: TRIAL_URL, short: TRIAL_SHORT });
   write(page.path.slice(1) + 'index.html', companyPage(page));
 }
 write('updates/index.html', updatesPage());
