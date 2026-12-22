@@ -42,7 +42,7 @@ and cancelling"; PR 213 names the real button, "Cancel plan".
    Sign-up also needs a ceiling on code emails (`OURS_TRIAL_CODE_CAP`, a
    lifetime total; 1 used so far).
 2. **May new trials post to Facebook Pages from day one?** Answered on
-   22/12/2026: **yes, after one supervised test**, which is D5. Under Autumn new
+   22/12/2026: **yes, after one supervised test**, which is D4. Under Autumn new
    trials are not held from Page posting, and no switch holds them: billing
    through Autumn lifts the hold by itself. So sign-up stays closed until the
    test has worked. `stripe-rollout.md` ("The first-customer journey") says Page
@@ -194,21 +194,23 @@ afterwards, every charge failed with "No such product".
    payment. Stripe's page must show £29.00, the
    chosen ways to pay and no other currency. Check: the plan is active, one
    live subscription, Autumn's notice answered 200, the statement name.
-4. Refund it in full in Stripe. Check: Stripe's notice answered 200, the review
+4. **The supervised Facebook Page test, before the refund and before sign-up
+   opens.** One post to Kanosena's own Page from the workspace of step 3, while
+   its plan is running. On 22/12/2026 it had the Page connected and no hold, so
+   its post goes out the way a new trial's will. Don't use the review account,
+   which has the Page too: Autumn doesn't bill it, and Meta's reviewers use it.
+   Calvin sees the exact words and picture, and says go at the time. Schedule it
+   a few minutes ahead in Calendar, not "Post now", because that is what
+   customers do. It has worked when the post is on the Page once, with the right
+   words and picture, and Calendar shows it as published with a link that opens
+   it. If not, carry on with step 5 but **not step 6**: find the cause, and
+   either fix it and test again (a running plan and a new go from Calvin), or
+   merge and deploy a code change that holds Page posting for new trials.
+5. Refund it in full in Stripe. Check: Stripe's notice answered 200, the review
    email, and the plan set to end. Then end that subscription in Stripe
    (Immediately, No refund), see Standard gone in Autumn, and close the review
    entry.
-5. **The supervised Facebook Page test, before sign-up opens.** One post to
-   Kanosena's own Page, from one of our own workspaces that has the Page
-   connected and has no hold (on 22/12/2026 two did), so it goes out the way a
-   new trial's will. The workspace needs a running plan. Calvin sees the exact
-   words and picture, and says go at the time. Schedule it a few minutes ahead in
-   Calendar, not "Post now", because that is what customers do. It has worked
-   when the post is on the Page once, with the right words and picture, and
-   Calendar shows it as published with a link that opens it. If not, **don't go on to step 6**: find the cause, and either fix it and
-   test again (a new go from Calvin), or hold Page posting for new trials with a
-   code change.
-6. **Open sign-up**, only once step 5 has worked: `OURS_PUBLIC_TRIALS=true`,
+6. **Open sign-up**, only once step 4 has worked or that hold is live: `OURS_PUBLIC_TRIALS=true`,
    `OURS_PUBLIC_TRIAL_CAP=6` (six is the lowest the app and the gate accept; only
    a higher number is named again on the command, question 1),
    `OURS_TRIAL_CODE_CAP`, then
@@ -304,7 +306,7 @@ proved:
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe.
 - **Anything on the live site**: its secrets, and notices reaching it. Part B.
-- **Real money**: the live keys and notices, until D3 and D4. Those prove a
+- **Real money**: the live keys and notices, until D3 and D5. Those prove a
   card payment and a refund only, not Apple Pay, Google Pay, Link or a live
   dispute.
 - **The daily check putting right a notice that never arrived.** It has
@@ -312,7 +314,7 @@ proved:
 - **A real renewal** a month later. A renewal was only brought forward in
   Stripe's test mode.
 - **A Facebook Page post under Autumn.** The hold's code was checked on a local
-  database; nothing was posted. D5 proves one from a workspace of ours, not from
+  database; nothing was posted. D4 proves one from a workspace of ours, not from
   a new sign-up.
 - **The gate on the Worker itself.** Every stage above was run through the gate
   on a copy of the settings on 21/12/2026 and accepted, with the secret names
