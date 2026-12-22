@@ -45,6 +45,10 @@ import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
+import { FirstWeekController, StopRemindersController } from '@gitroom/backend/ours/first.week.controller';
+import { FirstWeekEmails } from '@gitroom/nestjs-libraries/ours/first-week/first.week.emails';
+import { FirstWeekRepository } from '@gitroom/nestjs-libraries/ours/first-week/first.week.repository';
+import { FirstWeekService } from '@gitroom/nestjs-libraries/ours/first-week/first.week.service';
 import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
@@ -82,14 +86,16 @@ const authenticatedController = [
   BlogPostsController,
   SearchController,
   ConnectorController,
+  FirstWeekController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks)
+// their webhooks, a reminder's stop link carries our own signature)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
+  StopRemindersController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -132,6 +138,10 @@ const publicController = [
     AutumnSubscription,
     AutumnWebhooks,
     AutumnReversals,
+    // The guided first week of a new sign-up. Off without OURS_FIRST_WEEK_FROM.
+    FirstWeekService,
+    FirstWeekEmails,
+    FirstWeekRepository,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,

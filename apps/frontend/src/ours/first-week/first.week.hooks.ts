@@ -1,0 +1,108 @@
+'use client';
+// OURS (2026-12-22): data for the guided first week. The server answers
+// { on: false } for everyone it isn't for: teammates, workspaces from before
+// it, and everyone while it is switched off.
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+
+export interface FirstWeekChannel {
+  id: string;
+  name: string;
+  identifier: string;
+  picture: string | null;
+  // unfinished: signed in, but the Page or account isn't chosen yet
+  state: 'ready' | 'unfinished' | 'reconnect' | 'off';
+}
+
+export interface FirstWeek {
+  on: true;
+  organizationId: string;
+  // still shown in the menu and under other screens
+  active: boolean;
+  dismissed: boolean;
+  trial: { started: boolean; over: boolean };
+  steps: { trial: boolean; channel: boolean; post: boolean; published: boolean; week: boolean };
+  channels: FirstWeekChannel[];
+  post: { state: 'published' | 'waiting' | 'failed'; at: string; url: string | null; channel: string } | null;
+  days: number;
+  daysNeeded: number;
+  reminders: { on: boolean; ask: boolean; wording: string };
+  question: {
+    key: 'start' | 'end';
+    title: string;
+    choices: { key: string; label: string }[];
+    noteLength: number;
+  } | null;
+}
+
+export type FirstWeekOverview = FirstWeek | { on: false };
+
+const read = async (res: Response, orgId: string): Promise<FirstWeekOverview> => {
+  if (!res.ok) throw new Error('load failed');
+  const data = await res.json();
+  if (data?.on !== true) return { on: false };
+  // switched to another business in another tab
+  if (data.organizationId !== orgId || !data.steps || !Array.isArray(data.channels)) throw new Error('load failed');
+  return data;
+};
+
+// live: the First week page itself, which keeps up while a post is on its way
+export const useFirstWeek = (live = false) => {
+  const fetch = useFetch();
+  const user = useUser();
+  const orgId = user?.orgId;
+  return useSWR<FirstWeekOverview>(
+    orgId && user?.role === 'SUPERADMIN' ? ['ours-first-week', orgId] : null,
+    async () => read(await fetch('/ours/first-week'), orgId!),
+    {
+      revalidateOnFocus: live,
+      refreshInterval: (latest) => (live && latest?.on && latest.post?.state === 'waiting' ? 30000 : 0),
+    }
+  );
+};
+
+// The owner's few choices. Each answers with the new overview; false when it
+// didn't go through.
+export const useFirstWeekActions = () => {
+  const fetch = useFetch();
+  const user = useUser();
+  const { mutate } = useFirstWeek();
+  const send = async (path: string, body: object = {}) => {
+    try {
+      const next = await read(
+        await fetch('/ours/first-week' + path, { method: 'POST', body: JSON.stringify(body) }), user!.orgId
+      );
+      await mutate(next, { revalidate: false });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    dismiss: () => send('/dismiss'),
+    setReminders: (on: boolean) => send('/reminders', { on }),
+    answer: (body: { question: string; choice?: string; note?: string }) => send('/answers', body),
+  };
+};
+
+export interface OfferedChannel {
+  identifier: string;
+  name: string;
+  toolTip?: string;
+  isExternal: boolean;
+  isWeb3: boolean;
+  isChromeExtension?: boolean;
+  customFields?: any[];
+}
+
+// The channels this workspace may connect, as Add Channel offers them.
+export const useOfferedChannels = () => {
+  const fetch = useFetch();
+  return useSWR<OfferedChannel[]>('ours-first-week-channels', async () => {
+    const res = await fetch('/integrations/available');
+    const social = res.ok ? (await res.json()).social : undefined;
+    if (!Array.isArray(social)) throw new Error('load failed');
+    return social;
+  }, { revalidateOnFocus: false });
+};

@@ -4,6 +4,7 @@
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
+import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 
 // The menu rail is 64px wide and upstream's MenuItem cuts a label that does
 // not fit (9-10px text), so our labels stay short enough for 64px of
@@ -26,6 +27,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     path: '/plan',
     hide: true,
   },
+  {
+    name: t('ours_first_week', 'Your first week'),
+    icon: null as ReactNode,
+    path: '/first-week',
+    hide: true,
+  },
 ];
 
 export const useOursFirstMenu = (
@@ -34,8 +41,35 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "First week" shows only to a new owner, until it is done or put away
+  const { data: firstWeek } = useFirstWeek();
   return [
     ...headerTitles(t),
+    ...(firstWeek?.on && firstWeek.active
+      ? [
+          {
+            name: t('ours_menu_first_week', 'First week'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/first-week',
+          },
+        ]
+      : []),
     {
       name: t('ours_menu_business', 'Business'),
       icon: (

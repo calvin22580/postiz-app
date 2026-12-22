@@ -1,0 +1,226 @@
+// OURS (2026-12-22): the guided first week (ours/docs/guided-first-week.md):
+// where a new owner has got to between sign-up and a full first week. Every
+// step comes from what has really happened in the workspace, never from a
+// click on "done".
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { OursFirstWeek, Prisma } from '@prisma/client';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { FirstWeekAnswerDto } from './dtos/first.week.dto';
+import {
+  DAY, firstWeekFrom, LEAVE_QUESTION, NOTE_LENGTH, questionsOn, REMINDER_DAYS, REMINDER_WORDING, reminderProvider,
+  START_QUESTION, STAY_QUESTION, WEEK_DAYS,
+} from './first.week.config';
+import { FirstWeekRepository } from './first.week.repository';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+type Channel = Awaited<ReturnType<FirstWeekRepository['channels']>>[number];
+type Post = Awaited<ReturnType<FirstWeekRepository['posts']>>[number];
+
+// The post to show: one that is out, else the next one due, else one that
+// didn't go out.
+const shownPost = (posts: Post[]) => {
+  const post = posts.find((p) => p.state === 'PUBLISHED') ??
+    posts.find((p) => p.state === 'QUEUE') ?? posts[posts.length - 1];
+  if (!post) return null;
+  return {
+    state: post.state === 'PUBLISHED' ? 'published' as const : post.state === 'QUEUE' ? 'waiting' as const : 'failed' as const,
+    at: (post.state === 'PUBLISHED' ? post.publishedAt ?? post.publishDate : post.publishDate).toISOString(),
+    url: post.state === 'PUBLISHED' && /^https:\/\//.test(post.releaseURL ?? '') ? post.releaseURL : null,
+    channel: post.integration.customName || post.integration.name,
+  };
+};
+
+const daysPlanned = (posts: Post[]) => new Set(
+  posts.filter((p) => p.state !== 'ERROR').map((p) => dayjs(p.publishDate).tz(captionTimezone()).format('YYYY-MM-DD'))
+).size;
+
+// What the owner still has to do before their first post is out.
+const nextStep = (channels: { state: string }[], post: ReturnType<typeof shownPost>) =>
+  post?.state === 'published' ? null
+    : post?.state === 'waiting' ? 'wait' as const
+    : !channels.some((c) => c.state === 'ready') ? 'channel' as const
+    : post?.state === 'failed' ? 'failed' as const
+    : 'post' as const;
+
+// The stop link in a reminder carries the row's id with our signature, so it
+// works without signing in and says nothing about the owner.
+const stopSignature = (id: string) => {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) throw new Error('JWT_SECRET is not set');
+  return createHmac('sha256', secret).update('first-week-stop:' + id).digest('hex');
+};
+export const stopToken = (id: string) => `${id}.${stopSignature(id)}`;
+
+@Injectable()
+export class FirstWeekService {
+  constructor(
+    private _repository: FirstWeekRepository,
+    private _integrationService: IntegrationService,
+    private _integrationManager: IntegrationManager
+  ) {}
+
+  // Where the workspace is now, with any new milestone saved. Null when it
+  // isn't part of the guided week.
+  async current(orgId: string, now = new Date()) {
+    const from = firstWeekFrom();
+    if (!from) return null;
+    let row = await this._repository.find(orgId);
+    if (!row) {
+      const signedUpAt = await this._repository.signedUpAt(orgId);
+      if (!signedUpAt || signedUpAt < from) return null;
+      row = await this._repository.enrol(orgId);
+      if (!row) return null;
+    }
+    const [plan, found, posts] = await Promise.all([
+      this._repository.plan(orgId), this._repository.channels(orgId), this._repository.posts(orgId),
+    ]);
+    if (!plan || plan.carriedTrialEndsAt) return null;
+    const channels = found.map((channel) => ({
+      id: channel.id, name: channel.customName || channel.name, identifier: channel.providerIdentifier,
+      picture: channel.picture, state: this.channelState(channel),
+    }));
+
+    const hasPlan = plan.status !== 'none';
+    const trialEndsAt = plan.trialEndsAt ?? row.trialEndsAt;
+    // "canceling" once the trial or the period is over is no plan any more
+    const stops = plan.periodEnd ?? plan.trialEndsAt;
+    const over = plan.status === 'none' || (plan.status === 'canceling' && !!stops && stops <= now);
+    const published = posts.find((p) => p.state === 'PUBLISHED');
+    const seen: Partial<OursFirstWeek> = {
+      startedAt: row.startedAt ?? (!hasPlan ? null : trialEndsAt ? new Date(+trialEndsAt - STANDARD_TRIAL_DAYS * DAY) : now),
+      trialEndsAt,
+      channelAt: row.channelAt ?? found.find((c) => this.channelState(c) === 'ready')?.createdAt ?? null,
+      scheduledAt: row.scheduledAt ?? posts[0]?.createdAt ?? null,
+      publishedAt: row.publishedAt ?? (published ? published.publishedAt ?? published.publishDate : null),
+      weekAt: row.weekAt ?? (daysPlanned(posts) >= WEEK_DAYS ? now : null),
+      paidAt: row.paidAt ?? (plan.status === 'active' ? now : null),
+    };
+    // The one step that can be taken back: an owner who carries on after all.
+    seen.leftAt = seen.startedAt && (over || plan.status === 'canceling') ? row.leftAt ?? now : null;
+    const data = Object.fromEntries(
+      Object.entries(seen).filter(([key, value]) => +(value ?? 0) !== +((row as OursFirstWeek)[key as keyof OursFirstWeek] ?? 0))
+    ) as Prisma.OursFirstWeekUpdateManyMutationInput;
+    // a plan that starts (again) after the sweep had finished with this one
+    if (!row.checkAt && (data.startedAt || (row.leftAt && !seen.leftAt))) data.checkAt = now;
+    if (Object.keys(data).length) await this._repository.update(orgId, data);
+
+    const post = shownPost(posts);
+    return {
+      row: { ...row, ...seen } as OursFirstWeek, over, channels, post,
+      days: Math.min(daysPlanned(posts), WEEK_DAYS), next: nextStep(channels, post),
+    };
+  }
+
+  // The owner's screen. Everyone else, and every workspace that isn't part of
+  // the guided week, gets "off" and sees the app as it always was.
+  async overview(orgId: string, isOwner: boolean, now = new Date()) {
+    const week = isOwner ? await this.current(orgId, now) : null;
+    if (!week) return { on: false as const };
+    const { row } = week;
+    return {
+      on: true as const,
+      organizationId: orgId,
+      // shown in the menu and under other screens until it's done or put away
+      active: !row.dismissedAt && !(row.publishedAt && row.weekAt),
+      dismissed: !!row.dismissedAt,
+      trial: { started: !!row.startedAt && !week.over, over: !!row.startedAt && week.over },
+      steps: {
+        trial: !!row.startedAt, channel: !!row.channelAt, post: !!row.scheduledAt, published: !!row.publishedAt, week: !!row.weekAt,
+      },
+      channels: week.channels,
+      post: week.post,
+      days: week.days,
+      daysNeeded: WEEK_DAYS,
+      reminders: {
+        on: !!reminderProvider() && !!row.reminders && !row.remindersStoppedAt && !row.publishedAt,
+        ask: this.asksAboutReminders(row, now),
+        wording: REMINDER_WORDING,
+      },
+      question: await this.question(row, now),
+    };
+  }
+
+  async dismiss(orgId: string, isOwner: boolean) {
+    await this.ownWeek(orgId, isOwner);
+    await this._repository.update(orgId, { dismissedAt: new Date() });
+    return this.overview(orgId, isOwner);
+  }
+
+  // Keeps who answered, when and the words they saw. A "yes" that is taken
+  // back later keeps that record, with the time it stopped.
+  async setReminders(orgId: string, isOwner: boolean, userId: string, on: boolean) {
+    const { row } = await this.ownWeek(orgId, isOwner);
+    if (on && !reminderProvider()) throw new NotFoundException();
+    const now = new Date();
+    await this._repository.update(orgId, !on && row.reminders
+      ? { remindersStoppedAt: row.remindersStoppedAt ?? now }
+      : { reminders: on, remindersUserId: userId, remindersAt: now, remindersWording: REMINDER_WORDING, remindersStoppedAt: null });
+    return this.overview(orgId, isOwner);
+  }
+
+  async answer(orgId: string, isOwner: boolean, body: FirstWeekAnswerDto) {
+    const { row } = await this.ownWeek(orgId, isOwner);
+    if (!questionsOn()) throw new NotFoundException();
+    const choices = (body.question === 'start' ? START_QUESTION : row.leftAt ? LEAVE_QUESTION : STAY_QUESTION).choices;
+    if (body.choice && !choices.some((c) => c.key === body.choice)) throw new BadRequestException();
+    await this._repository.answer(orgId, {
+      question: body.question, choice: body.choice || null, note: body.note?.trim() || null,
+    });
+    return this.overview(orgId, isOwner);
+  }
+
+  // From the link in a reminder: no sign-in, and the same answer whether or
+  // not the workspace still exists.
+  async stopReminders(token: unknown) {
+    const [id, signature, ...rest] = typeof token === 'string' ? token.split('.') : [];
+    const given = Buffer.from(signature || '');
+    const expected = Buffer.from(id ? stopSignature(id) : '');
+    if (!id || rest.length || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+      throw new BadRequestException();
+    }
+    await this._repository.stopReminders(id);
+    return { stopped: true };
+  }
+
+  private async ownWeek(orgId: string, isOwner: boolean) {
+    if (!isOwner) throw new ForbiddenException();
+    const week = await this.current(orgId);
+    if (!week) throw new NotFoundException();
+    return week;
+  }
+
+  private channelState(channel: Channel) {
+    const provider = this._integrationManager.getSocialIntegration(channel.providerIdentifier);
+    return this._integrationService.needsPageSelection(channel, provider) || channel.inBetweenSteps ? 'unfinished' as const
+      : channel.refreshNeeded ? 'reconnect' as const
+      : channel.disabled ? 'off' as const
+      : 'ready' as const;
+  }
+
+  // Asked once, while a reminder could still be sent.
+  private asksAboutReminders(row: OursFirstWeek, now: Date) {
+    return !!reminderProvider() && row.reminders === null && !!row.startedAt && !row.leftAt && !row.publishedAt &&
+      +now < +row.startedAt + (REMINDER_DAYS[REMINDER_DAYS.length - 1] - 1) * DAY;
+  }
+
+  // The question to ask now, if any: one on day 3, one when the trial is
+  // over or cancelled. Each is asked for a while, not for ever.
+  private async question(row: OursFirstWeek, now: Date) {
+    if (!questionsOn() || !row.startedAt) return null;
+    const ended = row.leftAt ?? row.paidAt;
+    const key = ended ? 'end' as const : 'start' as const;
+    const asks = ended ? +now < +ended + 30 * DAY : +now >= +row.startedAt + 3 * DAY;
+    if (!asks || (await this._repository.answered(row.organizationId)).includes(key)) return null;
+    const { title, choices } = key === 'start' ? START_QUESTION : row.leftAt ? LEAVE_QUESTION : STAY_QUESTION;
+    return { key, title, choices, noteLength: NOTE_LENGTH };
+  }
+}
