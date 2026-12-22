@@ -12,6 +12,8 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  drawingsNamed,
+  ART_COLOURS,
   cardsOf,
   dateOfDay,
   Month,
@@ -140,6 +142,9 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
     if (idea.scenes.length < 3 || seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
       add(VIDEO_KEY, `needs at least 3 scenes and ${VIDEO_MIN_SECONDS} to ${VIDEO_MAX_SECONDS} seconds in all (it has ${idea.scenes.length} and ${seconds})`, true);
     }
+    if (idea.scenes.length < 4 || idea.scenes.length > 7 || seconds < 12 || seconds > 25) {
+      add(VIDEO_KEY, `runs ${seconds} seconds in ${idea.scenes.length} scenes; 12 to 25 seconds in 4 to 7 scenes works best`, false);
+    }
     cardProblems(VIDEO_KEY, idea.scenes);
     idea.scenes.forEach((s, i) => {
       const count = wordsOf(cardText(s)).length;
@@ -194,7 +199,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     for (const f of factsOf(idea.factIds.slice(0, 1), rules)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
   }
   for (const [id, by] of uses) {
-    if (by.length > 3) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
+    if (by.length > 2) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
   }
 
   for (const { id } of rules.photos || []) {
@@ -228,6 +233,12 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   }
 
   for (const idea of ideas) {
+    const without = platformsFor(idea.format, rules.platforms).filter((p) => !idea.posts.some((x) => x.platform === p));
+    if (without.length) add('month', `${idea.id} has no post for ${without.join(' or ')}`);
+    const words = wordsOf(idea.picture?.words || '').join(' ');
+    for (const post of idea.posts) {
+      if (words && wordsOf(post.text.split('\n')[0]).join(' ').startsWith(words)) add(pieceKey(idea, post.platform), 'starts with the words that are on its picture');
+    }
     idea.posts.forEach((post, i) => {
       const twin = idea.posts.slice(0, i).find((p) => shareOfWords(p.text, post.text) > 0.6);
       if (twin) add(pieceKey(idea, post.platform), `is nearly a copy of its ${twin.platform} version`);
@@ -255,6 +266,53 @@ export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
     }))
     .filter((idea) => idea.posts.length),
 });
+
+const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];
+const ART_NUMBERS = [
+  'd', 'points', 'transform', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
+  'width', 'height', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity',
+];
+const ART_WORDS: Record<string, string[]> = {
+  'stroke-linecap': ['round', 'butt', 'square'],
+  'stroke-linejoin': ['round', 'miter', 'bevel'],
+};
+const ART_MAX_LENGTH = 12_000;
+
+// The drawing, rebuilt from the shapes, numbers and colour names we know.
+// Everything else in it is left behind: no text, images, links or styles.
+export const artShapes = (raw: string, colours: Record<string, string>) => {
+  const open: string[] = [];
+  let body = '';
+  for (const [, close, tag, attributes, self] of raw
+    .slice(0, ART_MAX_LENGTH)
+    .matchAll(/<(\/?)([a-z]+)((?:\s+[a-z0-9-]+\s*=\s*"[^"<>]*")*)\s*(\/?)>/gi)) {
+    if (!ART_TAGS.includes(tag)) continue;
+    if (close) {
+      if (open[open.length - 1] === tag) body += `</${open.pop()}>`;
+      continue;
+    }
+    const kept = [...attributes.matchAll(/([a-z0-9-]+)\s*=\s*"([^"]*)"/gi)].flatMap(([, name, value]) => {
+      if (name === 'fill' || name === 'stroke') {
+        const colour = value === 'none' ? 'none' : colours[value];
+        return colour ? [`${name}="${colour}"`] : [];
+      }
+      if (ART_NUMBERS.includes(name)) return /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
+      return ART_WORDS[name]?.includes(value) ? [`${name}="${value}"`] : [];
+    });
+    const isShape = tag !== 'g';
+    body += `<${tag} ${kept.join(' ')}${isShape || self ? '/' : ''}>`;
+    if (!isShape && !self) open.push(tag);
+  }
+  while (open.length) body += `</${open.pop()}>`;
+  return /<(?!g)[a-z]/.test(body) ? body : null;
+};
+
+const ANY_COLOUR = Object.fromEntries(ART_COLOURS.map((name) => [name, '#000000']));
+
+// The drawings a month names on its cards but doesn't have, or has with
+// nothing in them we can draw. Their cards fall back to words alone.
+export const undrawn = (month: Month) =>
+  drawingsNamed(month).filter((shows) => !month.drawings.some((d) => d.shows === shows && artShapes(d.svg, ANY_COLOUR)));
 
 const text = (value: unknown, max = 5000) => String(value ?? '').trim().slice(0, max);
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);

@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { artSvg, drawCard, flatten } from './month.card';
+import { artPicture, artSvg, drawCard, flatten } from './month.card';
 
 const brand = { name: 'Ninepenny Glass Rounds', colour: '#1F6F8B' };
 const card = { words: 'Three signs of a blocked gutter', points: [] as string[], art: 'a gutter', photoId: '' };
@@ -51,6 +51,20 @@ describe('cards', () => {
         if (i && l.role !== 'art') expect(l.top).toBeGreaterThanOrEqual(layers[i - 1].role === 'art' ? 0 : layers[i - 1].top + layers[i - 1].height);
       }
     }
+  });
+
+  it('numbers a list only when it is in order', async () => {
+    const points = ['House or shop', 'How many floors'];
+    const [dots, numbers] = await Promise.all(
+      [false, true].map(async (numbered) => flatten(await drawCard({ card: { ...card, points }, brand, ...size, numbered })))
+    );
+    expect(dots.equals(numbers)).toBe(false);
+  });
+
+  it('shows a drawing on its own to whoever drew it', async () => {
+    const { width, height, format } = await sharp((await artPicture(art, brand.colour))!).metadata();
+    expect([width, height, format]).toEqual([256, 256, 'png']);
+    expect(await artPicture('a gutter', brand.colour)).toBeNull();
   });
 
   it('puts the words on a panel under the owner’s photo', async () => {

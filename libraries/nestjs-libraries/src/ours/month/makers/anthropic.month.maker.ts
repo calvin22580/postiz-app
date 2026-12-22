@@ -1,7 +1,8 @@
 // OURS: writes a hands-off month with our own fixed steps on the Messages
 // API: plan the month, write it, check every claim, edit it as a whole, check
-// again what changed, then draw the small drawings on its cards. One model call a step, each with one job, and our
-// code decides what happens next (ours/docs/content-engine.md, principle 1).
+// again what changed, then draw the small drawings on its cards and look at
+// how they came out. One model call a step, each with one job, and our code
+// decides what happens next (ours/docs/content-engine.md, principle 1).
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
@@ -18,7 +19,8 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   MonthMaker,
   MonthMakerError,
@@ -97,6 +99,9 @@ export const drawSchema = object({
   drawings: listOf({ number: { type: 'integer' }, svg: string }),
 });
 
+// any brand colour will do for looking at a drawing
+const LOOK_COLOUR = '#1F6F8B';
+
 type MessagesClient = Pick<Anthropic, 'beta'>;
 
 const logger = new Logger('MonthMaker');
@@ -148,7 +153,7 @@ export const askMonthModel = async (
     model: string;
     effort: 'low' | 'medium' | 'high';
     system: string;
-    content: string;
+    content: string | Anthropic.Beta.BetaContentBlockParam[];
     schema: Record<string, unknown>;
   }
 ): Promise<any> => {
@@ -245,7 +250,7 @@ export class AnthropicMonthMaker implements MonthMaker {
     const ask = (
       step: string,
       system: string,
-      content: string,
+      content: string | Anthropic.Beta.BetaContentBlockParam[],
       schema: Record<string, unknown>,
       effort: 'medium' | 'high' = 'high'
     ) =>
@@ -307,22 +312,62 @@ export class AnthropicMonthMaker implements MonthMaker {
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
 
-    const wanted = drawingsNamed(month);
-    if (wanted.length) {
-      const drawn = await ask(
-        'draw',
-        DRAW_PROMPT,
-        `The business: ${escapeText(input.facts.find((f) => f.field === 'whatTheyDo')?.value || '')}\n\n` +
-          wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n'),
-        drawSchema,
-        'medium'
-      );
-      month.drawings = wanted.flatMap((shows, i) => {
-        const svg = (drawn?.drawings || []).find((d: any) => d?.number === i + 1)?.svg;
-        return svg ? [{ shows, svg }] : [];
-      });
+    // a card without its drawing is still a good card, so a month that is
+    // written is never lost over its drawings
+    try {
+      month.drawings = await this.drawings(month, input, (step, content) => ask(step, DRAW_PROMPT, content, drawSchema, 'medium'));
+    } catch (e) {
+      if (!(e instanceof MonthMakerError)) throw e;
+      logger.error(`The month goes on without new drawings: ${e.message}`);
     }
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
     return { month, doubts, dropped, usages, otherCostUsd: 0, steps };
+  }
+
+  private async drawings(
+    month: Month,
+    input: MonthMakerInput,
+    ask: (step: string, content: string | Anthropic.Beta.BetaContentBlockParam[]) => Promise<any>
+  ): Promise<Month['drawings']> {
+    const wanted = drawingsNamed(month);
+    if (!wanted.length) return [];
+    const numbered = (answer: any, i: number): string =>
+      (answer?.drawings || []).find((d: any) => d?.number === i + 1)?.svg || '';
+    const usable = (drawings: Month['drawings']) => {
+      const missing = new Set(undrawn({ ...month, drawings }));
+      return drawings.filter((d) => !missing.has(d.shows));
+    };
+
+    const drawn = await ask(
+      'draw',
+      `The business: ${escapeText(input.facts.find((f) => f.field === 'whatTheyDo')?.value || '')}\n\n` +
+        wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n')
+    );
+    const first = wanted.map((shows, i) => ({ shows, svg: numbered(drawn, i) }));
+
+    // drawings written blind often look like something else, so the model
+    // sees each one as people will, and redraws the ones that fail
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+    for (const [i, { shows, svg }] of first.entries()) {
+      const picture = await artPicture(svg, LOOK_COLOUR);
+      content.push({ type: 'text', text: `Drawing ${i + 1}${picture ? '' : ' has nothing in it that can be drawn'}` });
+      if (picture) {
+        content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture.toString('base64') } });
+      }
+      content.push({ type: 'text', text: `Meant to be: ${escapeText(shows)}\n${svg}` });
+    }
+    content.push({
+      type: 'text',
+      text: 'This is how your drawings came out. Draw again only the ones people would take for something else or that have come apart, and return those with their numbers. Leave the good ones out.',
+    });
+    try {
+      const better = await ask('look', content);
+      const again = usable(wanted.map((shows, i) => ({ shows, svg: numbered(better, i) })));
+      return usable(first.map((d) => again.find((x) => x.shows === d.shows) || d));
+    } catch (e) {
+      if (!(e instanceof MonthMakerError)) throw e;
+      logger.error(`The drawings stay as they first came out: ${e.message}`);
+      return usable(first);
+    }
   }
 }

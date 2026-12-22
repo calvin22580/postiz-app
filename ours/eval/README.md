@@ -172,6 +172,7 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 
 - `--cap`: US dollars a paid run may spend. Required. A business isn't started if `--each` (the most one may cost, also a session's hard budget) could take the run over it.
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
+- `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape the makers hand in) and saves them like any other run. Free. `node check.cjs` beside a `rules.json` does the same for one month while it is being written.
 - `--businesses`: another file of the same shape. Months about real companies must be written outside the repository with `--out`.
 - `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
 

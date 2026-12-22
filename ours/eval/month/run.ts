@@ -28,7 +28,7 @@ import {
   MonthPhoto,
   MonthPlatform,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
   MonthMakerError,
@@ -43,10 +43,15 @@ import {
   producerEnvironment,
 } from '@gitroom/nestjs-libraries/ours/month/makers/managed.month.maker';
 
+// For the test only: ownYes marks something found on the website that the app
+// would first ask the owner about. The judges mark months with and without the
+// posts that use one.
+type TestFact = MonthFact & { ownYes?: boolean };
+
 interface Business {
   name: string;
   tone: string;
-  facts: MonthFact[];
+  facts: TestFact[];
   voice?: string[];
   pastPosts?: string[];
   photos?: MonthPhoto[];
@@ -70,7 +75,7 @@ const capUsd = Number(arg('cap', '0'));
 const eachUsd = Number(arg('each', makerName === 'managed' ? '4' : '2'));
 // months about real companies are written outside the repository
 const outDir = path.resolve(arg('out', path.join('ours/eval/month/runs', `${dayjs().format('YYYYMMDD-HHmmss')}-${makerName}`))!);
-const paid = makerName !== 'demo';
+const paid = makerName !== 'demo' && makerName !== 'file';
 
 if (dayjs(from).day() !== 1) throw new Error('--from must be a Monday.');
 if (paid && !(capUsd > 0)) throw new Error('A run that uses the AI needs --cap, in US dollars.');
@@ -117,7 +122,20 @@ class WeeklyFourTimes implements MonthMaker {
   }
 }
 
-const makerFor = async (): Promise<MonthMaker> => {
+// A month somebody has already written, as <--months folder>/<slug>.json in the
+// shape the makers hand in, so it can be checked and marked like the others.
+class WrittenAlready implements MonthMaker {
+  readonly name = 'file';
+
+  async make(input: MonthMakerInput, slug = ''): Promise<MonthMakerOutput> {
+    const month = readMonth(JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8')), input);
+    const dropped = monthProblems(month, input).filter((p) => p.hard);
+    return { month: withoutPieces(month, new Set(dropped.map((p) => p.key))), doubts: [], dropped, usages: [], otherCostUsd: 0, steps: [] };
+  }
+}
+
+const makerFor = async (): Promise<MonthMaker | WrittenAlready> => {
+  if (makerName === 'file') return new WrittenAlready();
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
   if (makerName === 'code') return new AnthropicMonthMaker();
@@ -154,7 +172,7 @@ const described = (c: MonthCard) =>
 const kindOf = (format: string) => (format === 'picture' ? 'photo' : format);
 
 // The shape the judges mark (project files, brand-test/scoring-sheet.md).
-const judgeSet = (slug: string, month: Month, cost: number) => ({
+const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>) => ({
   company: slug,
   version: arg('version', makerName),
   costUsd: cost,
@@ -168,6 +186,7 @@ const judgeSet = (slug: string, month: Month, cost: number) => ({
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,
+      ...([...idea.factIds, ...post.factIds].some((id) => ownYes.has(id)) ? { ownYes: true } : {}),
       ...(idea.picture ? { picture: described(idea.picture) } : {}),
       ...(idea.format === 'video'
         ? {
@@ -237,7 +256,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     let cost = 0;
     let note: string;
     try {
-      const out = await maker.make(input);
+      const out = await maker.make(input, slug);
       cost = tokensUsd(out.usages) + out.otherCostUsd;
       const seconds = Math.round((Date.now() - started) / 1000);
       const left = monthProblems(out.month, input);
@@ -249,10 +268,11 @@ const readable = (b: Business, month: Month, notes: string[]) =>
         ...out.dropped.map((p) => `Left out: ${p.key}: ${p.problem}`),
         ...out.doubts.map((p) => `Doubt: ${p.key}: ${p.problem}`),
         ...left.map((p) => `Still there: ${p.key}: ${p.problem}`),
+        ...undrawn(out.month).map((shows) => `Not drawn: ${shows}`),
       ];
       writeFileSync(path.join(outDir, `${slug}.md`), readable(business, out.month, notes));
       writeFileSync(path.join(outDir, `${slug}.json`), JSON.stringify({ input, output: out, costUsd: cost, seconds }, null, 2));
-      writeFileSync(path.join(outDir, 'judge', `${slug}.json`), JSON.stringify(judgeSet(slug, out.month, Number(cost.toFixed(3))), null, 2));
+      writeFileSync(path.join(outDir, 'judge', `${slug}.json`), JSON.stringify(judgeSet(slug, out.month, Number(cost.toFixed(3)), new Set(business.facts.filter((f) => f.ownYes).map((f) => f.id))), null, 2));
       rows.push(`| ${slug} | ${out.month.ideas.length} | ${posts} | ${videos} | ${out.dropped.length} | ${out.doubts.length} | ${left.length} | ${seconds} | ${cost.toFixed(3)} |`);
       note = `${posts} posts, ${out.dropped.length} left out, ${out.doubts.length} doubts, ${seconds}s, $${cost.toFixed(3)}`;
     } catch (e) {

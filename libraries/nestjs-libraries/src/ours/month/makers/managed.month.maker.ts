@@ -52,13 +52,13 @@ ${DRAWING}
 - Write the month to /mnt/session/outputs/${RESULT}, in the shape below. Edit that file as you improve it rather than writing it out again.
 - Run \`node ${UPLOADS}/check.cjs /mnt/session/outputs/${RESULT}\` whenever you have changed it. It runs the business's own rules. Everything it marks "must be put right" would be thrown away, so fix all of those. The other lines are things to weigh.
 - When the draft is complete, put it down and read it as a follower would, in order. Then rewrite the posts you would scroll past, the ones that could be any business's, and the ones that sound like a machine. Check every claim against the facts one last time.
-- Make the drawings last. Turn each into a PNG and look at it: people must know at once what it is. Redraw the ones that fail.
+- Make the drawings last. The check puts them all on one page and gives you the command that turns it into a picture. Look at it as a stranger would, before you read what each was meant to be: about half of first drawings turn out to look like something else. Redraw those and look again.
 - There is no internet, and you don't need any other tool or file.
 
 # The shape of ${RESULT}
 
 {
-  "voice": ["five or six short notes on how this business sounds"],
+  "voice": ["six to eight short notes on how this business sounds, exact enough to imitate"],
   "ideas": [{
     "id": "i01", "day": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "shape": "${MONTH_SHAPES.map((s) => s.key).join(' | ')}", "title": "short label",
     "angle": "the point it makes and why this customer cares",

@@ -13,6 +13,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { Block, rect, svg, textBlock, tiledLogo } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
 import { ART_COLOURS, ART_SIZE, MonthCard } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { artShapes } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface CardBrand {
   name: string;
@@ -57,46 +58,7 @@ const artColours = (brand: string): Record<(typeof ART_COLOURS)[number], string>
   accent: accentFor(brand),
 });
 
-const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];
-const ART_NUMBERS = [
-  'd', 'points', 'transform', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
-  'width', 'height', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity',
-];
-const ART_WORDS: Record<string, string[]> = {
-  'stroke-linecap': ['round', 'butt', 'square'],
-  'stroke-linejoin': ['round', 'miter', 'bevel'],
-};
-const ART_MAX_LENGTH = 12_000;
-
-// The drawing, rebuilt from the shapes, numbers and colour names we know.
-// Everything else in it is left behind: no text, images, links or styles.
-export const artSvg = (raw: string, brand: string) => {
-  const colours = artColours(brand);
-  const open: string[] = [];
-  let body = '';
-  for (const [, close, tag, attributes, self] of raw
-    .slice(0, ART_MAX_LENGTH)
-    .matchAll(/<(\/?)([a-z]+)((?:\s+[a-z0-9-]+\s*=\s*"[^"<>]*")*)\s*(\/?)>/gi)) {
-    if (!ART_TAGS.includes(tag)) continue;
-    if (close) {
-      if (open[open.length - 1] === tag) body += `</${open.pop()}>`;
-      continue;
-    }
-    const kept = [...attributes.matchAll(/([a-z0-9-]+)\s*=\s*"([^"]*)"/gi)].flatMap(([, name, value]) => {
-      if (name === 'fill' || name === 'stroke') {
-        const colour = value === 'none' ? 'none' : colours[value as keyof typeof colours];
-        return colour ? [`${name}="${colour}"`] : [];
-      }
-      if (ART_NUMBERS.includes(name)) return /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
-      return ART_WORDS[name]?.includes(value) ? [`${name}="${value}"`] : [];
-    });
-    const isShape = tag !== 'g';
-    body += `<${tag} ${kept.join(' ')}${isShape || self ? '/' : ''}>`;
-    if (!isShape && !self) open.push(tag);
-  }
-  while (open.length) body += `</${open.pop()}>`;
-  return /<(?!g)[a-z]/.test(body) ? body : null;
-};
+export const artSvg = (raw: string, brand: string) => artShapes(raw, artColours(brand));
 
 const artBlock = async (raw: string, brand: string, size: number): Promise<Block | null> => {
   const body = artSvg(raw, brand);
@@ -110,6 +72,17 @@ const artBlock = async (raw: string, brand: string, size: number): Promise<Block
   } catch {
     return null;
   }
+};
+
+// A drawing on its own, on the round it sits on: for whoever drew it to look at.
+export const artPicture = async (raw: string, brand: string, size = 256) => {
+  const art = await artBlock(raw, brand, size * 0.8);
+  if (!art) return null;
+  const round = svg(size, size, `<circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="${mix(brand, PAPER, 0.14)}"/>`);
+  return sharp({ create: { width: size, height: size, channels: 3, background: PAPER } })
+    .composite([{ input: round }, { input: art.input, left: Math.round(size * 0.1), top: Math.round(size * 0.1) }])
+    .png()
+    .toBuffer();
 };
 
 const shape = async (width: number, height: number, body: string): Promise<Block> => ({
@@ -140,6 +113,8 @@ export interface CardOptions {
   bottom?: number;
   // which of the looks to use, so cards in a row differ
   look?: number;
+  // the list is in order, so its lines get numbers instead of dots
+  numbered?: boolean;
   // the drawing's SVG and the owner's photo, when the card has them
   art?: string | null;
   photo?: Buffer | null;
@@ -235,16 +210,16 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     const room = footTop - y - artSize - 30 * s;
     const row = Math.min(room / points.length, (tall ? 215 : 190) * s);
     for (const [i, point] of points.entries()) {
-      const mark = Math.min((tall ? 76 : 62) * s, row * 0.6);
+      const mark = Math.min((tall ? 76 : 62) * s, row * 0.6) * (o.numbered ? 1 : 0.36);
       const dot = await shape(mark, mark, rect(0, 0, mark, mark, onBrand ? text : brand.colour, mark / 2));
-      const number = await textBlock({
+      const number = o.numbered && await textBlock({
         text: String(i + 1), weight: 'bold', size: mark * 0.52, colour: onBrand ? brand.colour : textColourOn(brand.colour), width: mark, maxHeight: mark, align: 'centre',
       });
       const line = await textBlock({ text: point, weight: 'medium', size: (tall ? 66 : 48) * s, colour: text, width: inner - mark - 34 * s, maxHeight: row * 0.82 });
       const height = Math.max(mark, line.height);
       add('point', await together(inner, height, [
         { block: dot, left: 0, top: (height - mark) / 2 },
-        { block: number, left: (mark - number.width) / 2, top: (height - number.height) / 2 },
+        ...(number ? [{ block: number, left: (mark - number.width) / 2, top: (height - number.height) / 2 }] : []),
         { block: line, left: mark + 34 * s, top: (height - line.height) / 2 },
       ]), pad, y + (row - height) / 2);
       y += row;

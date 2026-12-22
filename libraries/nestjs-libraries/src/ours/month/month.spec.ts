@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
-import { monthProblems, MonthRules, readMonth, withoutPieces } from './month.check';
+import { monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
@@ -95,6 +95,15 @@ describe('hard rules', () => {
     expect(said).toMatch(/8 ideas have the shape "tip"/);
     expect(said).toMatch(/follow each other with the same shape/);
     expect(said).toMatch(/8 of 8 posts on facebook give a price/);
+  });
+
+  it('notes a channel left out, a drawing left out and a card that repeats its post', () => {
+    const m = month(idea({ posts: [post('Three signs of a blocked gutter, from the pavement.')] }));
+    expect(soft(m).join(' | ')).toMatch(/i01 has no post for instagram/);
+    expect(soft(m).join(' | ')).toMatch(/i01:facebook: starts with the words that are on its picture/);
+    expect(undrawn(m)).toEqual(['a blocked gutter']);
+    expect(undrawn({ ...m, drawings: [{ shows: 'a blocked gutter', svg: '<text>gutter</text>' }] })).toEqual(['a blocked gutter']);
+    expect(undrawn({ ...m, drawings: [{ shows: 'a blocked gutter', svg: '<circle r="9"/>' }] })).toEqual([]);
   });
 
   it('needs a video to have scenes and a watchable length', () => {
@@ -203,15 +212,18 @@ describe('our own steps', () => {
       { problems: [{ key: 'i01:facebook', words: 'Dave', kind: 'unsupported', why: 'Nobody called Dave is in the facts.' }] },
       { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', cards: [] }] },
       { problems: [] },
+      { drawings: [{ number: 1, svg: '<circle r="9" fill="ink"/>' }] },
       { drawings: [{ number: 1, svg: '<rect width="9" height="9" fill="brand"/>' }] },
     ]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
     expect(out.doubts).toEqual([]);
     expect(out.dropped).toEqual([]);
-    expect(out.usages.length).toBe(6);
+    expect(out.usages.length).toBe(7);
     expect(out.month.drawings).toEqual([{ shows: 'a blocked gutter', svg: '<rect width="9" height="9" fill="brand"/>' }]);
-    expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes', 'draw']);
+    expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes', 'draw', 'look']);
+    // it is shown how its drawing came out before it is asked for a better one
+    expect(stream.mock.calls[6][0].messages[0].content.map((b: any) => b.type)).toEqual(['text', 'image', 'text', 'text']);
     // the editor is told what the Checker found, and the second check is told what to read
     expect(stream.mock.calls[3][0].messages[0].content).toMatch(/Nobody called Dave/);
     expect(stream.mock.calls[4][0].messages[0].content).toMatch(/Only these pieces changed[^]*i01:facebook/);
@@ -223,6 +235,17 @@ describe('our own steps', () => {
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas).toEqual([]);
     expect(out.dropped.map((p) => p.key)).toEqual(['i01:facebook']);
+  });
+
+  it('keeps a finished month when its drawings fail', async () => {
+    const drawn = { drawings: [{ number: 1, svg: '<circle r="9" fill="ink"/>' }] };
+    const made = (...last: unknown[]) =>
+      new AnthropicMonthMaker(answers([plan, written('Green streaks mean it is full.'), { problems: [] }, { changes: [] }, ...last]).client).make(input);
+    const first = await made(drawn, 'not JSON', 'not JSON');
+    expect(first.month.drawings.map((d) => d.svg)).toEqual(['<circle r="9" fill="ink"/>']);
+    const none = await made('not JSON', 'not JSON');
+    expect(none.month.ideas.length).toBe(1);
+    expect(none.month.drawings).toEqual([]);
   });
 
   it('asks again when an answer can’t be read, and keeps what both cost', async () => {

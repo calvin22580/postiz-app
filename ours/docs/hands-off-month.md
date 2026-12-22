@@ -16,8 +16,8 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 
 The three makers get the same facts, the same rules on truth and the same notes on writing (`month.prompts.ts`), so comparing them is fair:
 
-- **`code`** (`anthropic.month.maker.ts`): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw. One retry to put a broken rule right, then the piece is left out.
-- **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox, looks at its own drawings, and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are.
+- **`code`** (`anthropic.month.maker.ts`): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw, then look at the drawings and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. If the drawings fail, the month goes on with words on its cards.
+- **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox (`ours/eval/month/check.ts`, which also puts its drawings on one page for it to look at), and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are.
 - **`demo`**: free, labelled, used when there is no key.
 
 Neither AI version can approve, schedule or publish. That stays with the owner.
@@ -31,7 +31,7 @@ A blind practice round on 22/12/2026 showed what weekly posts get wrong: every p
 - give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
 - keep to one fact, number or offer a post, with prices leading about one in five, and rewrite any line a competitor could post unchanged.
 
-The checks count shapes, closing questions and prices, and pass what they find to the editing step. These are notes: they never remove a post.
+The checks count shapes, closing questions and prices, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
 
 ## Rules it keeps
 
