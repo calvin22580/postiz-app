@@ -1,0 +1,232 @@
+// OURS (2026-12-22): the guided first week, from a new account to a full week
+// of posts (ours/docs/guided-first-week.md). The free trial, the channel and
+// the sign-up record are rows added to the local database, because Autumn and
+// the real platforms can't be reached from a test. The channel is a Sandbox
+// one, so the post really goes through the scheduler and is never published
+// anywhere. Run against a stack started with OURS_BILLING_MODE=autumn,
+// OURS_FIRST_WEEK_FROM=2026-12-01, OURS_FIRST_WEEK_QUESTIONS=true,
+// OURS_FIRST_WEEK_REMINDERS=ses and SANDBOX_CHANNEL_ENABLED=true:
+//   E2E_FIRST_WEEK=on pnpm exec playwright test first-week
+import { expect, Page, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { query, signUp } from './helpers';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+test.beforeEach(async ({ page }) => {
+  test.skip(
+    process.env.E2E_FIRST_WEEK !== 'on',
+    'needs a stack started with OURS_FIRST_WEEK_FROM and OURS_BILLING_MODE=autumn (set E2E_FIRST_WEEK=on)'
+  );
+  // the developer badges of a local stack sit on top of the buttons they cover
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = 'nextjs-portal, cpk-web-inspector { display: none !important; }';
+      document.head.append(style);
+    });
+  });
+});
+
+// Pictures of each step, only when a folder for them is given.
+const shoot = async (page: Page, name: string) => {
+  const folder = process.env.E2E_SHOTS;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  const { width } = page.viewportSize()!;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${folder}/${name}-${width < 700 ? 'phone' : 'desktop'}.png` });
+};
+
+const organisationOf = async (email: string) => {
+  const [row] = await query<{ id: string }>(
+    `select o."organizationId" as id from "UserOrganization" o join "User" u on u.id = o."userId" where u.email = $1`, [email]
+  );
+  return row.id;
+};
+
+// What the public sign-up writes for a new workspace, before any trial.
+const publicSignUp = async (orgId: string) => {
+  await query(
+    `insert into ours_usage_counter (id, "organizationId", period, metric, used, "createdAt", "updatedAt")
+     values ($1, $2, 'lifetime', 'publicTrialSignups', 1, now() at time zone 'utc', now() at time zone 'utc')`,
+    [randomUUID(), orgId]
+  );
+  await query(
+    `insert into ours_autumn_customer (id, "organizationId", state, status, "nextAttemptAt", "updatedAt")
+     values ($1, $2, 'ready', 'none', $3, now() at time zone 'utc')
+     on conflict ("organizationId") do update set state = 'ready', status = 'none', "nextAttemptAt" = excluded."nextAttemptAt"`,
+    [randomUUID(), orgId, new Date(Date.now() + 365 * DAY)]
+  );
+};
+
+// The trial as Autumn reports it, `days` into its 14.
+const startTrial = (orgId: string, days = 0) => {
+  const ends = new Date(Date.now() + (14 - days) * DAY);
+  return query(
+    `update ours_autumn_customer set "planId" = 'standard', status = 'trialing', "trialEndsAt" = $2, "periodEnd" = $2
+     where "organizationId" = $1`, [orgId, ends]
+  );
+};
+
+const connectSandbox = async (orgId: string, fields: { inBetweenSteps?: boolean; refreshNeeded?: boolean } = {}) => {
+  const id = randomUUID();
+  await query(
+    `insert into "Integration" (id, "internalId", "organizationId", name, "providerIdentifier", type, token, "refreshToken", profile, picture, "inBetweenSteps", "refreshNeeded", "postingTimes", "updatedAt")
+     values ($1, $1, $2, 'Test Page (sandbox)', 'sandbox', 'social', 'sandbox', 'sandbox', 'sandbox', '', $3, $4, '[{"time":560},{"time":850},{"time":1140}]', now())`,
+    [id, orgId, !!fields.inBetweenSteps, !!fields.refreshNeeded]
+  );
+  return id;
+};
+
+const step = (page: Page, number: number) => page.getByTestId(`first-week-step-${number}`);
+const isDone = (page: Page, number: number) => expect(step(page, number)).toHaveAttribute('data-done', 'true');
+
+const walk = async (page: Page) => {
+  const orgId = await organisationOf(await signUp(page, /\/plan/));
+
+  // an ordinary workspace has no first week
+  await page.goto('/first-week');
+  await page.waitForURL(/\/launches/);
+  await expect(page.getByTestId('first-week-prompt')).toHaveCount(0);
+
+  await publicSignUp(orgId);
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-count')).toHaveText('0 of 5 done');
+  await expect(step(page, 1).getByRole('link', { name: 'Open Plan and usage' })).toHaveAttribute('href', '/plan');
+  await shoot(page, '1-trial');
+
+  // back from checkout: here, not the welcome pop-up
+  await startTrial(orgId);
+  await page.goto('/launches?onboarding=true');
+  await page.waitForURL(/\/first-week/);
+  await isDone(page, 1);
+  await expect(step(page, 2).getByRole('button', { name: 'Facebook Page' })).toBeVisible();
+  await step(page, 2).getByRole('button', { name: 'Instagram', exact: true }).click();
+  await expect(page.getByTestId('first-week-needs')).toContainText('A photo or video for every post');
+  await expect(step(page, 2).getByRole('button', { name: 'Connect Instagram' })).toBeVisible();
+  await shoot(page, '2-channel');
+
+  await page.getByRole('button', { name: 'Yes, remind me' }).click();
+  await expect(page.getByTestId('first-week-reminders-on')).toBeVisible();
+  const [consent] = await query(
+    `select reminders, "remindersWording" from ours_first_week where "organizationId" = $1`, [orgId]
+  );
+  expect(consent.reminders).toBe(true);
+  expect(consent.remindersWording).toContain('Three at most');
+
+  // a sign-in without choosing a Page is not a connected channel
+  const channelId = await connectSandbox(orgId, { inBetweenSteps: true });
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-unfinished')).toBeVisible();
+  await expect(step(page, 2)).toHaveAttribute('data-done', 'false');
+  await query(`update "Integration" set "inBetweenSteps" = false where id = $1`, [channelId]);
+
+  await page.goto('/first-week?added=sandbox');
+  await expect(page.getByTestId('first-week-connected')).toBeVisible();
+  await expect(page).toHaveURL(/\/first-week$/);
+  await isDone(page, 2);
+
+  // the starter: gaps first, then the owner's own words in the usual editor
+  await step(page, 3).getByRole('button', { name: /Say hello/ }).click();
+  await expect(page.getByLabel('Your business name')).toHaveValue('E2E Test Cafe');
+  await page.getByRole('button', { name: 'Open in the editor' }).click();
+  await expect(page.getByLabel(/Finish the sentence/)).toBeFocused();
+  await page.getByLabel(/Finish the sentence/).fill('serve coffee & cake');
+  await page.getByLabel('Where you are').fill('Ely.');
+  await expect(page.getByTestId('starter-preview')).toContainText('We serve coffee & cake in Ely.');
+  await shoot(page, '3-starter');
+  await page.getByRole('button', { name: 'Open in the editor' }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('We serve coffee & cake in Ely.');
+  await shoot(page, '4-editor');
+  // a phone keeps Schedule under Post
+  const post = page.getByRole('button', { name: 'Post', exact: true });
+  if (page.viewportSize()!.width < 700) await post.click();
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await isDone(page, 3);
+  await expect(page.getByTestId('first-week-post-waiting')).toContainText('Test Page (sandbox)');
+  await expect(step(page, 5)).toContainText('1 of 3 days have a post');
+  await shoot(page, '5-waiting');
+  return orgId;
+};
+
+for (const [device, viewport] of [
+  ['desktop', { width: 1440, height: 900 }],
+  ['phone', { width: 390, height: 844 }],
+] as const) {
+  test(`a new owner gets from sign-up to a scheduled post on a ${device}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const orgId = await walk(page);
+
+    // the footer line leads back here from any other screen
+    await page.goto('/launches');
+    await expect(page.getByTestId('first-week-prompt')).toContainText('3 of 5 done');
+    await shoot(page, '6-calendar');
+    await page.getByTestId('first-week-prompt').click();
+    await page.waitForURL(/\/first-week/);
+
+    // a post that failed says so, with somewhere to look
+    await query(`update "Post" set state = 'ERROR' where "organizationId" = $1`, [orgId]);
+    await page.goto('/first-week');
+    await expect(page.getByTestId('first-week-post-failed')).toContainText('didn’t go out');
+    await shoot(page, '7-failed');
+
+    // out, and three days planned: done
+    await query(
+      `update "Post" set state = 'PUBLISHED', "publishedAt" = now(), "releaseURL" = 'https://example.test/post' where "organizationId" = $1`, [orgId]
+    );
+    await page.goto('/first-week');
+    await expect(page.getByTestId('first-week-post-out')).toContainText('Your first post is on Test Page (sandbox)');
+    await expect(page.getByRole('link', { name: 'See it there' })).toHaveAttribute('href', 'https://example.test/post');
+    await isDone(page, 4);
+    await shoot(page, '8-published');
+
+    // "What nearly stopped you?" three days in, once
+    await startTrial(orgId, 4);
+    await query(`update ours_first_week set "startedAt" = $2 where "organizationId" = $1`, [orgId, new Date(Date.now() - 4 * DAY)]);
+    await page.goto('/launches');
+    const question = page.getByTestId('first-week-question');
+    await expect(question).toContainText('What nearly stopped you?');
+    await question.getByRole('button', { name: 'Knowing what to post' }).click();
+    await question.getByLabel(/Anything to add/).fill('More ideas please');
+    await shoot(page, '9-question');
+    await question.getByRole('button', { name: 'Send' }).click();
+    await expect(question).toHaveCount(0);
+    const answers = await query(`select question, choice, note from ours_first_week_answer where "organizationId" = $1`, [orgId]);
+    expect(answers).toEqual([{ question: 'start', choice: 'ideas', note: 'More ideas please' }]);
+
+    // put away: gone from every screen, still there to open
+    await page.goto('/first-week');
+    await page.getByRole('button', { name: 'I don’t need this guide' }).click();
+    await page.waitForURL(/\/launches/);
+    await expect(page.getByTestId('first-week-prompt')).toHaveCount(0);
+  });
+}
+
+test('help pages and the stop link work signed out', async ({ page }) => {
+  for (const [path, title] of [
+    ['/help.html', 'Help'],
+    ['/help-facebook.html', 'Connect a Facebook Page'],
+    ['/help-instagram.html', 'Connect Instagram'],
+    ['/help-tumblr-discord.html', 'Connect Tumblr or Discord'],
+    ['/help-first-post.html', 'Write and schedule your first post'],
+    ['/help-post-problem.html', 'If a post didn’t go out'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(page.locator('body')).not.toContainText('Postiz');
+  }
+  await page.goto('/help.html');
+  await shoot(page, 'help');
+  await page.goto('/help-facebook.html');
+  await shoot(page, 'help-facebook');
+
+  await page.goto('/stop-reminders.html?t=made-up.token');
+  await page.getByRole('button', { name: 'Stop reminders' }).click();
+  await expect(page.getByTestId('reminders-not-stopped')).toBeVisible();
+
+  // a link from an email, opened signed out, comes back after signing in
+  await page.goto('/first-week');
+  await page.waitForURL(/\/auth\/login\?returnUrl=%2Ffirst-week/);
+});

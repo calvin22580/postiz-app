@@ -123,7 +123,7 @@ export const HELP_PAGES = {
             <li>Open {firstWeek} and pick a starter. Fill in the gaps with your own words, or start with an empty post.</li>
             <li>In the editor, read it through and change anything you like. Add a photo if you have one. Instagram always needs a photo or video.</li>
             <li>Pick the day and time it should go out.</li>
-            <li>Choose Schedule. The post is now in your calendar.</li>
+            <li>Choose Schedule. On a phone, choose Post first. The post is now in your calendar.</li>
           </Steps>
           <p>It goes out at that time on its own. You don’t need to be online.</p>
         </Section>
@@ -165,7 +165,7 @@ export const HELP_PAGES = {
         <Section id="again" title="Try again">
           <p>
             First look at your Page or account, in case the post is there after all. If it isn’t, open the post in your calendar, pick a
-            new time and choose Schedule.
+            new time and choose Update. On a phone, choose Post first.
           </p>
         </Section>
       </>

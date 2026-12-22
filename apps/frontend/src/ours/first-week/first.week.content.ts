@@ -4,6 +4,8 @@
 // starter post is typed by its owner.
 
 export interface ChannelNeeds {
+  // the name owners know, where Add Channel's own is longer
+  name?: string;
   // what to have ready, one line each
   before: string[];
   // our help page about it
@@ -24,6 +26,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
     help: '/help-facebook.html',
   },
   instagram: {
+    name: 'Instagram',
     before: [
       'An Instagram business or creator account. A personal account can’t be connected.',
       'That account linked to a Facebook Page you manage. You sign in through Facebook.',

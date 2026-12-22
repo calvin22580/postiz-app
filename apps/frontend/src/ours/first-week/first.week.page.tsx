@@ -106,7 +106,8 @@ const useConnect = () => {
 };
 
 const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
-  const { data: offered, error, mutate } = useOfferedChannels();
+  const { data, error, mutate } = useOfferedChannels();
+  const offered = data?.map((c) => ({ ...c, name: CHANNEL_NEEDS[c.identifier]?.name || c.name }));
   const [picked, setPicked] = useState<string | null>(null);
   const { busy, connect } = useConnect();
   const channel = offered?.find((c) => c.identifier === picked);
@@ -160,7 +161,7 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
         <div className="flex flex-col gap-[14px]" data-testid="first-week-needs">
           {needs && (
             <>
-              <h3 className="text-[15px] font-[600]">Before you connect, check you have</h3>
+              <h3 className="text-[15px] font-[600]">Before you connect</h3>
               <ul className="flex list-disc flex-col gap-[6px] ps-[20px] text-[15px] leading-[1.6]">
                 {needs.before.map((line) => <li key={line}>{line}</li>)}
               </ul>
@@ -312,7 +313,9 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
         </form>
       )}
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        In the editor, check the words, pick a day and time, then choose Schedule.{' '}
+        In the editor, check the words, pick a day and time, then choose{' '}
+        <span className="mobile:hidden">Schedule.</span>
+        <span className="hidden mobile:inline">Post and Schedule.</span>{' '}
         <button type="button" className={textLink} disabled={busy} onClick={() => open()}>Start with an empty post</button>
       </p>
     </>
