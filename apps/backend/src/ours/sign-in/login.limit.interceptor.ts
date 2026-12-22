@@ -15,10 +15,10 @@ import { Reflector } from '@nestjs/core';
 import { Request, Response } from 'express';
 import { Observable, of, tap } from 'rxjs';
 import { LoginLimitService, LOGIN_WINDOW_MINUTES } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
+import { LOGIN_UNAVAILABLE } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable';
 import { trialSourceOf } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 
 export const TOO_MANY_LOGINS = `Too many sign-in attempts. Please wait up to ${LOGIN_WINDOW_MINUTES} minutes and try again.`;
-export const LOGIN_UNAVAILABLE = 'Sign-in is not available right now. Please try again in a few minutes.';
 
 @Injectable()
 export class LoginLimitInterceptor implements NestInterceptor {

@@ -12,6 +12,7 @@ import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/dev
 import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23)
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -106,7 +107,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
   }
 
-  const org = nextUrl.searchParams.get('org');
+  const org = teamInvitesOn() && nextUrl.searchParams.get('org'); // OURS (2026-12-23): an invitation link is just a link while invitations are off
   const url = new URL(nextUrl).search;
   if (!nextUrl.pathname.startsWith('/auth') && !authCookie) {
     const providers = ['google', 'settings'];

@@ -224,6 +224,39 @@ It is on for every installation of this fork and needs Redis (`REDIS_URL`):
 without it every password sign-in is refused. Off Cloudflare a client can
 write `CF-Connecting-IP` itself, so only the account limits hold there.
 
+## When the database is away
+
+Upstream answers any error while reading a session as signed out, so a
+database restart of a second signs out everyone who is using the app.
+`ours/sign-in/unavailable.ts` (`libraries/nestjs-libraries/src`) changes that:
+
+- A signed-in request the database could not check gets an empty 503 and the
+  browser keeps its session, so the next request works again. A session that
+  is really over is signed out as before. The public API answers a key the
+  same way.
+- Signing in, registering and resending the activation email say "Sign-in is
+  not available right now. Please try again in a few minutes." when a
+  database or network error stops them. Refusals written in words, such as a
+  wrong password, read as before.
+
+## Team invitations (off by default)
+
+The Standard plan has no team members (`pricing.ts`), so inviting people into
+a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
+the frontend. While it is off:
+
+- Settings has no Teams tab.
+- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
+  made or emailed.
+- An invitation link is ignored, including one sent before: it opens the app
+  like any other link, and whoever follows it signs in or up without joining.
+
+People already in a business stay in it. The routes that list, change and
+remove them are unchanged, but their screen is the hidden tab: turn the switch
+on for as long as someone needs to be removed. The plan itself is unchanged
+too. The switch lives
+in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
+
 ## Assistant registration limits
 
 AI assistants such as Claude and ChatGPT connect through upstream's public

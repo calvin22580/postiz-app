@@ -39,7 +39,7 @@ import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; /
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
-  const { isGeneral } = useVariables();
+  const { isGeneral, teamInvites } = useVariables(); // OURS (2026-12-23): teamInvites
   const { getRef } = props;
   const fetch = useFetch();
   const toast = useToaster();
@@ -117,8 +117,8 @@ export const SettingsPopup: FC<{
     arr.push({ tab: 'plugs', label: t('plugs', 'Plugs') });
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
 
-    return customerSettingsTabs(arr); // OURS (2026-11-15): hide the Agents / Dev tab
-  }, [user, isGeneral, showLogout, t]);
+    return customerSettingsTabs(arr, teamInvites); // OURS (2026-11-15): hide the Agents / Dev tab. OURS (2026-12-23): and Teams while invitations are off
+  }, [user, isGeneral, showLogout, t, teamInvites]); // OURS (2026-12-23)
 
   const [tab, setTab] = useState(() => {
     const requested = url.get('tab');
