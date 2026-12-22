@@ -1,6 +1,7 @@
 // OURS (2026-12-20): Autumn billing client, customers, local copy and usage
 // outbox. No credentials, customer data or network: fake Autumn replies in the
 // shape read from Autumn's test side on 20/12/2026.
+import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autumn, autumnKey, AutumnUnavailable } from './client';
 import { AutumnCustomers, planState, trialFingerprint } from './customers';
@@ -93,6 +94,32 @@ describe('Autumn client', () => {
     expect(calls()[0].body).toEqual({
       customer_id: org, name: 'Bakery', email: 'a@b.test', fingerprint: 'kt1_x', expand: ['trials_used'],
     });
+  });
+
+  // OURS (2026-12-22)
+  it('logs why a call failed: Autumn’s status and error code, and nothing else', async () => {
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    try {
+      request.mockResolvedValueOnce(reply({ code: 'rate_limit_exceeded', message: 'private detail for jo@bakery.test' }, 429))
+        .mockResolvedValueOnce(reply({ code: 'Private: jo@bakery.test' }, 400))
+        .mockResolvedValueOnce(reply({ private: 'detail' }))
+        .mockRejectedValueOnce(new Error('private network detail'))
+        .mockResolvedValueOnce(reply({ ...customer(), id: 'someone-else' }));
+      for (let i = 0; i < 5; i++) await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_live_wrong_side');
+      await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      expect(request).toHaveBeenCalledTimes(5);
+      expect(warn.mock.calls.map(([line]) => line)).toEqual([
+        'Autumn customers.get failed: 429 rate_limit_exceeded',
+        'Autumn customers.get failed: 400',
+        'Autumn customers.get failed: a reply we don’t recognise',
+        'Autumn customers.get failed: no answer',
+        'Autumn customers.get failed: a reply we don’t recognise',
+        'Autumn customers.get failed: no usable key',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('never uses a customer from the other side', async () => {
