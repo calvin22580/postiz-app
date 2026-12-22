@@ -252,7 +252,6 @@ describe('your business', () => {
   });
 
   it('has three example posts with pictures, and three more weeks, for each business', () => {
-    expect(businesses.map(({ slug }) => slug)).toEqual(expect.arrayContaining(trades.map(({ slug }) => slug)));
     for (const { business, ideas, posts } of businesses) {
       expect(business).toMatch(/^Example /);
       expect(ideas).toHaveLength(6);
@@ -263,7 +262,7 @@ describe('your business', () => {
       }
     }
     const links = Array.from(page().querySelectorAll('.guides a'), link => link.getAttribute('href'));
-    expect(links.sort()).toEqual(trades.map(({ slug }) => `/social-media-for/${slug}/`).sort());
+    expect(links).toEqual([...businesses.filter(({ guide }) => guide).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
   });
 
   it('gives a property for sale its price and EPC rating wherever it appears', () => {
@@ -274,7 +273,8 @@ describe('your business', () => {
   it('keeps the regulated professions clear of offers and promised results', () => {
     const regulated = businesses.filter(({ slug }) => ['banks', 'financial-advisers', 'law-firms'].includes(slug));
     expect(regulated).toHaveLength(3);
-    expect(JSON.stringify(regulated)).not.toMatch(/£|%|\b(rates?|returns?|invest\w*|loans?|mortgages?|savings?|interest|guarantee\w*|win|won|compensation)\b/i);
+    const said = regulated.map(({ business, ideas, posts }) => ({ business, ideas, posts }));
+    expect(JSON.stringify(said)).not.toMatch(/£|%|\b(rates?|returns?|invest\w*|loans?|mortgages?|savings?|interest|guarantee\w*|win|won|compensation)\b/i);
   });
 
   it('reads as one plain headline, without the crossed-out word', () => {
@@ -304,10 +304,10 @@ describe('your business', () => {
 
   it('sends a profession without a guide to the list of guides', async () => {
     await start();
-    chip('Law firms').click();
+    chip('Recruiters').click();
     await vi.advanceTimersByTimeAsync(300);
-    expect(get('business').textContent).toBe('Example law firm');
-    expect(get('later').textContent).toContain('Meet the solicitors');
+    expect(get('business').textContent).toBe('Example recruitment agency');
+    expect(get('later').textContent).toContain('Jobs this week');
     expect(get('guide').getAttribute('href')).toBe('/social-media-for/');
     expect(get('guide').textContent).toBe('See our guides by trade');
     chip('Shops').click();

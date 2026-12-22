@@ -13,6 +13,8 @@
 // - No real business is named as an example, and nothing is said about price or
 //   the trial here.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
+import { professionResearch } from './professions.mjs';
+
 export const INDUSTRIES_CHECKED = '22/12/2026';
 
 export const ofcom = ['Online Nation 2026 (Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf'];
@@ -357,4 +359,5 @@ export const industries = {
       ['Getting in and around', 'There are [number] steps to the front door, and the bathroom has [detail]. Parking is [detail]. If you’re not sure it’ll suit you, call [number].', 'The entrance', 'Any week', 'Measure and count it yourself first.'],
     ],
   },
+  ...professionResearch,
 };

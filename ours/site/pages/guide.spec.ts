@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { industries } from './industries.mjs';
+import { exampleWeeks } from './showcase.mjs';
 import { groups, trades } from './trades.mjs';
 
 const root = join(__dirname, '..', 'public');
@@ -22,6 +23,9 @@ it.each(trades.map((trade) => [trade.slug, trade] as const))('says what %s needs
   expect(trade.also.length).toBeGreaterThan(0);
   expect(trade.h1Html).toMatch(/ for \S/);
   expect(industries).toHaveProperty(slug);
+  const week = exampleWeeks.find((example) => example.slug === slug)!;
+  expect(week.posts.map(({ day, time, channel, words }) => ({ day, time, channel, words })))
+    .toEqual(trade.example.cards.map(({ day, time, channel, cp }) => ({ day, time, channel, words: cp })));
 });
 
 it.each(trades.map(({ slug }) => slug))('gives %s its answer first, one heading a section, and a way to other guides', (slug) => {

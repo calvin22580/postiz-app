@@ -11,6 +11,8 @@
 // - British English, DD/MM/YYYY. Text fields are plain text (escaped by the
 //   build); fields ending in Html may contain inline HTML.
 
+import { professions } from './professions.mjs';
+
 export const CHECKED = '27/11/2026';
 
 // Day indices match the demo calendar, starting at 0 for Monday.
@@ -858,6 +860,7 @@ export const trades = [
       ['What can I post out of season?', 'What it’s honestly like, what’s open and when you’re next free.'],
     ],
   },
+  ...professions,
 ];
 
 // The hub page at /social-media-for/

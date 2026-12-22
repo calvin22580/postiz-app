@@ -22,14 +22,12 @@ const showcase = {
   },
   'law-firms': {
     word: 'law firms',
-    business: 'Example law firm',
-    ideas: ['Meet the solicitors', 'What a first meeting is like', 'What our fees cover', 'A legal term explained', 'Community news', 'Office hours'],
     posts: [
-      { day: 0, time: '08:30', channel: 'facebook', photo: 'signing', alt: 'A hand signing a document',
+      { photo: 'signing', alt: 'A hand signing a document',
         copy: 'Buying your first home? Our plain-English guide explains what a conveyancer does at each stage.' },
-      { day: 2, time: '12:00', channel: 'instagram', photo: 'chambers', alt: 'A law office with bookshelves',
+      { photo: 'chambers', alt: 'A law office with bookshelves',
         copy: 'Two trainee solicitors join us this week. They start with our family and property teams.' },
-      { day: 4, time: '16:00', channel: 'facebook', photo: 'notebook', alt: 'An open notebook and a fountain pen',
+      { photo: 'notebook', alt: 'An open notebook and a fountain pen',
         copy: 'Making a will? Before we meet, write down what you own and who you’d like to look after things.' },
     ],
   },
