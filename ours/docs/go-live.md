@@ -18,7 +18,7 @@ The live site bills through the old Stripe path in test mode
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
-| 3 | The trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026 (the last after 23:05 London) and, for the one that should charge, after 08:00 on 23/12/2026 |
+| 3 | The trials that end by themselves behaved (see "Not proven") | The four that shouldn't charge didn't (22/12/2026). The one that should charge is read after 09:00 on 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
@@ -312,11 +312,15 @@ parts of Autumn billing.
 The local rehearsal passed all 14 steps, on test sides only. These did not get
 proved:
 
-- **A trial ending by itself.** They were ended early instead. Three on the test
-  side end on 22/12/2026: one that never charges (as trials from before the move will)
-  with a card saved, one that charges with no card, and one that charges with a
-  card that declines. A fourth ends about 08:00 on 23/12/2026 with a working card
-  and should charge £29, which is what every new trial will do.
+- **A trial that charges when it ends by itself**, which is what every new trial
+  will do. They were ended early instead. One on the test side ends about 08:00 on
+  23/12/2026 with a working card and should charge £29. The trials that shouldn't
+  charge are proved: four ended by themselves on 22/12/2026 and Autumn then listed
+  no plan and no invoice for any of them. They were one that never charges (as
+  trials from before the move will) with a working card saved, one that had been
+  cancelled, one that charges but had no card, and one with a card that declines.
+  In the last two the app was running, and the owner got one note and one email.
+  This was read in Autumn, not in Stripe itself.
 - **Autumn's webhook when a trial that started with a card changes** (step 5's
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
@@ -324,8 +328,9 @@ proved:
 - **Stripe's reminder email before a trial ends**: on the test side Stripe sends
   it only to a team member's address, which we haven't tried. A6 turns it on, and
   D7 is its first proof.
-- **A trial that was cancelled**, then reaching its end. The app does this when an
-  account closes during its trial.
+- **A closed account's trial reaching its end.** The app cancels it when the
+  account closes. A trial cancelled in Autumn's dashboard ended without a charge
+  on 22/12/2026; the closed account's own ends about 06:00 on 23/12/2026.
 - **Two plans on one customer.** On 22/12/2026, with Stripe's test cards, paying
   from two tabs never took two payments or started two trials: both tabs got the
   same Stripe page, and pressing "Choose Standard" over and over while a payment

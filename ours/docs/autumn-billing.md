@@ -610,8 +610,9 @@ and "Keep my plan" worked; trials ended early took £29; and closing an account
 set its trial to end without a charge.
 Not proven there:
 
-- A trial ending by itself. The trials were ended early instead; those left on the
-  test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
+- A trial with a card turning into a paid plan by itself: the ones in the
+  rehearsal were ended early instead (`go-live.md`, "Not proven"). Four trials
+  that shouldn't charge did end by themselves on 22/12/2026, as they should.
 - Autumn's webhook arriving when a trial that started with a card changes
   (step 5's last part). Part B's webhooks go through the same code.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
