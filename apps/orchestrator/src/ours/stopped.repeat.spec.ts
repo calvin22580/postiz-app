@@ -186,13 +186,13 @@ it('decides without reading the channel or its credentials', async () => {
   }
 });
 
-it('records the failure as before when the state read fails', async () => {
+it('throws for a retry, writing nothing, when the state read fails', async () => {
   const read = posts.getPostState;
   posts.getPostState = async () => { throw new Error('database unavailable'); };
   try {
     row = { ...row, state: 'PUBLISHED', intervalInDays: null };
-    await (queues.main as any).changeState('post', 'ERROR', 'comment failed', [{ ...row }]);
-    expect(posts.changeState).toHaveBeenCalledTimes(1);
+    await expect((queues.main as any).changeState('post', 'ERROR', 'No Post')).rejects.toThrow('database unavailable');
+    expect(posts.changeState).not.toHaveBeenCalled();
   } finally {
     posts.getPostState = read;
   }

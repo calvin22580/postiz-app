@@ -18,18 +18,15 @@ export const withdrawn = (root: Pick<Post, 'state' | 'intervalInDays'>) =>
 // went out stays published and a failed post keeps its reason. "Already posted"
 // comes from a run that found the post no longer queued, so it leaves the post
 // as it is too. Other failures reported with the post they failed are still
-// recorded. Reads only the post's state, never its channel or credentials, and
-// a failed read falls back to the upstream write.
+// recorded. Reads only the post's state, never its channel or credentials. A
+// failed read throws, as it does on main, so Temporal retries the activity
+// rather than overwriting a post it could not read.
 export async function keepsWithdrawnState(
   posts: PostsService, id: string, body?: unknown, err?: unknown
 ) {
-  try {
-    const current = await posts.getPostState(id);
-    if (!current) return false;
-    if (current.state === 'DRAFT') return true;
-    if (current.state === 'QUEUE') return false;
-    return err === 'Already posted' || (!body && withdrawn(current));
-  } catch {
-    return false;
-  }
+  const current = await posts.getPostState(id);
+  if (!current) return false;
+  if (current.state === 'DRAFT') return true;
+  if (current.state === 'QUEUE') return false;
+  return err === 'Already posted' || (!body && withdrawn(current));
 }
