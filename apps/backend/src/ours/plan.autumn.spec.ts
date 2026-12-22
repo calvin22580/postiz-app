@@ -12,7 +12,7 @@ import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/b
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
-import { CaptionService } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { CaptionService, captionVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import { CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
@@ -313,7 +313,8 @@ function features() {
   };
   const calendar = { existing: async () => new Map(), pages: async () => new Map(), save: vi.fn() };
   const captions = new CaptionService(
-    store as never, profiles as never, null, channels as never, posts as never, { render: vi.fn() } as never,
+    store as never, profiles as never, null, channels as never, posts as never,
+    { render: vi.fn(), brandKitUpdatedAt: async () => null } as never,
     { factsForWeek: async (): Promise<never[]> => [] } as never, plans, performance as never,
     signals as never, memory as never, calendar as never
   );
@@ -435,15 +436,17 @@ describe('Autumn holds at feature commit boundaries', () => {
 
   it('does not refund or reopen a saved approved caption if follow-up work or linking fails', async () => {
     const { captions, posts, store, calendar, settled, draft } = features();
+    // the version the screen showed (QA R11-003): with a graphic, no profile date and no brand kit
+    const seen = captionVersion(draft, { profile: null, brandKit: null });
     posts.createPost.mockRejectedValueOnce(new Error('before save'));
-    await expect(captions.approve(org, 'draft', 'sbx', undefined, draft.updatedAt.toISOString())).rejects.toMatchObject({ status: 400 });
+    await expect(captions.approve(org, 'draft', 'sbx', undefined, seen)).rejects.toMatchObject({ status: 400 });
     calendar.save.mockResolvedValue({ posts: [{ id: 'saved' }] });
     posts.createPost.mockImplementationOnce(async (_org, body, _method, _keep, save) => {
       await save(body.posts[0], vi.fn());
       throw new Error('after save');
     });
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
-    await captions.approve(org, 'draft', 'sbx', undefined, draft.updatedAt.toISOString());
+    await captions.approve(org, 'draft', 'sbx', undefined, seen);
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
     expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);

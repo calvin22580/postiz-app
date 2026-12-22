@@ -395,6 +395,8 @@ type BatchResult = {
   // QA R11-003: a post changed after this page showed it, so nothing more
   // was approved
   changed?: boolean;
+  // a refusal other than of that one post, so nothing more was tried
+  halted?: boolean;
   limitReached?: { reason: string; remaining: number };
 };
 
@@ -484,6 +486,11 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
               </li>
             ))}
           </ul>
+          {result.halted && (
+            <p data-testid="captions-approve-all-halted">
+              {t('ours_captions_approve_all_halted', 'We stopped there, so the posts after it are still waiting for you.')}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -567,6 +574,12 @@ const ApproveAll: FC<{
           break;
         }
         result.failed.push({ caption, reason });
+        // Only a refusal of this one post (400) lets the rest go on. Anything
+        // else (a post gone, a clash, the session) stops the batch.
+        if (res.status !== 400) {
+          result.halted = true;
+          break;
+        }
       }
     }
     confirmed.running = false;
@@ -819,7 +832,7 @@ const WeekList: FC<{
         </p>
       )}
       <div className="flex flex-wrap gap-[8px]">
-        {hasDrafts && <BrandKitPanel />}
+        {hasDrafts && <BrandKitPanel onSaved={onChanged} />}
         <UkDatesPanel />
       </div>
       {availability.error && (

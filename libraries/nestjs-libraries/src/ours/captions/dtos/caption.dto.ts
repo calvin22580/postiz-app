@@ -3,10 +3,12 @@ import {
   ArrayMaxSize,
   IsArray,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -71,10 +73,13 @@ export class ApproveCaptionDto {
   // Approve all: the posts confirmed with this one that are still to be
   // approved, as the owner saw them. If any has changed, this one isn't
   // approved either, so the batch stops before scheduling anything unseen.
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(100)
-  @ValidateNested({ each: true })
+  // Left out for one approval; null, or an entry that isn't a post, is
+  // refused rather than read as no other posts.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray({ message: RELOAD_TO_CHECK })
+  @ArrayMaxSize(100, { message: RELOAD_TO_CHECK })
+  @IsObject({ each: true, message: RELOAD_TO_CHECK })
+  @ValidateNested({ each: true, message: RELOAD_TO_CHECK })
   @Type(() => SeenCaptionDto)
   batch?: SeenCaptionDto[];
 }

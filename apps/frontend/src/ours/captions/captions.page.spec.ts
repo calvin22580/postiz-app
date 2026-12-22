@@ -534,6 +534,27 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
   });
 
+  // QA R11-003: only a refusal of that one post (400) lets the rest go on
+  it.each([404, 409, 401, 429])('stops "Approve all" at a %s refusal and approves nothing more', async (status) => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Caption not found' }), { status }))
+      .mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    const result = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result).toContain('Shorten this post.');
+    expect(result).toContain('Caption not found');
+    expect(result).not.toContain('scheduled');
+    expect(screen.getByTestId('captions-approve-all-halted').textContent).toContain('still waiting for you');
+  });
+
   it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(
     'finishes only the pending request if the batch changes (%s)',
     async (change) => {

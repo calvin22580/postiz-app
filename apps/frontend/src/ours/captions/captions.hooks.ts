@@ -166,6 +166,9 @@ export const CHANGED_SINCE_SEEN_ONE =
   'This post changed after you opened it, so we haven’t approved it. We’ve loaded the latest version. Check it before approving.';
 export const CHANGED_SINCE_SEEN_ALL =
   'A post changed after you opened this page, so we stopped before approving it. We’ve loaded the latest versions. Check the changed post before approving.';
+// when the latest version couldn't be loaded
+export const CHANGED_SINCE_SEEN_RELOAD =
+  'This post changed after you opened it, so we haven’t approved it. Reload this page to see the latest version before approving.';
 
 const SWITCHED_ERROR = new BusinessSwitchedError();
 
