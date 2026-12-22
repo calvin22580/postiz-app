@@ -204,6 +204,25 @@ for (const [device, viewport] of [
   });
 }
 
+test('the first post goes out through the scheduler and the page says so by itself', async ({ page }) => {
+  const orgId = await organisationOf(await signUp(page, /\/plan/));
+  await publicSignUp(orgId);
+  await startTrial(orgId);
+  await connectSandbox(orgId);
+  await page.goto('/first-week');
+  await step(page, 3).getByRole('button', { name: 'Start with an empty post' }).click();
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.type('Our first post.');
+  const schedule = page.getByRole('button', { name: 'Schedule', exact: true });
+  await expect(schedule).toBeEnabled();
+  await schedule.hover();
+  await page.getByRole('button', { name: /^post now$/i }).click();
+  await isDone(page, 3);
+  // the worker takes it from here
+  await expect(page.getByTestId('first-week-post-out')).toContainText('Your first post is on Test Page (sandbox)', { timeout: 120_000 });
+  await isDone(page, 4);
+});
+
 test('help pages and the stop link work signed out', async ({ page }) => {
   for (const [path, title] of [
     ['/help.html', 'Help'],
