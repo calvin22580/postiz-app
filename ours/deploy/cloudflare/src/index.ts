@@ -234,14 +234,15 @@ export class AppContainer extends DurableObject<Env> {
     const container = this.ctx.container!;
     this.ready = false;
     if (!container.running) {
-      if (await this.ctx.storage.get('retired')) {
-        throw new Error('This instance has been replaced by another');
-      }
       const image = container.images.base;
       const env = containerEnv(this.env);
       // Stored first, so a cron call in between never takes the new container
       // for the old one and stops it.
       await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
+      // Last, so retire() can't slip in between this check and the start.
+      if (await this.ctx.storage.get('retired')) {
+        throw new Error('This instance has been replaced by another');
+      }
       container.start({
         image,
         instance: INSTANCE,
