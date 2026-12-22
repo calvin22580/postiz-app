@@ -1804,7 +1804,7 @@ describe('hosted first-five code attempts', () => {
 
   it('keeps the hosted guard separate from ordinary self-hosted workspace limits', async () => {
     const f = setup();
-    for (const cap of [undefined, '0', '1', '5', '7']) {
+    for (const cap of [undefined, '0', '1', '5']) {
       vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', cap);
       await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
       vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
@@ -1821,8 +1821,33 @@ describe('hosted first-five code attempts', () => {
     expect(f.usageRows.size).toBe(0);
   });
 
+  // OURS (2026-12-21): more than six places is a setting, not a code change.
+  it('opens the number of places the setting names, and no more', async () => {
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '8');
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '20');
+    const f = setup();
+    const counter = { ...TRIAL_CAP_COUNTER, used: 6 };
+    f.usageRows.set(usageKey(counter.organizationId, counter.period, counter.metric), counter);
+    const applicants = Array.from({ length: 3 }, address);
+    for (const [i, email] of applicants.entries()) await f.send({ email }, {}, `198.51.100.${i + 1}`);
+    await settle();
+    expect(f.usageRows.get(key)?.used).toBe(3);
+    // codes already sent still work once only the code allowance is removed
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
+    const results = await Promise.allSettled(applicants.map(email => f.complete({ email })));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(2);
+    expect(results.find(r => r.status === 'rejected')).toMatchObject({ reason: expect.any(ForbiddenException) });
+    expect(f.capUsed()).toBe(8);
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '20');
+    await expect(f.send({ email: address() })).rejects.toThrow(ForbiddenException);
+    // a larger number still needs an allowance of code emails
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '50');
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
+    await expect(f.send({ email: address() })).rejects.toThrow(ServiceUnavailableException);
+  });
+
   // OURS (2026-12-19): caps 1 and 2 were the retired private stages. On a
-  // hosted app they now fail closed like any cap other than first-five's.
+  // hosted app they now fail closed like any cap below six.
   it('keeps the closed path and refuses the retired private caps on both steps', async () => {
     const f = setup();
     vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');

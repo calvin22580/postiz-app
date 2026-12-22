@@ -15,6 +15,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { GlobalIcon } from '@gitroom/frontend/components/ui/icons';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel versions
+import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import {
@@ -60,6 +61,7 @@ export const SelectCurrent: FC = () => {
   const modals = useDecisionModal();
   const t = useT(); // OURS (2026-12-21): names the global version
   const existingData = useExistingData();
+  const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): as the channel picker names them (QA R09-001)
   const {
     selectedIntegrations,
     current,
@@ -140,7 +142,7 @@ export const SelectCurrent: FC = () => {
                 setHide(true);
                 setCurrent(integration.id);
               }}
-              {...keyboardPressed(current === integration.id, { label: integration.name, disabled: locked, inset: true })} // OURS (2026-12-21): Tab, Space and Enter edit this channel's version (QA R05-006)
+              {...keyboardPressed(current === integration.id, { label: channelLabel(integration), disabled: locked, inset: true })} // OURS (2026-12-21): Tab, Space and Enter edit this channel's version (QA R05-006), named apart from a channel of the same name (QA R09-001)
               key={integration.id}
               className={clsx(
                 'border mobile:border-[1.5px] cursor-pointer relative flex gap-[8px] h-[40px] mobile:h-[44px] mobile:shrink-0 rounded-[8px] items-center bg-newBgLineColor mobile:bg-newSettings justify-center',
@@ -168,7 +170,7 @@ export const SelectCurrent: FC = () => {
               <div
                 {...{
                   'data-tooltip-id': 'tooltip',
-                  'data-tooltip-content': integration.name,
+                  'data-tooltip-content': channelLabel(integration), // OURS (2026-12-21): named apart from a channel of the same name (QA R09-001)
                 }}
                 className={clsx(
                   'relative w-full h-full rounded-full flex justify-center items-center filter transition-all duration-500',

@@ -28,3 +28,25 @@ export const useChannelLabel = (fallback: readonly NamedChannel[] = []) => {
     [channels]
   );
 };
+
+// A channel with its label as its name, for a screen that shows and announces
+// channel.name (a Calendar card and its actions: QA R09-001). Only the name
+// changes; the id and everything else stay as they are.
+export const withChannelLabel = <T extends NamedChannel>(
+  channels: readonly NamedChannel[] | undefined,
+  channel: T | undefined
+): T | undefined =>
+  channel && { ...channel, name: channelLabel(channels, channel) };
+
+// The channel a Calendar card shows, labelled over the whole channel list:
+// a Day view slot hands its cards only the channels posting in that slot, so
+// labelling over those alone would drop a "(2)" or reuse another channel's
+// label (review of QA R09-001 and R09-004).
+export const useLabelledChannel = <T extends NamedChannel>(
+  channels: readonly T[],
+  id: string | undefined
+): T | undefined => {
+  const label = useChannelLabel(channels);
+  const channel = channels.find((c) => c.id === id);
+  return channel && { ...channel, name: label(channel) };
+};

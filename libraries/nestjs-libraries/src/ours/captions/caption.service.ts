@@ -109,6 +109,41 @@ const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
+// QA R11-003: what a post's graphic is drawn from when it is approved: when
+// the business profile and the brand kit last changed (null: there is none).
+export interface GraphicSource {
+  profile: Date | string | null;
+  brandKit: Date | string | null;
+}
+const stamp = (at: Date | string | null) => (at ? new Date(at).getTime() : '-');
+// QA R11-003: a post's version, as the screen shows it and an approval sends
+// it back. Any change to the post (an edit, a rewrite, its layout) makes a
+// new one. For a post with a graphic, so does a change to the profile or
+// brand kit it is drawn from: the approved post never carries a picture that
+// differs from the one shown.
+export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource | null) =>
+  drawnFrom
+    ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
+    : d.updatedAt.toISOString();
+// QA R13-001: whether a version the screen showed is still the post's own
+// (its updatedAt). Saving an edit replaces only the words, so a change to the
+// profile or brand kit a graphic is drawn from doesn't refuse it.
+const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
+  !!version && version.split('~')[0] === d.updatedAt.toISOString();
+// A post as the owner saw it, from an "Approve all"
+export interface SeenCaption {
+  id: string;
+  version: string;
+}
+const CHANGED_SINCE_SEEN =
+  'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
+// QA R13-001: an edit over words changed elsewhere since the editor opened
+const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Check the latest version first.';
+// changedSinceSeen tells the screen to reload the posts and say why (and
+// "Approve all" to stop)
+const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
+  new HttpException({ statusCode: 409, message, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -225,13 +260,15 @@ export class CaptionService {
     const profile = drafts.length
       ? (await this._businessProfileService.getProfile(orgId)).profile
       : null;
+    // QA R11-003: part of the version of each post with a graphic
+    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, profile) : null;
     // approved posts as they are in the calendar now (moved, sent, deleted)
     const calendar = await this._performanceService.calendarPosts(
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
     return {
-      week: this.present(week, drafts, profile, calendar, await this.photosOf(orgId, drafts)),
+      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
       nextWeekStart: nextWeek,
     };
   }
@@ -518,18 +555,55 @@ export class CaptionService {
 
   // choice: what the owner picked from the channel's own list, for platforms
   // that need one (a Discord channel, a Pinterest board)
+  // version: the post's version the owner saw (QA R11-003). batch: in an
+  // "Approve all", the posts still to be approved after this one, as the
+  // owner saw them. If any of them has changed, nothing is approved.
   // photoVersion: the photo version the owner saw (photo touch-ups); a post
   // is never scheduled with a version they didn't see
-  async approve(orgId: string, draftId: string, integrationId: string, choice?: string, photoVersion?: number) {
+  async approve(
+    orgId: string,
+    draftId: string,
+    integrationId: string,
+    choice: string | undefined,
+    version: string,
+    batch?: SeenCaption[] | null,
+    photoVersion?: number
+  ) {
+    const others = (batch ?? []).filter((seen) => seen.id !== draftId);
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
+      // gone since the owner saw it: an "Approve all" stops here
+      if (others.length) throw changedSinceSeen();
       throw new HttpException('Caption not found', 404);
+    }
+    // The version first, so a tab showing an older one (even of a post since
+    // approved or rejected elsewhere) reloads, and "Approve all" stops.
+    const drawnFrom = await this.drawnFrom(orgId);
+    if (!version || version !== this.versionOf(draft, drawnFrom)) {
+      throw changedSinceSeen();
     }
     if (draft.status === OursCaptionStatus.REJECTED) {
       throw new HttpException('This post was rejected. Bring it back first.', 400);
     }
     if (draft.status !== OursCaptionStatus.PENDING_APPROVAL) {
       throw new HttpException('This caption is already approved.', 400);
+    }
+    if (others.length) {
+      const now = new Map(
+        (await this._captionRepository.getVersions(orgId, others.map((seen) => seen.id))).map((d) => [d.id, d])
+      );
+      if (
+        others.some((seen) => {
+          const current = now.get(seen.id);
+          return (
+            !current ||
+            current.status !== OursCaptionStatus.PENDING_APPROVAL ||
+            this.versionOf(current, drawnFrom) !== seen.version
+          );
+        })
+      ) {
+        throw changedSinceSeen();
+      }
     }
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
@@ -574,14 +648,16 @@ export class CaptionService {
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
     try {
-      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text);
+      // the version checked above, in the write itself: a change since fails it
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
     } catch (error) {
       if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
       throw error;
     }
     if (!claimed) {
       await this._planService.giveBack(orgId, ticket);
-      throw new HttpException('This post was approved or changed a moment ago. Please check it and try again.', 409);
+      // the screen reloads the post, and "Approve all" stops
+      throw changedSinceSeen('This post was approved or changed a moment ago. Please check it and try again.');
     }
 
     let postId: string | undefined;
@@ -590,6 +666,8 @@ export class CaptionService {
     let madeWithAi = false;
     // why the channel's own rules refused the post, to tell the owner
     let refused = '';
+    // QA R11-003: the profile or brand kit changed while this was approved
+    let changed = false;
     try {
       // the graphic is drawn now, from the profile and brand kit as they are
       // (or the owner's photo is read, in the version they chose), and saved
@@ -597,6 +675,17 @@ export class CaptionService {
       const image = [] as { id: string; path: string }[];
       // null: the owner saw no photo, so a photo chosen since is refused
       const picture = await this.draftImage(orgId, draft, photoVersion ?? null);
+      // Only from the profile and brand kit checked above: a change since
+      // would put a picture on the post that the owner never saw. With no
+      // picture drawn, they are read again now, after the drawing. A post
+      // with the owner's photo draws nothing from them.
+      const used =
+        picture?.drawnFrom ??
+        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId) : null);
+      if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
+        changed = true;
+        throw new Error('the profile or brand kit changed after the version was checked');
+      }
       if (picture) {
         const media = await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
         image.push(media);
@@ -658,9 +747,12 @@ export class CaptionService {
         if (mediaId) {
           await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
         }
-        await this._captionRepository.releaseApproval(orgId, draftId);
+        // back as it was, at the version the owner saw, so a retry works
+        await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
-        // a deleted photo is something the owner can fix: say so
+        // the screen reloads the post with its new graphic, and "Approve all" stops
+        if (changed) throw changedSinceSeen();
+        // a deleted or changed photo is something the owner can fix: say so
         if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
           throw e;
         }
@@ -695,8 +787,14 @@ export class CaptionService {
   // Milestone 5: the owner rewrites a caption in their own words. It is their
   // claim about their own business, so it is not dropped like AI text, but
   // the screen points out details the profile doesn't have (see present()).
-  async editText(orgId: string, draftId: string, text: string) {
+  // version: the post's version when the editor opened (QA R13-001). If it
+  // was changed since (in another tab), nothing is saved, so the owner's
+  // edit never silently replaces a newer correction.
+  async editText(orgId: string, draftId: string, text: string, version: string) {
     const draft = await this.waitingDraft(orgId, draftId);
+    if (!sameText(version, draft)) {
+      throw changedSinceSeen(CHANGED_WHILE_EDITING);
+    }
     const clean = text.replace(/\r\n/g, '\n').trim();
     const maxLength =
       CAPTION_PLATFORMS.find((p) => p.key === draft.platform)?.maxLength || 0;
@@ -710,7 +808,12 @@ export class CaptionService {
         400
       );
     }
-    if (!(await this._captionRepository.editText(orgId, draftId, clean))) {
+    // the version checked above, in the write itself: a change since fails it
+    if (!(await this._captionRepository.editText(orgId, draftId, clean, draft.updatedAt))) {
+      const now = await this._captionRepository.getDraft(orgId, draftId);
+      if (now?.status === OursCaptionStatus.PENDING_APPROVAL) {
+        throw changedSinceSeen(CHANGED_WHILE_EDITING);
+      }
       throw new HttpException('This post can only be changed while it is waiting for your approval.', 400);
     }
     // Content engine E1: keep what the text was, so the change can be learnt
@@ -811,8 +914,12 @@ export class CaptionService {
     // saved version, including when the writer or the approval race fails.
     let saved = false;
     try {
-      if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES))) {
+      if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES, draft.updatedAt))) {
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        if (draft.rewriteCount < MAX_REWRITES) {
+          // approved, rejected or changed since it was read
+          throw new HttpException('This post changed a moment ago. Please check it and try again.', 409);
+        }
         throw new HttpException(
           `This post has already been rewritten ${MAX_REWRITES} times. You can still edit it yourself.`,
           400
@@ -849,7 +956,7 @@ export class CaptionService {
         } else {
           // nothing was billed (busy service, network, demo has no other
           // version), so the owner keeps this rewrite
-          await this._captionRepository.giveBackRewrite(orgId, draftId).catch(() => undefined);
+          await this._captionRepository.giveBackRewrite(orgId, draftId, draft.updatedAt).catch(() => undefined);
           if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         }
         if (e instanceof CaptionWriterError) {
@@ -954,6 +1061,34 @@ export class CaptionService {
     return layoutForDay(draft.graphicLayout, (weekday + 6) % 7);
   }
 
+  // QA R11-003: what graphics are drawn from now. getWeek passes the profile
+  // it has already read.
+  private async drawnFrom(
+    orgId: string,
+    profile?: { updatedAt: Date | string } | null
+  ): Promise<GraphicSource> {
+    const current =
+      profile === undefined ? (await this._businessProfileService.getProfile(orgId)).profile : profile;
+    return {
+      profile: current?.updatedAt ?? null,
+      brandKit: await this._graphicService.brandKitUpdatedAt(orgId),
+    };
+  }
+
+  // QA R11-003: a post's version. Only a post with a graphic depends on the
+  // profile and brand kit.
+  private versionOf(
+    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId'>,
+    drawnFrom: GraphicSource | null
+  ) {
+    return captionVersion(d, this.graphicLayoutFor(d) && !this.usesPhoto(d) ? drawnFrom : null);
+  }
+
+  // photo touch-ups: the post carries the owner's photo instead of a graphic
+  private usesPhoto(d: Pick<StoredCaptionDraft, 'photoId'>) {
+    return !!d.photoId && isPhotoEditingEnabled();
+  }
+
   private renderDraftGraphic(orgId: string, draft: StoredCaptionDraft) {
     const layout = this.graphicLayoutFor(draft);
     if (!layout) {
@@ -978,16 +1113,18 @@ export class CaptionService {
         throw new HttpException(PHOTO_GONE, 400);
       }
       if (photoVersion !== undefined && photo.version !== photoVersion) {
-        throw new HttpException(PHOTO_CHANGED, 409);
+        throw changedSinceSeen(PHOTO_CHANGED);
       }
-      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi };
+      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null };
     }
     if (photoVersion !== undefined && photoVersion !== null && isPhotoEditingEnabled()) {
       // the owner saw a photo that this post no longer carries
-      throw new HttpException(PHOTO_CHANGED, 409);
+      throw changedSinceSeen(PHOTO_CHANGED);
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
-    return graphic ? { image: graphic.png, mime: 'image/png', madeWithAi: false } : null;
+    return graphic
+      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom }
+      : null;
   }
 
   // A preview of a caption's picture (graphic or photo), made now. Once
@@ -1103,6 +1240,7 @@ export class CaptionService {
     drafts: StoredCaptionDraft[],
     profile?: { fields: unknown; updatedAt: Date | string } | null,
     calendar: Map<string, CalendarPost> = new Map(),
+    drawnFrom: GraphicSource | null = null,
     photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
@@ -1137,6 +1275,8 @@ export class CaptionService {
       minLeadMs: MIN_LEAD_MS,
       captions: drafts.map((d) => ({
         id: d.id,
+        // QA R11-003: sent back with an approval, so only this version is approved
+        version: this.versionOf(d, drawnFrom),
         platform: d.platform,
         scheduledFor: d.scheduledFor,
         theme: d.theme,
@@ -1176,6 +1316,9 @@ export class CaptionService {
           madeWithAi: d.imageMadeWithAi,
           // changes when the profile does, so previews redraw
           profileVersion: profile ? new Date(profile.updatedAt).getTime() : null,
+          // QA R11-003: the same for the brand kit, so a reload that brings a
+          // new version always brings the picture it was drawn with
+          brandVersion: drawnFrom?.brandKit ? new Date(drawnFrom.brandKit).getTime() : null,
         },
       })),
     };

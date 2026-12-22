@@ -9,7 +9,19 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import {
+  approvedState,
+  type ApprovedState,
+  type Caption,
+  type CaptionWeek,
+  CHANGED_SINCE_SEEN_ONE,
+  CHANGED_SINCE_SEEN_RELOAD,
+  CHANGED_WHILE_EDITING,
+  CHANGED_WHILE_EDITING_RELOAD,
+  isCaptionWeekResponse,
+  isChangedSinceSeen,
+} from '@gitroom/frontend/ours/captions/captions.hooks';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { CaptionGraphic } from '@gitroom/frontend/ours/graphics/caption.graphic';
@@ -103,6 +115,18 @@ type Copied = { text: string; outcome: 'copied' | 'manual' };
 // Only one card can describe what the owner last copied in this week.
 export type CaptionCopy = { id: string; clear: () => void };
 
+// What the page needs to know about a card, so approving never goes over a
+// change the owner is making and the owner's words are never lost.
+export type CardActivity = {
+  // QA R15-004: a change to the post (its words, graphic or status) is on
+  // its way, until the post shows its new version
+  saving: boolean;
+  // QA R14-002, R15-001: words the owner typed that only this card holds (an
+  // edit, or a note for a rewrite): the card stays on screen, and "Approve
+  // all" waits for them to be used or cancelled
+  typed: boolean;
+};
+
 // Where a post goes when the owner approves it
 export interface Destination {
   channelId: string;
@@ -123,19 +147,47 @@ export const CaptionCard: FC<{
   canConnect: boolean;
   // no approval destination is available, so drafts are copied manually
   manualOnly?: boolean;
+  // "Approve all" is running: nothing else may change the posts meanwhile
   approvingAll?: boolean;
+  // review P1: nothing may change this post now: "Approve all" has sent it
+  // and the posts haven't reloaded since, or the posts are reloading after
+  // "Approve all" and a failed reload would take new words with it
+  locked?: boolean;
+  // QA R15-004: a change elsewhere on the page that changes this post's
+  // version (the brand kit) is saving, so approving waits for it
+  held?: boolean;
   brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
+  // what this card is doing, or null when nothing (see CardActivity)
+  onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
-  caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
-  brandVersion, latestCopy, onChanged,
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
+  held = false, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
+  const t = useT();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
+  // QA R11-003: an approval refused because the post changed. It is about
+  // the post while it waits: once reloaded as approved or rejected (in
+  // another tab), it no longer applies.
+  const [changedNotice, setChangedNotice] = useState<string | null>(null);
+  const shownError = error ?? (caption.status === 'PENDING_APPROVAL' ? changedNotice : null);
   const [draft, setDraft] = useState(caption.text);
+  // QA R13-001: the post the editor's words replace: as it was when the
+  // editor opened, or as shown after a refusal. A save is only over its
+  // version, so a change made since in another tab is never silently
+  // replaced, even if the week reloads in the background meanwhile.
+  const [editBase, setEditBase] = useState({ version: caption.version, text: caption.text });
+  // a save was refused: the editor shows editBase, the post as it was then
+  const [changedWhileEditing, setChangedWhileEditing] = useState(false);
+  // the post as last shown, for a reload that doesn't return the week
+  const latestCaption = useRef(caption);
+  useLayoutEffect(() => {
+    latestCaption.current = caption;
+  });
   const [note, setNote] = useState('');
   // counted the platform's way (on X an emoji counts as two)
   const draftLength = countLength(caption.platform, draft.trim());
@@ -162,8 +214,31 @@ export const CaptionCard: FC<{
   // (for example by "Approve all") or rejected meanwhile, the panels close
   const mode: Mode = caption.status === 'PENDING_APPROVAL' ? chosenMode : 'view';
   useEffect(() => {
-    if (caption.status !== 'PENDING_APPROVAL') setMode('view');
+    if (caption.status !== 'PENDING_APPROVAL') {
+      setMode('view');
+      setChangedNotice(null);
+      setChangedWhileEditing(false);
+    }
   }, [caption.status]);
+  // QA R15-004: a graphic layout change, until the post shows its new version
+  const [graphicSaving, setGraphicSaving] = useState(false);
+  const saving = !!busy || graphicSaving;
+  // the editor shows words other than the saved post's, or a rewrite note
+  const typed = (mode === 'edit' && draft !== caption.text) || (mode === 'rewrite' && note.trim() !== '');
+  // QA R15-003: the editor takes no more words while it saves them, so none
+  // are lost when it closes; nor while the post is locked
+  const editLocked = busy === 'save' || locked;
+  const noteLocked = busy === 'rewrite' || locked;
+  // review P1: nothing else that changes the post either, also after a
+  // failed reload once "Approve all" has finished
+  const frozen = approvingAll || locked;
+  // reported before paint, so "Approve all" never starts its next post in
+  // between (review P2)
+  useLayoutEffect(() => {
+    if (!onActivity) return;
+    onActivity(caption.id, saving || typed ? { saving, typed } : null);
+    return () => onActivity(caption.id, null);
+  }, [onActivity, caption.id, saving, typed]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
   // Keep keyboard users on this draft, unless they moved on during a save.
@@ -285,17 +360,43 @@ export const CaptionCard: FC<{
     </>
   );
 
+  // The post as it is now, after a refusal: from the week the reload
+  // returns, or as shown once reloaded. null: it couldn't be loaded.
+  const reloadPost = async (): Promise<Caption | null> => {
+    try {
+      const result = await onChanged();
+      if (!isCaptionWeekResponse(result)) return latestCaption.current;
+      return result.week?.captions.find((c) => c.id === caption.id) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  // refused: what to do instead when the post changed since it was shown
+  // (QA R13-001: an edit keeps the owner's words in the editor)
   const act = async (
     kind: NonNullable<typeof busy>,
     path: string,
     init: RequestInit,
-    fallback: string
+    fallback: string,
+    refused?: (latest: Caption | null) => void
   ) => {
     setBusy(kind);
     setError(null);
+    setChangedNotice(null);
     try {
       const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
       if (!res.ok) {
+        // QA R11-003: the post changed in another tab. Show the latest version.
+        // Nothing was approved, even if it can't be loaded.
+        if (await isChangedSinceSeen(res)) {
+          const latest = await reloadPost();
+          if (refused) refused(latest);
+          else if (!latest) setChangedNotice(t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD));
+          // not about a post that is no longer waiting (approved or rejected elsewhere)
+          else if (latest.status === 'PENDING_APPROVAL') setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
+          return false;
+        }
         setError((await readError(res)) || fallback);
         return false;
       }
@@ -316,10 +417,12 @@ export const CaptionCard: FC<{
       'approve',
       {
         method: 'POST',
-        // the photo version the owner saw, so a photo changed since is refused
+        // only the version shown here is approved, with the photo version
+        // shown, so a photo changed since is refused
         body: JSON.stringify({
           integrationId: destination?.channelId,
           choice: destination?.choice,
+          version: caption.version,
           photoVersion: caption.graphic.photo?.version,
         }),
       },
@@ -327,15 +430,44 @@ export const CaptionCard: FC<{
     );
 
   const save = async () => {
-    if (
-      await act(
+    // only over the post this editor opened, or the one it showed after a
+    // refusal
+    let base = editBase;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const refusal: { latest?: Caption | null } = {};
+      const saved = await act(
         'save',
         'text',
-        { method: 'PUT', body: JSON.stringify({ text: draft }) },
-        'We couldn’t save your changes. Please try again.'
-      )
-    ) {
-      setMode('view');
+        { method: 'PUT', body: JSON.stringify({ text: draft, version: base.version }) },
+        'We couldn’t save your changes. Please try again.',
+        (latest) => { refusal.latest = latest; }
+      );
+      if (saved) {
+        setChangedWhileEditing(false);
+        setMode('view');
+        return;
+      }
+      // not refused for a change: the error says why
+      if (refusal.latest === undefined) return;
+      const latest = refusal.latest;
+      if (!latest) {
+        // the latest version couldn't be loaded: never offer an older wording
+        setChangedWhileEditing(false);
+        setChangedNotice(t('ours_caption_changed_while_editing_reload', CHANGED_WHILE_EDITING_RELOAD));
+        return;
+      }
+      // approved or rejected elsewhere: the card shows it as it is now
+      if (latest.status !== 'PENDING_APPROVAL') return;
+      // Only something other than the words changed (its graphic layout,
+      // say): the owner's words still replace exactly the wording they
+      // opened, so save once more over the new version.
+      const unchanged = latest.text === base.text;
+      base = { version: latest.version, text: latest.text };
+      setEditBase(base);
+      if (!unchanged || attempt > 0) {
+        setChangedWhileEditing(true);
+        return;
+      }
     }
   };
 
@@ -477,9 +609,9 @@ export const CaptionCard: FC<{
             {busy === 'restore' ? 'Bringing back…' : 'Bring back'}
           </SecondaryButton>
         </div>
-        {error && (
+        {shownError && (
           <div role="alert" className="text-[14px]">
-            <PlanMessage text={error} />
+            <PlanMessage text={shownError} />
           </div>
         )}
       </article>
@@ -505,11 +637,30 @@ export const CaptionCard: FC<{
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
+              {changedWhileEditing && (
+                <div
+                  role="alert"
+                  data-testid="caption-edit-changed"
+                  className="flex flex-col gap-[8px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+                >
+                  <p>{t('ours_caption_changed_while_editing', CHANGED_WHILE_EDITING)}</p>
+                  <span className="text-textItemBlur">{t('ours_caption_changed_current_wording', 'The post as it is now:')}</span>
+                  {/* the wording the next save replaces, not a later reload's */}
+                  <p
+                    data-testid="caption-edit-current"
+                    className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px]"
+                  >
+                    {editBase.text}
+                  </p>
+                </div>
+              )}
               <textarea
                 id={`caption-edit-${caption.id}`}
                 data-testid="caption-edit-text"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                readOnly={editLocked}
+                aria-busy={busy === 'save'}
+                onChange={(e) => { if (!editLocked) setDraft(e.target.value); }}
                 rows={Math.min(14, Math.max(5, draft.split('\n').length + 2))}
                 className="w-full rounded-[10px] border border-newBorder bg-newBgColorInner p-[12px] text-[15px] leading-[1.6] outline-none focus:border-btnPrimary"
               />
@@ -560,7 +711,7 @@ export const CaptionCard: FC<{
                 {caption.previousText}
               </p>
               <div>
-                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={!!busy}>
+                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={saving || frozen}>
                   {busy === 'previous' ? 'Going back…' : 'Keep the earlier version'}
                 </SecondaryButton>
               </div>
@@ -581,7 +732,13 @@ export const CaptionCard: FC<{
             <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
           )}
         </div>
-        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
+        <CaptionGraphic
+          caption={caption}
+          brandVersion={brandVersion}
+          onChanged={onChanged}
+          disabled={!!busy || frozen}
+          onSaving={setGraphicSaving}
+        />
       </div>
 
       {mode === 'rewrite' && (
@@ -595,7 +752,10 @@ export const CaptionCard: FC<{
             <input
               value={note}
               maxLength={NOTE_MAX}
-              onChange={(e) => setNote(e.target.value)}
+              // QA R15-003: no more words while the note is being used, or
+              // the post is locked
+              readOnly={noteLocked}
+              onChange={(e) => { if (!noteLocked) setNote(e.target.value); }}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
               disabled={week.demoRewrites || !canRewrite}
@@ -611,7 +771,7 @@ export const CaptionCard: FC<{
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy || !canRewrite}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={saving || frozen || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -621,9 +781,9 @@ export const CaptionCard: FC<{
         </div>
       )}
 
-      {error && (
+      {shownError && (
         <div role="alert" className="text-[14px]" data-testid="caption-error">
-          <PlanMessage text={error} />
+          <PlanMessage text={shownError} />
         </div>
       )}
 
@@ -635,11 +795,19 @@ export const CaptionCard: FC<{
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={!!busy || !draft.trim() || draftLength > caption.maxLength}
+            disabled={saving || locked || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
-          <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'save'}>
+          <SecondaryButton
+            onClick={() => {
+              setChangedWhileEditing(false);
+              setChangedNotice(null);
+              setError(null);
+              setMode('view');
+            }}
+            disabled={busy === 'save'}
+          >
             Cancel
           </SecondaryButton>
         </div>
@@ -651,18 +819,25 @@ export const CaptionCard: FC<{
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
-                disabled={approvingAll || !!busy || (!!destination.chooseLabel && !destination.choice)}
+                disabled={frozen || held || saving || (!!destination.chooseLabel && !destination.choice)}
               >
-                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
+                {busy === 'approve'
+                  ? 'Scheduling…'
+                  : graphicSaving || held
+                    ? t('ours_caption_approve_saving', 'Saving…')
+                    : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
             )}
             {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
-              disabled={!!busy}
+              disabled={saving || locked}
               onClick={() => {
                 setDraft(caption.text);
+                setEditBase({ version: caption.version, text: caption.text });
+                setChangedWhileEditing(false);
                 setError(null);
+                setChangedNotice(null);
                 setMode('edit');
               }}
             >
@@ -670,9 +845,10 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={!!busy || !canRewrite}
+              disabled={saving || frozen || !canRewrite}
               onClick={() => {
                 setError(null);
+                setChangedNotice(null);
                 setMode('rewrite');
               }}
             >
@@ -680,7 +856,7 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"
-              disabled={!!busy}
+              disabled={saving || frozen}
               onClick={() =>
                 act('reject', 'reject', { method: 'POST' }, 'We couldn’t reject this post. Please try again.')
               }

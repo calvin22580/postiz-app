@@ -28,6 +28,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
@@ -444,14 +445,20 @@ A pretend channel for testing and demos without platform approvals.
 ## More platforms (hidden until approved)
 
 Upstream's YouTube and Pinterest channels are ready to switch on, each still
-in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). YouTube and
-Bluesky are swapped for ours by one marked line each in `integration.manager.ts`:
+in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). WordPress, DEV and
+Listmonk need no approval and are ready too. These are swapped for ours by one
+marked line each in `integration.manager.ts`:
 
 - `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
   (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put
   through Google's verification.
 - `ours/bluesky/bluesky.provider.ts`: the connect form asks for a Bluesky app
   password, with hints, instead of the main password.
+- `ours/wordpress/wordpress.provider.ts`: the same for a WordPress application
+  password.
+- `ours/devto/dev.to.provider.ts`: the connect form says where to get the key.
+- `ours/listmonk/listmonk.provider.ts`: connects with an API user that can't
+  read the server's settings, and with an address ending in "/".
 
 Pinterest is upstream's, unchanged. Which platforms to offer, in what order,
 and the steps for each: `ours/docs/platform-review/more-platforms.md`.

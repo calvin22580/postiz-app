@@ -45,7 +45,8 @@ export class CaptionsController {
     return { organizationId: org.id, ...(await this._captionService.getChannels(org.id)) };
   }
 
-  // approving creates a post, so it counts towards the plan's monthly posts
+  // approving creates a post, so it counts towards the plan's monthly posts.
+  // Only the version of the post the owner saw is approved (QA R11-003).
   @Post('/:id/approve')
   @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
   approve(
@@ -53,7 +54,15 @@ export class CaptionsController {
     @Param('id') id: string,
     @Body() body: ApproveCaptionDto
   ) {
-    return this._captionService.approve(org.id, id, body.integrationId, body.choice, body.photoVersion);
+    return this._captionService.approve(
+      org.id,
+      id,
+      body.integrationId,
+      body.choice,
+      body.version,
+      body.batch,
+      body.photoVersion
+    );
   }
 
   // a preview of the caption's graphic, drawn from the current profile and
@@ -91,13 +100,14 @@ export class CaptionsController {
 
   // Milestone 5: review. Edit, reject, bring back and rewrite only apply to
   // a caption that is still waiting for approval (or rejected, to restore).
+  // An edit is saved only over the version the editor opened (QA R13-001).
   @Put('/:id/text')
   editText(
     @GetOrgFromRequest() org: Organization,
     @Param('id') id: string,
     @Body() body: EditCaptionDto
   ) {
-    return this._captionService.editText(org.id, id, body.text);
+    return this._captionService.editText(org.id, id, body.text, body.version);
   }
 
   @Post('/:id/reject')

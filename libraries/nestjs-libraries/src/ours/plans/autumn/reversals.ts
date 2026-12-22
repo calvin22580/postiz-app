@@ -105,6 +105,8 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
 @Injectable()
 export class AutumnReversals {
   private readonly logger = new Logger('AutumnReversals');
+  // the last renewal stop under way for each workspace (inTurn)
+  private readonly turns = new Map<string, Promise<boolean>>();
 
   constructor(
     private plans: PlanService,
@@ -144,11 +146,25 @@ export class AutumnReversals {
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
       const { stopsRenewal, paidThrough, ...note } = reversal;
       await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
-      if (stopsRenewal && !(await this.stopRenewal(reversal, event.id))) return { ok: false, retry: true };
+      if (stopsRenewal && !(await this.inTurn(reversal.orgId, () => this.stopRenewal(reversal, event.id)))) return { ok: false, retry: true };
       return { ok: true, retry: false };
     } catch {
       this.logger.warn(`Stripe ${event.type} could not be read; Stripe will send it again.`);
       return { ok: false, retry: true };
+    }
+  }
+
+  // One at a time per workspace: Stripe sends a dispute's "created" and
+  // "funds withdrawn" together, and Autumn refuses the second cancel while
+  // the first runs, which asked a person about a renewal that had stopped
+  // (rehearsal, 21/12/2026). In turn, the second finds the plan ending.
+  private async inTurn(orgId: string, work: () => Promise<boolean>) {
+    const turn = (this.turns.get(orgId) ?? Promise.resolve(true)).then(work, work);
+    this.turns.set(orgId, turn);
+    try {
+      return await turn;
+    } finally {
+      if (this.turns.get(orgId) === turn) this.turns.delete(orgId);
     }
   }
 
