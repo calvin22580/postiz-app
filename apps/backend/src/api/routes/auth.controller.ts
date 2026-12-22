@@ -199,7 +199,7 @@ export class AuthController {
 
       // OURS (2026-12-14): only after a successful trial sign-in.
       if ('trialProfile' in session && session.trialProfile) {
-        response.header('onboarding', 'business-profile');
+        response.header('onboarding', newOwnerLanding(false, 'business-profile')); // OURS (2026-12-22): the free trial first when Autumn bills them
       }
       response.header('reload', 'true');
       response.status(200).json({
@@ -281,7 +281,7 @@ export class AuthController {
       return response.status(200).json({ can: false });
     }
 
-    response.cookie('auth', activate, {
+    response.cookie('auth', activate.jwt, { // OURS (2026-12-22): activate() also says whether they joined a team
       domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
       ...(!process.env.NOT_SECURED
         ? {
@@ -294,10 +294,10 @@ export class AuthController {
     });
 
     if (process.env.NOT_SECURED) {
-      response.header('auth', activate);
+      response.header('auth', activate.jwt); // OURS (2026-12-22)
     }
 
-    response.header('onboarding', newOwnerLanding()); // OURS (2026-12-22): a new owner starts their free trial first
+    response.header('onboarding', newOwnerLanding(activate.joined)); // OURS (2026-12-22): a new owner starts their free trial first
 
     return response.status(200).json({ can: true });
   }

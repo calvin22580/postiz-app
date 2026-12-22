@@ -283,8 +283,8 @@ export const autumnMode = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BIL
 // OURS (2026-12-22): the "onboarding" signal after signing up or activating.
 // With Autumn a new owner has no plan until they start the free trial, so the
 // app opens Plan and usage ('plan'); someone who joined a team, and every
-// other mode, keeps upstream's channel setup ('true').
-export const newOwnerLanding = (joined?: unknown) => (autumnMode() && !joined ? 'plan' : 'true');
+// other mode, keeps the signal they had (channel setup).
+export const newOwnerLanding = (joined?: unknown, otherwise = 'true') => (autumnMode() && !joined ? 'plan' : otherwise);
 
 // A live Stripe key takes real money, so it only counts when
 // OURS_STRIPE_ALLOW_LIVE=true says so on purpose. Anything else falls back to

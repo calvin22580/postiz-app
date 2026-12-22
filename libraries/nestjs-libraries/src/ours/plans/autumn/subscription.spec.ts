@@ -525,5 +525,6 @@ describe('newOwnerLanding', () => {
     expect(newOwnerLanding({ organizationId: 'org-2' })).toBe('true');
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(newOwnerLanding()).toBe('true');
+    expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
   });
 });
