@@ -563,16 +563,20 @@ aliases of one, so each workspace gets its own trial.
 conversion at checkout, and a false "renewal not stopped" email after a dispute).
 Steps 4 and 5 were then different: a card could be saved during the trial, and
 its end charged it. They were rewritten on 22/12/2026 with the change to
-`revert`. Not proven there:
+`revert`. On 22/12/2026 the new screens were run on the local copy, with sales on and off:
+a trial, a trial set to end, no plan and a paid plan all read as they should, a
+trial offers no payment button, and an account closed during a `revert` trial
+(step 12), with Autumn showing that trial set to end.
+
+Not proven there:
 
 - A trial ending by itself. Three on the test side end on 22/12/2026, to be
   read in Autumn's dashboard: with `revert` and a working card saved
   (`rehearsal-revert-card`, after 23:02 London; expect no charge), and from
   before the change with `bill` and no card (after 21:51) or a declining card
   (after 22:01).
-- Steps 4, 5 and 12 (closing an account during its trial) in the app itself,
-  since the change to `revert`. In Autumn's dashboard a `revert` trial could be
-  set to end on 22/12/2026 (`rehearsal-cancelled-trial`, ends 23:05).
+- Step 5 in the app itself, since the change to `revert`: a trial was ended by
+  hand there, not by time.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
   about it.
 - A real Facebook Page post by a new trial. New sign-ups are held from Page
