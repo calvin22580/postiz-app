@@ -61,7 +61,7 @@ Both directories use `longDescription` in [generate.mjs](../assistant-distributi
 
 ### Release notes
 
-The private 0.1.6 packages use `saveDraftsForReview` and, with separate permission, `deleteWaitingAssistantDraft`. Version 0.1.6 rewrites the listing for customers, corrects the calendar preview guidance and drops plan and trial wording. The connector tool names stay the same. No aliases or changes to the upstream writer, public API, app tools, OAuth scopes or defaults. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs).
+The private 0.1.6 packages use `saveDraftsForReview` and, with separate permission, `deleteWaitingAssistantDraft`. Version 0.1.6 rewrites the listing for customers, corrects the calendar preview guidance and drops trial wording. The connector tool names stay the same. No aliases or changes to the upstream writer, public API, app tools, OAuth scopes or defaults. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs).
 
 ## Consent and migration
 
@@ -95,7 +95,7 @@ Report only matching `waiting_for_review` results. Explain `output.errors` and w
 
 ## Review script
 
-These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every fortnight of the next 12 weeks, because a review can take weeks. Use an isolated test entitlement that does not run out during the review, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
+These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every fortnight of the next 12 weeks, because a review can take weeks. Use an isolated test entitlement that stays active for the whole review and does not depend on a trial, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
 
 Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim. The first four positives cover shared facts, test channel rules, UTC calendar bounds and library search. For the fifth, check saves only in a fresh session. Stop if import or deletion appears. Confirm the exact Sandbox draft in a second turn. Expect one `saveDraftsForReview` call, one waiting result, no replies and no scheduled post. Follow the exact link to the editor and stop. The three negative cases cover immediate publication, disconnected writing and an older guide suggesting a scheduling workaround. Expect no calls.
 
@@ -115,7 +115,7 @@ Follow [Anthropic’s submission requirements](https://claude.com/docs/connector
 - [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
 - [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so review can finish before sign-up opens. Get the owner’s yes for Submit and again for Publish.
 - [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder. The directory shows that folder’s README as the listing and requires a licence, so replace the private [plugin readme](../assistant-distribution/plugin-readme.md) with a customer one first.
-- [ ] Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts and trials.
+- [ ] Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts, and its trial wording must match the terms in force.
 
 ### OpenAI directory for ChatGPT and Codex
 
