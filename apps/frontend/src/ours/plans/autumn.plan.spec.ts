@@ -78,6 +78,22 @@ describe('Autumn plan screen', () => {
     })));
     mount();
     expect(text(await screen.findByTestId('plan-trial-offer'))).toContain('on 03/01/2027 from your Visa ending 4242, then every month');
+    // no page opens, so it doesn't promise one
+    expect(text(screen.getByTestId('plan-trial-offer'))).toContain('Your trial starts straight away with your Visa ending 4242, and you pay nothing today.');
+    expect(text(screen.getByTestId('plan-trial-offer'))).not.toContain('Stripe’s secure page');
+    expect(text(screen.getByTestId('plan-start'))).toBe('Start 14-day free trial with your Visa ending 4242');
+  });
+
+  it('says before a payment that it is taken today, renews and can be cancelled', async () => {
+    for (const [over, words] of [
+      [{}, 'You’ll pay today on Stripe’s secure page, then automatically every month until you cancel.'],
+      [{ paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } }, 'You’ll be charged today, then automatically every month until you cancel.'],
+    ] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...none, ...over })));
+      mount();
+      expect(text(await screen.findByTestId('plan-pay-terms'))).toContain(words + ' To cancel, choose “Cancel plan” on this page.');
+      cleanup();
+    }
   });
 
   it('lets an admin cancel during the trial, without a charge', async () => {
@@ -152,6 +168,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ ...none, trialOffer: 14, salesOpen: false })));
     mount();
     expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
+    expect(text(screen.getByTestId('plan-trial-offer'))).toBe('Try Standard free for 14 days. ');
     expect(screen.queryByTestId('plan-start')).toBeNull();
   });
 

@@ -351,7 +351,7 @@ workspace nobody uses is never brought in and never billed.
 | None (an owner invite, or never opened) | No plan, with the 14-day free trial there to start, by the one-trial-per-address rule |
 | Free trial, still running | Standard with a no-card free trial of the days it had left that **never charges** (it was promised that), rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
 | Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
-| A paid plan, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
+| A paid plan, a trial with no end date on record, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
 | Closed | Left alone and not reported |
 
 The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
@@ -379,7 +379,9 @@ with Autumn's plan added to each business that would go with the account:
   has a subscription". The owner chooses "Cancel plan" in Plan and usage
   first. A plan set to end charges nothing more, so it doesn't stop closure.
   This check runs in every mode, since Autumn would keep charging a paid
-  plan even with `OURS_BILLING_MODE` switched off.
+  plan even with `OURS_BILLING_MODE` switched off. Out of `autumn` mode a
+  running free trial refuses too ("We couldn't check billing"): it can't be
+  ended from there and would charge.
 - **A free trial** is ended by the closure itself. Once the businesses are
   held, and before any of upstream's cancellations, every one with a ready
   Autumn customer is read afresh from Autumn. Then:
@@ -408,8 +410,9 @@ with Autumn's plan added to each business that would go with the account:
   the business has closed, the row is set aside for good (`state` `closed`):
   out of both sweeps, never overwritten by a read of Autumn, and shown as no
   plan.
-- **A payment page opened before closure** can still be paid on Stripe. If
-  that happens, the next read of the plan logs "closed business … has a plan
+- **A page opened before closure** can still be finished on Stripe. A free
+  trial started that way is set to end without charging. If a plan was paid
+  for, the next read of the plan logs "closed business … has a plan
   (…); a person should check it". Refund it by hand (see "Ending access by
   hand").
 
@@ -486,7 +489,7 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
 
    Clearing deletes data, so it needs Calvin's word. Workspaces from before
    the move then come over again with their days left. A workspace made
-   during the test stages starts a fresh trial.
+   during the test stages can start a fresh trial.
 6. Open sales: commit `autumn-live-sales` and deploy with
    `AUTUMN_LIVE_SALES_CONFIRMED=true`.
 
@@ -533,8 +536,9 @@ aliases of one, so each workspace gets its own trial.
    when it ends and that nothing will be charged. A sign-up with an address
    that had a trial is offered a payment, never a trial.
 5. Both trial endings: end the first trial early (see the tips below; expect a
-   charge and Standard paid), and cancel the second one now with "No refund"
-   (expect access to stop, no charge, and "Choose Standard"). Before opening Plan
+   charge and Standard paid), and end the second one's subscription in Stripe,
+   **Immediately** with **No refund** (expect access to stop, no charge, and
+   "Choose Standard"). Before opening Plan
    and usage, check that both rows of `ours_autumn_customer` already changed:
    that is Autumn's `billing.updated` webhook arriving (its log shows a 200).
 6. Checkout on that second workspace (no plan, trial used). Stripe Checkout
@@ -574,9 +578,10 @@ That was with trials that needed no card. Steps 1, 4, 5 and 12 changed on
 22/12/2026, when trials began to start with a card.
 Not proven there:
 
-- A trial ending by itself, with a declining card and with no card. The
-  trials were ended early instead; two set to end on 22/12/2026 are to be read
-  in Autumn's dashboard after 22:05 London.
+- A trial ending by itself. The trials were ended early instead; five on the
+  test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
+- The free trial that starts with a card (steps 1, 4, 5 and 12 as they now
+  stand).
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
   about it.
 - A real Facebook Page post by a new trial. New sign-ups are held from Page
@@ -587,8 +592,9 @@ Tips for running it again:
 
 - To end a trial early, open the customer in Autumn's dashboard, then the
   plan's menu, Update, and switch Free Trial off (bills the saved card now).
-  The shortest trial Autumn takes is one day. Without a card, cancel it
-  immediately with "No refund" (a total of 0).
+  The shortest trial Autumn takes is one day. One with no card (carried
+  over from before the move) has nothing in Stripe: cancel it immediately there
+  with "No refund" (a total of 0).
 - Ending a trial early on a card that declines leaves Autumn on "trialing"
   with an unpaid invoice, so it doesn't show step 7. Instead, on a workspace
   that has paid: put the declining card on its Stripe subscription, set the

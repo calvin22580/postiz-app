@@ -17,7 +17,8 @@ The live site bills through the old Stripe path in test mode
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
-| 3 | The three trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026, the last after 23:02 London |
+| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | To do. **Before A2 and B0** |
+| 3 | The trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026 (the last after 23:05 London) and, for the one that should charge, after 08:00 on 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
@@ -114,8 +115,9 @@ afterwards, every charge failed with "No such product".
    leave them.
 6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
    email that reminds customers 7 days before a free trial ends, with its link
-   to cancel. The terms promise it. It is never sent on the test side, so the
-   first real trial (D7) is the first proof of it.
+   to cancel, and check on the same page that the link is on. The terms promise
+   it. It is never sent on the test side, so the first real trial (D7) is the
+   first proof of it.
 7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 
@@ -228,8 +230,12 @@ afterwards, every charge failed with "No such product".
    Stripe's page must show nothing due today and £29.00 a month from the date the
    screen showed, and Stripe must show a subscription in trial and no payment. A
    channel connects, a post goes out (a public post needs Calvin's word). If
-   anything is wrong, close sign-up again. Then cancel the trial, or keep it to
-   see the reminder email and the first automatic £29 (Calvin's choice).
+   anything is wrong, close sign-up again. Then keep the trial for at least 8 days:
+   it is the only proof that Stripe sends the reminder about 7 days before the
+   first payment. If it doesn't come, email everyone on a trial by hand before
+   theirs charges (few, while places are capped), and don't raise the number of
+   places until it is fixed. After that Calvin cancels it, or keeps it to see
+   the first automatic £29.
 8. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
    deploy kanosena.com and read the homepage.
 

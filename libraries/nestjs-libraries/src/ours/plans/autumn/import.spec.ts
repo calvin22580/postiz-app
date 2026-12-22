@@ -52,7 +52,8 @@ describe('carriedTrial', () => {
     expect(carriedTrial(null)).toBeNull();
     expect(carriedTrial(trial())).toEqual(at(5 * day));
     expect(carriedTrial(trial({ trialEndsAt: at(-day) }))).toEqual(at(-day));
-    expect(carriedTrial(trial({ trialEndsAt: null }))).toBeNull();
+    // still running, with no end on record: a person decides
+    expect(carriedTrial(trial({ trialEndsAt: null }))).toBeUndefined();
     for (const over of [
       { plan: 'scheduler-standard' }, { paymentProvider: 'stripe' }, { hostedScope: 'pilot' }, { closedAt: at(-day) },
       { externalId: 'sub_1' }, { billingRevision: 1 }, { closingBy: 'attempt' },
@@ -270,6 +271,13 @@ describe('access while the import is under way', () => {
   it('keeps a carried trial running and pauses one that is over, without waiting for Autumn', () => {
     expect(autumnPlan(row({ carriedTrialEndsAt: at(3 * day) }), at(0)).status).toBe('trial');
     expect(autumnPlan(row({ carriedTrialEndsAt: at(1) }), at(0)).status).toBe('trial');
+    // Autumn still lists it just after its end, which reads as a paid plan: it never is
+    const listed = { state: 'ready', planId: 'standard', status: 'active', carriedTrialEndsAt: at(-1), trialEndsAt: at(-1) };
+    expect(autumnPlan(row(listed), at(0)).status).toBe('ended');
+    // Standard bought afterwards has no trial end
+    expect(autumnPlan(row({ ...listed, trialEndsAt: null }), at(0)).status).toBe('active');
+    // a trial with a card does carry on into the paid plan
+    expect(autumnPlan(row({ ...listed, carriedTrialEndsAt: null }), at(0)).status).toBe('active');
     expect(autumnPlan(row({ carriedTrialEndsAt: at(0) }), at(0)).status).toBe('ended');
     const over = autumnPlan(row({ carriedTrialEndsAt: at(-1) }), at(0));
     expect(over.status).toBe('ended');

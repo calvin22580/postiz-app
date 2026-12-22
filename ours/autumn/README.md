@@ -73,9 +73,9 @@ When Autumn has switched it on for us:
 1. Preview, then push, on the test side with the switch.
 2. Make the app choose each new customer's currency. Today every attach uses
    Autumn's default, GBP. Autumn's attach takes a `currency`; the app's trial
-   attach (`customers.ts`, run from a background sweep) and checkout
-   (`client.ts`) don't pass one yet. The trial attach needs the currency kept
-   at sign-up, since the sweep has no visitor country. `countryCurrency` in
+   start (`startTrial` in `client.ts`) and checkout
+   (`client.ts`) don't pass one yet. Both run while the owner is on the plan
+   screen, so the visitor's country is known then. `countryCurrency` in
    `plans.config.ts` maps the UK to GBP and the euro area to EUR and returns
    nothing elsewhere; decide what nothing means (the old Stripe path used the
    price's own currency). A small PR, tested on the test side.

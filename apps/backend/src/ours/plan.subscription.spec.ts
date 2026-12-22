@@ -2,6 +2,7 @@
 // only in OURS_BILLING_MODE=autumn, for the signed-in business.
 import 'reflect-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { PlanController } from './plan.controller';
 
 const admin = { id: 'org-1', users: [{ role: 'ADMIN' }] } as never;
@@ -43,6 +44,17 @@ describe('PlanController Autumn routes', () => {
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);
     expect(subscription.resume).toHaveBeenCalledWith('org-1', true);
+  });
+
+  // OURS (2026-12-22): a page opened before this change doesn't say which it showed
+  it('refuses a start that doesn’t say whether the trial or a payment was shown', async () => {
+    const { ValidationPipe } = await import('@nestjs/common');
+    const pipe = new ValidationPipe({ transform: true });
+    const read = (body: object) => pipe.transform(body, { type: 'body', metatype: StartSubscriptionDto });
+    await expect(read({ paysWith: null, trial: true })).resolves.toMatchObject({ trial: true });
+    for (const body of [{ paysWith: null }, { paysWith: null, trial: 'yes' }]) {
+      await expect(read(body)).rejects.toMatchObject({ status: 400 });
+    }
   });
 
   it('opens Autumn’s billing page and refuses the old checkout', async () => {

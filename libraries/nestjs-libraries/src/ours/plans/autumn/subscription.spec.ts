@@ -251,6 +251,42 @@ describe('AutumnSubscription changes', () => {
     expect(await offer(taken, customer())).toBeNull();
   });
 
+  it('starts the trial on a saved card only when that card was shown, and again after leaving Stripe’s page', async () => {
+    const { subscription, repository } = service();
+    request.mockImplementation(async () => reply(customer([], { payment_methods: [visa] })));
+    await expect(subscription.start(org, true, null, true)).rejects.toMatchObject({ status: 409 });
+    expect(repository.claimTrial).not.toHaveBeenCalled();
+    request.mockReset()
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa] })))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValueOnce(reply(customer([standard()], { payment_methods: [visa], ...used })));
+    expect(await subscription.start(org, true, 'card:visa:4242', true)).toMatchObject({ status: 'trialing', trialOffer: null });
+    // already holding the address, as after leaving Stripe's page
+    const again = service({ state: 'ready', trialFingerprint: trialFingerprint('jo@bakery.test') });
+    request.mockReset()
+      .mockResolvedValueOnce(reply(customer()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/2' }));
+    expect((await again.subscription.start(org, true, null, true)).redirect).toBe('https://checkout.stripe.com/c/2');
+  });
+
+  it('starts nothing when several payment methods are saved and none is the default', async () => {
+    const { subscription } = service();
+    const other = { ...visa, is_default: false };
+    request.mockResolvedValue(reply(customer([], { payment_methods: [other, other] })));
+    await expect(subscription.start(org, true, null, true)).rejects.toMatchObject({ status: 409 });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+  });
+
+  it('shows a trial from before the move as over at its end, and no old trial date on a paid plan', async () => {
+    const past = standard({ trial_ends_at: now - 1000, current_period_end: now - 1000 });
+    const carried = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000) });
+    request.mockResolvedValueOnce(reply(customer([past], used)));
+    expect(await carried.subscription.overview(org, true)).toMatchObject({ status: 'none', trialEndsAt: null, trialOffer: null });
+    const { subscription } = service();
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - day, current_period_end: now + 30 * day, canceled_at: now })], used)));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: null });
+  });
+
   it('says a trial from before the move never charges, also from the saved copy', async () => {
     const { subscription } = service({ state: 'ready', status: 'trialing', planId: 'standard', carriedTrialEndsAt: new Date(now + day) });
     request.mockResolvedValueOnce(reply(customer([standard()], used)));

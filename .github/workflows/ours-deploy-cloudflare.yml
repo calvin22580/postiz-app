@@ -185,7 +185,7 @@ jobs:
             # OURS (2026-12-19): first-five beside one Standard stage.
             first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales) ;;
             # OURS (2026-12-21): the Autumn stages, and first-five beside Autumn live.
-            autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live|first-five+autumn-live-sales) ;;
+            autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live-sales) ;;
             *) exit 1 ;;
           esac
           secrets_dir="$(mktemp -d "$RUNNER_TEMP/worker-secrets.XXXXXXXX")"

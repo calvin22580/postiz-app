@@ -174,6 +174,7 @@ const CurrentPlan: FC<{
   const { busy, message, run, running } = useAction(data, onChanged, onRefused);
   const { status, card, trialEndsAt, periodEnd } = data;
   const can = data.canManage && data.current;
+  const canStart = can && data.salesOpen;
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
@@ -260,9 +261,12 @@ const CurrentPlan: FC<{
       {status === 'none' && data.trialOffer !== null && (
         <div className="flex flex-col gap-[6px] text-[14px]" data-testid="plan-trial-offer">
           <p>
-            Try Standard free for {data.trialOffer} days. You’ll add a card on Stripe’s secure page and pay nothing today.
+            Try Standard free for {data.trialOffer} days.{' '}
+            {canStart && (pays
+              ? `Your trial starts straight away with ${pays}, and you pay nothing today.`
+              : 'You’ll add a card on Stripe’s secure page and pay nothing today.')}
           </p>
-          <p>
+          {canStart && <><p>
             If you start today, your first payment of{' '}
             <strong>{money(data.price.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''}</strong>{' '}
             is taken automatically on <strong>{firstCharge(data.trialOffer)}</strong>
@@ -270,7 +274,7 @@ const CurrentPlan: FC<{
           </p>
           <p>
             To cancel, choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.
-          </p>
+          </p></>}
         </div>
       )}
       {status === 'none' && data.trialOffer === null && (
@@ -302,7 +306,7 @@ const CurrentPlan: FC<{
               {busy === 'start' || confirming
                 ? 'Opening…'
                 : data.trialOffer !== null
-                  ? `Start ${data.trialOffer}-day free trial`
+                  ? `Start ${data.trialOffer}-day free trial${pays ? ` with ${pays}` : ''}`
                   : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
@@ -323,8 +327,11 @@ const CurrentPlan: FC<{
           )}
         </div>
       )}
-      {status === 'none' && data.trialOffer === null && can && data.salesOpen && !pays && (
-        <p className="text-[13px] text-textItemBlur">You’ll pay on Stripe’s secure page. Cancel any time.</p>
+      {status === 'none' && data.trialOffer === null && canStart && (
+        <p className="text-[13px] text-textItemBlur" data-testid="plan-pay-terms">
+          {pays ? 'You’ll be charged today' : 'You’ll pay today on Stripe’s secure page'}, then automatically every month until you
+          cancel. To cancel, choose “Cancel plan” on this page.
+        </p>
       )}
       {message && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">

@@ -27,6 +27,13 @@ const autumnGranted = (balances: AutumnPlanState['balances'], feature: string, f
   return typeof granted === 'number' && Number.isFinite(granted) && granted >= 0 ? granted : fallback;
 };
 
+// OURS (2026-12-22): a trial from before the move has reached its end. Autumn
+// can still list it for a moment, which would read as a paid plan; it never
+// becomes one. Standard bought later has no trial end.
+export const carriedTrialOver = (
+  row: { carriedTrialEndsAt?: Date | null } | null, plan: { status: string; trialEndsAt: Date | null }, now: Date
+) => !!row?.carriedTrialEndsAt && ['trialing', 'active'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
+
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
   // a workspace from before the move whose trial is over has no plan to wait for
@@ -45,7 +52,7 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const ends = copy.periodEnd ?? copy.trialEndsAt;
   const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
     : status === 'canceling' ? !!ends && +ends <= +now
-    : status === 'trialing' && !!copy.carriedTrialEndsAt && !!copy.trialEndsAt && +copy.trialEndsAt <= +now;
+    : carriedTrialOver(copy, copy, now);
   const access: AutumnAccess = { status, balances, ended };
   const plan: PlanDefinition = {
     ...SCHEDULER_STANDARD,

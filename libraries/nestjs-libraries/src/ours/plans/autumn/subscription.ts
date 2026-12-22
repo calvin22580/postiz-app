@@ -9,6 +9,8 @@ import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { carriedTrialOver } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
@@ -114,6 +116,11 @@ export class AutumnSubscription {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
+          // several saved and none the default: the screen named none, and
+          // Autumn might charge one of them
+          if (!method && customer.payment_methods.length) {
+            throw refused('You have more than one saved payment method and none is the default. Please get in touch and we’ll sort it out.');
+          }
           const fingerprint = await this.offeredTrial(organizationId, customer);
           if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
             throw refused(OFFER_CHANGED);
@@ -244,10 +251,11 @@ export class AutumnSubscription {
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const plan = planState(customer);
     await this.repository.save(organizationId, plan, readAt);
-    const view = this.view(organizationId, canManage, plan.status, plan);
+    const row = await this.repository.find(organizationId);
+    const view = this.view(organizationId, canManage, carriedTrialOver(row, plan, readAt) ? 'none' : plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
-    view.trialCharges = !(await this.repository.find(organizationId))?.carriedTrialEndsAt;
+    view.trialCharges = !row?.carriedTrialEndsAt;
     if (canManage && 'payment_methods' in customer) {
       const method = savedMethod(customer);
       view.paysWith = method?.key ?? null;
@@ -277,7 +285,8 @@ export class AutumnSubscription {
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     };
-    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt };
+    const status = carriedTrialOver(row, plan, new Date()) ? 'none' : plan.status;
+    return { ...this.view(organizationId, canManage, status, plan), current: false, trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt };
   }
 
   private view(
@@ -298,14 +307,16 @@ export class AutumnSubscription {
       status,
       salesOpen: !trialOnlyMode(),
       current: true,
-      trialEndsAt: day(plan?.trialEndsAt ?? null),
+      // a trial that is over is no longer news, even if Autumn still lists it
+      trialEndsAt: day(plan?.trialEndsAt && (status === 'trialing' || +plan.trialEndsAt > Date.now()) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
       trialOffer: null,
       trialCharges: true,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
-      channels: plan?.balances.channels?.granted ?? null,
+      // with no plan yet, what Standard comes with
+      channels: plan?.balances.channels?.granted ?? (status === 'none' ? SCHEDULER_STANDARD.limits.channels : null),
       paysWith: null,
       card: null,
       invoices: [],

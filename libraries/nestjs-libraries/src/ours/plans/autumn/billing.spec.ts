@@ -443,6 +443,25 @@ describe('AutumnRepository', () => {
     return { repository, customers, outbox, organization, reviews };
   }
 
+  // OURS (2026-12-22): one free trial per sign-up address
+  it('offers the free trial to one workspace per address, and never after a carried one', async () => {
+    const { repository, customers } = setup();
+    const open = async (row: object | null, holder: object | null) => {
+      customers.findUnique.mockReset().mockImplementation(async ({ where }: { where: { organizationId?: string } }) =>
+        where.organizationId ? row : holder);
+      return repository.trialOpen(org, 'kt1_a');
+    };
+    const own = { organizationId: org, trialFingerprint: null, carriedTrialEndsAt: null };
+    expect(await open(own, null)).toBe(true);
+    // it opened Stripe's page and left
+    expect(await open({ ...own, trialFingerprint: 'kt1_a' }, { organizationId: org })).toBe(true);
+    expect(await open(own, { organizationId: 'org-2' })).toBe(false);
+    expect(await open({ ...own, trialFingerprint: 'kt1_other' }, null)).toBe(false);
+    expect(await open({ ...own, carriedTrialEndsAt: at }, null)).toBe(false);
+    expect(await open(null, null)).toBe(false);
+    expect(customers.updateMany).not.toHaveBeenCalled();
+  });
+
   it('holds a plan set to end while a refund or dispute entry is open', async () => {
     const { repository, reviews } = setup();
     expect(await repository.reversalHold('org-1')).toBe(false);
@@ -685,6 +704,19 @@ describe('AutumnCustomers and a closed business', () => {
     expect(request).not.toHaveBeenCalled();
     expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
     expect(repository.setAsideClosed).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-22): Stripe's page can be finished after the account closed
+  it('sets a trial started after the business closed to end without charging', async () => {
+    const { repository, customers, warn } = setup();
+    repository.closure.mockResolvedValue('closed');
+    request.mockResolvedValueOnce(reply(customer([standard()]))).mockResolvedValueOnce(reply({ customer_id: org }));
+    await customers.sync(org);
+    expect(calls()[1]).toEqual({ method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    // Autumn failing never breaks the webhook that called this
+    request.mockResolvedValueOnce(reply(customer([standard()]))).mockRejectedValueOnce(new Error('offline'));
+    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'trialing' });
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {
