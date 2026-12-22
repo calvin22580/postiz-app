@@ -94,6 +94,10 @@ it('shows the price and channels Autumn sells', () => {
   expect(pricing).toContain(`£${STANDARD_MONTHLY} a month`);
   expect(pricing).toContain(`${TRIAL_DAYS}-day free trial`);
   expect(pricing).toContain(`up to ${STANDARD_CHANNELS} connected channels`);
+  // About us says it in its own words
+  expect(html(read('about/index.html')).querySelector('#what')!.textContent).toMatch(new RegExp(
+    `${TRIAL_DAYS}-day free trial.*add a card.*£${STANDARD_MONTHLY} a month, charged automatically, unless you cancel on the Plan and usage page`,
+  ));
 });
 
 it('connects a channel before composing the first post in the app', () => {
@@ -145,12 +149,14 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"]'))) {
       expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
       const beside = link.closest('section')?.textContent;
-      for (const fact of [`${TRIAL_DAYS}-day free trial`, `£${STANDARD_MONTHLY}`, 'automatically', 'a card', 'cancel', 'Plan and usage page']) {
-        expect(beside, path).toContain(fact);
-      }
+      expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
+      expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);
+      expect(beside, path).toMatch(new RegExp(`(?:charged|charge your card £${STANDARD_MONTHLY}) automatically`));
+      expect(beside, path).toMatch(/(?:need|add) a card/);
+      expect(beside, path).toMatch(/cancel.*Plan and usage page/);
     }
     expect(source, path).not.toMatch(
-      /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|won’t need a|not need a) (?:payment )?card|no automatic charge|charged? you automatically|3 channel|15 new posts|first checks your plan|checkout is not open|depends on your workspace|varies by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
+      /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
     expect(page.body.textContent, path).not.toMatch(/has a 14-day free trial, then/);
   }
