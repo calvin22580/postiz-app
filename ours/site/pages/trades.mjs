@@ -28,7 +28,7 @@ export const trades = [
     group: 'Food, shops and beauty',
     one: 'a restaurant, café or pub',
     also: ['bar', 'coffee shop', 'takeaway', 'bakery', 'caterer', 'food truck'],
-    name: 'Restaurants, cafés and pubs',
+    name: 'Restaurants and cafés',
     short: 'Specials, bookings, events and the drinks advertising rules.',
     title: 'Social media for restaurants, cafés and pubs | Kanosena',
     description:
@@ -231,8 +231,8 @@ export const trades = [
     slug: 'estate-agents',
     group: 'Home and property',
     one: 'an estate agent',
-    also: ['letting agent', 'property', 'real estate', 'realtor'],
-    name: 'Estate and letting agents',
+    also: ['property', 'real estate', 'realtor'],
+    name: 'Estate agents',
     short: 'Listings, local guides and the material information rules.',
     title: 'Social media for estate agents | Kanosena',
     description:

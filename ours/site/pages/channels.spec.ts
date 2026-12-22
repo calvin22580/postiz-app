@@ -3,8 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { site } from './site';
 
-const read = (path: string) => readFileSync(join(__dirname, '..', 'public', path), 'utf8');
+// Once sign-up opens. access.spec.ts checks the site before that.
+const root = site('open');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],
   ['instagram', 'business or creator account linked to a Facebook Page', 'attach your own picture'],

@@ -7,15 +7,17 @@
 // sitemap. The output is plain static
 // HTML that is committed under public/, so deploying needs no build step.
 //
-//   node ours/site/build-pages.mjs
+//   node ours/site/build-pages.mjs                  what goes live before sign-up opens
+//   node ours/site/build-pages.mjs --sign-up open   what goes live when it does
 //
 // Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
 // Update lastModified() when a page changes (sitemap + dateModified).
 // Details: ours/site/README.md
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
@@ -82,6 +84,38 @@ const TRIAL_SHORT =
 const TRIAL_EXPIRY =
   `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
+// OURS (2026-12-23): the site goes live in two parts. Until anyone can sign up,
+// every page says accounts are by invitation, and the price, the trial and the
+// comparison guides stay out. At step D8 of ours/docs/go-live.md, change the
+// default to 'open' and build. The specs build both.
+const { values: options } = parseArgs({ options: {
+  'sign-up': { type: 'string', default: 'invitation' },
+  out: { type: 'string', default: PUBLIC },
+} });
+const OPEN = options['sign-up'] === 'open';
+const access = OPEN ? {
+  nav: 'Price',
+  footer: 'Price and trial',
+  button: `<a class="btn btn-butter" href="/#pricing">Free trial</a>`,
+  start: `<a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>`,
+  line: TRIAL_SHORT,
+  more: 'See the price and free trial',
+  updates: 'the current price and trial',
+  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
+  offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
+} : {
+  nav: 'Early access',
+  footer: 'Early access',
+  button: '<a class="btn btn-butter" href="/#try">Try it out</a>',
+  start: `<a class="btn btn-butter" href="${ACCESS_URL}">Ask for an invitation</a>`,
+  line: 'New accounts are by invitation for now. Email us what your business does and where you work.',
+  more: 'Ask for an invitation',
+  updates: 'how to get an account',
+  about: `New accounts are by invitation for now. To ask for one, <a href="${ACCESS_URL}">email us</a> what your business does and where you work.`,
+  offer: '',
+};
+// The comparisons give our price, so they wait for the second part.
+const compared = OPEN ? comparisons : [];
 
 const esc = (s) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -196,7 +230,7 @@ const reviewFooter = `<footer>
 
 const destinations = [
   ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Guides by trade', HUB_PATH],
-  ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], ['Price and trial', '/#pricing'],
+  ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], [access.footer, '/#pricing'],
 ];
 // Keep the reviewed legal frame intact, including its original menu labels.
 const legalDestinations = [
@@ -261,19 +295,19 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
     <nav class="wide" aria-label="Main">
       <a href="${home}#how">How it works</a>
       <a href="${HUB_PATH}">Guides</a>
-      <a href="${home}#pricing">Price</a>
+      <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      ${access.button}
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="${home}#how">How it works</a>
       <a href="${home}#try">Try the calendar</a>
       <a href="${HUB_PATH}">Guides</a>
-      <a href="${home}#pricing">Price</a>
+      <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -283,8 +317,8 @@ const siteClosing = () => `<section class="closing">
     <div class="wrap">
       <h2>Get next month’s posts done today</h2>
       <div>
-        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
-        <p>${TRIAL_SHORT} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+        ${access.start}
+        <p>${access.line} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
       </div>
     </div>
   </section>`;
@@ -379,7 +413,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(), checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, esc })}
 
 ${footer}`;
 }
@@ -454,7 +488,7 @@ function hubPage() {
         publisher: { '@id': ORG_ID },
         dateModified: lastModified(HUB_PATH),
         breadcrumb: { '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
-        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...comparisons].map((b) => b.path)]
+        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...compared].map((b) => b.path)]
           .map((path) => ({ '@id': `${ORIGIN}${path}#webpage` })),
       },
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
@@ -468,7 +502,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
 
 ${footer}`;
 }
@@ -568,7 +602,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
-      <p>Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -764,7 +798,7 @@ function appPage() {
 function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap narrow">
-      <p class="history">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">the current price and trial</a>.</p>
+      <p class="history">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">${access.updates}</a>.</p>
       <ol class="updates">
         ${updates
           .map(
@@ -898,7 +932,7 @@ function roofersPage() {
 }
 
 function sitemap() {
-  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...comparisons].map((b) => b.path)];
+  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...compared].map((b) => b.path)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -908,19 +942,24 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 }
 
 function write(rel, content) {
-  const file = join(PUBLIC, rel);
+  const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content);
   console.log('wrote', rel);
 }
 
 function template(file, path) {
+  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only.
+  const [keep, drop] = OPEN ? ['open', 'invitation'] : ['invitation', 'open'];
   return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+    .replace(new RegExp(` *<!-- ${drop} -->.*?<!-- /${drop} -->\\n?`, 'gs'), '')
+    .replace(new RegExp(` *<!-- /?${keep} -->\\n?`, 'g'), '')
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
+    .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
-    .replace('<!-- price number -->', PRICE.slice(1))
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
     .replaceAll('<!-- trial expiry -->', TRIAL_EXPIRY)
     .replace('<!-- logo -->', () => LOGO('#121212'))
@@ -948,8 +987,9 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT };
-for (const page of [...basicsPages(esc, guidePaths), ...comparePages(esc, guidePaths)]) {
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN };
+for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
+for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
@@ -957,7 +997,7 @@ write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {
-  const page = channelPage(platform, esc, ACCOUNTS_PATH);
+  const page = channelPage(platform, esc, ACCOUNTS_PATH, access.more);
   write(page.path.slice(1) + 'index.html', companyPage(page));
 }
 write('updates/index.html', updatesPage());

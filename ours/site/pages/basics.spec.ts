@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, basics, months } from './basics.mjs';
+import { site } from './site';
 
-const root = join(__dirname, '..', 'public');
+// Once sign-up opens. access.spec.ts checks the site before that.
+const root = site('open');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 const days = months.flatMap((month) => month.dates);

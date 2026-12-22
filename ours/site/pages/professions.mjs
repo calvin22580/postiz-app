@@ -55,6 +55,12 @@ const osteopathSurvey = ['Public and patient perceptions 2023 (YouGov for the Ge
 const activeChildren = ['Active Lives Children and Young People Survey 2025-26 (Sport England)', 'https://sportengland-production-files.s3.eu-west-2.amazonaws.com/s3fs-public/2026-12/Active-Lives-Children-and-Young-People-Survey-academic-year-2025-26-report_.pdf?VersionId=R7g2uxVaUeKTvJDkwX2ilYI90W3Q_5sS'];
 const localFood = ['Attitudes and access to local food, May 2026 (Consumer Council for Northern Ireland)', 'https://www.consumercouncil.org.uk/sites/default/files/2026-05/106662%20Consumer%20Council%20-%20Attitudes%20and%20Access%20to%20Local%20Food%20Report%20v5%20for%20website.pdf'];
 const butcherLabels = ['Labelling of meat (Business Companion)', 'https://www.businesscompanion.info/en/quick-guides/food-and-drink/food-labelling-for-butchers'];
+const alcoholCode = ['Alcohol, section 18 of the CAP Code (ASA)', 'https://www.asa.org.uk/type/non_broadcast/code_section/18.html'];
+const holidayHabits = ['Holiday Habits 2026-27 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say'];
+const atolTerms = ['ATOL terms from April 2026 (Civil Aviation Authority)', 'https://www.caa.co.uk/media/ppejhwoa/20260121-ors3-april-26-changes.pdf'];
+const savingsClaims = ['Promotional savings claims (ASA)', 'https://www.asa.org.uk/advice-online/promotional-savings-claims.html'];
+const bedBuying = ['Bed-buying survey 2026 (National Bed Federation)', 'https://www.bedfed.org.uk/latest-nbf-research-confirms-squeeze-on-consumer-spending/'];
+const youngDrivers = ['Young people and driving careers (Opinion Matters for Samsara)', 'https://www.samsara.com/uk/blog/driving-careers-appeal-to-gen-z-but-recruitment-hurdles-persists'];
 
 export const professions = [
   {
@@ -2376,6 +2382,350 @@ export const professions = [
       ['Can I take Christmas orders on Facebook?', 'Take the question there and the order by phone, in person or on a form. Messages get lost in December.'],
     ],
   },
+
+  {
+    slug: 'pubs',
+    group: 'Food, shops and beauty',
+    one: 'a pub',
+    also: ['pub', 'bar', 'inn', 'gastropub', 'landlord', 'publican', 'brewery', 'taproom'],
+    checked: '22/12/2026',
+    name: 'Pubs',
+    short: 'Roasts, quiz nights and beer gardens, and who can be in the photo.',
+    title: 'Social media for pubs | Kanosena',
+    description:
+      'Post ideas for UK pubs: Sunday roasts, quiz nights, the garden and the dog. With a 2027 plan and the rules on photos of people drinking.',
+    h1Html: '<span class="hl">Social media</span> for pubs',
+    lede:
+      'Someone is deciding where to go tonight. Tell them what’s on, what’s for dinner and whether there’s a table by the fire.',
+    ideasIntro: 'Take the photos before you open, while the tables are clean.',
+    ideas: [
+      ['The board', 'Today’s specials, written up and photographed.'],
+      ['A table going spare', 'Sunday at three, seats four. Say how to book it.'],
+      ['Quiz night', 'Start time, team size and what the winners get.'],
+      ['The garden, right now', 'Is it dry? Is there shade? Is there any room?'],
+      ['What’s on the pumps', 'A new guest ale, who brewed it and what it tastes of.'],
+      ['The building', 'The beam everyone hits their head on, and how old it is.'],
+    ],
+    year: [
+      ['January and February', 'Quiet nights. Fires, pies, alcohol-free pints and the Six Nations from 5 February.'],
+      ['7 March', 'Mother’s Day lunch, and Easter three weeks later.'],
+      ['May and June', '“Beer garden” searches are at their highest. Show yours as soon as it’s warm.'],
+      ['August', 'Walkers and holidaymakers. The top month for “dog friendly pubs” searches.'],
+      ['October', 'The peak month for “Sunday roast” searches. The Men’s Rugby World Cup starts on the 1st, in Australia, so expect morning kick-offs.'],
+      ['November and December', 'Party menus, then opening hours for every day of Christmas week.'],
+    ],
+    rules: [
+      {
+        h: 'Nobody drinking should look under 25',
+        p: 'Anyone shown drinking, or with a big part in the picture, must be 25 or over, and look it. A nineteen-year-old at a family lunch is all right in the background if they’re clearly not drinking.',
+        src: alcoholCode,
+      },
+      {
+        h: 'A customer’s photo counts as yours once you share it',
+        p: 'The same rule covers pictures you share or like from other people’s accounts. If you can’t be sure how old someone is, post the plate instead.',
+        src: ['Alcohol: featuring under-25s (ASA)', 'https://www.asa.org.uk/advice-online/alcohol-featuring-under-25s.html'],
+      },
+      {
+        h: 'Don’t say a drink will cheer anyone up',
+        p: 'Adverts can’t suggest that alcohol lifts your mood, solves a problem, makes you more popular or is needed for a good night. “You’ve earned a pint after that week” is closer to the line than it sounds.',
+        src: alcoholCode,
+      },
+      {
+        h: 'Check drink offers against your nation’s law',
+        p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions, such as drinking games.',
+        src: ['Licensing (Scotland) Act 2005, schedule 3', 'https://www.legislation.gov.uk/asp/2005/16/schedule/3'],
+      },
+    ],
+    example: {
+      label: 'Example pub',
+      cards: [
+        { day: 1, time: '16:00', channel: 'facebook', cp: 'Quiz tonight at 8. Teams of up to six, and the picture round is all famous bridges. Come at 7 if you want to eat first.', shot: 'Pencils and blank answer sheets on a pub table' },
+        { day: 3, time: '11:30', channel: 'instagram', cp: 'Pie of the day is chicken and leek, with mash and proper gravy. We made fourteen.', shot: 'A pie and mash on a wooden table' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'Bringing the dog on Saturday? Use the back bar. The floor is stone, there’s a water bowl by the door and nobody minds mud.', shot: 'A dog lying on a stone floor by a chair' },
+      ],
+    },
+    faq: [
+      ['Can I post photos from a busy night?', 'Only of people who are happy to be shown and look well over 25. An easier picture is the band, the food or the room before the doors open.'],
+      ['Should I post the whole menu?', 'Keep the menu on your website and post one dish. People can’t read a photographed menu on a phone.'],
+      ['How do I fill a quiet Tuesday?', 'Give it a reason, such as a quiz, a pie night or a darts league, and post it on the same day each week until people know.'],
+    ],
+  },
+
+  {
+    slug: 'travel-agents',
+    group: 'Leisure and events',
+    one: 'a travel agent',
+    also: ['travel agency', 'holiday company', 'tour operator', 'homeworker', 'cruise agent', 'travel consultant'],
+    checked: '22/12/2026',
+    name: 'Travel agents',
+    short: 'Places you’ve been, honest prices and the ATOL line.',
+    title: 'Social media for travel agents | Kanosena',
+    description:
+      'What a UK travel agent can post beyond late deals: places you know, passport reminders and real prices, plus the 2026 ATOL advert rule and a 2027 plan.',
+    h1Html: '<span class="hl">Social media</span> for travel agents',
+    lede:
+      'Anyone can look up a hotel. You can tell them which side gets the sun, how long the transfer takes and what to do when a flight is cancelled.',
+    ideasIntro: 'Write about places you or your team have really been.',
+    ideas: [
+      ['I’ve stayed there', 'One hotel, one thing that’s great and one that isn’t.'],
+      ['Who it suits', 'Teenagers, toddlers, bad knees, people who hate buffets.'],
+      ['The boring bit, done', 'Passport dates, border checks, transfers, luggage. One tip at a time.'],
+      ['Where’s warm in…', 'Pick a month and name three places, with the usual temperature.'],
+      ['A trip you fixed', 'A missed connection and what you did about it. No names.'],
+      ['One price, explained', 'What’s in it, what isn’t and when you checked it.'],
+    ],
+    year: [
+      ['January', 'The busiest month. “Travel agents” searches run about a third above average.'],
+      ['February and March', 'Easter and half term gaps. Easter Sunday is 28 March.'],
+      ['June', 'Searches for all-inclusive holidays peak. Families are fixing the summer.'],
+      ['July', 'Last-minute month. Say what’s really left, and from which airport.'],
+      ['September', 'Couples and retired travellers, once the schools are back. Winter sun and cruises.'],
+      ['November and December', 'Black Friday offers, then opening hours for the new year rush.'],
+    ],
+    rules: [
+      {
+        h: 'Mention ATOL when a trip is ATOL protected',
+        p: 'Since 1 April 2026, ATOL holders have had to refer to ATOL protection in adverts to UK customers for the trips it covers. Put it in the post itself. The holder’s name, ATOL number and logo belong on your publicity too. Don’t add any of it to trips that aren’t covered.',
+        src: atolTerms,
+      },
+      {
+        h: 'Selling for someone else? Name them',
+        p: 'If you’re an agent for an ATOL holder, anything you publish about one of their flights or flight packages has to say who the ATOL holder is. You need the Civil Aviation Authority’s permission to use the ATOL logo.',
+        src: atolTerms,
+      },
+      {
+        h: '“From” prices need real seats behind them',
+        p: 'A good share of the dates or seats should be available at the “from” price. Include every tax and fee that people can’t avoid, say when you last checked and take the post down once the price has gone.',
+        src: ['Travel marketing: pricing (ASA)', 'https://www.asa.org.uk/advice-online/travel-marketing-pricing.html'],
+      },
+      {
+        h: 'The ABTA logo is for members',
+        p: 'Only ABTA members can use it, and only with ABTA’s permission. If you work under another company’s membership, ask them what you’re allowed to say.',
+        src: ['Unauthorised use of the ABTA logo (ABTA)', 'https://www.abta.com/help-and-complaints/unauthorised-use-abta-logo'],
+      },
+    ],
+    example: {
+      label: 'Example travel agent',
+      cards: [
+        { day: 1, time: '12:30', channel: 'facebook', cp: 'Check your passport before you look at hotels. For most of Europe it needs to be under ten years old on the day you arrive, with three months left on the day you plan to leave.', shot: 'A closed passport on a desk beside a notebook' },
+        { day: 3, time: '19:00', channel: 'instagram', cp: 'Lisbon with a pushchair: the trams are lovely and the hills are not. Stay near the river, where it’s flat, and take a taxi up to the castle.', shot: 'A yellow tram on a steep street' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'A quiet hotel by a loud beach is still a loud hotel. Tell us what time you like to go to sleep and we’ll tell you which resorts to skip.', shot: 'A balcony with two chairs and a sea view' },
+      ],
+    },
+    faq: [
+      ['Can I use the tour operator’s photos?', 'Use the ones they give agents for that purpose, and check their terms. Your own slightly wonky photo of the breakfast often says more.'],
+      ['Should every post have a price?', 'No. Prices go out of date within hours. Use them when you can keep watch, and write about places the rest of the time.'],
+      ['Can I share a customer’s holiday photo?', 'Ask first, wait until they’re home, and leave out children’s faces. An empty house is worth keeping quiet about.'],
+    ],
+  },
+
+  {
+    slug: 'kitchen-and-bathroom-showrooms',
+    group: 'Home and property',
+    one: 'a kitchen or bathroom showroom',
+    also: ['kitchen showroom', 'bathroom showroom', 'kitchen designer', 'bathroom designer', 'kitchen fitter', 'bathroom fitter', 'kbb'],
+    checked: '22/12/2026',
+    name: 'Kitchen and bathroom showrooms',
+    short: 'Finished rooms, honest sale prices and what a fitting week is like.',
+    title: 'Social media for kitchen and bathroom showrooms | Kanosena',
+    description:
+      'Show finished kitchens and bathrooms, explain what they cost and what fitting is like. With a 2027 plan and the rules on sale prices and cancelling.',
+    h1Html: '<span class="hl">Social media</span> for kitchen and bathroom showrooms',
+    lede:
+      'People come to you with a room that’s falling apart and no idea what a new one costs. Show the answer, and the week of washing up in the bath that comes before it.',
+    ideasIntro: 'One finished room can give you a month of posts.',
+    ideas: [
+      ['Before, during, after', 'Take all three from the same corner.'],
+      ['Where the money went', 'Units, worktop, fitting. Rough shares, with the owner’s permission.'],
+      ['One clever cupboard', 'Open it. Show what fits inside.'],
+      ['Mistakes we talk people out of', 'The island that blocks the oven door.'],
+      ['Worktops side by side', 'Which one stains, which one chips and which one you’d buy.'],
+      ['The fitting diary', 'Day one is a skip. Day three is no sink.'],
+    ],
+    year: [
+      ['January', 'The top month. Showroom searches run about 40% above average.'],
+      ['February and March', 'Design visits. Say how long it takes from the first chat to the last tile.'],
+      ['May and June', 'Extensions are under way. Talk to people while the walls are still going up.'],
+      ['September', 'Last sensible start for a kitchen that’s finished by Christmas. Give your own cut-off date.'],
+      ['October and November', 'Sale season. Check your “was” prices before you print them.'],
+      ['December', 'The quietest month for searches. Photograph finished rooms ready for January.'],
+    ],
+    rules: [
+      {
+        h: 'A “was” price has to be real',
+        p: 'The higher price must be your usual one, charged for much longer than the sale price. The advertising regulator expects to see at least three months of price history. A sale that never ends isn’t a sale.',
+        src: savingsClaims,
+      },
+      {
+        h: 'Say what the price covers',
+        p: 'If the picture shows a worktop, taps and an oven and the price is for the units alone, say so next to the price. Give the total with VAT, plus any delivery people have to pay.',
+        src: fullPrices,
+      },
+      {
+        h: 'Don’t say “no cancellations” without checking',
+        p: 'If someone signs at home while you’re there, they usually get 14 days to cancel. Goods made to their own specification are an exception. A kitchen put together from standard units may not be.',
+        src: ['Contracts agreed away from your premises (Business Companion)', 'https://www.businesscompanion.info/node/487/printable/print'],
+      },
+      {
+        h: 'Finance posts need a second pair of eyes',
+        p: 'A post about paying monthly is a financial promotion. It has to be clear, fair and not misleading by itself, without people clicking for the catch. Check you have the Financial Conduct Authority permission you need to offer finance, then ask your lender to approve the words.',
+        src: socialPromotions,
+      },
+    ],
+    example: {
+      label: 'Example kitchen showroom',
+      cards: [
+        { day: 1, time: '12:00', channel: 'instagram', cp: 'This corner cupboard used to eat saucepans. Now the shelves swing out and you can see the one at the back.', shot: 'A corner cupboard with its shelves pulled out' },
+        { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', shot: 'A tape measure and a sketch on a worktop' },
+        { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', shot: 'A wooden worktop next to a laminate one' },
+      ],
+    },
+    faq: [
+      ['Should we put prices on social media?', 'A real example helps: “this room, with fitting, last spring”. It saves you visits from people who had half that in mind. Ask the owner first.'],
+      ['How do we get good photos of finished rooms?', 'Ask when the job is agreed, and go back a week after fitting, in daylight. Clear the worktops except for one thing they use.'],
+      ['Pinterest or Instagram?', 'Instagram first. Pinterest suits kitchens as well, but we’re still adding it, so post there by hand for now.'],
+    ],
+  },
+
+  {
+    slug: 'bed-and-furniture-shops',
+    group: 'Food, shops and beauty',
+    one: 'a bed or furniture shop',
+    also: ['bed shop', 'furniture shop', 'sofa shop', 'mattress shop', 'antiques', 'upholsterer', 'carpet shop', 'interiors shop'],
+    checked: '22/12/2026',
+    name: 'Bed and furniture shops',
+    short: 'Try it in store, will it fit, and sales that are really sales.',
+    title: 'Social media for bed and furniture shops | Kanosena',
+    description:
+      'What an independent bed or furniture shop can post: sizes, comfort and delivery days. With a 2027 sales calendar and the rules on “was” prices.',
+    h1Html: '<span class="hl">Social media</span> for bed and furniture shops',
+    lede:
+      'A website can’t tell someone whether a sofa will go round the bend in their stairs. You can. Post about the things people only find out by sitting down.',
+    ideasIntro: 'Everything you need is already on the shop floor.',
+    ideas: [
+      ['Will it go up the stairs?', 'Measure one sofa and show where to measure at home.'],
+      ['Soft, medium, firm', 'Three mattresses, and who tends to like each one.'],
+      ['Sit on this', 'One chair, how deep the seat is and how easy it is to get out of.'],
+      ['What’s inside', 'Cut-away samples, springs, webbing, the frame.'],
+      ['Out on the van', 'Which villages you’re delivering to this week.'],
+      ['Last one', 'Ex-display, with the mark photographed and the reason it’s cheaper.'],
+    ],
+    year: [
+      ['January', 'Sales. “Sofa sale” and “mattress sale” searches are far above average.'],
+      ['March to May', 'Spare rooms and Easter visitors. Bank holidays on 3 and 31 May.'],
+      ['August and September', 'Students and first homes: single beds, desks, things that come flat.'],
+      ['October', 'The peak month for “furniture shops near me”, as people move back indoors.'],
+      ['Late November', 'Black Friday is 26 November. Decide early whether you’re joining in.'],
+      ['December', 'Say your last delivery day before Christmas. Boxing Day sales start the rush.'],
+    ],
+    rules: [
+      {
+        h: 'Your “was” price must be the usual price',
+        p: 'You should have charged it for much longer than the sale price, and sold a fair number at it or be able to show it was realistic. Keep at least three months of records. Swapping between two prices every few weeks doesn’t pass.',
+        src: savingsClaims,
+      },
+      {
+        h: 'No countdown that starts again',
+        p: 'In May 2026 a mattress company admitted breaking the law with misleading countdown timers and false “high demand” messages. If a similar deal will be on next week, don’t call this one “last chance”.',
+        src: ['Court endorses action on online sales practices (CMA)', 'https://www.gov.uk/government/news/court-endorses-cma-action-as-emma-sleep-agrees-to-change-sales-practices'],
+      },
+      {
+        h: 'Second-hand sofas need their fire label',
+        p: 'The permanent fire safety label still has to be there when you sell used upholstered furniture. New furniture no longer needs the hanging display label, since 30 October 2025. Furniture made before 1950 is exempt. Photograph the permanent label before you list a used piece.',
+        src: ['Furniture fire safety changes, 2025 (GOV.UK)', 'https://www.gov.uk/government/publications/furniture-and-furnishings-fire-safety-regulations/furniture-and-furnishings-fire-safety-amendment-regulations-2025-uk'],
+      },
+      {
+        h: 'Put delivery in the price, or beside it',
+        p: 'If everyone has to pay for delivery, it belongs in the total. If it depends on where they live, say how you work it out, right next to the price.',
+        src: fullPrices,
+      },
+    ],
+    example: {
+      label: 'Example furniture shop',
+      cards: [
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'Before you buy a sofa, measure the narrowest door it has to go through, then the turn at the bottom of the stairs. Bring both numbers and we’ll check them with you.', shot: 'A tape measure across a doorway' },
+        { day: 3, time: '12:30', channel: 'instagram', cp: 'Lie on a mattress for ten minutes, on the side you sleep on. Shoes off. Nobody here will hurry you.', shot: 'A made-up bed in a shop, with a pair of shoes beside it' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'One left: the green armchair from the window. It has a small scuff on the back leg, so it’s going for less. Come and sit in it.', shot: 'A green armchair in a shop window' },
+      ],
+    },
+    faq: [
+      ['How do we compete with online mattress brands?', 'Offer ten minutes lying down before they pay, delivery by people who know the area and a name to ring if it’s wrong. Then post about each of those.'],
+      ['Do we need a professional photographer?', 'No. Daylight, a tidy corner and one thing in the picture that shows the size, such as a mug or a chair.'],
+      ['Can we post about finance?', 'You can, but it’s a financial promotion and has to be clear and fair by itself. Check you have the Financial Conduct Authority permission you need, then get your lender to approve the words.'],
+    ],
+  },
+
+  {
+    slug: 'hauliers-and-couriers',
+    group: 'Professional services and industry',
+    one: 'a haulage or courier firm',
+    also: ['haulage', 'haulier', 'courier', 'logistics', 'transport company', 'lorry', 'hgv', 'man and van', 'delivery driver'],
+    checked: '22/12/2026',
+    name: 'Hauliers and couriers',
+    short: 'Find drivers and customers, and keep phones out of the cab.',
+    title: 'Social media for hauliers and couriers | Kanosena',
+    description:
+      'Post ideas that help UK hauliers and couriers find drivers and regular customers, with a 2027 plan and the law on filming from the cab and job adverts.',
+    h1Html: '<span class="hl">Social media</span> for hauliers and couriers',
+    lede:
+      'You’re talking to two groups: people who might drive for you and firms with something to move. Both want to know the same thing. Do you turn up?',
+    ideasIntro: 'The yard at six in the morning is better than any stock photo.',
+    ideas: [
+      ['Where we’re going', 'This week’s regular runs, and the space on the way back.'],
+      ['How we strapped it', 'An awkward load, tied down properly, before it left.'],
+      ['A driver’s day', 'Start time, stops, tea, home by when.'],
+      ['Meet the lorry', 'What it carries, how high it is and who keeps it clean.'],
+      ['Shut roads', 'The closure that will slow everyone down tomorrow.'],
+      ['We’re hiring', 'Pay, hours, nights away. In the first line.'],
+    ],
+    year: [
+      ['January', 'Job hunting. “HGV driver jobs” searches run about a third above average.'],
+      ['March and April', 'Easter, 26 to 29 March. Say which days you’re running.'],
+      ['May to August', 'Bank holidays, roadworks and drivers’ own holidays. Book cover and say so.'],
+      ['September', 'Shops start stocking up. Tell customers how much notice you need.'],
+      ['October and November', 'It gets busier every week. Post last collection dates, not offers.'],
+      ['December', 'Couriers are flat out until Christmas Eve, so post cut-offs and delays. Hauliers can post shutdown dates and thank the drivers.'],
+    ],
+    rules: [
+      {
+        h: 'Never film while driving',
+        p: 'It’s illegal to hold a phone to film or take a photo, even when you’re stopped in traffic. The usual penalty is six points and £200, and a court can fine a lorry driver up to £2,500. Take the picture once you’re safely parked.',
+        src: ['Using a phone when driving (GOV.UK)', 'https://www.gov.uk/using-mobile-phones-when-driving-the-law'],
+      },
+      {
+        h: 'Write job posts that anyone suitable can answer',
+        p: 'Avoid words about age, such as “young” or “recent graduate”, and job titles that suggest a man or a woman. Ask for the licence and the skills. If a language matters, name the language and not the nationality.',
+        src: ['How to advertise a job (Acas)', 'https://www.acas.org.uk/hiring-someone/how-to-advertise-a-job'],
+      },
+      {
+        h: 'Only offer work your licence covers',
+        p: 'In Great Britain you need an operator’s licence for most vehicles over 3,500 kg, counting the trailer. A restricted licence covers your own goods only, so you can’t sell space to other firms on it. Northern Ireland has its own rules.',
+        src: ['Types of goods vehicle licence (GOV.UK)', 'https://www.gov.uk/being-a-goods-vehicle-operator/types-of-licence'],
+      },
+      {
+        h: 'Be exact about green claims',
+        p: '“Greener deliveries” needs proof. “Two of our nine vans are electric” is a fact you can show. Say which part of the work it covers.',
+        src: ['Making environmental claims on goods and services (CMA)', 'https://www.gov.uk/government/publications/green-claims-code-making-environmental-claims/environmental-claims-on-goods-and-services'],
+      },
+      {
+        h: 'Check what’s in the picture',
+        p: 'Labels show names and addresses. A load can show who your customer is and what’s worth stealing. Ask before you post it, and wait until it’s been delivered.',
+      },
+    ],
+    example: {
+      label: 'Example haulage firm',
+      cards: [
+        { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', shot: 'An open trailer with space beside a few pallets' },
+        { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', shot: 'A clean lorry parked in a yard' },
+        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps, two boards and a lot of blanket. This stone fireplace got there without a chip, and yes, the customer said we could show you.', shot: 'A wrapped load strapped down in a van, before it left' },
+      ],
+    },
+    faq: [
+      ['Does social media help find drivers?', 'It can. A third of the 16 to 25-year-olds in one survey said it influences their choice of career. For older drivers, ask your own team to share the post, because they know who’s fed up elsewhere.'],
+      ['Can we use dashcam clips?', 'Think hard first. Number plates and faces can identify people, and a clip of a near miss might be needed by an insurer or the police. Leave those off your page.'],
+      ['We only deal with businesses. Is it worth it?', 'Yes, but keep it small: one post a week showing the kind of load you want more of, so there’s something recent when a buyer looks you up.'],
+    ],
+  },
 ];
 
 export const professionResearch = {
@@ -3231,6 +3581,152 @@ export const professionResearch = {
       ['Ask us', 'Someone asked how to cook [cut] without drying it out. [Step], then [step]. Rest it for [time]. Ask at the counter if yours is a different size.', 'The cut, wrapped', 'Friday', 'Check the safe temperature.'],
       ['Order by', 'Christmas orders close on [date]. A [size] feeds [number] and costs [price]. Pay [deposit] now. Collect on [days], [hours].', 'The order book', 'October onwards', 'Say what happens if you sell out.'],
       ['Less waste', 'Got [leftover] from Sunday? Make [dish] with it. We’ve got [bones or extra] for [price] if you want to make [thing].', 'The leftovers dish', 'Monday', 'Say how long it keeps.'],
+    ],
+  },
+
+  pubs: {
+    lead: 'Show the room and the roast before the drinks. When people were asked about their perfect pub, a cosy atmosphere, a beer garden and proper pub food came out close together.',
+    facts: [
+      ['Cosy beats stylish', 'In a June 2026 poll of 2,087 UK adults about the perfect pub, 33% chose a cosy, traditional atmosphere and 6% a modern, stylish one. A beer garden got 32% and pub food 31%.', ['The perfect pub (More in Common for the BBPA)', 'https://www.beerguild.co.uk/news/what-makes-the-perfect-pub-new-polling-reveals-all-on-bank-holiday']],
+      ['Money keeps regulars at home', 'In a July 2025 survey of 833 adults who go to a pub at least once a month, 45% said they were going less often because of the cost of living. Say what a meal costs, and what’s free, like the garden or the band.', ['Pub visits (YouGov for the BBPA)', 'https://www.beerguild.co.uk/news/polling-shows-nearly-half-of-uk-public-visiting-pubs-less']],
+      ['Roasts in October, gardens in May', 'UK Google searches for “Sunday roast near me” run about 60% above average in October. “Beer garden near me” is more than double its average in May and June, and close to nothing in January.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for what’s on and the roast. Instagram for plates, the garden and the dog. Keep your Google opening hours right as well.'],
+      ['How often', 'Three or four a week. Post the roast on Thursday or Friday, while people are still making plans.'],
+    ],
+    dates: [
+      ['Six Nations', '5 February to 13 March', 'Mid January', 'Which matches you’re showing, and food before kick-off'],
+      ['Mother’s Day', '7 March', 'Early February', 'The menu, the price and the sittings'],
+      ['Garden weather', 'May and June', 'The first warm weekend', 'A photo of the garden that morning'],
+      ['Father’s Day', '20 June', 'Late May', 'One dish, and how to book'],
+      ['Roast season', 'October', 'Mid September', 'What’s on the plate, veggie one included'],
+      ['Men’s Rugby World Cup', '1 October to 13 November', 'Early September', 'Which mornings you’ll open, and breakfast'],
+      ['Christmas parties', 'December', 'September', 'Group sizes, deposits and dates left'],
+    ],
+    drafts: [
+      ['Sunday roast', 'This Sunday: [meat], [meat] or [veggie option], with [sides]. [Price] each, [price] for children. We serve from [time] until it’s gone. Book on [number].', 'Last week’s plate', 'Thursday', 'Check the allergens list matches.'],
+      ['Quiz night', '[Day], [time]. Teams of up to [number], [price] each. This week’s odd round is [subject]. The kitchen shuts at [time], so eat first.', 'The answer sheets', 'The day before', 'Say what the prize is. In Scotland, it can’t be a drink unless it’s sealed and taken home.'],
+      ['New on the bar', 'We’ve put on [beer] from [brewery] in [place]. It’s [strength], it tastes of [real description] and we’ve got [quantity]. There’s [alcohol-free option] too.', 'The pump clip', 'The day it goes on', 'Give the strength as a fact. Don’t make it the selling point.'],
+      ['Garden’s open', 'The garden’s dry and there are [number] tables in the [sun or shade]. We’re serving food outside until [time]. Dogs [welcome or not].', 'The empty garden', 'That morning', 'Look out of the window first.'],
+      ['We’re hiring', 'We need [role] for [shifts]. It pays [rate], tips are [how they’re shared] and you’ll finish by [time]. Ask for [name], or message us.', 'The kitchen or bar before opening', 'When you need someone', 'Don’t ask for “barmaids” or “young” staff.'],
+      ['Christmas hours', 'Christmas Eve: [hours]. Christmas Day: [hours or closed]. Boxing Day: [hours]. New Year’s Eve: [hours and plan]. The kitchen closes [time] before the bar.', 'The front door with its lights on', 'Early December, then pin it', 'Change your Google hours the same day.'],
+    ],
+  },
+
+  'travel-agents': {
+    lead: 'Post what you know that a search can’t tell people. About one in five adults told ABTA they’d had holiday ideas from a travel agent or tour operator, and twice as many had them from people they know.',
+    facts: [
+      ['Friends first, then a search', 'ABTA asked 2,082 UK adults in July and August 2026 where they’d found holiday ideas in the past year. Family and friends came top with 42%, then general internet searches with 37%. Travel agents and tour operators had 21%.', holidayHabits],
+      ['They come to you to make it easier', 'In the same survey, 38% of people who’d booked a holiday abroad had used a travel professional. The top reasons were how easy it was (60%), saving time (45%) and value for money (44%).', holidayHabits],
+      ['January, June and July', 'UK Google searches for “travel agents” run about 36% above average in January. “All inclusive holidays” peaks in June, and “last minute holidays” in July, at 85% above.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook, where families plan together. Add Instagram if you travel often enough to have your own pictures.'],
+      ['How often', 'Three a week: a place, a tip and an offer you’ve checked that day. In January, one a day if you can keep the prices right.'],
+    ],
+    dates: [
+      ['January rush', 'January', '27 December', 'Opening hours, and what to bring to an appointment'],
+      ['Easter getaways', '26 to 29 March', 'Mid January', 'Short flights and what’s open'],
+      ['Summer holidays', 'July and August', 'January, then again in May', 'School dates and airports near you'],
+      ['Late deals', 'July', 'Late June', 'What’s left today'],
+      ['Winter sun', 'November to February', 'September', 'Real temperatures, month by month'],
+      ['Next summer', 'Summer 2028', 'When flights go on sale', 'Who should book early, and who can wait'],
+    ],
+    drafts: [
+      ['I’ve been there', '[Name] stayed at [hotel] in [month]. Best thing: [detail]. Worst thing: [detail]. It suits [who], and it’s [time] from [airport] by [transport].', 'Their own photo', 'Midweek evening', 'If the hotel or operator paid for the trip, say so at the start.'],
+      ['An offer', '[Hotel], [place]. [Nights] from [airport] on [date], [board]. [Price] a person, based on [number] sharing. Checked at [time] today. [ATOL wording, with the holder’s name and number].', 'A photo you’re allowed to use', 'Within the hour', 'Take it down when it goes. Include every fee they can’t avoid.'],
+      ['Before you fly', 'Going to [country]? You’ll need [document or rule]. Check [official page] before you book and again [time] before you go, because it changes.', 'A suitcase by a door', 'When people ask', 'Copy it from GOV.UK that day, and link to it.'],
+      ['Where’s warm', 'In [month] it’s usually about [temperature] in [place], [temperature] in [place] and [temperature] in [place]. The sea is warmest in [place]. The shortest flight is [place].', 'A beach you’ve been to', 'Six months before', 'Use official averages, not a hotel’s website.'],
+      ['Sorted', 'A family going to [place] had [problem] on [day]. We [what you did], and they were [result] by [time]. That’s what we’re here for on [phone hours].', 'The desk and the phone', 'After it’s over', 'Ask them first. Leave out names.'],
+      ['Come and see us', 'We’re at [address] until [time] on [days]. Bring [things], a rough budget and the dates you can’t do. It takes about [length of time].', 'The shop front', 'Early January', 'Say if you charge a fee.'],
+    ],
+  },
+
+  'kitchen-and-bathroom-showrooms': {
+    lead: 'Show the worn-out room as well as the new one. In surveys of homeowners who use Houzz, the most common reason for starting was that the old kitchen or bathroom was falling apart.',
+    facts: [
+      ['It starts with something broken', 'In a late 2025 survey of 402 UK homeowners on Houzz who’d just done up a kitchen, were doing one or planned to start within six months, 37% said the old one had worn out or didn’t work. For 32% it was a new home they wanted to make their own.', ['Kitchen Trends Study 2026 (Houzz UK)', 'https://st.hzcdn.com/static/econ/UK2026HouzzKitchenTrendsReport.Final.pdf']],
+      ['Most bathrooms get a professional', 'In June 2026 Houzz asked 569 UK homeowners with a bathroom project. 88% hired someone: 47% used a general tradesperson, 45% a bathroom fitter and 25% a bathroom designer. Some used more than one.', ['Bathroom Trends Study 2026 (Houzz UK, in kbbfocus)', 'https://kbbfocus.com/news/6510-key-findings-from-the-2026-uk-houzz-bathroom-trends-study']],
+      ['January is your month', 'UK Google searches for “kitchen showroom near me” run about 38% above average in January and 47% below in December. Bathrooms follow the same pattern.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for finished rooms and close-ups. Facebook for local people, opening hours and reviews.'],
+      ['How often', 'Two a week. One finished job gives you the corner, the cupboard, the worktop and the owner’s verdict.'],
+    ],
+    dates: [
+      ['New year visits', 'January', 'Boxing Day', 'Opening hours, and what to measure'],
+      ['Easter fitting', '26 to 29 March', 'January', 'Whether you can still do it, honestly'],
+      ['Summer extensions', 'June to August', 'March', 'When to order so the units meet the builder'],
+      ['In time for Christmas', 'December', 'Early August', 'Your last date to order'],
+      ['Black Friday', '26 November', 'Early November', 'Only if the price is a real drop'],
+    ],
+    drafts: [
+      ['Finished this week', 'A [style] kitchen in [area]. The old one had [problem]. We moved [thing], added [thing] and kept [thing]. It took [length of time], start to finish.', 'The same corner, before and after', 'A week after fitting', 'Get the owner’s yes in writing.'],
+      ['What it cost', 'This room came to [total], including VAT. [Share] went on units, [share] on the worktop and [share] on fitting. It doesn’t include [what’s missing].', 'The finished room', 'Monthly', 'Ask the owner. Add it up again.'],
+      ['Worktops, honestly', '[Material] marks if you [action]. [Material] doesn’t, but it [drawback]. For a house with [who lives there], we’d choose [material].', 'Samples in daylight', 'Any quiet day', 'Check the maker’s care sheet.'],
+      ['Fitting diary', 'Day [number] in [area]. The [trade] has finished [job]. Tomorrow it’s [job]. The family are cooking on [arrangement] until [day].', 'The half-built room', 'During a job', 'Nothing that shows the address.'],
+      ['Sale', '[Range] is [price] until [date]. It was [price] from [date] to [date]. That’s for [what’s included]. Fitting is [price or how it’s worked out].', 'The exact range on sale', 'The first day', 'Keep proof of the old price. End it when you said.'],
+      ['Bring this with you', 'Coming in on [day]? Bring [measurements], [photo] and your list of [annoyances]. Allow [length of time]. Parking is [where].', 'The showroom door', 'Friday', 'Check the hours are right.'],
+    ],
+  },
+
+  'bed-and-furniture-shops': {
+    lead: 'Get people to come in and lie down. More beds are bought online than in shops now, but four in ten buyers in a 2026 survey still bought in store.',
+    facts: [
+      ['Online leads, shops aren’t far behind', 'In an August 2026 survey of 1,000 UK adults who’d bought a new bed or mattress in the past year, 55% bought online and 41% in a shop.', bedBuying],
+      ['They won’t remember the brand', 'In the same survey, 40% couldn’t name the brand they’d bought. Talk about how it feels and how big it is before you mention the maker.', bedBuying],
+      ['Some look on social media first', 'In the 2025 survey, also of 1,000 buyers, 20% had used social media to research a bed or mattress. Among people aged 25 to 34 it was 38%.', ['Bed-buying survey 2025 (National Bed Federation, in Interior Daily)', 'https://www.interiordaily.com/article/9753716/national-bed-federation-reveals-how-beds-budgets-and-behaviour-are-shifting-in-2025/']],
+      ['Sales are a winter habit', 'UK Google searches for “mattress sale” run at about twice their average in December and nearly that in January. “Bed shop near me” is highest in January and October.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for deliveries, sales and last ones left. Instagram for rooms and close-ups of fabric.'],
+      ['How often', 'Three a week. Friday matters most, because people go furniture shopping on Saturday.'],
+    ],
+    dates: [
+      ['May bank holidays', '3 and 31 May', 'Mid April', 'Opening hours, and one thing worth the drive'],
+      ['Moving out', 'August and September', 'July', 'Small beds, desks and quick delivery'],
+      ['Nights in', 'October', 'Mid September', 'Armchairs, lamps and rugs'],
+      ['Black Friday', '26 November', 'Early November', 'What’s in it, and what isn’t'],
+      ['Christmas delivery', 'December', 'Late October', 'The last day to order'],
+      ['Winter sale', '26 December to January', 'Mid December', 'A few real prices, and your hours: 26 December is a Sunday'],
+    ],
+    drafts: [
+      ['Will it fit?', 'The [sofa] is [width] wide and [depth] deep. With the feet off it goes through a [width] doorway. Measure [place] at home before you come in.', 'The tape measure on the sofa', 'Midweek', 'Measure it yourself. Don’t copy the brochure.'],
+      ['Try these three', 'Side sleeper? Start with the [mattress]. If your partner wants it firmer, lie on the [mattress]. On a budget, try the [mattress] at [price].', 'The three beds', 'Friday', 'Don’t say it will fix a bad back.'],
+      ['One left', 'Last [item] in [colour], [price]. It was [price] and it’s cheaper because [real reason]. We can deliver to [area] on [day].', 'The item, and the mark', 'When it’s true', 'Take it down when it’s sold.'],
+      ['Out on the van', 'We’re delivering to [places] on [day]. If you’re nearby and want [item] taken away, tell us by [time]. It costs [price].', 'The van, loaded', 'The day before', 'You need to be a registered waste carrier to take old furniture away.'],
+      ['Sale', '[Item] is [price] until [date]. We sold it at [price] from [month] to [month]. Delivery is [price or how it’s worked out].', 'The item with its ticket', 'The first morning', 'Keep records of the old price, and stop when you said you would.'],
+      ['Made by', 'This [item] was made by [maker] in [place]. The frame is [material], the seat is [filling] and it’s guaranteed for [years]. You can change [option].', 'The underside or a cut-away', 'Any time', 'Check where it’s made with the supplier.'],
+    ],
+  },
+
+  'hauliers-and-couriers': {
+    lead: 'Put the pay, the hours and the route in the first line. Many young people like the idea of driving for a living, and long hours are their biggest worry.',
+    facts: [
+      ['Driving appeals, long hours don’t', 'In a September 2025 survey of 1,001 people in the UK aged 16 to 25, 58% found a driving career in transport appealing. Flexibility was the biggest draw at 47%, and long hours the biggest worry at 45%.', youngDrivers],
+      ['Social media has a say', 'Asked what influences their choice of career, 33% of the same group said social media. Parents came first with 50%, so write a post a parent could forward.', youngDrivers],
+      ['People want to know where it is', 'In Ofcom’s 2026 survey of 4,179 people who’d used a delivery company in the past six months, 79% wanted something improved. Better tracking came top with 18%, and following delivery instructions had 15%.', ['Experience of parcel delivery services 2026 (Yonder for Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/postal-services/monitoring-reports/2026-27/experience-of-parcel-delivery-services-2026-report.pdf']],
+      ['Both searches start the year high', 'UK Google searches for “HGV driver jobs” run about 34% above average in January, and “haulage companies near me” about 23% above.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for drivers and local jobs. LinkedIn, which we’re still adding, is where transport managers and buyers are.'],
+      ['How often', 'One or two a week. Add a job post whenever you’re hiring, and take it down when you’re not.'],
+    ],
+    dates: [
+      ['New year hiring', 'January', 'Late December', 'Pay, hours, nights out'],
+      ['Easter', '26 to 29 March', 'Early March', 'Days you’re running and last collections'],
+      ['Summer cover', 'July and August', 'May', 'Short contracts, and who to ring'],
+      ['The autumn build-up', 'October to December', 'August', 'How much notice you need'],
+      ['Christmas shutdown', 'December', 'Mid November', 'Last collection, first day back'],
+    ],
+    drafts: [
+      ['Driver wanted', '[Licence] driver, based in [place]. [Days], starting at [time]. [Number] nights away. It pays [amount] a [hour or week]. Ring [name] on [number].', 'The actual lorry', 'Sunday evening', 'Put the pay in. Leave out anything about age.'],
+      ['Space on the way back', 'We’ve got [space] coming back from [place] on [day]. It suits [type of load]. Tell us the size, the weight and the postcode by [time].', 'The empty trailer', 'Two days before', 'Check it fits your licence and insurance.'],
+      ['How we moved it', 'This [load] weighed [weight] and couldn’t be [tipped or stacked]. We used [equipment] and it took [length of time]. It’s now in [area].', 'The load, strapped', 'After delivery', 'Ask the customer. Have whoever checks your loads look at the picture first.'],
+      ['Meet the driver', '[First name] has driven for us for [length of time], mostly to [places]. Best stop: [café]. Always in the cab: [item].', 'Them beside the cab, parked', 'Monthly', 'Ask them, and let them read it first.'],
+      ['Road closed', 'The [road] is shut at [place] until [date]. Deliveries to [areas] may be [length of time] late. We’ll ring you if yours is one of them.', 'A map or the sign', 'As soon as you know', 'Link to the official notice.'],
+      ['Last collections', 'Our last collection before [holiday] is [day] at [time]. We’re back on [day]. For anything urgent, ring [number] before [time].', 'The yard gate', 'Four weeks before, then one', 'Tell regular customers yourself first.'],
     ],
   },
 };

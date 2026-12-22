@@ -25,9 +25,18 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so
   the page doesn't jump.
-- **Price and trial.** The words assume self-service sign-up is open and the
-  trial charges by itself, so publish them only at step D8 of
-  `ours/docs/go-live.md`, never before. The price, the short trial line and
+- **Two parts.** The site can go live before anyone can sign up. `public/` holds
+  that first part: every page says accounts are by invitation, and the price, the
+  trial and the three comparison guides are left out. The second part goes live
+  at step D8 of `ours/docs/go-live.md`, never before: change the default of
+  `sign-up` in `build-pages.mjs` to `open`, build and commit. To look at it
+  first, run `node ours/site/build-pages.mjs --sign-up open`, then the plain
+  command to go back. The words of each part sit in `access` in
+  `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
+  comments in `home.html` and `sample-week.html`. The specs build and check both
+  (`pages/site.ts`, `pages/access.spec.ts`).
+- **Price and trial (second part).** The words assume the trial charges by
+  itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
   and `TRIAL_EXPIRY` in `build-pages.mjs`. They must match Standard in
   `ours/autumn/catalogue.ts` (a test compares the price, channels and trial

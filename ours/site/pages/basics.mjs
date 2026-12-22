@@ -10,7 +10,7 @@
 // - Other companies' studies are named and linked. We have no timing data of
 //   our own, so never imply that we do.
 // - Kanosena claims match the homepage. The price and trial come from
-//   TRIAL_SHORT in build-pages.mjs.
+//   `access` in build-pages.mjs.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 
 export const BASICS_PATH = '/guides/';
@@ -325,7 +325,7 @@ function calendarPage(esc, { hubPath }) {
   };
 }
 
-function schedulePage(esc, { accountsPath, trialShort }) {
+function schedulePage(esc, { accountsPath, access, compared }) {
   return {
     path: SCHEDULE_PATH,
     name: 'How to schedule Facebook and Instagram posts',
@@ -407,8 +407,8 @@ function schedulePage(esc, { accountsPath, trialShort }) {
   <section id="kanosena">
     <div class="wrap narrow prose">
       <h2>Do you need a scheduling tool?</h2>
-      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need. If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.</p>
-      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
+      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
     </div>
   </section>

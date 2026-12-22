@@ -3,10 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { site } from './site';
 import { trades } from './trades.mjs';
 import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
 
-const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
+// Once sign-up opens. access.spec.ts checks the site before that.
+const root = site('open');
+const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const sample = read('sample-week/index.html');
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 const LOGIN_URL = 'https://app.kanosena.com/auth/login';
@@ -19,7 +22,7 @@ const NON_MARKETING_PAGES = new Set([
 // This is a standalone script loaded by a deferred script tag, with no module exports.
 const sampleScript = '../public/sample-week/week.js';
 const publicFiles = (folder = ''): string[] =>
-  readdirSync(join(__dirname, '..', 'public', folder), { withFileTypes: true }).flatMap((entry) => {
+  readdirSync(join(root, folder), { withFileTypes: true }).flatMap((entry) => {
     const path = folder ? `${folder}/${entry.name}` : entry.name;
     if (entry.isDirectory()) return publicFiles(path);
     return entry.isFile() ? [path] : [];
@@ -242,7 +245,7 @@ it('ships every link preview as a 1200 × 630 JPEG that is quick to fetch', () =
   const files = publicFiles().filter(file => /^share\//.test(file));
   expect(files).toEqual(expect.arrayContaining(['home', 'assistants', 'roofers', 'guides'].map(name => `share/${name}.jpg`)));
   for (const file of files) {
-    const jpg = readFileSync(join(__dirname, '..', 'public', file));
+    const jpg = readFileSync(join(root, file));
     expect(jpg.subarray(0, 3).toString('hex'), file).toBe('ffd8ff');
     const size = jpg.indexOf(Buffer.from([0xff, 0xc0]));
     expect([jpg.readUInt16BE(size + 7), jpg.readUInt16BE(size + 5)], file).toEqual([1200, 630]);

@@ -3,7 +3,6 @@
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
 // own, is named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
-import { comparisons } from './compare.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
 import { groups, trades } from './trades.mjs';
@@ -17,7 +16,7 @@ const rows = (esc, items) => items.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>$
 const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
-export function guideMain(t, { crumbs, closing, checked, esc }) {
+export function guideMain(t, { crumbs, closing, more, checked, esc }) {
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const plural = t.h1Html.replace(/^.* for /, '');
@@ -87,7 +86,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
           </li>`).join('\n          ')}
         </ul>
       </section>
-      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
+      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>
 
       <section id="start">
         <h2>When should ${esc(t.one)} start posting?</h2>
@@ -142,7 +141,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
 </main>`;
 }
 
-export function hubMain(hub, { crumbs, closing, accountsPath, email, esc }) {
+export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, esc }) {
   const guide = ({ slug, name, short, also = [] }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
@@ -179,13 +178,13 @@ export function hubMain(hub, { crumbs, closing, accountsPath, email, esc }) {
       </ul>
     </section>
 
-    <section class="group" id="compare">
+    ${compared.length ? `<section class="group" id="compare">
       <h2>Tools and costs</h2>
       <ul class="tiles">
-        ${comparisons.map(page).join('\n        ')}
+        ${compared.map(page).join('\n        ')}
       </ul>
     </section>
-
+` : ''}
     <section class="group" id="not-listed">
       <h2>Can’t find yours?</h2>
       <p class="intro">You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule. Email <a href="mailto:${email}">${esc(email)}</a> and tell us what you do: it helps us choose the next guide.</p>
