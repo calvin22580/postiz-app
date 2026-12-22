@@ -8,6 +8,7 @@ import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.compon
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { showChannelLimit } from '@gitroom/frontend/ours/plans/channel.limit'; // OURS (2026-11-18): plan channel limit message
 import { afterSignedOut } from '@gitroom/frontend/ours/editor/signed.out'; // OURS (2026-12-21): keep unsaved editor text visible when signed out
+import { watchAnswers } from '@gitroom/frontend/ours/calendar/calendar.answer'; // OURS (2026-12-22): a Calendar save hears its answer
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -79,6 +80,11 @@ function LayoutContextInner(params: { children: ReactNode }) {
           window.location.href = '/launches?onboarding=true';
           return true;
         }
+        // OURS (2026-12-22): billed by Autumn, a new owner has no plan until they start the free trial there.
+        if (response.headers.get('onboarding') === 'plan') {
+          window.location.href = '/plan';
+          return true;
+        }
         window.location.href = isGeneral
           ? '/launches?onboarding=true'
           : '/analytics?onboarding=true';
@@ -146,7 +152,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
     []
   );
   return (
-    <FetchWrapperComponent baseUrl={backendUrl} afterRequest={afterRequest}>
+    <FetchWrapperComponent baseUrl={backendUrl} afterRequest={watchAnswers(afterRequest) /* OURS (2026-12-22): hand a Calendar save its answer as it arrives, before any question about it */}>
       {params?.children || <></>}
     </FetchWrapperComponent>
   );

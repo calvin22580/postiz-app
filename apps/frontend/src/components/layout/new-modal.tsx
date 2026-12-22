@@ -438,7 +438,7 @@ export const useDecisionModal = () => {
           title,
           askClose: false,
           destructive,
-          onClose: () => res(false),
+          onClose: () => (newRes ? newRes(false) : res(false)), // OURS (2026-12-22): closing with X, Escape or a click outside answers No, as upstream's own decisions do, so areYouSure and deleteDialog settle
           children: (
             <DecisionModal
               onlyApprove={onlyApprove}

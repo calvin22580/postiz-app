@@ -1,0 +1,31 @@
+/* OURS (2026-12-21): free guides (/guides/), on top of the shared marketing frame. */
+.months { display: grid; gap: 20px }
+.months .year { padding: 28px; border-radius: 26px }
+.months h3 { font: 400 26px/1.3 var(--k-font-display) }
+.months h3 + p { margin-top: 8px; font-size: 17px }
+.months dl { margin-top: 18px; border-top: 1px solid var(--k-line) }
+.months dd b { color: var(--k-ink); font-size: 17px }
+.where { display: inline-block; margin-left: 4px; padding: 0 9px; border-radius: 8px; background: var(--k-butter); color: var(--k-ink); font-size: 14px; font-weight: 650 }
+.table-wrap { overflow-x: auto; background: white; border-radius: var(--k-radius-lg); box-shadow: var(--k-shadow-card) }
+.table-wrap:focus-visible { outline: 3px solid var(--k-violet-deep); outline-offset: 3px }
+.table-wrap table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 16px; overflow-wrap: normal }
+.table-wrap caption { position: absolute; left: -999px }
+.table-wrap th, .table-wrap td { padding: 14px 20px; text-align: start; vertical-align: top; border-top: 1px solid var(--k-line) }
+.table-wrap thead th { border-top: 0; background: var(--k-ink); color: white }
+@media (max-width: 680px) {
+  .months .year { padding: 20px 18px }
+  .table-wrap th, .table-wrap td { padding: 12px 14px }
+  .fit table { min-width: 0; font-size: 14px }
+  .fit th, .fit td { padding: 11px 7px }
+}
+/* OURS (2026-12-22): the researched sections on the trade guides. */
+.ideas .src { display: inline-block; margin-top: 12px; font-size: 15px }
+.plan { margin-top: 28px }
+.drafts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 28px }
+.drafts h3 { font: 400 19px/1.38 var(--k-font-display); margin-bottom: 12px }
+.drafts .example-post { padding: 20px 22px; font-size: 17px }
+.drafts mark { padding: 1px 5px; border-radius: 6px; background: var(--k-butter); color: var(--k-ink) }
+.drafts dl { margin: 14px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 16px }
+.drafts dt { font-weight: 700 }
+.drafts dd { margin: 0; color: var(--k-muted) }
+@media (max-width: 900px) { .drafts { grid-template-columns: 1fr } }

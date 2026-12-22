@@ -133,9 +133,10 @@ def autumn_stored(side):
     return INVENTORY + STRIPE + AUTUMN_SECRETS + ([{"name": AUTUMN_LOCKS[side]}] if side else [])
 
 
-# Sign-up runs beside Autumn's live side only.
+# Sign-up runs beside Autumn's live side only, once payments are open: the
+# free trial starts with a card (2026-12-22).
 AUTUMN_FIRST_FIVE = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, side)
-                     for name, cfg, env, side in AUTUMN_STAGES if side == "live"]
+                     for name, cfg, env, side in AUTUMN_STAGES if name == "autumn-live-sales"]
 
 
 class ReleaseTest(unittest.TestCase):
@@ -801,11 +802,13 @@ esac
                     self.check(email, env, "", name)
                     self.locks(email, env, [n for n in inventory if n["name"] != "OURS_BILLING_REVIEW_EMAIL"])
                 self.locks(cfg, env, inventory)
-        # Sign-up never runs while Autumn bills on its test side.
-        for cfg, env in [(AUTUMN_TEST, CLOSED), (AUTUMN_TEST_SALES, AUTUMN_TEST_OK)]:
+        # Sign-up never runs while Autumn bills on its test side, or on its
+        # live side with payments closed.
+        for cfg, env, side in [(AUTUMN_TEST, CLOSED, "test"), (AUTUMN_TEST_SALES, AUTUMN_TEST_OK, "test"),
+                               (AUTUMN_LIVE, CLOSED, "live")]:
             both = {**env, "FIRST_FIVE_CONFIRMED": "true"}
-            self.check(first_five(cfg), both, autumn_stored("test"))
-            self.check(first_five(cfg), both, autumn_stored("test"), None, "--before-inventory")
+            self.check(first_five(cfg), both, autumn_stored(side))
+            self.check(first_five(cfg), both, autumn_stored(side), None, "--before-inventory")
 
     def test_autumn_sales_need_their_own_confirmation(self):
         flags = ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED",

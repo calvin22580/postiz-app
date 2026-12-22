@@ -8,7 +8,7 @@ import { postWorkflowV113 } from '../workflows/post-workflows/post.workflow.v1.1
 const { queues, sleep } = vi.hoisted(() => ({ queues: { main: {}, provider: {} }, sleep: vi.fn() }));
 vi.mock('@temporalio/workflow', async () => ({
   ...await import('@temporalio/common'),
-  defineSignal: vi.fn(), setHandler: vi.fn(), sleep,
+  defineSignal: vi.fn(), setHandler: vi.fn(), sleep, startChild: vi.fn(),
   proxyActivities: ({ taskQueue }: { taskQueue?: string }) => new Proxy({}, {
     get: (_, key) => (...args: any[]) =>
       Reflect.get(taskQueue ? queues.provider : queues.main, key)(...args),
@@ -77,7 +77,7 @@ it('leaves the draft alone when it was put back before its run first read it', a
 });
 
 it('repeats a published post, but not one put back to draft', async () => {
-  row.state = 'PUBLISHED';
+  row = { ...row, state: 'PUBLISHED', intervalInDays: 7 } as typeof row;
   await run(true);
   expect(publish).toHaveBeenCalledTimes(1);
   row.state = 'DRAFT';

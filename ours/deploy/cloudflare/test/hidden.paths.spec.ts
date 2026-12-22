@@ -22,6 +22,12 @@ describe('hidden paths', () => {
     }
   });
 
+  it('hides the health counts our alerts read', () => {
+    for (const path of ['/api/ours/health', '/api/ours/health/', '/api/ours/health?since=x', '/api/OURS//Health', '/api/x/..%2fours/health'])
+      expect(isHiddenPath(at(path)), path).toBe(true);
+    expect(isHiddenPath(at('/api/ours/plan'))).toBe(false);
+  });
+
   it('hides it for every method', () => {
     for (const method of ['HEAD', 'OPTIONS', 'POST']) expect(isHiddenPath(at('/api/docs', method)), method).toBe(true);
   });

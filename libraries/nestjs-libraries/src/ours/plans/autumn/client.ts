@@ -96,6 +96,13 @@ export const isBillingPage = (url: unknown): url is string => {
 const https = z.string().refine(isBillingPage);
 const page = (customerId: string) => z.object({ customer_id: z.literal(customerId), url: https });
 
+const started = (customerId: string) => z.object({
+  customer_id: z.literal(customerId),
+  payment_url: https.nullish(),
+  // a saved card that couldn't be charged (declined, 3D Secure, …)
+  required_action: z.object({ code: z.string() }).nullish(),
+});
+
 const accepted = z.object({}).passthrough();
 const succeeded = z.object({ success: z.literal(true) });
 
@@ -183,21 +190,22 @@ export const autumn = {
       // It also converts the price for customers abroad (29 GBP became 36.01
       // EUR with a 4% fee, 21/12/2026): charge what the plan screen shows.
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, z.object({
-      customer_id: z.literal(customerId),
-      payment_url: https.nullish(),
-      // a saved card that couldn't be charged (declined, 3D Secure, …)
-      required_action: z.object({ code: z.string() }).nullish(),
-    }));
+    }, started(customerId));
   },
 
-  // Stripe's page for saving a card. During the free trial, Standard is
-  // then paid for when the trial ends (the plan's trial is set to "bill").
-  async setupPayment(customerId: string, successUrl: string) {
-    const reply = await call('billing.setup_payment', {
-      customer_id: customerId, success_url: successUrl,
-    }, page(customerId));
-    return reply.url;
+  // OURS (2026-12-22): Stripe's page for starting the free trial: it takes a
+  // card, charges nothing, and Standard is paid for when the trial ends
+  // unless it is cancelled first. The trial is spelled out here, so a
+  // workspace shown "free trial" can never be charged today instead. With a
+  // card already saved it starts without a page (payment_url null).
+  startTrial(customerId: string, planId: string, successUrl: string) {
+    return call('billing.attach', {
+      customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', success_url: successUrl,
+      customize: { free_trial: {
+        duration_length: STANDARD_TRIAL_DAYS, duration_type: 'day', card_required: true, on_end: 'bill',
+      } },
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
+    }, started(customerId));
   },
 
   // Stripe's billing page: cards, invoices, cancelling.
@@ -215,18 +223,13 @@ export const autumn = {
       z.object({ customer_id: z.literal(customerId) }));
   },
 
-  // Starts a plan. A plan with a no-card trial starts at once; anything
-  // that needs paying for returns a payment page instead ("if_required":
-  // "never" would charge a saved card without asking).
-  // trialDays: a free trial of that many days instead of the plan's own (a
-  // workspace from before the move keeps the days it had left), still with
-  // no card and billing when it ends, as the plan's own does.
-  attach(customerId: string, planId: string, trialDays?: number) {
+  // Carries over the free trial of a workspace from before the move, with the
+  // days it had left. It was promised no card and no charge, so it takes no
+  // card and never charges one when it ends ("revert").
+  carryTrial(customerId: string, planId: string, trialDays: number) {
     return call('billing.attach', {
       customer_id: customerId, plan_id: planId, redirect_mode: 'if_required',
-      ...(trialDays !== undefined && {
-        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'bill' } },
-      }),
+      customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'revert' } },
     }, z.object({ payment_url: z.string().url().nullish() }));
   },
 

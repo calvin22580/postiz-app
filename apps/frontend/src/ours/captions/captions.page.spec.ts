@@ -19,9 +19,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.serverFetch }));
-// the English text (the app's translations load asynchronously)
+// the card's translated words, in English (QA R12-004)
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
-  useT: () => (_key: string, text: string) => text,
+  useT: () => (_key: string, fallback: string) => fallback,
 }));
 vi.mock('@gitroom/frontend/ours/captions/captions.hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gitroom/frontend/ours/captions/captions.hooks')>();

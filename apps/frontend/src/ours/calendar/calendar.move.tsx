@@ -10,6 +10,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
+import { useShownRefusals } from '@gitroom/frontend/ours/calendar/calendar.drop';
 import { cardHeld, CardHold, holdCards, holdUntilReloaded, subscribeHolds } from './calendar.hold';
 
 dayjs.extend(utc);
@@ -68,9 +69,11 @@ export async function refusedMove(response: Response, t: Translate) {
     : result.message;
 }
 
-// PUT /posts/:id/date, reloading the calendar with an explanation on a 409.
-// The same function for the cell's whole life, so upstream's drop target
-// needn't list it; it always uses the current calendar view. The card is held
+// PUT /posts/:id/date, reloading the calendar with an explanation on a 409,
+// and showing a refusal meant for the owner (a channel disabled since, QA
+// R13-003) in the editor's words. The same function for the cell's whole
+// life, so upstream's drop target needn't list it; it always uses the current
+// calendar view. The card is held
 // until the server answers. When the calendar then reloads (on a refusal, or
 // `reloads`: the caller reloads it after any answer but a 500), the card stays
 // held until the reload shows the post as the server has it, so its next move
@@ -82,7 +85,7 @@ export async function refusedMove(response: Response, t: Translate) {
 // unchanged, leave the card on the date it no longer has and refuse every
 // move of it; going to another week and back would show the old date too.
 export function useCalendarMove() {
-  const fetch = useFetch();
+  const fetch = useShownRefusals(useFetch());
   const toaster = useToaster();
   const t = useT();
   const { reloadCalendarView } = useCalendar();

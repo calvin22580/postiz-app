@@ -37,9 +37,9 @@ This controls connections, reconnections and manual reactivation. A refused conn
 <!-- OURS (2026-12-16): Calendar replaces the profile as the trial landing. -->
 The first successful password sign-in for a new trial opens **Calendar** with channel setup (`/launches?onboarding=true`). Owners can continue without channels and explore Calendar. Scheduling their own post requires a supported connected account. **Business profile** and **Weekly posts** remain optional. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the Calendar step in place. Later sign-ins use the usual destination.
 
-In Calendar, choose **Add Channel** if needed, then **Create Post**. Review the account, post, date and time before choosing **Schedule** (in the **Post** menu on phones). When the trial ends, new schedules and channel connections pause. Existing scheduled posts and repeats remain scheduled unless cancelled. No automatic charge applies.
+In Calendar, choose **Add Channel** if needed, then **Create Post**. Review the account, post, date and time before choosing **Schedule** (in the **Post** menu on phones). When the trial ends, new schedules and channel connections pause. Existing scheduled posts and repeats remain scheduled unless cancelled. No automatic charge applies. <!-- OURS (2026-12-22) --> With `OURS_BILLING_MODE=autumn` this differs: sign-in goes to Plan and usage, the trial starts there with a card, and it is charged when it ends unless cancelled.
 
-The server remembers this first visit for up to 14 days from account creation, across browsers and even if sign-up closes. A failed password check leaves the reminder alone. On success the server removes it in a single Redis command, so only one simultaneous sign-in can receive the `business-profile` value in the existing `onboarding` header. The app uses a fixed path for that value.
+The server remembers this first visit for up to 14 days from account creation, across browsers and even if sign-up closes. A failed password check leaves the reminder alone. On success the server removes it in a single Redis command, so only one simultaneous sign-in can receive the `business-profile` value (`plan` with `OURS_BILLING_MODE=autumn`) in the existing `onboarding` header. The app uses a fixed path for that value.
 
 ## Wrong and expired codes
 
@@ -91,6 +91,9 @@ All three must be exactly `"true"`, read at start-up (route registration) and on
   (`OURS_STANDARD_TEST_SALES` or `OURS_STANDARD_LIVE_SALES`, with everything
   `hostedStandardSales()` needs) stands in for it, because sales need
   `OURS_TRIAL_ONLY=false`. New accounts still start on a free trial.
+  <!-- OURS (2026-12-22) --> With `OURS_BILLING_MODE=autumn` they start with no
+  plan, and the owner starts the free trial on Plan and usage with a card
+  (`autumn-billing.md`, "The plan screen").
 - `DISABLE_REGISTRATION`: upstream's unrestricted registration stays closed. `/auth/can-register` keeps returning `register: false`.
 
 The private owner invitation (`OURS_OWNER_INVITE`, `ours/docs/owner-invite.md`) is separate. Keep it off while trial sign-up is open.
@@ -102,7 +105,7 @@ Set non-secret switches only through `ours/deploy/cloudflare/wrangler.jsonc` and
 <!-- OURS (2026-12-14): reviewed hosted release modes and exact closure. -->
 ## Hosted release checklist
 
-The checked-in app stays **closed**. The release gate (`pnpm run deploy`, and the **Deploy to Cloudflare (ours)** workflow when GitHub Actions works for this fork) checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. <!-- OURS (2026-12-19) --> First five can also run beside a hosted Standard stage, and then `OURS_TRIAL_ONLY` is `"false"` while sales are open; see "First-five beside Standard" in `ours/deploy/cloudflare/README.md`. Both deploy paths (`pnpm run deploy` and the workflow) now take first five. Direct Wrangler deploys bypass the guard.
+The checked-in app stays **closed**. The release gate (`pnpm run deploy`, and the **Deploy to Cloudflare (ours)** workflow when GitHub Actions works for this fork) checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. <!-- OURS (2026-12-19) --> First five can also run beside a hosted Standard stage, and beside `autumn-live-sales`, and then `OURS_TRIAL_ONLY` is `"false"` while sales are open; see "First-five beside Standard" in `ours/deploy/cloudflare/README.md`. Both deploy paths (`pnpm run deploy` and the workflow) now take first five. Direct Wrangler deploys bypass the guard.
 
 | Mode | `OURS_PUBLIC_TRIALS` | `OURS_PUBLIC_TRIAL_CAP` | Additional requirements |
 |---|---|---|---|
@@ -118,7 +121,7 @@ Keep project-funded provider bindings absent through closure and later releases.
 
 ### Before a separate decision to open
 
-1. Get independent review and explicit approval for the workflow, release, admissions and any spend. Verify the intended Cloudflare account, Worker, current app revision and database. While closed, check existing owners and review accounts can sign in and recover access. Verify the mail, Redis, workspace and security prerequisites above and the 14-day no-card terms. Check checkout is disabled and `OURS_STRIPE_ALLOW_LIVE` absent.
+1. Get independent review and explicit approval for the workflow, release, admissions and any spend. Verify the intended Cloudflare account, Worker, current app revision and database. While closed, check existing owners and review accounts can sign in and recover access. Verify the mail, Redis, workspace and security prerequisites above and the 14-day no-card terms. Check checkout is disabled and `OURS_STRIPE_ALLOW_LIVE` absent. <!-- OURS (2026-12-22) --> Opening beside `autumn-live-sales` is different: the trial starts with a card and is charged when it ends unless cancelled, checkout is open and `OURS_STRIPE_ALLOW_LIVE` is `"true"`. Follow `go-live.md`, D6, for that.
 2. Recount the lifetime reservations described below immediately before opening. <!-- OURS (2026-12-21) --> On 21/12/2026 **two** were used, so six places leave four. Stop on any discrepancy. Never reset or refund the counter. Places cannot be held for named people. A verified applicant can lose the last place to another request, and an uncertain creation can consume one.
 3. While closed, check for any retained tester restriction in repository secrets and variables, deploy inputs and the running Worker. Keep `OURS_PUBLIC_TRIAL_X` and the isolated test setting `OURS_CAPTION_WEEK_BUDGET` absent. Check the effective settings and any private Access rules. Verify both signup requests reach the canonical app. Freeze concurrent changes. The guard checks known repository settings and the current Worker secret inventory by name, including required bindings. It cannot prove account identity, values, inventory completeness, edge rules, the database count or spending limits. Stop if any check is uncertain.
 4. Apply the provider check below. Rehearse manual details, labelled template drafts, factual checks, editing, reload and copying offline. Any separate paid writing test in an existing workspace needs its own approval and ceiling. It cannot authorise spend for new owners. Check channel access, the cost of X writes and lookups, mail and media quotas, and alerts. Redis attempt limits can restart with the container.

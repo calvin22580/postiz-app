@@ -7,6 +7,7 @@ import { CalendarPlanGuard } from './calendar.plan.guard';
 import { stripeClient } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { standardCounter } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler';
+import { STANDARD_RENEWAL_GRACE_MS } from '@gitroom/nestjs-libraries/ours/plans/standard.period';
 // OURS (2026-12-17): use the same provider fake for both database clients.
 import { enableScheduler } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.fixture';
 import { randomUUID } from 'node:crypto';
@@ -492,7 +493,9 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
       undefined, false, where.organizationId, 'Fixture', undefined, 'social', internalId, 'sandbox', '', '', 0,
       undefined, false, refresh
     );
-    return { ...context, end, connect, connections };
+    // Access runs on past the paid period while its renewal is on the way.
+    const stopped = new Date(+end + STANDARD_RENEWAL_GRACE_MS);
+    return { ...context, end, stopped, connect, connections };
   }
 
   // OURS (2026-12-17): exercise real writes after preflight, including
@@ -621,11 +624,23 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
     expect((await a.plans.allowance(where.organizationId, 'postsScheduled')).used).toBe(1);
   });
 
+  it('keeps scheduling and connections open until the renewal wait is over', async () => {
+    const { a, id, stopped, connect, count } = await paid();
+    vi.setSystemTime(+stopped - 1000);
+    await a.save('schedule', channel(id));
+    await connect('new');
+    expect(await count()).toBe(1);
+    vi.setSystemTime(stopped);
+    await expect(a.save('schedule', channel(id))).rejects.toMatchObject({ status: 403 });
+    await expect(connect('late')).rejects.toMatchObject({ status: 403 });
+    expect(await count()).toBe(1);
+  });
+
   it('rolls back an in-flight calendar save and its key, returns the allowance and never dispatches', async () => {
-    const { a, id, model, end, usage, count, read } = await paid();
+    const { a, id, model, stopped, usage, count, read } = await paid();
     model.$use(async (args, next) => {
       const result = await next(args);
-      if (args.model === 'Post' && args.action === 'upsert') vi.setSystemTime(end);
+      if (args.model === 'Post' && args.action === 'upsert') vi.setSystemTime(stopped);
       return result;
     });
     await expect(a.save('schedule', channel(id))).rejects.toMatchObject({ status: 403 });
@@ -656,11 +671,11 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
   });
 
   it('keeps the queue editable and drafts available, blocks direct schedules, retries and promotion', async () => {
-    const { a, id, where, end, usage, read } = await paid();
+    const { a, id, where, stopped, usage, read } = await paid();
     const org = where.organizationId;
     await a.save('schedule', channel(id));
     const [queued] = await read();
-    vi.setSystemTime(end);
+    vi.setSystemTime(stopped);
     const edit = channel(id);
     edit.value[0].id = queued.id;
     await a.save('schedule', edit);
@@ -676,7 +691,7 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
   });
 
   it('serialises the last place and blocks new, copied, restored and disguised connections after expiry', async () => {
-    const { connect, connections, integration, model, where, end, id } = await paid();
+    const { connect, connections, integration, model, where, stopped, id } = await paid();
     await integration();
     await integration();
     await connect('refresh');
@@ -684,7 +699,7 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
     expect(adds.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     expect(adds.find(result => result.status === 'rejected')).toMatchObject({ reason: { status: 403 } });
     await model.integration.updateMany({ where: { ...where, internalId: { in: ['a', 'b'] } }, data: { deletedAt: new Date() } });
-    vi.setSystemTime(end);
+    vi.setSystemTime(stopped);
     await connect('refresh');
     await expect(connect('new', id)).rejects.toMatchObject({ status: 403 });
     await expect(connect('a')).rejects.toMatchObject({ status: 403 });
@@ -699,7 +714,7 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
   });
 
   it('checks time after waiting behind a billing decision', async () => {
-    const { model, other, where, end, connect } = await paid();
+    const { model, other, where, stopped, connect } = await paid();
     let start!: () => void;
     const waiting = new Promise<void>(resolve => { start = resolve; });
     model.$use((args, next) => {
@@ -712,7 +727,7 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
       await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
       refused = expect(connect('late')).rejects.toMatchObject({ status: 403 });
       await waiting;
-      vi.setSystemTime(end);
+      vi.setSystemTime(stopped);
     });
     await refused;
     expect(await other.integration.count({ where })).toBe(1);
