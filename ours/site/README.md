@@ -199,6 +199,15 @@ Three guides aimed at searches UK owners make before they look for a tool
   and linked. We have no timing data of our own, so don't imply that we do.
 
 Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+
+Three comparison guides sit beside them (words in `pages/compare.mjs`,
+22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
+and what social media management costs in the UK. Pound prices are worked out
+from each list price and HMRC's monthly rate at the top of the file. Every claim
+about another company needs a source on its page. Check them all every three
+months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
+compare us with Postiz here (FORK_RULES.md, branding).
+
 `/guides/` itself redirects to the hub (`public/_redirects`).
 
 ## Company pages (About us, Connected accounts, Updates)
