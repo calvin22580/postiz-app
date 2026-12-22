@@ -1,31 +1,42 @@
 // OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
+type Translate = (key: string, fallback: string) => string;
+type Outcome = 'deleted' | 'changed' | 'unknown';
 
-async function remove(fetch: Request, { group, id }: Target) {
-  if (!group || !id) return false;
+async function remove(fetch: Request, { group, id }: Target): Promise<Outcome> {
+  if (!group || !id) return 'unknown';
   try {
     const response = await fetch('/posts/' + encodeURIComponent(group), { method: 'DELETE' });
-    if (response.status !== 200 || response.redirected) return false;
+    if (response.status !== 200 || response.redirected) return 'unknown';
     const result = await response.json();
-    return result?.id === id && !result.error;
+    if (result?.id === id && !result.error) return 'deleted';
+    // OURS (2026-12-22): every editor save gives the post a new group, so the
+    // group this copy showed no longer holds it. Nothing was deleted.
+    const changed = result?.id === undefined ? result?.error === true : typeof result.id === 'string' && result.id !== id && !result.error;
+    return changed ? 'changed' : 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
 }
 
 export async function deleteCalendarPosts(
-  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void
+  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void, t: Translate
 ) {
   // The dashboard can consume a response without settling the fetch promise.
   // Stop waiting, never retry a possibly committed request.
   let timer: ReturnType<typeof setTimeout>;
-  const confirmed = await Promise.race([
-    Promise.all(targets.map(target => remove(fetch, target)))
-      .then(results => results.length > 0 && results.every(Boolean)),
-    new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 15000); }),
+  const outcomes = await Promise.race([
+    Promise.all(targets.map(target => remove(fetch, target))),
+    new Promise<Outcome[]>(resolve => { timer = setTimeout(() => resolve(['unknown']), 15000); }),
   ]).finally(() => clearTimeout(timer));
-  if (!confirmed) warn('Cancellation was not confirmed. Check the Page before posting again.');
+  const confirmed = outcomes.length > 0 && outcomes.every(outcome => outcome === 'deleted');
+  // OURS (2026-12-22): say what happened, in the owner's words (QA R12-006).
+  if (!confirmed) {
+    warn(outcomes.includes('unknown')
+      ? t('ours_delete_unconfirmed', 'We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.')
+      : t('ours_delete_changed', 'This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.'));
+  }
   refresh();
   return confirmed;
 }

@@ -14,6 +14,9 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request 
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useDecisionModal: () => ({ open: decide }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => account }));
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string) => fallback,
+}));
 // the organisation's channel list; empty until loaded, so the editor's own channels label them
 let listed: unknown[] = [];
 vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
@@ -567,5 +570,62 @@ describe('effective save comparison', () => {
     expect(fingerprint({ ...data, date: 'main changed' })).toBe(before);
     data.posts[0].date = 'changed';
     expect(fingerprint(data)).not.toBe(before);
+  });
+});
+
+// OURS (2026-12-22): each opened channel sends the version it loaded, and a
+// refusal of an older copy keeps the text and says why (QA R12-001).
+describe('stale editor copies', () => {
+  const version = new Date(second.posts[0].updatedAt!).toISOString();
+  const refusal = (calendarRefused = true) => Response.json(
+    { calendarStale: true, ...(calendarRefused ? { calendarRefused } : {}), message: 'Server wording' }, { status: 409 });
+
+  it('sends the loaded version for each opened channel, and none for a chat prefill', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(writes()[0].posts.map((p: { calendarVersion?: string }) => p.calendarVersion)).toEqual([version, version]);
+    cleanup();
+    request.mockReset();
+    const chat = editor({ integration: 'first', group: 'local', posts: [{ id: 'local' }] }, true);
+    request.mockResolvedValueOnce(success('first'));
+    await chat.save({ ...input(), posts: [post('first')] }, () => 'schedule');
+    expect(writes()[0].posts[0]).not.toHaveProperty('calendarVersion');
+  });
+
+  it('keeps the editor open, explains, refreshes Calendar and sends nothing more from that copy', async () => {
+    const ui = editor(second);
+    request.mockResolvedValueOnce(refusal());
+    const data = { ...input(), posts: [post('second')] };
+    expect(await ui.save(data, () => 'update')).toBe(false);
+    expect(ui.refresh).toHaveBeenCalled();
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Someone changed or withdrew this post after you opened it');
+    expect(screen.getByRole('alert').textContent).toContain('Your text is still here');
+    expect(screen.getByRole('link', { name: 'Open the latest Calendar in a new tab' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    expect(await ui.save(data, () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('treats a stale refusal for several channels as unconfirmed unless the server made it before any write', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(refusal(false));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(ui.result.current.pending('first')).toBe(true);
+    let notice = render(ui.result.current.notice);
+    expect(screen.getByRole('button', { name: 'Check before retrying' })).toBeTruthy();
+    notice.unmount();
+    cleanup();
+    request.mockReset();
+    const refused = editor();
+    request.mockResolvedValueOnce(refusal());
+    expect(await refused.save(input(), () => 'schedule')).toBe(false);
+    notice = render(refused.result.current.notice);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('Someone changed or withdrew this post');
+    notice.unmount();
   });
 });

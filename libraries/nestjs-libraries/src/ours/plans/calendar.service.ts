@@ -12,6 +12,8 @@ import { calendarAttempts } from './calendar.attempt';
 import { assertFailedMoveLater, assertFailedRetryChosen } from './calendar.failed';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
+import { checkCardVersion, checkEditorVersion } from './calendar.version';
+import type { CalendarCardDto } from './dtos/calendar.card.dto';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -77,6 +79,9 @@ export class CalendarService {
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+    // A stale editor copy, before anything else reads the request. Nothing
+    // is written yet; the write transaction checks again (calendar.version.ts).
+    for (const post of body.posts) checkEditorVersion(post, existing, true);
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
@@ -142,9 +147,12 @@ export class CalendarService {
     }
   }
 
-  changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update') {
+  changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update', card?: CalendarCardDto) {
     return this._posts.changeDate(orgId, id, date, action, async (post, write) => {
       if (post.parentPostId || post.deletedAt) throw new NotFoundException('Post not found');
+      // The card that was dragged must still show this post. Every save below
+      // then checks the row is unchanged through its write.
+      checkCardVersion(post, card);
       // Old clients send no version, including date-only moves. Never infer
       // approval from the current state of an assistant post.
       if (post.creationMethod === 'MCP' || (await this._calendar.pages(orgId, [post.integrationId])).size) {

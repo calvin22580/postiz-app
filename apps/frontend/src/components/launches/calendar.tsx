@@ -3,6 +3,7 @@
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
+import { calendarCardVersion, useCalendarMove } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card
 import React, {
   FC,
   Fragment,
@@ -304,8 +305,8 @@ export const usePostActions = (
         return;
       }
 
-      // OURS (2026-12-17): refresh even when cancellation is uncertain.
-      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate)) return;
+      // OURS (2026-12-17, 2026-12-22): refresh even when cancellation is uncertain, and say why.
+      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate, t)) return;
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
@@ -816,6 +817,7 @@ export const CalendarColumn: FC<{
   } = useCalendar();
   const modal = useModals();
   const fetch = useFetch();
+  const move = useCalendarMove(); // OURS (2026-12-22): a stale card's move reloads the calendar and says why
 
   // Use shared post actions hook
   const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
@@ -942,11 +944,12 @@ export const CalendarColumn: FC<{
       if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule
         changeDate(item.id, getDate);
       }
-      const { status } = await fetch(`/posts/${item.id}/date`, {
+      const { status } = await move(`/posts/${item.id}/date`, { // OURS (2026-12-22): refused when the card is stale
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
           action,
+          ...calendarCardVersion(post), // OURS (2026-12-22): the post as this card showed it
         }),
       });
       if (status !== 500) {

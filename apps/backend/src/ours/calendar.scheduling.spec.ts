@@ -1,7 +1,7 @@
 // OURS: run the signed-in routes, validation, scheduling loop and Prisma
 // repositories. Only the database, providers and background work are fakes.
 import 'reflect-metadata';
-import { HttpException } from '@nestjs/common';
+import { HttpException, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import type { Organization, State } from '@prisma/client';
@@ -17,6 +17,7 @@ import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/pla
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
 import { FAILED_RETRY_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.failed';
 import { calendarEdit } from '@gitroom/frontend/ours/calendar/calendar.edit';
+import { CalendarDateDto, type CalendarCardDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/calendar.card.dto';
 import { CalendarPlanGuard } from './calendar.plan.guard';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
@@ -187,10 +188,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.createPost));
     return controller.createPost(org, input);
   };
-  const move = async (id: string, action: 'schedule' | 'update' = 'schedule', when = date) => {
-    const request = { method: 'PUT', org, params: { id }, body: { action, date: when } };
+  const move = async (id: string, action: 'schedule' | 'update' = 'schedule', when = date, calendarCard?: CalendarCardDto) => {
+    const request = { method: 'PUT', org, params: { id }, body: { action, date: when, calendarCard } };
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
-    return controller.changeDate(org, id, when, action);
+    return controller.changeDate(org, id, when, action, calendarCard && { calendarCard });
   };
   return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
 }
@@ -766,5 +767,111 @@ describe('just updating the details of a stored post', () => {
     await app.save(body('schedule', channel('queued')));
     expect(app.rows.get('queued')?.publishDate).toEqual(new Date(date));
     expect(app.workflow).toHaveBeenCalledOnce();
+  });
+});
+
+// OURS (2026-12-22): the app's editor and cards send the version they loaded
+// (QA R12-001, R12-005). Other callers send none and keep last-write-wins.
+describe('versions sent by the app editor and calendar cards', () => {
+  const when = new Date('2099-07-01T09:00:00Z');
+  const queued = () => ({ ...stored('queued', 'QUEUE'), publishDate: when });
+  const draft = () => ({ ...stored('draft', 'DRAFT'), publishDate: when });
+  // What the editor sends, built by its own code from the group it opened.
+  const opened = (id: string, updatedAt = new Date(0)) => ({ integration: 'a', group: id + '-group', posts: [{ id, updatedAt }] });
+  const edit = (id: string, updatedAt?: Date) =>
+    calendarEdit([{ ...channel(id), group: id + '-group' }], [opened(id, updatedAt)])[0];
+  const stale = { status: 409, response: { calendarStale: true } };
+  const card = (id: string, state = 'QUEUE', publishDate = when) =>
+    ({ group: id + '-group', state, publishDate: publishDate.toISOString() }) as CalendarCardDto;
+
+  it('refuses a stale update or schedule after a teammate saved the post as a draft', async () => {
+    const app = setup(0, queued());
+    // Tab B withdraws the post. Tab A still shows the scheduled version.
+    await app.save(body('draft', edit('queued')));
+    expect(app.rows.get('queued')?.state).toBe('DRAFT');
+    app.onWrite.mockClear();
+    app.workflow.mockClear();
+    for (const type of ['update', 'schedule', 'now']) {
+      await expect(app.save(body(type, edit('queued')))).rejects.toMatchObject({
+        ...stale, response: { calendarStale: true, calendarRefused: true },
+      });
+    }
+    expect(app.rows.get('queued')?.state).toBe('DRAFT');
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a stale schedule after a teammate changed the draft', async () => {
+    const app = setup(0, draft());
+    await app.save(body('draft', edit('draft')));
+    app.onWrite.mockClear();
+    await expect(app.save(body('schedule', edit('draft')))).rejects.toMatchObject(stale);
+    expect(app.rows.get('draft')?.state).toBe('DRAFT');
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.used()).toBe(0);
+  });
+
+  it('saves an unchanged post, and a caller with no version keeps last-write-wins', async () => {
+    const app = setup(0, queued(), draft());
+    await app.save(body('schedule', edit('draft')));
+    expect(app.rows.get('draft')?.state).toBe('QUEUE');
+    await app.save(body('draft', edit('queued')));
+    // No version, as from older clients: upstream's behaviour, unchanged.
+    await app.save(body('schedule', { ...channel('queued'), group: 'queued-group' }));
+    expect(app.rows.get('queued')?.state).toBe('QUEUE');
+  });
+
+  it('checks again inside the write, after a save that lands between the check and the write', async () => {
+    const app = setup(0, queued());
+    app.beforeSave.mockImplementationOnce(() => {
+      app.rows.set('queued', { ...app.rows.get('queued')!, updatedAt: new Date() });
+    });
+    await expect(app.save(body('update', edit('queued')))).rejects.toMatchObject(stale);
+    expect(app.rows.get('queued')?.state).toBe('QUEUE');
+  });
+
+  it('rejects a malformed version before any write', async () => {
+    const app = setup(0, queued());
+    for (const calendarVersion of [null, 1, '', 'yesterday', '2026-12-22']) {
+      await expect(app.save(body('update', { ...edit('queued'), calendarVersion } as never))).rejects.toMatchObject({ status: 400 });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+  });
+
+  it('refuses a drag from a card that a teammate has since edited or moved', async () => {
+    const app = setup(0, queued());
+    // A teammate edits the text in the editor, which gives the post a new group.
+    await app.save(body('update', edit('queued')));
+    app.onWrite.mockClear();
+    await expect(app.move('queued', 'schedule', date, card('queued'))).rejects.toMatchObject(stale);
+    expect(app.rows.get('queued')?.publishDate).toEqual(when);
+    expect(app.onWrite).not.toHaveBeenCalled();
+
+    const other = setup(0, queued());
+    // A teammate drags it: same group, new date.
+    await other.move('queued', 'schedule', '2099-07-05T09:00:00', card('queued'));
+    const moved = other.rows.get('queued')!.publishDate;
+    await expect(other.move('queued', 'schedule', date, card('queued'))).rejects.toMatchObject(stale);
+    await expect(other.move('queued', 'schedule', date, card('queued', 'DRAFT', moved))).rejects.toMatchObject(stale);
+    expect(other.rows.get('queued')?.publishDate).toEqual(moved);
+    // The card as it is now, or no card at all (older clients), still moves it.
+    await other.move('queued', 'schedule', '2099-07-06T09:00:00', card('queued', 'QUEUE', moved));
+    await other.move('queued', 'schedule', date);
+    expect(other.rows.get('queued')?.publishDate).toEqual(new Date(date));
+  });
+
+  it('validates the card body like the running app, leaving a body without one as it was', async () => {
+    const pipe = new ValidationPipe({ transform: true });
+    const read = (value: unknown) => pipe.transform(value, { type: 'body', metatype: CalendarDateDto });
+    const old = { date, action: 'update' };
+    const unversioned = await read(old);
+    expect({ ...unversioned }).toEqual(old);
+    expect(unversioned.calendarCard).toBeUndefined();
+    const shown = card('queued');
+    expect((await read({ ...old, calendarCard: shown })).calendarCard).toEqual(shown);
+    for (const calendarCard of [{ ...shown, state: 'GONE' }, { ...shown, publishDate: 'soon' }, { ...shown, group: 1 }, 'card']) {
+      await expect(read({ ...old, calendarCard })).rejects.toMatchObject({ status: 400 });
+    }
   });
 });

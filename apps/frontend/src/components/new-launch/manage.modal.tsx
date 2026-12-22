@@ -297,11 +297,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const deletePost = useCallback(async () => {
     setLoading(true);
-    // OURS (2026-12-17): only close after every selected root confirms.
+    // OURS (2026-12-17, 2026-12-22): only close after every selected root confirms, and say why not.
     const remove = async (targets: typeof existingPosts) => {
       const confirmed = await deleteCalendarPosts(fetch,
         targets.map(p => ({ group: p.group, id: p.posts?.[0]?.id })),
-        message => toaster.show(message, 'warning'), mutate);
+        message => toaster.show(message, 'warning'), mutate, t);
       if (confirmed) (onClose || modal.closeAll)();
       else setLoading(false);
     };

@@ -92,6 +92,13 @@ export async function sendChannels(
           return { status: 'earlier', ids } as const;
         }
       }
+      // OURS (2026-12-22): this editor's copy is older than the saved post.
+      // Refused before any write when only one channel was sent, or when the
+      // server says so; a later channel's refusal may follow an earlier commit.
+      if (response.status === 409 && result?.calendarStale === true) {
+        const refused = channels.length === 1 || result.calendarRefused === true;
+        return { status: refused ? 'refused' : 'uncertain', message: '', stale: true } as const;
+      }
       // The server marks a plan limit refusal made before any write, which is
       // safe to retry for any number of channels (calendar.service.ts).
       if (response.status === 403 && result?.calendarRefused === true) {

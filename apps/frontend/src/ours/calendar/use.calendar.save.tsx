@@ -7,6 +7,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
@@ -29,6 +30,9 @@ export function useCalendarSave(
   const decision = useDecisionModal();
   const user = useUser();
   const label = useChannelLabel(integrations);
+  const t = useT();
+  // OURS (2026-12-22): the server refused this editor's older copy (QA R12-001).
+  const stale = t('ours_calendar_stale', 'Someone changed or withdrew this post after you opened it, so your changes haven’t been saved. Your text is still here: copy anything you want to keep, then close this editor and open the post again from Calendar to see the latest version.');
   // Chat prefills ExistingData with temporary IDs. Its mutate callback
   // advances the chat on success, so never use it to refresh after a failure.
   const temporary = prefilled && !!opened.integration && !opened.siblings?.length &&
@@ -36,7 +40,7 @@ export function useCalendarSave(
   const loaded = opened.integration && !temporary ? [opened, ...(opened.siblings || [])] : [];
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
-    identity, active: false, busy: false, finished: false, invalid: false,
+    identity, active: false, busy: false, finished: false, invalid: false, stale: false,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -137,6 +141,11 @@ export function useCalendarSave(
 
   async function save(data: Save, action: (id: string) => Action) {
     if (!edit.active || edit.uncertain.size) return false;
+    // Every later save from this copy would be refused the same way.
+    if (edit.stale) {
+      warn(stale);
+      return false;
+    }
     const channels = channelSaves(data, loaded, action);
     const ids = new Set(channels.map(c => c.id));
     if (!ids.size || ids.size !== channels.length ||
@@ -180,6 +189,7 @@ export function useCalendarSave(
       const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
+        if ('stale' in result && result.stale) edit.stale = true;
         const earlier = result.status === 'earlier' ? result.ids : [];
         for (const id of earlier) edit.saved.set(id, null);
         // The conflict may follow a partial write. Absence from its receipt
@@ -192,10 +202,10 @@ export function useCalendarSave(
         const away = result.status === 'refused' && result.signedOut;
         const message = result.status === 'earlier'
           ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : away ? signedOut : result.message;
+          : away ? signedOut : edit.stale ? stale : result.message;
         warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
           .filter(Boolean).join(' '), earlier);
-        if ((edit.saved.size || edit.uncertain.size) && !away) refresh();
+        if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
         return false;
       }
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
@@ -230,6 +240,9 @@ export function useCalendarSave(
     ) : notice && (
       <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
         {notice}{' '}
+        {edit.stale && !edit.uncertain.size && <div className="mt-1">
+          <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">{t('ours_calendar_stale_open', 'Open the latest Calendar in a new tab')}</a>
+        </div>}
         {!!edit.uncertain.size && <div className="flex flex-wrap items-center gap-x-4 mt-1">
           <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">Open Calendar in a new tab</a>{' '}
           <button type="button" className="rounded-lg bg-btnPrimary px-3 py-2 text-white font-semibold" onClick={() => run(check, true)}>Check before retrying</button>

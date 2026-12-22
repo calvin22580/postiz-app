@@ -6,6 +6,7 @@ import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/sched
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
+import { checkEditorVersion } from './calendar.version';
 import type { StandardReservation } from './standard.period';
 import { lockStandard, requirePayment } from './standard.write';
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -130,6 +131,8 @@ export class CalendarRepository {
           edit.post.integration.id, ...Array.from(current.values(), row => row.integrationId),
         ], edit.session?.userId);
         checkCalendarEdits([edit.post], current, edit.session, member, checks);
+        // In the write's snapshot: an earlier channel may have committed.
+        checkEditorVersion(edit.post, current, false);
         await checkOriginalThread(tx, orgId, edit, current);
       }
       if (before) {
