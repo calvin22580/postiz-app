@@ -33,7 +33,7 @@ export const Toaster = () => {
   return (
     <div
       className={clsx(
-        'animate-fadeDown rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[319px] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] h-[56px]',
+        'animate-fadeDown rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[min(319px,calc(100vw-32px))] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] min-h-[56px] max-w-[calc(100vw-32px)]', // OURS (2026-12-22): a longer message grows instead of being clipped, inside a phone screen, however narrow (QA R12-006)
         toasterType === 'success' ? 'shadow-greenToast' : 'shadow-yellowToast'
       )}
     >

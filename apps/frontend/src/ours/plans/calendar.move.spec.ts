@@ -3,10 +3,11 @@
 // the original rows, so the cache can keep its existing object references.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { CalendarColumn } from '@gitroom/frontend/components/launches/calendar';
+import { useCalendarMove } from '@gitroom/frontend/ours/calendar/calendar.move';
 
 dayjs.extend(utc);
 const ui = vi.hoisted(() => ({
@@ -16,7 +17,7 @@ const ui = vi.hoisted(() => ({
   move: vi.fn(),
   toast: vi.fn(),
   display: 'week',
-  rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string }[],
+  rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string; group?: string; actualDate?: string }[],
 }));
 vi.mock('react-dnd', () => ({
   useDrop: (factory: () => { drop: (item: { id: string }) => Promise<void> }) => {
@@ -164,5 +165,63 @@ it('puts a refused "Just update" back where the post is saved', async () => {
   });
   expect(ui.toast).toHaveBeenCalledWith(disabled, 'warning');
   expect(shown).toBe(due);
-  expect(ui.reload).toHaveBeenCalledOnce();
+  // the card never moved: it shows the new date only once the server saved it
+  expect(ui.move).not.toHaveBeenCalled();
+});
+
+// OURS (2026-12-22): the card sends the post as it showed it; a refusal
+// because a teammate changed it reloads the calendar and says why (QA R12-005).
+it('sends the card as shown and reloads with an explanation when the post changed', async () => {
+  ui.rows = [{ id: 'post', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'shown-group' }];
+  ui.request.mockResolvedValue(Response.json({ calendarStale: true, message: 'Server wording' }, { status: 409 }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'post' });
+  expect(ui.request).toHaveBeenCalledWith('/posts/post/date', {
+    method: 'PUT', body: JSON.stringify({
+      date: '2030-01-12T11:00:00', action: 'schedule',
+      calendarCard: { group: 'shown-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' },
+    }),
+  });
+  expect(ui.reload).toHaveBeenCalled();
+  expect(ui.toast).toHaveBeenCalledWith(expect.stringContaining('This post changed after your calendar loaded, so it wasn’t moved.'), 'warning');
+});
+
+it('sends a repeating post’s stored date and shows other refusals in the server’s words', async () => {
+  ui.rows = [{ id: 'post', state: 'QUEUE', publishDate: '2030-01-17T10:00:00.000Z', actualDate: '2030-01-03T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValue(Response.json({ message: 'Open this post in the Calendar editor to change its date or time.' }, { status: 409 }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'post', interval: true } as never);
+  expect(JSON.parse(ui.request.mock.calls[0][1].body).calendarCard.publishDate).toBe('2030-01-03T10:00:00.000Z');
+  expect(ui.toast).toHaveBeenCalledWith('Open this post in the Calendar editor to change its date or time.', 'warning');
+});
+
+// OURS (2026-12-22): "Just update" shows the new date only once the server
+// has saved it, so a refused or vanished card stays where it really is.
+it.each([409, 404])('leaves a refused “Just update” card on its saved date (%s)', async (status) => {
+  ui.rows = [{ id: 'post', state: 'PUBLISHED', publishDate: original, group: 'g' }];
+  ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const result = ui.drop({ id: 'post' });
+  fireEvent.click(screen.getByText('Just update the post details'));
+  await result;
+  expect(ui.request).toHaveBeenCalledOnce();
+  expect(ui.move).not.toHaveBeenCalled();
+});
+
+it('keeps one move function while the calendar view changes, and reloads the current view', async () => {
+  const first = ui.reload;
+  const hook = renderHook(() => useCalendarMove());
+  const move = hook.result.current;
+  const current = vi.fn();
+  ui.reload = current;
+  try {
+    hook.rerender();
+    expect(hook.result.current).toBe(move);
+    ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status: 409 }));
+    await move('/posts/post/date', { method: 'PUT' });
+    expect(current).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+  } finally {
+    ui.reload = first;
+  }
 });

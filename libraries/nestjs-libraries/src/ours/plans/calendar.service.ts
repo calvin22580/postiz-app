@@ -13,6 +13,8 @@ import { assertFailedMoveLater, assertFailedRetryChosen } from './calendar.faile
 import { assertChannelAvailable } from '../publishing/channel.availability';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
+import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
+import type { CalendarCardDto } from './dtos/calendar.card.dto';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -78,6 +80,9 @@ export class CalendarService {
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+    // A stale editor copy, before anything else reads the request. Nothing
+    // is written yet; the write transaction checks again (calendar.version.ts).
+    for (const post of body.posts) checkEditorVersion(post, existing, true);
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
@@ -123,14 +128,17 @@ export class CalendarService {
         }
       }
 
+      // Channels commit one at a time. Until one has, a refusal wrote nothing.
+      let written = false;
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
         const ticket = pending.get(post);
         const result = await this._calendar.save(
           orgId, before, write, pilot || before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardReservation, ticket?.schedulerHold,
+          { post, existing, session, attempt: attempts.get(post), requested, refused: !written }, ticket?.standardReservation, ticket?.schedulerHold,
           ticket?.track
         );
+        written = true;
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
         if (ticket?.period === null && !savedRootId(result)) return result;
@@ -143,9 +151,14 @@ export class CalendarService {
     }
   }
 
-  changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update') {
+  changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update', card?: CalendarCardDto) {
     return this._posts.changeDate(orgId, id, date, action, async (post, write) => {
+      // A card the owner still sees for a post deleted since is stale, not missing.
+      if (card && post.deletedAt && !post.parentPostId) throw calendarStale(true);
       if (post.parentPostId || post.deletedAt) throw new NotFoundException('Post not found');
+      // The card that was dragged must still show this post. Every save below
+      // then checks the row is unchanged through its write.
+      checkCardVersion(post, card);
       // Old clients send no version, including date-only moves. Never infer
       // approval from the current state of an assistant post.
       if (post.creationMethod === 'MCP' || (await this._calendar.pages(orgId, [post.integrationId])).size) {
@@ -164,7 +177,7 @@ export class CalendarService {
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.
       if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {
-        return this._calendar.save(orgId, post, write);
+        return this._calendar.save(orgId, post, write, undefined, undefined, undefined, undefined, undefined, !!card);
       }
       // Before the reservation and the write, as for a save.
       assertFailedMoveLater(post, date, action);
@@ -175,7 +188,7 @@ export class CalendarService {
           ? await this._plans.retry(orgId)
           : await this._plans.claim(orgId, 'postsScheduled');
         const result = await this._calendar.save(
-          orgId, post, write, undefined, undefined, ticket?.standardReservation, ticket?.schedulerHold, ticket?.track
+          orgId, post, write, undefined, undefined, ticket?.standardReservation, ticket?.schedulerHold, ticket?.track, !!card
         );
         if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
         return result;
