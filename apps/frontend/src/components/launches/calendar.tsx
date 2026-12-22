@@ -1,7 +1,7 @@
 'use client';
 
 import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
-import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
+import { calendarDropDate, droppedInOwnCell, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day; (2026-12-22) a drop in the card's own cell does nothing
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
 import React, {
@@ -867,7 +867,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
-      if (post?.creationMethod === 'MCP' || cardHeld(item.id)) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving
+      if (post?.creationMethod === 'MCP' || cardHeld(item.id) || droppedInOwnCell(props.getDate, display, post && postDates.get(post))) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving, nor back in its own cell (QA R19-004)
       const dropDate = () => calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
       let getDate = dropDate(); // OURS (2026-12-21)
       let action: 'schedule' | 'update' = 'schedule';
