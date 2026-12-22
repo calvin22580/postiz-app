@@ -14,6 +14,7 @@ describe('YouTube provider (only the scopes we use)', () => {
     vi.stubEnv('YOUTUBE_CLIENT_ID', 'client');
     vi.stubEnv('YOUTUBE_CLIENT_SECRET', 'secret');
     vi.stubEnv('FRONTEND_URL', 'https://app.example.com');
+    vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', 'Kanosena');
   });
 
   afterEach(() => {

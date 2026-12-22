@@ -59,6 +59,10 @@ import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.r
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
+import { PhotosController } from '@gitroom/backend/ours/photos.controller';
+import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
+import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -90,6 +94,7 @@ const authenticatedController = [
   SearchController,
   ConnectorController,
   FirstWeekController,
+  PhotosController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -158,6 +163,9 @@ const publicController = [
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
     ConnectorService,
     ConnectorRepository,
+    PhotoService,
+    PhotoRepository,
+    PhotoStorage,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"

@@ -452,8 +452,14 @@ const makeService = () => {
   const signals = { record: vi.fn(async () => ({ id: 'sig-1' })) };
   // Content engine E4: brand memory is off unless a test says otherwise
   const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (_org: string, _only?: string[]): Promise<string> => '') };
-  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
-  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
+  // Photo touch-ups: off unless a test switches them on and adds a photo
+  const photos = {
+    summary: vi.fn(async (): Promise<any> => null),
+    summaries: vi.fn(async (): Promise<any[]> => []),
+    photoForPost: vi.fn(async (): Promise<any> => null),
+  };
+  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -573,7 +579,7 @@ describe('CaptionService.approve', () => {
     expect(body.posts[0].value[0].id).toHaveLength(10);
     expect(body.posts[0].value[0].content).toBe('<p>Fresh bread &amp; cakes</p><p>&lt;b&gt;Harbour Lane&lt;/b&gt;</p>');
     expect(body.date).toBe('2030-01-07T12:30:00');
-    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null);
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null, false);
   });
 
   it('never schedules on a real platform account', async () => {
@@ -627,7 +633,7 @@ describe('CaptionService.approve', () => {
       expect(repo.getVersions).toHaveBeenCalledWith('org-1', ['d2', 'd3']);
       expect(repo.claimForApproval).toHaveBeenCalledWith('org-1', 'd1', 'sbx', expect.any(String), SAVED_AT);
       expect(posts.createPost).toHaveBeenCalledTimes(1);
-      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null);
+      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null, false);
     });
 
     it('approves nothing when this post changed since the owner saw it (one approval)', async () => {
@@ -784,7 +790,7 @@ describe('CaptionService.approve', () => {
       expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
       // the same version approves on the retry
       await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
-      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null);
+      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null, false);
     });
 
     it('gives each post on the screen its version', async () => {
@@ -946,12 +952,12 @@ describe('CaptionService graphics', () => {
       layout: 'card',
       facts: [{ id: 'services.1', field: 'services', value: 'Celebration cakes to order' }],
     });
-    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'));
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'), 'image/png');
     const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
     expect(body.posts[0].value[0].image).toEqual([
       { id: 'media-1', path: 'http://localhost:4200/uploads/2030/01/01/abc.png' },
     ]);
-    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png');
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png', false);
   });
 
   it('schedules without an image when the owner chose no graphic', async () => {
@@ -1005,6 +1011,221 @@ describe('CaptionService graphics', () => {
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('no graphic');
     repo.getDraft.mockResolvedValue(null);
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('Caption not found');
+  });
+});
+
+describe('CaptionService photos (photo touch-ups)', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    status: 'PENDING_APPROVAL',
+    platform: 'instagram',
+    scheduledFor: new Date('2030-01-09T18:30:00Z'),
+    text: 'Celebration cakes to order at Harbour Lane Bakery',
+    facts: [{ id: 'services.1', field: 'services', value: 'Celebration cakes to order' }],
+    graphicLayout: null,
+    photoId: 'p1',
+    updatedAt: SAVED_AT,
+    ...over,
+  });
+  beforeEach(() => {
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+    process.env.OURS_PHOTO_EDITS = 'true';
+  });
+  afterEach(() => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+    delete process.env.OURS_PHOTO_EDITS;
+  });
+
+  it('attaches the owner’s touched-up photo instead of the graphic, and asks for the “made with AI” label', async () => {
+    const { service, repo, posts, graphics, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.summary.mockResolvedValue({ id: 'p1', version: 5 });
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 5 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 5);
+
+    expect(photos.photoForPost).toHaveBeenCalledWith('org-1', 'p1');
+    expect(graphics.render).not.toHaveBeenCalled();
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('jpeg'), 'image/jpeg');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox', made_with_ai: true });
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png', true);
+  });
+
+  it('asks for no label when the owner chose their original photo', async () => {
+    const { service, repo, posts, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.summary.mockResolvedValue({ id: 'p1', version: 5 });
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: false, version: 5 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 5);
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false);
+  });
+
+  it('schedules nothing, claims nothing, and says why, when the chosen photo was deleted', async () => {
+    const { service, repo, posts, plans } = makeService();
+    (repo as any).setPhoto = vi.fn(async () => true);
+    repo.getDraft.mockResolvedValue(draft());
+    const gone = service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 3);
+    await expect(gone).rejects.toThrow('was deleted');
+    // the screen reloads, and "Approve all" stops
+    await expect(gone).rejects.toMatchObject({ status: 409, response: { changedSinceSeen: true } });
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // the post lets go of it, so it shows its graphic again
+    expect((repo as any).setPhoto).toHaveBeenCalledWith('org-1', 'd1', null);
+  });
+
+  it('puts the post back, on its graphic, when the photo is deleted while it is approved', async () => {
+    const { service, repo, posts, plans, photos } = makeService();
+    (repo as any).setPhoto = vi.fn(async () => true);
+    repo.getDraft.mockResolvedValue(draft());
+    photos.summary.mockResolvedValue({ id: 'p1', version: 3 });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 3)).rejects.toThrow('was deleted');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+    expect(plans.giveBack).toHaveBeenCalled();
+    expect((repo as any).setPhoto).toHaveBeenCalledWith('org-1', 'd1', null);
+  });
+
+  it('schedules nothing when the photo changed after the owner saw it, and the version they saw when it didn’t', async () => {
+    const { service, repo, posts, plans, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    // a touch-up finished (in another tab) after this preview was drawn
+    photos.summary.mockResolvedValue({ id: 'p1', version: 2 });
+    const changed = service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 1);
+    await expect(changed).rejects.toThrow('The photo on this post changed');
+    // the screen reloads, and "Approve all" stops, as for any other change
+    await expect(changed).rejects.toMatchObject({ status: 409, response: { changedSinceSeen: true } });
+    // refused before anything is claimed
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+
+    // a touch-up that finishes between that check and the attaching is refused too, and undone
+    photos.summary.mockResolvedValueOnce({ id: 'p1', version: 1 });
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 1)).rejects.toThrow('The photo on this post changed');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+    expect(plans.giveBack).toHaveBeenCalled();
+
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 2);
+    expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('schedules nothing when a photo was chosen, or taken off, after the owner saw the post', async () => {
+    const { service, repo, posts, photos, graphics } = makeService();
+    // the owner saw only the graphic; a photo was chosen since (another tab)
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN)).rejects.toMatchObject({ status: 409 });
+    // the owner saw a photo that has since been taken off the post
+    repo.getDraft.mockResolvedValue(draft({ photoId: null }));
+    graphics.render.mockResolvedValue({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN, undefined, 2)).rejects.toThrow('The photo on this post changed');
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the graphic when photo touch-ups are switched off', async () => {
+    delete process.env.OURS_PHOTO_EDITS;
+    const { service, repo, graphics, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
+    // the post's version is the graphic's again, drawn from the profile
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(photos.photoForPost).not.toHaveBeenCalled();
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'), 'image/png');
+  });
+
+  it('approves nothing in an "Approve all" when a later post’s photo was touched up, chosen or taken off since', async () => {
+    const { service, repo, posts, plans, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ photoId: null, graphicLayout: 'none' }));
+    const later = (photoId: string | null) =>
+      [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor, graphicLayout: 'none', photoId }] as never;
+    const changed = { status: 409, response: expect.objectContaining({ changedSinceSeen: true }) };
+    // a touch-up finished on d2's photo (version 1 seen, 2 now)
+    photos.summaries.mockResolvedValue([{ id: 'p2', useEdited: true, edit: { demo: false }, version: 2 }]);
+    for (const [now, seen] of [
+      [later('p2'), 1],
+      // a photo was chosen, or taken off, without the post looking changed
+      [later('p2'), null],
+      [later(null), 2],
+    ] as const) {
+      repo.getVersions.mockResolvedValueOnce(now);
+      await expect(
+        service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, [{ id: 'd2', version: PLAIN, photoVersion: seen }])
+      ).rejects.toMatchObject(changed);
+    }
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // as the owner saw it: approved
+    repo.getVersions.mockResolvedValueOnce(later('p2'));
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, [{ id: 'd2', version: PLAIN, photoVersion: 2 }]);
+    expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('schedules nothing when the owner saw a photo but photo touch-ups were switched off since', async () => {
+    delete process.env.OURS_PHOTO_EDITS;
+    const { service, repo, posts, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 4)).rejects.toThrow(
+      'The photo on this post changed'
+    );
+    expect(photos.photoForPost).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('keeps a photo post’s version when the profile or brand kit changes, since its picture isn’t drawn from them', async () => {
+    const { service, repo, posts, photos, graphics } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    graphics.brandKitUpdatedAt.mockResolvedValue(new Date('2030-01-05T00:00:00Z'));
+    photos.summary.mockResolvedValue({ id: 'p1', version: 3 });
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: false, version: 3 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 3);
+    expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('previews the photo as the post will carry it', async () => {
+    const { service, repo, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true });
+    expect(await service.getGraphic('org-1', 'd1')).toEqual({ image: Buffer.from('jpeg'), mime: 'image/jpeg' });
+  });
+
+  it('chooses a photo only while waiting, only one of the business’s own, and only while switched on', async () => {
+    const { service, repo, photos } = makeService();
+    (repo as any).setPhoto = vi.fn(async () => true);
+    repo.getDraft.mockResolvedValue(draft({ photoId: null }));
+    await expect(service.setPhoto('org-1', 'd1', 'p9')).rejects.toThrow('Photo not found');
+    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce({ id: 'p1' });
+    await service.setPhoto('org-1', 'd1', 'p1');
+    expect((repo as any).setPhoto).toHaveBeenLastCalledWith('org-1', 'd1', 'p1');
+    // deleted while it was being chosen: taken off the post again
+    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce(null);
+    await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toThrow('Photo not found');
+    expect((repo as any).setPhoto).toHaveBeenLastCalledWith('org-1', 'd1', null);
+    await service.setPhoto('org-1', 'd1', null);
+    expect((repo as any).setPhoto).toHaveBeenLastCalledWith('org-1', 'd1', null);
+    repo.getDraft.mockResolvedValue(draft({ status: 'APPROVED' }));
+    await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('already approved');
+    delete process.env.OURS_PHOTO_EDITS;
+    await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('Not found');
+  });
+
+  it('shows which posts use a photo, and whether it is touched up', async () => {
+    const { service, repo, photos } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', photoId: null })] as never);
+    photos.summaries.mockResolvedValue([{ id: 'p1', useEdited: true, edit: { demo: false }, version: 5 }]);
+    const { week } = (await service.getWeek('org-1')) as any;
+    expect(week.captions[0].graphic).toMatchObject({ choice: 'photo', layout: null, photo: { id: 'p1', edited: true, demo: false, version: 5 } });
+    // a photo post's version doesn't depend on the profile or brand kit
+    expect(week.captions[0].version).toBe(PLAIN);
+    expect(week.captions[1].graphic).toMatchObject({ choice: 'auto', photo: null });
+    expect(photos.summaries).toHaveBeenCalledTimes(1);
+    expect(photos.summaries).toHaveBeenCalledWith('org-1', ['p1']);
   });
 });
 
@@ -2512,6 +2733,23 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     await expect(service.approve('org-1', 'd1', 'pin', '987654', PLAIN)).rejects.toThrow('Pinterest posts need a picture.');
     expect(plans.claim).not.toHaveBeenCalled();
     expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('takes the owner’s photo as the picture, with the “made with AI” label when touched up', async () => {
+    process.env.OURS_PHOTO_EDITS = 'true';
+    try {
+      const { service, posts, repo, photos, graphics } = setup();
+      repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: 'none', photoId: 'p1' }));
+      photos.summary.mockResolvedValue({ id: 'p1', version: 7 });
+      photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 7 });
+      await service.approve('org-1', 'd1', 'ig', undefined, PLAIN, undefined, 7);
+      expect(graphics.render).not.toHaveBeenCalled();
+      const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+      expect(body.posts[0].settings).toMatchObject({ __type: 'instagram-standalone', made_with_ai: true });
+      expect(body.posts[0].value[0].image).toHaveLength(1);
+    } finally {
+      delete process.env.OURS_PHOTO_EDITS;
+    }
   });
 
   it('schedules nothing on a real channel once the free trial or a paid plan has ended', async () => {

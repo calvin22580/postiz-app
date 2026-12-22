@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { trades } from './trades.mjs';
 
 const read = (path: string) => readFileSync(join(__dirname, '..', 'public', path), 'utf8');
 const page = (dir = '') => new DOMParser().parseFromString(read(dir + 'index.html'), 'text/html');
@@ -193,8 +194,7 @@ describe('calendar preview', () => {
     expect(get('calendar').children).toHaveLength(5);
   });
 
-  it.each(['restaurants-and-cafes', 'hair-and-beauty-salons', 'tradespeople', 'estate-agents',
-    'accountants', 'dental-practices'])('opens the same three posts as the %s guide', async slug => {
+  it.each(trades.map(({ slug }) => slug))('opens the same three posts as the %s guide', async slug => {
     const guide = page('social-media-for/' + slug + '/');
     const link = guide.querySelector('.hero .ctas a')!;
     expect(link.getAttribute('href')).toBe('/?example=' + slug + '#try');
