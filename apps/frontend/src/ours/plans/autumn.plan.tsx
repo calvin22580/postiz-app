@@ -88,6 +88,12 @@ const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
     : !trialUsed || !current ? ''
       : canManage ? 'Your free trial has ended. ' : 'Your free trial or plan has ended. ';
 
+// A new business whose owner's one free trial went to another account: no trial
+// or payment of its own, and not carried over from before the move. The saved
+// copy and team members can't tell.
+const usedElsewhere = ({ canManage, current, trialUsed, trialCharges, invoices }: AutumnPlan) =>
+  canManage && current && trialCharges && !trialUsed && !invoices.length;
+
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
@@ -287,9 +293,11 @@ const CurrentPlan: FC<{
       )}
       {status === 'none' && !confirming && data.trialOffer === null && (
         <p className="text-[14px]" data-testid="plan-none">
-          {whatEnded(data)}
-          New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
-          scheduled unless you cancel them. Choose Standard to carry on.
+          {usedElsewhere(data)
+            ? 'You’ve already used your free trial on another account, so this business doesn’t get one. ' +
+              `Standard costs ${price}.${canStart ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
+            : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
+              'you’ve already scheduled unless you cancel them. Choose Standard to carry on.'}
         </p>
       )}
       {!data.current && (
