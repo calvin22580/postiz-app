@@ -5,7 +5,10 @@
 // SANDBOX_CHANNEL_ENABLED=true, OURS_PHOTO_EDITS=true, OURS_BILLING_MODE=test,
 // OURS_CRAWLER_ALLOW_PRIVATE=true, and no ANTHROPIC_API_KEY or
 // OURS_GEMINI_API_KEY (demo writer and demo touch-ups, no AI cost). Skips
-// itself when photo touch-ups are off. See ours/README.md.
+// itself when photo touch-ups are off. The second test covers "Ask for a
+// change" and "Words on your photo": it needs OURS_PHOTO_ASK=true and
+// OURS_PHOTO_WORDS=true too, and skips itself without them. See
+// ours/README.md.
 import { expect, test } from '@playwright/test';
 import zlib from 'node:zlib';
 import { BACKEND, setUkDates, signUp } from './helpers';
@@ -243,6 +246,127 @@ test('owners touch up their own photos and use them on approved posts', async ({
     await expect(panel).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  } finally {
+    await site.close();
+  }
+});
+
+test('owners ask for a change in their own words, and put words and their logo on a photo', async ({ page }) => {
+  const site = await startTestSite();
+  try {
+    await signUp(page);
+    await setUkDates(page, { enabled: false });
+    const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+    const api = (path: string) => page.request.get(`${BACKEND}${path}`, { headers: { auth } });
+    const photos = async () => (await api('/ours/photos')).json();
+    const before = await photos();
+    test.skip(
+      !before.on || !before.words || !before.kinds.some((k: any) => k.key === 'ask'),
+      'the typing box or the words are off (OURS_PHOTO_ASK, OURS_PHOTO_WORDS)'
+    );
+
+    await page.getByText('Sandbox (test only, never publishes)').first().click();
+    await page.fill('input[name="name"]', 'Words Bakery');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(/added=sandbox/);
+    await page.goto('/business-profile');
+    await page.getByLabel('Your website address').fill(site.url);
+    await page.getByRole('button', { name: 'Read my website' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible({ timeout: 90_000 });
+    await page.goto('/captions');
+    await page.getByRole('button', { name: 'Write next week’s posts' }).click();
+    await expect(page.getByTestId('captions-summary')).toBeVisible({ timeout: 90_000 });
+
+    const panel = page.getByTestId('photos-panel');
+    await panel.getByTestId('photo-own-checkbox').check();
+    await panel.getByTestId('photo-input').setInputFiles({ name: 'shop.png', mimeType: 'image/png', buffer: PHOTO });
+    const detail = panel.getByTestId('photo-detail');
+    await expect(detail).toBeVisible();
+
+    // the typing box comes first, with examples to start from
+    await expect(detail.getByTestId('photo-edit-kind')).toHaveValue('ask');
+    await expect(detail.getByTestId('photo-edit-button')).toBeDisabled();
+    await detail.getByTestId('photo-ask-example').first().click();
+    await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Blur the background a little');
+
+    // a change that would mislead customers is refused, and costs nothing
+    await detail.getByTestId('photo-ask-note').fill('Add a crowd of happy customers');
+    await detail.getByTestId('photo-edit-button').click();
+    await expect(detail.getByTestId('photo-edit-failed')).toContainText('We can’t add something that wasn’t there', { timeout: 60_000 });
+    await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Add a crowd of happy customers');
+    await expect(panel.getByTestId('photos-allowance')).toHaveText(/^0 of \d+ touch-ups used/);
+    await panel.screenshot({ path: 'test-results/photos-ask-refused.png' });
+
+    // one that keeps it true goes ahead, labelled as a demo
+    await detail.getByTestId('photo-ask-note').fill('Make it look like early evening light');
+    await detail.getByTestId('photo-edit-button').click();
+    await expect(detail.getByTestId('photo-edited-badge')).toHaveText('Ask for a change. Demo touch-up, no AI', { timeout: 60_000 });
+    await expect(panel.getByTestId('photos-allowance')).toHaveText(/^1 of \d+ touch-ups used/);
+    // the next change starts from the touched-up photo, unless they say otherwise
+    await expect(detail.getByTestId('photo-edit-from')).toHaveValue('edited');
+    await panel.screenshot({ path: 'test-results/photos-ask.png' });
+    await detail.getByTestId('photo-original-use').click();
+    await expect(detail.getByTestId('photo-original-used')).toBeVisible();
+    await expect(detail.getByTestId('photo-edit-from')).toHaveValue('original');
+
+    // words: no logo yet, so only words can go on
+    const words = detail.getByTestId('photo-words');
+    await expect(words.getByTestId('photo-words-save')).toBeDisabled();
+    await expect(words.getByTestId('photo-words-logo')).toBeDisabled();
+    await words.getByTestId('photo-words-text').fill('Open late 🎉');
+    await words.getByTestId('photo-words-save').click();
+    await expect(detail.getByTestId('photo-error')).toContainText('We can’t draw “🎉”');
+    await words.getByTestId('photo-words-text').fill('Fresh sourdough, £4.50 a loaf');
+    await words.getByTestId('photo-words-save').click();
+    await expect(words.getByTestId('photo-words-image')).toBeVisible();
+    await expect(words.getByTestId('photo-words-save')).toBeDisabled();
+
+    // on a post: the same picture, and it isn't AI, so no AI label
+    const first = page.getByTestId('caption-card').first();
+    await first.getByTestId('caption-photo-open').click();
+    await first.getByTestId('caption-photo-option').first().click();
+    await expect(first.getByTestId('caption-graphic-info')).toHaveText('Your photo');
+    const week = async () => (await (await api('/ours/captions')).json()).week;
+    const id = (await week()).captions[0].id;
+    const onPost = async () => (await api(`/ours/captions/${id}/graphic`)).body();
+    const photoId = (await photos()).photos[0].id;
+    const withWords = await onPost();
+    expect(withWords.equals(await (await api(`/ours/photos/${photoId}/image`)).body())).toBe(true);
+
+    // a logo and a new brand colour reach the photo and the post
+    await page.getByTestId('brand-logo-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: shopFront(200, 120) });
+    await expect(page.getByTestId('brand-logo')).toBeVisible();
+    await expect(words.getByTestId('photo-words-logo')).toBeEnabled();
+    await words.getByTestId('photo-words-logo').check();
+    await words.getByTestId('photo-words-style').selectOption('shade');
+    await words.getByTestId('photo-words-save').click();
+    await expect(words.getByTestId('photo-words-save')).toBeDisabled();
+    await expect(words.getByTestId('photo-words-image')).toHaveAttribute('alt', /and your logo/);
+    expect((await onPost()).equals(withWords)).toBe(false);
+    await panel.screenshot({ path: 'test-results/photos-words.png' });
+    await first.screenshot({ path: 'test-results/photos-words-on-post.png' });
+
+    await first.getByRole('button', { name: /Approve and schedule on Sandbox · Words Bakery/ }).click();
+    await expect(first.getByTestId('caption-status')).toHaveText('Approved and scheduled');
+    await expect(first.getByTestId('caption-graphic-ai-label')).toHaveCount(0);
+    const caption = (await week()).captions.find((c: any) => c.id === id);
+    expect(caption.graphic.madeWithAi).toBe(false);
+    const attached = await page.request.get(caption.graphic.path);
+    expect(jpegSize(await attached.body())).toEqual({ width: 800, height: 600 });
+
+    // taking the words off leaves the approved post's own copy alone
+    await words.getByTestId('photo-words-remove').click();
+    await expect(words.getByTestId('photo-words-image')).toHaveCount(0);
+    await expect(words.getByTestId('photo-words-text')).toHaveValue('');
+    expect((await photos()).photos[0].words).toBeNull();
+    expect((await page.request.get(caption.graphic.path)).ok()).toBe(true);
+
+    // phone width: nothing spills sideways
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(words).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await panel.screenshot({ path: 'test-results/photos-words-phone.png' });
   } finally {
     await site.close();
   }

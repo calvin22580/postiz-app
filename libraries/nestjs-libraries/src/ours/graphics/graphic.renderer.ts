@@ -9,6 +9,7 @@ import {
   accentOnPaper,
   DARK_TEXT,
   GraphicContent,
+  LIGHT_TEXT,
   PAPER,
   textColourOn,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
@@ -276,5 +277,72 @@ export const renderGraphic = async ({
     .composite([{ input: svg(W, H, shapes.join('')), left: 0, top: 0 }, ...layers])
     .flatten({ background })
     .png()
+    .toBuffer();
+};
+
+// "Words on your photo" (photo touch-ups): the owner's words and, if they
+// want it, their logo, over one of their photos.
+export interface OnPhotoInput {
+  photo: Buffer;
+  text: string;
+  place: 'top' | 'bottom';
+  // band: a strip in the brand colour. shade: white words on a soft shadow.
+  style: 'band' | 'shade';
+  brandColour: string;
+  logo?: Buffer | null;
+}
+
+export const renderOnPhoto = async ({ photo, text, place, style, brandColour, logo }: OnPhotoInput): Promise<Buffer> => {
+  const meta = await sharp(photo).metadata();
+  const W = meta.width || 0;
+  const H = meta.height || 0;
+  // sized by the shorter side, so words read the same on a wide or tall photo
+  const s = Math.min(W, H) / 1080;
+  const pad = 52 * s;
+  const tileHeight = Math.round(120 * s);
+  const tile = logo ? await tiledLogo(logo, tileHeight, W * 0.3) : null;
+  const textLeft = pad + (tile ? tile.tileWidth + 32 * s : 0);
+  const words = text
+    ? await textBlock({
+        text,
+        weight: 'bold',
+        size: 72 * s,
+        colour: style === 'band' ? textColourOn(brandColour) : LIGHT_TEXT,
+        width: W - textLeft - pad,
+        maxHeight: H * 0.3,
+      })
+    : null;
+  // a logo asked for and since deleted, with no words: nothing to draw
+  if (!tile && !words) return photo;
+  const inner = Math.max(tile ? tileHeight : 0, words?.height || 0);
+  const strip = Math.round(inner + pad * 2);
+  const top = place === 'top' ? 0 : H - strip;
+
+  const shapes: string[] = [];
+  if (style === 'band') {
+    shapes.push(rect(0, top, W, strip, brandColour));
+  } else if (words) {
+    // dark enough behind the words to read them on a bright photo, fading
+    // into the photo beyond them
+    const reach = Math.round(Math.min(H, strip * 2));
+    const [y1, y2] = place === 'top' ? [1, 0] : [0, 1];
+    shapes.push(
+      `<defs><linearGradient id="shade" x1="0" x2="0" y1="${y1}" y2="${y2}">` +
+        `<stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.35" stop-color="#000" stop-opacity="0.3"/><stop offset="0.5" stop-color="#000" stop-opacity="0.5"/><stop offset="1" stop-color="#000" stop-opacity="0.72"/>` +
+        `</linearGradient></defs>` +
+        rect(0, place === 'top' ? 0 : H - reach, W, reach, 'url(#shade)')
+    );
+  }
+  const layers: OverlayOptions[] = [];
+  if (tile) {
+    const tileTop = top + (strip - tileHeight) / 2;
+    shapes.push(rect(pad, tileTop, tile.tileWidth, tileHeight, '#FFFFFF', 18 * s));
+    layers.push(at(tile.inner, pad + tile.pad, tileTop + (tileHeight - tile.inner.height) / 2));
+  }
+  if (words) layers.push(at(words, textLeft, top + (strip - words.height) / 2));
+
+  return sharp(photo)
+    .composite([{ input: svg(W, H, shapes.join('')), left: 0, top: 0 }, ...layers])
+    .jpeg({ quality: 90 })
     .toBuffer();
 };

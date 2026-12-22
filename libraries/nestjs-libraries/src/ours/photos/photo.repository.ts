@@ -20,6 +20,10 @@ const PHOTO_SELECT = {
   editStartedAt: true,
   editCount: true,
   useEdited: true,
+  wordsText: true,
+  wordsPlace: true,
+  wordsStyle: true,
+  wordsLogo: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OursPhotoSelect;
@@ -149,6 +153,20 @@ export class PhotoRepository {
     const { count } = await this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id, ...(useEdited ? { editedPath: { not: null } } : {}) },
       data: { useEdited },
+    });
+    return count === 1;
+  }
+
+  // Words and the logo drawn over a photo in posts; null takes them off.
+  async setWords(orgId: string, id: string, words: { text: string; place: string; style: string; logo: boolean } | null) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id },
+      data: {
+        wordsText: words?.text || null,
+        wordsPlace: words?.place ?? null,
+        wordsStyle: words?.style ?? null,
+        wordsLogo: !!words?.logo,
+      },
     });
     return count === 1;
   }
