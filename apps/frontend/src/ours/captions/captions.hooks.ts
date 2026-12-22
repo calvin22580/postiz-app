@@ -11,6 +11,9 @@ export type CaptionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 
 export interface Caption {
   id: string;
+  // QA R11-003: this version of the post, sent back when the owner approves
+  // it, so a change made since (in another tab) is never approved unseen
+  version: string;
   // a platform key from the server's platform list (CAPTION_PLATFORMS)
   platform:
     | 'facebook'
@@ -40,6 +43,10 @@ export interface Caption {
     state: 'QUEUE' | 'PUBLISHED' | 'ERROR' | 'DRAFT';
     deleted: boolean;
     sandbox: boolean;
+    // its wording now, and whether the owner changed it there after
+    // approving (QA R12-004)
+    text?: string;
+    edited?: boolean;
   } | null;
   approvedAt: string | null;
   // set when the owner rewrote the text themselves
@@ -64,6 +71,9 @@ export interface Caption {
     // the image attached to the scheduled post, once approved
     path: string | null;
     profileVersion: number | null;
+    // QA R11-003: when the brand kit it is drawn with last changed, as of
+    // this version of the post (null: none chosen)
+    brandVersion: number | null;
   };
 }
 
@@ -93,7 +103,7 @@ export interface CaptionWeek {
 // Where an approved post stands, from its calendar post (the calendar has the
 // last word: the owner may have moved, sent back or deleted it there) or, if
 // that can't be read, the time it was planned for.
-export type ApprovedState = 'scheduled' | 'sent' | 'failed' | 'draft' | 'deleted';
+export type ApprovedState = 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
 
 export const approvedState = (
   caption: Pick<Caption, 'scheduledFor' | 'calendar'>
@@ -105,7 +115,18 @@ export const approvedState = (
   if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
   if (calendar.state === 'ERROR') return { state: 'failed', at };
   if (calendar.state === 'DRAFT') return { state: 'draft', at };
+  // still going out, with wording changed in the calendar after approval
+  if (calendar.edited) return { state: 'edited', at };
   return { state: 'scheduled', at };
+};
+
+// The words an approved post has now: the calendar's when the owner changed
+// them there (QA R12-004), unless it was deleted; otherwise the approved ones.
+export const approvedWording = (caption: Pick<Caption, 'status' | 'text' | 'calendar'>) => {
+  const calendar = caption.calendar;
+  return caption.status === 'APPROVED' && calendar?.edited && !calendar.deleted && typeof calendar.text === 'string'
+    ? { text: calendar.text, edited: true }
+    : { text: caption.text, edited: false };
 };
 
 // The week, and which business it belongs to (the signed-in session's). The
@@ -146,7 +167,47 @@ export const isBusinessSwitchedRefusal = async (res: Response) => {
   }
 };
 
+// QA R11-003: an approval refused because a post changed after this page
+// showed it (an edit or rewrite in another tab). Nothing was approved.
+export const isChangedSinceSeen = async (res: Response) => {
+  if (res.status !== 409) return false;
+  try {
+    const body = await res.clone().json();
+    return body?.changedSinceSeen === true;
+  } catch {
+    return false;
+  }
+};
+
+// the English text, also the fallback when a language has no translation
+export const CHANGED_SINCE_SEEN_ONE =
+  'This post changed after you opened it, so we haven’t approved it. We’ve loaded the latest version. Check it before approving.';
+export const CHANGED_SINCE_SEEN_ALL =
+  'A post changed after you opened this page, so we stopped before approving it. We’ve loaded the latest versions. Check the changed post before approving.';
+// when the latest version couldn't be loaded
+export const CHANGED_SINCE_SEEN_RELOAD =
+  'This post changed after you opened it, so we haven’t approved it. Reload this page to see the latest version before approving.';
+
+// QA R13-001: an edit refused because the post was changed elsewhere after
+// the editor opened. The owner's words stay in the editor.
+export const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else, such as in another tab, after you started editing it, so we haven’t saved your changes. Your words are still in the box. Choose Save changes to use them instead, or Cancel to keep the post as it is now.';
+export const CHANGED_WHILE_EDITING_RELOAD =
+  'This post was changed somewhere else, such as in another tab, after you started editing it, so we haven’t saved your changes. Copy your words, then reload this page to see the latest version.';
+
 const SWITCHED_ERROR = new BusinessSwitchedError();
+
+// review P1: every read of the week is numbered as it starts, on this page
+// and across visits to it, and the week is kept with the number of the read
+// it came from. SWR keeps a read's answer only to show it, so the number on
+// the week held is the read the posts on screen came from: a read SWR drops
+// (overtaken by a newer read, or behind a reload that keeps typed words on
+// screen) never counts. As the number differs, a read that found nothing
+// new still replaces the week held.
+let weekReads = 0;
+export type LoadedWeek = CaptionWeekResponse & { read?: number };
+// the number the next read of the week will get
+const nextWeekRead = () => weekReads + 1;
 
 // The week of the business this page is on (the user's orgId). An answer for
 // another business is never shown or kept as this one's: the page asks for
@@ -162,15 +223,16 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
-  const load = useCallback(async (): Promise<CaptionWeekResponse> => {
+  const load = useCallback(async (): Promise<LoadedWeek> => {
+    const read = ++weekReads;
     const res = await fetch('/ours/captions');
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
     if (!isCaptionWeekResponse(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
-    return body;
+    return { ...body, read };
   }, [fetch, orgId]);
-  const swr = useSWR<CaptionWeekResponse>(
+  const swr = useSWR<LoadedWeek>(
     enabled && orgId && !switched ? captionWeekKey(orgId) : null,
     load,
     {
@@ -198,10 +260,28 @@ export const useCaptionWeek = (enabled = true) => {
   const markSwitched = useCallback((org: string) => {
     if (currentOrg.current === org) setSwitchedOrg(org);
   }, []);
+  // QA R13-001: the week as it is now, after a change on one post. Unlike a
+  // revalidation, a failed read rejects here and leaves the week on screen,
+  // so an owner's unsaved words in an editor are never lost to the error
+  // screen. Resolves with the week read, as the profile's loadLatest does.
+  const { mutate } = swr;
+  const loadLatest = useCallback(async () => {
+    if (!orgId || switched) throw new Error('load failed');
+    try {
+      return await mutate(load, { revalidate: false });
+    } catch (error) {
+      if (error instanceof BusinessSwitchedError) markSwitched(orgId);
+      throw error;
+    }
+  }, [mutate, load, orgId, switched, markSwitched]);
   return {
     ...swr,
     error: switched ? SWITCHED_ERROR : swr.error,
     markSwitched,
+    loadLatest,
+    // the read the posts on screen came from (0: none, or not read here)
+    loaded: swr.data?.read ?? 0,
+    nextRead: nextWeekRead,
   };
 };
 

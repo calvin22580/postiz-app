@@ -11,10 +11,13 @@ export interface BrandKit {
   updatedAt: string | null;
 }
 
+// QA R11-003: the weekly posts reload it with themselves
+export const BRAND_KIT_KEY = 'ours-brand-kit';
+
 export const useBrandKit = () => {
   const fetch = useFetch();
   return useSWR<BrandKit>(
-    'ours-brand-kit',
+    BRAND_KIT_KEY,
     async () => {
       const res = await fetch('/ours/brand-kit');
       if (!res.ok) throw new Error('load failed');

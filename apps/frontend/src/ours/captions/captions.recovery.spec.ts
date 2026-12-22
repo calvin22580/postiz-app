@@ -21,17 +21,35 @@ const currentUser = vi.hoisted(() => ({
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+// the card's translated words, in English (QA R12-004)
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string) => fallback,
+}));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => currentUser.value,
 }));
-vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
-  useBrandKit: () => ({}),
-}));
+// QA R11-003: the brand kit is cached like the week, so a test can see it
+// reload with the posts
+const loadBrandKit = vi.hoisted(() => vi.fn(async () => ({ colour: '#123456', chosen: true, hasLogo: false, updatedAt: null })));
+vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', async () => {
+  const { default: useSWR } = await import('swr');
+  return {
+    BRAND_KIT_KEY: 'ours-brand-kit',
+    useBrandKit: () => useSWR('ours-brand-kit', loadBrandKit, { revalidateOnFocus: false }),
+    // QA R15-004: a post's graphic, when a test uses the real one
+    useCaptionGraphic: () => ({}),
+  };
+});
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => ({}),
 }));
+// review P1 #3: what the page gives the brand kit panel, for a test to save it
+const brandKitPanel = vi.hoisted(() => ({ props: null as null | { onSaved?: () => unknown } }));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({
-  BrandKitPanel: (): null => null,
+  BrandKitPanel: (props: { onSaved?: () => unknown }): null => {
+    brandKitPanel.props = props;
+    return null;
+  },
 }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({
   UkDatesPanel: (): null => null,
@@ -39,9 +57,16 @@ vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({
   BlogPostsPanel: (): null => null,
 }));
-vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
-  CaptionGraphic: (): null => null,
-}));
+// QA R15-004: the real graphic (its layout choice) only where a test asks
+const realGraphic = vi.hoisted(() => ({ on: false }));
+vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@gitroom/frontend/ours/graphics/caption.graphic')>();
+  const { createElement: h } = await import('react');
+  return {
+    CaptionGraphic: (props: Parameters<typeof actual.CaptionGraphic>[0]) =>
+      realGraphic.on ? h(actual.CaptionGraphic, props) : null,
+  };
+});
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -134,6 +159,8 @@ let reloadSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   setUserTimezone('Europe/London');
   request.mockReset();
+  loadBrandKit.mockClear();
+  realGraphic.on = false;
   currentUser.value = { orgId: 'org-a' };
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
@@ -228,12 +255,12 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
   const approvalWeek = () => makeWeek({
     status: 'READY',
     captions: [1, 2, 3].map((n) => ({
-      id: 'c-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
+      id: 'c-' + n, version: 'v-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
       theme: 'Bread', text: 'Fresh bread', facts: [], status: 'PENDING_APPROVAL',
       channelId: null, postId: null, calendar: null, approvedAt: null, editedAt: null,
       rejectedAt: null, rejectReason: null, rewritesLeft: 5, previousText: null,
       maxLength: 2000, notInProfile: [],
-      graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+      graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
     })),
   });
 
@@ -373,7 +400,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
       expect(approve).toHaveBeenCalledTimes(1);
       const [, init] = request.mock.calls.find(([url]) => url.endsWith('/approve'))!;
-      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId });
+      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId, version: 'v-1' });
     });
 
     it('restores keyboard focus after retry unless the owner has moved on', async () => {
@@ -484,6 +511,798 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { settle(jsonResponse({})); });
       expect(approve).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('we stopped');
+    });
+  });
+
+  // QA R11-003: another tab saved an edit after this page showed the week
+  describe('approving only what the owner saw', () => {
+    // approve: the answer to each change to a post (its approval, words or graphic)
+    const open = async (approve: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+      const week = approvalWeek();
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        const org = currentUser.value!.orgId!;
+        if (url === '/ours/business-profile') return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+        if (url === '/ours/captions') return jsonResponse(weekResponse(org, week));
+        if (url === '/ours/captions/channels') return jsonResponse({
+          organizationId: org, sandboxEnabled: true, realEnabled: false,
+          channels: [{ id: 'sandbox', name: 'Test', identifier: 'sandbox', platform: null, choose: null }],
+        });
+        if (url.startsWith('/ours/captions/c-')) return approve(url, init);
+        throw new Error('Unexpected request');
+      });
+      cache = new Map();
+      view = renderPage(cache);
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      return week;
+    };
+    let view: ReturnType<typeof renderPage>;
+    let cache: Map<unknown, unknown>;
+    const sent = (url: string) =>
+      request.mock.calls.filter(([called]) => called === url).map(([, init]) => JSON.parse(init.body));
+    const changed = () => jsonResponse({ statusCode: 409, message: 'changed', changedSinceSeen: true }, 409);
+
+    it('sends each post’s version, with the posts still to come, when nothing has changed', async () => {
+      await open(() => jsonResponse({}));
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      expect(sent('/ours/captions/c-1/approve')).toEqual([{
+        integrationId: 'sandbox', version: 'v-1',
+        batch: [{ id: 'c-2', version: 'v-2' }, { id: 'c-3', version: 'v-3' }],
+      }]);
+      expect(sent('/ours/captions/c-2/approve')[0].batch).toEqual([{ id: 'c-3', version: 'v-3' }]);
+      expect(sent('/ours/captions/c-3/approve')[0]).toMatchObject({ version: 'v-3', batch: [] });
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
+      expect(screen.queryByTestId('captions-approve-all-changed')).toBeNull();
+    });
+
+    it('stops "Approve all" when a post changed, approves nothing more and reloads the posts', async () => {
+      const week = await open(changed);
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      // meanwhile, in another tab
+      week.captions[0] = { ...week.captions[0], version: 'v-1b', text: 'Internal draft only. Check collection hours before posting.' };
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      const result = screen.getByTestId('captions-approve-all-result').textContent;
+      expect(result).toContain('A post changed after you opened this page');
+      expect(result).toContain('Check the changed post before approving');
+      expect(result).not.toContain('scheduled');
+      expect(callsFor('/ours/captions')).toBe(2);
+      // the changed post, as it is now, still waits for the owner
+      expect(screen.getByText('Internal draft only. Check collection hours before posting.')).toBeTruthy();
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+    });
+
+    it('refuses one approval of a post that changed, says why and shows the latest version', async () => {
+      const week = await open(changed);
+      week.captions[0] = { ...week.captions[0], version: 'v-1b', text: 'Hold until the pilot confirms stock.' };
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-1/approve')).toEqual([{ integrationId: 'sandbox', version: 'v-1' }]);
+      expect(screen.getByTestId('caption-error').textContent).toContain('This post changed after you opened it');
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(screen.getByText('Hold until the pilot confirms stock.')).toBeTruthy();
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+    });
+
+    // QA R13-001: the post changed in another tab and the week can't be read
+    // now (offline, or a passing server error). The posts stay on screen, so
+    // the card can say nothing was saved or approved, and an editor keeps the
+    // owner's words.
+    const offlineAfter = (refusal: string) => {
+      const online = request.getMockImplementation()!;
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') throw new Error('offline');
+        if (url === refusal) return changed();
+        return online(url, init);
+      });
+    };
+
+    it('keeps the owner’s edit on screen when a refused save can’t load the latest version', async () => {
+      await open(changed);
+      const card = screen.getAllByTestId('caption-card')[0];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'My own words' } });
+      offlineAfter('/ours/captions/c-1/text');
+      await act(async () => { fireEvent.click(within(card).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-1/text')).toEqual([{ text: 'My own words', version: 'v-1' }]);
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+      const still = screen.getAllByTestId('caption-card')[0];
+      expect((within(still).getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('My own words');
+      const alert = within(still).getByTestId('caption-error').textContent;
+      expect(alert).toContain('haven’t saved your changes');
+      expect(alert).toContain('Copy your words, then reload this page');
+    });
+
+    it('says nothing was approved when a refused approval can’t load the latest version', async () => {
+      await open(changed);
+      offlineAfter('/ours/captions/c-1/approve');
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+      const alert = within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-error').textContent;
+      expect(alert).toContain('we haven’t approved it');
+      expect(alert).toContain('Reload this page to see the latest version');
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+    });
+
+    // the post's version includes the brand kit its graphic is drawn with: a
+    // kit changed in another tab reloads with it, for one post or for all
+    it.each(['one approval', 'approve all'])('reloads the brand kit with the posts after a refusal (%s)', async (how) => {
+      const week = await open(changed);
+      expect(loadBrandKit).toHaveBeenCalledTimes(1);
+      week.captions[0] = { ...week.captions[0], version: 'v-1b' };
+      if (how === 'one approval') {
+        await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      } else {
+        fireEvent.click(screen.getByTestId('captions-approve-all'));
+        await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(loadBrandKit).toHaveBeenCalledTimes(2);
+    });
+
+    // QA R14-002: an open edit is never lost to "Approve all", which would
+    // schedule the last saved wording instead
+    const editFirst = (words: string) => {
+      const card = screen.getAllByTestId('caption-card')[0];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: words } });
+      return card;
+    };
+
+    it('holds "Approve all" while a post has an unsaved edit, and says to save or cancel it', async () => {
+      await open(() => jsonResponse({}));
+      // the confirmation was already open when the owner started typing
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      expect(screen.getByTestId('captions-approve-all-yes')).toBeTruthy();
+      const card = editFirst('Closed Friday for repairs');
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      const button = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(screen.getByTestId('captions-approve-all-unsaved').textContent).toBe(
+        'A post has words you’ve typed and not saved yet. Finish or cancel them before approving all.'
+      );
+      fireEvent.click(button);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(request.mock.calls.some(([url]) => String(url).endsWith('/approve'))).toBe(false);
+      // the owner's words are still there
+      expect((within(card).getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('Closed Friday for repairs');
+      // cancelling the edit lets the batch go ahead
+      fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('captions-approve-all-unsaved')).toBeNull();
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('stops "Approve all" when an edit starts while it runs', async () => {
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') {
+          return new Promise<Response>((resolve) => { settle = resolve; }) as unknown as Response;
+        }
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      expect(screen.getByTestId('captions-approve-all-stopped-unsaved').textContent).toContain('Finish or cancel them');
+      expect((within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-text') as HTMLTextAreaElement).value)
+        .toBe('Closed Friday for repairs');
+    });
+
+    // QA R15-001: changing the filter never discards the owner's words, nor
+    // lets "Approve all" schedule the saved wording over them
+    it('keeps a post with unsaved words on screen, and "Approve all" held, across filter changes', async () => {
+      await open(() => jsonResponse({}));
+      editFirst('Closed for essential repairs. Please collect next week.');
+      const words = () => (screen.getByTestId('caption-edit-text') as HTMLTextAreaElement).value;
+      fireEvent.click(screen.getByTestId('captions-filter-APPROVED'));
+      expect(screen.getAllByTestId('caption-card')).toHaveLength(1);
+      expect(words()).toBe('Closed for essential repairs. Please collect next week.');
+      fireEvent.click(screen.getByTestId('captions-filter-PENDING_APPROVAL'));
+      expect(words()).toBe('Closed for essential repairs. Please collect next week.');
+      const all = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(all.disabled).toBe(true);
+      fireEvent.click(all);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      // once cancelled, the post follows the filter again
+      fireEvent.click(screen.getByTestId('captions-filter-APPROVED'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryAllByTestId('caption-card')).toHaveLength(0);
+    });
+
+    // QA R15-004: a layout change gives the post a new version. Approving
+    // waits for it, then approves the version it saved.
+    it('holds a post’s approval and "Approve all" while its graphic layout saves, then approves the saved version', async () => {
+      realGraphic.on = true;
+      let saved!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/graphic') return new Promise<Response>((resolve) => { saved = resolve; });
+        return jsonResponse({});
+      });
+      // the confirmation was open when the owner changed the layout
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      const first = screen.getAllByTestId('caption-card')[0];
+      fireEvent.change(within(first).getByTestId('caption-graphic-layout'), { target: { value: 'none' } });
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      const approve = within(first).getByTestId('caption-approve') as HTMLButtonElement;
+      const all = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(approve.disabled).toBe(true);
+      expect(approve.textContent).toBe('Saving…');
+      expect(all.disabled).toBe(true);
+      expect(all.textContent).toBe('Saving…');
+      fireEvent.click(approve);
+      fireEvent.click(all);
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(0);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      // the server saves the layout, with a new version, and the posts reload
+      week.captions[0] = { ...week.captions[0], version: 'v-1b', graphic: { ...week.captions[0].graphic, choice: 'none' } };
+      await act(async () => { saved(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      const ready = within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-approve') as HTMLButtonElement;
+      expect(ready.disabled).toBe(false);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).textContent).toBe('Approve all 3 waiting');
+      await act(async () => { fireEvent.click(ready); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-1/approve')).toEqual([{ integrationId: 'sandbox', version: 'v-1b' }]);
+      expect(screen.queryByTestId('caption-error')).toBeNull();
+    });
+
+    it('approves all at the versions a layout change saved, once it has saved', async () => {
+      realGraphic.on = true;
+      let saved!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-2/graphic') return new Promise<Response>((resolve) => { saved = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.change(within(screen.getAllByTestId('caption-card')[1]).getByTestId('caption-graphic-layout'), { target: { value: 'card' } });
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(true);
+      week.captions[1] = { ...week.captions[1], version: 'v-2b' };
+      await act(async () => { saved(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-1/approve')[0].batch).toEqual([{ id: 'c-2', version: 'v-2b' }, { id: 'c-3', version: 'v-3' }]);
+      expect(sent('/ours/captions/c-2/approve')[0].version).toBe('v-2b');
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
+    });
+
+    // review P1 #1: while "Approve all" schedules a post, nothing can change
+    // it; and nothing that gives a post a new version can start meanwhile
+    it('locks the post being approved, and every change that gives a post a new version, while "Approve all" runs', async () => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const cards = screen.getAllByTestId('caption-card');
+      expect((within(cards[0]).getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(true);
+      for (const card of cards) {
+        expect((within(card).getByTestId('caption-reject') as HTMLButtonElement).disabled).toBe(true);
+        expect((within(card).getByTestId('caption-rewrite') as HTMLButtonElement).disabled).toBe(true);
+        expect((within(card).getByTestId('caption-graphic-layout') as HTMLSelectElement).disabled).toBe(true);
+      }
+      // a later post can still be edited, which stops the batch (QA R14-002)
+      expect((within(cards[2]).getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(false);
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
+    });
+
+    it('stops "Approve all" when an edit is saved while it runs, and says so without asking to save it', async () => {
+      let settle!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        if (url === '/ours/captions/c-3/text') {
+          week.captions[2] = { ...week.captions[2], version: 'v-3b', text: 'Closed Friday for repairs' };
+        }
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      // saved before the first approval answers
+      await act(async () => { fireEvent.click(within(card).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-3/text')).toEqual([{ text: 'Closed Friday for repairs', version: 'v-3' }]);
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      const stopped = screen.getByTestId('captions-approve-all-stopped-unsaved').textContent;
+      expect(stopped).toContain('you changed a post while approving');
+      expect(stopped).not.toContain('Finish or cancel');
+      expect(screen.queryByTestId('captions-approve-all-changed')).toBeNull();
+    });
+
+    it('stops asking to save an edit once it is cancelled', async () => {
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      const stopped = () => screen.getByTestId('captions-approve-all-stopped-unsaved').textContent;
+      expect(stopped()).toContain('Finish or cancel them');
+      fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByRole('button', { name: 'Cancel' }));
+      expect(stopped()).toContain('you changed a post while approving');
+      expect(stopped()).not.toContain('Finish or cancel');
+    });
+
+    // review P1 #2: the posts can't be read after "Approve all" stops for an
+    // unsaved edit. The edit stays, and the page says the posts didn't reload.
+    it('keeps an unsaved edit on screen when the posts can’t be reloaded after "Approve all" stops for it', async () => {
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      const online = request.getMockImplementation()!;
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') throw new Error('offline');
+        return online(url, init);
+      });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(callsFor('/ours/captions')).toBeGreaterThan(1);
+      expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+      expect((within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-text') as HTMLTextAreaElement).value)
+        .toBe('Closed Friday for repairs');
+      expect(screen.getByTestId('captions-approve-all-reload-failed').textContent).toContain('Your unsaved words are still here');
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(true);
+      // review P1 #1: the approved post still shows as waiting, so it stays
+      // locked; the one never sent can be edited
+      const cards = screen.getAllByTestId('caption-card');
+      expect((within(cards[0]).getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(true);
+      expect((within(cards[1]).getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // review P1: after that failed reload, every change to a post "Approve
+    // all" sent stays locked, as does "Approve all", until the posts load
+    // again; then everything unlocks
+    const stopThenFailReload = async (answer: Response) => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      const online = request.getMockImplementation()!;
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') throw new Error('offline');
+        return online(url, init);
+      });
+      await act(async () => { settle(answer); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      return { week, online };
+    };
+    const changesTo = (card: HTMLElement) => [
+      within(card).getByTestId('caption-approve'),
+      within(card).getByTestId('caption-edit'),
+      within(card).getByTestId('caption-rewrite'),
+      within(card).getByTestId('caption-reject'),
+      within(card).getByTestId('caption-graphic-layout'),
+    ].map((control) => (control as HTMLButtonElement).disabled);
+
+    it('keeps a post "Approve all" sent locked after a failed reload, even once typed words are cancelled, and unlocks on "Try again"', async () => {
+      const { week, online } = await stopThenFailReload(jsonResponse({}));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByRole('button', { name: 'Cancel' }));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      const all = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(all.disabled).toBe(true);
+      fireEvent.click(all);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(screen.getByTestId('captions-approve-all-reload-failed').textContent).not.toContain('unsaved words');
+      // back online: the post was approved
+      approvedNow(week, '/ours/captions/c-1/approve');
+      request.mockImplementation(online);
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-retry')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      const next = screen.getAllByTestId('caption-card')[1];
+      expect(changesTo(next)).toEqual([false, false, false, false, false]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).textContent).toBe('Approve all 2 waiting');
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+    });
+
+    it('unlocks a post "Approve all" couldn’t confirm once saving typed words reads the posts again', async () => {
+      const { online } = await stopThenFailReload(jsonResponse({}, 502));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      request.mockImplementation(online);
+      const card = screen.getAllByTestId('caption-card')[2];
+      await act(async () => { fireEvent.click(within(card).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-3/text')).toEqual([{ text: 'Closed Friday for repairs', version: 'v-3' }]);
+      // the read shows it still waiting, so the owner can approve it again
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([false, false, false, false, false]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // review P1: the next read of the posts is answered at once, but its
+    // answer only arrives when the test says (or it fails, with `fails`)
+    const delayNextRead = (fails = false) => {
+      const online = request.getMockImplementation()!;
+      let finish!: () => void;
+      const done = new Promise<void>((resolve) => { finish = resolve; });
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url !== '/ours/captions') return online(url, init);
+        request.mockImplementation(online);
+        const answer = await online(url, init);
+        await done;
+        if (fails) throw new Error('offline');
+        return answer;
+      });
+      return { finish, online };
+    };
+    const offline = (online: (url: string, init?: RequestInit) => unknown) =>
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') throw new Error('offline');
+        return online(url, init);
+      });
+    // "Approve all" sends the first post, then stops for words typed on the third
+    const stopForTyping = async () => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      return { week, settle: (answer: Response) => settle(answer) };
+    };
+
+    it('keeps a sent post locked when a read that started before the failed reload answers late', async () => {
+      const { settle } = await stopForTyping();
+      // saving reads the posts before the first approval lands, and that
+      // read answers late; every read after it fails
+      const early = delayNextRead();
+      await act(async () => { fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-save')); });
+      offline(early.online);
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      await act(async () => { early.finish(); await vi.advanceTimersByTimeAsync(50); });
+      // it can't say whether the first post was approved, so it stays locked
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('keeps the posts a newer read showed when the slower reload after "Approve all" then fails', async () => {
+      const { week, settle } = await stopForTyping();
+      const slow = delayNextRead(true);
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      // the typed words are saved while the reload is on its way, and the
+      // read after the save answers first
+      approvedNow(week, '/ours/captions/c-1/approve');
+      await act(async () => { fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      await act(async () => { slow.finish(); await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      expect(changesTo(screen.getAllByTestId('caption-card')[1])).toEqual([false, false, false, false, false]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('keeps a sent post locked when a read for the business this tab left answers late', async () => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve' && currentUser.value?.orgId === 'org-b') {
+          return new Promise<Response>((resolve) => { settle = resolve; });
+        }
+        return jsonResponse({});
+      });
+      // on business A, a saved edit reads the posts, and that read answers late
+      const card = () => screen.getAllByTestId('caption-card')[1];
+      fireEvent.click(within(card()).getByTestId('caption-edit'));
+      fireEvent.change(within(card()).getByTestId('caption-edit-text'), { target: { value: 'Open late Thursday' } });
+      const late = delayNextRead();
+      await act(async () => { fireEvent.click(within(card()).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      // this tab moves to business B, whose reload after "Approve all" fails
+      currentUser.value = { orgId: 'org-b' };
+      view.rerender(createElement(SWRConfig, { value: { provider: () => cache } }, createElement(CaptionsPage)));
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const third = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(third).getByTestId('caption-edit'));
+      fireEvent.change(within(third).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      offline(late.online);
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      await act(async () => { late.finish(); await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+    });
+
+    // review P1: SWR drops a check of the posts that overlaps a reload which
+    // keeps typed words on screen. A read whose answer isn't shown never counts.
+    it('keeps a sent post locked when the connection returns during the reload after "Approve all", and that reload then fails', async () => {
+      const { week, settle } = await stopForTyping();
+      const slow = delayNextRead(true);
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      // back online: SWR checks the posts again and gets an answer, but drops
+      // it because the reload is still on its way
+      approvedNow(week, '/ours/captions/c-1/approve');
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await act(async () => { slow.finish(); await vi.advanceTimersByTimeAsync(50); });
+      // the screen still shows the first post waiting, so it stays locked
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(true);
+      // the typed words are still there
+      expect((within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-text') as HTMLTextAreaElement).value)
+        .toBe('Closed Friday for repairs');
+      // "Try again" reads the posts and shows them as they are
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-retry')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+    });
+
+    it('keeps a sent post locked when an older read of the posts replaces the answer of the reload after "Approve all"', async () => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      // saving the third post without changing its words stops the batch, and
+      // the read after that save (from before the first approval) answers late
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      const early = delayNextRead();
+      await act(async () => { fireEvent.click(within(card).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      // the first post is approved, and the reload after "Approve all"
+      // answers first; SWR keeps the older read's answer instead
+      approvedNow(week, '/ours/captions/c-1/approve');
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      await act(async () => { early.finish(); await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-retry')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+    });
+
+    const approvedNow =(week: CaptionWeek, url: string) => {
+      const post = week.captions.find((c) => url === `/ours/captions/${c.id}/approve`)!;
+      post.status = 'APPROVED';
+      post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+    };
+    // the next read of the posts waits for the test
+    const holdNextRead = () => {
+      const online = request.getMockImplementation()!;
+      let finish!: () => void;
+      const done = new Promise<void>((resolve) => { finish = resolve; });
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') {
+          request.mockImplementation(online);
+          await done;
+        }
+        return online(url, init);
+      });
+      return finish;
+    };
+    const editOf = (index: number) =>
+      within(screen.getAllByTestId('caption-card')[index]).getByTestId('caption-edit') as HTMLButtonElement;
+
+    // review P1 #1: a post "Approve all" has approved still shows as waiting
+    // until the posts reload, and can't be changed meanwhile
+    it('keeps each post "Approve all" has sent locked until the posts have reloaded', async () => {
+      let second!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-2/approve') {
+          return new Promise<Response>((resolve) => { second = resolve; }).then((res) => { approvedNow(week, url); return res; });
+        }
+        if (url.endsWith('/approve')) approvedNow(week, url);
+        return jsonResponse({});
+      });
+      // an editor already open on the first post, with nothing typed
+      fireEvent.click(editOf(0));
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByTestId('captions-approve-all-progress').textContent).toContain('2 of 3');
+      // the first is approved, the second on its way, the third not sent yet
+      const editor = within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-edit-text') as HTMLTextAreaElement;
+      expect(editor.readOnly).toBe(true);
+      fireEvent.change(editor, { target: { value: 'Closed Friday for repairs' } });
+      expect(editor.value).toBe('Fresh bread');
+      expect((within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-edit-save') as HTMLButtonElement).disabled).toBe(true);
+      expect(editOf(1).disabled).toBe(true);
+      expect(editOf(2).disabled).toBe(false);
+      const reloaded = holdNextRead();
+      await act(async () => { second(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(1);
+      expect(screen.queryByTestId('captions-approve-all-progress')).toBeNull();
+      // reloading: all three still show as waiting, and none can be changed
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+      expect((within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-edit-text') as HTMLTextAreaElement).readOnly).toBe(true);
+      expect(editOf(1).disabled).toBe(true);
+      expect(editOf(2).disabled).toBe(true);
+      await act(async () => { reloaded(); await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(3);
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
+    });
+
+    // review P1 #3: a post not approved by "Approve all" takes no new words
+    // while the posts reload after it, which would be lost if the read failed
+    it('starts no new words while the posts reload after "Approve all", then lets the owner edit again', async () => {
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') {
+          return jsonResponse({ message: '“Sandbox · dusk” is disabled, so this post wasn’t scheduled.' }, 400);
+        }
+        if (url.endsWith('/approve')) approvedNow(week, url);
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      const reloaded = holdNextRead();
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-progress')).toBeNull();
+      expect(editOf(0).disabled).toBe(true);
+      await act(async () => { reloaded(); await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
+      expect(editOf(0).disabled).toBe(false);
+    });
+
+    // review P1 #2: a rewrite note is the owner's words too
+    it('holds "Approve all" for a typed rewrite note, and stops it when one is typed while it runs', async () => {
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      const noteOf = (index: number) =>
+        within(screen.getAllByTestId('caption-card')[index]).getByTestId('caption-rewrite-note') as HTMLInputElement;
+      fireEvent.click(within(screen.getAllByTestId('caption-card')[0]).getByTestId('caption-rewrite'));
+      fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-rewrite'));
+      fireEvent.change(noteOf(2), { target: { value: 'mention the van' } });
+      const all = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(all.disabled).toBe(true);
+      expect(screen.getByTestId('captions-approve-all-unsaved').textContent).toContain('Finish or cancel them');
+      fireEvent.click(all);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      // an empty note holds nothing
+      fireEvent.change(noteOf(2), { target: { value: '' } });
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      // the post being approved takes no note; a later post's note stops the batch
+      fireEvent.change(noteOf(0), { target: { value: 'shorter' } });
+      expect(noteOf(0).value).toBe('');
+      fireEvent.change(noteOf(2), { target: { value: 'mention the van' } });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      expect(screen.getByTestId('captions-approve-all-stopped-unsaved').textContent).toContain('Finish or cancel them');
+      expect(noteOf(2).value).toBe('mention the van');
+    });
+
+    // review P1 #3: a brand kit save reloads the posts the way a change to one
+    // post does, so words typed while it reloads survive a failed read
+    it('keeps words typed while the posts reload after a brand kit save, if the read fails', async () => {
+      await open(() => jsonResponse({}));
+      const online = request.getMockImplementation()!;
+      let fail!: () => void;
+      const failed = new Promise<void>((resolve) => { fail = resolve; });
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') {
+          await failed;
+          throw new Error('offline');
+        }
+        return online(url, init);
+      });
+      let saved!: Promise<unknown>;
+      act(() => { saved = Promise.resolve(brandKitPanel.props!.onSaved!()); });
+      fireEvent.click(editOf(0));
+      fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      fail();
+      await act(async () => { await expect(saved).rejects.toThrow(); });
+      expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+      expect((screen.getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('Closed Friday for repairs');
+    });
+
+    // QA R14-001: posts approved one by one after a failed "Approve all"
+    // leave the list of posts we couldn't schedule
+    it('drops a post from "We couldn’t schedule these posts" once it is approved', async () => {
+      let refuse = true;
+      const week = await open((url) => {
+        if (refuse) return jsonResponse({ message: '“Sandbox · dusk” is disabled, so this post wasn’t scheduled.' }, 400);
+        const post = week.captions.find((c) => url === `/ours/captions/${c.id}/approve`)!;
+        post.status = 'APPROVED';
+        post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      const failed = () => screen.getByTestId('captions-approve-all-result').textContent;
+      expect(failed()).toContain('Monday');
+      expect(failed()).toContain('Tuesday');
+      expect(failed()).toContain('Wednesday');
+      expect(failed()).toContain('couldn’t schedule these posts');
+      refuse = false;
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      expect(failed()).not.toContain('Monday');
+      expect(failed()).toContain('Tuesday');
+      expect(failed()).toContain('Wednesday');
+      for (const _ of [0, 1]) {
+        await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      }
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(3);
+      expect(failed()).not.toContain('couldn’t schedule');
+      expect(failed()).not.toContain('disabled');
     });
   });
 

@@ -708,7 +708,8 @@ pg.each(['cancel first', 'claim first', 'lost reply', 'stale group'])(
         throw error;
       }
     });
-    const remove = () => deleteCalendarPosts(request, [{ group, id: postId }], warn, refresh);
+    const t = (_key: string, fallback: string) => fallback;
+    const remove = () => deleteCalendarPosts(request, [{ group, id: postId }], warn, refresh, t);
     const run = () => a.worker.postSocialPending(root.integration, [root]);
     if (order === 'claim first') {
       send.mockImplementationOnce(async () => {
@@ -723,7 +724,9 @@ pg.each(['cancel first', 'claim first', 'lost reply', 'stale group'])(
     expect(request).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
     if (order === 'cancel first') expect(warn).not.toHaveBeenCalled();
-    else expect(warn).toHaveBeenCalledWith('Cancellation was not confirmed. Check the Page before posting again.');
+    // OURS (2026-12-22): a group that no longer holds the post was changed, not lost.
+    else if (order === 'stale group') expect(warn).toHaveBeenCalledWith('This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.');
+    else expect(warn).toHaveBeenCalledWith('We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.');
     const cancelled = order === 'cancel first' || order === 'lost reply';
     expect(!!(await db.post.findFirstOrThrow({ where })).deletedAt).toBe(cancelled);
     expect(send).toHaveBeenCalledTimes(order === 'claim first' ? 1 : 0);

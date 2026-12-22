@@ -11,6 +11,7 @@ set -e
 # pnpm process around it went first. The container ends when this script does.
 stop() {
   echo 'Stopping once the posts being published have finished'
+  pid=''
   for proc in /proc/[0-9]*; do
     if tr '\0' ' ' 2>/dev/null < "$proc/cmdline" | grep -q '^node --.*orchestrator/src/main\.js'; then
       pid="${proc#/proc/}"
@@ -21,6 +22,7 @@ stop() {
       done
     fi
   done
+  [ -n "$pid" ] || echo 'WARNING: no orchestrator found, so nothing was waited for'
   exit 0
 }
 trap stop TERM
@@ -33,9 +35,19 @@ export OURS_HOSTED_TRIAL_GUARD=true
 # The pinned schema push must succeed before any app starts. PM2 then restarts
 # an app that crashes, as upstream's `pnpm run pm2` did.
 bash ./ours/deploy/cloudflare/prisma-push.sh
-for app in frontend backend orchestrator; do
-  pm2 start pnpm --cwd "/app/apps/$app" --name "$app" -- start
-done
+# OURS (2026-12-21): Prisma would open 3 database connections per app on 1 vCPU,
+# which made 50 people using the calendar at once queue for seconds. The database
+# takes 25 in all, and the assistant's store and the schema push need a few.
+with_connections() {
+  case "$DATABASE_URL" in
+    *[?\&]connection_limit=*) echo "$DATABASE_URL" ;;
+    *\?*) echo "$DATABASE_URL&connection_limit=$1" ;;
+    *) echo "$DATABASE_URL?connection_limit=$1" ;;
+  esac
+}
+pm2 start pnpm --cwd /app/apps/frontend --name frontend -- start
+DATABASE_URL="$(with_connections 8)" pm2 start pnpm --cwd /app/apps/backend --name backend -- start
+DATABASE_URL="$(with_connections 5)" pm2 start pnpm --cwd /app/apps/orchestrator --name orchestrator -- start
 # In the background, because bash runs a trap only between foreground commands.
 pm2 logs &
 wait $!

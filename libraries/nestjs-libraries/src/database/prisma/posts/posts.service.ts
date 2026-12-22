@@ -49,6 +49,7 @@ import {
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
+import { assertChannelAvailable, assertChannelsAvailable, channelRemovedRefusal } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability'; // OURS (2026-12-22): no schedule on a disabled or removed channel (QA R12-003)
 import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
 import { ownMedia } from '@gitroom/nestjs-libraries/ours/media/own.media'; // OURS (2026-12-21): media refresh scope
@@ -531,6 +532,7 @@ export class PostsService {
             post.integration.id
           );
 
+          if (!integration || integration.deletedAt) throw channelRemovedRefusal(); // OURS (2026-12-22): the calendar's own message, and nothing was saved (QA R12-003)
           if (!integration || integration.deletedAt) {
             throw new BadRequestException(
               `Integration with id ${post.integration.id} not found`
@@ -862,7 +864,7 @@ export class PostsService {
             post.id,
             JSON.parse(post.image || '[]'),
             convertToJPEG,
-            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP', // OURS (2026-12-15): no write on assistant reads, including replies
+            false, // OURS (2026-12-15, 2026-12-22): no write on editor reads, so the version the editor opened stays current (a save stores the refreshed media, publishing refreshes it again)
             post.organizationId // OURS (2026-12-17): protect approved media on editor reads
           ),
         }))
@@ -1145,6 +1147,7 @@ export class PostsService {
           post?.integration?.id
         );
 
+        if (!integration || integration.deletedAt) throw channelRemovedRefusal(); // OURS (2026-12-22): the calendar's own message, and nothing was saved (QA R12-003)
         if (!integration || integration.deletedAt) {
           throw new BadRequestException(
             `Integration with id ${post?.integration?.id} not found`
@@ -1249,6 +1252,7 @@ export class PostsService {
     calendar?: CalendarWrite<CreatePostDto['posts'][number]> // OURS (2026-12-12): calendar only
   ): Promise<any[]> {
     assertDirectPostingAllowed(creationMethod, body.type); // OURS (2026-11-16): posts from the API, CLI and MCP need the owner's approval (drafts only)
+    await assertChannelsAvailable(body, (id) => this._integrationService.getIntegrationById(orgId, id), (id) => this._postRepository.getPostById(id, orgId)); // OURS (2026-12-22): refuse a new schedule on a channel disabled or removed since it was chosen (QA R12-003)
     const postList = [];
     const batchId = uuidv4();
 
@@ -1548,6 +1552,7 @@ export class PostsService {
     if (!getPostById) {
       throw new BadRequestException('Post not found');
     }
+    if (status === 'schedule' && getPostById.state !== 'QUEUE') assertChannelAvailable(getPostById.integration); // OURS (2026-12-22): not into the queue of a disabled or removed channel (QA R12-003)
 
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
     await this._postRepository.changeState(id, state, undefined, undefined, orgId); // OURS (2026-12-17): check public scheduling for this workspace
