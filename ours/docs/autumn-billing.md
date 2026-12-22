@@ -602,6 +602,16 @@ Tips for running it again:
   The shortest trial Autumn takes is one day. One with no card (carried
   over from before the move) has nothing in Stripe: cancel it immediately there
   with "No refund" (a total of 0).
+- Ending a trial early in Stripe (`trial_end=now` on the subscription) also
+  bills the saved card. With a card that asks for the bank's approval, Stripe
+  then waits for the customer, because it takes the change as made by someone
+  who is there: Plan and usage says the payment didn't go through. Pay that
+  invoice with `off_session=true`, as Stripe does when a trial ends by itself,
+  and the plan is active.
+- Autumn keeps one payment page per customer for that page's full hour. Don't
+  expire one by hand in Stripe: "Start" then leads to the dead page until the
+  hour is up. Autumn also doesn't see a card added straight in Stripe until a
+  payment page finishes or lapses.
 - Ending a trial early on a card that declines leaves Autumn on "trialing"
   with an unpaid invoice, so it doesn't show step 7. Instead, on a workspace
   that has paid: put the declining card on its Stripe subscription, set the

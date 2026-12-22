@@ -321,7 +321,10 @@ proved:
   had left. Tested with a stand-in for Autumn only: B3 is the first real one.
 - **Choosing Standard with a card already saved**, which charges it with no
   payment page. B4.
-- **A card that asks for the bank's approval** (3D Secure), usual in the UK. B4.
+- **A renewal on a card that asks for the bank's approval** (3D Secure), usual
+  in the UK. On 22/12/2026 a free trial started with one, and its £29 test
+  charge went through when collected as Stripe does with the customer away. B4
+  tries the same card for a first payment.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe.
 - **Anything on the live site**: its secrets, and notices reaching it. Part B.
