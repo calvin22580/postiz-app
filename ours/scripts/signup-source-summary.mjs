@@ -1,5 +1,5 @@
 // OURS: how many accounts each of our pages and adverts brought, how many of
-// those started the free trial, and how many pay now. Read-only, and prints
+// those went to the free trial's card page, and how many pay now. Read-only, and prints
 // totals only: no names, no email addresses, no organisation ids.
 //
 // Run from the repo root, against the database you want to measure:
@@ -44,9 +44,9 @@ try {
   const totals = new Map();
   for (const { organizationId, metric } of sources) {
     const plan = planOf.get(organizationId);
-    const row = totals.get(metric) || { source: metric, accounts: 0, 'trials started': 0, 'paying now': 0 };
+    const row = totals.get(metric) || { source: metric, accounts: 0, 'went to card page': 0, 'paying now': 0 };
     row.accounts += 1;
-    if (plan?.trialFingerprint) row['trials started'] += 1;
+    if (plan?.trialFingerprint) row['went to card page'] += 1;
     if (paying(plan)) row['paying now'] += 1;
     totals.set(metric, row);
   }

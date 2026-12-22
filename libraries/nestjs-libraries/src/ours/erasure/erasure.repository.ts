@@ -319,9 +319,9 @@ export class ErasureRepository {
 
   // A deleted organisation: everything the business wrote or uploaded, every
   // credential it stored, and all of our own rows about it. Kept: our AI cost
-  // log, plan and usage counters except the
-  // sign-up source (billing records, no customer content), and
-  // the empty shells of upstream rows that others point at.
+  // log, plan and usage counters except the sign-up source (billing records,
+  // no customer content), and the empty shells of upstream rows that others
+  // point at.
   async isDeletedOrganisation(orgId: string) {
     const deleted = await this._upstream.model.organization.findFirst({
       where: { id: orgId, deletedAt: { not: null } },

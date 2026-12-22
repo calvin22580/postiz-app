@@ -10,7 +10,7 @@ Which of our pages or adverts each new account came from, so we can tell what br
 4. The server checks it against the same list and saves it in the transaction that creates the account: one `ours_usage_counter` row with period `signupSource` and the label as its metric. No allowance, trial or billing check reads that period.
 5. Erasing a deleted business deletes the row (`erasure.repository.ts`).
 
-It is not sent to Stripe, Autumn, PostHog or anyone else. Facebook's and Google's click codes are ignored. The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
+We don't send it to Stripe, Autumn, PostHog or anyone else. Our host's request logs can hold the link, label included, for as long as they keep any address. Keep `STRIPE_PUBLISHABLE_KEY` unset, as `SOURCES.md` already says: it turns on upstream's Plausible, which could read the address before it is cleared. Facebook's and Google's click codes are ignored. The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
 
 Upstream used to keep the first page visited, the website that sent the visitor and any campaign tag in the browser. That has stopped, whether or not the label is on, and what an earlier visit left is removed (`marketing.storage.ts`).
 
@@ -18,7 +18,7 @@ Upstream used to keep the first page visited, the website that sent the visitor 
 
 It needs the owner's yes to the privacy wording first.
 
-1. Set `signupSource` to `true` and the new `lastUpdated` date in `apps/frontend/src/ours/legal/legal.defaults.json`. This changes section 2 ("Sign-up source") and section 11 ("Browser local storage") of the privacy policy. Rebuild the site copies: `node ours/site/build-pages.mjs`.
+1. Set `signupSource` to `true` and the new `lastUpdated` date in `apps/frontend/src/ours/legal/legal.defaults.json`. This changes section 2 ("Sign-up source"), section 8 (how long we keep it) and section 11 ("Browser local storage") of the privacy policy. Rebuild the site copies: `node ours/site/build-pages.mjs`.
 2. In the same pull request, add `"OURS_SIGNUP_SOURCE": "true"` to `vars` in `ours/deploy/cloudflare/wrangler.jsonc`. A test fails if this comes before step 1.
 3. Write down a short legitimate interests assessment (the policy already lists "Understand which marketing brought you to us" under that basis).
 4. Release the app and kanosena.com together, before or with the first public sign-ups. A label can't be added to an account afterwards.
@@ -40,7 +40,7 @@ node ours/scripts/signup-source-summary.mjs --days 30
 It prints totals only:
 
 - **accounts**: accounts created with that label, leaving out erased businesses.
-- **trials started**: how many of them started the free trial in Autumn.
+- **went to card page**: how many of them pressed the button that starts the free trial. We record that just before the card page opens, so it includes people who left without giving a card. Autumn has the number of trials that really started.
 - **paying now**: Autumn says the plan is active, or it is set to end but the paid period isn't over. A failed payment doesn't count.
 
 ## If someone objects

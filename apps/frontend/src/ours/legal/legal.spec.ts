@@ -238,6 +238,8 @@ describe('legal pages', () => {
     expect(after).toContain('We don’t store it in your browser or share it.');
     expect(after).not.toContain('sign-up source described in section 2');
     expect(after).not.toContain('any campaign tag in the link');
+    expect(after).toContain('browser type), and the sign-up source');
+    expect(before).not.toContain('browser type), and the sign-up source');
   });
 
   it('covers every other platform we may offer before it is offered', () => {

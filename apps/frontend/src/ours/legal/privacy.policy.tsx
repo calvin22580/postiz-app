@@ -1025,7 +1025,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',
             ],
             [
-              'Sign-in and security data (IP address, browser type)',
+              `Sign-in and security data (IP address, browser type)${facts.signupSource ? ', and the sign-up source' : ''}`,
               'While your account is open',
             ],
             [

@@ -6,7 +6,8 @@
 // Shared by the frontend and the server. How it works: ours/docs/signup-source.md.
 
 export const SIGNUP_SOURCES = [
-  // kanosena.com, one label for each page with a trial button
+  // kanosena.com, one label for each page, for its trial button. Some pages
+  // and all the buttons are still to come.
   'home',
   'about',
   'updates',
