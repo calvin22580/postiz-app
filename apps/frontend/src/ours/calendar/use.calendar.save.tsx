@@ -18,11 +18,10 @@ const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
-const notSaved = 'These changes weren’t saved. Your edits are still here.';
 // How long a save waits for the server's answer before the editor unlocks.
 // Long enough for a slow connection; Delete waits 15 seconds
-// (calendar.delete.ts). Time spent on a question about the answer, such as
-// signing in again or paying, doesn't count.
+// (calendar.delete.ts). A question the dashboard asks about the answer, such
+// as signing in again or paying, isn't waited for.
 const unanswered = 20_000;
 type Sent = Awaited<ReturnType<typeof sendChannels>>;
 type Batch = Parameters<typeof sendChannels>[2];
@@ -62,8 +61,9 @@ export function useCalendarSave(
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
     identity, active: false, busy: false, finished: false, invalid: false, stale: false,
-    // Writes sent from this editor, so a late answer knows if it is the latest.
-    sent: 0,
+    // Writes sent from this editor, so a late answer knows if it is the latest,
+    // and late answers concluded, so a check running meanwhile leaves them be.
+    sent: 0, settled: 0,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -184,24 +184,28 @@ export function useCalendarSave(
     const last = previous.current;
     if (!last || !edit.uncertain.size) return;
     setLoading(true);
+    // A late answer can settle the doubt while this check waits. Its notice
+    // stands, and this check stops.
+    const settled = edit.settled;
+    const current = () => edit.active && edit.settled === settled;
     if (!loaded.length) {
       // New posts have no server ID to read after a lost response.
       if (!await decision.open({
         title: 'Have you checked Calendar?',
         description: 'Check ' + names(edit.uncertain) + ' in a separate tab. Only retry if none of these posts appeared. Otherwise copy your edits and reopen the saved posts.',
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
-      }) || !edit.active) return;
+      }) || !current()) return;
       edit.uncertain.clear();
     } else {
       for (const id of edit.uncertain) {
         const original = loaded.find(p => p.integration === id);
         if (!original?.group) continue;
         const response = await fetch('/posts/group/' + encodeURIComponent(original.group), { cache: 'no-store' });
-        if (!edit.active) return;
+        if (!current()) return;
         if (!response.ok && response.status !== 404) continue;
-        const current = response.ok ? await response.json() : null;
-        if (!edit.active) return;
-        if (!current || !sameVersion(original, current)) edit.changed.add(id);
+        const group = response.ok ? await response.json() : null;
+        if (!current()) return;
+        if (!group || !sameVersion(original, group)) edit.changed.add(id);
         edit.uncertain.delete(id);
       }
     }
@@ -232,12 +236,9 @@ export function useCalendarSave(
   // Upstream's fetch waits for the dashboard's afterRequest, which can hold
   // a question open, and never settles once that has sent the owner on: to
   // billing after a 402, or after the 406 question about ending the trial.
-  // The editor then stayed locked until a reload (CodeRabbit, PR 224).
-  // - The server's answer stops the clock, so time spent on a question never
-  //   counts as an unanswered write (calendar.answer.ts).
-  // - An answer the dashboard keeps to itself is one of its gates (signed
-  //   out, payment, trial), which refuse before the request reaches the
-  //   save. The editor unlocks at once, with nothing in doubt.
+  // The editor then stayed locked (CodeRabbit, PR 224).
+  // - The save takes the server's answer as it arrives (calendar.answer.ts),
+  //   so no question about it, open, answered or closed, holds the editor.
   // - A request with no answer at all is given up on after a while, as Delete
   //   does. It counts as unconfirmed: nothing is sent again until the owner
   //   checks, and a retry carries the same save ID and opened version, so the
@@ -245,16 +246,10 @@ export function useCalendarSave(
   function answered(send: (request: Parameters<typeof sendChannels>[0]) => Promise<Sent>, late: (result: Sent) => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gaveUp = false;
-    let keep!: (response: Response) => void;
-    const declined = new Promise<Response>(resolve => { keep = resolve; }).then(async (response): Promise<Sent> => {
-      const body = await response.clone().json().catch(() => null);
-      const message = typeof body?.message === 'string' && body.message ? body.message : notSaved;
-      return { status: 'refused', message, signedOut: response.status === 401 };
-    });
-    const answer = Promise.race([declined, send((url, options) => {
-      watchAnswer(options, { answered: () => clearTimeout(timer), declined: keep });
-      return fetch(url, options);
-    })]);
+    const answer = send((url, options) => new Promise<Response>((resolve, reject) => {
+      watchAnswer(options, resolve);
+      fetch(url, options).then(resolve, reject);
+    }));
     answer.then(result => { if (gaveUp) late(result); }, () => undefined);
     return Promise.race([answer, new Promise<Sent>(resolve => {
       timer = setTimeout(() => {
@@ -278,6 +273,7 @@ export function useCalendarSave(
     }
     if (!edit.active || edit.sent !== sent || !batch.every(({ id }) => edit.uncertain.has(id))) return;
     for (const { id } of batch) edit.uncertain.delete(id);
+    edit.settled++;
     conclude(result, batch, remaining);
   }
 

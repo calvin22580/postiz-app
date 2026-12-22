@@ -147,7 +147,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
     []
   );
   return (
-    <FetchWrapperComponent baseUrl={backendUrl} afterRequest={watchAnswers(afterRequest) /* OURS (2026-12-22): tell a Calendar save when its answer came and what the dashboard kept */}>
+    <FetchWrapperComponent baseUrl={backendUrl} afterRequest={watchAnswers(afterRequest) /* OURS (2026-12-22): hand a Calendar save its answer as it arrives, before any question about it */}>
       {params?.children || <></>}
     </FetchWrapperComponent>
   );

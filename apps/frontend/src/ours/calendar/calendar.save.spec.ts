@@ -1019,12 +1019,12 @@ describe('a save the dashboard holds, or that gets no answer', () => {
   };
   const later = <T,>(ms: number, value: T) => () => new Promise<T>(resolve => { setTimeout(() => resolve(value), ms); });
   const single = () => ({ ...input(), posts: [post('first')] });
-  const update = (ui: ReturnType<typeof editor>) => {
+  const update = (ui: ReturnType<typeof editor>, data: Save = single(), action: (id: string) => Action = () => 'update') => {
     let running!: Promise<void>;
     act(() => {
       running = ui.result.current.run(async () => {
         ui.result.current.capture('initial');
-        await ui.result.current.save(single(), () => 'update');
+        await ui.result.current.save(data, action);
       });
     });
     return () => running;
@@ -1041,9 +1041,17 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     return { text, check };
   };
 
-  it('unlocks at once after a 402 where the owner chose Move to billing, and saves once they have paid', async () => {
+  // The owner answers the dashboard's question after `ms`, or never: still
+  // open, or closed with X or Escape before new-modal.tsx answered No there.
+  const never = () => new Promise<boolean>(() => undefined);
+  const held = (ms: number, passed: boolean) => later(ms, passed);
+
+  it.each([
+    ['Move to billing', held(1_000, false)],
+    ['the question still open', never],
+  ] as const)('unlocks at once after a 402 (%s), and saves once the owner has paid', async (_owner, owner) => {
     const ui = editor(first);
-    dashboard(async () => failure(402), async () => false);
+    dashboard(async () => failure(402), owner);
     const running = update(ui);
     await wait(0, running);
     expect(ui.result.current.saving).toBe(false);
@@ -1052,23 +1060,42 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     expect(notice(ui)).toEqual({ text: 'Refused Still to save — Shop.', check: false });
     expect(ui.refresh).not.toHaveBeenCalled();
     expect(ui.result.current.pending('first')).toBe(true);
+    await wait(unanswered + 5_000);
+    expect(notice(ui).check).toBe(false);
+    expect(ui.refresh).not.toHaveBeenCalled();
     request.mockResolvedValueOnce(success('first'));
     expect(await ui.save(single(), () => 'update')).toBe(true);
     expect(writes()).toHaveLength(2);
     expect(writes()[1].posts[0].calendarSaveId).toBe(writes()[0].posts[0].calendarSaveId);
   });
 
-  it.each(['End trial and pay now', 'No, cancel!'])('unlocks as soon as the owner answers the 406 trial question with %s, however long it took', async () => {
-    const ui = editor(first);
-    // The question stays open for longer than the wait for an answer.
-    dashboard(async () => failure(406), later(unanswered + 10_000, false));
-    const running = update(ui);
-    await wait(unanswered + 5_000);
-    expect(ui.result.current.saving).toBe(true);
+  // PoliciesGuard answers 402 before the route runs, so nothing was written
+  // for any channel of the request.
+  it('refuses every channel of a request that gets a 402, without doubt', async () => {
+    const ui = editor();
+    dashboard(async () => failure(402), held(1_000, true));
+    const running = update(ui, input(), () => 'schedule');
+    await wait(0, running);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0].posts).toHaveLength(2);
+    expect(ui.result.current.saving).toBe(false);
+    expect(notice(ui)).toEqual({ text: 'Refused Still to save — Shop, Cafe.', check: false });
     expect(ui.refresh).not.toHaveBeenCalled();
-    await wait(5_000, running);
+  });
+
+  it.each([
+    ['End trial and pay now, after a while', held(unanswered + 10_000, false)],
+    ['No, cancel!, after a while', held(unanswered + 10_000, false)],
+    ['the question closed with X or Escape', never],
+  ] as const)('unlocks at once after the 406 trial question (%s)', async (_owner, owner) => {
+    const ui = editor(first);
+    dashboard(async () => failure(406), owner);
+    const running = update(ui);
+    await wait(0, running);
     expect(ui.result.current.saving).toBe(false);
     expect(notice(ui)).toEqual({ text: 'Refused Still to save — Shop.', check: false });
+    await wait(unanswered + 10_000);
+    expect(notice(ui).check).toBe(false);
     expect(ui.refresh).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(1);
   });
@@ -1079,17 +1106,36 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     ['402, No, cancel!', 402, 'Refused Still to save — Shop.'],
     ['402, OK for a member who can’t pay', 402, 'Refused Still to save — Shop.'],
     ['401, Stay on this page', 401, 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again. Still to save — Shop.'],
-  ] as const)('settles a refusal answered after a question held open past the wait (%s)', async (_question, status, message) => {
+  ] as const)('settles a refusal while its question stays open past the wait (%s)', async (_question, status, message) => {
     const ui = editor(first);
-    dashboard(async () => failure(status), later(unanswered + 10_000, true));
+    dashboard(async () => failure(status), held(unanswered + 10_000, true));
     const running = update(ui);
-    await wait(unanswered + 5_000);
-    expect(ui.result.current.saving).toBe(true);
-    await wait(5_000, running);
+    await wait(0, running);
     expect(ui.result.current.saving).toBe(false);
+    expect(notice(ui)).toEqual({ text: message, check: false });
+    await wait(unanswered + 10_000);
     expect(notice(ui)).toEqual({ text: message, check: false });
     expect(ui.refresh).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(1);
+  });
+
+  it('is not settled by another request the dashboard answers meanwhile', async () => {
+    const ui = editor(first);
+    vi.stubGlobal('fetch', vi.fn((url: string) => url === '/posts'
+      ? new Promise<Response>(() => undefined) : Promise.resolve(failure(402))));
+    const dash = customFetch({ baseUrl: '', afterRequest: watchAnswers(held(1_000, true)) });
+    request.mockImplementationOnce(dash);
+    const running = update(ui);
+    let other!: Response;
+    await act(async () => { void dash('/posts/tags', { method: 'POST', body: '{}' }).then(r => { other = r; }); });
+    await wait(1_000);
+    expect(other.status).toBe(402);
+    expect(ui.result.current.saving).toBe(true);
+    await wait(unanswered - 2_000);
+    expect(ui.result.current.saving).toBe(true);
+    await wait(1_000, running);
+    expect(ui.result.current.saving).toBe(false);
+    expect(notice(ui).check).toBe(true);
   });
 
   it.each(['open', 'closed'])('gives up on a request with no answer at all, with the editor %s', async state => {
@@ -1113,6 +1159,23 @@ describe('a save the dashboard holds, or that gets no answer', () => {
       expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('Check before retrying'), 'warning');
     }
     expect(writes()).toHaveLength(1);
+  });
+
+  // A late answer while the owner is checking: its notice stands.
+  it('keeps a late refusal’s notice when it lands during a check', async () => {
+    const ui = editor(first);
+    dashboard(later(unanswered + 5_000, failure(401)), async () => true);
+    const running = update(ui);
+    await wait(unanswered, running);
+    let group!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { group = resolve; }));
+    const view = render(ui.result.current.notice);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check before retrying' })); });
+    view.unmount();
+    await wait(5_000);
+    await act(async () => { group(Response.json(first)); });
+    expect(notice(ui)).toEqual({ text: 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again. Still to save — Shop.', check: false });
+    expect(ui.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('clears the doubt, without reloading again, when a slow request turns out to be signed out', async () => {

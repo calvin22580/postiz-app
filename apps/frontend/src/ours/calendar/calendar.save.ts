@@ -148,10 +148,12 @@ export async function sendChannels(
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
       // A 401 comes from the auth middleware, before any channel is written.
+      // OURS (2026-12-22): so does a 402, from PoliciesGuard before the route
+      // runs, and a 406, upstream's trial gate, which no save raises itself.
       // The server marks a refusal made before any write (a time that has
       // passed), which is safe to retry for any number of channels.
       const signedOut = response.status === 401;
-      const refused = signedOut ||
+      const refused = signedOut || [402, 406].includes(response.status) ||
         (channels.length === 1 && [400, 402, 403, 404, 422].includes(response.status)) ||
         (response.status === 400 && result?.calendarRefused === true);
       return {

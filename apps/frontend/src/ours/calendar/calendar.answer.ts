@@ -3,31 +3,24 @@
 // hold a question open (signed out, payment required) for as long as the
 // owner reads it, and once it sends the owner on (to billing after a 402,
 // after the 406 question about ending the trial) the request never settles
-// at all. A Calendar save gives up on a request with no answer after a while
-// (use.calendar.save.tsx), so it needs to know when the server did answer,
-// and what that answer was when the dashboard kept it to itself. Called with
-// one line from layout.context.tsx. Nothing changes for any other request.
+// at all. A Calendar save needs only the server's answer, so it hears that
+// answer as it arrives, before any question about it (use.calendar.save.tsx).
+// Called with one line from layout.context.tsx. Every request, the save's
+// included, still gets what afterRequest returns, unchanged.
 type After = (url: string, options: RequestInit, response: Response) => Promise<boolean>;
-type Watcher = {
-  // The server has answered. A question about it may follow.
-  answered: () => void;
-  // The dashboard kept this answer from the caller, which never gets it.
-  declined: (response: Response) => void;
-};
 
 // Keyed by the request's own options object, which upstream's fetch passes
-// unchanged to afterRequest.
-const watched = new WeakMap<RequestInit, Watcher>();
+// unchanged to afterRequest, so no other request is heard.
+const watched = new WeakMap<RequestInit, (response: Response) => void>();
 
-export function watchAnswer(options: RequestInit, watcher: Watcher) {
-  watched.set(options, watcher);
+export function watchAnswer(options: RequestInit, hear: (response: Response) => void) {
+  watched.set(options, hear);
 }
 
-export const watchAnswers = (after: After): After => async (url, options, response) => {
-  const watcher = watched.get(options);
+export const watchAnswers = (after: After): After => (url, options, response) => {
+  const hear = watched.get(options);
   watched.delete(options);
-  watcher?.answered();
-  const passed = await after(url, options, response);
-  if (!passed) watcher?.declined(response);
-  return passed;
+  // A copy, so the save reading it never takes the body afterRequest reads.
+  hear?.(response.clone());
+  return after(url, options, response);
 };
