@@ -26,7 +26,10 @@
           "dockerfile": "./Dockerfile",
           "build_context": "../../.."
         }
-      }
+      },
+      // The setting at the top of this file doesn't reach a container that a
+      // Durable Object starts, so its logs are asked for here too.
+      "observability": { "enabled": true }
     }
   ],
   "durable_objects": {
