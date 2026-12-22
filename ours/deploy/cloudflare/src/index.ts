@@ -1,6 +1,6 @@
 // OURS: Cloudflare Worker that fronts the app container.
 //
-// - Every request goes to one container instance (named "app") through its
+// - Every request goes to one container instance, in the EU, through its
 //   Durable Object.
 // - Requests to any host other than FRONTEND_URL's are redirected to it.
 // - The visitor's address reaches the app only as Cloudflare saw it
@@ -21,10 +21,13 @@ import { withSecurityHeaders } from './headers';
 import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
-// Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
-// instance without a container (ctx.container undefined) even after
-// redeploys, so the app now runs in a fresh instance.
-const INSTANCE_NAME = 'app-2';
+// OURS (2026-12-21): an instance stays where it was first created, and 'app-2'
+// was created in the US while the database is in London, so every query crossed
+// the Atlantic (about 75 ms). 'app-3' is created in the EU jurisdiction, which
+// its container follows. `wrangler dev` has no jurisdictions, so it can't run this.
+// ('app' was dropped on 20/11/2026: a settings-API edit left it without a container.)
+const INSTANCE_NAME = 'app-3';
+const OLD_INSTANCE_NAME = 'app-2';
 const PORT = 5000;
 // Longer than the 1-minute cron, so the container never idles out between ticks.
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
@@ -32,6 +35,10 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const REQUEST_WAIT_MS = 20 * 1000;
 // Install, schema push and three Node apps can take a few minutes on first boot.
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
+// How long a container being replaced may take to finish the posts it is
+// publishing. start.sh gives up after 200 seconds.
+const STOP_TIMEOUT_MS = 4 * 60 * 1000;
+const SIGTERM = 15;
 // Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
 // start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
 // stays at 16 GB because Cloudflare needs it to be at least the image size
@@ -45,6 +52,7 @@ type Env = {
 
 export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
+  private stopping?: Promise<void>;
   private ready = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
@@ -91,8 +99,8 @@ export class AppContainer extends DurableObject<Env> {
     }
   }
 
-  // Called every minute by the cron trigger.
-  async keepAlive(): Promise<void> {
+  // Called every minute by the cron trigger. True once the app answers.
+  async keepAlive(): Promise<boolean> {
     const container = this.ctx.container;
     if (!container) {
       throw new Error('No container is attached to this Durable Object instance');
@@ -101,21 +109,63 @@ export class AppContainer extends DurableObject<Env> {
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
     if (container.running && startedWith !== current) {
       console.log('New image or settings deployed, replacing the running container');
-      this.ready = false;
-      this.generation++;
-      this.starting = undefined;
-      await container.destroy();
+      await this.stopRunning(container);
     }
     // Start (or confirm) in the background, so the cron call returns quickly.
     this.ctx.waitUntil(
       this.ensureReady().catch((err: unknown) => console.error('Keep-alive start failed', err))
     );
+    return this.ready;
+  }
+
+  isReady(): boolean {
+    return this.ready && !!this.ctx.container?.running;
+  }
+
+  isRunning(): boolean {
+    return !!this.ctx.container?.running;
+  }
+
+  // Called once another instance has taken over. Stored, so a late visitor can't
+  // start this one again, even after the Durable Object itself has restarted.
+  async retire(): Promise<void> {
+    await this.ctx.storage.put('retired', true);
+    if (this.ctx.container?.running) await this.stopRunning(this.ctx.container);
+  }
+
+  private async stopRunning(container: Container): Promise<void> {
+    this.stopping ??= this.stop(container).finally(() => {
+      this.stopping = undefined;
+    });
+    await this.stopping;
+  }
+
+  // Asks the app to stop and lets posts it is publishing finish. A publish cut
+  // off part-way can't be confirmed, or goes out twice. The old container keeps
+  // serving visitors until it exits.
+  private async stop(container: Container): Promise<void> {
+    this.generation++;
+    this.starting = undefined;
+    container.signal(SIGTERM);
+    await Promise.race([
+      container.monitor().catch(() => undefined),
+      scheduler.wait(STOP_TIMEOUT_MS),
+    ]);
+    this.ready = false;
+    if (container.running) {
+      console.warn('The old container did not stop in time, ending it now');
+      await container.destroy();
+    }
   }
 
   private ensureReady(): Promise<void> {
     const container = this.ctx.container!;
-    if (this.ready && container.running) {
+    // A deploy restarts this object, so it hasn't seen the old container ready.
+    if (container.running && (this.ready || this.stopping)) {
       return Promise.resolve();
+    }
+    if (this.stopping) {
+      return this.stopping.then(() => this.ensureReady());
     }
     if (!this.starting) {
       const generation = this.generation;
@@ -133,15 +183,20 @@ export class AppContainer extends DurableObject<Env> {
     const container = this.ctx.container!;
     this.ready = false;
     if (!container.running) {
+      if (await this.ctx.storage.get('retired')) {
+        throw new Error('This instance has been replaced by another');
+      }
       const image = container.images.base;
       const env = containerEnv(this.env);
+      // Stored first, so a cron call in between never takes the new container
+      // for the old one and stops it.
+      await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
       container.start({
         image,
         instance: INSTANCE,
         enableInternet: true,
         env,
       });
-      await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
       this.watch();
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
@@ -227,6 +282,33 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
   });
 }
 
+const currentApp = (env: Env) =>
+  env.APP.jurisdiction('eu').getByName(INSTANCE_NAME, { locationHint: 'weur' });
+const oldApp = (env: Env) => env.APP.getByName(OLD_INSTANCE_NAME);
+// For a few minutes after a deploy a busy Durable Object still runs the code
+// from before it, which has no isRunning() but was running.
+const oldAppRunning = (env: Env) => oldApp(env).isRunning().catch(() => true);
+
+// The old instance serves visitors until the one in the EU is ready, which each
+// Worker isolate asks about until it has seen it once. This, OLD_INSTANCE_NAME
+// and tick()'s use of oldApp() can go once 'app-2' has stopped.
+let moved = false;
+async function servingApp(env: Env) {
+  moved ||= await currentApp(env).isReady().catch(() => false);
+  return !moved && (await oldAppRunning(env)) ? oldApp(env) : currentApp(env);
+}
+
+async function tick(env: Env): Promise<void> {
+  // Asked first, because the call also keeps the old container awake, and the
+  // posts it sends on time, for as long as the new one can't start.
+  const oldRunning = await oldAppRunning(env);
+  const ready = await currentApp(env).keepAlive();
+  if (oldRunning && ready) {
+    // Code from before the deploy has no retire(); the next minute asks again.
+    await oldApp(env).retire().catch((err: unknown) => console.warn('Could not stop the old instance yet', err));
+  }
+}
+
 // Any other host on this Worker (the old app.steadylamp.com address) gets a
 // permanent redirect to the same path on FRONTEND_URL. 308 keeps the method.
 function redirectToCanonical(request: Request, env: Env): Response | undefined {
@@ -277,12 +359,12 @@ export default {
         (isHiddenPath(request) ? notFound() : undefined) ??
         (await cachedAsset(
           request,
-          () => env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request))),
+          async () => (await servingApp(env)).fetch(withVisitorAddress(withCountry(request))),
           (promise) => ctx.waitUntil(promise)
         ))
     );
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());
+    ctx.waitUntil(tick(env));
   },
 } satisfies ExportedHandler<Env>;

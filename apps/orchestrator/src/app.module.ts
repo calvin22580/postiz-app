@@ -11,6 +11,8 @@ import { ClippingActivity } from '@gitroom/orchestrator/activities/clipping.acti
 import { AutomationActivity } from '@gitroom/orchestrator/activities/automation.activity';
 import { VideoModule } from '@gitroom/nestjs-libraries/videos/video.module';
 import { HealthController } from '@gitroom/orchestrator/health.controller';
+// OURS (2026-12-21): finish posts being published before stopping
+import { DrainService } from '@gitroom/orchestrator/ours/drain.service';
 
 const activities = [
   PostActivity,
@@ -29,7 +31,8 @@ const activities = [
     getTemporalModule(true, require.resolve('./workflows'), activities),
   ],
   controllers: [HealthController],
-  providers: [...activities],
+  // OURS (2026-12-21): DrainService
+  providers: [...activities, DrainService],
   get exports() {
     return [...this.providers, ...this.imports];
   },

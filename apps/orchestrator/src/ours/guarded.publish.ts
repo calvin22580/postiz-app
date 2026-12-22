@@ -55,6 +55,8 @@ export async function guardedStatus(
 export async function recordHeldOutcome(
   db: PrismaClient, posts: PostsService, id: string, body?: (Post & { integration?: Integration })[]
 ) {
+  // OURS (2026-12-21): a run that outlived its post's schedule leaves the draft as it is.
+  if ((await posts.getPostState(id))?.state === 'DRAFT') return true;
   const root = Array.isArray(body) && body[0];
   if (!root || root.id !== id || !root.organizationId || !root.group || !root.integration) {
     return guardedStatus(db, posts, id);

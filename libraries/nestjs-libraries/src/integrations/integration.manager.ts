@@ -45,6 +45,9 @@ import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
 import { OursTiktokProvider } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok with fewer scopes and TikTok's posting rules
 import { OursDiscordProvider } from '@gitroom/nestjs-libraries/ours/discord/discord.provider'; // OURS (2026-12-11): Discord channel named after the owner's server
+import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/wordpress.provider'; // OURS (2026-12-21): WordPress connect form asks for an application password
+import { OursDevToProvider } from '@gitroom/nestjs-libraries/ours/devto/dev.to.provider'; // OURS (2026-12-21): DEV connect form says where to get the key
+import { OursListmonkProvider } from '@gitroom/nestjs-libraries/ours/listmonk/listmonk.provider'; // OURS (2026-12-21): Listmonk connects with a limited API user
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -73,10 +76,10 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new NostrProvider(),
   new VkProvider(),
   new MediumProvider(),
-  new DevToProvider(),
+  new OursDevToProvider(), // OURS (2026-12-21): was new DevToProvider(); connect form says where to get the key
   new HashnodeProvider(),
-  new WordpressProvider(),
-  new ListmonkProvider(),
+  new OursWordpressProvider(), // OURS (2026-12-21): was new WordpressProvider(); connect form asks for an application password, not the main password
+  new OursListmonkProvider(), // OURS (2026-12-21): was new ListmonkProvider(); connects without the permission to read the server's settings, and with an address ending in "/"
   new MoltbookProvider(),
   new WhopProvider(),
   new SkoolProvider(),
