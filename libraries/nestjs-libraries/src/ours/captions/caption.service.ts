@@ -135,6 +135,16 @@ export const captionToHtml = (text: string) =>
     .map((line) => `<p>${escapeHtml(line)}</p>`)
     .join('');
 
+// The approved wording against the calendar post's own (QA R12-004): the
+// owner can edit an approved post in the calendar, and the weekly screen
+// must not go on showing the old words as the ones that go out. Spacing and
+// paragraph markup don't count as an edit.
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+export const calendarWording = (approved: string, post: CalendarPost) => ({
+  ...post,
+  edited: !sameWords(approved, post.text),
+});
+
 // What a draft keeps of each fact it used: a UK date keeps its source, so the
 // screen can link to it.
 const storedFact = (f: CaptionFact) => ({
@@ -1068,8 +1078,9 @@ export class CaptionService {
         status: d.status,
         channelId: d.integrationId,
         postId: d.postId,
-        // what became of the approved post in the calendar, if it's known
-        calendar: (d.postId && calendar.get(d.postId)) || null,
+        // what became of the approved post in the calendar, if it's known,
+        // and whether its wording was changed there after approval
+        calendar: d.postId && calendar.has(d.postId) ? calendarWording(d.text, calendar.get(d.postId)!) : null,
         approvedAt: d.approvedAt,
         editedAt: d.editedAt,
         rejectedAt: d.rejectedAt,

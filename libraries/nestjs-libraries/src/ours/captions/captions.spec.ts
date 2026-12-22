@@ -43,9 +43,11 @@ import {
 import { DemoCaptionChecker } from '@gitroom/nestjs-libraries/ours/captions/checkers/demo.caption.checker';
 import {
   CaptionService,
+  calendarWording,
   captionToHtml,
   MAX_REWRITES,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
@@ -1254,14 +1256,46 @@ describe('CaptionService current week and the calendar', () => {
     const { service, repo, performance } = makeService();
     repo.latestWeek.mockResolvedValueOnce(week as never);
     repo.getDrafts.mockResolvedValueOnce([draft(), draft({ id: 'd2', status: 'PENDING_APPROVAL', postId: null })] as never);
-    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true };
+    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true, text: 'Fresh sourdough at Harbour Lane Bakery.' };
     performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', sent]]));
     const { week: shown } = await service.getWeek('org-1');
     expect(performance.calendarPosts).toHaveBeenCalledWith('org-1', ['post-1']);
-    expect(shown!.captions[0].calendar).toEqual(sent);
+    expect(shown!.captions[0].calendar).toEqual({ ...sent, edited: false });
     // the planned time is kept as it was; the screen shows the calendar's
     expect(shown!.captions[0].scheduledFor).toEqual(new Date('2030-01-08T12:30:00Z'));
     expect(shown!.captions[1].calendar).toBeNull();
+  });
+
+  // QA R12-004: edited in the calendar after approval, the card still showed
+  // the approved words as "Approved and scheduled".
+  it('says when the wording was changed in the calendar, and what it is now', async () => {
+    const { service, repo, performance } = makeService();
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    repo.getDrafts.mockResolvedValueOnce([
+      draft({ text: 'Last card updated. Confirm dates. Kite' }),
+      draft({ id: 'd2', postId: 'post-2', text: 'Open 8am to 2pm.\nSee you there!' }),
+    ] as never);
+    const queued = { publishDate: new Date('2030-01-09T18:30:00Z'), state: 'QUEUE', deleted: false, sandbox: true };
+    performance.calendarPosts.mockResolvedValueOnce(new Map([
+      ['post-1', { ...queued, text: 'Kite collection cancelled. Please stay home.' }],
+      // the same words, laid out differently by the calendar editor
+      ['post-2', { ...queued, text: 'Open 8am to 2pm. \n\nSee you there!' }],
+    ]));
+    const { week: shown } = await service.getWeek('org-1');
+    expect(shown!.captions[0].calendar).toMatchObject({ edited: true, text: 'Kite collection cancelled. Please stay home.' });
+    expect(shown!.captions[1].calendar).toMatchObject({ edited: false });
+    // the approved words themselves are kept as they were
+    expect(shown!.captions[0].text).toBe('Last card updated. Confirm dates. Kite');
+  });
+
+  it('never calls a post edited just for being scheduled as approved', () => {
+    const post = { publishDate: new Date(), state: 'QUEUE' as const, deleted: false, sandbox: false };
+    for (const text of ['Fresh sourdough 🥖\n\nOpen 8am to 2pm.\nFish & chips <3 > none', 'One line', '']) {
+      expect(calendarText(captionToHtml(text))).toBe(text);
+      expect(calendarWording(text, { ...post, text: calendarText(captionToHtml(text)) }).edited).toBe(false);
+    }
+    expect(calendarWording('Kite', { ...post, text: calendarText('<p>Kite, <strong>cancelled</strong></p>') }))
+      .toMatchObject({ edited: true, text: 'Kite, cancelled' });
   });
 });
 

@@ -9,7 +9,8 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { approvedState, approvedWording, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { CaptionGraphic } from '@gitroom/frontend/ours/graphics/caption.graphic';
@@ -18,6 +19,7 @@ import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.sign
 // The sticker on an approved post's card, by where it stands.
 const APPROVED_STICKER: Record<ApprovedState, string> = {
   scheduled: 'Approved and scheduled',
+  edited: 'Edited in your calendar',
   sent: 'Gone out',
   failed: 'Didn’t go out',
   draft: 'Back in drafts',
@@ -132,6 +134,7 @@ export const CaptionCard: FC<{
   brandVersion, latestCopy, onChanged,
 }) => {
   const fetch = useFetch();
+  const t = useT();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,6 +152,9 @@ export const CaptionCard: FC<{
   const justApproved = approved && firstStatus.current !== 'APPROVED';
   // an approved post's time and state come from the calendar
   const standing = approvedState(caption);
+  // the words it goes out with: changed in the calendar since approval, the
+  // calendar's (QA R12-004)
+  const wording = approvedWording(caption);
   const shownAt = approved ? standing.at : caption.scheduledFor;
   const when = newDayjs(shownAt).format('ddd L [at] LT');
   // Sandbox wording only when the calendar says so; otherwise words that
@@ -203,8 +209,8 @@ export const CaptionCard: FC<{
     return () => {
       if (latestCopy.current?.id === caption.id) latestCopy.current = null;
     };
-  }, [latestCopy, caption.id, caption.text, caption.status, mode]);
-  const copyShown = copied?.text === caption.text ? copied : null;
+  }, [latestCopy, caption.id, wording.text, caption.status, mode]);
+  const copyShown = copied?.text === wording.text ? copied : null;
   // on a real account, approving schedules the post; otherwise the owner
   // schedules it in the calendar themselves
   const inCalendar = !destination?.real;
@@ -220,7 +226,7 @@ export const CaptionCard: FC<{
   };
 
   const copyText = async () => {
-    const text = caption.text;
+    const text = wording.text;
     latestCopy.current?.clear();
     const attempt = { id: caption.id, clear: () => setCopied(null) };
     latestCopy.current = attempt;
@@ -401,7 +407,9 @@ export const CaptionCard: FC<{
           )}
         >
           {approved
-            ? APPROVED_STICKER[standing.state]
+            ? standing.state === 'edited'
+              ? t('ours_caption_edited_in_calendar', APPROVED_STICKER.edited)
+              : APPROVED_STICKER[standing.state]
             : rejected
               ? 'Rejected'
               : 'Waiting for your approval'}
@@ -519,7 +527,15 @@ export const CaptionCard: FC<{
             </div>
           ) : (
             <p ref={textRef} className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-[1.6]" data-testid="caption-text">
-              {caption.text}
+              {wording.text}
+            </p>
+          )}
+          {wording.edited && mode !== 'edit' && (
+            <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="caption-calendar-wording">
+              {t(
+                'ours_caption_wording_from_calendar',
+                'This is the wording in your calendar now. It was changed there after you approved it.'
+              )}
             </p>
           )}
           {profileFacts.length > 0 && mode !== 'edit' && (
@@ -737,15 +753,18 @@ const CopyNote: FC<{
 const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
   const line = {
     scheduled: `Goes out ${when}`,
+    edited: `Goes out ${when}`,
     sent: `Went out ${when}`,
     failed: `Didn’t go out on ${when}`,
     draft: 'Moved back to drafts in your calendar',
     deleted: 'Deleted in your calendar',
   }[state];
+  const scheduled = sandbox
+    ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
+    : 'You can still change or cancel it in your calendar before then.';
   const detail = {
-    scheduled: sandbox
-      ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
-      : 'You can still change or cancel it in your calendar before then.',
+    scheduled,
+    edited: scheduled,
     sent: sandbox
       ? 'Recorded on a Sandbox channel (test only). Nothing was published to any real account.'
       : 'You’ll see how it did on What worked.',
