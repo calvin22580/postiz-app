@@ -41,6 +41,9 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 // off account closure: well past the few Autumn calls it makes (8 s each).
 export const CHANGE_FENCE = 2 * 60_000;
 
+// OURS (2026-12-22): what the saved plan said before a save changed its status
+export type PlanBefore = Pick<AutumnPlanState, 'status' | 'trialEndsAt' | 'periodEnd'>;
+
 export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
 
 // OURS (2026-12-21): what a workspace from before the move brings to Autumn
@@ -242,23 +245,32 @@ export class AutumnRepository {
   // readAt: when Autumn was read. The plan screen, a webhook and the daily
   // check can read Autumn at the same moment, so an older read never
   // replaces a newer one, whichever is saved last.
-  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()) {
+  // OURS (2026-12-22): returns what a ready row said before when this save
+  // changed its status, so the change is told once (notices.ts), else null.
+  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()): Promise<PlanBefore | null> {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
       attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
-    const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
+    const update = async (from: Prisma.OursAutumnCustomerWhereInput = {}) => (await this.customers.model.oursAutumnCustomer.updateMany({
       // a row set aside for a closed business stays aside
-      where: { organizationId, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
+      where: { organizationId, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }], ...from }, data,
     })).count;
-    if (await update()) return;
+    const before = await this.find(organizationId);
+    if (before?.state === 'ready' && before.status !== plan.status) {
+      // of several saves at once, only the one that moves the row on says so
+      if (await update({ state: 'ready', status: before.status })) {
+        return { status: before.status as PlanBefore['status'], trialEndsAt: before.trialEndsAt, periodEnd: before.periodEnd };
+      }
+    }
+    if (await update()) return null;
     // Not updated: the row holds a newer read, or there was no row yet.
     const row = await this.find(organizationId);
     if (row) {
       // made a moment ago: kept only if it holds an older read
       if (!row.syncedAt || row.syncedAt <= readAt) await update();
-      return;
+      return null;
     }
     try {
       await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
@@ -267,6 +279,7 @@ export class AutumnRepository {
       // made a moment ago: kept only if it holds an older read
       await update();
     }
+    return null;
   }
 
   // The daily check, which catches anything a webhook missed: ready

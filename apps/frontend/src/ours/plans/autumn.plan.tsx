@@ -81,6 +81,12 @@ const Button: FC<{
   </button>
 );
 
+// Only admins get the invoices, which say whether Standard was ever paid for.
+const whatEnded = ({ canManage, trialUsed, invoices }: AutumnPlan) =>
+  invoices.some((i) => i.status === 'paid' && i.minor > 0) ? 'Your Standard plan has ended. '
+    : !trialUsed ? ''
+      : canManage ? 'Your free trial has ended. ' : 'Your free trial or plan has ended. ';
+
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
@@ -280,7 +286,7 @@ const CurrentPlan: FC<{
       )}
       {status === 'none' && !confirming && data.trialOffer === null && (
         <p className="text-[14px]" data-testid="plan-none">
-          {data.trialUsed ? 'Your free trial has ended. ' : ''}
+          {whatEnded(data)}
           New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
           scheduled unless you cancel them. Choose Standard to carry on.
         </p>

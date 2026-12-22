@@ -53,7 +53,10 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
   };
-  const customers = { create: vi.fn().mockResolvedValue(false) };
+  const customers = {
+    create: vi.fn().mockResolvedValue(false),
+    keep: vi.fn((id: string, plan: object, readAt: Date) => repository.save(id, plan, readAt)),
+  };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
 }
 
@@ -347,6 +350,18 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([paid()], { payment_methods: [visa], ...used })));
     expect(await subscription.start(org, true, 'card:visa:4242')).toMatchObject({ status: 'active', paysWith: 'card:visa:4242' });
+  });
+
+  // OURS (2026-12-22): the card may have been charged all the same
+  it('says to check the plan first when Autumn’s answer to a payment is lost', async () => {
+    const { subscription } = service();
+    request
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
+      .mockRejectedValueOnce(new Error('timed out'));
+    await expect(subscription.start(org, true, 'card:visa:4242')).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('check your plan before you try again'),
+    });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
   });
 
   it('asks not to pay again while a payment is still processing', async () => {

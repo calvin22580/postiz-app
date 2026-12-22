@@ -75,6 +75,7 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
   };
 };
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
+const UNSURE = 'We didn’t get a clear answer from billing. Refresh this page in a minute and check your plan before you try again.';
 const OFFER_CHANGED = 'What you can start has changed. Check the details below and try again.';
 
 @Injectable()
@@ -132,7 +133,10 @@ export class AutumnSubscription {
             throw refused(OFFER_CHANGED);
           }
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
-            organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+            organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success')).catch((e) => {
+            // Autumn may have charged a saved card before its answer was lost
+            throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
+          });
           if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
             throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
           }
@@ -258,7 +262,7 @@ export class AutumnSubscription {
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
     const plan = settledPlan(row, planState(customer, +readAt), readAt);
-    await this.repository.save(organizationId, plan, readAt);
+    await this.customers.keep(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;

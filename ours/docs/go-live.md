@@ -116,11 +116,14 @@ afterwards, every charge failed with "No such product".
 6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
    email that reminds customers 7 days before a free trial ends, with its link
    to cancel, and check on the same page that the link is on. The terms promise
-   it. On the test side Stripe sends it only to the confirmed address of a team
+   it. Turn on the emails about failed payments, payments that need the bank's
+   approval and cards about to expire too, and under "Customer emails" the one
+   about successful payments: our app only puts a note in the bell for those.
+   One yes from Calvin covers all of these. On the test side Stripe sends it only to the confirmed address of a team
    member of the sandbox, and we haven't tried that, so the first real trial (D7)
-   is the first proof of it. On the same page and under "Customer emails", note
-   whether finalised invoices and receipts are sent: a trial starts with a £0
-   invoice, and a new customer shouldn't get a second email about it.
+   is the first proof of it. Note whether finalised invoices are
+   sent as well: a trial starts with a £0 invoice, and a new customer shouldn't
+   get a second email about it.
 7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 
@@ -322,17 +325,16 @@ proved:
   D7 is its first proof.
 - **A trial that was cancelled**, then reaching its end. The app does this when an
   account closes during its trial.
-- **Paying twice from two tabs.** An unpaid page was shared by both tabs every
-  time we tried, also when starting the free trial from two sign-ins at the same
-  moment. Autumn's changelog says it is built that way.
-  Pressing "Choose Standard" just after paying in the other tab wasn't tried:
-  it needs Calvin at the Mac, or B4. A double payment would show in Stripe as two
-  subscriptions for one customer and could be refunded.
+- **Two plans on one customer.** On 22/12/2026, with Stripe's test cards, paying
+  from two tabs never took two payments or started two trials: both tabs got the
+  same Stripe page, and pressing "Choose Standard" over and over while a payment
+  went through was refused once it landed. That relies on Autumn sharing the page,
+  which it doesn't promise. **Before the number of places is raised**, add a daily
+  check that emails us when a customer has two Standard subscriptions. Today such
+  a workspace's plan just can't be read ("one plan could not be checked" in the
+  log), and the second payment would have to be refunded.
 - **Bringing a workspace from before the move into Autumn** with the trial days it
   had left. Tested with a stand-in for Autumn only: B3 is the first real one.
-- **Choosing Standard with a card already saved**, which charges it with no
-  payment page. B4. (Starting the free trial on a saved card was tried on
-  22/12/2026.)
 - **A renewal on a card that asks for the bank's approval** (3D Secure), usual
   in the UK. On 22/12/2026 a free trial started with one, and its £29 test
   charge went through when collected as Stripe does with the customer away. B4

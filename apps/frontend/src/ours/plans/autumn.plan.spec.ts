@@ -232,6 +232,21 @@ describe('Autumn plan screen', () => {
     expect(location.href).toBe('');
   });
 
+  // OURS (2026-12-22)
+  it('says whether a free trial or a paid plan has ended', async () => {
+    const invoice = (minor: number) => ({ id: 'in_1', date: '2026-12-19', minor, currency: 'GBP', status: 'paid', url: null });
+    for (const [overrides, words] of [
+      [{ invoices: [invoice(0)] }, 'Your free trial has ended.'],
+      [{ invoices: [invoice(0), invoice(2900)] }, 'Your Standard plan has ended.'],
+      [{ canManage: false }, 'Your free trial or plan has ended.'],
+    ] as const) {
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', ...overrides } as Partial<AutumnPlan>)));
+      const { unmount } = mount();
+      expect(text(await screen.findByTestId('plan-none'))).toContain(words);
+      unmount();
+    }
+  });
+
   it('keeps team members who are not admins to reading', async () => {
     request.mockResolvedValueOnce(reply(plan({ canManage: false, status: 'none' })));
     mount();
