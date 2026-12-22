@@ -26,7 +26,7 @@ const pagesFile = arg('pages');
 const out = arg('out');
 // "none" reads the website only
 const learnerName = arg('learner', process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo')!;
-const maxPages = Number.parseInt(arg('max-pages', String(MAX_SITE_PAGES))!, 10);
+const maxPages = Math.min(MAX_SITE_PAGES, Number.parseInt(arg('max-pages', String(MAX_SITE_PAGES))!, 10));
 // Firecrawl, with OURS_FIRECRAWL_API_KEY set: when-empty or all
 const firecrawlFor = arg('firecrawl');
 

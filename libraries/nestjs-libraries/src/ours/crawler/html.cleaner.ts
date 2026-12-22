@@ -2,9 +2,10 @@
 // Everything fetched is untrusted: scripts, hidden text and comments are
 // removed, and lines that read like instructions to an AI are replaced, so a
 // page cannot smuggle commands into the extraction prompt.
-import { JSDOM } from 'jsdom';
+import { JSDOM, VirtualConsole } from 'jsdom';
 
 export const MAX_PAGE_CHARS = 15000;
+const MAX_TITLE_CHARS = 200;
 
 export const REMOVED_INSTRUCTION =
   '[removed: text that looked like instructions to an AI]';
@@ -47,7 +48,7 @@ const BLOCKS = new Set([
   'TH', 'TR', 'UL',
 ]);
 
-const SOCIAL_HOSTS =
+export const SOCIAL_HOSTS =
   /(^|\.)(facebook\.com|instagram\.com|linkedin\.com|x\.com|twitter\.com|tiktok\.com|youtube\.com|pinterest\.(com|co\.uk)|threads\.net|bsky\.app)$/i;
 
 // Phrases that try to steer an AI rather than describe a business.
@@ -64,16 +65,20 @@ const INJECTION_PATTERNS = [
 export const looksLikeInstruction = (line: string) =>
   INJECTION_PATTERNS.some((p) => p.test(line));
 
-// Parts of a page that are about people, not the business: reviews, comments
-// and author boxes. Left out when a whole site is read (business learning),
-// so customers' and staff members' personal details never reach the AI.
-const PEOPLE = [
+// Parts of a page that aren't the business talking about itself: reviews,
+// quotes, comments and author boxes. Left out when a whole site is read
+// (business learning), so customers' and staff members' personal details
+// don't reach the AI.
+const NOT_ITS_OWN_WORDS = [
   '[itemprop="review"]',
   '[itemtype*="schema.org/Review"]',
   '[class*="testimonial" i]',
   '[id*="testimonial" i]',
-  '[class*="review" i]:not(body):not(main):not(article)',
-  '[id*="review" i]:not(body):not(main):not(article)',
+  '[class*="review" i]:not(body):not(main):not(article):not([class*="preview" i])',
+  '[id*="review" i]:not(body):not(main):not(article):not([id*="preview" i])',
+  'figure:has(blockquote)',
+  'blockquote',
+  'cite',
   '#comments',
   '#respond',
   '#disqus_thread',
@@ -87,8 +92,17 @@ const PEOPLE = [
   '[rel="author"]',
 ].join(',');
 
+// A customer's words with their name after them: “Lovely job” – Sam B.
+const SIGNED_QUOTE = /^[“"].+[”"]\s*[–—-]\s*\S.{0,40}$/;
+// What a shop's template leaves behind when it breaks
+const TEMPLATE_ERROR = /^liquid error\b/i;
+// Buttons to share a page, which say nothing about the business
+const SHARE_LINK = /\/(sharer|share|intent|pin\/create|sharearticle|share-offsite)\b|^mailto:\?/i;
+
 export interface CleanOptions {
-  leaveOutPeople?: boolean;
+  // only what the business says about itself: no reviews, comments, author
+  // details, forms or share buttons
+  ownWordsOnly?: boolean;
 }
 
 export interface CleanedPage {
@@ -101,6 +115,10 @@ export interface CleanedPage {
   // (YYYY-MM-DD)
   article: boolean;
   publishedOn?: string;
+  // the same site for other countries or in other languages
+  versions: string[];
+  // the country a shop put this page together for, when it says so
+  country?: string;
 }
 
 const tidy = (s: string) =>
@@ -122,6 +140,9 @@ export const decodeCfEmail = (hex: string) => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out) ? out : '';
 };
 
+// Shopify shops say which country's prices they are showing.
+const SHOP_COUNTRY = /\bShopify\.country\s*=\s*"([A-Z]{2})"/;
+
 const CF_EMAIL_LINK = /\/cdn-cgi\/l\/email-protection#([0-9a-f]+)$/i;
 
 // A believable day from a page's own metadata, as YYYY-MM-DD.
@@ -136,8 +157,44 @@ export const pageDate = (raw: unknown, now = new Date()): string | undefined => 
 
 const ARTICLE_TYPE = /(^|\W)(blogposting|newsarticle|article)$/i;
 
+// Styles are thrown away anyway, and a page with thousands of them takes
+// minutes to parse. Cut out without a regular expression that could run away.
+const withoutStyles = (html: string) => {
+  const lower = html.toLowerCase();
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const from = lower.indexOf('<style', at);
+    const to = from === -1 ? -1 : lower.indexOf('</style>', from);
+    if (to === -1) return out + html.slice(at);
+    out += html.slice(at, from);
+    at = to + '</style>'.length;
+  }
+};
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\\.?';
+const WRITTEN_DAY = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH},?\\s+(\\d{4})\\b|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i');
+const DAY_LINES = 25;
+const DAY_LINE_CHARS = 60;
+
+// The day a post shows its readers ("12 October 2026", "October 12, 2026"),
+// for pages that don't say it any other way: a short line near the top. Days
+// written only in numbers can be read two ways, so they are left alone.
+export const writtenDay = (text: string, now = new Date()) => {
+  for (const line of text.split('\n').slice(0, DAY_LINES)) {
+    const m = line.length <= DAY_LINE_CHARS ? line.match(WRITTEN_DAY) : null;
+    if (!m) continue;
+    const [day, month, year] = m[1] ? [m[1], m[2], m[3]] : [m[5], m[4], m[6]];
+    const at = `${year}-${String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+    if (pageDate(at, now)) return at;
+  }
+  return undefined;
+};
+
 // Whether a page calls itself an article, and when it was published: from its
-// structured data (JSON-LD) or its Open Graph tags.
+// structured data (JSON-LD) or its Open Graph tags. Many site builders call
+// every page an "article" in Open Graph, so there it needs its day too.
 const articleDetails = (doc: Document) => {
   const nodes: Record<string, unknown>[] = [];
   doc.querySelectorAll('script[type="application/ld+json"]').forEach((el) => {
@@ -154,17 +211,20 @@ const articleDetails = (doc: Document) => {
   });
   const posting = nodes.find((n) => [n['@type']].flat().some((t) => typeof t === 'string' && ARTICLE_TYPE.test(t)));
   const meta = (name: string) => doc.querySelector(`meta[property="${name}"]`)?.getAttribute('content');
+  const published = pageDate(meta('article:published_time'));
   return {
-    article: !!posting || meta('og:type')?.trim().toLowerCase() === 'article',
+    article: !!posting || (!!published && meta('og:type')?.trim().toLowerCase() === 'article'),
     publishedOn:
       pageDate(posting?.datePublished) ||
-      pageDate(meta('article:published_time')) ||
+      published ||
+      pageDate(nodes.find((n) => pageDate(n.datePublished))?.datePublished) ||
       pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')),
   };
 };
 
 export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions = {}): CleanedPage => {
-  const dom = new JSDOM(html, { url: pageUrl });
+  // a console of its own, so a page's broken styles don't end up in our logs
+  const dom = new JSDOM(withoutStyles(html), { url: pageUrl, virtualConsole: new VirtualConsole() });
   const doc = dom.window.document;
   const details = articleDetails(doc);
 
@@ -178,14 +238,31 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     }
   });
 
-  const title = tidy(doc.title || '');
+  const versions: string[] = [];
+  doc.querySelectorAll('link[rel="alternate"][hreflang][href]').forEach((el) => {
+    try {
+      // the version for the UK is the one we want
+      if (!/^en-gb$/i.test(el.getAttribute('hreflang') || '')) versions.push(new URL(el.getAttribute('href')!, pageUrl).toString());
+    } catch {
+      // ignore broken links
+    }
+  });
+
+  const title = tidy(doc.title || '').slice(0, MAX_TITLE_CHARS);
   const description = tidy(
     doc.querySelector('meta[name="description"]')?.getAttribute('content') || ''
   );
 
   doc.querySelectorAll(STRIP).forEach((el) => el.remove());
-  if (options.leaveOutPeople) {
-    doc.querySelectorAll(PEOPLE).forEach((el) => el.remove());
+  if (options.ownWordsOnly) {
+    doc.querySelectorAll(NOT_ITS_OWN_WORDS).forEach((el) => el.remove());
+    doc.querySelectorAll('form').forEach((el) => {
+      // some sites put the whole page in one
+      if (!el.querySelector('h1, main, article')) el.remove();
+    });
+    doc.querySelectorAll('a[href]').forEach((el) => {
+      if (SHARE_LINK.test(el.getAttribute('href') || '')) el.remove();
+    });
   }
   doc.querySelectorAll('[style]').forEach((el) => {
     if (HIDDEN_STYLE.test(el.getAttribute('style') || '')) el.remove();
@@ -245,6 +322,7 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       .replace(/^(##|-)\s*$/, '')
       .replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›'));
     if (!line) continue;
+    if (options.ownWordsOnly && (SIGNED_QUOTE.test(line) || TEMPLATE_ERROR.test(line))) continue;
     if (looksLikeInstruction(line)) {
       removedInstructions++;
       if (lines[lines.length - 1] !== REMOVED_INSTRUCTION) {
@@ -263,5 +341,5 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   }
   dom.window.close();
 
-  return { title, text, links, truncated, removedInstructions, ...details };
+  return { title, text, links, truncated, removedInstructions, versions, country: html.match(SHOP_COUNTRY)?.[1], ...details };
 };

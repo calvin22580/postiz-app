@@ -500,7 +500,7 @@ describe('business learning wording', () => {
     for (const on of [false, true]) {
       const has = words({ NEXT_PUBLIC_LEGAL_BUSINESS_LEARNING: String(on) });
       for (const text of [
-        'up to 60 of its public pages and 40 of its blog posts',
+        'up to 60 of its public pages, of which up to 40 can be blog posts',
         'You can also paste in posts you have written',
         'Read more of your website and its blog',
         'Getting to know your business.',

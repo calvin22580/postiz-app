@@ -38,13 +38,17 @@ export const robotsPathMatches = (pattern: string, path: string) => {
   return i === p.length;
 };
 
+// Google reads no more than this of a robots.txt either
+// (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt)
+const MAX_ROBOTS_CHARS = 500_000;
+
 export const parseRobots = (body: string, userAgent: string) => {
   const groups: { agents: string[]; rules: Rule[]; crawlDelay?: number }[] = [];
   const sitemaps: string[] = [];
   let current: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
 
-  for (const rawLine of (body || '').split(/\r?\n/)) {
+  for (const rawLine of (body || '').slice(0, MAX_ROBOTS_CHARS).split(/\r?\n/)) {
     const line = rawLine.replace(/#.*/, '').trim();
     const match = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
     if (!match) continue;
@@ -59,12 +63,9 @@ export const parseRobots = (body: string, userAgent: string) => {
       lastWasAgent = true;
       continue;
     }
-    // a Sitemap line belongs to the whole file, not to one group
-    if (field === 'sitemap') {
-      if (value) sitemaps.push(value);
-      continue;
-    }
     lastWasAgent = false;
+    // a Sitemap line belongs to the whole file, not to one group
+    if (field === 'sitemap' && value) sitemaps.push(value);
     if (!current) continue;
     if (field === 'crawl-delay') {
       const seconds = Number(value);

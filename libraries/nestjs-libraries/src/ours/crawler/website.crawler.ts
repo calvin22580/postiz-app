@@ -2,21 +2,25 @@
 // the same site, respecting robots.txt. Pages come back as cleaned text.
 import { Injectable, Logger } from '@nestjs/common';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { cleanHtml } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { cleanHtml, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   canonical,
   dropRepeatedLines,
+  forOurCountry,
+  isBlogFront,
   isPostSitemap,
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
+  pageAddress,
   parseSitemap,
   PRIORITY,
+  saysTheSame,
+  shownElsewhere,
   SiteAddress,
   SiteAddresses,
   siteKey,
   SitePageKind,
-  SKIP_EXT,
   SKIP_PATH,
   usefulSitemaps,
 } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
@@ -27,7 +31,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 
 export const MAX_EXTRA_PAGES = 10;
-const MAX_BYTES = 2_000_000;
+export const MAX_BYTES = 2_000_000;
 const TIMEOUT_MS = 10_000;
 const BODY_TIMEOUT_MS = 20_000;
 const MAX_REDIRECTS = 5;
@@ -37,6 +41,12 @@ const PAUSE_MS = 250;
 const MAX_PAUSE_MS = 10_000;
 const SITE_TIME_MS = 5 * 60 * 1000;
 const MAX_SITEMAPS = 10;
+// How long a part of the site is left alone when it asks us to slow down
+// without saying for how long, and the longest we wait for one
+const REST_MS = 60_000;
+const MAX_REST_MS = 120_000;
+// A site that keeps this many of its pages to itself isn't read much further
+const MAX_REFUSED = 500;
 // fewer characters than this is a page we couldn't really read
 export const MIN_PAGE_CHARS = 200;
 
@@ -70,6 +80,17 @@ export interface CrawlResult {
 
 export class CrawlError extends Error {}
 
+// The site asked us to slow down (HTTP 429), and for how long.
+class SlowDownError extends CrawlError {
+  constructor(readonly waitMs: number) {
+    super('HTTP 429');
+  }
+}
+
+const NOT_ALLOWED =
+  'This website asks automated readers like ours not to read its homepage (robots.txt), so we have left it alone.';
+const NOT_OPENED = 'We could not open your homepage. Please check the address and try again.';
+
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface CrawlOptions {
@@ -80,8 +101,8 @@ export interface CrawlOptions {
 }
 
 // Another way to open a page, for sites that only show their words once
-// JavaScript has run (page.source.ts). Which pages to read, robots.txt and
-// the cleaning stay ours.
+// JavaScript has run (firecrawl.page.source.ts). Which pages to read,
+// robots.txt and the cleaning stay ours.
 export interface PageSource {
   readonly name: string;
   open(url: URL): Promise<{ finalUrl: string; html: string }>;
@@ -111,17 +132,9 @@ export const pickPages = (home: URL, links: string[], max: number) => {
   const seen = new Set<string>([canonical(home)]);
   const candidates: { url: string; score: number; depth: number; order: number }[] = [];
   links.forEach((link, order) => {
-    let u: URL;
-    try {
-      u = new URL(link);
-    } catch {
-      return;
-    }
-    if (!['http:', 'https:'].includes(u.protocol)) return;
-    if (siteKey(u.hostname) !== siteKey(home.hostname)) return;
-    const path = u.pathname.toLowerCase();
-    if (SKIP_EXT.test(path) || SKIP_PATH.test(path)) return;
-    u.search = '';
+    const u = pageAddress(link, home);
+    const path = u?.pathname.toLowerCase() || '';
+    if (!u || SKIP_PATH.test(path)) return;
     const key = canonical(u);
     if (seen.has(key)) return;
     seen.add(key);
@@ -139,12 +152,21 @@ export const pickPages = (home: URL, links: string[], max: number) => {
     .map((c) => c.url);
 };
 
+const sameSite = (a: URL, b: URL) => siteKey(a.hostname) === siteKey(b.hostname);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const pageOnly = ({ title, text, truncated, removedInstructions }: Omit<CrawledPage, 'url'>) => ({
+  title,
+  text,
+  truncated,
+  removedInstructions,
+});
+
 @Injectable()
 export class WebsiteCrawler {
   private _logger = new Logger(WebsiteCrawler.name);
 
-  async crawl(start: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
-    const maxExtra = options.maxExtraPages ?? MAX_EXTRA_PAGES;
+  // What every read starts with: how to fetch, and the site's own say in it.
+  private async begin(start: URL, options: CrawlOptions) {
     const allowPrivate = options.allowPrivate ?? crawlerAllowsPrivate();
     // Upstream's dispatcher checks the address each connection really uses,
     // so a DNS answer that changes after assertPublicUrl can't reach a
@@ -152,26 +174,27 @@ export class WebsiteCrawler {
     const dispatcher = allowPrivate ? undefined : ssrfSafeDispatcher;
     const fetchImpl: FetchLike =
       options.fetchImpl || ((u, i) => fetch(u, { ...i, dispatcher } as RequestInit));
+
+    await options.onProgress?.({ stage: 'checking', done: 0, total: 1 });
+    await assertPublicUrl(start, allowPrivate);
+    const robots = await this.robots(start, fetchImpl, allowPrivate);
+    if (!robots.isAllowed(start.pathname + start.search)) throw new CrawlError(NOT_ALLOWED);
+    return { allowPrivate, fetchImpl, robots };
+  }
+
+  async crawl(start: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
+    const maxExtra = options.maxExtraPages ?? MAX_EXTRA_PAGES;
+    const { allowPrivate, fetchImpl, robots } = await this.begin(start, options);
     const progress = async (p: CrawlProgress) => {
       await options.onProgress?.(p);
     };
-
-    await progress({ stage: 'checking', done: 0, total: 1 });
-    await assertPublicUrl(start, allowPrivate);
-
-    const robots = await this.robots(start, fetchImpl, allowPrivate);
     const skipped: CrawlResult['skipped'] = [];
-    if (!robots.isAllowed(start.pathname + start.search)) {
-      throw new CrawlError(
-        'This website asks automated readers like ours not to read its homepage (robots.txt), so we have left it alone.'
-      );
-    }
 
     const home = await this.fetchPage(start, fetchImpl, allowPrivate).catch(
       (e) => {
         throw e instanceof UnsafeUrlError || e instanceof CrawlError
           ? e
-          : new CrawlError('We could not open your homepage. Please check the address and try again.');
+          : new CrawlError(NOT_OPENED);
       }
     );
     const homeUrl = new URL(home.finalUrl);
@@ -230,53 +253,65 @@ export class WebsiteCrawler {
 
   // Reads a whole site for business learning: the pages its sitemap and links
   // lead to, main pages first and then the newest posts, one at a time with a
-  // pause between them. Reviews, comments and author details are left out.
+  // pause between them. Reviews, comments and author details are left out, and
+  // so are pages that only copy another one.
   async crawlSite(start: URL, options: SiteOptions = {}): Promise<{ pages: SitePage[]; skipped: CrawlResult['skipped'] }> {
     const maxPages = options.maxPages ?? MAX_SITE_PAGES;
-    const allowPrivate = options.allowPrivate ?? crawlerAllowsPrivate();
-    const dispatcher = allowPrivate ? undefined : ssrfSafeDispatcher;
-    const fetchImpl: FetchLike =
-      options.fetchImpl || ((u, i) => fetch(u, { ...i, dispatcher } as RequestInit));
     const until = Date.now() + SITE_TIME_MS;
-
-    await options.onProgress?.({ stage: 'checking', done: 0, total: 1 });
-    await assertPublicUrl(start, allowPrivate);
-    const robots = await this.robots(start, fetchImpl, allowPrivate);
-    if (!robots.isAllowed(start.pathname + start.search)) {
-      throw new CrawlError(
-        'This website asks automated readers like ours not to read its homepage (robots.txt), so we have left it alone.'
-      );
+    if (SOCIAL_HOSTS.test(start.hostname)) {
+      throw new CrawlError('That’s a page on a social network. Give us the address of your own website, or tell us about your business yourself.');
     }
-    const pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
+    const { allowPrivate, fetchImpl, ...begun } = await this.begin(start, options);
+    let { robots } = begun;
+    let country = false;
 
-    const open = async (url: URL) => {
-      const clean = (page: { finalUrl: string; html: string }) => ({
-        finalUrl: page.finalUrl,
-        ...cleanHtml(page.html, page.finalUrl, { leaveOutPeople: true }),
-      });
+    const open = async (address: URL) => {
+      const url = country ? forOurCountry(address) : address;
+      const clean = (page: { finalUrl: string; html: string }) => {
+        const finalUrl = new URL(page.finalUrl);
+        if (country) finalUrl.searchParams.delete('country');
+        return { ...cleanHtml(page.html, page.finalUrl, { ownWordsOnly: true }), finalUrl };
+      };
       if (options.source && options.sourceFor !== 'empty') {
         return clean(await options.source.open(url));
       }
       const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate));
-      if (!options.source || own.text.length >= MIN_PAGE_CHARS) return own;
-      return clean(await options.source.open(new URL(own.finalUrl)));
+      if (!options.source || own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url)) return own;
+      return clean(await options.source.open(url));
     };
 
-    const first = await open(start).catch((e) => {
+    let first = await open(start).catch((e) => {
       if (e instanceof UnsafeUrlError) throw e;
       throw new CrawlError(
         /^HTTP (401|403|429)$/.test((e as Error).message)
           ? 'Your website turned our reader away, which usually means it blocks automated visitors. You can tell us about your business yourself instead.'
-          : 'We could not open your homepage. Please check the address and try again.'
+          : NOT_OPENED
       );
     });
-    const homeUrl = new URL(first.finalUrl);
-    const addresses = new SiteAddresses(homeUrl);
-    first.links.forEach((l) => addresses.add(l));
-    await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate);
+    if (!sameSite(first.finalUrl, start) || shownElsewhere(first.country)) {
+      country = true;
+      const ours = await open(start).catch(() => null);
+      if (ours && sameSite(ours.finalUrl, start)) first = ours;
+      else country = false;
+    }
+    const homeUrl = first.finalUrl;
+    if (!sameSite(homeUrl, start)) {
+      // The owner spoke for the address they gave. The same name with another
+      // ending is still theirs; anything else they have to give us themselves.
+      const name = (u: URL) => siteKey(u.hostname).split('.')[0];
+      if (name(homeUrl) !== name(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
+        throw new CrawlError(`That address takes visitors to ${siteKey(homeUrl.hostname)}. If that’s your website too, give us that address instead.`);
+      }
+      robots = await this.robots(homeUrl, fetchImpl, allowPrivate);
+      if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
+    }
+    let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
-    const { links: _links, finalUrl: _finalUrl, article: _article, ...home } = first;
-    const pages: SitePage[] = [{ ...home, url: canonical(homeUrl), kind: 'page' }];
+    const addresses = new SiteAddresses(homeUrl, first.versions);
+    first.links.forEach((l) => addresses.add(l, { onHome: true }));
+    await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
+
+    const pages: SitePage[] = [{ ...pageOnly(first), url: canonical(homeUrl), kind: 'page' }];
     const skipped: CrawlResult['skipped'] = [];
     const count = (kind: SitePageKind) => pages.filter((p) => p.kind === kind).length;
     const progress = (title?: string) =>
@@ -286,7 +321,7 @@ export class WebsiteCrawler {
         total: Math.min(maxPages, pages.length + addresses.waiting('page') + addresses.waiting('post')),
         ...(title ? { title } : {}),
       });
-    await progress(home.title);
+    await progress(first.title);
 
     // main pages until only the posts' share is left, then posts, then
     // whatever main pages there is still room for
@@ -297,33 +332,51 @@ export class WebsiteCrawler {
       addresses.next('page') ||
       addresses.next('page', true);
 
-    while (pages.length < maxPages && Date.now() < until) {
+    let refused = 0;
+    while (pages.length < maxPages && refused < MAX_REFUSED && Date.now() < until) {
       const target = next();
-      if (!target) break;
+      if (!target) {
+        // everything left is in a part that asked us to wait
+        const ends = addresses.restEnds();
+        if (!ends || ends > until) break;
+        await sleep(ends - Date.now());
+        continue;
+      }
       const url = new URL(target.url);
       if (!robots.isAllowed(url.pathname + url.search)) {
         skipped.push({ url: target.url, reason: 'robots.txt' });
+        refused++;
+        // the rest of the app gets its turn between checks
+        await sleep(0);
         continue;
       }
-      await new Promise((r) => setTimeout(r, pause));
+      await sleep(pause);
       try {
-        const { links, finalUrl, article, ...page } = await open(url);
-        const at = new URL(finalUrl);
-        if (siteKey(at.hostname) !== siteKey(homeUrl.hostname)) {
+        const page = await open(url);
+        if (!sameSite(page.finalUrl, homeUrl)) {
           skipped.push({ url: target.url, reason: 'left the site' });
           continue;
         }
-        links.forEach((l) => addresses.add(l));
-        const key = canonical(at);
-        if (pages.some((p) => p.url === key || p.text === page.text)) continue;
-        const kind = target.kind === 'post' || (article && !!page.publishedOn) ? 'post' : 'page';
-        pages.push({
-          ...page,
-          url: key,
-          kind,
-          publishedOn: kind === 'post' ? page.publishedOn || target.changedOn : undefined,
-        });
+        const posts = isBlogFront(page.finalUrl.pathname) ? ('linked' as const) : undefined;
+        page.links.forEach((l) => addresses.add(l, { posts }));
+        const key = canonical(page.finalUrl);
+        if (addresses.otherVersion(page.finalUrl.pathname) || pages.some((p) => p.url === key)) continue;
+        const day = page.publishedOn || writtenDay(page.text);
+        const kind = page.article || (target.kind === 'post' && (!target.likely || !!day)) ? 'post' : 'page';
+        addresses.read(target.url, kind);
+        const same = pages.find((p) => saysTheSame(page.text, p.text));
+        if (same) {
+          addresses.copies(same.url, key);
+          skipped.push({ url: target.url, reason: 'says the same as another page' });
+          continue;
+        }
+        pages.push({ ...pageOnly(page), url: key, kind, ...(kind === 'post' && day ? { publishedOn: day } : {}) });
       } catch (e) {
+        if (e instanceof SlowDownError) {
+          addresses.rest(target, e.waitMs);
+          pause = Math.min(MAX_PAUSE_MS, pause * 2);
+        }
+        if (/^HTTP (404|410)$/.test((e as Error).message)) addresses.missing(target.url);
         skipped.push({ url: target.url, reason: (e as Error).message });
         continue;
       }
@@ -346,22 +399,29 @@ export class WebsiteCrawler {
     robots: Robots,
     addresses: SiteAddresses,
     fetchImpl: FetchLike,
-    allowPrivate: boolean
+    allowPrivate: boolean,
+    until: number
   ) {
     const onSite = (link: string) => {
       try {
-        return siteKey(new URL(link, home).hostname) === siteKey(home.hostname);
+        const url = new URL(link, home);
+        return sameSite(url, home) && !addresses.otherVersion(url.pathname);
       } catch {
         return false;
       }
     };
     const read = async (link: string) => {
+      if (Date.now() > until) return null;
       try {
         const res = await this.request(new URL(link, home), fetchImpl, allowPrivate, 'application/xml');
         return res.ok ? parseSitemap(await this.readBody(res)) : null;
       } catch {
         return null;
       }
+    };
+    const add = (from: string, entries: { url: string; changedOn?: string }[]) => {
+      const posts = isPostSitemap(from) ? ('listed' as const) : undefined;
+      entries.forEach((e) => addresses.add(e.url, { changedOn: e.changedOn, posts }));
     };
     const named = robots.sitemaps.filter(onSite);
     let opened = 0;
@@ -370,17 +430,13 @@ export class WebsiteCrawler {
       const found = await read(link);
       opened++;
       if (!found?.entries.length) continue;
-      const parts = found.index
-        ? usefulSitemaps(found.entries.map((e) => e.url).filter(onSite), MAX_SITEMAPS - opened)
-        : [];
-      for (const part of parts) {
-        opened++;
-        for (const e of (await read(part))?.entries || []) {
-          addresses.add(e.url, { changedOn: e.changedOn, posts: isPostSitemap(part) });
+      if (found.index) {
+        for (const part of usefulSitemaps(found.entries.map((e) => e.url).filter(onSite), MAX_SITEMAPS - opened)) {
+          opened++;
+          add(part, (await read(part))?.entries || []);
         }
-      }
-      if (!found.index) {
-        for (const e of found.entries) addresses.add(e.url, { changedOn: e.changedOn, posts: isPostSitemap(link) });
+      } else {
+        add(link, found.entries);
       }
       // the usual places hold the same list; robots.txt may name several
       if (!named.length) return;
@@ -414,6 +470,10 @@ export class WebsiteCrawler {
 
   private async fetchPage(url: URL, fetchImpl: FetchLike, allowPrivate: boolean) {
     const res = await this.request(url, fetchImpl, allowPrivate, 'text/html');
+    if (res.status === 429) {
+      const asked = Number(res.headers.get('retry-after')) * 1000;
+      throw new SlowDownError(Math.min(MAX_REST_MS, asked > 0 ? asked : REST_MS));
+    }
     if (!res.ok) {
       throw new CrawlError(`HTTP ${res.status}`);
     }

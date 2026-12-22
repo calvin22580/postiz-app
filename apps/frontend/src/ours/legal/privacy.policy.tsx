@@ -144,8 +144,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <p>
               If you ask us to get to know your business, and tell us we may
               read your website, we read more of it: up to 60 of its public
-              pages and 40 of its blog posts. From these we make a list of
-              facts about your business for you to check, and short lessons
+              pages, of which up to 40 can be blog posts. From these we make
+              a list of facts about your business for you to check, and short lessons
               about how you write. We keep the address, title and date of each
               page we read, and a short extract to show where each fact or
               lesson came from. We try to leave out customer reviews,
