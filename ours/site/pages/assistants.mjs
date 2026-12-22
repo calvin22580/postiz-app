@@ -70,7 +70,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
   },
   {
     slug: 'claude-code', name: 'Claude Code', icon: 'code', surface: 'In one project',
-    description: 'Look for an inherited Claude connection first, add a project-local HTTP server only if needed and authenticate in /mcp.',
+    description: 'Look for an inherited Claude connection, add a project-local HTTP server only if needed, then sign in with /mcp.',
     lede: 'Work in the project you intend to use. A connector from your Claude account may already be available there.',
     setup: 'Ask me to check /mcp for an inherited connection first. ' + assisted('Claude Code', 'run only "' + codeAdd + '" for me locally in this project. Ask me to open Claude Code there and authenticate myself in /mcp.'),
     steps: [
@@ -83,7 +83,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
   },
   {
     slug: 'mcp', name: 'Other MCP apps', icon: 'plug', surface: 'Gemini CLI and compatibility checks',
-    description: 'Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.',
+    description: 'See which apps can connect, why VS Code and Cursor desktop can’t yet, and how to draft in chat instead.',
     lede: 'VS Code and Cursor desktop can’t register with their current web callbacks. Skip installation and draft in chat.',
     setup: 'Ask which app I use. ' + blocked + ' Gemini CLI is untested. If I use it, ask me to check gemini mcp list privately. ' +
       assisted('Gemini CLI', 'run only "' + geminiAdd + '" in my user settings. Tell me to reopen Gemini CLI and sign in myself via /mcp auth kanosena.') +

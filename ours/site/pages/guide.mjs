@@ -13,6 +13,8 @@ export const ROOFERS_PATH = HUB_PATH + 'roofers/';
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const source = (esc, [label, url]) => url ? `<a class="src" href="${url}">${esc(label)}</a>` : `<span class="src">${esc(label)}</span>`;
 const rows = (esc, items) => items.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n          ');
+// The first mention of each platform links to its guide.
+const linked = (html) => ['Facebook', 'Instagram'].reduce((out, name) => out.replace(name, `<a href="/channels/${name.toLowerCase()}/">${name}</a>`), html);
 const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -53,7 +55,7 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
         <h2>In short</h2>
         <p>${esc(page.lead)}</p>
         <dl>
-          ${rows(esc, page.plan)}
+          ${linked(rows(esc, page.plan))}
         </dl>
       </section>
 

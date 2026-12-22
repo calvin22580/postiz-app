@@ -732,7 +732,7 @@ export const trades = [
     checked: '22/12/2026',
     name: 'Photographers and wedding suppliers',
     short: 'Dates left, real weddings, and permission to share pictures.',
-    title: 'Social media for photographers and wedding suppliers | Kanosena',
+    title: 'Social media for photographers and weddings | Kanosena',
     description:
       'Plan a week of social posts for your UK photography or wedding business. See when couples start looking, posts to fill in and the rules on permission.',
     h1Html: '<span class="hl">Social media</span> for photographers and wedding suppliers',
