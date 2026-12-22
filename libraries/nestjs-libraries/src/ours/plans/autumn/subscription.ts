@@ -8,6 +8,8 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
+import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { ranOut } from './access';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID } from './client';
 import { AutumnCustomers, AutumnPlanState, planState } from './customers';
 import { AutumnRepository } from './autumn.repository';
@@ -30,11 +32,12 @@ export type AutumnPlanView = {
   // a test key: Stripe's test mode, no real money
   testPayments: boolean;
   status: AutumnPlanStatus;
-  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout or card
+  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout
   salesOpen: boolean;
   // false: Autumn couldn't be reached, so this is the last saved copy
   current: boolean;
-  // calendar dates (YYYY-MM-DD) in the app's time zone
+  // calendar dates (YYYY-MM-DD) in the app's time zone; trialEndsAt only
+  // while the free trial is running
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
@@ -67,6 +70,10 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
     card: method.card ? { brand: method.card.brand, last4: method.card.last4 } : null,
   };
 };
+// a free trial, also one set to end (an account closure that didn't finish)
+const inTrial = (plan: AutumnPlanState) => plan.status === 'trialing' ||
+  (plan.status === 'canceling' && !!plan.trialEndsAt && +plan.trialEndsAt > Date.now());
+const TRIAL_ENDS = 'Your free trial ends by itself and won’t charge you, so there’s nothing to change.';
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
 
 @Injectable()
@@ -95,8 +102,8 @@ export class AutumnSubscription {
     }
   }
 
-  // No plan: Stripe's payment page. In the free trial: Stripe's page for
-  // saving a card, which pays for Standard when the trial ends.
+  // No plan: Stripe's payment page. The free trial never charges (its onEnd
+  // is 'revert', ours/autumn/catalogue.ts), so Standard is chosen after it.
   // paysWith: the payment method the owner was shown (AutumnPlanView), so a
   // card saved elsewhere since is never charged without them seeing it.
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
@@ -115,10 +122,7 @@ export class AutumnSubscription {
           }
           return reply.payment_url ?? undefined;
         }
-        if (plan.status === 'trialing') {
-          if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
-          return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
-        }
+        if (inTrial(plan)) throw refused('Your free trial is still running. You can choose Standard when it ends.');
         if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
         if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
         throw refused('You already have Standard.');
@@ -126,10 +130,12 @@ export class AutumnSubscription {
     });
   }
 
-  // Ends the plan when the period already paid for (or the trial) ends.
+  // Ends the plan when the period already paid for ends. A free trial ends
+  // by itself, with nothing to cancel.
   async cancel(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
-      if (plan.status !== 'trialing' && plan.status !== 'active') throw refused('There’s no plan to cancel.');
+      if (plan.status === 'trialing') throw refused(TRIAL_ENDS);
+      if (plan.status !== 'active') throw refused('There’s no plan to cancel.');
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
       return undefined;
     });
@@ -139,6 +145,7 @@ export class AutumnSubscription {
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
+      if (inTrial(plan)) throw refused(TRIAL_ENDS);
       return this.fenced(organizationId, async () => {
         // set to end after a refund or a dispute (autumn/reversals.ts)
         if (await this.repository.reversalHold(organizationId)) {
@@ -250,10 +257,12 @@ export class AutumnSubscription {
   private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
     const row = await this.repository.find(organizationId);
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
+    // over since it was saved: shown as ended, as access has it (access.ts)
+    const over = ranOut(row, new Date());
     const plan: AutumnPlanState = {
-      planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
-      periodEnd: row.periodEnd, currency: row.currency,
-      balances: (row.balances ?? {}) as AutumnPlanState['balances'],
+      planId: over ? null : row.planId, status: over ? 'none' : row.status as AutumnPlanState['status'],
+      trialEndsAt: over ? null : row.trialEndsAt, periodEnd: over ? null : row.periodEnd, currency: row.currency,
+      balances: (over ? {} : row.balances ?? {}) as AutumnPlanState['balances'],
     };
     return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint };
   }
@@ -276,12 +285,13 @@ export class AutumnSubscription {
       status,
       salesOpen: !trialOnlyMode(),
       current: true,
-      trialEndsAt: day(plan?.trialEndsAt ?? null),
+      trialEndsAt: day(plan && inTrial(plan) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
-      channels: plan?.balances.channels?.granted ?? null,
+      // with no plan, what Standard would give: it is shown beside its price
+      channels: plan?.balances.channels?.granted ?? (status === 'none' ? SCHEDULER_STANDARD.limits.channels : null),
       paysWith: null,
       card: null,
       invoices: [],

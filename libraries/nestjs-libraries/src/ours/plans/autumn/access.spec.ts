@@ -134,7 +134,6 @@ describe('PlanService with Autumn', () => {
       copy({ status: 'active', trialEndsAt: null }),
       // the renewal is due: carries on until Autumn is read again just after
       copy({ status: 'active', trialEndsAt: null, periodEnd: at(-60_000) }),
-      copy({ status: 'trialing', trialEndsAt: at(-60_000), periodEnd: at(-60_000) }),
       copy({ status: 'canceling', periodEnd: at(day) }),
       copy({ state: 'pending', planId: null, status: 'none', trialEndsAt: null, periodEnd: null, balances: null, createdAt: at(-60_000) }),
     ]) {
@@ -148,6 +147,8 @@ describe('PlanService with Autumn', () => {
       .toBe(ended);
     expect(await refusal(setup(copy({ status: 'canceling', trialEndsAt: null, periodEnd: at(-1) })).service.claim(org, 'postsScheduled')))
       .toBe(ended);
+    // a free trial never becomes a paid plan by itself, so it stops at its end
+    expect(await refusal(setup(copy({ trialEndsAt: at(-1), periodEnd: at(-1) })).service.claim(org, 'postsScheduled'))).toBe(ended);
     // a no-card trial set to end, with no paid period: ends with the trial
     expect(await refusal(setup(copy({ status: 'canceling', trialEndsAt: at(-1), periodEnd: null })).service.assertActive(org)))
       .toBe(ended);

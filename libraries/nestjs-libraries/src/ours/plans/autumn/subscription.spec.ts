@@ -84,7 +84,7 @@ describe('Autumn client: billing pages', () => {
       await expect(autumn.portal(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
     }
     request.mockResolvedValueOnce(reply({ customer_id: 'org-2', url: 'https://billing.stripe.com/p' }));
-    await expect(autumn.setupPayment(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
+    await expect(autumn.portal(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
     request.mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'javascript:alert(1)' }));
     await expect(autumn.checkout(org, 'standard', 'https://x.test')).rejects.toBeInstanceOf(AutumnUnavailable);
     request.mockResolvedValueOnce(reply({ customer_id: 'org-2', payment_url: null }));
@@ -93,15 +93,12 @@ describe('Autumn client: billing pages', () => {
     await expect(autumn.cancel(org, 'standard', 'uncancel')).rejects.toBeInstanceOf(AutumnUnavailable);
   });
 
-  it('sends the documented bodies for the card page, the billing page and cancelling', async () => {
-    request.mockResolvedValueOnce(reply({ customer_id: org, url: 'https://checkout.stripe.com/s/1' }));
+  it('sends the documented bodies for the billing page and cancelling', async () => {
     request.mockResolvedValueOnce(reply({ customer_id: org, url: 'https://billing.stripe.com/p/1' }));
     request.mockResolvedValueOnce(reply({ customer_id: org }));
-    expect(await autumn.setupPayment(org, 'https://a.test/plan')).toBe('https://checkout.stripe.com/s/1');
     expect(await autumn.portal(org, 'https://a.test/plan')).toBe('https://billing.stripe.com/p/1');
     await autumn.cancel(org, 'standard', 'cancel_end_of_cycle');
     expect(calls()).toEqual([
-      { method: 'billing.setup_payment', body: { customer_id: org, success_url: 'https://a.test/plan' } },
       { method: 'billing.open_customer_portal', body: { customer_id: org, return_url: 'https://a.test/plan' } },
       { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } },
     ]);
@@ -162,6 +159,20 @@ describe('AutumnSubscription.overview', () => {
       status: 'active', current: false, trialUsed: true, periodEnd: '2027-01-19', card: null, channels: 5,
     });
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('shows a saved trial that has run out as ended when Autumn is away', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const status of ['trialing', 'canceling']) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, trialEndsAt: new Date(now - 1), periodEnd: new Date(now - 1) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', current: false, trialEndsAt: null, periodEnd: null });
+    }
+  });
+
+  it('says what Standard includes when there is no plan', async () => {
+    const { subscription } = service();
+    request.mockResolvedValue(reply(customer()));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', channels: 5 });
   });
 
   it('sets up a pending workspace now, and says so while it is not done', async () => {
@@ -242,7 +253,7 @@ describe('AutumnSubscription changes', () => {
     });
   });
 
-  it('opens no checkout and no card page while new plans are switched off', async () => {
+  it('opens no checkout while new plans are switched off', async () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     const { subscription } = service();
     for (const sub of [[], [standard()]]) {
@@ -262,18 +273,15 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.cancel(org, true)).toMatchObject({ current: false, status: 'active' });
   });
 
-  it('asks for a card during the trial, and never a second time', async () => {
-    const { subscription } = service();
-    request
-      .mockResolvedValueOnce(reply(customer([standard()])))
-      .mockResolvedValueOnce(reply({ customer_id: org, url: 'https://checkout.stripe.com/s/1' }));
-    expect((await subscription.start(org, true)).redirect).toBe('https://checkout.stripe.com/s/1');
-    expect(calls()[1]).toEqual({ method: 'billing.setup_payment', body: {
-      customer_id: org, success_url: 'https://app.example.test/plan?billing=updated',
-    } });
-    request.mockReset().mockResolvedValue(reply(customer([standard()], { payment_methods: [visa] })));
-    await expect(subscription.start(org, true)).rejects.toMatchObject({ status: 409 });
-    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+  it('takes no card and no payment during the trial, even with a card already saved', async () => {
+    for (const payment_methods of [[], [visa]]) {
+      const { subscription } = service();
+      request.mockReset().mockResolvedValue(reply(customer([standard()], { payment_methods })));
+      await expect(subscription.start(org, true, payment_methods.length ? 'card:visa:4242' : null)).rejects.toMatchObject({
+        status: 409, message: 'Your free trial is still running. You can choose Standard when it ends.',
+      });
+      expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    }
   });
 
   it('opens nothing for a plan that is paid, cancelling or unpaid', async () => {
@@ -302,10 +310,24 @@ describe('AutumnSubscription changes', () => {
     expect(calls()[1].body.cancel_action).toBe('uncancel');
   });
 
+  it('leaves a trial that is set to end alone, up to its last minute', async () => {
+    const { subscription } = service();
+    request.mockImplementation(async () => reply(customer([standard({ canceled_at: now, trial_ends_at: now + 60_000, current_period_end: now + 60_000 })])));
+    await expect(subscription.start(org, true)).rejects.toMatchObject({ message: expect.stringContaining('still running') });
+    await expect(subscription.resume(org, true)).rejects.toMatchObject({ message: expect.stringContaining('ends by itself') });
+    expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: '2026-12-20' });
+    // a plan that was paid for never shows an old trial's date
+    request.mockResolvedValue(reply(customer([standard({ canceled_at: now, trial_ends_at: now - day })])));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: null });
+  });
+
   it('refuses to cancel nothing or resume a plan that is not ending', async () => {
     const { subscription } = service();
     request.mockResolvedValue(reply(customer()));
     await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409 });
+    request.mockResolvedValue(reply(customer([standard()])));
+    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ message: expect.stringContaining('ends by itself') });
     request.mockResolvedValue(reply(customer([paid()])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
@@ -402,7 +424,7 @@ describe('AutumnSubscription while a business is being closed', () => {
   it('still cancels a plan while the business is being closed', async () => {
     const { subscription, repository } = service();
     repository.closure.mockResolvedValue('closing');
-    request.mockResolvedValueOnce(reply(customer([standard()])))
+    request.mockResolvedValueOnce(reply(customer([paid()])))
       .mockResolvedValueOnce(reply({ customer_id: org }))
       .mockResolvedValue(reply(customer([standard({ canceled_at: now })])));
     await subscription.cancel(org, true);

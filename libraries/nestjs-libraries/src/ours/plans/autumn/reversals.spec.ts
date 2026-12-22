@@ -108,6 +108,15 @@ describe('AutumnReversals', () => {
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
+  it('stops the paid plan, not an ended trial Autumn still lists beside it', async () => {
+    const { deliver } = setup();
+    const both = billingCustomer();
+    both.subscriptions.unshift({ ...both.subscriptions[0], canceled_at: now - day, trial_ends_at: now - day, current_period_end: now - day } as never);
+    request.mockResolvedValueOnce(reply(both)).mockResolvedValueOnce(reply({ customer_id: org }));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
+  });
+
   it('only records a partial refund, an inquiry (with advice to head it off) and a won dispute', async () => {
     const { deliver, plans } = setup();
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));

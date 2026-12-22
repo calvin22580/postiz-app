@@ -24,7 +24,7 @@ export const RECHECK_AFTER = 24 * 60 * MINUTE;
 
 // OURS (2026-12-21): when to read a workspace again: a day on, or a minute
 // after its trial or paid period ends, if sooner. Those are the moments a
-// plan changes by itself (a trial ends or is paid for, a cancelled plan
+// plan changes by itself (a trial ends, a cancelled plan
 // stops, a renewal is paid or fails), so the copy the app's limits read
 // (PlanService) is put right even if Autumn's webhook doesn't come.
 export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {

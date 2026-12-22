@@ -467,7 +467,9 @@ describe('launch wording', () => {
     expect(on).not.toContain('Paid plans are not currently available');
     expect(on).toContain('14-day free trial');
     expect(on).toContain('renews automatically each month until you cancel it');
-    expect(on).toContain('Card, invoices and cancelling');
+    expect(on).toContain('Cancel plan');
+    // the trial never turns into a paid plan by itself, paid plans or not
+    expect(on).toContain('will not charge you automatically or move you to a paid plan');
     expect(on).toContain('at least 30 days before a new price applies');
     expect(on).toContain('within 120 days of your last payment');
     expect(on).toContain('not registered');

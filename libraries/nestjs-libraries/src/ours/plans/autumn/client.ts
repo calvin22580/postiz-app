@@ -173,15 +173,6 @@ export const autumn = {
     }));
   },
 
-  // Stripe's page for saving a card. During the free trial, Standard is
-  // then paid for when the trial ends (the plan's trial is set to "bill").
-  async setupPayment(customerId: string, successUrl: string) {
-    const reply = await call('billing.setup_payment', {
-      customer_id: customerId, success_url: successUrl,
-    }, page(customerId));
-    return reply.url;
-  },
-
   // Stripe's billing page: cards, invoices, cancelling.
   async portal(customerId: string, returnUrl: string) {
     const reply = await call('billing.open_customer_portal', {
@@ -202,12 +193,12 @@ export const autumn = {
   // "never" would charge a saved card without asking).
   // trialDays: a free trial of that many days instead of the plan's own (a
   // workspace from before the move keeps the days it had left), still with
-  // no card and billing when it ends, as the plan's own does.
+  // no card and never charging one when it ends, as the plan's own does.
   attach(customerId: string, planId: string, trialDays?: number) {
     return call('billing.attach', {
       customer_id: customerId, plan_id: planId, redirect_mode: 'if_required',
       ...(trialDays !== undefined && {
-        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'bill' } },
+        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'revert' } },
       }),
     }, z.object({ payment_url: z.string().url().nullish() }));
   },

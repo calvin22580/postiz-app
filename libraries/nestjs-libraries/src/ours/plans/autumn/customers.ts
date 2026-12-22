@@ -36,15 +36,26 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
   return 'kt1_' + createHmac('sha256', secret).update('autumn-trial:' + name + '@' + host).digest('hex');
 }
 
-// What the workspace's Autumn customer says about its plan.
-export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
+// The customer's Standard plan, if it has one.
+export function standardPlan(customer: AutumnCustomer, now = Date.now()) {
+  // OURS (2026-12-22): the free trial never turns into a paid plan by itself,
+  // so one whose end has passed is over, even if Autumn still lists it for a
+  // moment. A plan that was paid for has a period that runs past any trial.
+  const over = (s: AutumnCustomer['subscriptions'][number]) => !s.past_due && s.trial_ends_at != null &&
+    s.trial_ends_at <= now && (s.current_period_end ?? 0) <= s.trial_ends_at;
   const subs = customer.subscriptions.filter((s) =>
-    s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+    s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer' && !over(s));
   // Two would be a billing mistake to look at, never something to guess.
   if (subs.length > 1) throw new AutumnUnavailable();
-  const sub = subs[0];
+  return subs[0];
+}
+
+// What the workspace's Autumn customer says about its plan.
+export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
+  const sub = standardPlan(customer, now);
   const balances: AutumnPlanState['balances'] = {};
-  for (const b of Object.values(customer.balances)) {
+  // with no plan, anything still listed is left over from the last one
+  for (const b of sub ? Object.values(customer.balances) : []) {
     balances[b.feature_id] = { granted: b.granted, remaining: b.remaining, resetsAt: b.next_reset_at ?? null };
   }
   // Unpaid and cancelling matter more than "in trial", so they come first.

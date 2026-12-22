@@ -154,7 +154,7 @@ describe('AutumnCustomers with a carried trial', () => {
       expect(await customers.create(org)).toBe(true);
       expect(calls()[1].body).toEqual({
         customer_id: org, plan_id: 'standard', redirect_mode: 'if_required',
-        customize: { free_trial: { duration_length: days, duration_type: 'day', card_required: false, on_end: 'bill' } },
+        customize: { free_trial: { duration_length: days, duration_type: 'day', card_required: false, on_end: 'revert' } },
       });
       expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
     }

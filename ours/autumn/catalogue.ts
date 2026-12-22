@@ -21,11 +21,12 @@ export const extraCurrencies = (env: NodeJS.ProcessEnv = process.env) => {
   return EXTRA_CURRENCIES.filter((c) => asked.includes(c));
 };
 
-// The free trial: no card to start. A card saved during the trial pays for
-// Standard when it ends; with no card the trial just ends and access stops
-// (onEnd 'bill', Autumn's documented behaviour for a no-card trial; checked
-// again in the rehearsal before live). One trial per business: the app keeps
-// to one per sign-up address (ours/plans/autumn/customers.ts).
+// The free trial: no card to start, and it never turns into a paid plan by
+// itself. onEnd 'revert': when it ends access stops, even with a card saved,
+// and the owner chooses Standard and pays then (Autumn's default, 'bill',
+// would charge a saved card; the terms and the site promise it won't happen).
+// One trial per business: the app keeps to one per sign-up address
+// (ours/plans/autumn/customers.ts).
 export const TRIAL_DAYS = 14;
 
 export const STANDARD_CHANNELS = 5;
@@ -54,7 +55,7 @@ export const standardPlan = (currencies: readonly string[] = []): Plan => ({
       additionalCurrencies: currencies.map((currency) => ({ currency, amount: STANDARD_MONTHLY })),
     }),
   },
-  freeTrial: { durationLength: TRIAL_DAYS, durationType: 'day', cardRequired: false, onEnd: 'bill' },
+  freeTrial: { durationLength: TRIAL_DAYS, durationType: 'day', cardRequired: false, onEnd: 'revert' },
   items: [
     { featureId: 'channels', included: STANDARD_CHANNELS },
     { featureId: 'posts_scheduled', included: STANDARD_POSTS_PER_MONTH, reset: { interval: 'month' } },
