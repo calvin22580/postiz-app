@@ -80,6 +80,11 @@ function LayoutContextInner(params: { children: ReactNode }) {
           window.location.href = '/launches?onboarding=true';
           return true;
         }
+        // OURS (2026-12-22): billed by Autumn, a new owner has no plan until they start the free trial there.
+        if (response.headers.get('onboarding') === 'plan') {
+          window.location.href = '/plan';
+          return true;
+        }
         window.location.href = isGeneral
           ? '/launches?onboarding=true'
           : '/analytics?onboarding=true';

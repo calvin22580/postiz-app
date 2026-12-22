@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
   salesOpen: true, paysWith: null,
-  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true,
+  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialOffer: null, trialCharges: true,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });
@@ -53,18 +53,81 @@ afterEach(() => {
 });
 
 describe('Autumn plan screen', () => {
-  it('shows the trial without a card and sends an admin to Stripe to add one', async () => {
+  const none = { status: 'none', trialEndsAt: null, periodEnd: null } as const;
+
+  it('says what the free trial costs, when it charges and how to cancel, before asking for a card', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 14 })));
+    mount();
+    const offer = text(await screen.findByTestId('plan-trial-offer'));
+    expect(offer).toContain('Try Standard free for 14 days. You’ll add a card on Stripe’s secure page and pay nothing today.');
+    expect(offer).toContain('your first payment of £29 is taken automatically on 03/01/2027, then every month until you cancel.');
+    expect(offer).toContain('choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.');
+    expect(text(screen.getByTestId('plan-test-payments'))).toContain('No real money is taken.');
+    expect(screen.queryByTestId('plan-none')).toBeNull();
+    const button = screen.getByTestId('plan-start');
+    expect(text(button)).toBe('Start 14-day free trial');
+    request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
+    fireEvent.click(button);
+    await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true}' });
+  });
+
+  it('names the saved card the trial will charge', async () => {
+    request.mockResolvedValueOnce(reply(plan({
+      ...none, trialOffer: 14, paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },
+    })));
+    mount();
+    expect(text(await screen.findByTestId('plan-trial-offer'))).toContain('on 03/01/2027 from your Visa ending 4242, then every month');
+    // no page opens, so it doesn't promise one
+    expect(text(screen.getByTestId('plan-trial-offer'))).toContain('Your trial starts straight away with your Visa ending 4242, and you pay nothing today.');
+    expect(text(screen.getByTestId('plan-trial-offer'))).not.toContain('Stripe’s secure page');
+    expect(text(screen.getByTestId('plan-start'))).toBe('Start 14-day free trial with your Visa ending 4242');
+  });
+
+  it('says before a payment that it is taken today, renews and can be cancelled', async () => {
+    for (const [over, words] of [
+      [{}, 'You’ll pay today on Stripe’s secure page, then automatically every month until you cancel.'],
+      [{ paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } }, 'You’ll be charged today, then automatically every month until you cancel.'],
+    ] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...none, ...over })));
+      mount();
+      expect(text(await screen.findByTestId('plan-pay-terms'))).toContain(words + ' To cancel, choose “Cancel plan” on this page.');
+      cleanup();
+    }
+  });
+
+  it('lets an admin cancel during the trial, without a charge', async () => {
     request.mockResolvedValueOnce(reply(plan()));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
-      'Your free trial ends on 03/01/2027 (14 days left). Add a card to keep Standard afterwards.'
+      'Then Standard continues at £29 a month, charged automatically. Cancel before then and you won’t be charged.'
     );
-    expect(text(screen.getByTestId('plan-test-payments'))).toContain('No real money is taken.');
-    expect(screen.queryByTestId('plan-cancel')).toBeNull();
-    request.mockResolvedValueOnce(reply(plan({ redirect: 'https://checkout.stripe.com/s/1' })));
-    fireEvent.click(screen.getByTestId('plan-add-card'));
-    await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null}' });
+    // it will charge, so the card can be put right even when none is known here
+    expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
+    confirm.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan({ status: 'canceling' })));
+    fireEvent.click(screen.getByTestId('plan-cancel'));
+    const ending = text(await screen.findByTestId('plan-canceling'));
+    expect(ending).toContain('Standard ends on 03/01/2027 and you won’t be charged. Changed your mind? Keep your plan.');
+    expect(confirm.mock.calls[0].join(' ')).toContain('you won’t be charged.');
+    expect(screen.getByTestId('plan-resume')).toBeTruthy();
+  });
+
+  it('promises no charge for a trial from before the move, and offers nothing that would', async () => {
+    request.mockResolvedValueOnce(reply(plan({ trialCharges: false })));
+    mount();
+    const trial = text(await screen.findByTestId('plan-trial'));
+    expect(trial).toContain('You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.');
+    expect(trial).not.toContain('automatically');
+    for (const id of ['plan-start', 'plan-cancel', 'plan-resume', 'plan-manage-billing']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it('welcomes someone back from starting the trial', async () => {
+    session.search = 'checkout=success';
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('Your free trial has started. Nothing has been charged.');
+    expect(screen.getByTestId('plan-connect-channel').getAttribute('href')).toBe('/launches?onboarding=true');
   });
 
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {
@@ -76,7 +139,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242"}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false}' });
   });
 
   it('reads the plan again when a change is refused, since it has likely changed', async () => {
@@ -95,13 +158,6 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-start'))).toBe('Pay £29 a month with your saved payment method');
   });
 
-  it('tells a team member who isn’t an admin who adds the card', async () => {
-    request.mockResolvedValueOnce(reply(plan({ canManage: false })));
-    mount();
-    expect(text(await screen.findByTestId('plan-trial'))).toContain('an admin of your team adds a card');
-    expect(screen.queryByTestId('plan-add-card')).toBeNull();
-  });
-
   it('sends an unpaid plan to the billing page only', async () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' })));
     mount();
@@ -111,18 +167,19 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
-  it('offers no checkout or card page while new plans are switched off', async () => {
-    request.mockResolvedValueOnce(reply(plan({ salesOpen: false })));
+  it('offers neither a trial nor a payment while new plans are switched off', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialOffer: 14, salesOpen: false })));
     mount();
     expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
-    expect(screen.queryByTestId('plan-add-card')).toBeNull();
+    expect(text(screen.getByTestId('plan-trial-offer'))).toBe('Try Standard free for 14 days. ');
+    expect(screen.queryByTestId('plan-start')).toBeNull();
   });
 
   it('never follows a page that isn’t Stripe’s', async () => {
-    request.mockResolvedValueOnce(reply(plan()));
+    request.mockResolvedValueOnce(reply(plan(none)));
     mount();
     request.mockResolvedValueOnce(reply(plan({ redirect: 'https://evil.test/stripe.com' })));
-    fireEvent.click(await screen.findByTestId('plan-add-card'));
+    fireEvent.click(await screen.findByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('We couldn’t update your plan.');
     expect(location.href).toBe('');
   });
@@ -131,9 +188,8 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } })));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
-      'Then Standard continues at £29 a month, paid with your Visa ending 4242.'
+      'Then Standard continues at £29 a month, charged automatically to your Visa ending 4242.'
     );
-    expect(screen.queryByTestId('plan-add-card')).toBeNull();
   });
 
   it('asks before cancelling and shows the plan ending', async () => {
@@ -185,10 +241,10 @@ describe('Autumn plan screen', () => {
   });
 
   it('warns when billing could not be reached and offers no changes', async () => {
-    request.mockResolvedValueOnce(reply(plan({ current: false })));
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialOffer: 14, current: false })));
     mount();
     expect(await screen.findByTestId('plan-stale')).toBeTruthy();
-    expect(screen.queryByTestId('plan-add-card')).toBeNull();
+    expect(screen.queryByTestId('plan-start')).toBeNull();
   });
 
   it('refuses another business’s plan', async () => {
@@ -211,5 +267,7 @@ describe('Autumn plan screen', () => {
     mount();
     expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('We’re setting up your plan');
     expect(session.router.replace).toHaveBeenCalledWith('/plan');
+    // nothing beside it reads like the plan still has to be started
+    for (const id of ['plan-start', 'plan-none', 'plan-trial-offer', 'plan-pay-terms']) expect(screen.queryByTestId(id)).toBeNull();
   });
 });

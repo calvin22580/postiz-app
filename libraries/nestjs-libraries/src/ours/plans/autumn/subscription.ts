@@ -8,8 +8,10 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
-import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID } from './client';
-import { AutumnCustomers, AutumnPlanState, planState } from './customers';
+import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { carriedTrialOver, settledPlan } from './access';
+import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
 dayjs.extend(utc);
@@ -38,6 +40,11 @@ export type AutumnPlanView = {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // days of free trial this workspace can start now, or null. It takes a card
+  // and Standard is charged when it ends, unless cancelled first
+  trialOffer: number | null;
+  // false for a trial from before the move, which ends without charging
+  trialCharges: boolean;
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
@@ -68,6 +75,7 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
   };
 };
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
+const OFFER_CHANGED = 'What you can start has changed. Check the details below and try again.';
 
 @Injectable()
 export class AutumnSubscription {
@@ -95,18 +103,36 @@ export class AutumnSubscription {
     }
   }
 
-  // No plan: Stripe's payment page. In the free trial: Stripe's page for
-  // saving a card, which pays for Standard when the trial ends.
+  // No plan: Stripe's page, which starts the free trial with a card (charged
+  // when the trial ends) or, once the trial is used, takes the payment.
   // paysWith: the payment method the owner was shown (AutumnPlanView), so a
   // card saved elsewhere since is never charged without them seeing it.
-  async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
-    return this.change(organizationId, canManage, async (customer, plan) => {
+  // trial: whether the owner was shown the free trial or paying today, so
+  // nobody shown one ever gets the other.
+  async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false) {
+    return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      if (stillListed) {
+        // the screen already says there's no plan, but Autumn still lists the
+        // old trial: nothing is bought on top of it
+        await this.notClosing(organizationId);
+        throw refused('Your free trial has just ended. Please wait a few minutes, then try again.');
+      }
       return this.fenced(organizationId, async () => {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
-          const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+          // several saved and none the default: the screen named none, and
+          // Autumn might charge one of them
+          if (!method && customer.payment_methods.length) {
+            throw refused('You have more than one saved payment method and none is the default. Please get in touch and we’ll sort it out.');
+          }
+          const fingerprint = await this.offeredTrial(organizationId, customer);
+          if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
+            throw refused(OFFER_CHANGED);
+          }
+          const reply = await (trial ? autumn.startTrial : autumn.checkout)(
+            organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
           if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
             throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
           }
@@ -115,10 +141,7 @@ export class AutumnSubscription {
           }
           return reply.payment_url ?? undefined;
         }
-        if (plan.status === 'trialing') {
-          if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
-          return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
-        }
+        if (plan.status === 'trialing') throw refused('Your free trial is already running.');
         if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
         if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
         throw refused('You already have Standard.');
@@ -148,6 +171,16 @@ export class AutumnSubscription {
         return undefined;
       });
     });
+  }
+
+  // The key of the free trial this workspace may start, or null: one trial
+  // per sign-up address, by Autumn's record and by ours (customers.ts).
+  private async offeredTrial(organizationId: string, customer: AutumnCustomer) {
+    if (customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID)) return null;
+    const owner = await this.repository.owner(organizationId);
+    if (!owner) return null;
+    const fingerprint = trialFingerprint(owner.email);
+    return (await this.repository.trialOpen(organizationId, fingerprint)) ? fingerprint : null;
   }
 
   // OURS (2026-12-21): while an account closure holds the business, or once
@@ -189,7 +222,7 @@ export class AutumnSubscription {
   private async change(
     organizationId: string,
     canManage: boolean,
-    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState) => Promise<string | undefined>
+    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean) => Promise<string | undefined>
   ): Promise<AutumnPlanView & { redirect?: string }> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     if (this.busy.has(organizationId)) throw refused('We’re already changing your plan. Please wait a moment.');
@@ -199,7 +232,8 @@ export class AutumnSubscription {
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
-      const redirect = await work(customer, planState(customer));
+      const plan = planState(customer, +readAt);
+      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt));
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
       try {
@@ -222,10 +256,13 @@ export class AutumnSubscription {
     const readAt = read?.readAt ?? new Date();
     const customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
-    const plan = planState(customer);
+    const row = await this.repository.find(organizationId);
+    const plan = settledPlan(row, planState(customer, +readAt), readAt);
     await this.repository.save(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+    if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
+    view.trialCharges = !row?.carriedTrialEndsAt;
     if (canManage && 'payment_methods' in customer) {
       const method = savedMethod(customer);
       view.paysWith = method?.key ?? null;
@@ -250,12 +287,12 @@ export class AutumnSubscription {
   private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
     const row = await this.repository.find(organizationId);
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
-    const plan: AutumnPlanState = {
+    const plan = settledPlan(row, {
       planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
-    };
-    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint };
+    }, new Date());
+    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt };
   }
 
   private view(
@@ -276,12 +313,16 @@ export class AutumnSubscription {
       status,
       salesOpen: !trialOnlyMode(),
       current: true,
-      trialEndsAt: day(plan?.trialEndsAt ?? null),
+      // a trial that is over is no longer news, even if Autumn still lists it
+      trialEndsAt: day(plan?.trialEndsAt && (status === 'trialing' || +plan.trialEndsAt > Date.now()) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
+      trialOffer: null,
+      trialCharges: true,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
-      channels: plan?.balances.channels?.granted ?? null,
+      // with no plan yet, what Standard comes with
+      channels: plan?.balances.channels?.granted ?? (status === 'none' ? SCHEDULER_STANDARD.limits.channels : null),
       paysWith: null,
       card: null,
       invoices: [],

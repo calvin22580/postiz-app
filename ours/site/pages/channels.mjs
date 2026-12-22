@@ -1,4 +1,6 @@
 // OURS (2026-12-16): first posts for the current public channels. All examples are fictional.
+import { SCHEDULE_PATH } from './basics.mjs';
+
 export const CHANNELS_PATH = '/channels/';
 export const channelPath = platform => CHANNELS_PATH + platform.icon + '/';
 
@@ -6,6 +8,7 @@ export const examples = {
   facebook: {
     name: 'Facebook',
     title: 'Schedule your first Facebook Page post',
+    metaTools: true,
     description: 'Write a local update for your Facebook Page. See a cycle shop example, check Page access and choose when to share it in Kanosena.',
     heading: 'Schedule a post for a <span class="hl">Facebook Page</span>',
     intro: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
@@ -22,6 +25,7 @@ export const examples = {
   instagram: {
     name: 'Instagram',
     title: 'Schedule your first Instagram feed post',
+    metaTools: true,
     description: 'Pair a florist’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
     heading: 'Schedule a post on <span class="hl">Instagram</span>',
     intro: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
@@ -76,7 +80,7 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, art, subject, post, tags, guide, steps } = example;
+  const { name, title, description, heading, intro, business, art, subject, post, tags, guide, steps, metaTools } = example;
   return {
     path: channelPath(platform),
     name,
@@ -115,7 +119,8 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
   <section id="draft" class="wrap narrow prose">
     <h2>Before you schedule</h2>
     <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
-    <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
+    <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
+    <p>Not invited yet? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
   </section>`,
     pageClosing: `<section class="closing">
     <div class="wrap">

@@ -63,6 +63,9 @@ const blockFor = ({ plan, subscriptions, openCheckouts, autumn: billed }: Closur
   // charges nothing more. Checked in every mode: Autumn would keep charging
   // a paid plan even with OURS_BILLING_MODE switched off.
   if (billed && (billed.status === 'active' || billed.status === 'past_due')) return 'subscription';
+  // OURS (2026-12-22): a free trial now charges when it ends. With the mode
+  // off the closure can't end it in Autumn, so it doesn't go ahead.
+  if (billed?.status === 'trialing' && !autumnMode()) return 'unverified';
   // the plan screen is starting or keeping a plan right now
   if (billed?.changingUntil && billed.changingUntil.getTime() > Date.now()) return 'pending';
   // live, unpaid or paused: it can still take a payment or come back. That

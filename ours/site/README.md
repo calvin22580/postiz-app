@@ -172,9 +172,33 @@ no build step:
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
   updated when the facts are re-checked. Record significant changes for
   individual pages in `lastModified()` in `build-pages.mjs`.
+- Four of the trades also have researched sections: how customers choose, when
+  to start posting in 2027 and posts to fill in. Their words live in
+  `pages/industries.mjs` (rules at the top of that file). To add a trade, add an
+  entry under its slug. Replace the 2027 dates each autumn, and update
+  `INDUSTRIES_CHECKED` when the sources are read again.
 - Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
+
+## Free guides for any trade (`/guides/`)
+
+Three guides aimed at searches UK owners make before they look for a tool
+(picked from OpenSEO data and live Google results, 21/12/2026). Words live in
+`pages/basics.mjs`, styles in `public/guides.css`.
+
+- **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
+  list of dates feeds the page, the `.ics` calendar file and the `.csv`
+  spreadsheet. The address has no year in it, so keep it and replace the dates
+  each autumn. Check every date against the sources linked on the page.
+- **How to schedule Facebook and Instagram posts**: Meta's own free tools,
+  then where Kanosena fits. Meta changes its menus and limits often, so check
+  the steps every few months.
+- **Best time to post in the UK**: other companies' published studies, named
+  and linked. We have no timing data of our own, so don't imply that we do.
+
+Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+`/guides/` itself redirects to the hub (`public/_redirects`).
 
 ## Company pages (About us, Connected accounts, Updates)
 

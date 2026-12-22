@@ -272,9 +272,14 @@ describe('invited workspace', () => {
     vi.mocked(AuthChecker.verifyJWT).mockReturnValueOnce({ id: 'ordinary', email: f.email, activated: false });
     f.users.getUserByEmail.mockResolvedValueOnce({ id: 'ordinary', email: f.email, activated: false } as User);
     f.users.activateUser.mockResolvedValueOnce(undefined);
-    await expect(f.auth.activate('ordinary', '')).resolves.toBeTruthy();
+    await expect(f.auth.activate('ordinary', '')).resolves.toMatchObject({ jwt: expect.any(String), joined: false });
     expect(f.users.activateUser).toHaveBeenCalledWith('ordinary');
     expect(NewsletterService.register).toHaveBeenCalledTimes(1);
+    // OURS (2026-12-22): signed up from a team invitation, so not a new owner
+    vi.mocked(AuthChecker.verifyJWT).mockReturnValueOnce({ id: 'member', email: f.email, activated: false });
+    f.users.getUserByEmail.mockResolvedValueOnce({ id: 'member', email: f.email, activated: false, inviteId: 'invite' } as User);
+    f.users.activateUser.mockResolvedValueOnce(undefined);
+    await expect(f.auth.activate('member', '')).resolves.toMatchObject({ joined: true });
   });
 
   it('checks the exact address and code, expiry, revocation and one outstanding invitation', async () => {

@@ -1819,13 +1819,19 @@ describe('account closure and Autumn', () => {
     }
   });
 
-  it('asks Autumn nothing outside autumn mode', async () => {
+  it('asks Autumn nothing outside autumn mode, and never leaves a trial behind that would charge', async () => {
     process.env.OURS_BILLING_MODE = 'stripe';
     const store = memoryDb();
-    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    store.seedAutumn({ organizationId: 'sole', status: 'canceling', planId: 'standard' });
     const { remove, removed } = appOver(store);
     await remove();
     removed();
+    // OURS (2026-12-22): it can't be ended from here, and pays when it ends
+    const running = memoryDb();
+    running.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    const held = appOver(running);
+    await expect(held.remove()).rejects.toMatchObject({ status: 503 });
+    held.unchanged();
     expect(autumnCalls).toEqual([]);
   });
 
