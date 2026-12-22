@@ -600,12 +600,12 @@ export const trades = [
       },
       {
         h: 'In England, waste carriers move to permits',
-        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles. An upper-tier registration lasts until it expires, and then you apply for a permit.',
+        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles.',
         src: ['Waste reforms (Norton Rose Fulbright)', 'https://www.nortonrosefulbright.com/en/insights/publications/2026/12/waste-reforms-uk-wide-digital-tracking-and-new-permits-for-carr'],
       },
       {
-        h: 'Lower-tier waste registrations will end',
-        p: 'A lower-tier registration has no expiry date, so it has its own deadline. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption. After that, the registration stops counting.',
+        h: 'In England, your current waste registration will end',
+        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
         src: ['Reforming the waste carrier system (GOV.UK)', 'https://www.gov.uk/government/publications/reforming-the-waste-carrier-broker-and-dealer-system/reforming-the-waste-carrier-broker-and-dealer-system'],
       },
       {
@@ -685,7 +685,7 @@ export const trades = [
     example: {
       label: 'Example dog groomer',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', kick: 'Free this week', big: 'Thursday at 2pm', cp: 'We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.', art: { bg: '#3B2F63', fg: '#FFF6E6', acc: '#FF9E7A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { day: 0, time: '09:00', channel: 'facebook', kick: 'Open this week', big: 'Thursday at 2pm', cp: 'We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.', art: { bg: '#3B2F63', fg: '#FFF6E6', acc: '#FF9E7A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
         { day: 2, time: '12:30', channel: 'instagram', kick: 'First visits', big: 'Short, calm and no rush', cp: 'A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.', art: { bg: '#FFF6E6', fg: '#3B2F63', acc: '#B4472A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
         { day: 5, time: '10:00', channel: 'instagram', kick: 'At home', big: 'Two minutes a day', cp: 'Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.', art: { bg: '#FF9E7A', fg: '#3B2F63', acc: '#3B2F63', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
       ],
