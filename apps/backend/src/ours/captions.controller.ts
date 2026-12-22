@@ -19,6 +19,7 @@ import {
   WriteCaptionsDto,
 } from '@gitroom/nestjs-libraries/ours/captions/dtos/caption.dto';
 import { GraphicLayoutDto } from '@gitroom/nestjs-libraries/ours/graphics/dtos/brand.kit.dto';
+import { CaptionPhotoDto } from '@gitroom/nestjs-libraries/ours/photos/dtos/photo.dto';
 
 @ApiTags('Captions')
 @Controller('/ours/captions')
@@ -53,21 +54,39 @@ export class CaptionsController {
     @Param('id') id: string,
     @Body() body: ApproveCaptionDto
   ) {
-    return this._captionService.approve(org.id, id, body.integrationId, body.choice, body.version, body.batch);
+    return this._captionService.approve(
+      org.id,
+      id,
+      body.integrationId,
+      body.choice,
+      body.version,
+      body.batch,
+      body.photoVersion
+    );
   }
 
   // a preview of the caption's graphic, drawn from the current profile and
-  // brand kit
+  // brand kit, or of the owner's photo when one was chosen
   @Get('/:id/graphic')
   async getGraphic(
     @GetOrgFromRequest() org: Organization,
     @Param('id') id: string,
     @Res() res: Response
   ) {
-    const png = await this._captionService.getGraphic(org.id, id);
-    res.setHeader('Content-Type', 'image/png');
+    const { image, mime } = await this._captionService.getGraphic(org.id, id);
+    res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.send(png);
+    res.send(image);
+  }
+
+  // photo touch-ups: one of the owner's photos instead of the graphic
+  @Put('/:id/photo')
+  setPhoto(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: CaptionPhotoDto
+  ) {
+    return this._captionService.setPhoto(org.id, id, body.photoId);
   }
 
   @Put('/:id/graphic')

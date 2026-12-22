@@ -11,6 +11,7 @@ const schedulingOnly: PlanLimits = {
   profileBuilds: 0,
   platforms: 0,
   blogPosts: 0,
+  photoEdits: 0,
   trackedSearches: 0,
   aiSpendUsd: 0,
 };

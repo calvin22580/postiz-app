@@ -40,16 +40,20 @@ describe('POST /ours/captions/:id/approve', () => {
     const org = { id: 'business-a' } as Organization;
 
     await controller.approve(org, 'd1', await validate(base));
-    expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', undefined, VERSION, undefined);
+    expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', undefined, VERSION, undefined, undefined);
 
     await controller.approve(org, 'd1', await validate({ ...base, batch: [] }));
-    expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', undefined, VERSION, []);
+    expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', undefined, VERSION, [], undefined);
 
     const batch = [{ id: 'd2', version: VERSION }];
     await controller.approve(org, 'd1', await validate({ ...base, choice: 'general', batch }));
     expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', 'general', VERSION, [
       expect.objectContaining(batch[0]),
-    ]);
+    ], undefined);
+
+    // photo touch-ups: the photo version the owner saw goes along too
+    await controller.approve(org, 'd1', await validate({ ...base, photoVersion: 3 }));
+    expect(service.approve).toHaveBeenLastCalledWith('business-a', 'd1', 'sbx', undefined, VERSION, undefined, 3);
   });
 });
 
