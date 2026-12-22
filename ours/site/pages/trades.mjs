@@ -802,7 +802,7 @@ export const trades = [
       },
       {
         h: 'Include cleaning fees and visitor levies',
-        p: 'If guests can’t avoid a charge, it belongs in the price you show. That includes visitor levies: Edinburgh’s began in July 2026, and Glasgow and Aberdeen start in 2027.',
+        p: 'If guests can’t avoid a charge, it belongs in the price you show. That includes visitor levies: Edinburgh’s began in July 2026, and Glasgow, Aberdeen and others start in 2027. Bookings taken now for later stays may already need to include one, so check your council’s dates.',
         src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
       },
       {
