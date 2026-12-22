@@ -600,8 +600,13 @@ export const trades = [
       },
       {
         h: 'In England, waste carriers move to permits',
-        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles. A current registration generally lasts until it expires.',
+        p: 'If you take garden waste away, check you’re registered to carry it. The new permit rules start on 22/07/2027, and permit numbers will have to be shown in adverts, online and on vehicles. An upper-tier registration lasts until it expires, and then you apply for a permit.',
         src: ['Waste reforms (Norton Rose Fulbright)', 'https://www.nortonrosefulbright.com/en/insights/publications/2026/12/waste-reforms-uk-wide-digital-tracking-and-new-permits-for-carr'],
+      },
+      {
+        h: 'Lower-tier waste registrations will end',
+        p: 'A lower-tier registration has no expiry date, so it has its own deadline. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption. After that, the registration stops counting.',
+        src: ['Reforming the waste carrier system (GOV.UK)', 'https://www.gov.uk/government/publications/reforming-the-waste-carrier-broker-and-dealer-system/reforming-the-waste-carrier-broker-and-dealer-system'],
       },
       {
         h: 'Give the full price',
