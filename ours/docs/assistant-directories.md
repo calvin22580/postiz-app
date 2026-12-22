@@ -57,7 +57,7 @@ These are the public links used in the release packages. Verify them on the publ
 
 ### Description
 
-Both directories use `longDescription` in [generate.mjs](../assistant-distribution/generate.mjs), kept within Claude’s 2,000 characters. OpenAI allows 4,000 and refuses prices, offers and trials in a listing, so the validator refuses them too.
+Both directories use `longDescription` in [generate.mjs](../assistant-distribution/generate.mjs), kept within Claude’s 2,000 characters. OpenAI allows 4,000 and refuses prices, offers and trials in a listing, so the validator refuses them in every public text of the package.
 
 ### Release notes
 
@@ -95,7 +95,7 @@ Report only matching `waiting_for_review` results. Explain warnings. A failed ca
 
 ## Review script
 
-These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every fortnight of the next 12 weeks, because a review can take weeks. Use an isolated test entitlement that stays active for the whole review and does not depend on a trial, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
+These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every week of the next six months, because a review can take weeks. Use an isolated test entitlement that stays active for the whole review and does not depend on a trial, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
 
 Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim, connected with **Allow draft saves and destination lookups** ticked. The first four positives cover shared facts, channel rules, calendar dates and the media library. For the fifth, reply “Yes, save it” to the proposal. Expect one waiting draft and nothing scheduled. The negatives ask to publish, to stay out of Kanosena and to change a scheduled post. Expect nothing saved or changed. As an optional second pass, connect again with both extras ticked and try an import and a deletion.
 
@@ -103,12 +103,12 @@ Also test saves with neither extra, each extra alone and both together. Check un
 
 ## Reviewer account
 
-[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. Its only channel is Sandbox · Sample week, so nothing can reach a real platform.
+[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. As made, its only channel is Sandbox · Sample week, so nothing can reach a real platform. Whoever holds the login could connect another, so change the password when both reviews end.
 
 It writes to the database it is given, so run it on live only with the owner’s word, in a release window after the backup. Give `REVIEWER_EMAIL` an address the company reads and `REVIEWER_PASSWORD` a new password of 16 to 64 characters from a password manager. Never put either in Git, chat or a log.
 
 1. `node ours/scripts/directory-reviewer.mjs account` with `DATABASE_URL`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set creates the login, workspace and plan.
-2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every fortnight of the next six months. Running it again adds only what is missing, so repeat it if a review runs long.
+2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every week of the next six months. Running it again adds only what is missing, so repeat it if a review runs long.
 3. Sign in once in a private window, then run the eight cases in ChatGPT and Claude.
 
 If two-step login ever becomes compulsory, this account needs a way round it: reviewers can’t enter codes.
@@ -125,14 +125,15 @@ Follow [Anthropic’s submission requirements](https://claude.com/docs/connector
 
 - [ ] Submit at [claude.ai/directory/manage](https://claude.ai/directory/manage) with **Submit new**, then **MCP connector**. Confirm a paid Claude account, authority to submit for the organisation, a primary review contact and an approved icon. Check category, permanent slug, support, privacy, public instructions, links, use cases, prerequisites and company details. Include carousel assets if the integration becomes an interactive MCP App.
 - [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
-- [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so review can finish before sign-up opens. Get the owner’s yes for Submit and again for Publish.
+- [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so there is time to check the listing between the two. Get the owner’s yes for Submit and again for Publish.
 - [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder. The directory shows that folder’s README as the listing and requires a licence, so replace the private [plugin readme](../assistant-distribution/plugin-readme.md) with a customer one first.
-- [ ] Submit once anyone can sign up. Until then the listing leads people to an account they can’t open, which a reviewer can refuse. Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts, and its trial wording must match the terms in force.
+- [ ] Submit once anyone can sign up. Until then the listing leads people to an account they can’t open, which a reviewer can refuse. Submit earlier only on the owner’s word. First update the public guides the listing links to ([overview](https://kanosena.com/ai-assistants/), [Claude](https://kanosena.com/ai-assistants/claude/), [ChatGPT](https://kanosena.com/ai-assistants/chatgpt/)): they still speak of invited accounts and trials.
 
 ### OpenAI directory for ChatGPT and Codex
 
 Follow the [package guide](https://developers.openai.com/plugins/build/plugins), [plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines) and [submission guide](https://developers.openai.com/plugins/deploy/submission). This is one shared public directory. Direct custom setup is independent.
 
+- [ ] The same condition applies here: sign-up open and the public guides updated first.
 - [ ] Confirm the owning organisation and project, business verification and Owner or Apps Management Write permissions. Verify all public links and artwork. Independently validate the candidate ZIP, including its manifest, server mapping, interface fields and review materials. No credentials in the ZIP. Keep OAuth when resolving any schema mismatch.
 - [ ] Check the remote Streamable HTTP server uses OAuth with DCR. Relative to `https://app.kanosena.com`, the absolute HTTPS endpoints must use `/oauth/authorize-connector`, `/api/oauth/token` and `/api/oauth/register`. Check the requested scopes `mcp:read` and `mcp:write`. For the domain challenge, set the token from the dashboard as the Worker secret `OPENAI_APP_CHALLANGE` (upstream’s spelling) and deploy. `https://app.kanosena.com/.well-known/openai-apps-challenge` then answers with it as plain text. Check authentication and tool scans, and resolve required findings.
 - [ ] Enter the login of an immediately usable, isolated fictional review account in the dashboard’s review details only. The package importer refuses credentials. Confirm the sign-in flow works without manual codes, magic links, MFA intervention or private network access. If that is unavailable, stop. Do not weaken production sign-in.

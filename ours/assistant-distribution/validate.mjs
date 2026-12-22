@@ -87,6 +87,16 @@ function checkListing(plugin) {
     assert.ok(ui[key]?.trim() && ui[key].length <= max, key);
   }
   checkPublicText(ui.longDescription);
+  assert.equal(ui.shortDescription, 'Plan and draft social posts');
+  assert.deepEqual(ui.capabilities, [
+    'Check channels and posts',
+    'Read a shared business profile',
+    'Find media in the library',
+    'Import public media copies with separate permission alongside draft saves',
+    'Look up the channels of a connected Discord server with draft access',
+    'Save drafts for calendar review',
+    'Permanently delete waiting assistant drafts and replies with separate permission alongside draft saves',
+  ]);
   assert.equal(ui.developerName, plugin.author.name);
   assert.equal(ui.logo, './assets/kanosena.png');
   assert.equal(ui.composerIcon, ui.logo);
@@ -96,7 +106,6 @@ function checkListing(plugin) {
   assert.equal(ui.termsOfServiceURL, terms);
   assert.equal(ui.displayName, 'Kanosena');
   assert.equal(ui.brandColor, '#6B3BFF');
-  assert.ok(ui.capabilities.length <= 20 && ui.capabilities.every((s) => s.length <= 120));
   assert.equal(ui.defaultPrompt.length, 3);
   assert.equal(new Set(ui.defaultPrompt).size, 3);
   assert.ok(ui.defaultPrompt.every((s) => s.length <= 128 && !s.includes('@')));
@@ -107,7 +116,12 @@ function checkListing(plugin) {
   ]);
   const { onboardingSkill, publication, review } = plugin.extensions['com.openai'];
   assert.equal(review.commerce, false);
-  assert.doesNotMatch(JSON.stringify(review), /\btrial\b/i);
+  assert.equal(
+    review.commerce_description,
+    'The connector sells nothing. It cannot take payments, start a purchase or manage a subscription.'
+  );
+  for (const text of [JSON.stringify(review.test_cases), publication.release_notes]) checkOffers(text);
+  for (const c of review.test_cases.positive) assert.doesNotMatch(c.expected_behavior, /\b(?:publishes|schedules)\b/i);
   assert.equal(onboardingSkill, './skills/kanosena-start/SKILL.md');
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
   for (const phrase of [
@@ -182,8 +196,17 @@ function checkPublicText(text) {
     'disconnect at any time',
   ])
     assert.ok(text.includes(phrase), phrase);
-  // Neither directory wants offers, and OpenAI refuses prices and trials.
-  assert.doesNotMatch(text, /[£$€]|\b(?:trial|discount|free|price|pricing|subscribe|subscription|upgrade|MCP)\b/i);
+  assert.doesNotMatch(text, /\bMCP\b|Pinterest|\bcan (?:also )?(?:publish|schedule)\b/i);
+  checkOffers(text);
+}
+
+// Neither directory wants offers, and OpenAI refuses prices and trials.
+function checkOffers(text) {
+  text = text.replace('Invents no price or result', '').replace('Never invent prices, offers', '');
+  assert.doesNotMatch(
+    text,
+    /[£$€]|\b(?:trial|discount|free|prices?|pricing|offers?|subscribe|subscription|upgrade|GBP|EUR|USD|no cost)\b/i
+  );
 }
 
 // The readme describes the permissions and recovery steps in full.
@@ -250,6 +273,15 @@ function checkHelp(files) {
   ]) {
     assert.ok(files[base + 'assets/kanosena.png'].equals(logoBytes), 'Different local logo');
     const skill = files[base + 'skills/kanosena-start/SKILL.md'].toString();
+    checkOffers(skill);
+    assert.doesNotMatch(skill, /Pinterest/i);
+    const source = readFileSync(
+      join(import.meta.dirname, '../../libraries/nestjs-libraries/src/ours/connector/connector.tools.ts'),
+      'utf8'
+    );
+    for (const [, tool] of skill.matchAll(/`(\w+(?:Tool|List|Schema|Channels|Review|Draft))`/g)) {
+      assert.ok(source.includes(tool), 'Unknown tool ' + tool);
+    }
     assert.match(skill, /^---\nname: kanosena-start\ndescription: .{1,1024}\n---\n/);
     assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [review, url]);
     for (const phrase of [
@@ -263,6 +295,8 @@ function checkHelp(files) {
       'Save only when the owner asks',
       'Wait for explicit confirmation',
       'Ask again after any change',
+      'Check the business, channel and `saving` answer with `integrationList`',
+      'with the `businessId`',
       'Only after confirmation, call `saveDraftsForReview` once',
       'one entry in `postsAndComments`',
       'shortLink: false',

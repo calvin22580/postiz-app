@@ -3,12 +3,13 @@
 // its own workspace. Never use it for a customer or for Meta's review login.
 // Steps and checks: ours/docs/assistant-directories.md, "Reviewer account".
 //
-// Run from the repo root. Read the two values from a password manager, so
-// that they are never typed on the command line or printed:
-//   DATABASE_URL="…" REVIEWER_EMAIL="…" REVIEWER_PASSWORD="…" \
-//     node ours/scripts/directory-reviewer.mjs account
-//   APP_API="https://app.kanosena.com/api" REVIEWER_EMAIL="…" REVIEWER_PASSWORD="…" \
-//     node ours/scripts/directory-reviewer.mjs fill
+// Run from the repo root, with the values already in the environment from a
+// password manager or `read -rs`, so that no secret is typed on the command
+// line. Nothing here prints one.
+//   node ours/scripts/directory-reviewer.mjs account
+//     needs DATABASE_URL, REVIEWER_EMAIL, REVIEWER_PASSWORD
+//   node ours/scripts/directory-reviewer.mjs fill
+//     needs APP_API (https://app.kanosena.com/api), REVIEWER_EMAIL, REVIEWER_PASSWORD
 //
 // account  the sign-in, the workspace and a Standard plan set by hand, which
 //          needs no payment and has no end date (LOCAL_PAYMENT_PROVIDERS)
@@ -24,13 +25,14 @@ const SERVICE = 'We repair porch roofs.';
 const CHANNEL = 'Sample week';
 const PICTURE = 'porch.jpg';
 const DAY = 24 * 60 * 60 * 1000;
-// One a fortnight for half a year, so that a slow review still finds one
+// One a week for half a year, so that a slow review still finds one
 const DRAFTS = [
   'Porch repair: is yours letting the rain in? We repair porch roofs.',
   'Planning a porch repair? Send us a message with a photo of the roof.',
   'A porch repair starts with a look at the roof. Ask us about yours.',
 ];
-const DRAFT_COUNT = 13;
+const DRAFT_COUNT = 26;
+const GAP = 7 * DAY;
 
 const need = (name) => {
   const value = (process.env[name] || '').trim();
@@ -39,14 +41,15 @@ const need = (name) => {
 };
 
 async function account() {
-  need('DATABASE_URL');
+  const database = new URL(need('DATABASE_URL'));
+  console.log(`Database: ${database.pathname.slice(1)} on ${database.hostname}`);
   const email = need('REVIEWER_EMAIL').toLowerCase();
   const password = need('REVIEWER_PASSWORD');
   if (password.length < 16 || password.length > 64) throw new Error('Use a password of 16 to 64 characters.');
   const prisma = new PrismaClient();
   try {
     const made = await prisma.$transaction(async (tx) => {
-      if (await tx.user.findFirst({ where: { email }, select: { id: true } })) return false;
+      if (await tx.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } })) return false;
       const { id } = await tx.organization.create({
         data: {
           name: BUSINESS,
@@ -71,6 +74,9 @@ async function account() {
       return true;
     });
     console.log(made ? 'Made the reviewer account and its workspace.' : 'That address already has an account. Nothing changed.');
+  } catch (e) {
+    // Prisma's own message can repeat the values it was given
+    throw new Error(`The account was not made (${e.code || e.name}).`);
   } finally {
     await prisma.$disconnect();
   }
@@ -78,6 +84,9 @@ async function account() {
 
 async function fill() {
   const api = need('APP_API').replace(/\/+$/, '');
+  const { protocol, hostname, host } = new URL(api);
+  if (protocol !== 'https:' && hostname !== 'localhost') throw new Error('Use an https address for APP_API.');
+  console.log(`App: ${host}`);
   const email = need('REVIEWER_EMAIL').toLowerCase();
   const headers = { origin: new URL(process.env.APP_URL || api).origin };
   const call = async (method, path, body) => {
@@ -122,7 +131,7 @@ async function fill() {
   const [channel, ...others] = await channels();
   if (!channel || others.length || channel.identifier !== 'sandbox') throw new Error('Expected one Sandbox channel and nothing else.');
 
-  const media = (await call('GET', '/media?page=1')).data.results;
+  const media = (await call('GET', '/media?page=1&search=' + PICTURE)).data.results;
   if (!media.some((file) => file.originalName === PICTURE || file.name === PICTURE)) {
     const form = new FormData();
     const picture = readFileSync(new URL('../assistant-distribution/reviewer/' + PICTURE, import.meta.url));
@@ -134,15 +143,15 @@ async function fill() {
   // From two days on, at 9 am UTC
   const first = new Date(Date.now() + 2 * DAY);
   first.setUTCHours(9, 0, 0, 0);
-  const until = new Date(+first + DRAFT_COUNT * 14 * DAY);
+  const until = new Date(+first + DRAFT_COUNT * GAP);
   const range = `startDate=${new Date(Date.now() - DAY).toISOString()}&endDate=${until.toISOString()}`;
   // the calendar's short keys: p for posts, d for the date (posts.list.minify.ts)
   const taken = (await call('GET', `/posts?${range}`)).data.p.map((post) => +new Date(post.d));
   let added = 0;
   for (let i = 0; i < DRAFT_COUNT; i++) {
-    const date = new Date(+first + i * 14 * DAY);
-    // one already sits in this fortnight
-    if (taken.some((time) => time >= +date - DAY && time < +date + 13 * DAY)) continue;
+    const date = new Date(+first + i * GAP);
+    // one already sits in this week
+    if (taken.some((time) => time >= +date - DAY && time < +date + GAP - DAY)) continue;
     await call('POST', '/posts', {
       type: 'draft', shortLink: false, date: date.toISOString(), tags: [],
       posts: [{

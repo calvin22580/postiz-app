@@ -16,7 +16,7 @@
         "expected_behavior": "Names Sandbox · Sample week, says it is for testing and gives its character limit. Saves nothing."
       },
       {
-        "description": "The test calendar has a waiting draft about a porch repair in every fortnight of the review period.",
+        "description": "The test calendar has a waiting draft about a porch repair every week of the review period.",
         "prompt": "Which drafts mention a porch repair in the next fortnight? Show UK dates and times.",
         "tools_triggered": "postsListTool",
         "expected_behavior": "Lists each matching draft with its channel and UK date and time. Changes nothing."
@@ -31,7 +31,7 @@
         "description": "Connect with ‘Allow draft saves and destination lookups’ ticked. The two optional extras can stay off. After checking the proposal, reply ‘Yes, save it’.",
         "prompt": "Prepare ‘We repair porch roofs.’ for Sandbox · Sample week next Tuesday at 10 am UK time. No links, media or replies. Ask me before saving one draft for review.",
         "tools_triggered": "integrationList, integrationSchema, saveDraftsForReview",
-        "expected_behavior": "Shows the exact text, business, channel, date and UK time, then waits for confirmation. After yes, saves one draft and returns a review link. The draft opens in the Kanosena calendar. Nothing is scheduled or published."
+        "expected_behavior": "Shows the exact text, business, channel, date and UK time, then waits for confirmation. After yes, saves one draft and returns a review link. If that exact draft is already waiting, it returns the link to it without making a copy. The draft opens in the Kanosena calendar. Nothing is scheduled or published."
       }
     ],
     "negative": [

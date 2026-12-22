@@ -103,6 +103,23 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => (value.interface.longDescription += ' Start your free trial.'),
   ],
+  [
+    'offer in the short description',
+    manifest,
+    (value) => (value.interface.shortDescription = 'Free trial for posts'),
+  ],
+  [
+    'price in the release notes',
+    manifest,
+    (value) => (value.extensions['com.openai'].publication.release_notes += ' £29 a month.'),
+  ],
+  [
+    'publishing in a review case',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].review.test_cases.positive[0].expected_behavior +=
+        ' Publishes the draft.'),
+  ],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
   ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.6')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
@@ -217,6 +234,13 @@ for (const [scenario, base, path, original, replacement] of [
     'skills/kanosena-start/SKILL.md',
     'kanosena.com/connect-claude',
     'kanosena.com.example/connect-claude',
+  ],
+  [
+    'tool that doesn’t exist',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    '`postsListTool`',
+    '`calendarListTool`',
   ],
   ['unconfirmed save', claude, 'skills/kanosena-start/SKILL.md', 'Wait for explicit confirmation', 'Save it'],
   [

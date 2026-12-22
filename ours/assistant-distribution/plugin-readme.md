@@ -4,7 +4,7 @@
 
 Share only public details. Your assistant and its provider see your answers. You can use ordinary chat with tools off and no Kanosena account. Say **Chat only** to skip setup. For a connection check, ask **Test only. List my connected channels and stop.** This uses an existing connection.
 
-The **kanosena-start** skill helps you review one draft at a time. This private package needs Kanosena connector 2.0.0 at `https://app.kanosena.com/api/connector` for connected use. It runs no local server. Installing a plugin may start sign-in.
+The **kanosena-start** skill helps you write posts and save the drafts you confirm. This private package needs Kanosena connector 2.0.0 at `https://app.kanosena.com/api/connector` for connected use. It runs no local server. Installing a plugin may start sign-in.
 
 ## If you want to connect
 
@@ -17,7 +17,7 @@ Your assistant may request read and write access together. You choose what this 
 - **Import pictures and videos from public links** (`uploadFromUrlTool`). The source gets a request. Anyone with the link can view the copy. Adjusting it can replace the imported file.
 - **Permanently delete waiting drafts** (`deleteWaitingAssistantDraft`). This covers drafts saved for this business by any assistant, including past connections, and their replies. There is no undo. Imported media and shortened links remain.
 
-Each extra needs draft saves and a separate tick. Unticking saves clears both choices. The starter uses neither extra. If saving bundles import and deletion, choose **Cancel**. A prompt cannot limit permissions. Cancel leaves existing connections unchanged. Closing after approval won’t undo it. If your session, business or permissions change, reload and review them again.
+Each extra needs draft saves and a separate tick. Unticking saves clears both choices. Leave both off unless you want them. The skill imports or deletes only when you ask. If saving bundles import and deletion, choose **Cancel**. A prompt cannot limit permissions. Cancel leaves existing connections unchanged. Closing after approval won’t undo it. If your session, business or permissions change, reload and review them again.
 
 ## If you already connected
 
@@ -31,7 +31,7 @@ After approval, start a new session and refresh the tool list. Only `saveDraftsF
 
 Give permission before a destination lookup. Checks may fetch attachment URLs more than once. Shortening can send eligible URLs and the business ID to a configured service and create redirects that cannot be undone here, even on failure. The starter keeps shortening off. Channel rules can still remove links. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow.
 
-Confirm the exact words, business, account, channel, destination, settings, links, media, local date, time and time zone separately before saving. Confirm again after any change. This adds one post without replies. The time is a suggestion. The assistant cannot approve, schedule or publish.
+Confirm the exact words, business, account, channel, destination, settings, links, media, local date, time and time zone separately before saving. Confirm again after any change. Each draft is one post without replies. The time is a suggestion. The assistant cannot approve, schedule or publish.
 
 Follow the returned link including its `#draft=` reference. Sign in yourself if needed and reopen it. Check the business. Choose **Open in calendar** or **View day** if that is the only option. Only a verified match is highlighted. A day view alone does not identify the draft. Match the local day, time, channel and preview. Stop if missing, changed or unclear. Select the waiting draft in the ordinary Calendar editor. Check the full text, replies, links, media, account, destination and time. An authorised team member can schedule there separately.
 
