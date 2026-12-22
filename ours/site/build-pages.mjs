@@ -20,7 +20,7 @@ import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar } from './pages/calendar.mjs';
-import { showcase } from './pages/showcase.mjs';
+import { businesses } from './pages/showcase.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { INDUSTRIES_CHECKED, industries, industryLinks, industrySections } from './pages/industries.mjs';
@@ -522,16 +522,17 @@ function tradeArt(t) {
 }
 
 // The homepage's example posts: three at the top, and the middle one again as
-// it looks on Facebook and Instagram. trade.js fills them for the other trades.
-const shownTrades = Object.keys(showcase).map(slug => trades.find(t => t.slug === slug));
-const showcasePosts = shownTrades.map(({ slug, example }) => ({
+// it looks on Facebook and Instagram. trade.js fills them for the other businesses.
+const showcasePosts = businesses.map(({ slug, business, word, guide, posts }) => ({
   slug,
-  business: example.label,
-  word: showcase[slug].word,
-  posts: showcase[slug].posts.map(({ photo, ...post }, i) => ({
-    ...post,
+  business,
+  word,
+  guide: guide && `${HUB_PATH}${slug}/`,
+  posts: posts.map(({ photo, alt, copy, day, time }) => ({
+    alt,
+    copy,
     photo: `/photos/${photo}.webp`,
-    when: `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][example.cards[i].day]} ${example.cards[i].time}`,
+    when: `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][day]} ${time}`,
   })),
 }));
 const showcaseWord = () => showcasePosts[0].word;
@@ -546,10 +547,10 @@ const showcaseCards = () => `<div class="stack">
       </article>`).join('\n      ')}
     </div>
     <div class="wrap">
-      <div class="chips" id="pick" role="group" aria-label="Your trade" hidden>
+      <div class="chips" id="pick" role="group" aria-label="Your business" hidden>
         ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n        ')}
       </div>
-      <p class="note">Example posts for made-up businesses. <a id="guide" href="${HUB_PATH}${shownTrades[0].slug}/">Read the guide for <span>${esc(showcaseWord())}</span></a> <button id="pause" hidden>Pause</button></p>
+      <p class="note">Example posts for made-up businesses. <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a> <button id="pause" hidden>Pause</button></p>
       <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
     </div>`;
 
@@ -1122,7 +1123,7 @@ function template(file, path) {
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- calendar -->', () => calendar(available, esc))
-    .replace('<!-- trades -->', () => shownTrades.map(t => `<li><a href="${HUB_PATH}${t.slug}/">${esc(t.name)}</a></li>`).join('\n        '))
+    .replace('<!-- trades -->', () => businesses.filter(({ guide }) => guide).map(({ slug, guide }) => `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a></li>`).join('\n        '))
     .replace('<!-- footer -->', () => footer);
 }
 

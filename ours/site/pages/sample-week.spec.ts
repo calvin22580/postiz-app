@@ -69,7 +69,7 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   expect(home.title).toContain('Social media scheduler');
   expect(home.querySelector('h1')?.textContent).toContain('social media posts');
   expect(home.querySelector('.lede')?.textContent).toContain('Write a post once');
-  expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('weekly calendar');
+  expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
   expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
@@ -194,7 +194,7 @@ it('shares the right artwork on each page and keeps the search logo', () => {
       .map(slug => `ai-assistants/${slug}/index.html`),
   ]));
   const descriptions = {
-    home: 'Kanosena. Your posts. Your week. A social media scheduler for UK small businesses.',
+    home: 'Kanosena. Schedule a month of social media posts. For cafés, law firms, shops and more.',
     assistants: 'Kanosena. Optional AI guides. Check access and permissions before connecting.',
     roofers: 'Kanosena. Five posts for roofers. Facebook examples you can adapt.',
   };

@@ -1,5 +1,5 @@
-// OURS (2026-12-22): the headline, example posts, previews and calendar follow one trade.
-// The page already shows the first trade without this script.
+// OURS (2026-12-22): the headline, example posts, previews and calendar follow one business.
+// The page already shows the first one without this script.
 (() => {
   const get = id => document.getElementById(id);
   const all = JSON.parse(get('trade-posts').content.textContent);
@@ -27,10 +27,10 @@
   }
 
   function draw() {
-    const { slug, word, business, posts } = all[at];
+    const { word, business, guide, posts } = all[at];
     get('word').textContent = word;
-    get('guide').href = '/social-media-for/' + slug + '/';
-    get('guide').querySelector('span').textContent = word;
+    get('guide').href = guide || '/social-media-for/';
+    get('guide').textContent = guide ? 'Read the guide for ' + word : 'See our guides by trade';
     cards.forEach((card, i) => {
       fill(card, posts[i]);
       card.querySelector('.slot').textContent = posts[i].when;

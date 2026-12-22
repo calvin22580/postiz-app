@@ -73,9 +73,9 @@ export const trades = [
     example: {
       label: 'Example café',
       cards: [
-        { day: 0, time: '08:00', channel: 'instagram', kick: 'From today', big: 'Mince pie season', cp: 'Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.', art: { bg: '#2E4B3C', fg: '#F6EFD9', acc: '#E9B949', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'Book now', big: 'Weekday Christmas lunches', cp: 'We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.', art: { bg: '#F6EFD9', fg: '#2E4B3C', acc: '#B5492F', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 4, time: '17:00', channel: 'instagram', kick: 'Opening hours', big: 'Open till 9pm Fridays', cp: 'We are open until 9pm every Friday in December. Come in out of the cold.', art: { bg: '#E9B949', fg: '#2E4B3C', acc: '#2E4B3C', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 0, time: '08:00', channel: 'instagram', kick: 'From today', big: 'Fresh cinnamon buns', cp: 'Cinnamon buns are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.', art: { bg: '#2E4B3C', fg: '#F6EFD9', acc: '#E9B949', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 2, time: '12:00', channel: 'facebook', kick: 'Today', big: 'Tables free for lunch', cp: 'We have tables free for lunch today. The kitchen is open until 3pm and you don’t need to book.', art: { bg: '#F6EFD9', fg: '#2E4B3C', acc: '#B5492F', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 4, time: '17:00', channel: 'instagram', kick: 'Opening hours', big: 'Open till 9pm Fridays', cp: 'We are open until 9pm every Friday. Come and start the weekend with us.', art: { bg: '#E9B949', fg: '#2E4B3C', acc: '#2E4B3C', font: 'Georgia,"Times New Roman",serif' } },
       ],
     },
     faq: [
@@ -137,7 +137,7 @@ export const trades = [
     example: {
       label: 'Example salon',
       cards: [
-        { day: 0, time: '09:00', channel: 'instagram', kick: 'December', big: 'Book your party hair', cp: 'December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.', art: { bg: '#1E1B2E', fg: '#F7E7E1', acc: '#E7A4B0', font: '"Didot","Bodoni MT",Georgia,serif' } },
+        { day: 0, time: '09:00', channel: 'instagram', kick: 'Book early', big: 'Weekends fill up fast', cp: 'Weekends fill up quickly. If you have a date coming up, book now so we can fit you in.', art: { bg: '#1E1B2E', fg: '#F7E7E1', acc: '#E7A4B0', font: '"Didot","Bodoni MT",Georgia,serif' } },
         { day: 2, time: '12:30', channel: 'facebook', kick: 'Gift vouchers', big: 'Vouchers in any amount', cp: 'Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.', art: { bg: '#F7E7E1', fg: '#1E1B2E', acc: '#934258', font: '"Didot","Bodoni MT",Georgia,serif' } },
         { day: 4, time: '18:00', channel: 'instagram', kick: 'Aftercare', big: 'Keep your colour bright', cp: 'A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.', art: { bg: '#E7A4B0', fg: '#1E1B2E', acc: '#1E1B2E', font: '"Didot","Bodoni MT",Georgia,serif' } },
       ],
@@ -202,9 +202,9 @@ export const trades = [
     example: {
       label: 'Example heating engineer',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', kick: 'Winter', big: 'Boiler playing up?', cp: 'Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.', art: { bg: '#0E3B66', fg: '#FFFFFF', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
+        { day: 0, time: '07:30', channel: 'facebook', kick: 'Boiler service', big: 'Is yours due?', cp: 'Is your boiler due a service? We have slots this month, so give us a call to book yours.', art: { bg: '#0E3B66', fg: '#FFFFFF', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
         { day: 2, time: '12:00', channel: 'facebook', kick: 'Quick tip', big: 'Find your stopcock', cp: 'Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.', art: { bg: '#FFFFFF', fg: '#0E3B66', acc: '#9A4800', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
-        { day: 4, time: '17:00', channel: 'instagram', kick: 'Christmas', big: 'On call for emergencies', cp: 'We are on call for heating and plumbing emergencies over Christmas. Our holiday hours are on our website.', art: { bg: '#FF8A00', fg: '#0E3B66', acc: '#0E3B66', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
+        { day: 4, time: '17:00', channel: 'instagram', kick: 'Emergencies', big: 'On call at weekends', cp: 'No heating, or a burst pipe? Our emergency number is on our website, and we answer it at weekends too.', art: { bg: '#FF8A00', fg: '#0E3B66', acc: '#0E3B66', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
       ],
     },
     faq: [
@@ -287,7 +287,7 @@ export const trades = [
       cards: [
         { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { day: 2, time: '12:00', channel: 'facebook', kick: 'For landlords', big: 'One rent, no bidding', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#735520', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 4, time: '17:30', channel: 'instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 4, time: '17:30', channel: 'instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move this year? Book a free valuation and we will tell you what your home could sell for.', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
       ],
     },
     faq: [
@@ -353,7 +353,7 @@ export const trades = [
     example: {
       label: 'Example accountancy firm',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', kick: 'Self Assessment', big: 'Two months to 31 January', cp: 'The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
+        { day: 0, time: '08:00', channel: 'facebook', kick: 'Self Assessment', big: 'The date is 31 January', cp: 'The online Self Assessment deadline is 31 January. If you would like us to do your return, send us your records early and we will take it from there.', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { day: 2, time: '12:00', channel: 'facebook', kick: 'Making Tax Digital', big: 'Over £30,000? April 2027', cp: 'Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.', art: { bg: '#FFFFFF', fg: '#0F3D3A', acc: '#216E55', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { day: 4, time: '16:00', channel: 'instagram', kick: 'Quick tip', big: 'Snap every receipt', cp: 'Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.', art: { bg: '#7FD1AE', fg: '#0F3D3A', acc: '#0F3D3A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
       ],
@@ -420,7 +420,7 @@ export const trades = [
       cards: [
         { day: 0, time: '08:00', channel: 'facebook', kick: 'New patients', big: 'Now taking new patients', cp: 'We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.', art: { bg: '#E9F4F7', fg: '#0B4F6C', acc: '#11637A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
         { day: 2, time: '12:30', channel: 'instagram', kick: 'Healthy teeth', big: 'Two minutes, twice a day', cp: 'Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.', art: { bg: '#0B4F6C', fg: '#FFFFFF', acc: '#7FD8EA', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 4, time: '17:00', channel: 'facebook', kick: 'Christmas', big: 'Our holiday opening hours', cp: 'Our Christmas and New Year opening hours are on our website, along with who to call if you need urgent care while we are closed.', art: { bg: '#11637A', fg: '#FFFFFF', acc: '#D0F2FB', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { day: 4, time: '17:00', channel: 'facebook', kick: 'Opening hours', big: 'When we’re open', cp: 'Our opening hours are on our website, along with who to call if you need urgent care while we are closed.', art: { bg: '#11637A', fg: '#FFFFFF', acc: '#D0F2FB', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
       ],
     },
     faq: [

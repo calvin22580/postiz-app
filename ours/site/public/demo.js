@@ -8,6 +8,7 @@
   const key = new URLSearchParams(location.search).get('example');
   let sample = weeks[Object.hasOwn(weeks, key) ? key : 'restaurants-and-cafes'];
   const calendar = get('calendar');
+  const later = get('later').querySelectorAll(':scope > div');
   const row = calendar.querySelector('article');
   const days = Array.from(get('day').options, option => option.text);
   const channels = Object.fromEntries(Array.from(get('channel').options, option => [option.value, option.text]));
@@ -19,13 +20,14 @@
 
   function render(message, selected) {
     calendar.replaceChildren();
+    later.forEach(week => week.replaceChildren());
     buttons.forEach((button, day) => {
-      const count = posts.filter(post => post.day === day).length;
+      const count = posts.filter(post => !post.week && post.day === day).length;
       button.querySelector('b').textContent = count || '+';
       button.classList.toggle('occupied', count > 0);
       button.setAttribute('aria-label', days[day] + ', ' + count + (count === 1 ? ' post' : ' posts') + '. Add a post');
     });
-    posts.sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+    posts.sort((a, b) => (a.week || 0) - (b.week || 0) || a.day - b.day || a.time.localeCompare(b.time));
     for (const post of posts) {
       const card = row.cloneNode(true);
       const [slot, network] = card.querySelectorAll('span');
@@ -39,15 +41,15 @@
       network.textContent = channels[post.channel];
       card.querySelector('p').textContent = post.copy;
       edit.hidden = false;
-      edit.setAttribute('aria-label', 'Edit ' + days[post.day] + ' ' + post.time + ' ' + network.textContent + ' post');
+      edit.setAttribute('aria-label', 'Edit ' + (post.week ? 'week ' + (post.week + 1) + ' ' : '') + days[post.day] + ' ' + post.time + ' ' + network.textContent + ' post');
       edit.onclick = () => openEditor(post, post.day);
-      calendar.append(card);
+      (post.week ? later[post.week - 1] : calendar).append(card);
       if (post === selected) {
         card.classList.add('changed');
         edit.focus();
       }
     }
-    if (!posts.length) calendar.textContent = 'Your week is empty. Pick a day to add a post.';
+    if (!calendar.children.length) calendar.textContent = 'This week is empty. Pick a day to add a post.';
     get('feedback').textContent = message;
   }
 
@@ -60,6 +62,7 @@
     get('error').textContent = '';
     get('channel').value = post?.channel ?? sample.posts[0].channel;
     get('channel').onchange();
+    get('in-week').value = post?.week ?? 0;
     get('day').value = day;
     get('time').value = post?.time ?? '09:00';
     dialog.showModal();
@@ -90,15 +93,16 @@
       return;
     }
     if (!get('time').reportValidity()) return;
+    const week = Number(get('in-week').value);
     const day = Number(get('day').value);
     const time = get('time').value;
     const channel = get('channel').value;
-    const post = { ...editing, day, time, channel, copy };
+    const post = { ...editing, week, day, time, channel, copy };
     if (editing) posts.splice(posts.indexOf(editing), 1);
     posts.push(post);
     edited = true;
     dialog.close();
-    render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + ' at ' + time + '.', post);
+    render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + (week ? ' in week ' + (week + 1) : '') + ' at ' + time + '.', post);
   };
   get('cancel').onclick = () => dialog.close();
   get('remove').onclick = () => {
@@ -110,7 +114,7 @@
   };
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
-  get('reset').onclick = () => reset('Example week restored.');
+  get('reset').onclick = () => reset('Example month restored.');
   // trade.js shows another trade's week. Edits are only replaced when the visitor picked it.
   addEventListener('trade', ({ detail }) => {
     if (edited && !detail.picked) return;

@@ -27,12 +27,18 @@ h2{font-size:clamp(30px,3.2vw,46px);line-height:1.12;font-weight:600;letter-spac
 h3{font-size:19px;line-height:1.35;font-weight:600;letter-spacing:-.015em}
 .cap{font-size:14px;line-height:1.5;color:var(--muted)}
 section{padding-top:var(--gap)}
-section,.planner{scroll-margin-top:12px}
+section{scroll-margin-top:12px}
+.planner{scroll-margin-top:96px}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 28px;border-radius:12px;background:var(--k-ink);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s}
 .btn:hover{background:#34313d;color:#fff}
 
 /* header */
+header{position:sticky;top:0;z-index:5;background:#fff}
+@supports (animation-timeline:scroll()){
+  header{animation:edge linear both;animation-timeline:scroll();animation-range:0 60px}
+  @keyframes edge{to{box-shadow:0 1px 0 var(--line)}}
+}
 .bar{display:flex;align-items:center;gap:32px;min-height:80px}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto;font:400 20px/1 var(--k-font-display);letter-spacing:-.01em;text-decoration:none}
 .brand svg{width:36px;height:36px}
@@ -60,6 +66,8 @@ h1{font:600 16px/1.4 var(--k-font-ui);color:var(--muted)}
   clip-path:polygon(0 62%,18% 48%,46% 34%,74% 20%,100% 0,100% 26%,76% 46%,48% 62%,20% 78%,0 100%)}
 .now{position:absolute;left:50%;top:-.17em;transform:translateX(-50%) rotate(-5deg);color:var(--k-violet);font:700 1.22em/1 "Caveat",cursive;letter-spacing:-.01em}
 .lede{max-width:33em;margin:20px auto 28px;font-size:clamp(18px,1.5vw,21px);line-height:1.5;color:var(--muted);text-wrap:pretty}
+.start{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px}
+.start a:not(.btn){line-height:44px;font-weight:600}
 .small{margin-top:14px;font-size:15px;color:var(--muted)}
 .stack,.previews{transition:opacity .2s}
 .fading{opacity:0}
@@ -76,8 +84,8 @@ h1{font:600 16px/1.4 var(--k-font-ui);color:var(--muted)}
 .stack article:nth-child(2)>div{padding:21px 28px 0;font-size:17px}
 .stack article:nth-child(2) .when{font-size:16px}
 .stack article:nth-child(2) .when img{width:22px;height:22px}
-.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:960px;margin:0 auto}
-.chips button{min-height:44px;padding:0 17px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:500;transition:background .15s}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:1144px;margin:0 auto}
+.chips button{min-height:44px;padding:0 14px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:500;transition:background .15s}
 .chips button:hover{background:#E4E0EE}
 .chips [aria-pressed=true],.chips [aria-pressed=true]:hover{background:var(--k-ink);color:#fff}
 .note{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 22px;margin-top:14px;font-size:14px;color:var(--muted)}
@@ -120,26 +128,35 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
 .demo-top p{font-size:15px;color:var(--muted)}
 .demo-top strong{font-weight:600;color:var(--k-ink)}
 #week,#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
-#week{border-block:1px solid var(--line)}
+#week{border-top:1px solid var(--line)}
 #week button{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 14px;border-left:1px solid var(--line);font-size:15px;font-weight:600;transition:background .15s}
 #week button:first-child{border-left:0}
 #week button:hover{background:var(--tint)}
 #week b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;color:var(--muted);font-size:18px;font-weight:500}
 #week .occupied b{background:var(--k-ink);color:#fff;font-size:13px;font-weight:600}
-#calendar{align-items:start;grid-auto-flow:dense;grid-auto-rows:min-content;min-height:350px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(90deg,transparent 0 calc(100%/7 - 1px),var(--line) calc(100%/7 - 1px) calc(100%/7))}
-#calendar article{grid-column:var(--day);position:relative;margin:9px 10px 9px 9px;border-radius:12px;overflow:hidden;background:var(--tint)}
-#calendar .changed{background:var(--k-butter)}
+#calendar{align-items:start;grid-auto-flow:dense;grid-auto-rows:min-content;min-height:286px;border-block:1px solid var(--line);background:repeating-linear-gradient(90deg,transparent 0 calc(100%/7 - 1px),var(--line) calc(100%/7 - 1px) calc(100%/7))}
+.planner article{grid-column:var(--day);position:relative;margin:9px 10px 9px 9px;border-radius:12px;overflow:hidden;background:var(--tint)}
+.planner .changed{background:var(--k-butter)}
 .thumbnail{width:100%;height:96px;object-fit:cover}
-#calendar article>div{padding:10px 12px 12px}
-#calendar h4{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.4;font-weight:600}
-#calendar h4 span:first-child{margin-right:auto}
-#calendar h4 span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#calendar h4 img{border-radius:4px}
-#calendar p{margin-top:5px;font-size:14px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
-#calendar article button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#fff}
-#calendar article button::after{content:"";position:absolute;inset:-8px -8px -600px -600px}
-#calendar article:hover{box-shadow:inset 0 0 0 2px var(--k-violet)}
-#calendar article:has(:focus-visible){outline:3px solid var(--k-violet)}
+.planner article>div{padding:10px 12px 12px}
+.planner h4{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.4;font-weight:600}
+.planner h4 span:first-child{margin-right:auto}
+.planner h4 span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.planner h4 img{border-radius:4px}
+.planner p{margin-top:5px;font-size:14px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+.planner article button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#fff}
+.planner article button::after{content:"";position:absolute;inset:-8px -8px -600px -600px}
+.planner article:hover{box-shadow:inset 0 0 0 2px var(--k-violet)}
+.planner article:has(:focus-visible){outline:3px solid var(--k-violet)}
+.planner article button:focus-visible{outline:0}
+.week-no{padding:7px 14px;font-size:13px;font-weight:600;color:var(--muted);background:var(--tint)}
+#later>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-flow:dense;align-items:start;min-height:86px;border-block:1px solid var(--line);background:repeating-linear-gradient(90deg,transparent 0 calc(100%/7 - 1px),var(--line) calc(100%/7 - 1px) calc(100%/7))}
+#later>div:not(:last-child){border-bottom-color:transparent}
+#later article{margin:6px 7px 6px 6px;border-radius:9px}
+#later article>div{padding:8px 10px 9px}
+#later p{margin-top:3px;font-size:13px;line-height:1.35;-webkit-line-clamp:2}
+#later article button{inset:0;width:auto;height:auto;border-radius:inherit;background:none}
+#later article button :is(svg),#later article button::after{display:none}
 .demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:16px 24px}
 .demo-actions .btn{min-height:46px;padding:0 20px;font-size:16px}
 .demo-actions button:not(.btn){min-height:44px;font-size:16px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
@@ -246,6 +263,11 @@ noscript .cap{padding:0 24px 20px}
   #calendar h4 span:last-child{position:static;width:auto;height:auto;clip-path:none}
   #calendar p{-webkit-line-clamp:3}
   .demo-actions .cap{margin-left:0;flex-basis:100%}
+  #later>div{min-height:52px}
+  #later article{margin:4px 5px 4px 4px;min-height:44px;display:grid;place-items:center}
+  #later article>div{padding:0}
+  #later h4 span,#later p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #later h4 img{width:22px;height:22px}
 }
 @media (max-width:640px){
   .bar{min-height:68px}
@@ -257,6 +279,7 @@ noscript .cap{padding:0 24px 20px}
   .stack article:nth-child(2){width:100%;max-width:400px;height:auto;min-height:404px}
   .stack article:nth-child(2) .photo{height:244px}
   .stack article:nth-child(2)>div{padding:16px 20px 18px;font-size:16px}
+  .start>*{width:100%}
   .hero .btn,.plan .btn,.closing .btn{width:100%}
   .chips{position:relative;flex-wrap:nowrap;justify-content:flex-start;margin:0 -20px;padding:3px 20px 8px;overflow-x:auto;scrollbar-width:none}
   .chips button{flex:none}

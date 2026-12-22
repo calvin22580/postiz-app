@@ -61,21 +61,25 @@ Except on the homepage, use the existing `public/site.css` as the base.
 Marketing styles live in `public/marketing.css` to keep the reviewed app page
 unchanged.
 
-The homepage opens on one trade at a time. `pages/showcase.mjs` holds each
-trade's headline ending and three short example posts, and `public/trade.js`
-moves through the trades until the visitor picks one, presses Pause or has
-asked their device for less motion. The headline, posts, previews, guide link
-and calendar all follow the trade. In the headline, the crossed-out "week" is
-drawn by `home.css`, so search engines and screen readers get only "Schedule a
-month of social media posts". Every trade with a guide needs an entry (a test
-checks).
+The homepage opens on one kind of business at a time. `pages/showcase.mjs`
+holds each one's headline ending and three short example posts, and
+`public/trade.js` moves through them until the visitor picks one, presses
+Pause or has asked their device for less motion. The headline, posts,
+previews, guide link and calendar all follow. In the headline, the crossed-out
+"week" is drawn by `home.css`, so search engines and screen readers get only
+"Schedule a month of social media posts".
 
-The photos in `public/photos/` are AI-made stand-ins: swap in licensed photos
-before this page goes live. Many examples are about December, so refresh them,
-and the example weeks in `pages/trades.mjs`, when the season changes.
+Every trade with a guide needs an entry (a test checks). A business without a
+guide carries its own name, times and ideas there, and links to the list of
+guides until one with the same slug is added to `pages/trades.mjs`. Keep the
+examples true all year, with no dates or seasons, and keep banks, advisers and
+law firms clear of rates, returns, loans and promised results.
+
+The photos in `public/photos/` are free stock photos. `photos.csv` beside them
+lists each one's photographer, page and licence: update it when you swap one.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
-café week remains readable without scripts. `public/demo.js` adds a
+café month remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.

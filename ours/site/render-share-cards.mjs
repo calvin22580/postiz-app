@@ -44,10 +44,30 @@ const draft = `<svg viewBox="0 0 270 260" stroke="#211834" stroke-width="6" stro
   </g>
 </svg>`;
 const art = {
-  home: [post(`<img src="${data('loaf.svg')}">`, '#c6ead7'), post(`<img src="${data('bun.svg')}">`, '#ffcfbf')],
   assistants: [chat, draft],
   roofers: [post(`<img src="${data('sample-week/porch.svg')}">`, '#b5e9f9'), post(tile, '#b5e9f9')],
 };
+
+// The homepage's card looks like the homepage: its photos, and "week" crossed out.
+const home = ([first, second, caption]) => `<!doctype html><meta charset="utf-8"><style>
+    @font-face {font-family:Dela; src:url(${data('fonts/DelaGothicOne-Regular-latin.woff2', 'font/woff2')})}
+    @font-face {font-family:Caveat; font-weight:700; src:url(${data('fonts/Caveat-Bold-latin.woff2', 'font/woff2')})}
+    @font-face {font-family:Instrument; font-weight:400 700; src:url(${data('fonts/InstrumentSans-Variable-latin.woff2', 'font/woff2')})}
+    body {margin:0; height:630px; overflow:hidden; text-align:center; background:white; color:#121212; font:400 70px/1.16 Dela; letter-spacing:-1.4px}
+    header {margin-top:44px; display:flex; gap:12px; align-items:center; justify-content:center; font-size:30px; letter-spacing:0}
+    header img {width:48px}
+    main {margin-top:34px}
+    span {position:relative; display:inline-block; color:#8e899c}
+    span svg {position:absolute; left:-4%; top:44%; width:108%}
+    b {position:absolute; left:50%; top:-50px; transform:translateX(-50%) rotate(-5deg); color:#6b3bff; font:700 86px/1 Caveat}
+    footer {margin-top:16px; font:500 30px/1.3 Instrument; letter-spacing:-.3px; color:#5f5b70}
+    aside {display:flex; gap:26px; justify-content:center; margin-top:30px}
+    aside img {width:330px; height:270px; object-fit:cover; border-radius:22px}
+  </style><body>
+    <header><img src="${data('favicon.svg')}">Kanosena</header>
+    <main>${first.replace('month', `<span>week<b>month</b><svg viewBox="0 0 200 20"><path fill="#6b3bff" d="M0 13Q100 7 200 0v5Q100 13 0 19z"/></svg></span>`)}<br>${second}</main>
+    <footer>${caption}</footer>
+    <aside>${['buns', 'chambers', 'mugs'].map(photo => `<img src="${data(`photos/${photo}.webp`, 'image/webp')}">`).join('')}</aside>`;
 
 function layout(name, [first, second, caption]) {
   return `<!doctype html><meta charset="utf-8"><style>
@@ -92,7 +112,7 @@ const browser = await chromium.launch({ executablePath: process.env.E2E_CHROMIUM
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, offline: true });
   for (const [name, copy] of Object.entries(cards)) {
-    await page.setContent(layout(name, copy));
+    await page.setContent(name === 'home' ? home(copy) : layout(name, copy));
     await page.evaluate(async () => {
       await Promise.all(Array.from(document.images, img => img.decode()));
       await document.fonts.ready;
