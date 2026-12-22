@@ -17,7 +17,7 @@ The live site bills through the old Stripe path in test mode
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
-| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026 |
+| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
 | 3 | The trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026 (the last after 23:05 London) and, for the one that should charge, after 08:00 on 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
@@ -307,6 +307,10 @@ proved:
   with a card saved, one that charges with no card, and one that charges with a
   card that declines. A fourth ends about 08:00 on 23/12/2026 with a working card
   and should charge £29, which is what every new trial will do.
+- **Autumn's webhook when a trial that started with a card changes** (step 5's
+  last part). The second rehearsal ran without one and read each plan on Plan
+  and usage. The same webhook was seen working on 21/12/2026 with trials that
+  needed no card, and Part B checks it reaches the live site.
 - **Stripe's reminder email before a trial ends**: Stripe doesn't send it on the
   test side. A6 turns it on, and D7 is its first proof.
 - **A trial that was cancelled**, then reaching its end. The app does this when an

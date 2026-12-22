@@ -424,9 +424,9 @@ with Autumn's plan added to each business that would go with the account:
   hand").
 
 Ending trials and the fresh reads run only in `autumn` mode, since the
-client refuses otherwise. Switching the mode off while businesses have
-Autumn trials with saved cards would skip them, so don't switch off after
-launch without checking those first.
+client refuses otherwise. With the mode switched off, a trial in the local
+copy refuses closure, and one the copy hasn't caught up with would be missed
+and charge. So don't switch off after launch without checking the trials first.
 
 ## Switching on
 
@@ -545,10 +545,12 @@ aliases of one, so each workspace gets its own trial.
 5. Both trial endings: end the first trial early (see the tips below; expect a
    charge and Standard paid), and end the second one's subscription in Stripe,
    **Immediately** with **No refund** (expect access to stop, no charge, and
-   "Choose Standard"). Before opening Plan
+   an offer to pay £29 with the saved card). Before opening Plan
    and usage, check that both rows of `ours_autumn_customer` already changed:
    that is Autumn's `billing.updated` webhook arriving (its log shows a 200).
-6. Checkout on that second workspace (no plan, trial used). Stripe Checkout
+6. Checkout on that second workspace (no plan, trial used). First remove its
+   saved card on "Card and billing details", or it is charged without a
+   payment page. Stripe Checkout
    shows 29 GBP a month and no promotion code box; after paying, Plan and
    usage shows Standard, paid.
 7. A failed renewal: on a workspace that has paid, put Stripe's card
@@ -590,7 +592,7 @@ and "Keep my plan" worked; trials ended early took £29; and closing an account
 set its trial to end without a charge.
 Not proven there:
 
-- A trial ending by itself. The trials were ended early instead; five on the
+- A trial ending by itself. The trials were ended early instead; those left on the
   test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
 - Autumn's webhook arriving when a trial that started with a card changes
   (step 5's last part). Part B's webhooks go through the same code.

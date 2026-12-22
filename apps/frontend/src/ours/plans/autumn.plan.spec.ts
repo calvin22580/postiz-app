@@ -102,6 +102,8 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
       'Then Standard continues at £29 a month, charged automatically. Cancel before then and you won’t be charged.'
     );
+    // it will charge, so the card can be put right even when none is known here
+    expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
     confirm.mockResolvedValueOnce(true);
     request.mockResolvedValueOnce(reply(plan({ status: 'canceling' })));
     fireEvent.click(screen.getByTestId('plan-cancel'));
@@ -117,7 +119,7 @@ describe('Autumn plan screen', () => {
     const trial = text(await screen.findByTestId('plan-trial'));
     expect(trial).toContain('You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.');
     expect(trial).not.toContain('automatically');
-    for (const id of ['plan-start', 'plan-cancel', 'plan-resume']) expect(screen.queryByTestId(id)).toBeNull();
+    for (const id of ['plan-start', 'plan-cancel', 'plan-resume', 'plan-manage-billing']) expect(screen.queryByTestId(id)).toBeNull();
   });
 
   it('welcomes someone back from starting the trial', async () => {

@@ -316,7 +316,7 @@ const CurrentPlan: FC<{
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
             </Button>
           )}
-          {(status === 'active' || status === 'past_due' || status === 'canceling' || pays) && (
+          {(status === 'active' || status === 'past_due' || status === 'canceling' || (status === 'trialing' && data.trialCharges) || pays) && (
             <Button disabled={!!busy} onClick={() => run('billing')} testId="plan-manage-billing">
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
