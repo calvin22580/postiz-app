@@ -78,6 +78,12 @@ export async function refusedMove(response: Response, t: Translate) {
 // `reloads`: the caller reloads it after any answer but a 500), the card stays
 // held until the reload shows the post as the server has it, so its next move
 // sends that version (QA R14-003).
+// A move the caller doesn't reload after ("Just update the post details") is
+// reloaded here once saved. The caller shows its new date straight away, but
+// only on screen: the calendar's cache would keep the old date, and a later
+// reload that brings that date back (a teammate moved it back) would look
+// unchanged, leave the card on the date it no longer has and refuse every
+// move of it; going to another week and back would show the old date too.
 export function useCalendarMove() {
   const fetch = useShownRefusals(useFetch());
   const toaster = useToaster();
@@ -91,11 +97,10 @@ export function useCalendarMove() {
     const { fetch, toaster, t, reloadCalendarView } = latest.current;
     const response = await fetch(`/posts/${id}/date`, init);
     const message = await refusedMove(response, t);
-    if (message !== undefined || (reloads && response.status !== 500)) holdUntilReloaded([id], 'moving');
-    if (message !== undefined) {
-      reloadCalendarView();
-      toaster.show(message, 'warning');
-    }
+    const reload = message !== undefined || (!reloads && response.status >= 200 && response.status < 300);
+    if (reload || (reloads && response.status !== 500)) holdUntilReloaded([id], 'moving');
+    if (reload) reloadCalendarView();
+    if (message !== undefined) toaster.show(message, 'warning');
     return response;
   }), []);
 }

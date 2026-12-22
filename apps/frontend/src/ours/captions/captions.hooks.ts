@@ -197,6 +197,18 @@ export const CHANGED_WHILE_EDITING_RELOAD =
 
 const SWITCHED_ERROR = new BusinessSwitchedError();
 
+// review P1: every read of the week is numbered as it starts, on this page
+// and across visits to it, and the week is kept with the number of the read
+// it came from. SWR keeps a read's answer only to show it, so the number on
+// the week held is the read the posts on screen came from: a read SWR drops
+// (overtaken by a newer read, or behind a reload that keeps typed words on
+// screen) never counts. As the number differs, a read that found nothing
+// new still replaces the week held.
+let weekReads = 0;
+export type LoadedWeek = CaptionWeekResponse & { read?: number };
+// the number the next read of the week will get
+const nextWeekRead = () => weekReads + 1;
+
 // The week of the business this page is on (the user's orgId). An answer for
 // another business is never shown or kept as this one's: the page asks for
 // a reload instead, as the profile screen does.
@@ -211,15 +223,16 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
-  const load = useCallback(async (): Promise<CaptionWeekResponse> => {
+  const load = useCallback(async (): Promise<LoadedWeek> => {
+    const read = ++weekReads;
     const res = await fetch('/ours/captions');
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
     if (!isCaptionWeekResponse(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
-    return body;
+    return { ...body, read };
   }, [fetch, orgId]);
-  const swr = useSWR<CaptionWeekResponse>(
+  const swr = useSWR<LoadedWeek>(
     enabled && orgId && !switched ? captionWeekKey(orgId) : null,
     load,
     {
@@ -266,6 +279,9 @@ export const useCaptionWeek = (enabled = true) => {
     error: switched ? SWITCHED_ERROR : swr.error,
     markSwitched,
     loadLatest,
+    // the read the posts on screen came from (0: none, or not read here)
+    loaded: swr.data?.read ?? 0,
+    nextRead: nextWeekRead,
   };
 };
 

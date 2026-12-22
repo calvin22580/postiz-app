@@ -826,6 +826,35 @@ describe('while a change is saving', () => {
     await act(async () => finish({ ok: true }));
   });
 
+  // review P1: a locked post ("Approve all" has sent it) takes no new words,
+  // in the editor or a rewrite note, which its reload would throw away
+  it('takes no words in an open editor or rewrite note while the post is locked', () => {
+    const view = render(card(props()));
+    fireEvent.click(screen.getByTestId('caption-rewrite'));
+    view.rerender(card(props({ locked: true })));
+    const note = () => screen.getByTestId('caption-rewrite-note') as HTMLInputElement;
+    expect(note().readOnly).toBe(true);
+    fireEvent.change(note(), { target: { value: 'shorter' } });
+    expect(note().value).toBe('');
+    view.rerender(card(props()));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    view.rerender(card(props({ locked: true })));
+    expect(textarea().readOnly).toBe(true);
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    expect(textarea().value).toBe(TEXT);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect((screen.getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('reports a typed rewrite note as typed words', () => {
+    const onActivity = vi.fn();
+    render(card(props({ onActivity })));
+    fireEvent.click(screen.getByTestId('caption-rewrite'));
+    fireEvent.change(screen.getByTestId('caption-rewrite-note'), { target: { value: 'shorter' } });
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { saving: false, typed: true });
+  });
+
   // QA R15-004: a change to the brand kit gives this post a new version
   it('holds approval, shown as saving, while the brand kit saves', () => {
     const view = render(card(props({ held: true })));
@@ -843,9 +872,9 @@ describe('while a change is saving', () => {
     render(card(props({ onActivity })));
     fireEvent.click(screen.getByTestId('caption-edit'));
     fireEvent.change(textarea(), { target: { value: MINE } });
-    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { unsavedEdit: true, saving: false, typed: true });
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { saving: false, typed: true });
     await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
-    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { unsavedEdit: true, saving: true, typed: true });
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { saving: true, typed: true });
     await act(async () => finish({ ok: true }));
     expect(onActivity).toHaveBeenLastCalledWith('caption-1', null);
   });

@@ -113,7 +113,7 @@ it('refreshes a successful schedule and keeps date-only edits available', async 
   fireEvent.click(screen.getByText('Just update the post details'));
   await result;
   expect(ui.move).toHaveBeenCalledWith('post', destination);
-  expect(ui.reload).toHaveBeenCalledOnce();
+  expect(ui.reload).toHaveBeenCalledTimes(2);
 });
 
 it('ignores a stale assistant drop before showing a move or calling the date route', async () => {
@@ -327,15 +327,39 @@ it('holds a rescheduled published card until the calendar shows it queued', asyn
   expect(sent(1).calendarCard).toEqual({ group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' });
 });
 
-it('lets go of a card straight away after “Just update”, which shows the saved date without a reload', async () => {
+// Review of PR 216, P1 #1: "Just update" shows the saved date at once, but
+// only on screen. Without a reload the calendar's cache keeps the old date: a
+// later reload bringing that date back (a teammate moved it back) looks
+// unchanged, so the card stays on a date it no longer has and every move of it
+// is refused; another week and back shows the old date too. So the saved move
+// reloads the calendar, and the card is held until it has.
+it('reloads the calendar after a saved “Just update”, holding the card until it lands', async () => {
   ui.rows = [{ id: 'date', state: 'PUBLISHED', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
   ui.request.mockResolvedValue(Response.json({ id: 'date', group: 'g', state: 'PUBLISHED', publishDate: '2030-01-12T11:00:00.000Z' }));
+  const reloaded = pendingReload();
   render(createElement(CalendarColumn, { getDate: destination }));
   const result = ui.drop({ id: 'date' });
   fireEvent.click(screen.getByText('Just update the post details'));
   await result;
+  expect(ui.move).toHaveBeenCalledWith('date', destination);
+  expect(ui.reload).toHaveBeenCalledOnce();
+  expect(cardHeld('date')).toBe('moving');
+  ui.rows = [{ id: 'date', state: 'PUBLISHED', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
+  reloaded();
+  await vi.waitFor(() => expect(cardHeld('date')).toBeUndefined());
+  expect(ui.toast).not.toHaveBeenCalled();
+});
+
+it('does not reload or hold after a “Just update” the server didn’t save', async () => {
+  ui.rows = [{ id: 'kept', state: 'PUBLISHED', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValue({ status: 500 });
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const result = ui.drop({ id: 'kept' });
+  fireEvent.click(screen.getByText('Just update the post details'));
+  await result;
+  expect(ui.move).not.toHaveBeenCalled();
   expect(ui.reload).not.toHaveBeenCalled();
-  expect(cardHeld('date')).toBeUndefined();
+  expect(cardHeld('kept')).toBeUndefined();
 });
 
 it('keeps a refused card held until the calendar has reloaded', async () => {
