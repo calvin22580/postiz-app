@@ -1,5 +1,6 @@
 // OURS (2026-12-22): the settings of the guided first week (ours/docs/guided-first-week.md).
-// Everything is off until OURS_FIRST_WEEK_FROM names a day.
+// Everything is off until OURS_FIRST_WEEK_FROM names a day. Publish the privacy
+// wording before setting any of it (firstWeek in legal.defaults.json).
 import { autumnMode } from '../plans/plans.config';
 
 export const DAY = 24 * 60 * 60 * 1000;
@@ -18,7 +19,7 @@ export const firstWeekFrom = (env: NodeJS.ProcessEnv = process.env): Date | null
 // The one welcome email, sent when the free trial starts.
 export const welcomeEmailOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_FIRST_WEEK_WELCOME === 'true';
 
-// The two short questions. Off until the privacy policy mentions the answers.
+// The two short questions.
 export const questionsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_FIRST_WEEK_QUESTIONS === 'true';
 
 // The email provider that sends the reminders ("ses" or "resend"), or null

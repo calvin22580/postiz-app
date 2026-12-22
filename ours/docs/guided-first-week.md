@@ -33,9 +33,9 @@ On the live site they are plain vars in `ours/deploy/cloudflare/wrangler.jsonc`,
 ### Switching on
 
 1. The card-first trial is live and sign-up is open.
-2. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, and `OURS_FIRST_WEEK_WELCOME=true`. Neither needs a policy change.
-3. Publish the privacy wording below, then set `OURS_FIRST_WEEK_QUESTIONS=true`.
-4. Choose a sender for the reminders, publish its privacy wording, then set `OURS_FIRST_WEEK_REMINDERS`.
+2. Publish the privacy wording (below). Everything here waits for it, because the guide notes how far each new owner gets.
+3. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, with `OURS_FIRST_WEEK_WELCOME=true` and `OURS_FIRST_WEEK_QUESTIONS=true`.
+4. Once Amazon SES is ready (below), set `OURS_FIRST_WEEK_REMINDERS=ses`. This can follow later.
 
 To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everything and stops the emails. Saved progress stays. The stop link in old emails keeps working, unless `JWT_SECRET` changes: then the page asks them to use a newer email or write to us.
 
@@ -51,23 +51,56 @@ To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everyt
 - If you change how many there are or when they go, change `REMINDER_WORDING` with it. People who said yes before then agreed to the old words.
 - Every one has a stop link, and the mail app's own unsubscribe button works.
 
-**They can't go through Cloudflare.** Cloudflare Email Service [takes transactional email only](https://developers.cloudflare.com/email-service/reference/faq/), and it carries our password resets. Amazon SES in Stockholm is already set up for email campaigns (`SES_REGION`, `SES_ACCESS_KEY`, `SES_SECRET_ACCESS_KEY`, not on the live Worker yet). Resend is the other choice.
+**They can't go through Cloudflare.** Cloudflare Email Service [takes transactional email only](https://developers.cloudflare.com/email-service/reference/faq/), and it carries our password resets. They go through Amazon SES instead (Calvin's choice, 22/12/2026). The code can also use Resend.
 
 Each email is marked as sent before it goes and is never tried again, so a failed send can lose one but never repeat one.
 
-## Proposed privacy policy wording (not published)
+## The privacy policy wording (written, not published)
 
-Calvin decides. Nothing here is live, and the features that need it are off.
+Calvin chose reminders and questions, with Amazon SES as the sender (22/12/2026), and sees the wording before it goes live. It is in the pages already, behind `firstWeek` in `legal.defaults.json`. That is `false`, so neither the app nor kanosena.com shows it.
 
-| Section | Needed for | Proposed words |
-|---|---|---|
-| 2. What we collect, "Information you give us" | Questions | **Answers to our questions:** if you choose to answer the short questions we ask during and after your free trial, what you pick and write. You can skip them. |
-| 3. How we use it | Questions | *Ask what helped or got in your way when you started, and use the answers to improve the service.* Legitimate interests: making the service easier to use. Answering is optional |
-| 3. How we use it | Reminders | *Email you up to three reminders about your first post, if you ask for them.* Consent. You can stop them at any time from the email or the app |
-| 6. Who we share it with | Reminders by SES | *Amazon Web Services EMEA SARL (Amazon SES): sends the reminders you ask for.* Sweden (Stockholm) |
-| 8. How long we keep it | Both | *Your answers to our questions, and your choice about reminders:* While your account is open, then deleted with it |
+| Page | What `firstWeek` adds |
+|---|---|
+| Privacy s.2, what we collect | Their first steps, their answers, their choice about reminders |
+| Privacy s.3, lawful basis | Legitimate interests for the first steps, the questions and the block list. Consent for the reminders |
+| Privacy s.6, providers | Amazon SES |
+| Privacy s.8, how long | Kept while the account is open. The block list stays until they ask |
+| Data deletion | The answers and choice are deleted. The block list may be kept |
 
-Check the SES company name and location against the AWS account before publishing.
+`legal.spec.ts` fails if `wrangler.jsonc` sets any `OURS_FIRST_WEEK_*` before the words are published, or a sender or region other than SES in Stockholm (the words name them, so Resend needs its own).
+
+The company is Amazon Web Services EMEA SARL: AWS uses it for [accounts in the countries it lists](https://aws.amazon.com/legal/aws-emea-countries), the United Kingdom included ([contracting parties](https://aws.amazon.com/legal/aws-contracting-party/), read 22/12/2026). Check it against the first AWS invoice. Its data processing terms and the UK addendum apply by themselves ([Service Terms](https://aws.amazon.com/service-terms/) 1.14).
+
+### Publishing the words
+
+One pull request, before the settings or with them:
+
+1. Set `firstWeek` to `true` and `lastUpdated` to that day in `legal.defaults.json`, and change the date in `legal.spec.ts` and the privacy and deletion pages' dates in `lastModified()` (`ours/site/build-pages.mjs`).
+2. Run `node ours/site/build-pages.mjs` and commit what it changes.
+3. Update the Amazon SES row in `apps/frontend/src/ours/legal/SOURCES.md`.
+4. Deploy the app and kanosena.com. If there are customers by then, tell them first by email or in the app: the policy (s.14) and, for a new provider, the terms (s.10) promise it.
+
+## Setting up Amazon SES for the reminders
+
+The AWS account, the Stockholm region (`eu-north-1`) and the kanosena.com sender address are ready. What is left, the first two with Calvin:
+
+1. **AWS account:** move it to the Paid plan (it asks for a card), then ask for SES production access in Stockholm. Until then SES only sends to addresses we have verified. The form asks for the mail type (Marketing, because these are reminders), the website and a promise that people asked for the email. AWS answers within about [96 hours](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html). It has [turned down accounts with no billing history](https://repost.aws/questions/QUmX1zW3R_RaikO2vGCGUdpA/ses-production-access-denied-due-to-no-billing-history-circular-limitation-issue), so ask early.
+2. **Access key:** create one for the IAM user `kanosena-email-sender`, whose policy must allow sending from the address in `EMAIL_FROM_ADDRESS`. Put it on the Worker from `ours/deploy/cloudflare`, with no post due. Each command asks for the value:
+
+   ```bash
+   pnpm exec wrangler secret put SES_ACCESS_KEY
+   pnpm exec wrangler secret put SES_SECRET_ACCESS_KEY
+   ```
+3. **Settings:** by pull request, add these to `vars` in `wrangler.jsonc`, then deploy. `EMAIL_PROVIDER` stays as it is, so every other email still goes through Cloudflare.
+
+   ```jsonc
+   "SES_REGION": "eu-north-1",
+   "OURS_FIRST_WEEK_REMINDERS": "ses",
+   ```
+
+4. **One real reminder:** each is tried once and never again, so a wrong key, region or permission loses it with only a line in the log ("one email could not be sent"). On a test workspace of ours, start a trial, press "Yes, remind me" and schedule nothing. Check that the reminder arrives the next day between 9am and 6pm, and that its stop link works.
+
+SES keeps addresses that don't exist, and ones whose email provider passed on a spam report (Gmail doesn't), on its own [block list](https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html) and doesn't send to them again. It is on by default for accounts as new as ours. Check that before switching on ("Suppression list" in the SES console). To take someone off, remove their address there.
 
 ## Reading the results
 
