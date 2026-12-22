@@ -306,7 +306,7 @@ describe('CaptionsPage copy', () => {
 
 describe('CaptionsPage channel and manual draft states', () => {
   const renderWeek = (captions: Caption[], channels: unknown) => {
-    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, error: undefined, isLoading: false, mutate: vi.fn() });
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, error: undefined, isLoading: false, mutate: vi.fn(), loadLatest: vi.fn() });
     mocks.channels.mockReturnValue(channels);
     return render(createElement(CaptionsPage));
   };
@@ -387,7 +387,8 @@ describe('CaptionsPage channel and manual draft states', () => {
     const { rerender } = renderWeek([draft], { data: { realEnabled: false, sandboxEnabled: false, channels: [] } });
     const text = 'Sourdough loaves are ready every morning.';
     const week = mocks.week();
-    week.mutate.mockImplementation(async () => {
+    // a post's own change reloads the week without the error screen (QA R13-001)
+    week.loadLatest.mockImplementation(async () => {
       mocks.week.mockReturnValue({ ...week, data: { ...week.data, week: makeWeek([{ ...draft, text }]) } });
       rerender(createElement(CaptionsPage));
     });

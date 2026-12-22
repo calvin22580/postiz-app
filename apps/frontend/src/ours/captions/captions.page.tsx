@@ -715,7 +715,9 @@ const WeekList: FC<{
   availability: ReturnType<typeof useCaptionChannels>;
   batch: Batch;
   onChanged: () => Promise<unknown>;
-}> = ({ week, availability, batch, onChanged }) => {
+  // a change on one post (QA R13-001): never swaps the posts for an error
+  onCardChanged: () => Promise<unknown>;
+}> = ({ week, availability, batch, onChanged, onCardChanged }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -909,7 +911,7 @@ const WeekList: FC<{
               approvingAll={batch.busy}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
-              onChanged={onChanged}
+              onChanged={onCardChanged}
             />
           ))}
         </section>
@@ -921,7 +923,7 @@ const WeekList: FC<{
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, isValidating, mutate, markSwitched } =
+  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest } =
     useCaptionWeek(!profileSwitched);
   const availability = useCaptionChannels(!profileSwitched && !error && data?.week?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
@@ -935,6 +937,13 @@ export const CaptionsPage: FC = () => {
     void mutateWeek(BRAND_KIT_KEY);
     return mutate();
   }, [mutate, mutateWeek]);
+  // QA R13-001: after a change on one post. A failed read rejects and keeps
+  // the posts on screen, so the card can say what happened and an editor
+  // keeps the owner's words.
+  const reloadForCard = useCallback(() => {
+    void mutateWeek(BRAND_KIT_KEY);
+    return loadLatest();
+  }, [loadLatest, mutateWeek]);
   // one start at a time, even from a quick double click
   const writing = useRef(false);
   // the business a start, or its error, is for: neither shows on another
@@ -1224,6 +1233,7 @@ export const CaptionsPage: FC = () => {
           availability={availability}
           batch={batch}
           onChanged={reloadWeek}
+          onCardChanged={reloadForCard}
         />
       )}
 

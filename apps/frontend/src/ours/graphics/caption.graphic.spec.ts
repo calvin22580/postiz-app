@@ -2,7 +2,7 @@
 // OURS (2026-12-21): a graphic preview is asked for only once the brand kit
 // is known, so it is drawn once.
 import { createElement } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { CaptionGraphic } from './caption.graphic';
@@ -11,7 +11,8 @@ const { useCaptionGraphic } = vi.hoisted(() => ({
   useCaptionGraphic: vi.fn((_id: string, _version: string | null): { data?: string; error?: Error } => ({})),
 }));
 
-vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => vi.fn() }));
+const serverFetch = vi.hoisted(() => vi.fn());
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ useCaptionGraphic }));
 
 afterEach(() => {
@@ -89,4 +90,19 @@ it('asks for a new preview when the week reloads with a newer brand kit, even if
   view.rerender(createElement(CaptionGraphic, { caption: after, ...props }));
   expect(versions().at(-1)).not.toBeNull();
   expect(versions().at(-1)).not.toBe(old);
+});
+
+// QA R13-001: the week reload after a layout change rejects when it fails
+// (the posts stay on screen), so the graphic says so instead of leaving an
+// unhandled rejection.
+it('says the graphic changed but can’t be shown yet when the posts can’t be reloaded', async () => {
+  serverFetch.mockResolvedValueOnce({ ok: true });
+  const onChanged = vi.fn(async () => { throw new Error('offline'); });
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged }));
+  await act(async () => {
+    fireEvent.change(screen.getByTestId('caption-graphic-layout'), { target: { value: 'card' } });
+  });
+  expect(serverFetch).toHaveBeenCalledWith('/ours/captions/caption-1/graphic', expect.objectContaining({ method: 'PUT' }));
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toContain('Reload this page to see it');
 });

@@ -31,7 +31,7 @@ export const CaptionGraphic: FC<{
   caption: Caption;
   // null while the brand kit is loading
   brandVersion: string | null;
-  onChanged: () => void;
+  onChanged: () => void | Promise<unknown>;
 }> = ({ caption, brandVersion, onChanged }) => {
   const fetch = useFetch();
   const approved = caption.status === 'APPROVED';
@@ -61,7 +61,13 @@ export const CaptionGraphic: FC<{
       setMessage((await readError(res)) || 'We couldn’t change the graphic. Please try again.');
       return;
     }
-    onChanged();
+    // The graphic changed. If the posts can't be reloaded, the old one stays
+    // on screen, so say so (QA R13-001: a failed reload leaves the posts).
+    try {
+      await onChanged();
+    } catch {
+      setMessage('We changed the graphic, but couldn’t show it. Reload this page to see it.');
+    }
   };
 
   if (approved) {

@@ -232,10 +232,25 @@ export const useCaptionWeek = (enabled = true) => {
   const markSwitched = useCallback((org: string) => {
     if (currentOrg.current === org) setSwitchedOrg(org);
   }, []);
+  // QA R13-001: the week as it is now, after a change on one post. Unlike a
+  // revalidation, a failed read rejects here and leaves the week on screen,
+  // so an owner's unsaved words in an editor are never lost to the error
+  // screen. Resolves with the week read, as the profile's loadLatest does.
+  const { mutate } = swr;
+  const loadLatest = useCallback(async () => {
+    if (!orgId || switched) throw new Error('load failed');
+    try {
+      return await mutate(load, { revalidate: false });
+    } catch (error) {
+      if (error instanceof BusinessSwitchedError) markSwitched(orgId);
+      throw error;
+    }
+  }, [mutate, load, orgId, switched, markSwitched]);
   return {
     ...swr,
     error: switched ? SWITCHED_ERROR : swr.error,
     markSwitched,
+    loadLatest,
   };
 };
 
