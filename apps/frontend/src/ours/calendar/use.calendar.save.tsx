@@ -3,6 +3,7 @@
 // OURS (2026-12-15): keep split-save recovery inside the open editor. No
 // content or version checks are persisted or shared with another edit.
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -21,7 +22,6 @@ export function useCalendarSave(
   setLoading: (value: boolean) => void,
   mutate: () => void,
   readValues: () => Promise<unknown>,
-  options: unknown[],
   prefilled = false
 ) {
   const fetch = useFetch();
@@ -46,8 +46,15 @@ export function useCalendarSave(
   const previous = useRef<{ type: Action; choices: Map<string, Action> } | null>(null);
   const refresh = () => { if (edit.active && !temporary) mutate(); };
   const [notice, setNotice] = useState('');
+  // Locks the editor from Update until the save ends, as the weekly editor
+  // does, so no correction can be typed into a write in flight (QA R16-002).
+  const [saving, setSaving] = useState(false);
   const snapshot = useRef('');
-  const controls = JSON.stringify(options);
+  // Only the controls the owner changes here count as edits. A setting that
+  // finishes loading after a quick Update, like the shortlink preference after
+  // a reload, is not one (QA R16-003). Text, media and settings come from readValues.
+  const controls = useLaunchStore(state =>
+    JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]));
   const latest = useRef(controls);
 
   useLayoutEffect(() => {
@@ -90,6 +97,7 @@ export function useCalendarSave(
       return;
     }
     edit.busy = true;
+    setSaving(true);
     try {
       await work();
     } catch {
@@ -97,6 +105,9 @@ export function useCalendarSave(
       warn('Could not finish. Your edits are still here. Check Calendar before trying again.');
     } finally {
       edit.busy = false;
+      // A finished save closes the editor. Otherwise unlock, even for a
+      // changed account or post, so the owner can copy the text.
+      if (!edit.finished) setSaving(false);
       if (edit.active && !edit.finished) setLoading(false);
     }
   }
@@ -212,7 +223,7 @@ export function useCalendarSave(
   }
 
   return {
-    run, pending, save,
+    run, pending, save, saving,
     retryNote: edit.saved.size || edit.changed.size
       ? 'Only outstanding channels will be saved. Check the choices below. Unticked channels keep their status.'
       : '',

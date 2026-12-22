@@ -390,9 +390,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     return remove([existingData]);
   }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
-  // OURS (2026-12-15): one retry history and submit lock per open editor.
+  // OURS (2026-12-22): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
-    () => ref.current.getAllValues(), [date, channelDates, tags, repeater, stripLinks, shortlinkPreferenceData?.shortlink], !!props.onlyValues);
+    () => ref.current.getAllValues(), !!props.onlyValues);
   const schedule = useCallback(
     (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
       let republish = false;
@@ -1040,7 +1040,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
 
   return (
-    <div className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative">
+    <div inert={calendar.saving} className="w-full h-full flex-1 p-[40px] mobile:p-0 mobile:h-auto mobile:min-h-full flex relative"> {/* OURS (2026-12-22): read-only while a save runs (QA R16-002) */}
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}

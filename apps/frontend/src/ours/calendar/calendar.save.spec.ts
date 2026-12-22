@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 // OURS (2026-12-15): run the editor save hook against fictional responses.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { flushSync } from 'react-dom';
+import dayjs from 'dayjs';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCalendarSave } from './use.calendar.save';
 import { Action, Loaded, Save, channelSaves } from './calendar.save';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -53,9 +57,9 @@ function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings:
   const loading = vi.fn();
   const refresh = vi.fn();
   const read = vi.fn(async () => 'initial');
-  const hook = renderHook(({ load, options }) =>
-    useCalendarSave(load, integrations, loading, refresh, read, options, prefilled),
-    { initialProps: { load: opened, options: ['original'] } });
+  const hook = renderHook(({ load }) =>
+    useCalendarSave(load, integrations, loading, refresh, read, prefilled),
+    { initialProps: { load: opened } });
   const save = async (data: Save = input(), action: (id: string) => Action = split) => {
     let complete = false;
     await act(async () => hook.result.current.run(async () => {
@@ -73,7 +77,9 @@ function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings:
   return { ...hook, save, loading, refresh, read, check };
 }
 
+const store = useLaunchStore.getState();
 beforeEach(() => {
+  useLaunchStore.setState(store, true);
   vi.resetAllMocks();
   account = { id: 'owner', orgId: 'shop' };
   integrations = named;
@@ -513,23 +519,96 @@ describe('Calendar retry', () => {
     expect(work).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['workspace', 'user', 'group', 'check', 'unmount', 'typing', 'date'])('stops before the next action after a change to %s', async change => {
+  it.each(['workspace', 'user', 'group', 'check', 'unmount', 'typing', 'date', 'channel date', 'tags', 'repeat'])('stops before the next action after a change to %s', async change => {
     const ui = editor();
     request.mockImplementationOnce(async () => {
       if (change === 'unmount') ui.unmount();
       else if (change === 'typing') ui.read.mockResolvedValue('edited');
+      else if (change === 'date') flushSync(() => useLaunchStore.setState({ date: dayjs('2099-02-01T10:00:00Z') }));
+      else if (change === 'channel date') flushSync(() => useLaunchStore.setState({ channelDates: { second: dayjs('2099-02-01T10:00:00Z') } }));
+      else if (change === 'tags') flushSync(() => useLaunchStore.setState({ tags: [{ value: 'offer', label: 'Offer' }] }));
+      else if (change === 'repeat') flushSync(() => useLaunchStore.setState({ repeater: 7 }));
       else {
         if (change === 'workspace') account.orgId = 'other';
         if (change === 'user') account.id = 'other';
         const load = { ...first, siblings: [second] };
         if (change === 'check') load.calendarCheck = 'next';
         if (change === 'group') load.group = 'next';
-        flushSync(() => ui.rerender({ load, options: [change === 'date' ? 'changed' : 'original'] }));
+        flushSync(() => ui.rerender({ load }));
       }
       return success('first');
     });
     expect(await ui.save()).toBe(false);
     expect(writes()).toHaveLength(1);
+  });
+
+  // QA R16-003: after a reload the shortlink preference and the channels'
+  // link flags finish loading after a quick Update. Neither is an edit, but
+  // the dates, tags and repeat the owner sets still stop the first write.
+  it.each(['settings load', 'date', 'tags'])('compares a quick first Update after %s with the editor as it was at Update', async change => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(success('second'));
+    let complete = false;
+    await act(async () => ui.result.current.run(async () => {
+      // The editor's Update callback closes over the render it was chosen in.
+      const { capture, save } = ui.result.current;
+      capture('initial');
+      if (change === 'date') flushSync(() => useLaunchStore.setState({ date: dayjs('2099-02-01T10:00:00Z') }));
+      else if (change === 'tags') flushSync(() => useLaunchStore.setState({ tags: [{ value: 'offer', label: 'Offer' }] }));
+      else flushSync(() => useLaunchStore.setState({ stripLinks: { first: false, second: true } }));
+      flushSync(() => ui.rerender({ load: { ...first, siblings: [second] } }));
+      complete = await save(input(), split);
+    }));
+    const settled = change === 'settings load';
+    expect(complete).toBe(settled);
+    expect(writes().map(w => w.type)).toEqual(settled ? ['update', 'schedule'] : []);
+    expect(toast).toHaveBeenCalledTimes(settled ? 0 : 1);
+  });
+
+  // QA R16-002: a correction typed into a write in flight could not be saved
+  // in the same editor. The editor is read-only until the save ends.
+  it.each([['confirmed', true], ['refused', false]] as const)('keeps the editor read-only from Update until a %s save ends', async (outcome, closes) => {
+    const ui = editor(first);
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    expect(ui.result.current.saving).toBe(false);
+    let running!: Promise<void>;
+    let complete = false;
+    act(() => {
+      running = ui.result.current.run(async () => {
+        ui.result.current.capture('initial');
+        complete = await ui.result.current.save({ ...input(), posts: [post('first')] }, () => 'update');
+      });
+    });
+    expect(ui.result.current.saving).toBe(true);
+    await act(async () => {
+      respond(outcome === 'confirmed' ? success('first') : failure(400));
+      await running;
+    });
+    expect(complete).toBe(closes);
+    // A confirmed save closes the editor. A refused one hands it back.
+    expect(ui.result.current.saving).toBe(closes);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('unlocks the editor after a validation throw or a changed account', async () => {
+    const ui = editor();
+    await act(async () => ui.result.current.run(async () => { throw new Error(); }));
+    expect(ui.result.current.saving).toBe(false);
+    request.mockImplementationOnce(async () => {
+      account.orgId = 'other';
+      flushSync(() => ui.rerender({ load: { ...first, siblings: [second] } }));
+      return success('first');
+    });
+    expect(await ui.save()).toBe(false);
+    expect(ui.result.current.saving).toBe(false);
+  });
+
+  it('locks the whole Calendar editor and compares only the owner’s own controls', () => {
+    const modal = readFileSync(join(__dirname, '../../components/new-launch/manage.modal.tsx'), 'utf8');
+    expect(modal).toMatch(/return \(\s*<div inert=\{calendar\.saving\} className="w-full h-full flex-1/);
+    const start = modal.indexOf('useCalendarSave(');
+    expect(modal.slice(start, modal.indexOf(';', start))).not.toMatch(/shortlink|stripLinks|\[/);
   });
 
   it('does not transfer acknowledgements to a reopened editor', async () => {
