@@ -3,10 +3,11 @@
 // the original rows, so the cache can keep its existing object references.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { CalendarColumn } from '@gitroom/frontend/components/launches/calendar';
+import { useCalendarMove } from '@gitroom/frontend/ours/calendar/calendar.move';
 
 dayjs.extend(utc);
 const ui = vi.hoisted(() => ({
@@ -147,4 +148,35 @@ it('sends a repeating post’s stored date and shows other refusals in the serve
   await ui.drop({ id: 'post', interval: true } as never);
   expect(JSON.parse(ui.request.mock.calls[0][1].body).calendarCard.publishDate).toBe('2030-01-03T10:00:00.000Z');
   expect(ui.toast).toHaveBeenCalledWith('Open this post in the Calendar editor to change its date or time.', 'warning');
+});
+
+// OURS (2026-12-22): "Just update" shows the new date only once the server
+// has saved it, so a refused or vanished card stays where it really is.
+it.each([409, 404])('leaves a refused “Just update” card on its saved date (%s)', async (status) => {
+  ui.rows = [{ id: 'post', state: 'PUBLISHED', publishDate: original, group: 'g' }];
+  ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const result = ui.drop({ id: 'post' });
+  fireEvent.click(screen.getByText('Just update the post details'));
+  await result;
+  expect(ui.request).toHaveBeenCalledOnce();
+  expect(ui.move).not.toHaveBeenCalled();
+});
+
+it('keeps one move function while the calendar view changes, and reloads the current view', async () => {
+  const first = ui.reload;
+  const hook = renderHook(() => useCalendarMove());
+  const move = hook.result.current;
+  const current = vi.fn();
+  ui.reload = current;
+  try {
+    hook.rerender();
+    expect(hook.result.current).toBe(move);
+    ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status: 409 }));
+    await move('/posts/post/date', { method: 'PUT' });
+    expect(current).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+  } finally {
+    ui.reload = first;
+  }
 });

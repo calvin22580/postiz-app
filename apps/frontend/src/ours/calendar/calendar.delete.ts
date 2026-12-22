@@ -21,7 +21,8 @@ async function remove(fetch: Request, { group, id }: Target): Promise<Outcome> {
 }
 
 export async function deleteCalendarPosts(
-  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void, t: Translate
+  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void,
+  t: Translate = (_key, fallback) => fallback
 ) {
   // The dashboard can consume a response without settling the fetch promise.
   // Stop waiting, never retry a possibly committed request.
@@ -35,7 +36,9 @@ export async function deleteCalendarPosts(
   if (!confirmed) {
     warn(outcomes.includes('unknown')
       ? t('ours_delete_unconfirmed', 'We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.')
-      : t('ours_delete_changed', 'This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.'));
+      : outcomes.includes('deleted')
+        ? t('ours_delete_partly_changed', 'Some channels were deleted, but at least one changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.')
+        : t('ours_delete_changed', 'This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.'));
   }
   refresh();
   return confirmed;

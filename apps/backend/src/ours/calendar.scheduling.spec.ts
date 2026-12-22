@@ -4,7 +4,7 @@ import 'reflect-metadata';
 import { HttpException, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
-import type { Organization, State } from '@prisma/client';
+import { Prisma, type Organization, type State } from '@prisma/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -93,9 +93,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     oursPlanSubscription: model.oursPlanSubscription, // OURS (2026-12-17): write-time plan read
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
-        (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group :
+        (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group && !p.deletedAt :
           where.OR[0].id.in.includes(p.id) ||
-          (p.creationMethod === 'MCP' && !p.parentPostId && !p.deletedAt && where.OR[1].group.in.includes(p.group))
+          // As CalendarRepository.existing(): every live row of the groups.
+          (!p.deletedAt && where.OR[1].group.in.includes(p.group))
         )
       ),
       findUnique: async ({ where }: any) => {
@@ -135,7 +136,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
       },
       update: async ({ where, data }: any) => {
         onWrite(where.id);
-        const row = { ...target.get(where.id), ...data };
+        // As Prisma's @updatedAt: every update moves it on unless it is given.
+        const row = { ...target.get(where.id), updatedAt: new Date(), ...data };
         target.set(where.id, row);
         return row;
       },
@@ -870,8 +872,112 @@ describe('versions sent by the app editor and calendar cards', () => {
     expect(unversioned.calendarCard).toBeUndefined();
     const shown = card('queued');
     expect((await read({ ...old, calendarCard: shown })).calendarCard).toEqual(shown);
-    for (const calendarCard of [{ ...shown, state: 'GONE' }, { ...shown, publishDate: 'soon' }, { ...shown, group: 1 }, 'card']) {
+    for (const calendarCard of [{ ...shown, state: 'GONE' }, { ...shown, publishDate: 'soon' }, { ...shown, group: 1 }, 'card', []]) {
       await expect(read({ ...old, calendarCard })).rejects.toMatchObject({ status: 400 });
     }
+  });
+
+  // OURS (2026-12-22): one person saving in one tab is never refused (review of PR 216).
+  const open = async (app: ReturnType<typeof setup>, group: string) => {
+    const data = await app.controller.getPostsByGroup(org, group, undefined as never);
+    return { integration: data.integration, group: data.group, posts: data.posts as { id: string; updatedAt: Date; image: unknown[] }[] };
+  };
+
+  // Media whose file the normaliser has replaced since the post was saved.
+  const image = JSON.stringify([{ id: 'photo', path: 'https://media.invalid/original.mov' }]);
+
+  it('opens a post whose media was refreshed since, and saves it', async () => {
+    const app = setup(0, Object.assign(queued(), { image }));
+    const loaded = await open(app, 'queued-group');
+    // The editor shows the refreshed media, but reading it writes nothing.
+    expect(JSON.stringify(loaded.posts[0].image)).toContain('ready.jpg');
+    await app.posts.getPost(org.id, 'queued');
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.rows.get('queued')?.updatedAt).toEqual(new Date(0));
+    const [edited] = calendarEdit([{ ...channel('queued'), group: 'queued-group' }], [loaded]);
+    edited.value[0].image = loaded.posts[0].image as never[];
+    await expect(app.save(body('update', edited))).resolves.toBeDefined();
+    expect(app.rows.get('queued')?.state).toBe('QUEUE');
+  });
+
+  it('saves each channel of one open editor in turn, and again after a refusal made before any write', async () => {
+    const app = setup(0, Object.assign(queued(), { image }), Object.assign(draft(), { integrationId: 'b', image }));
+    const loaded = [await open(app, 'queued-group'), await open(app, 'draft-group')];
+    const [first, second] = calendarEdit([
+      { ...channel('queued'), group: 'queued-group' }, { ...channel('draft', 'b'), group: 'draft-group' },
+    ], loaded);
+    const keyed = { ...first, calendarSaveId: '2f1d6c3e-8a4b-4c5d-9e6f-7a8b9c0d1e2f' };
+    // "Just update" for the first channel, then "Schedule" for the second.
+    await app.save(body('update', keyed));
+    await expect(app.save({ ...body('schedule', second), date: '2001-01-01T09:00:00' }))
+      .rejects.toMatchObject({ status: 400, message: PAST_SCHEDULE_MESSAGE });
+    await app.save(body('schedule', second));
+    expect(app.rows.get('draft')?.state).toBe('QUEUE');
+    // A retry of the committed first save is recognised as saved, not stale.
+    await expect(app.save(body('update', keyed))).rejects.toMatchObject({
+      status: 409, response: { calendarAlreadySaved: true, savedIntegrationIds: ['a'] },
+    });
+  });
+
+  it('refuses a drag from a card whose post was deleted since as stale, not missing', async () => {
+    const app = setup(0, queued());
+    await app.posts.deletePost(org.id, 'queued-group');
+    await expect(app.move('queued', 'update', date, card('queued'))).rejects.toMatchObject({
+      status: 409, response: { calendarStale: true, calendarRefused: true },
+    });
+    await expect(app.move('queued', 'update', date)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('says stale when the post was deleted or changed between the check and the write', async () => {
+    const app = setup(0, queued());
+    app.beforeSave.mockImplementationOnce(() => {
+      app.rows.set('queued', { ...app.rows.get('queued')!, deletedAt: new Date() });
+    });
+    await expect(app.save(body('update', edit('queued')))).rejects.toMatchObject({
+      status: 409, response: { calendarStale: true, calendarRefused: true },
+    });
+
+    // Two channels: the second goes stale after the first committed.
+    const pair = setup(0, queued(), { ...draft(), integrationId: 'b' });
+    const [first, second] = calendarEdit([
+      { ...channel('queued'), group: 'queued-group' }, { ...channel('draft', 'b'), group: 'draft-group' },
+    ], [opened('queued'), { ...opened('draft'), integration: 'b' }]);
+    pair.beforeSave.mockImplementationOnce(() => undefined).mockImplementationOnce(() => {
+      pair.rows.set('draft', { ...pair.rows.get('draft')!, updatedAt: new Date() });
+    });
+    const refusal = await pair.save(body('draft', first, second)).catch((error: HttpException) => error);
+    expect(refusal).toMatchObject({ status: 409, response: { calendarStale: true } });
+    expect((refusal as HttpException).getResponse()).not.toHaveProperty('calendarRefused');
+  });
+
+  it('says stale when a dragged post changes between the check and the write', async () => {
+    const shown = card('queued');
+    for (const change of [
+      { updatedAt: new Date() },
+      // The same millisecond as the version it showed: still a different date.
+      { publishDate: new Date('2099-07-03T09:00:00Z') },
+    ]) {
+      const app = setup(0, queued());
+      app.beforeSave.mockImplementationOnce(() => {
+        app.rows.set('queued', { ...app.rows.get('queued')!, ...change });
+      });
+      await expect(app.move('queued', 'update', date, shown)).rejects.toMatchObject({
+        status: 409, response: { calendarStale: true, calendarRefused: true },
+      });
+      expect(app.onWrite).not.toHaveBeenCalled();
+    }
+    // A competing transaction rolled the move back.
+    const app = setup(0, queued());
+    app.beforeSave.mockImplementationOnce(() => {
+      throw new Prisma.PrismaClientKnownRequestError('write conflict', { code: 'P2034', clientVersion: 'test' });
+    });
+    await expect(app.move('queued', 'update', date, shown)).rejects.toMatchObject({
+      status: 409, response: { calendarStale: true, calendarRefused: true },
+    });
+    // Without a card, as from older clients: the existing wording.
+    app.beforeSave.mockImplementationOnce(() => {
+      throw new Prisma.PrismaClientKnownRequestError('write conflict', { code: 'P2034', clientVersion: 'test' });
+    });
+    await expect(app.move('queued', 'update', date)).rejects.toMatchObject({ status: 409, message: 'This post changed. Refresh your calendar and try again.' });
   });
 });

@@ -941,9 +941,6 @@ export const CalendarColumn: FC<{
         getDate = checked; // OURS (2026-12-21)
       }
 
-      if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule
-        changeDate(item.id, getDate);
-      }
       const { status } = await move(`/posts/${item.id}/date`, { // OURS (2026-12-22): refused when the card is stale
         method: 'PUT',
         body: JSON.stringify({
@@ -952,6 +949,9 @@ export const CalendarColumn: FC<{
           ...calendarCardVersion(post), // OURS (2026-12-22): the post as this card showed it
         }),
       });
+      if (!item.interval && action === 'update' && status >= 200 && status < 300) { // OURS (2026-12-12, 2026-12-22): show the new date only once the server has saved it
+        changeDate(item.id, getDate);
+      }
       if (status !== 500) {
         if (item.interval || action === 'schedule') {
           reloadCalendarView();

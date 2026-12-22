@@ -33,6 +33,10 @@ export function useCalendarSave(
   const t = useT();
   // OURS (2026-12-22): the server refused this editor's older copy (QA R12-001).
   const stale = t('ours_calendar_stale', 'Someone changed or withdrew this post after you opened it, so your changes haven’t been saved. Your text is still here: copy anything you want to keep, then close this editor and open the post again from Calendar to see the latest version.');
+  // A later channel's refusal, after an earlier one saved: only it is stale.
+  const staleSome = t('ours_calendar_stale_some', 'Someone changed or withdrew these channels after you opened them, so they weren’t saved.');
+  // The refusal may follow an earlier channel's commit in the same request.
+  const staleUnsure = t('ours_calendar_stale_unsure', 'At least one channel changed after you opened it. Check before retrying to see which channels were saved.');
   // Chat prefills ExistingData with temporary IDs. Its mutate callback
   // advances the chat on success, so never use it to refresh after a failure.
   const temporary = prefilled && !!opened.integration && !opened.siblings?.length &&
@@ -189,7 +193,12 @@ export function useCalendarSave(
       const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
-        if ('stale' in result && result.stale) edit.stale = true;
+        const staleResult = 'stale' in result && result.stale;
+        // Stale for the whole editor only when nothing has been saved from it.
+        if (staleResult && result.status === 'refused') {
+          if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
+          else edit.stale = true;
+        }
         const earlier = result.status === 'earlier' ? result.ids : [];
         for (const id of earlier) edit.saved.set(id, null);
         // The conflict may follow a partial write. Absence from its receipt
@@ -202,7 +211,8 @@ export function useCalendarSave(
         const away = result.status === 'refused' && result.signedOut;
         const message = result.status === 'earlier'
           ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : away ? signedOut : edit.stale ? stale : result.message;
+          : away ? signedOut : !staleResult ? result.message
+            : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
         warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
           .filter(Boolean).join(' '), earlier);
         if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();

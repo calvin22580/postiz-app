@@ -862,7 +862,7 @@ export class PostsService {
             post.id,
             JSON.parse(post.image || '[]'),
             convertToJPEG,
-            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP', // OURS (2026-12-15): no write on assistant reads, including replies
+            false, // OURS (2026-12-15, 2026-12-22): no write on editor reads, so the version the editor opened stays current (a save stores the refreshed media, publishing refreshes it again)
             post.organizationId // OURS (2026-12-17): protect approved media on editor reads
           ),
         }))

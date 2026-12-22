@@ -60,3 +60,15 @@ it.each([true, false])('checks every selected sibling, final success %s', async 
   expect(warn).toHaveBeenCalledTimes(success ? 0 : 1);
   expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+// OURS (2026-12-22): callers that pass no translation still get the owner's words.
+it('words the warning without a translation and says when only some channels were deleted', async () => {
+  const warn = vi.fn();
+  const refresh = vi.fn();
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ id: root.id }))
+    .mockResolvedValueOnce(Response.json({ error: true }));
+  expect(await deleteCalendarPosts(request, [root, { group: 'second', id: 'other' }], warn, refresh)).toBe(false);
+  expect(warn).toHaveBeenCalledWith('Some channels were deleted, but at least one changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.');
+  expect(await deleteCalendarPosts(async () => Response.json({ error: true }), [root], warn, refresh)).toBe(false);
+  expect(warn).toHaveBeenLastCalledWith(changed);
+});

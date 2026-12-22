@@ -6,7 +6,7 @@ import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/sched
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
-import { checkEditorVersion } from './calendar.version';
+import { calendarStale, checkEditorVersion, editorVersion } from './calendar.version';
 import type { StandardReservation } from './standard.period';
 import { lockStandard, requirePayment } from './standard.write';
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -29,6 +29,8 @@ type SavedPost = Pick<Post, keyof typeof select>;
 type CalendarEdit = {
   post: Edit; existing: Map<string, SavedPost>; session: CalendarSession;
   attempt?: CalendarAttempt; requested?: CalendarAttempt[];
+  // No earlier channel of this request has committed (calendar.version.ts).
+  refused?: boolean;
 };
 
 @Injectable()
@@ -111,11 +113,17 @@ export class CalendarRepository {
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
     member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold,
     // OURS (2026-12-21): records the post's usage for Autumn with the post
-    track?: (tx: Prisma.TransactionClient) => Promise<void>
+    track?: (tx: Prisma.TransactionClient) => Promise<void>,
+    // A dragged card sent the post as it showed it (calendar.version.ts).
+    card = false
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
     const proof = hold && await reconcile(this._transaction.model, orgId);
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
+    // The app's editor or a card sent the version it showed: a competing
+    // write to the post means the copy is stale, so say so.
+    const versioned = card || (!!edit && editorVersion(edit.post) !== undefined);
+    const changed = versioned ? () => calendarStale(card || !!edit?.refused) : conflict;
     const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
       // A preflight miss cannot authorise a write. Insert first, so even
       // workers with different snapshots contend on the same unique key.
@@ -127,12 +135,13 @@ export class CalendarRepository {
       }
       if (edit) {
         const current = await this.existing(orgId, [edit.post], tx);
+        // In the write's snapshot, before the other checks: a post changed or
+        // deleted since the preflight is stale, not missing or unconfirmed.
+        checkEditorVersion(edit.post, current, !!edit.refused);
         const checks = await pageChecks(tx, orgId, [
           edit.post.integration.id, ...Array.from(current.values(), row => row.integrationId),
         ], edit.session?.userId);
         checkCalendarEdits([edit.post], current, edit.session, member, checks);
-        // In the write's snapshot: an earlier channel may have committed.
-        checkEditorVersion(edit.post, current, false);
         await checkOriginalThread(tx, orgId, edit, current);
       }
       if (before) {
@@ -140,13 +149,12 @@ export class CalendarRepository {
         const unchanged = await tx.post.findUnique({
           where: {
             id, organizationId: orgId, state, integrationId, parentPostId, updatedAt, deletedAt: null,
-            ...(member && {
-              group: before.group, creationMethod: before.creationMethod, content: before.content, publishDate: before.publishDate,
-            }),
+            ...((member || versioned) && { group: before.group, publishDate: before.publishDate }),
+            ...(member && { creationMethod: before.creationMethod, content: before.content }),
           },
           select: { id: true },
         });
-        if (!unchanged) throw conflict();
+        if (!unchanged) throw changed();
       }
       // A revocation can also cause P2034. Refuse it before replaying the
       // write, then take the original access locks in the same order as usual.
@@ -187,10 +195,12 @@ export class CalendarRepository {
           if (error.code === 'P2002' || error.code === 'P2028' || error.code === 'P2025') throw conflict();
         }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
-        if (!member || !edit || !(error instanceof Prisma.PrismaClientKnownRequestError)) throw conflict();
+        // A competing write rolled this one back (after the check above found
+        // no committed attempt).
+        if (!member || !edit || !(error instanceof Prisma.PrismaClientKnownRequestError)) throw changed();
       }
     }
-    throw conflict();
+    throw changed();
   }
 }
 

@@ -1,7 +1,7 @@
 // OURS (2026-12-22): a dragged card sends the post as the owner saw it. If a
 // teammate has saved or moved it since, the server refuses the move with a
 // 409; the calendar reloads and says why (QA R12-005, calendar.version.ts).
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -30,12 +30,19 @@ export async function refusedMove(response: Response, t: Translate) {
 }
 
 // PUT /posts/:id/date, reloading the calendar with an explanation on a 409.
+// The same function for the cell's whole life, so upstream's drop target
+// needn't list it; it always uses the current calendar view.
 export function useCalendarMove() {
   const fetch = useFetch();
   const toaster = useToaster();
   const t = useT();
   const { reloadCalendarView } = useCalendar();
+  const latest = useRef({ fetch, toaster, t, reloadCalendarView });
+  useLayoutEffect(() => {
+    latest.current = { fetch, toaster, t, reloadCalendarView };
+  }, [fetch, toaster, t, reloadCalendarView]);
   return useCallback(async (url: string, init: RequestInit) => {
+    const { fetch, toaster, t, reloadCalendarView } = latest.current;
     const response = await fetch(url, init);
     const message = await refusedMove(response, t);
     if (message !== undefined) {
@@ -43,5 +50,5 @@ export function useCalendarMove() {
       toaster.show(message, 'warning');
     }
     return response;
-  }, [fetch, toaster, t, reloadCalendarView]);
+  }, []);
 }

@@ -628,4 +628,42 @@ describe('stale editor copies', () => {
     expect(screen.getByRole('alert').textContent).toContain('Someone changed or withdrew this post');
     notice.unmount();
   });
+
+  // OURS (2026-12-22): a stale channel must not block the channels that can still be saved.
+  it('lets the owner check, then save the unchanged channel, after a stale refusal that may follow a commit', async () => {
+    const ui = editor();
+    const schedule = () => 'schedule' as const;
+    request.mockResolvedValueOnce(refusal(false))
+      .mockResolvedValueOnce(Response.json({ ...first, group: 'rotated' }))
+      .mockResolvedValueOnce(Response.json(second))
+      .mockResolvedValueOnce(success('second'));
+    decide.mockResolvedValueOnce(true);
+    expect(await ui.save(input(), schedule)).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('At least one channel changed after you opened it. Check before retrying');
+    expect(screen.getByRole('alert').textContent).not.toContain('haven’t been saved');
+    notice.unmount();
+    await ui.check();
+    expect(ui.result.current.pending('second')).toBe(true);
+    await ui.save(input(), schedule);
+    expect(decide.mock.calls[0][0].approveLabel).toBe('Save remaining only');
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1].posts.map((p: { integration: { id: string } }) => p.integration.id)).toEqual(['second']);
+    expect(ui.result.current.pending('second')).toBe(false);
+  });
+
+  it('names only the refused channel when an earlier channel of the same save went through', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(refusal());
+    expect(await ui.save(input(), split)).toBe(false);
+    render(ui.result.current.notice);
+    const text = screen.getByRole('alert').textContent;
+    expect(text).toContain('Confirmed saves — Shop (update).');
+    expect(text).toContain('Original version changed or unavailable — Cafe.');
+    expect(text).toContain('Someone changed or withdrew these channels after you opened them, so they weren’t saved.');
+    expect(text).not.toContain('your changes haven’t been saved');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    expect(ui.result.current.pending('second')).toBe(false);
+    expect(ui.refresh).toHaveBeenCalled();
+  });
 });
