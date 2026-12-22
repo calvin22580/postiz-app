@@ -32,7 +32,13 @@ export const CaptionGraphic: FC<{
   // null while the brand kit is loading
   brandVersion: string | null;
   onChanged: () => void | Promise<unknown>;
-}> = ({ caption, brandVersion, onChanged }) => {
+  // QA R15-004: another change to the post is on its way (an approval, say),
+  // so the layout waits for it
+  disabled?: boolean;
+  // QA R15-004: a layout change is saving, until the posts have reloaded with
+  // its new version, so the post's approval waits for it
+  onSaving?: (saving: boolean) => void;
+}> = ({ caption, brandVersion, onChanged, disabled = false, onSaving }) => {
   const fetch = useFetch();
   const approved = caption.status === 'APPROVED';
   const hasGraphic = approved ? !!caption.graphic.path : !!caption.graphic.layout;
@@ -51,22 +57,30 @@ export const CaptionGraphic: FC<{
 
   const choose = async (layout: string) => {
     setSaving(true);
+    onSaving?.(true);
     setMessage(null);
-    const res = await fetch(`/ours/captions/${caption.id}/graphic`, {
-      method: 'PUT',
-      body: JSON.stringify({ layout }),
-    });
-    setSaving(false);
-    if (!res.ok) {
-      setMessage((await readError(res)) || 'We couldn’t change the graphic. Please try again.');
-      return;
-    }
-    // The graphic changed. If the posts can't be reloaded, the old one stays
-    // on screen, so say so (QA R13-001: a failed reload leaves the posts).
     try {
-      await onChanged();
+      const res = await fetch(`/ours/captions/${caption.id}/graphic`, {
+        method: 'PUT',
+        body: JSON.stringify({ layout }),
+      });
+      if (!res.ok) {
+        setMessage((await readError(res)) || 'We couldn’t change the graphic. Please try again.');
+        return;
+      }
+      // The graphic changed. If the posts can't be reloaded, the old one stays
+      // on screen, so say so (QA R13-001: a failed reload leaves the posts).
+      try {
+        await onChanged();
+      } catch {
+        setMessage('We changed the graphic, but couldn’t show it. Reload this page to see it.');
+      }
     } catch {
-      setMessage('We changed the graphic, but couldn’t show it. Reload this page to see it.');
+      setMessage('We couldn’t confirm the change. Reload this page to check the graphic.');
+    } finally {
+      // QA R15-004: saving lasts until the post shows its new version
+      setSaving(false);
+      onSaving?.(false);
     }
   };
 
@@ -115,7 +129,7 @@ export const CaptionGraphic: FC<{
         <span className="sr-only">Graphic layout</span>
         <select
           value={caption.graphic.choice}
-          disabled={saving}
+          disabled={saving || disabled}
           onChange={(e) => choose(e.target.value)}
           data-testid="caption-graphic-layout"
           className="h-[32px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[8px] text-[13px]"

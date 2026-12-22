@@ -1,6 +1,6 @@
 'use client';
 // OURS: "Your graphics": the brand colour and logo every post graphic uses.
-import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, FC, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { WeekOption } from '@gitroom/frontend/ours/captions/week.option';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -63,14 +63,25 @@ const LogoPreview: FC<{ kit: BrandKit }> = ({ kit }) => {
 };
 
 // onSaved: the weekly posts reload, since each post's version includes the
-// brand kit its graphic is drawn with (QA R11-003)
-export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
+// brand kit its graphic is drawn with (QA R11-003). QA R15-004: onBusy says
+// when a change is saving, until the posts have reloaded, so approvals wait
+// for it; locked holds changes while posts are being approved or changed.
+export const BrandKitPanel: FC<{
+  onSaved?: () => unknown;
+  onBusy?: (busy: boolean) => void;
+  locked?: boolean;
+}> = ({ onSaved, onBusy, locked = false }) => {
   const { data: kit, error, mutate } = useBrandKit();
   const fetch = useFetch();
   const fileInput = useRef<HTMLInputElement>(null);
   const [colour, setColour] = useState('');
   const [busy, setBusy] = useState<'colour' | 'logo' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!onBusy) return;
+    onBusy(!!busy);
+    return () => onBusy(false);
+  }, [onBusy, busy]);
 
   useEffect(() => {
     if (kit) setColour(kit.colour);
@@ -97,7 +108,7 @@ export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
     request: () => Promise<Response>,
     fallback: string
   ) => {
-    if (busy) return;
+    if (busy || locked) return;
     setBusy(field);
     setMessage(null);
     let saved = false;
@@ -120,7 +131,8 @@ export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
       try {
         await onSaved?.();
       } catch {
-        // the week shows its own error
+        // the posts stay on screen (an owner's words are open in one)
+        setMessage('We saved your graphics, but couldn’t reload your posts. Reload this page to see them.');
       }
     }
     setBusy(null);
@@ -195,7 +207,7 @@ export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
               className="h-[34px] w-[96px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px] uppercase"
             />
             {colour.toUpperCase() !== kit.colour.toUpperCase() && (
-              <SmallButton primary onClick={saveColour} disabled={!!busy}>
+              <SmallButton primary onClick={saveColour} disabled={!!busy || locked}>
                 {busy === 'colour' ? 'Saving…' : 'Save colour'}
               </SmallButton>
             )}
@@ -208,18 +220,18 @@ export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
             <input
               ref={fileInput}
               type="file"
-              disabled={!!busy}
+              disabled={!!busy || locked}
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
               aria-label="Upload logo"
               data-testid="brand-logo-input"
               onChange={uploadLogo}
             />
-            <SmallButton onClick={() => fileInput.current?.click()} disabled={!!busy}>
+            <SmallButton onClick={() => fileInput.current?.click()} disabled={!!busy || locked}>
               {busy === 'logo' ? 'Saving…' : kit.hasLogo ? 'Change' : 'Upload logo'}
             </SmallButton>
             {kit.hasLogo && (
-              <SmallButton onClick={removeLogo} disabled={!!busy}>
+              <SmallButton onClick={removeLogo} disabled={!!busy || locked}>
                 Remove
               </SmallButton>
             )}

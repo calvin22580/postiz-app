@@ -117,6 +117,19 @@ type Copied = { text: string; outcome: 'copied' | 'manual' };
 // Only one card can describe what the owner last copied in this week.
 export type CaptionCopy = { id: string; clear: () => void };
 
+// What the page needs to know about a card, so approving never goes over a
+// change the owner is making and the owner's words are never lost.
+export type CardActivity = {
+  // QA R14-002: the editor holds words other than the saved post's
+  unsavedEdit: boolean;
+  // QA R15-004: a change to the post (its words, graphic or status) is on
+  // its way, until the post shows its new version
+  saving: boolean;
+  // QA R15-001: words the owner typed that only this card holds (an edit, or
+  // a note for a rewrite), so the card stays on screen
+  typed: boolean;
+};
+
 // Where a post goes when the owner approves it
 export interface Destination {
   channelId: string;
@@ -137,16 +150,21 @@ export const CaptionCard: FC<{
   canConnect: boolean;
   // no approval destination is available, so drafts are copied manually
   manualOnly?: boolean;
+  // "Approve all" is running: nothing else may change the posts meanwhile
   approvingAll?: boolean;
+  // QA R15-004 review: "Approve all" is approving this post right now
+  approvingThis?: boolean;
+  // QA R15-004: a change elsewhere on the page that changes this post's
+  // version (the brand kit) is saving, so approving waits for it
+  held?: boolean;
   brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
-  // QA R14-002: whether this card's editor holds words that aren't saved, so
-  // "Approve all" never schedules the saved wording over them
-  onUnsavedEdit?: (id: string, unsaved: boolean) => void;
+  // what this card is doing, or null when nothing (see CardActivity)
+  onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
-  caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
-  brandVersion, latestCopy, onChanged, onUnsavedEdit,
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false, approvingThis = false,
+  held = false, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -208,11 +226,20 @@ export const CaptionCard: FC<{
   }, [caption.status]);
   // the editor shows words other than the saved post's
   const unsavedEdit = mode === 'edit' && draft !== caption.text;
-  useEffect(() => {
-    if (!onUnsavedEdit) return;
-    onUnsavedEdit(caption.id, unsavedEdit);
-    return () => onUnsavedEdit(caption.id, false);
-  }, [onUnsavedEdit, caption.id, unsavedEdit]);
+  // QA R15-004: a graphic layout change, until the post shows its new version
+  const [graphicSaving, setGraphicSaving] = useState(false);
+  const saving = !!busy || graphicSaving;
+  const typed = unsavedEdit || (mode === 'rewrite' && note.trim() !== '');
+  // QA R15-003: the editor takes no more words while it saves them, so none
+  // are lost when it closes; nor while "Approve all" schedules this post
+  const editLocked = busy === 'save' || approvingThis;
+  // reported before paint, so "Approve all" never starts its next post in
+  // between (review P2)
+  useLayoutEffect(() => {
+    if (!onActivity) return;
+    onActivity(caption.id, unsavedEdit || saving || typed ? { unsavedEdit, saving, typed } : null);
+    return () => onActivity(caption.id, null);
+  }, [onActivity, caption.id, unsavedEdit, saving, typed]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
   // Keep keyboard users on this draft, unless they moved on during a save.
@@ -632,7 +659,9 @@ export const CaptionCard: FC<{
                 id={`caption-edit-${caption.id}`}
                 data-testid="caption-edit-text"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                readOnly={editLocked}
+                aria-busy={busy === 'save'}
+                onChange={(e) => { if (!editLocked) setDraft(e.target.value); }}
                 rows={Math.min(14, Math.max(5, draft.split('\n').length + 2))}
                 className="w-full rounded-[10px] border border-newBorder bg-newBgColorInner p-[12px] text-[15px] leading-[1.6] outline-none focus:border-btnPrimary"
               />
@@ -691,7 +720,7 @@ export const CaptionCard: FC<{
                 {caption.previousText}
               </p>
               <div>
-                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={!!busy}>
+                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={saving || approvingAll}>
                   {busy === 'previous' ? 'Going back…' : 'Keep the earlier version'}
                 </SecondaryButton>
               </div>
@@ -712,7 +741,13 @@ export const CaptionCard: FC<{
             <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
           )}
         </div>
-        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
+        <CaptionGraphic
+          caption={caption}
+          brandVersion={brandVersion}
+          onChanged={onChanged}
+          disabled={!!busy || approvingAll}
+          onSaving={setGraphicSaving}
+        />
       </div>
 
       {mode === 'rewrite' && (
@@ -726,7 +761,9 @@ export const CaptionCard: FC<{
             <input
               value={note}
               maxLength={NOTE_MAX}
-              onChange={(e) => setNote(e.target.value)}
+              // QA R15-003: no more words while the note is being used
+              readOnly={busy === 'rewrite'}
+              onChange={(e) => { if (busy !== 'rewrite') setNote(e.target.value); }}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
               disabled={week.demoRewrites || !canRewrite}
@@ -742,7 +779,7 @@ export const CaptionCard: FC<{
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy || !canRewrite}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={saving || approvingAll || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -766,7 +803,7 @@ export const CaptionCard: FC<{
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={!!busy || !draft.trim() || draftLength > caption.maxLength}
+            disabled={saving || approvingThis || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
@@ -790,15 +827,19 @@ export const CaptionCard: FC<{
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
-                disabled={approvingAll || !!busy || (!!destination.chooseLabel && !destination.choice)}
+                disabled={approvingAll || held || saving || (!!destination.chooseLabel && !destination.choice)}
               >
-                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
+                {busy === 'approve'
+                  ? 'Scheduling…'
+                  : graphicSaving || held
+                    ? t('ours_caption_approve_saving', 'Saving…')
+                    : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
             )}
             {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
-              disabled={!!busy}
+              disabled={saving || approvingThis}
               onClick={() => {
                 setDraft(caption.text);
                 setEditBase({ version: caption.version, text: caption.text });
@@ -812,7 +853,7 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={!!busy || !canRewrite}
+              disabled={saving || approvingAll || !canRewrite}
               onClick={() => {
                 setError(null);
                 setChangedNotice(null);
@@ -823,7 +864,7 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"
-              disabled={!!busy}
+              disabled={saving || approvingAll}
               onClick={() =>
                 act('reject', 'reject', { method: 'POST' }, 'We couldn’t reject this post. Please try again.')
               }

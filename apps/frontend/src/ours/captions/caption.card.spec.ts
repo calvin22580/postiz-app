@@ -774,3 +774,79 @@ describe('saving an edit after the post changed elsewhere', () => {
     expect(screen.queryByText(/Check it before approving/)).toBeNull();
   });
 });
+
+// QA R15-003: more words typed while a save is on its way were lost when the
+// editor closed. The words being saved are the only ones on screen.
+describe('while a change is saving', () => {
+  const MINE = 'elm workshop open until dusk';
+  const LATER = 'elm workshop closed for repairs until January';
+  const textarea = () => screen.getByTestId('caption-edit-text') as HTMLTextAreaElement;
+  const pending = () => {
+    let finish: (value: unknown) => void = () => {};
+    serverFetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    return (value: unknown) => finish(value);
+  };
+
+  it('takes no more words in the editor until the save is done, so none are lost when it closes', async () => {
+    const finish = pending();
+    render(card(props()));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(textarea().readOnly).toBe(true);
+    fireEvent.change(textarea(), { target: { value: LATER } });
+    expect(textarea().value).toBe(MINE);
+    expect(JSON.parse(serverFetch.mock.calls[0][1].body).text).toBe(MINE);
+    await act(async () => finish({ ok: true }));
+    expect(screen.queryByTestId('caption-edit-text')).toBeNull();
+  });
+
+  it('takes the editor’s words again when a save fails', async () => {
+    const finish = pending();
+    render(card(props()));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    await act(async () => finish({ ok: false, status: 400, clone() { return this; }, json: async () => ({}) }));
+    expect(textarea().readOnly).toBe(false);
+    fireEvent.change(textarea(), { target: { value: LATER } });
+    expect(textarea().value).toBe(LATER);
+  });
+
+  it('takes no more words in a rewrite note while the new version is being written', async () => {
+    const finish = pending();
+    render(card(props()));
+    fireEvent.click(screen.getByTestId('caption-rewrite'));
+    const note = () => screen.getByTestId('caption-rewrite-note') as HTMLInputElement;
+    fireEvent.change(note(), { target: { value: 'shorter' } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-rewrite-go')));
+    expect(note().readOnly).toBe(true);
+    fireEvent.change(note(), { target: { value: 'shorter, and mention the van' } });
+    expect(note().value).toBe('shorter');
+    await act(async () => finish({ ok: true }));
+  });
+
+  // QA R15-004: a change to the brand kit gives this post a new version
+  it('holds approval, shown as saving, while the brand kit saves', () => {
+    const view = render(card(props({ held: true })));
+    const approve = screen.getByTestId('caption-approve') as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(approve.textContent).toBe('Saving…');
+    view.rerender(card(props({ held: false })));
+    expect(approve.disabled).toBe(false);
+    expect(approve.textContent).toBe('Approve and schedule on Sandbox · Bakery');
+  });
+
+  it('tells the page what it is doing, until it is done', async () => {
+    const onActivity = vi.fn();
+    const finish = pending();
+    render(card(props({ onActivity })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(textarea(), { target: { value: MINE } });
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { unsavedEdit: true, saving: false, typed: true });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', { unsavedEdit: true, saving: true, typed: true });
+    await act(async () => finish({ ok: true }));
+    expect(onActivity).toHaveBeenLastCalledWith('caption-1', null);
+  });
+});

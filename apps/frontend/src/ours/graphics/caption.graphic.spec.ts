@@ -106,3 +106,40 @@ it('says the graphic changed but can’t be shown yet when the posts can’t be 
   expect(onChanged).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('alert').textContent).toContain('Reload this page to see it');
 });
+
+// QA R15-004: approving during a layout change was refused as stale. The
+// layout saves until the posts have reloaded with the post's new version.
+it('says it is saving until the posts have reloaded, and holds the layout meanwhile', async () => {
+  serverFetch.mockResolvedValueOnce({ ok: true });
+  let reloaded: (value?: unknown) => void = () => undefined;
+  const onChanged = vi.fn(() => new Promise((resolve) => { reloaded = resolve; }));
+  const onSaving = vi.fn();
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged, onSaving }));
+  const layout = () => screen.getByTestId('caption-graphic-layout') as HTMLSelectElement;
+  await act(async () => {
+    fireEvent.change(layout(), { target: { value: 'none' } });
+  });
+  expect(onChanged).toHaveBeenCalledTimes(1);
+  expect(onSaving.mock.calls).toEqual([[true]]);
+  expect(layout().disabled).toBe(true);
+  await act(async () => reloaded());
+  expect(onSaving.mock.calls).toEqual([[true], [false]]);
+  expect(layout().disabled).toBe(false);
+});
+
+it('stops saving, and says so, when the change can’t be confirmed', async () => {
+  serverFetch.mockRejectedValueOnce(new Error('offline'));
+  const onSaving = vi.fn();
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged: vi.fn(), onSaving }));
+  await act(async () => {
+    fireEvent.change(screen.getByTestId('caption-graphic-layout'), { target: { value: 'card' } });
+  });
+  expect(onSaving.mock.calls).toEqual([[true], [false]]);
+  expect((screen.getByTestId('caption-graphic-layout') as HTMLSelectElement).disabled).toBe(false);
+  expect(screen.getByRole('alert').textContent).toContain('Reload this page to check the graphic');
+});
+
+it('holds the layout while another change to the post is on its way', () => {
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged: vi.fn(), disabled: true }));
+  expect((screen.getByTestId('caption-graphic-layout') as HTMLSelectElement).disabled).toBe(true);
+});
