@@ -4,7 +4,7 @@
 // the caption Checker, so the model is set in one place, checkerModel().
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
-import { checkerModel } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { checkerModel, supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import {
   PhotoRequestChecker,
   PhotoRequestCheckerError,
@@ -12,10 +12,8 @@ import {
   REFUSAL_REASONS,
   RefusalReason,
 } from '@gitroom/nestjs-libraries/ours/photos/checkers/photo.request.checker';
+import { REQUEST_CHECK_TIMEOUT_MS } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
-
-// Server-side fallback exists for the Opus and Sonnet families, not Haiku.
-const supportsFallback = (model: string) => !model.startsWith('claude-haiku');
 
 const ALLOW = 'allow';
 
@@ -35,11 +33,11 @@ Answer "allow" for changes to how the photo looks, and for tidying it:
 - cropping, straightening or turning the photo;
 - taking away things that aren't part of what is shown: clutter, bins, cables, litter, parked cars, reflections, a passer-by or anyone else who shouldn't be in it;
 - a plainer, softer or different-coloured background behind a product, a dish or an item;
-- plainly decorative touches nobody would take for real, such as a coloured border or drawn snowflakes.
+- a plain border or frame round the edge of the photo.
 
 Otherwise answer with the reason that fits best:
 - person: changes how somebody looks, such as their face, body, age, skin, hair, teeth, clothes or expression, or swaps one person for another. Taking a whole person out of the photo is allowed.
-- adds: puts in something real that wasn't there, such as people, customers, products, food, plants, furniture, vehicles, equipment, awards, certificates or star ratings.
+- adds: puts in something that wasn't there, real or drawn, such as people, customers, products, food, plants, furniture, vehicles, equipment, awards, certificates, star ratings or decorations.
 - hides: takes away or covers damage, wear, dirt, mould, cracks, stains, unfinished work or anything else a customer would want to know about.
 - sale: changes what the business sells or the work it has done, such as its size, shape, colour, amount, finish or quality.
 - place: changes the building, room, garden, street, view, weather or setting itself, replaces the sky, or moves the scene somewhere else. A background behind a product, a dish or an item is allowed.
@@ -66,27 +64,34 @@ export class AnthropicPhotoRequestChecker implements PhotoRequestChecker {
   ) {}
 
   async check(request: string): Promise<PhotoRequestCheckOutput> {
+    const stream = this._client.beta.messages.stream(
+      {
+        model: this.model,
+        max_tokens: 4000,
+        ...(supportsFallback(this.model)
+          ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+          : {}),
+        output_config: {
+          effort: 'low',
+          format: { type: 'json_schema', schema: requestCheckSchema },
+        },
+        system: [{ type: 'text', text: REQUEST_CHECK_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+        messages: [{ role: 'user', content: buildRequestCheckMessage(request) }],
+      },
+      { signal: AbortSignal.timeout(REQUEST_CHECK_TIMEOUT_MS) }
+    );
     let message: Anthropic.Beta.BetaMessage;
     try {
-      message = await this._client.beta.messages
-        .stream({
-          model: this.model,
-          max_tokens: 4000,
-          ...(supportsFallback(this.model)
-            ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
-            : {}),
-          output_config: {
-            effort: 'low',
-            format: { type: 'json_schema', schema: requestCheckSchema },
-          },
-          system: [{ type: 'text', text: REQUEST_CHECK_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-          messages: [{ role: 'user', content: buildRequestCheckMessage(request) }],
-        })
-        .finalMessage();
+      message = await stream.finalMessage();
     } catch (e) {
       if (e instanceof Anthropic.APIError) {
         this._logger.error(`Photo request check failed (${e.status ?? 'network'}): ${e.message}`);
-        throw new PhotoRequestCheckerError(`The photo request check failed (${e.status ?? 'network'}).`);
+        // cut off part-way: what had been read by then still costs
+        const begun = stream.currentMessage;
+        throw new PhotoRequestCheckerError(
+          `The photo request check failed (${e.status ?? 'network'}).`,
+          begun ? usagesFrom(begun) : []
+        );
       }
       throw e;
     }

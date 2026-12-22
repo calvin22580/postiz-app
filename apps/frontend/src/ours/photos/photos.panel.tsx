@@ -15,7 +15,6 @@ import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/capt
 import { captionWeekKey } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { useBrandKit } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
 import {
   editedLabel,
@@ -467,16 +466,6 @@ export const PhotosPanel: FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const previous = useRef<string>('');
-
-  // words on a photo are drawn with the brand kit: a new colour or logo
-  // changes the photos too
-  const { data: kit } = useBrandKit();
-  const kitVersion = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!kit) return;
-    if (kitVersion.current !== undefined && kitVersion.current !== kit.updatedAt) mutate();
-    kitVersion.current = kit.updatedAt;
-  }, [kit?.updatedAt]);
 
   // posts using a photo redraw their preview when it changes
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';

@@ -764,9 +764,11 @@ reads the words (not the photo) and either lets the change go ahead or gives
 one of eight reasons, each with our own plain message. How a photo looks may
 change; people, what the business sells, its work, its premises and any damage
 may not, and nothing real may be added. A refused change, or one that couldn't
-be checked, never reaches the editor and goes back to the plan's allowance. The
-check's cost is logged under `photo-request-check` (about $0.003). The editor's
-own instructions repeat the same rules, and pass the words as data. With no
+be checked (it has 45 seconds), never reaches the editor and goes back to the
+plan's allowance; as with any touch-up, one whose photo is deleted meanwhile
+doesn't. The check's cost is logged under `photo-request-check` (about $0.003).
+The editor's own instructions allow the same changes and forbid the same ones,
+and pass the words as data: change both together. With no
 `ANTHROPIC_API_KEY` a few plain word rules stand in, but only beside the demo
 editor: with a Gemini key and no Claude key the typing box stays off. Code:
 `photos/checkers/`. Test set: `ours/eval/photo-requests/`.
@@ -778,7 +780,8 @@ brand colour or in white on a soft shadow. We draw them ourselves
 the version posts get, each time a post's picture is made: no AI, no cost, no
 touch-up used and no AI label of their own. The stored photo never changes. A
 new brand colour or logo counts as a new version of the photo, so a post the
-owner approves always carries the picture they saw. Characters the font can't
+owner approves always carries the picture they saw. A long web address or
+handle is made smaller, never split over two lines. Characters the font can't
 draw, such as emoji, are refused with a message.
 
 API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
@@ -798,10 +801,17 @@ for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
-Before switching it on for customers: the privacy policy needs to name
-Google as a processor of uploaded photos. Before "Ask for a change" goes on,
-run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading change
-may be let through.
+Before switching it on for customers: the privacy policy names Google as a
+processor of uploaded photos, but also says we never use Google APIs to create
+or edit images, so that sentence has to change first.
+
+Before "Ask for a change" goes on as well:
+
+- the privacy policy must say that the change an owner types is sent to
+  Anthropic and Google (section 4, photo touch-ups, and the Anthropic and Google
+  rows in section 6). It only mentions "your description of what to remove";
+- run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
+  change may be let through.
 
 ## UK dates in posts (Milestone 6)
 

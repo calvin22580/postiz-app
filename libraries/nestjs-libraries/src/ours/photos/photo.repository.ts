@@ -97,6 +97,14 @@ export class PhotoRepository {
     return count === 1 ? startedAt : null;
   }
 
+  // whether this attempt is still the one running
+  async isEditing(orgId: string, id: string, startedAt: Date) {
+    const count = await this._photo.model.oursPhoto.count({
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: startedAt },
+    });
+    return count === 1;
+  }
+
   // The touch-up is ready and becomes the version posts get. Returns the
   // touch-up it replaced, so its file can be removed; null when this attempt
   // is no longer the one running (deleted, timed out, or a newer one).

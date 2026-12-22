@@ -50,6 +50,8 @@ interface TextOptions {
   maxHeight: number;
   align?: 'left' | 'centre';
   alpha?: number;
+  // shrinks a long word to fit instead of splitting it
+  wholeWords?: boolean;
 }
 
 interface Block {
@@ -66,14 +68,15 @@ const textBlock = async (o: TextOptions): Promise<Block> => {
   for (let attempt = 0; attempt < 12; attempt++) {
     const { data, info } = await sharp({
       text: {
-        text: `<span foreground="${o.colour}"${alpha}>${escapeMarkup(o.text)}</span>`,
+        text: `<span foreground="${o.colour}"${alpha}${o.wholeWords ? ' insert_hyphens="false"' : ''}>${escapeMarkup(o.text)}</span>`,
         font: `${FAMILY} ${weight.pango} ${Math.round(size)}`,
         fontfile: resolve(graphicFontDir(), weight.file),
         width: Math.round(o.width),
         dpi: 72,
         rgba: true,
-        // breaks inside a word only when one word is wider than the box
-        wrap: 'word-char',
+        // breaks inside a word only when one word is wider than the box, or
+        // with wholeWords only when it still is at the smallest size
+        wrap: o.wholeWords && attempt < 11 ? 'word' : 'word-char',
         align: o.align === 'centre' ? 'centre' : 'left',
         spacing: Math.round(size * (o.weight === 'bold' ? 0.02 : 0.2)),
       },
@@ -310,6 +313,8 @@ export const renderOnPhoto = async ({ photo, text, place, style, brandColour, lo
         colour: style === 'band' ? textColourOn(brandColour) : LIGHT_TEXT,
         width: W - textLeft - pad,
         maxHeight: H * 0.3,
+        // a web address or handle split over two lines reads as another one
+        wholeWords: true,
       })
     : null;
   // a logo asked for and since deleted, with no words: nothing to draw

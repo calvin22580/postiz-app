@@ -37,6 +37,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
+import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -1162,9 +1163,11 @@ export const CaptionsPage: FC = () => {
   }, [mutate, mutateWeek, loadLatest]);
   // QA R13-001: after a change on one post, or the brand kit. A failed read rejects and keeps
   // the posts on screen, so the card can say what happened and an editor
-  // keeps the owner's words.
+  // keeps the owner's words. Words on a photo are drawn with the brand kit,
+  // so the photos reload too.
   const reloadForCard = useCallback(() => {
     void mutateWeek(BRAND_KIT_KEY);
+    void mutateWeek(PHOTOS_KEY);
     return loadLatest();
   }, [loadLatest, mutateWeek]);
   // one start at a time, even from a quick double click

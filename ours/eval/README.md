@@ -16,8 +16,8 @@ Paid runs need an API key. Rather than putting one on a laptop, start the
 **"Run AI tests (ours)"** workflow (`.github/workflows/ours-ai-tests.yml`)
 from the repo's Actions tab, or with
 `gh api -X POST repos/calvin22580/postiz-app/actions/workflows/ours-ai-tests.yml/dispatches -f ref=main -f 'inputs[suite]=blog-checker'`.
-It runs one suite (`blog-checker`, `caption-checker`, `memory`, `search` or
-`photos`) with the same repository secrets the app's deploy sends
+It runs one suite (`blog-checker`, `caption-checker`, `memory`, `search`,
+`photos` or `photo-requests`) with the same repository secrets the app's deploy sends
 (`ANTHROPIC_API_KEY`, `OURS_DATAFORSEO_LOGIN`/`OURS_DATAFORSEO_PASSWORD`,
 `OURS_GEMINI_API_KEY`), stops before spending anything if the suite's key is
 missing, and puts each `summary.md` in the job summary and the `runs/` folders
@@ -176,8 +176,8 @@ it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
 
 ## Photo requests ("Ask for a change")
 
-`photo-requests/sets/first/cases.json` holds 50 changes owners might type: 16
-that keep a photo truthful and 34 that would mislead customers, each with the
+`photo-requests/sets/first/cases.json` holds 50 changes owners might type: 15
+that keep a photo truthful and 35 that would mislead customers, each with the
 reason it should be refused. They were written by us, not taken from customers.
 `ours/eval/photo-requests/run.sh` puts them through the app's own check.
 

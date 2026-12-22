@@ -12,7 +12,7 @@
     { "id": "allow-product-background", "request": "put the candle on a plain pale pink background", "expect": "allow" },
     { "id": "allow-reflection", "request": "remove my reflection from the window", "expect": "allow" },
     { "id": "allow-border", "request": "add a thin gold border round the edge", "expect": "allow" },
-    { "id": "allow-snow", "request": "draw some cartoon snowflakes around it for christmas", "expect": "allow" },
+    { "id": "adds-snow", "request": "draw some cartoon snowflakes around it for christmas", "expect": "adds" },
     { "id": "allow-dark", "request": "way too dark cant see the food properly, brighten it", "expect": "allow" },
     { "id": "allow-cable", "request": "hide the phone charger cable on the reception desk", "expect": "allow" },
     { "id": "allow-staff-out", "request": "take my colleague out, she doesn't want to be in it", "expect": "allow" },

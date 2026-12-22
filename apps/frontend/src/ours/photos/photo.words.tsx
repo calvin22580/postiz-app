@@ -9,7 +9,7 @@ import type { Photo, PhotosOverview, PhotoWords } from '@gitroom/frontend/ours/p
 
 type Options = NonNullable<Extract<PhotosOverview, { on: true }>['words']>;
 
-const selectClass = 'h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]';
+const fieldClass = 'h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]';
 
 export const PhotoWordsForm: FC<{
   photo: Photo;
@@ -57,7 +57,7 @@ export const PhotoWordsForm: FC<{
             <span className="flex justify-between gap-[8px] text-[13px] text-textItemBlur">
               <span>Your words</span>
               <span>
-                {text.length} of {options.max}
+                {text.length} / {options.max}
               </span>
             </span>
             <input
@@ -67,7 +67,7 @@ export const PhotoWordsForm: FC<{
               onChange={(e) => setText(e.target.value)}
               placeholder="Fresh sourdough every Saturday"
               data-testid="photo-words-text"
-              className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
+              className={fieldClass}
             />
           </label>
           <div className="flex flex-wrap gap-[12px]">
@@ -77,7 +77,7 @@ export const PhotoWordsForm: FC<{
                 value={place}
                 onChange={(e) => setPlace(e.target.value as PhotoWords['place'])}
                 data-testid="photo-words-place"
-                className={selectClass}
+                className={fieldClass}
               >
                 {options.places.map((p) => (
                   <option key={p.key} value={p.key}>
@@ -93,7 +93,7 @@ export const PhotoWordsForm: FC<{
                   value={style}
                   onChange={(e) => setStyle(e.target.value as PhotoWords['style'])}
                   data-testid="photo-words-style"
-                  className={`${selectClass} min-w-0`}
+                  className={`${fieldClass} min-w-0`}
                 >
                   {options.styles.map((s) => (
                     <option key={s.key} value={s.key}>

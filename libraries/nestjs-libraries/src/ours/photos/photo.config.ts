@@ -143,6 +143,9 @@ export const MAX_PHOTOS = 24;
 export const EDIT_STALE_AFTER_MS = 5 * 60 * 1000;
 // how long we wait for Google before giving up on a touch-up
 export const EDIT_TIMEOUT_MS = 120 * 1000;
+// and for Claude to check an "ask" request first: a few words take seconds.
+// Together they stay well inside EDIT_STALE_AFTER_MS.
+export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
 
 // cost feature name in ours_ai_usage
 export const PHOTO_EDIT_FEATURE = 'photo-edit';

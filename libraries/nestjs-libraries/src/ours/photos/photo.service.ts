@@ -345,6 +345,8 @@ export class PhotoService {
     try {
       if (request.kind === 'ask') {
         await this.checkRequest(orgId, request.note || '', checker);
+        // deleted, or given up on, while it was checked: nothing to pay for
+        if (!(await this._photoRepository.isEditing(orgId, photo.id, photo.editStartedAt))) return;
       }
       // a touch-up can be bigger than we send for editing: made to fit again
       const source =
@@ -464,7 +466,8 @@ export class PhotoService {
     if (!isPhotoWordsEnabled()) {
       throw new HttpException('Not found', 404);
     }
-    const text = oneLine(body.text).normalize('NFC');
+    // pasted phone numbers and web text can carry characters nobody can see
+    const text = oneLine(body.text.replace(/[\p{Cf}\p{Variation_Selector}]/gu, '')).normalize('NFC');
     if (text.length > PHOTO_WORDS_MAX) {
       throw new HttpException(`Keep it to ${PHOTO_WORDS_MAX} characters, so people can read it on a phone.`, 400);
     }
