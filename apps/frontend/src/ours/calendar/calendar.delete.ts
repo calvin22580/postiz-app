@@ -43,3 +43,16 @@ export async function deleteCalendarPosts(
   refresh();
   return confirmed;
 }
+
+// OURS (2026-12-22): a repeating post is one stored post with an interval, and
+// the calendar shows its occurrences. Delete Post on any occurrence deletes
+// that post, so the whole series goes (QA R11-002). Upstream's question only
+// asked about "this post"; for a repeating one it now says plainly that the
+// whole repeating post goes. Empty for a post that doesn't repeat.
+export function repeatingDeleteWarning(t: Translate, intervalInDays?: number | boolean | null) {
+  if (!intervalInDays) return '';
+  return ' ' + t(
+    'ours_delete_repeating_post_note',
+    'This is a repeating post. Deleting it deletes the whole repeating post, with every occurrence, past and future, not just this one.'
+  );
+}
