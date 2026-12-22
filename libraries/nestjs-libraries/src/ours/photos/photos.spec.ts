@@ -649,6 +649,7 @@ describe('Ask for a change', () => {
   beforeEach(() => {
     process.env.OURS_PHOTO_EDITS = 'true';
     process.env.OURS_PHOTO_ASK = 'true';
+    delete process.env.OURS_PHOTO_WORDS;
     delete process.env.OURS_GEMINI_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
   });

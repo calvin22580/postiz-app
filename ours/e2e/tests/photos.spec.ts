@@ -304,6 +304,9 @@ test('owners ask for a change in their own words, and put words and their logo o
     await expect(panel.getByTestId('photos-allowance')).toHaveText(/^1 of \d+ touch-ups used/);
     // the next change starts from the touched-up photo, unless they say otherwise
     await expect(detail.getByTestId('photo-edit-from')).toHaveValue('edited');
+    await expect
+      .poll(() => detail.getByTestId('photo-edited').locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
     await panel.screenshot({ path: 'test-results/photos-ask.png' });
     await detail.getByTestId('photo-original-use').click();
     await expect(detail.getByTestId('photo-original-used')).toBeVisible();
@@ -334,8 +337,10 @@ test('owners ask for a change in their own words, and put words and their logo o
     expect(withWords.equals(await (await api(`/ours/photos/${photoId}/image`)).body())).toBe(true);
 
     // a logo and a new brand colour reach the photo and the post
-    await page.getByTestId('brand-logo-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: shopFront(200, 120) });
-    await expect(page.getByTestId('brand-logo')).toBeVisible();
+    const kit = page.getByTestId('brand-kit');
+    await kit.getByText('Your graphics').click();
+    await kit.getByTestId('brand-logo-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: shopFront(200, 120) });
+    await expect(kit.getByTestId('brand-logo')).toBeVisible();
     await expect(words.getByTestId('photo-words-logo')).toBeEnabled();
     await words.getByTestId('photo-words-logo').check();
     await words.getByTestId('photo-words-style').selectOption('shade');

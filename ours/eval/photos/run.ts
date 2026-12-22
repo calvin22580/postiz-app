@@ -1,5 +1,5 @@
 // OURS: photo touch-ups. A live check of the photo editor before the
-// feature goes on: each of the four touch-ups once on a test photo, through
+// feature goes on: each of the five touch-ups once on a test photo, through
 // the same editor (createPhotoEditor) and the same clean-up of the result
 // (cleanResult) as PhotoService.runEdit, with each call's tokens, cost and time.
 // The touched-up photos are saved next to the summary, so a person can look
@@ -35,7 +35,10 @@ const runDir = path.join(evalRoot, 'runs', `${new Date().toISOString().replace(/
 mkdirSync(runDir, { recursive: true });
 
 // what each touch-up is asked for, as an owner would
-const NOTE = 'the small red box on the right';
+const NOTES: Partial<Record<PhotoEditKind, string>> = {
+  remove: 'the small red box on the right',
+  ask: 'Blur the background a little and make the light warmer',
+};
 // an error row where no model ran (the photo was refused, or the call never got an answer)
 const NO_MODEL = '(no model ran)';
 const BACKGROUND = '#FFFFFF';
@@ -122,7 +125,7 @@ const priced = (usages: AiCallUsage[]) => {
           jpeg: clean.jpeg,
           width: clean.width,
           height: clean.height,
-          ...(kind === 'remove' ? { note: NOTE } : {}),
+          ...(NOTES[kind] ? { note: NOTES[kind] } : {}),
           ...(kind === 'background' ? { background: BACKGROUND } : {}),
         });
         billed = out.usages;

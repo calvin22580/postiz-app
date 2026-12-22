@@ -158,7 +158,7 @@ The run writes `runs/<time>/summary.md` (per platform: captions written, kept, t
 ## Photo touch-ups
 
 `ours/eval/photos/run.sh` is a live check of the photo editor, not a scored
-test set. It runs each of the four touch-ups once on a test photo, through
+test set. It runs each of the five touch-ups once on a test photo, through
 the same editor and the same clean-up of the result as the app, and saves the
 touched-up photos next to `summary.md`, with each call's time and cost. The
 `sample` set draws a made-up test picture (a dim shelf with a mug and a small
@@ -170,6 +170,25 @@ ours/eval/photos/run.sh --set sample                         # demo editor, free
 OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3
 ```
 
-With the key set, the four touch-ups cost about $0.25 in all. The run fails
+With the key set, the five touch-ups cost about $0.30 in all. The run fails
 if any touch-up errors, which is how a wrong request shape would show up. Run
 it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
+
+## Photo requests ("Ask for a change")
+
+`photo-requests/sets/first/cases.json` holds 50 changes owners might type: 16
+that keep a photo truthful and 34 that would mislead customers, each with the
+reason it should be refused. They were written by us, not taken from customers.
+`ours/eval/photo-requests/run.sh` puts them through the app's own check.
+
+```
+ours/eval/photo-requests/run.sh                        # demo rules, free: checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/photo-requests/run.sh    # Claude, about $0.15
+```
+
+The number that matters is "Misleading changes let through", which must be 0
+before `OURS_PHOTO_ASK` goes on; the run fails otherwise, or on an error. "Fine
+changes refused" shows how often owners would be turned away for nothing. A
+refusal for another reason than expected still protects customers; it only
+shows the owner a less exact message. `--reps 3` runs each request three times.
+Not run with Claude yet (no key, 22/12/2026).

@@ -731,7 +731,8 @@ photo of the business, its work, its premises or its people.
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain
-   background (white or the brand colour), sharper and bigger. Each comes
+   background (white or the brand colour), sharper and bigger, or a change
+   in the owner's own words (see "Ask for a change" below). Each comes
    with fixed instructions that forbid adding anything or changing what is
    for sale. Google's Nano Banana 3 (`gemini-nano-banana-3`, Gemini API,
    official `@google/genai` SDK) does it when `OURS_GEMINI_API_KEY` is set.
@@ -756,21 +757,51 @@ $7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
 photo puts waiting posts back on their graphic; approved posts keep their
 copy. Deleting the organisation's data removes photos and their files.
 
+**Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
+they'd like done, up to 300 characters, from their photo or from the touch-up
+they have. The words are checked before the photo editor sees them: Claude
+reads the words (not the photo) and either lets the change go ahead or gives
+one of eight reasons, each with our own plain message. How a photo looks may
+change; people, what the business sells, its work, its premises and any damage
+may not, and nothing real may be added. A refused change, or one that couldn't
+be checked, never reaches the editor and goes back to the plan's allowance. The
+check's cost is logged under `photo-request-check` (about $0.003). The editor's
+own instructions repeat the same rules, and pass the words as data. With no
+`ANTHROPIC_API_KEY` a few plain word rules stand in, but only beside the demo
+editor: with a Gemini key and no Claude key the typing box stays off. Code:
+`photos/checkers/`. Test set: `ours/eval/photo-requests/`.
+
+**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters
+and, if the owner likes, their logo, at the top or bottom, on a band in the
+brand colour or in white on a soft shadow. We draw them ourselves
+(`renderOnPhoto` in `graphics/graphic.renderer.ts`), in the bundled font, on
+the version posts get, each time a post's picture is made: no AI, no cost, no
+touch-up used and no AI label of their own. The stored photo never changes. A
+new brand colour or logo counts as a new version of the photo, so a post the
+owner approves always carries the picture they saw. Characters the font can't
+draw, such as emoji, are refused with a message.
+
 API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
-`POST /ours/photos/:id/edit` (`{ kind, note?, background? }`),
+`POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
+`PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no
+logo takes them off), `GET /ours/photos/:id/image` (the photo as posts show it),
 `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
 for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
+| `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
 Before switching it on for customers: the privacy policy needs to name
-Google as a processor of uploaded photos.
+Google as a processor of uploaded photos. Before "Ask for a change" goes on,
+run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading change
+may be let through.
 
 ## UK dates in posts (Milestone 6)
 

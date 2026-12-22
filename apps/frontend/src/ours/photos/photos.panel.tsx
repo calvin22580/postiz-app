@@ -525,7 +525,7 @@ export const PhotosPanel: FC = () => {
 
       {data.demo && (
         <Notice tone="demo" testId="photos-demo-notice">
-          Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and
+          Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and{' '}
           {data.kinds.some((k) => k.key === 'ask')
             ? '“Remove something” and “Ask for a change” can’t follow your words yet.'
             : '“Remove something” can’t remove anything yet.'}
