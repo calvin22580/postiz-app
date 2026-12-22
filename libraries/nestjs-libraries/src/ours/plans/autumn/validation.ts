@@ -32,8 +32,14 @@ export const features = {
   trackedSearches: 'tracked_searches',
 } as const;
 
+// OURS (2026-12-18): metrics with an Autumn feature. One without (photo
+// touch-ups, until the sandbox catalogue has a feature for them) gets no usage
+// in a snapshot, so the sandbox never meters or allows it.
+export const hasFeature = (key: MeteredKey): key is MeteredKey & keyof typeof features => key in features;
+export const AUTUMN_METRICS = METRICS.map(({ key }) => key).filter(hasFeature);
+
 const credits = new Map([['trial', 300], ['starter', 800], ['growth', 1500], ['pro', 3000]]);
-const metered = new Set<string>([...METRICS.map(({ key }) => features[key]), 'ai_credits']);
+const metered = new Set<string>([...AUTUMN_METRICS.map((key) => features[key]), 'ai_credits']);
 
 export function check(ok: unknown): asserts ok {
   if (!ok) throw new HttpException('Sandbox billing is unavailable.', 503);
@@ -220,7 +226,7 @@ function customerState(row: z.output<typeof customer>, id: string): AutumnSnapsh
     else if (inferred || b.next_reset_at != null) check(b.next_reset_at === until);
   }
   const usage: AutumnSnapshot['usage'] = {};
-  for (const { key } of METRICS) usage[key] = balances[features[key]].usage;
+  for (const key of AUTUMN_METRICS) usage[key] = balances[features[key]].usage;
   return {
     planKey: plan.key, status: trial ? 'trial' : 'active',
     startedAt: new Date(sub.started_at), trialEndsAt: end ? new Date(end) : null,

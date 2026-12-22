@@ -1,8 +1,8 @@
 # Kanosena pricing in Autumn
 
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
-(29 a month in GBP, with a 14-day free trial that needs no card and stops
-access when it ends unpaid) and two organisation settings. Euros and dollars
+(29 a month in GBP, with a 14-day free trial that starts with a card and
+pays for Standard when it ends, unless cancelled) and two organisation settings. Euros and dollars
 are ready behind a switch (below). It is
 pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started) 2.0.400 (pinned to a release more than a day old, which pnpm's release-age check requires).
 
@@ -73,9 +73,9 @@ When Autumn has switched it on for us:
 1. Preview, then push, on the test side with the switch.
 2. Make the app choose each new customer's currency. Today every attach uses
    Autumn's default, GBP. Autumn's attach takes a `currency`; the app's trial
-   attach (`customers.ts`, run from a background sweep) and checkout
-   (`client.ts`) don't pass one yet. The trial attach needs the currency kept
-   at sign-up, since the sweep has no visitor country. `countryCurrency` in
+   start (`startTrial` in `client.ts`) and checkout
+   (`client.ts`) don't pass one yet. Both run while the owner is on the plan
+   screen, so the visitor's country is known then. `countryCurrency` in
    `plans.config.ts` maps the UK to GBP and the euro area to EUR and returns
    nothing elsewhere; decide what nothing means (the old Stripe path used the
    price's own currency). A small PR, tested on the test side.

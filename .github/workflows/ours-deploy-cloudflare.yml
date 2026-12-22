@@ -158,6 +158,8 @@ jobs:
           WORKER_REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           WORKER_SLACK_ID: ${{ secrets.SLACK_ID }}
           WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
+          # Photo touch-ups: only used once OURS_PHOTO_EDITS=true.
+          WORKER_OURS_GEMINI_API_KEY: ${{ secrets.OURS_GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           # OURS (2026-12-17): a timed second place needs the same inventory as the wave.
@@ -185,7 +187,7 @@ jobs:
             # OURS (2026-12-19): first-five beside one Standard stage.
             first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales) ;;
             # OURS (2026-12-21): the Autumn stages, and first-five beside Autumn live.
-            autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live|first-five+autumn-live-sales) ;;
+            autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live-sales) ;;
             *) exit 1 ;;
           esac
           secrets_dir="$(mktemp -d "$RUNNER_TEMP/worker-secrets.XXXXXXXX")"

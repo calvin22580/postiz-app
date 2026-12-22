@@ -75,10 +75,10 @@ describe('Autumn pricing', () => {
     expect(config).not.toMatch(/multiCurrency|additionalCurrencies|EXTRA_CURRENCIES/);
   });
 
-  it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {
+  it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {
     expect(TRIAL_DAYS).toBe(trialDays({}));
     expect(STANDARD_TRIAL_DAYS).toBe(TRIAL_DAYS);
-    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: false, onEnd: 'bill' });
+    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: true, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });
 

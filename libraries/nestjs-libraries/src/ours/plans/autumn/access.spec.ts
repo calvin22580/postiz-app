@@ -128,7 +128,7 @@ describe('PlanService with Autumn', () => {
     await expect(setup(copy({ balances: {} }), 5).service.assertCanAddChannel(org)).rejects.toThrow(HttpException);
   });
 
-  it('lets work go on in a trial, a paid plan, a plan set to end and a sign-up still being set up', async () => {
+  it('lets work go on in a trial, a paid plan, a plan set to end and a carried trial still being set up', async () => {
     for (const row of [
       copy(),
       copy({ status: 'active', trialEndsAt: null }),
@@ -136,14 +136,17 @@ describe('PlanService with Autumn', () => {
       copy({ status: 'active', trialEndsAt: null, periodEnd: at(-60_000) }),
       copy({ status: 'trialing', trialEndsAt: at(-60_000), periodEnd: at(-60_000) }),
       copy({ status: 'canceling', periodEnd: at(day) }),
-      copy({ state: 'pending', planId: null, status: 'none', trialEndsAt: null, periodEnd: null, balances: null, createdAt: at(-60_000) }),
+      copy({ state: 'pending', planId: null, status: 'none', trialEndsAt: null, periodEnd: null, balances: null, createdAt: at(-60_000), carriedTrialEndsAt: at(day) }),
     ]) {
       await expect(setup(row).service.assertActive(org)).resolves.toBeUndefined();
     }
   });
 
   it('pauses new work when the plan has ended, is unpaid or was never set up, saying why', async () => {
-    const ended = 'Your free trial or plan has ended. Choose Standard on Plan and usage to keep going.';
+    const ended = 'You don’t have a plan at the moment. Start one on Plan and usage to schedule posts and connect channels.';
+    // a trial from before the move ends by itself, without waiting for Autumn
+    expect(await refusal(setup(copy({ status: 'trialing', trialEndsAt: at(-1), periodEnd: at(-1), carriedTrialEndsAt: at(-1) })).service.assertActive(org)))
+      .toBe(ended);
     expect(await refusal(setup(copy({ planId: null, status: 'none', trialEndsAt: null, periodEnd: null, balances: {} })).service.assertActive(org)))
       .toBe(ended);
     expect(await refusal(setup(copy({ status: 'canceling', trialEndsAt: null, periodEnd: at(-1) })).service.claim(org, 'postsScheduled')))
@@ -154,12 +157,12 @@ describe('PlanService with Autumn', () => {
     expect(await refusal(setup(copy({ status: 'past_due', trialEndsAt: null })).service.assertActive(org))).toBe(
       'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.'
     );
-    expect(await refusal(setup(copy({ state: 'pending', status: 'none', createdAt: at(-15 * day) })).service.assertActive(org))).toBe(
-      'We couldn’t finish setting up your free trial. Please get in touch and we’ll sort it out.'
+    expect(await refusal(setup(copy({ state: 'pending', status: 'none', createdAt: at(-60_000) })).service.assertActive(org))).toBe(
+      'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.'
     );
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     expect(await refusal(setup(copy({ planId: null, status: 'none' })).service.assertCanAddChannel(org))).toBe(
-      'Your free trial or plan has ended. New paid plans aren’t available right now, so new work is paused.'
+      'You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.'
     );
   });
 
@@ -311,7 +314,7 @@ describe('Writes checked again as they commit, with Autumn', () => {
     const store = db(copy({ planId: null, status: 'none' }));
     const write = vi.fn();
     await expect(standardSchedule(store as never, store as never, org, schedule as never, write)).rejects.toThrow(
-      'Your free trial or plan has ended.'
+      'You don’t have a plan at the moment.'
     );
     expect(write).not.toHaveBeenCalled();
     expect(store.oursAutumnCustomer.update).not.toHaveBeenCalled();

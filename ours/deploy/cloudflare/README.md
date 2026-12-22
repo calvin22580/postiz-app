@@ -167,7 +167,7 @@ Billing through Autumn (`OURS_BILLING_MODE=autumn`) has its own four stages. The
 
 - "Autumn and Stripe secrets" means `AUTUMN_SECRET_KEY`, `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY` and `OURS_STRIPE_WEBHOOK_SECRET`, all stored, all on the stage's side. If a deploy sends `AUTUMN_SECRET_KEY` or `OURS_STRIPE_SECRET_KEY`, the prefix must match that side.
 - `OURS_AUTUMN_LOCK_TEST` and `OURS_AUTUMN_LOCK_LIVE` work like the Standard locks above. While one is stored, every deploy must bill through Autumn on that side. A stored Standard lock refuses every Autumn stage.
-- `first-five` runs beside `autumn-live` (`first-five+autumn-live`) and `autumn-live-sales` (`first-five+autumn-live-sales`) with both confirmations. It never runs beside the test side.
+- `first-five` runs beside `autumn-live-sales` only (`first-five+autumn-live-sales`), with both confirmations. It never runs beside the test side, nor beside `autumn-live`: the free trial starts with a card, so with payments closed nobody who signed up could use it.
 - Refused in every stage, from every source: `OURS_AUTUMN_ORG_ID` and `OURS_SCHEDULER_AUTUMN*` (the sandbox mirror and scheduler tests). `OURS_AUTUMN_ALLOW_LIVE`, `OURS_BILLING_MODE` and the Autumn locks never come from a `WORKER_*` input, the shell or `secrets.required`. `AUTUMN_SECRET_KEY` and `OURS_AUTUMN_WEBHOOK_SECRET` are refused as `vars`.
 - Locally: `AUTUMN_TEST_SALES_CONFIRMED=true pnpm run deploy` or `AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`. In the workflow: the boxes "Autumn test sales" and "Autumn LIVE sales".
 
@@ -236,6 +236,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `WHOP_CLIENT_ID` | the same name (Whop app; upstream uses no client secret) |
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | the same names, only if Reddit approves the app |
 | `SLACK_ID` / `SLACK_SECRET` | the same names (Slack app client ID and secret), only if we decide to offer Slack |
+| `OURS_GEMINI_API_KEY` | `OURS_GEMINI_API_KEY` (photo touch-ups; only used once `OURS_PHOTO_EDITS=true`) |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 

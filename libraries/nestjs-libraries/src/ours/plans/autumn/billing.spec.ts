@@ -1,6 +1,7 @@
 // OURS (2026-12-20): Autumn billing client, customers, local copy and usage
 // outbox. No credentials, customer data or network: fake Autumn replies in the
 // shape read from Autumn's test side on 20/12/2026.
+import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autumn, autumnKey, AutumnUnavailable } from './client';
 import { AutumnCustomers, planState, trialFingerprint } from './customers';
@@ -93,6 +94,32 @@ describe('Autumn client', () => {
     expect(calls()[0].body).toEqual({
       customer_id: org, name: 'Bakery', email: 'a@b.test', fingerprint: 'kt1_x', expand: ['trials_used'],
     });
+  });
+
+  // OURS (2026-12-22)
+  it('logs why a call failed: Autumn’s status and error code, and nothing else', async () => {
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    try {
+      request.mockResolvedValueOnce(reply({ code: 'rate_limit_exceeded', message: 'private detail for jo@bakery.test' }, 429))
+        .mockResolvedValueOnce(reply({ code: 'Private: jo@bakery.test' }, 400))
+        .mockResolvedValueOnce(reply({ private: 'detail' }))
+        .mockRejectedValueOnce(new Error('private network detail'))
+        .mockResolvedValueOnce(reply({ ...customer(), id: 'someone-else' }));
+      for (let i = 0; i < 5; i++) await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_live_wrong_side');
+      await expect(autumn.getCustomer(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+      expect(request).toHaveBeenCalledTimes(5);
+      expect(warn.mock.calls.map(([line]) => line)).toEqual([
+        'Autumn customers.get failed: 429 rate_limit_exceeded',
+        'Autumn customers.get failed: 400',
+        'Autumn customers.get failed: a reply we don’t recognise',
+        'Autumn customers.get failed: no answer',
+        'Autumn customers.get failed: a reply we don’t recognise',
+        'Autumn customers.get failed: no usable key',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('never uses a customer from the other side', async () => {
@@ -218,6 +245,7 @@ function fakeRepository() {
     retryStale: vi.fn().mockResolvedValue(undefined),
     importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
     closure: vi.fn().mockResolvedValue(null),
+    find: vi.fn().mockResolvedValue(null),
     setAsideClosed: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -229,65 +257,15 @@ describe('AutumnCustomers', () => {
     return { repository, customers: new AutumnCustomers(repository as never, outbox) };
   };
 
-  it('creates the customer and starts the free trial once', async () => {
+  it('creates the customer with no plan, and neither starts nor claims the free trial', async () => {
     const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
-      .mockResolvedValueOnce(reply(customer([standard()])));
-    expect(await customers.create(org)).toBe(true);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create', 'billing.attach', 'customers.get']);
-    expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
-    expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
-    expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
-  });
-
-  it('saves the new customer as of the last read of Autumn', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockImplementationOnce(async () => {
-        vi.setSystemTime(now + 1_000);
-        return reply({ customer_id: org, payment_url: null });
-      })
-      .mockImplementationOnce(async () => {
-        vi.setSystemTime(now + 5_000);
-        return reply(customer([standard()]));
-      });
-    await customers.create(org);
-    // after the trial started (now + 1 s), before the reply (now + 5 s)
-    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now + 1_000));
-  });
-
-  it('gives no trial when another workspace holds the same fingerprint', async () => {
-    const { repository, customers } = setup();
-    repository.claimTrial.mockResolvedValueOnce(false);
     request.mockResolvedValueOnce(reply(customer()));
     expect(await customers.create(org)).toBe(true);
+    // the owner starts it on the plan screen, with a card
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
-  });
-
-  it('never saves a workspace as ready when the trial asks for payment or does not start', async () => {
-    for (const [attached, after] of [
-      [{ customer_id: org, payment_url: null }, customer([standard({ trial_ends_at: null })])],
-      [{ customer_id: org, payment_url: null }, customer()],
-    ]) {
-      const { repository, customers } = setup();
-      request.mockReset().mockResolvedValueOnce(reply(customer()))
-        .mockResolvedValueOnce(reply(attached)).mockResolvedValueOnce(reply(after));
-      expect(await customers.create(org)).toBe(false);
-      expect(repository.save).not.toHaveBeenCalled();
-      expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
-    }
-  });
-
-  it('gives no second trial to the same person, even though Autumn would', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard' }] })));
-    expect(await customers.create(org)).toBe(true);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
     expect(repository.claimTrial).not.toHaveBeenCalled();
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), new Date(now));
   });
 
   it('keeps a workspace pending when a retry finds a plan that started without a trial', async () => {
@@ -295,15 +273,6 @@ describe('AutumnCustomers', () => {
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
     expect(await customers.create(org)).toBe(false);
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('asks Autumn nothing more once the trial asks for payment', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.test/x' }));
-    expect(await customers.create(org)).toBe(false);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create', 'billing.attach']);
     expect(repository.save).not.toHaveBeenCalled();
   });
 
@@ -501,6 +470,25 @@ describe('AutumnRepository', () => {
       { model: { oursPlanSubscription: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) } } } as never);
     return { repository, customers, outbox, organization, reviews };
   }
+
+  // OURS (2026-12-22): one free trial per sign-up address
+  it('offers the free trial to one workspace per address, and never after a carried one', async () => {
+    const { repository, customers } = setup();
+    const open = async (row: object | null, holder: object | null) => {
+      customers.findUnique.mockReset().mockImplementation(async ({ where }: { where: { organizationId?: string } }) =>
+        where.organizationId ? row : holder);
+      return repository.trialOpen(org, 'kt1_a');
+    };
+    const own = { organizationId: org, trialFingerprint: null, carriedTrialEndsAt: null };
+    expect(await open(own, null)).toBe(true);
+    // it opened Stripe's page and left
+    expect(await open({ ...own, trialFingerprint: 'kt1_a' }, { organizationId: org })).toBe(true);
+    expect(await open(own, { organizationId: 'org-2' })).toBe(false);
+    expect(await open({ ...own, trialFingerprint: 'kt1_other' }, null)).toBe(false);
+    expect(await open({ ...own, carriedTrialEndsAt: at }, null)).toBe(false);
+    expect(await open(null, null)).toBe(false);
+    expect(customers.updateMany).not.toHaveBeenCalled();
+  });
 
   it('holds a plan set to end while a refund or dispute entry is open', async () => {
     const { repository, reviews } = setup();
@@ -744,6 +732,31 @@ describe('AutumnCustomers and a closed business', () => {
     expect(request).not.toHaveBeenCalled();
     expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
     expect(repository.setAsideClosed).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-22): Stripe's page can be finished after the account closed
+  it('sets a trial started after the business closed to end without charging', async () => {
+    const { repository, customers, warn } = setup();
+    repository.closure.mockResolvedValue('closed');
+    request.mockResolvedValueOnce(reply(customer([standard()]))).mockResolvedValueOnce(reply({ customer_id: org }));
+    await customers.sync(org);
+    expect(calls()[1]).toEqual({ method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling' }), expect.any(Date));
+    // Not done: nothing is saved and it throws, so it is tried again soon
+    repository.save.mockClear();
+    request.mockResolvedValueOnce(reply(customer([standard()]))).mockRejectedValueOnce(new Error('offline'));
+    await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-22): Autumn can list it for a moment longer, as if paid for
+  it('saves a trial from before the move as no plan once it is over', async () => {
+    const { repository, customers } = setup();
+    repository.find.mockResolvedValue({ organizationId: org, carriedTrialEndsAt: new Date(now - 1000) });
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000 })])));
+    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null });
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {

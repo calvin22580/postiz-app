@@ -463,11 +463,19 @@ describe('launch wording', () => {
     const off = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' }));
     expect(off).toContain('Paid plans are not currently available to new customers');
     expect(off).not.toContain('renews automatically');
+    expect(off).toContain('need a payment card to start it');
+    expect(off).toContain('charge you automatically');
     const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true' }));
     expect(on).not.toContain('Paid plans are not currently available');
     expect(on).toContain('14-day free trial');
     expect(on).toContain('renews automatically each month until you cancel it');
-    expect(on).toContain('Card, invoices and cancelling');
+    // the free trial takes a card and charges at the end
+    expect(on).not.toContain('You do not');
+    expect(on).toContain('add a payment card to start it and pay nothing during it');
+    expect(on).toContain('automatically, then every month, unless you cancel before the');
+    expect(on).toContain('about 7 days before');
+    expect(on).toContain('If your trial started without a card, it');
+    expect(on).toContain('cancel at any time on the Plan page');
     expect(on).toContain('at least 30 days before a new price applies');
     expect(on).toContain('within 120 days of your last payment');
     expect(on).toContain('not registered');

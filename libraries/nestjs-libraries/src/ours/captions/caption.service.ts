@@ -89,6 +89,8 @@ import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/pe
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -133,6 +135,8 @@ const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
 export interface SeenCaption {
   id: string;
   version: string;
+  // photo touch-ups: the version of the post's photo the owner saw (none: no photo)
+  photoVersion?: number | null;
 }
 // what tells apart channels of the same name, as the calendar works it out
 const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
@@ -222,6 +226,11 @@ const postingTime = (day: string, platform: string) => {
 const postingDates = (weekStart: string) =>
   POSTING_DAYS.map((_, i) => dayjs(weekStart).add(i, 'day').format('YYYY-MM-DD'));
 
+// photo touch-ups: the photo a post was to carry is no longer there
+const PHOTO_GONE = 'The photo chosen for this post was deleted, so it has its graphic again. Check it and approve it again.';
+// the photo was touched up, or another version chosen, after the owner saw it
+const PHOTO_CHANGED = 'The photo on this post changed. Check it and approve it again.';
+
 @Injectable()
 export class CaptionService {
   private _logger = new Logger(CaptionService.name);
@@ -238,6 +247,7 @@ export class CaptionService {
     private _performanceService: PerformanceService,
     private _brandSignalService: BrandSignalService,
     private _brandMemoryService: BrandMemoryService,
+    private _photoService: PhotoService,
     private _calendar?: CalendarRepository
   ) {}
 
@@ -281,7 +291,10 @@ export class CaptionService {
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return { week: this.present(week, drafts, profile, calendar, drawnFrom), nextWeekStart: nextWeek };
+    return {
+      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
+      nextWeekStart: nextWeek,
+    };
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -567,13 +580,16 @@ export class CaptionService {
   // version: the post's version the owner saw (QA R11-003). batch: in an
   // "Approve all", the posts still to be approved after this one, as the
   // owner saw them. If any of them has changed, nothing is approved.
+  // photoVersion: the photo version the owner saw (photo touch-ups); a post
+  // is never scheduled with a version they didn't see
   async approve(
     orgId: string,
     draftId: string,
     integrationId: string,
     choice: string | undefined,
     version: string,
-    batch?: SeenCaption[] | null
+    batch?: SeenCaption[] | null,
+    photoVersion?: number
   ) {
     const others = (batch ?? []).filter((seen) => seen.id !== draftId);
     const draft = await this._captionRepository.getDraft(orgId, draftId);
@@ -598,13 +614,17 @@ export class CaptionService {
       const now = new Map(
         (await this._captionRepository.getVersions(orgId, others.map((seen) => seen.id))).map((d) => [d.id, d])
       );
+      // photo touch-ups: a touch-up changes the photo, not the post, so each
+      // photo is checked against the version the owner saw too
+      const photos = await this.photosOf(orgId, [...now.values()]);
       if (
         others.some((seen) => {
           const current = now.get(seen.id);
           return (
             !current ||
             current.status !== OursCaptionStatus.PENDING_APPROVAL ||
-            this.versionOf(current, drawnFrom) !== seen.version
+            this.versionOf(current, drawnFrom) !== seen.version ||
+            (seen.photoVersion ?? null) !== ((current.photoId && photos.get(current.photoId)?.version) ?? null)
           );
         })
       ) {
@@ -646,13 +666,17 @@ export class CaptionService {
         }
         settings[platform.choose.setting] = picked;
       }
-      if (platform.needsPicture && !this.graphicLayoutFor(draft)) {
+      // the owner's own photo counts as a picture too (photo touch-ups)
+      if (platform.needsPicture && !this.graphicLayoutFor(draft) && !(draft.photoId && isPhotoEditingEnabled())) {
         throw new HttpException(
-          `${platform.label} posts need a picture. Choose a graphic for this post first.`,
+          `${platform.label} posts need a picture. Choose a ${isPhotoEditingEnabled() ? 'graphic or photo' : 'graphic'} for this post first.`,
           400
         );
       }
     }
+    // photo touch-ups: the photo as the owner saw it, before anything is
+    // claimed (it is read again, and checked again, when it is attached)
+    await this.checkPhotoSeen(orgId, draft, photoVersion ?? null);
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
@@ -672,28 +696,35 @@ export class CaptionService {
     let postId: string | undefined;
     let graphicPath: string | null = null;
     let mediaId: string | null = null;
+    let madeWithAi = false;
     // why the channel's own rules refused the post, to tell the owner
     let refused = '';
     // QA R11-003: the profile or brand kit changed while this was approved
     let changed = false;
     try {
-      // the graphic is drawn now, from the profile and brand kit as they are,
-      // and saved to the media library so the post carries it
+      // the graphic is drawn now, from the profile and brand kit as they are
+      // (or the owner's photo is read, in the version they chose), and saved
+      // to the media library so the post carries its own copy
       const image = [] as { id: string; path: string }[];
-      const graphic = await this.renderDraftGraphic(orgId, draft);
+      // null: the owner saw no photo, so a photo chosen since is refused
+      const picture = await this.draftImage(orgId, draft, photoVersion ?? null);
       // Only from the profile and brand kit checked above: a change since
       // would put a picture on the post that the owner never saw. With no
-      // picture drawn, they are read again now, after the drawing.
-      const used = graphic?.drawnFrom ?? (this.graphicLayoutFor(draft) ? await this.drawnFrom(orgId) : null);
+      // picture drawn, they are read again now, after the drawing. A post
+      // with the owner's photo draws nothing from them.
+      const used =
+        picture?.drawnFrom ??
+        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId) : null);
       if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
         changed = true;
         throw new Error('the profile or brand kit changed after the version was checked');
       }
-      if (graphic) {
-        const media = await this._graphicService.saveToMediaLibrary(orgId, graphic.png);
+      if (picture) {
+        const media = await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
         image.push(media);
         graphicPath = media.path;
         mediaId = media.id;
+        madeWithAi = picture.madeWithAi;
       }
       const body = await this._postsService.mapTypeToPost(
         {
@@ -705,7 +736,9 @@ export class CaptionService {
             {
               integration: { id: channel.id },
               group: makeId(10),
-              settings,
+              // a touched-up photo asks for the platform's "made with AI"
+              // label where it has one
+              settings: { ...settings, ...(madeWithAi ? { [MADE_WITH_AI_SETTING]: true } : {}) },
               value: [
                 { id: makeId(10), content: captionToHtml(draft.text), delay: 0, image },
               ],
@@ -752,6 +785,12 @@ export class CaptionService {
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         // the screen reloads the post with its new graphic, and "Approve all" stops
         if (changed) throw changedSinceSeen();
+        // a deleted or changed photo is something the owner can fix: say so
+        if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
+          // deleted while this was approved: the post goes back to its graphic
+          if (e.message === PHOTO_GONE) await this.letGoOfPhoto(orgId, draftId);
+          throw e;
+        }
         throw new HttpException(
           refused
             ? `${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`
@@ -764,7 +803,7 @@ export class CaptionService {
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
     try {
-      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath);
+      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi);
     } catch (e) {
       this._logger.error(
         `Could not link post=${postId} to caption draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`
@@ -1074,10 +1113,15 @@ export class CaptionService {
   // QA R11-003: a post's version. Only a post with a graphic depends on the
   // profile and brand kit.
   private versionOf(
-    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor'>,
+    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId'>,
     drawnFrom: GraphicSource | null
   ) {
-    return captionVersion(d, this.graphicLayoutFor(d) ? drawnFrom : null);
+    return captionVersion(d, this.graphicLayoutFor(d) && !this.usesPhoto(d) ? drawnFrom : null);
+  }
+
+  // photo touch-ups: the post carries the owner's photo instead of a graphic
+  private usesPhoto(d: Pick<StoredCaptionDraft, 'photoId'>) {
+    return !!d.photoId && isPhotoEditingEnabled();
   }
 
   private renderDraftGraphic(orgId: string, draft: StoredCaptionDraft) {
@@ -1092,18 +1136,97 @@ export class CaptionService {
     });
   }
 
-  // A preview of a caption's graphic, drawn now. Once approved, the screen
-  // shows the image that was attached instead.
+  // The picture a post gets: the owner's photo when they chose one (photo
+  // touch-ups), otherwise its graphic. A chosen photo that can't be read
+  // fails rather than quietly posting something else.
+  // photoVersion: undefined for a preview; for an approval, the photo
+  // version the owner saw, or null when they saw no photo
+  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null) {
+    if (draft.photoId && isPhotoEditingEnabled()) {
+      const photo = await this._photoService.photoForPost(orgId, draft.photoId);
+      if (!photo) {
+        throw changedSinceSeen(PHOTO_GONE);
+      }
+      if (photoVersion !== undefined && photo.version !== photoVersion) {
+        throw changedSinceSeen(PHOTO_CHANGED);
+      }
+      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null };
+    }
+    if (photoVersion !== undefined && photoVersion !== null) {
+      // the owner saw a photo that this post no longer carries (taken off, or
+      // photo touch-ups switched off since)
+      throw changedSinceSeen(PHOTO_CHANGED);
+    }
+    const graphic = await this.renderDraftGraphic(orgId, draft);
+    return graphic
+      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom }
+      : null;
+  }
+
+  // Photo touch-ups: before an approval claims anything, the post's photo is
+  // the version the owner saw (null: they saw no photo). A photo deleted
+  // since is let go of, so the post shows its graphic again.
+  private async checkPhotoSeen(orgId: string, draft: StoredCaptionDraft, photoVersion: number | null) {
+    if (!this.usesPhoto(draft)) {
+      if (photoVersion !== null) throw changedSinceSeen(PHOTO_CHANGED);
+      return;
+    }
+    const photo = await this._photoService.summary(orgId, draft.photoId!);
+    if (!photo) {
+      await this.letGoOfPhoto(orgId, draft.id);
+      throw changedSinceSeen(PHOTO_GONE);
+    }
+    if (photo.version !== photoVersion) throw changedSinceSeen(PHOTO_CHANGED);
+  }
+
+  // a waiting post whose photo is gone uses its graphic again
+  private async letGoOfPhoto(orgId: string, draftId: string) {
+    try {
+      await this._captionRepository.setPhoto(orgId, draftId, null);
+    } catch (e) {
+      this._logger.error(`Could not take a deleted photo off draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // A preview of a caption's picture (graphic or photo), made now. Once
+  // approved, the screen shows the image that was attached instead.
   async getGraphic(orgId: string, draftId: string) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
     }
-    const graphic = await this.renderDraftGraphic(orgId, draft);
-    if (!graphic) {
+    const picture = await this.draftImage(orgId, draft);
+    if (!picture) {
       throw new HttpException('This post has no graphic', 404);
     }
-    return graphic.png;
+    return { image: picture.image, mime: picture.mime };
+  }
+
+  // Photo touch-ups: use one of the owner's photos instead of the graphic
+  // (null puts the graphic back).
+  async setPhoto(orgId: string, draftId: string, photoId: string | null) {
+    if (!isPhotoEditingEnabled()) {
+      throw new HttpException('Not found', 404);
+    }
+    if (photoId && !(await this._photoService.summary(orgId, photoId))) {
+      throw new HttpException('Photo not found', 404);
+    }
+    await this.waitingDraft(orgId, draftId);
+    if (!(await this._captionRepository.setPhoto(orgId, draftId, photoId))) {
+      throw new HttpException('The picture can only be changed before the post is approved.', 400);
+    }
+    // deleted while it was being chosen: never left on the post
+    if (photoId && !(await this._photoService.summary(orgId, photoId))) {
+      await this.letGoOfPhoto(orgId, draftId);
+      throw new HttpException('Photo not found', 404);
+    }
+    return this.getWeek(orgId);
+  }
+
+  // The photos the week's posts use, as the photo screen shows them.
+  private async photosOf(orgId: string, drafts: Pick<StoredCaptionDraft, 'photoId'>[]) {
+    const ids = [...new Set(drafts.map((d) => d.photoId).filter((id): id is string => !!id))];
+    return new Map((await this._photoService.summaries(orgId, ids)).map((p) => [p.id, p]));
   }
 
   async setGraphicLayout(orgId: string, draftId: string, layout: string) {
@@ -1183,13 +1306,20 @@ export class CaptionService {
     drafts: StoredCaptionDraft[],
     profile?: { fields: unknown; updatedAt: Date | string } | null,
     calendar: Map<string, CalendarPost> = new Map(),
-    drawnFrom: GraphicSource | null = null
+    drawnFrom: GraphicSource | null = null,
+    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     const profileFacts = fields ? factsFromProfile(fields) : [];
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
     const maxRewrites = captionBudgetOn() ? 0 : MAX_REWRITES;
+    const photoOf = (d: StoredCaptionDraft) => (d.photoId ? photos.get(d.photoId) || null : null);
+    const photoChoice = (d: StoredCaptionDraft) => {
+      const p = photoOf(d);
+      return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
+    };
     const drawnLayout = (d: StoredCaptionDraft) => {
+      if (photoOf(d)) return null;
       const wanted = this.graphicLayoutFor(d);
       if (!wanted || !fields) return null;
       return graphicContent(wanted, (d.facts || []) as { field: string; value: string }[], fields)?.layout || null;
@@ -1242,11 +1372,15 @@ export class CaptionService {
               )
             : [],
         graphic: {
-          choice: d.graphicLayout || 'auto',
+          choice: photoOf(d) ? 'photo' : d.graphicLayout || 'auto',
           layout: drawnLayout(d),
-          size: GRAPHIC_SIZES[d.platform as CaptionPlatform] || null,
+          size: photoOf(d) ? null : GRAPHIC_SIZES[d.platform as CaptionPlatform] || null,
+          // photo touch-ups: the owner's photo this post uses instead
+          photo: photoChoice(d),
           // the image attached to the scheduled post, once approved
           path: d.graphicPath,
+          // that image was touched up with AI (the post asked for the label)
+          madeWithAi: d.imageMadeWithAi,
           // changes when the profile does, so previews redraw
           profileVersion: profile ? new Date(profile.updatedAt).getTime() : null,
           // QA R11-003: the same for the brand kit, so a reload that brings a

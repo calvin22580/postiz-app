@@ -3,10 +3,12 @@
 //
 // A new workspace gets a "pending" row in the transaction that creates it.
 // The sweep (every minute, in any container) then creates the Autumn
-// customer, starts its one free trial and saves the plan locally. A sweep that
-// fails is tried again later, so sign-up never waits for Autumn.
+// customer and saves the plan locally. A sweep that fails is tried again
+// later, so sign-up never waits for Autumn. The free trial starts on the plan
+// screen, once the owner has given a card (subscription.ts, 22/12/2026).
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { AutumnRepository } from './autumn.repository';
@@ -141,11 +143,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
-  // Creates the Autumn customer of a pending workspace and starts its free
-  // trial, unless the same person already had one. True once saved. A
-  // workspace from before the move keeps the days its trial had left, and
-  // one whose trial is over gets none; either way its sign-up address then
-  // counts as having had the trial.
+  // Creates the Autumn customer of a pending workspace, with no plan yet.
+  // True once saved. A workspace from before the move keeps the days its
+  // trial had left, and one whose trial is over gets none; either way its
+  // sign-up address then counts as having had the trial.
   async create(organizationId: string) {
     const claim = await this.repository.claimPending(organizationId, new Date());
     if (!claim) return false;
@@ -187,17 +188,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         return false;
       }
       if (closing === 'closing') throw new Error('Being closed');
-      const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
-      const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
+      if (daysLeft !== undefined && !hasPlan && !trialUsed) await this.repository.claimTrial(organizationId, fingerprint);
+      const startTrial = daysLeft !== undefined && !hasPlan && !ownTrialUsed && daysLeft > 0;
       if (startTrial) {
-        const { payment_url } = await autumn.attach(organizationId, STANDARD_PLAN_ID, daysLeft);
-        // The free trial needs no card: a payment page means the plan in
-        // Autumn is set up wrongly.
+        const { payment_url } = await autumn.carryTrial(organizationId, STANDARD_PLAN_ID, daysLeft);
+        // A carried trial needs no card: a payment page is a mistake.
         if (payment_url) throw new Error('The free trial asked for payment');
         readAt = new Date();
         customer = await autumn.getCustomer(organizationId);
       }
-      // A new workspace has its free trial or no plan. Anything else (a plan
+      // Here a workspace has a free trial or no plan. Anything else (a plan
       // that started without a trial, also on a retry) stays pending and is
       // logged, never saved as "ready".
       const plan = planState(customer);
@@ -215,16 +215,22 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const plan = planState(await autumn.getCustomer(organizationId));
-    await this.repository.save(organizationId, plan, readAt);
+    const read = planState(await autumn.getCustomer(organizationId), +readAt);
+    let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
-    // can still be paid; a person checks (ours/docs/autumn-billing.md)
-    if (['trialing', 'active', 'past_due'].includes(plan.status)) {
-      const closure = await this.repository.closure(organizationId).catch(() => null);
-      if (closure === 'closed') {
-        this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+    // can still be paid; a person checks (ours/docs/autumn-billing.md).
+    // OURS (2026-12-22): a trial started that way would charge the card at
+    // its end, so it is set to end without charging (this moves no money).
+    // Before saving, and a failure is thrown: the webhook or the check that
+    // asked then tries again soon.
+    if (['trialing', 'active', 'past_due'].includes(plan.status) && (await this.repository.closure(organizationId)) === 'closed') {
+      this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+      if (plan.status === 'trialing') {
+        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+        plan = { ...plan, status: 'canceling' };
       }
     }
+    await this.repository.save(organizationId, plan, readAt);
     return plan;
   }
 }

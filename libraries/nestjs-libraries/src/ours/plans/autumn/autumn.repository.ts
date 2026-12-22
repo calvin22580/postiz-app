@@ -44,8 +44,8 @@ export const CHANGE_FENCE = 2 * 60_000;
 export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
 
 // OURS (2026-12-21): what a workspace from before the move brings to Autumn
-// (step 8). Its free trial: when it ends (or null for Standard's own trial,
-// when it never started one). undefined: not a plain free trial (a paid
+// (step 8). Its free trial: when it ends (or null when it never started one,
+// so it can still start Standard's). undefined: not a plain free trial (a paid
 // plan, a hosted pilot, any trace of a payment provider, a closed workspace
 // or one being closed), so it is left for a person.
 type Legacy = {
@@ -60,7 +60,9 @@ export const carriedTrial = (legacy: Legacy): Date | null | undefined => {
   ) {
     return undefined;
   }
-  return legacy.trialEndsAt;
+  // OURS (2026-12-22): a trial with no end date on record was still running,
+  // so it isn't one that never started: a person decides
+  return legacy.trialEndsAt ?? undefined;
 };
 const legacySelect = {
   plan: true, trialEndsAt: true, paymentProvider: true, hostedScope: true, closedAt: true,
@@ -114,7 +116,7 @@ export class AutumnRepository {
 
   // The dry run of the import: workspaces from before the move with no
   // Autumn row yet, by what the import will do. Ids only for those left for
-  // a person. Workspaces that never opened a plan get Standard's own trial,
+  // a person. Workspaces that never opened a plan can start the free trial,
   // and closed ones are never brought in, so neither is counted. Reads at
   // most `take` workspaces and says when there were more.
   async importReport(now = new Date(), take = 5000) {
@@ -206,6 +208,18 @@ export class AutumnRepository {
       where: { organizationId, state: 'pending', nextAttemptAt: claim.lease },
       data: { nextAttemptAt: new Date(+now + retryDelay(claim.attempts)) },
     });
+  }
+
+  // OURS (2026-12-22): whether the free trial of this sign-up address is
+  // still this workspace's to start: nobody else holds it, and the workspace
+  // didn't bring a trial from before the move. Changes nothing.
+  async trialOpen(organizationId: string, fingerprint: string) {
+    const row = await this.find(organizationId);
+    if (!row || row.carriedTrialEndsAt || (row.trialFingerprint && row.trialFingerprint !== fingerprint)) return false;
+    const holder = await this.customers.model.oursAutumnCustomer.findUnique({
+      where: { trialFingerprint: fingerprint }, select: { organizationId: true },
+    });
+    return !holder || holder.organizationId === organizationId;
   }
 
   // Marks this workspace as the one that has the free trial for this sign-up
