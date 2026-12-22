@@ -428,7 +428,10 @@ function activities(db: ReturnType<typeof client>) {
   const dispatch = vi.fn().mockResolvedValue([]);
   const notice = vi.fn();
   const worker = new PostActivity(
-    { updateTags: (_org: string, posts: Post[]) => posts, updateMedia: (): never[] => [] } as never,
+    {
+      updateTags: (_org: string, posts: Post[]) => posts, updateMedia: (): never[] => [],
+      getPostState: (id: string) => db.post.findUnique({ where: { id }, select: { state: true } }),
+    } as never,
     { inAppNotification: notice } as never,
     { getSocialIntegration: () => ({
       editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
