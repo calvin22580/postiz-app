@@ -312,8 +312,8 @@ proved:
 - **A trial that was cancelled**, then reaching its end. The app does this when an
   account closes during its trial.
 - **Paying twice from two tabs.** An unpaid page was shared by both tabs every
-  time we tried, and an old one was expired. That is what Autumn does today,
-  not a promise in its documentation, and our code has no check of its own.
+  time we tried, also when starting the free trial from two sign-ins at the same
+  moment. Autumn's changelog says it is built that way.
   Pressing "Choose Standard" just after paying in the other tab wasn't tried:
   it needs Calvin at the Mac, or B4. A double payment would show in Stripe as two
   subscriptions for one customer and could be refunded.

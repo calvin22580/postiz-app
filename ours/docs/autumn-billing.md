@@ -307,8 +307,15 @@ currency conversion too: left on, Stripe showed a customer abroad 36.01 EUR
 with a 4% fee instead of 29 GBP (21/12/2026). In the
 rehearsal, pressing "Choose Standard" again, or in a second tab, opened the
 same payment page while it was unpaid, and Autumn expired the old page when it
-made a different one. That is what Autumn did on 21/12/2026: its documentation
-doesn't promise it, and our code doesn't add a check of its own. Every
+made a different one. Starting the free trial does the same, also from two
+sign-ins at the same moment (22/12/2026). Autumn's changelog says so: it keeps
+one page per customer for that page's whole hour, to stop two subscriptions.
+So expiring a page early in Stripe by hand leaves "Start" opening the dead
+page until the hour is up.
+
+Autumn keeps its own copy of the saved cards and reads them again only on an
+event it listens for, such as a finished or expired Stripe page. A card added
+to the customer straight in Stripe doesn't show until then. Every
 page a button opens must be Stripe's (or Autumn's) over https. With the
 sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers neither the free trial
 nor a payment, and `POST /ours/plan/subscription/start` is refused; cancelling,
