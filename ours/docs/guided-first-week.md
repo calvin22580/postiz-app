@@ -55,9 +55,9 @@ To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everyt
 
 Each email is marked as sent before it goes and is never tried again, so a failed send can lose one but never repeat one.
 
-## The privacy policy wording (written, not published)
+## The privacy policy wording (approved, not published yet)
 
-Calvin chose reminders and questions, with Amazon SES as the sender (22/12/2026), and sees the wording before it goes live. It is in the pages already, behind `firstWeek` in `legal.defaults.json`. That is `false`, so neither the app nor kanosena.com shows it.
+Calvin chose reminders and questions, with Amazon SES as the sender, and approved this wording (22/12/2026) to go live with the release that opens sign-up. Changing the words needs a new yes. It is in the pages already, behind `firstWeek` in `legal.defaults.json`. That is `false`, so neither the app nor kanosena.com shows it.
 
 | Page | What `firstWeek` adds |
 |---|---|
