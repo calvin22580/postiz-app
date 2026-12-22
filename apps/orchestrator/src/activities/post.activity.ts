@@ -4,6 +4,7 @@ import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): 
 import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { deliveryNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
+import { withdrawn } from '../ours/withdrawn.post'; // OURS (2026-12-22): draft or stopped repeat
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -222,7 +223,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (getPosts[0].state === 'DRAFT') return []; // OURS (2026-12-21): never send a post put back to draft while its run slept
+    if (withdrawn(getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
