@@ -25,7 +25,7 @@
       const count = posts.filter(post => !post.week && post.day === day).length;
       button.querySelector('b').textContent = count || '+';
       button.classList.toggle('occupied', count > 0);
-      button.setAttribute('aria-label', days[day] + ', ' + count + (count === 1 ? ' post' : ' posts') + '. Add a post');
+      button.setAttribute('aria-label', days[day].slice(0, 3) + ' ' + count + (count === 1 ? ' post' : ' posts') + '. Add a post on ' + days[day]);
     });
     posts.sort((a, b) => (a.week || 0) - (b.week || 0) || a.day - b.day || a.time.localeCompare(b.time));
     for (const post of posts) {

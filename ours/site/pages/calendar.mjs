@@ -50,7 +50,7 @@ export function calendar(platforms, esc) {
   return `<div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
         <div class="demo-top"><h3 id="demo-title">Your month</h3><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
-          ${days.map(day => `<button><span>${day.slice(0, 3)}</span><b></b></button>`).join('\n          ')}
+          ${days.map(day => `<button><span>${day.slice(0, 3)}</span> <b></b></button>`).join('\n          ')}
         </div>
         <h4 class="week-no">Week 1</h4>
         <div id="calendar">

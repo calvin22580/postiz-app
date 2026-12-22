@@ -267,7 +267,8 @@ describe('sample week', () => {
 
   it('offers a shorter version of each draft and wraps to the next undecided day', () => {
     expect(days().map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Monday, To do', 'Tuesday, To do', 'Wednesday, To do', 'Thursday, To do', 'Friday, To do',
+      'Mon To do. Monday’s post', 'Tue To do. Tuesday’s post', 'Wed To do. Wednesday’s post',
+      'Thu To do. Thursday’s post', 'Fri To do. Friday’s post',
     ]);
     for (const day of days()) {
       day.click();
