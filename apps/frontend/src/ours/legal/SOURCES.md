@@ -105,7 +105,7 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 ## Facts checked in the code
 
 - Stored at sign-up and sign-in: IP address, browser type, last online (`User.ip`, `User.agent`, `User.lastOnline` in upstream's schema).
-- Sign-up source: `UtmSaver` and `attribution.component.tsx` keep landing page, referrer and campaign tag in local storage and send them at sign-up.
+- Sign-up source: since 22/12/2026 nothing is kept in the browser (`helpers/ours/marketing.storage.ts` clears what upstream's `UtmSaver` used to save). With `OURS_SIGNUP_SOURCE=true`, one label from the trial link is saved with the account (`ours/docs/signup-source.md`). `signupSource` in `legal.defaults.json` switches on the policy wording for it, and comes first. Until then the page keeps the older, wider wording. Upstream's `attribution.component.tsx` only acts when an attribution tool is configured on the backend, and none is.
 - Cookies: `auth` (1 year), `showorg` (1 year), `org` (2 days), `impersonate` (staff only), `i18next` (language).
 - Channel tokens are encrypted at rest when `ENCRYPTION_KEY` is set (DEPLOYMENT.md says to set it).
 - Upstream's `deleteChannel` and organisation/user deletes are **soft deletes**: rows and tokens stay in the database. Our erasure (`libraries/nestjs-libraries/src/ours/erasure`, see `ours/README.md` "Deleting data") then erases the data straight after the delete, and a sweep at start-up and once a day catches anything missed.

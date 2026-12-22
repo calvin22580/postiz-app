@@ -410,10 +410,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             browser type and when you were last active.
           </li>
           <li>
-            <strong>Sign-up source:</strong> the page you first landed on, the
-            website that referred you and any campaign tag in the link. Your
-            browser stores these and sends them to us when you create an
-            account.
+            <strong>Sign-up source:</strong>{' '}
+            {facts.signupSource
+              ? 'a short label showing which of our pages or adverts you came from when you created your account, such as the name of a guide. It comes from the link you pressed. We don’t store it in your browser or share it.'
+              : 'the page you first landed on, the website that referred you and any campaign tag in the link. Your browser stores these and sends them to us when you create an account.'}
           </li>
           <li>
             <strong>Service records:</strong> logs of errors and of the AI
@@ -1136,7 +1136,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Browser local storage',
-              'Remembers your time zone, display preferences and where to return after signing in, and the sign-up source described in section 2',
+              `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
             ],
           ]}
