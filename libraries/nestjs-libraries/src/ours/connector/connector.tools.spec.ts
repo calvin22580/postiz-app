@@ -120,7 +120,8 @@ describe('assistant connector tool guidance', () => {
         list.execute!({ startDate: '2027-06-08', endDate: '2027-07-08' }, { requestContext: new Map() } as never)) as any).output;
     };
     const long = await read('x'.repeat(5000));
-    expect(JSON.stringify(long).length).toBeLessThan(POSTS_LENGTH + 1000);
+    // sent twice, as text and as data
+    expect(JSON.stringify(long).length * 2).toBeLessThan(150_000);
     expect(long.posts.length + long.notShown).toBe(40);
     expect(long.posts[0]).not.toHaveProperty('group');
     expect(await read('x'.repeat(POSTS_LENGTH))).toMatchObject({ posts: [{ id: 'p0' }], notShown: 39 });
@@ -281,6 +282,10 @@ describe('assistant draft inputs', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
     deps.connectorService.savedCopy.mockResolvedValueOnce({ id: 'copy', state: 'DRAFT' } as never);
     expect((await execute([{ ...post, date: '2020-01-04T10:00:00Z' }]) as any).output).toEqual([expect.objectContaining({ postId: 'copy', alreadySaved: true })]);
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // part of a batch was saved before, so a new date for all of it would copy that part
+    deps.connectorService.savedCopy.mockResolvedValueOnce({ id: 'copy', state: 'DRAFT' } as never);
+    expect(await execute([post, { ...post, date: '2020-01-04T10:00:00Z' }])).toEqual({ output: { errors: expect.stringContaining('already in the calendar') } });
     expect(posts.createPost).not.toHaveBeenCalled();
     await execute([{ ...post, date: new Date(Date.now() - 30 * 60 * 1000).toISOString() }]);
     expect(posts.createPost).toHaveBeenCalledOnce();

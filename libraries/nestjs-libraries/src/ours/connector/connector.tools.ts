@@ -297,7 +297,9 @@ Returns each draft’s status, a reviewAt link to open it in ${name}, and warnin
       const fresh = socialPost.filter((_, i) => !copies[i]);
       // An hour's grace for a time the owner chose a little while ago.
       if (fresh.some((p) => Date.parse(p.date) < Date.now() - 60 * 60 * 1000)) {
-        return { output: { errors: PAST_DATE } };
+        return { output: { errors: copies.some(Boolean)
+          ? 'Nothing new was saved, because a suggested date is in the past. Some of these posts are already in the calendar: check there, then send the rest again with new dates.'
+          : PAST_DATE } };
       }
       let result: any = { output: [] };
       try {
@@ -842,7 +844,8 @@ export const withPlainErrors = (tools: Record<string, ToolReturn>) =>
         const reason = result?.status ? undefined : result?.output?.errors ?? result?.error;
         return typeof reason === 'string' ? failed(reason) : result;
       } catch (e) {
-        return failed(e instanceof Error && !internalText(e.message) ? e.message : READ_FAILED);
+        // Our own messages pass. Anything else goes to the log instead.
+        return failed(e instanceof Error && !internalText(e.message) ? e.message : ownerMessage(e, READ_FAILED));
       }
     }) as any;
     return [key, own];
