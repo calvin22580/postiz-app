@@ -59,10 +59,11 @@ const photos = async (): Promise<{ name: string; bytes: Buffer }[]> => {
   if (existsSync(dir)) {
     const files = readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f));
     if (!files.length) throw new Error(`No JPEG or PNG photos in ${path.relative(process.cwd(), dir)}`);
-    // the extension stays in the name, so shelf.jpg and shelf.png don't overwrite each other
+    // the extension stays in the name as it is, so shelf.jpg, shelf.JPG and
+    // shelf.png don't overwrite each other
     return files.map((f) => {
       const { name, ext } = path.parse(f);
-      return { name: `${name}-${ext.slice(1).toLowerCase()}`, bytes: readFileSync(path.join(dir, f)) };
+      return { name: `${name}-${ext.slice(1)}`, bytes: readFileSync(path.join(dir, f)) };
     });
   }
   if (setName !== 'sample') throw new Error(`No photos in ${path.relative(process.cwd(), dir)}`);

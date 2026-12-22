@@ -173,7 +173,7 @@ export const CaptionGraphic: FC<{
           )
         )}
       </label>
-      <CaptionPhotoPicker caption={caption} onChanged={onChanged} />
+      <CaptionPhotoPicker caption={caption} onChanged={onChanged} disabled={saving || disabled} onSaving={onSaving} />
       {message && (
         <div role="alert" className="text-[13px] w-[180px] mobile:w-full">
           {message}

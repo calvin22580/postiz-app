@@ -1111,6 +1111,44 @@ describe('CaptionService photos (photo touch-ups)', () => {
     expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'), 'image/png');
   });
 
+  it('approves nothing in an "Approve all" when a later post’s photo was touched up, chosen or taken off since', async () => {
+    const { service, repo, posts, plans, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ photoId: null, graphicLayout: 'none' }));
+    const later = (photoId: string | null) =>
+      [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor, graphicLayout: 'none', photoId }] as never;
+    const changed = { status: 409, response: expect.objectContaining({ changedSinceSeen: true }) };
+    // a touch-up finished on d2's photo (version 1 seen, 2 now)
+    photos.summaries.mockResolvedValue([{ id: 'p2', useEdited: true, edit: { demo: false }, version: 2 }]);
+    for (const [now, seen] of [
+      [later('p2'), 1],
+      // a photo was chosen, or taken off, without the post looking changed
+      [later('p2'), null],
+      [later(null), 2],
+    ] as const) {
+      repo.getVersions.mockResolvedValueOnce(now);
+      await expect(
+        service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, [{ id: 'd2', version: PLAIN, photoVersion: seen }])
+      ).rejects.toMatchObject(changed);
+    }
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // as the owner saw it: approved
+    repo.getVersions.mockResolvedValueOnce(later('p2'));
+    await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, [{ id: 'd2', version: PLAIN, photoVersion: 2 }]);
+    expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('schedules nothing when the owner saw a photo but photo touch-ups were switched off since', async () => {
+    delete process.env.OURS_PHOTO_EDITS;
+    const { service, repo, posts, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 4)).rejects.toThrow(
+      'The photo on this post changed'
+    );
+    expect(photos.photoForPost).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('keeps a photo post’s version when the profile or brand kit changes, since its picture isn’t drawn from them', async () => {
     const { service, repo, posts, photos, graphics } = makeService();
     repo.getDraft.mockResolvedValue(draft());

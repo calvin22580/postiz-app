@@ -49,6 +49,11 @@ export class SeenCaptionDto {
   @MinLength(1, { message: RELOAD_TO_CHECK })
   @MaxLength(64, { message: RELOAD_TO_CHECK })
   version: string;
+
+  // photo touch-ups: the version of the post's photo the owner saw
+  @IsOptional()
+  @IsInt({ message: RELOAD_TO_CHECK })
+  photoVersion?: number | null;
 }
 
 export class ApproveCaptionDto {

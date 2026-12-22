@@ -674,7 +674,12 @@ const ApproveAll: FC<{
           integrationId: to.channelId,
           choice: to.choice,
           version: caption.version,
-          batch: waiting.slice(i + 1).map((next) => ({ id: next.caption.id, version: next.caption.version })),
+          batch: waiting.slice(i + 1).map((next) => ({
+            id: next.caption.id,
+            version: next.caption.version,
+            // a touch-up changes the photo, not the post, so its version goes too
+            photoVersion: next.caption.graphic.photo?.version ?? null,
+          })),
           photoVersion: caption.graphic.photo?.version,
         }),
       }).catch(() => null);

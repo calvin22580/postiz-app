@@ -135,6 +135,8 @@ const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
 export interface SeenCaption {
   id: string;
   version: string;
+  // photo touch-ups: the version of the post's photo the owner saw (none: no photo)
+  photoVersion?: number | null;
 }
 // what tells apart channels of the same name, as the calendar works it out
 const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
@@ -612,13 +614,17 @@ export class CaptionService {
       const now = new Map(
         (await this._captionRepository.getVersions(orgId, others.map((seen) => seen.id))).map((d) => [d.id, d])
       );
+      // photo touch-ups: a touch-up changes the photo, not the post, so each
+      // photo is checked against the version the owner saw too
+      const photos = await this.photosOf(orgId, [...now.values()]);
       if (
         others.some((seen) => {
           const current = now.get(seen.id);
           return (
             !current ||
             current.status !== OursCaptionStatus.PENDING_APPROVAL ||
-            this.versionOf(current, drawnFrom) !== seen.version
+            this.versionOf(current, drawnFrom) !== seen.version ||
+            (seen.photoVersion ?? null) !== ((current.photoId && photos.get(current.photoId)?.version) ?? null)
           );
         })
       ) {
@@ -1141,8 +1147,9 @@ export class CaptionService {
       }
       return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null };
     }
-    if (photoVersion !== undefined && photoVersion !== null && isPhotoEditingEnabled()) {
-      // the owner saw a photo that this post no longer carries
+    if (photoVersion !== undefined && photoVersion !== null) {
+      // the owner saw a photo that this post no longer carries (taken off, or
+      // photo touch-ups switched off since)
       throw changedSinceSeen(PHOTO_CHANGED);
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
@@ -1182,7 +1189,7 @@ export class CaptionService {
   }
 
   // The photos the week's posts use, as the photo screen shows them.
-  private async photosOf(orgId: string, drafts: StoredCaptionDraft[]) {
+  private async photosOf(orgId: string, drafts: Pick<StoredCaptionDraft, 'photoId'>[]) {
     const ids = [...new Set(drafts.map((d) => d.photoId).filter((id): id is string => !!id))];
     return new Map((await this._photoService.summaries(orgId, ids)).map((p) => [p.id, p]));
   }

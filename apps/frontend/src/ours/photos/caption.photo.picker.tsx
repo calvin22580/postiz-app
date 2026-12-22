@@ -9,7 +9,16 @@ import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { photoShown, usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
-export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }> = ({ caption, onChanged }) => {
+export const CaptionPhotoPicker: FC<{
+  caption: Caption;
+  onChanged: () => void | Promise<unknown>;
+  // another change to the post is on its way (an approval, say), so the
+  // photo waits for it, as the layout does
+  disabled?: boolean;
+  // a photo change is saving, until the posts have reloaded with the post's
+  // new version, so the post's approval waits for it
+  onSaving?: (saving: boolean) => void;
+}> = ({ caption, onChanged, disabled = false, onSaving }) => {
   const fetch = useFetch();
   const { data } = usePhotos();
   const [open, setOpen] = useState(false);
@@ -20,19 +29,34 @@ export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }>
 
   const choose = async (photoId: string | null) => {
     setSaving(true);
+    onSaving?.(true);
     setMessage(null);
-    const res = await fetch(`/ours/captions/${caption.id}/photo`, {
-      method: 'PUT',
-      body: JSON.stringify({ photoId }),
-    }).catch((): null => null);
-    setSaving(false);
-    if (!res || !res.ok) {
-      setMessage((res && (await readError(res))) || 'We couldn’t change the picture. Please try again.');
-      return;
+    try {
+      const res = await fetch(`/ours/captions/${caption.id}/photo`, {
+        method: 'PUT',
+        body: JSON.stringify({ photoId }),
+      });
+      if (!res.ok) {
+        setMessage((await readError(res)) || 'We couldn’t change the picture. Please try again.');
+        return;
+      }
+      setOpen(false);
+      // the picture changed; if the posts can't be reloaded, the old one stays
+      // on screen, so say so
+      try {
+        await onChanged();
+      } catch {
+        setMessage('We changed the picture, but couldn’t show it. Reload this page to see it.');
+      }
+    } catch {
+      setMessage('We couldn’t confirm the change. Reload this page to check the picture.');
+    } finally {
+      // saving lasts until the post shows its new version
+      setSaving(false);
+      onSaving?.(false);
     }
-    setOpen(false);
-    onChanged();
   };
+  const locked = saving || disabled;
 
   return (
     <div className="flex flex-col gap-[8px] w-[180px] mobile:w-full" data-testid="caption-photo-picker">
@@ -40,6 +64,7 @@ export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }>
         type="button"
         className="self-start text-[13px] underline"
         onClick={() => setOpen(!open)}
+        disabled={locked}
         aria-expanded={open}
         data-testid="caption-photo-open"
       >
@@ -53,7 +78,7 @@ export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }>
               type="button"
               role="option"
               aria-selected={p.id === chosen}
-              disabled={saving}
+              disabled={locked}
               onClick={() => choose(p.id)}
               data-testid="caption-photo-option"
               className={clsx(
@@ -71,7 +96,7 @@ export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }>
           type="button"
           className="self-start text-[13px] text-textItemBlur underline"
           onClick={() => choose(null)}
-          disabled={saving}
+          disabled={locked}
           data-testid="caption-photo-clear"
         >
           Use the graphic instead
