@@ -334,8 +334,8 @@ end, unless they cancelled first (`card_required`, `on_end: bill`). The screen,
 the sign-up form and the terms all say so before a card is asked for. Stripe
 sends a reminder about 7 days before the first payment, with a link to cancel:
 a setting in Stripe's dashboard (Settings, Billing, Subscriptions and emails),
-not our code, and not sent on the test side. Turn it on before sign-up opens
-(`go-live.md`).
+not our code. Turn it on before sign-up opens (`go-live.md`). On the test side
+Stripe only sends it to the address of one of the sandbox's own team members.
 
 A trial from before the move was promised no card and no charge. It is carried
 over with `on_end: revert`, offers no card, and ends by itself.
