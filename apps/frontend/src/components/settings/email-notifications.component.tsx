@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { Slider } from '@gitroom/react/form/slider';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useEmailChoiceSave } from '@gitroom/frontend/ours/account/email.choices'; // OURS (2026-12-22): QA R12-002
 
 interface EmailNotifications {
   sendSuccessEmails: boolean;
@@ -44,6 +45,8 @@ const EmailNotificationsComponent = () => {
     sendInfoEmails: true,
   });
 
+  const saveChoice = useEmailChoiceSave(mutate, setLocalSettings); // OURS (2026-12-22): ours/account/email.choices.ts (QA R12-002)
+
   // Keep a ref to always have the latest state
   const settingsRef = useRef(localSettings);
   settingsRef.current = localSettings;
@@ -67,13 +70,7 @@ const EmailNotificationsComponent = () => {
       // Update local state immediately
       setLocalSettings(newData);
 
-      await fetch('/user/email-notifications', {
-        method: 'POST',
-        body: JSON.stringify({ [key]: value }), // OURS (2026-12-22): only this switch, so a choice made in another tab is kept (QA R12-002)
-      });
-      mutate(); // OURS (2026-12-22): then show every choice as saved, including another tab's (QA R12-002)
-
-      toaster.show(t('settings_updated', 'Settings updated'), 'success');
+      await saveChoice(key, value); // OURS (2026-12-22): only this switch, then every choice as saved, including another tab's (QA R12-002)
     },
     []
   );

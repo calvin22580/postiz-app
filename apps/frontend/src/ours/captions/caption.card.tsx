@@ -571,7 +571,7 @@ export const CaptionCard: FC<{
           )}
           {profileFacts.length > 0 && mode !== 'edit' && (
             <p className="text-[13px] leading-[1.5] text-textItemBlur">
-              {caption.editedAt ? 'Original idea from your profile: ' : 'Based on your profile: '}
+              {caption.editedAt || wording.edited ? 'Original idea from your profile: ' : 'Based on your profile: '}
               {profileFacts.map((f) => f.value).join(' · ')}
             </p>
           )}

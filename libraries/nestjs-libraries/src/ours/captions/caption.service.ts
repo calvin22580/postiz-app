@@ -21,6 +21,7 @@ import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { channelSuffixes, labelText } from '@gitroom/helpers/ours/channel.label';
+import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -128,6 +129,17 @@ export interface SeenCaption {
   id: string;
   version: string;
 }
+// what tells apart channels of the same name, as the calendar works it out
+const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
+  id: i.id,
+  name: i.customName || i.name,
+  identifier: i.providerIdentifier,
+  display: i.profile,
+});
+// Sandbox channels, and with real posts switched on, channels of a platform we write for
+const schedulable = (identifier: string, sandboxEnabled: boolean, realEnabled: boolean) =>
+  (sandboxEnabled && identifier === SANDBOX_IDENTIFIER) || (realEnabled && !!platformForProvider(identifier));
+
 const CHANGED_SINCE_SEEN =
   'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
@@ -510,23 +522,12 @@ export class CaptionService {
     // organisation's channels as the calendar does, so each channel keeps the
     // label it has on every other screen, even beside a channel left out here
     // (disabled, or real while real posts are off) (QA R08-003)
-    const suffixes = channelSuffixes(
-      list.map((i) => ({
-        id: i.id,
-        name: i.customName || i.name,
-        identifier: i.providerIdentifier,
-        display: i.profile,
-      }))
-    );
+    const suffixes = channelSuffixes(list.map(namedChannel));
     return {
       sandboxEnabled,
       realEnabled,
       channels: list
-        .filter(
-          (i) =>
-            (sandboxEnabled && i.providerIdentifier === SANDBOX_IDENTIFIER) ||
-            (realEnabled && !!platformForProvider(i.providerIdentifier))
-        )
+        .filter((i) => schedulable(i.providerIdentifier, sandboxEnabled, realEnabled))
         .filter((i) => !i.disabled && !i.inBetweenSteps && !i.refreshNeeded)
         .map((i) => ({
           id: i.id,
@@ -542,6 +543,15 @@ export class CaptionService {
           choose: platformForProvider(i.providerIdentifier)?.choose || null,
         })),
     };
+  }
+
+  // A channel the owner could schedule on but has disabled, named as on every
+  // other screen (the same suffix for a channel of the same name), or null.
+  private async disabledChannelLabel(orgId: string, id: string, sandboxEnabled: boolean, realEnabled: boolean) {
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    const channel = list.find((i) => i.id === id && i.disabled && schedulable(i.providerIdentifier, sandboxEnabled, realEnabled));
+    if (!channel) return null;
+    return labelText(channel.customName || channel.name, channelSuffixes(list.map(namedChannel)).get(id));
   }
 
   // choice: what the owner picked from the channel's own list, for platforms
@@ -596,8 +606,12 @@ export class CaptionService {
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
     }
-    const { realEnabled, channels } = await this.getChannels(orgId);
+    const { sandboxEnabled, realEnabled, channels } = await this.getChannels(orgId);
     const channel = channels.find((c) => c.id === integrationId);
+    // chosen before it was disabled (in Calendar, perhaps in another tab):
+    // say so, and how to turn it back on (QA R13-002)
+    const disabled = channel ? null : await this.disabledChannelLabel(orgId, integrationId, sandboxEnabled, realEnabled);
+    if (disabled) throw new HttpException(approvalChannelDisabledMessage(disabled), 400);
     if (!channel) {
       throw new HttpException(
         realEnabled

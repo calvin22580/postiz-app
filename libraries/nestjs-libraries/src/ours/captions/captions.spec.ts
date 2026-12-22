@@ -49,6 +49,7 @@ import {
   MAX_REWRITES,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
+import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
@@ -826,6 +827,33 @@ describe('CaptionService.approve', () => {
     await expect(service.approve('org-1', 'd1', 'sbx-c', undefined, SEEN)).rejects.toThrow('Fog Blue (3) can’t take this post: too many hashtags');
   });
 
+  // QA R13-002: the chosen Sandbox was disabled in Calendar since this page loaded
+  it('says the chosen channel is disabled and how to turn it back on, naming it as the Calendar does', async () => {
+    const { service, repo, posts, plans, integrations } = makeService();
+    const channel = (id: string, over: Record<string, unknown> = {}) => ({
+      id, name: 'Sandbox · Orb', customName: null, profile: 'sandbox', providerIdentifier: 'sandbox',
+      disabled: false, inBetweenSteps: false, refreshNeeded: false, ...over,
+    });
+    integrations.getIntegrationsList.mockResolvedValue([
+      channel('orb', { disabled: true }),
+      channel('orb-2', { disabled: true }),
+      channel('loom', { customName: 'Blue Loom', name: 'Sandbox · Display', disabled: true }),
+      channel('fb', { providerIdentifier: 'facebook', name: 'Real Page', profile: 'page', disabled: true }),
+    ] as never);
+    repo.getDraft.mockResolvedValue(draft());
+    await expect(service.approve('org-1', 'd1', 'orb', undefined, SEEN)).rejects.toThrow(approvalChannelDisabledMessage('Sandbox · Orb'));
+    await expect(service.approve('org-1', 'd1', 'orb-2', undefined, SEEN)).rejects.toThrow(approvalChannelDisabledMessage('Sandbox · Orb (2)'));
+    await expect(service.approve('org-1', 'd1', 'loom', undefined, SEEN)).rejects.toThrow('“Blue Loom” is disabled');
+    expect(approvalChannelDisabledMessage('Sandbox · Orb')).toBe(
+      '“Sandbox · Orb” is disabled, so this post wasn’t scheduled. Enable it again from the channel’s menu in Calendar (Enable Channel), then try again.'
+    );
+    // a real account, while real posts are off: enabling it wouldn't help
+    await expect(service.approve('org-1', 'd1', 'fb', undefined, SEEN)).rejects.toThrow('Choose a Sandbox channel');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('lists only Sandbox channels, without tokens', async () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
@@ -1478,6 +1506,11 @@ describe('CaptionService current week and the calendar', () => {
     }
     expect(calendarWording('Kite', { ...post, text: calendarText('<p>Kite, <strong>cancelled</strong></p>') }))
       .toMatchObject({ edited: true, text: 'Kite, cancelled' });
+  });
+
+  it('keeps headings and list items edited in the calendar on lines of their own', () => {
+    expect(calendarText('<h1>Summer Sale</h1><h2>Starts Friday</h2>')).toBe('Summer Sale\nStarts Friday');
+    expect(calendarText('<ul><li>One</li><li>Two</li></ul>')).toBe('One\nTwo');
   });
 });
 

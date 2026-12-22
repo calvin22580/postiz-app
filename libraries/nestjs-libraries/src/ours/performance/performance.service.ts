@@ -61,8 +61,11 @@ export interface CalendarPost {
 }
 
 // The calendar editor stores HTML paragraphs; the screens show plain text.
+// Upstream's helper breaks lines only after paragraphs, so every other
+// closing block followed by another block gets a line break too (as
+// calendar.card.text.ts does).
 export const calendarText = (content: string | null | undefined) =>
-  stripHtmlValidation('normal', content || '', false, true);
+  stripHtmlValidation('normal', (content || '').replace(/<\/(?:li|h[1-6]|div|blockquote)>(?=\s*<(?!\/))/gi, '$&\n'), false, true);
 
 @Injectable()
 export class PerformanceService {

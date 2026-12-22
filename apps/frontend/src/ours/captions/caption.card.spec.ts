@@ -508,6 +508,13 @@ describe('an approved post edited in the calendar', () => {
     expect(screen.getByTestId('caption-approved').textContent).toContain('Sandbox channel (test only)');
   });
 
+  it('calls the profile facts the original idea once the calendar has other words', () => {
+    const facts = [{ field: 'products', value: 'Sourdough' }] as never;
+    render(card(props({ caption: { ...approved({ text: EDITED, edited: true }), facts } })));
+    expect(screen.getByText(/Original idea from your profile:/)).toBeTruthy();
+    expect(screen.queryByText(/Based on your profile:/)).toBeNull();
+  });
+
   it('keeps the approved words and sticker when the calendar has the same ones', () => {
     render(card(props({ caption: approved({ text: 'Last card updated. Confirm dates. Kite', edited: false }) })));
     expect(screen.getByTestId('caption-text').textContent).toBe('Last card updated. Confirm dates. Kite');

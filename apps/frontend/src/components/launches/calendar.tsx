@@ -1,7 +1,7 @@
 'use client';
 
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
-import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
+import { calendarDropDate, recheckDropDate, useShownRefusals } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-22): a month drop keeps the post's time of day, and a refused drag says why
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import React, {
   FC,
@@ -815,7 +815,7 @@ export const CalendarColumn: FC<{
     currentHour,
   } = useCalendar();
   const modal = useModals();
-  const fetch = useFetch();
+  const fetch = useShownRefusals(useFetch()); // OURS (2026-12-22): say why a drag was refused, as the editor does (QA R13-003)
 
   // Use shared post actions hook
   const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();

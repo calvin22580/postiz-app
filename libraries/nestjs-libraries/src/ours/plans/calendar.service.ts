@@ -10,6 +10,7 @@ import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/c
 import { prepareSubmission } from '../publishing/calendar.intent'; // OURS (2026-12-17): authenticated Calendar only
 import { calendarAttempts } from './calendar.attempt';
 import { assertFailedMoveLater, assertFailedRetryChosen } from './calendar.failed';
+import { assertChannelAvailable } from '../publishing/channel.availability';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
@@ -153,6 +154,13 @@ export class CalendarService {
       // Rescheduling a queued, failed or published post into the past would
       // publish it at once. A draft stays a draft.
       if (action === 'schedule' && post.state !== 'DRAFT' && isPast(date)) throw pastScheduleRefusal();
+      // A drag that puts the post in the queue again (upstream restarts its
+      // workflow) on a channel disabled or removed since would only fail when
+      // due, so it is refused with the editor's words (QA R13-003). A draft
+      // sends nothing and still moves. Upstream's getPostById includes the channel.
+      if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
+        assertChannelAvailable((post as { integration?: Parameters<typeof assertChannelAvailable>[0] }).integration);
+      }
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.
       if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {

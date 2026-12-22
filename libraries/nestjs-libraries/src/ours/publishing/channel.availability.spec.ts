@@ -9,6 +9,7 @@ import {
   channelDisabledMessage,
   CHANNEL_REMOVED_MESSAGE,
 } from './channel.availability';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { sendChannels, type Save } from '@gitroom/frontend/ours/calendar/calendar.save';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
@@ -26,12 +27,27 @@ vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
 vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const ORG = 'org-1';
-type Stored = { id: string; organizationId: string; name: string; disabled: boolean; deletedAt: Date | null };
+type Stored = { id: string; organizationId: string; name: string; customName?: string; disabled: boolean; deletedAt: Date | null };
 const channels: Stored[] = [
   { id: 'live', organizationId: ORG, name: 'Bakery Page', disabled: false, deletedAt: null },
   { id: 'off', organizationId: ORG, name: 'Fog Blue', disabled: true, deletedAt: null },
+  { id: 'renamed', organizationId: ORG, name: 'Sandbox · Display', customName: ' Spindle ', disabled: true, deletedAt: null },
   { id: 'gone', organizationId: ORG, name: 'Old Page', disabled: false, deletedAt: new Date() },
   { id: 'theirs', organizationId: 'org-2', name: 'Not ours', disabled: false, deletedAt: null },
+];
+
+// posts already stored, as upstream's getPostById finds them (scoped to the organisation)
+type Row = { id: string; organizationId: string; integrationId: string; state: string; parentPostId: string | null; deletedAt: Date | null };
+const row = (id: string, integrationId: string, state: string, over: Partial<Row> = {}): Row =>
+  ({ id, organizationId: ORG, integrationId, state, parentPostId: null, deletedAt: null, ...over });
+const stored: Row[] = [
+  row('p-off', 'off', 'QUEUE'), // queued before the channel was disabled
+  row('draft-off', 'off', 'DRAFT'),
+  row('failed-off', 'off', 'ERROR'),
+  row('queued-live', 'live', 'QUEUE'), // queued on another channel
+  row('deleted-off', 'off', 'QUEUE', { deletedAt: new Date() }),
+  row('reply-off', 'off', 'QUEUE', { parentPostId: 'p-off' }),
+  { ...row('theirs-off', 'off', 'QUEUE'), organizationId: 'org-2' },
 ];
 
 const setup = () => {
@@ -41,22 +57,31 @@ const setup = () => {
   const createOrUpdatePost = vi.fn(async (_type: string, _org: string, _date: string, post: any) => ({
     posts: [{ id: 'saved-' + post.integration.id, state: 'QUEUE' }],
   }));
-  const repository = { createOrUpdatePost, countPostsOfOtherOrganizations: vi.fn(async () => 0) };
+  const getPostById = vi.fn(async (id: string, org: string) => {
+    const post = stored.find((p) => p.id === id && p.organizationId === org);
+    return post ? { ...post, integration: channels.find((c) => c.id === post.integrationId) } : null;
+  });
+  const changeState = vi.fn(async () => undefined);
+  const repository = { createOrUpdatePost, getPostById, changeState, countPostsOfOtherOrganizations: vi.fn(async () => 0) };
   const posts = new PostsService(
     repository as never, { getSocialIntegration: () => ({}) } as never, { getIntegrationById } as never,
     null as never, null as never, null as never, null as never, null as never, null as never
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined as never);
   vi.spyOn(posts, 'detachStaleAnchors' as never).mockResolvedValue(undefined as never);
+  // a channel id, or "channel:root post id" for a post already stored
   const send = (method: 'WEB' | 'API' | 'MCP', type: string, ...ids: string[]) => posts.createPost(ORG, {
     type, date: '2099-01-01T10:00:00', shortLink: false, tags: [],
-    posts: ids.map((id) => ({
-      integration: { id }, group: 'g-' + id, settings: { __type: 'sandbox' },
-      value: [{ id: 'p-' + id, content: '<p>Moss channel disabled in another tab</p>', delay: 0, image: [] }],
-    })),
+    posts: ids.map((key) => {
+      const [id, root = 'new-' + key] = key.split(':');
+      return {
+        integration: { id }, group: 'g-' + id, settings: { __type: 'sandbox' },
+        value: [{ id: root, content: '<p>Moss channel disabled in another tab</p>', delay: 0, image: [] }],
+      };
+    }),
   } as never, method);
   const save = (type: string, ...ids: string[]) => send('WEB', type, ...ids);
-  return { save, send, getIntegrationById, createOrUpdatePost, workflow };
+  return { posts, save, send, getIntegrationById, getPostById, createOrUpdatePost, changeState, workflow };
 };
 
 afterEach(() => {
@@ -99,7 +124,102 @@ describe('saving a post on a channel disabled or removed since it was chosen (R1
     const app = setup();
     await app.save('draft', 'off');
     await app.save('update', 'off');
-    expect(app.createOrUpdatePost).toHaveBeenCalledTimes(2);
+    await app.save('update', 'off:p-off');
+    await app.save('draft', 'off:p-off');
+    expect(app.createOrUpdatePost).toHaveBeenCalledTimes(4);
+  });
+
+  it('still saves an edit of a post queued before its channel was disabled', async () => {
+    const app = setup();
+    // the composer's "Update" sends a queued post as a schedule
+    await expect(app.save('schedule', 'off:p-off')).resolves.toHaveLength(1);
+    expect(app.getPostById).toHaveBeenCalledWith('p-off', ORG);
+    expect(app.createOrUpdatePost).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves the enabled channels of a post with a queued sibling on a disabled channel', async () => {
+    const app = setup();
+    // "Update" for both, and the batch the editor sends for an unticked queued sibling
+    await expect(app.save('schedule', 'live:queued-live', 'off:p-off')).resolves.toHaveLength(2);
+    await expect(app.save('schedule', 'off:p-off')).resolves.toHaveLength(1);
+    await expect(app.save('draft', 'live:queued-live')).resolves.toHaveLength(1);
+    await expect(app.save('schedule', 'live', 'off:p-off')).resolves.toHaveLength(2);
+    expect(app.createOrUpdatePost).toHaveBeenCalledTimes(6);
+  });
+
+  it('refuses whatever would be sent anew on a disabled channel, judged channel by channel', async () => {
+    const app = setup();
+    const refused = { status: 400, response: { message: channelDisabledMessage('Fog Blue'), calendarRefused: true } };
+    // a draft or a failed post put in the queue, a deleted or another channel's
+    // root, a reply's id, another organisation's post, and Post now even when queued
+    for (const root of ['draft-off', 'failed-off', 'queued-live', 'deleted-off', 'reply-off', 'theirs-off']) {
+      await expect(app.save('schedule', `off:${root}`)).rejects.toMatchObject(refused);
+      await expect(app.save('schedule', 'live:queued-live', `off:${root}`)).rejects.toMatchObject(refused);
+    }
+    await expect(app.save('now', 'off:p-off')).rejects.toMatchObject(refused);
+    await expect(app.save('now', 'live:queued-live', 'off:p-off')).rejects.toMatchObject(refused);
+    // with no type, as before: a schedule
+    await expect(app.posts.createPost(ORG, { posts: [{ integration: { id: 'off' }, value: [{ id: 'draft-off' }] }] } as never, 'WEB'))
+      .rejects.toMatchObject(refused);
+    expect(app.createOrUpdatePost).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('names a renamed channel as the app shows it', async () => {
+    const app = setup();
+    await expect(app.save('schedule', 'renamed')).rejects.toMatchObject({
+      response: { message: channelDisabledMessage('Spindle') },
+    });
+  });
+
+  it('puts no draft in the queue of a disabled or removed channel through the public API', async () => {
+    const app = setup();
+    await expect(app.posts.changePostStatus(ORG, 'draft-off', 'schedule')).rejects.toMatchObject({
+      status: 400, response: { message: channelDisabledMessage('Fog Blue') },
+    });
+    expect(app.changeState).not.toHaveBeenCalled();
+    // back to a draft, or a post already queued: as before
+    await app.posts.changePostStatus(ORG, 'p-off', 'draft');
+    await app.posts.changePostStatus(ORG, 'p-off', 'schedule');
+    expect(app.changeState).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the calendar its own message for a removed channel before any save (validation runs first)', async () => {
+    const app = setup();
+    const removed = { status: 400, response: { message: CHANNEL_REMOVED_MESSAGE, calendarRefused: true } };
+    await expect(app.posts.validatePosts(ORG, [{ integration: { id: 'gone' }, value: [] }] as never))
+      .rejects.toMatchObject(removed);
+    await expect(app.posts.mapTypeToPost({ type: 'schedule', posts: [{ integration: { id: 'gone' } }] } as never, ORG))
+      .rejects.toMatchObject(removed);
+  });
+
+  // QA R13-003: Week and Month moved a post on a disabled channel to the new time without a word
+  it('refuses a drag that would queue a post again on a disabled channel, before any place is used or write', async () => {
+    const drag = async (state: string, action: 'schedule' | 'update', channel = channels[1]) => {
+      const posts = { changeDate: (_o: string, id: string, _d: string, _a: string, calendar: any) =>
+        calendar({ id, state, parentPostId: null, deletedAt: null, creationMethod: 'WEB', integrationId: 'off', integration: channel }, vi.fn()) };
+      const plans = { retry: vi.fn(), claim: vi.fn(async () => undefined), giveBack: vi.fn(), confirm: vi.fn() };
+      const store = { pages: async () => new Map(), save: vi.fn(async () => 'saved') };
+      const service = new CalendarService(posts as never, store as never, plans as never);
+      const result = await service.changeDate(ORG, 'post', '2099-01-01T10:00:00', action).catch((error) => error);
+      return { result, plans, store };
+    };
+    for (const [state, action] of [['QUEUE', 'schedule'], ['QUEUE', 'update'], ['ERROR', 'schedule'], ['PUBLISHED', 'schedule']] as const) {
+      const { result, plans, store } = await drag(state, action);
+      expect(result).toMatchObject({ status: 400, response: { message: channelDisabledMessage('Fog Blue'), calendarRefused: true } });
+      expect(plans.retry).not.toHaveBeenCalled();
+      expect(plans.claim).not.toHaveBeenCalled();
+      expect(store.save).not.toHaveBeenCalled();
+    }
+    // named as the app shows it, and a removed channel refused too
+    expect((await drag('QUEUE', 'schedule', channels[2])).result).toMatchObject({ response: { message: channelDisabledMessage('Spindle') } });
+    expect((await drag('QUEUE', 'schedule', null as never)).result).toMatchObject({ response: { message: CHANNEL_REMOVED_MESSAGE } });
+    // a draft sends nothing, and a date-only change of a sent or failed post neither
+    for (const [state, action] of [['DRAFT', 'schedule'], ['PUBLISHED', 'update'], ['ERROR', 'update']] as const) {
+      expect((await drag(state, action)).result).toBe('saved');
+    }
+    // an enabled channel moves as before
+    expect((await drag('QUEUE', 'schedule', channels[0])).result).toBe('saved');
   });
 
   it('leaves enabled channels alone', async () => {

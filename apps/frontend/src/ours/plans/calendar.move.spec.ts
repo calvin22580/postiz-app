@@ -14,6 +14,7 @@ const ui = vi.hoisted(() => ({
   request: vi.fn(),
   reload: vi.fn(),
   move: vi.fn(),
+  toast: vi.fn(),
   display: 'week',
   rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string }[],
 }));
@@ -45,7 +46,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, label: string) => label,
 }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({}) }));
-vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({}) }));
+vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: ui.toast }) }));
 vi.mock('@gitroom/frontend/components/launches/add.provider.component', () => ({ useAddProvider: () => vi.fn() }));
 vi.mock('@gitroom/react/form/button', () => ({ Button: 'button' }));
 vi.mock('@gitroom/frontend/components/new-launch/add.edit.modal', () => ({}));
@@ -120,4 +121,25 @@ it('keeps the time of day when a post moves to another day of the month view', a
   expect(ui.request).toHaveBeenCalledWith('/posts/post/date', {
     method: 'PUT', body: JSON.stringify({ date: '2030-01-12T10:00:00', action: 'schedule' }),
   });
+});
+
+// QA R13-003: a drag on a channel disabled since was moved without a word
+it('says why a drag was refused, in the words the server gives the editor', async () => {
+  const disabled = '“Sandbox · Orb” is disabled, so this post wasn’t saved. Enable the channel in Calendar, or remove it from this post, then try again.';
+  ui.rows = [{ id: 'post', state: 'QUEUE', publishDate: original }];
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 400, message: disabled, calendarRefused: true }), { status: 400 }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'post' });
+  expect(ui.toast).toHaveBeenCalledWith(disabled, 'warning');
+  // the calendar shows the post where it still is
+  expect(ui.reload).toHaveBeenCalledOnce();
+  expect(ui.move).not.toHaveBeenCalled();
+
+  // any other answer is left as upstream handles it
+  ui.toast.mockClear();
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 400, message: 'Bad Request' }), { status: 400 }));
+  await ui.drop({ id: 'post' });
+  ui.request.mockResolvedValue(new Response('{}', { status: 200 }));
+  await ui.drop({ id: 'post' });
+  expect(ui.toast).not.toHaveBeenCalled();
 });

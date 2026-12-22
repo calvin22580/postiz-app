@@ -18,12 +18,16 @@ import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users
 type Choices = Record<'sendSuccessEmails' | 'sendFailureEmails' | 'sendStreakEmails' | 'sendInfoEmails', boolean>;
 const server = vi.hoisted(() => ({
   user: {} as Record<string, boolean>,
-  handle: null as null | ((path: string, init?: RequestInit) => Promise<{ status: number; json: () => Promise<unknown> }>),
+  handle: null as null | ((path: string, init?: RequestInit) => Promise<{ status: number; ok: boolean; json: () => Promise<unknown> }>),
+  // the next save waits for this, or fails with this status
+  held: [] as Promise<void>[],
+  fail: 0,
+  toast: (() => undefined) as (text: string, type?: string) => void,
 }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => (path: string, init?: RequestInit) => server.handle!(path, init),
 }));
-vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi.fn() }) }));
+vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: (text: string, type?: string) => server.toast(text, type) }) }));
 
 import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
 
@@ -44,14 +48,17 @@ const pipe = new ValidationPipe({ transform: true }); // as in main.ts
 server.handle = async (path, init) => {
   expect(path).toBe('/user/email-notifications');
   if (!init?.method || init.method === 'GET') {
-    return { status: 200, json: async () => repository.getEmailNotifications('owner') };
+    const choices = await repository.getEmailNotifications('owner');
+    return { status: 200, ok: true, json: async () => choices };
   }
+  await server.held.shift();
+  if (server.fail) return { status: server.fail, ok: false, json: async () => ({}) };
   try {
     const body = await pipe.transform(JSON.parse(String(init.body)), { type: 'body', metatype: EmailNotificationsDto });
     await repository.updateEmailNotifications('owner', body);
-    return { status: 201, json: async () => ({}) };
+    return { status: 201, ok: true, json: async () => ({}) };
   } catch (error) {
-    return { status: 400, json: async () => (error as { getResponse: () => unknown }).getResponse() };
+    return { status: 400, ok: false, json: async () => (error as { getResponse: () => unknown }).getResponse() };
   }
 };
 
@@ -70,6 +77,9 @@ const loaded = (name: string) =>
 afterEach(() => {
   cleanup();
   prisma.model.user.update.mockClear();
+  server.held = [];
+  server.fail = 0;
+  server.toast = () => undefined;
 });
 
 describe('email switches in two tabs (R12-002)', () => {
@@ -115,5 +125,38 @@ describe('email switches in two tabs (R12-002)', () => {
       expect((await post(wrong)).status).toBe(400);
     }
     expect(server.user).toEqual(all);
+  });
+
+  it('says when a change wasn’t saved and shows the switch as it is saved', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true };
+    const toasts: [string, string | undefined][] = [];
+    server.toast = (text, type) => toasts.push([text, type]);
+    tab('A');
+    await loaded('A');
+    server.fail = 500;
+    await toggle('A', 'Failure Emails');
+    await waitFor(() => expect(toasts).toEqual([['That change wasn’t saved. Please try again.', 'warning']]));
+    // back on, as saved (the reload is the same as before, so SWR keeps its data)
+    await waitFor(() => expect(shown('A', 'Failure Emails')).toBe('true'));
+    expect(server.user.sendFailureEmails).toBe(true);
+  });
+
+  it('leaves a switch still saving alone when a later one finishes first', async () => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true };
+    tab('A');
+    await loaded('A');
+    let release = () => undefined as void;
+    server.held = [new Promise<void>((resolve) => { release = resolve; })];
+    await toggle('A', 'Success Emails');
+    await toggle('A', 'Streak Reminder Emails');
+    await waitFor(() => expect(server.user.sendStreakEmails).toBe(false));
+    // the first is still saving: it stays off, not flipped back by a reload
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(shown('A', 'Success Emails')).toBe('false');
+    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+    await act(async () => release());
+    await waitFor(() => expect(server.user.sendSuccessEmails).toBe(false));
+    await waitFor(() => expect(shown('A', 'Success Emails')).toBe('false'));
+    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
   });
 });
