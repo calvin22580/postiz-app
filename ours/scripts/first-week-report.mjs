@@ -1,6 +1,8 @@
 // OURS (2026-12-22): where new customers get to in their first week, and what
-// they told us (ours/docs/guided-first-week.md). Read-only. Prints totals and
-// the notes people typed, never a name, an address or a workspace id.
+// they told us (ours/docs/guided-first-week.md). Read-only. It adds up every
+// workspace, like ai-cost-summary.mjs, so only we run it; the app never does.
+// Prints totals and the notes people typed. It leaves out names, addresses and
+// workspace ids, but a note can hold anything, so treat the output as private.
 //
 // Run from the repo root, against the database you want to measure:
 //   DATABASE_URL="postgresql://…" node ours/scripts/first-week-report.mjs
@@ -49,7 +51,8 @@ try {
       step('Became a paying customer', (week) => week.paidAt),
       step('Cancelled or ended', (week) => week.leftAt),
     ]);
-    if (started.length > trials.length) console.log(`Paid without a free trial (not in the table): ${started.length - trials.length}`);
+    const without = started.filter((week) => !week.trialEndsAt && week.paidAt).length;
+    if (without) console.log(`Paid without a free trial (not in the table): ${without}`);
     const inTime = judged.filter(early).length;
     console.log(`First post out within 3 days of starting the trial: ${inTime} of ${judged.length} (${share(inTime, judged.length)})`);
     console.log(

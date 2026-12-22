@@ -38,6 +38,9 @@ const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels 
     plan: vi.fn().mockResolvedValue(plan),
     channels: vi.fn().mockResolvedValue(channels),
     posts: vi.fn().mockResolvedValue(posts),
+    nextPlanned: vi.fn(async (_org: string, from?: Date) => posts
+      .filter((p: { state: string; publishDate: Date }) => p.state !== 'ERROR' && (!from || p.publishDate >= from))
+      .map((p: { publishDate: Date }) => p.publishDate).sort((a: Date, b: Date) => +a - +b)[0] ?? null),
     update: vi.fn(async (_org: string, data: object) => void (stored = { ...stored, ...data })),
     answered: vi.fn().mockResolvedValue([]),
     answer: vi.fn(),
@@ -369,7 +372,7 @@ describe('the emails', () => {
       const { emails, live, ses, repository } = send({ ...given, row: weekRow({ ...asked, channelAt: given.channelAt ?? null }) });
       await emails.visit(org);
       expect(live.sendEmail).not.toHaveBeenCalled();
-      expect(repository.claimReminder).toHaveBeenCalledWith(org, 'owner-1', 0, 1, now);
+      expect(repository.claimReminder).toHaveBeenCalledWith(org, 'owner-1', asked.remindersAt, 0, 1, now);
       expect(ses.sendEmail).toHaveBeenCalledTimes(1);
       const call = ses.sendEmail.mock.calls[0] as any[];
       expect(call[2]).toContain(words);

@@ -104,7 +104,7 @@ SES keeps addresses that don't exist, and ones whose email provider passed on a 
 
 ## Reading the results
 
-`DATABASE_URL="…" node ours/scripts/first-week-report.mjs [--days 30]` prints how many trials reach each step, the share with a first post out within 3 days (only trials that are at least 3 days old), and the answers. "Became a paying customer" counts from two days after the trial, so a declined first charge isn't counted. Read-only, no names or addresses. The notes are printed as people typed them. The people who stop before the trial are in "Signed up" but not in "Started the free trial".
+`DATABASE_URL="…" node ours/scripts/first-week-report.mjs [--days 30]` prints how many trials reach each step, the share with a first post out within 3 days (only trials that are at least 3 days old), and the answers. "Became a paying customer" counts from two days after the trial, so a declined first charge isn't counted. Read-only. It adds up every workspace, so only we run it. It prints no names, addresses or workspace ids, but the notes are printed as people typed them and can hold personal details: treat the output as private. The people who stop before the trial are in "Signed up" but not in "Started the free trial".
 
 ## Where it lives
 

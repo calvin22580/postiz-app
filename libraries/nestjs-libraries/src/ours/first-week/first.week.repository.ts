@@ -3,7 +3,7 @@
 // the sweep's two lookups of which workspaces to look at next.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 const signup = { period: 'lifetime', metric: 'publicTrialSignups' };
 
@@ -14,9 +14,9 @@ export class FirstWeekRepository {
     private _answers: PrismaRepository<'oursFirstWeekAnswer'>,
     private _signups: PrismaRepository<'oursUsageCounter'>,
     private _plans: PrismaRepository<'oursAutumnCustomer'>,
-    private _organisations: PrismaRepository<'organization'>,
     private _channels: PrismaRepository<'integration'>,
-    private _posts: PrismaRepository<'post'>
+    private _posts: PrismaRepository<'post'>,
+    private _transaction: PrismaTransaction
   ) {}
 
   find(orgId: string) {
@@ -32,31 +32,43 @@ export class FirstWeekRepository {
     return row?.createdAt ?? null;
   }
 
-  // Workspaces that signed up since then and have no row yet.
+  // Workspaces that signed up since then and have no row yet. Reads every
+  // page: some never get a row, and they mustn't hide the ones behind them.
   async notEnrolled(since: Date, take = 500) {
-    const rows = await this._signups.model.oursUsageCounter.findMany({
-      where: { ...signup, createdAt: { gte: since } },
-      orderBy: { createdAt: 'desc' }, take, select: { organizationId: true },
+    const missing: string[] = [];
+    for (let skip = 0; ; skip += take) {
+      const rows = await this._signups.model.oursUsageCounter.findMany({
+        where: { ...signup, createdAt: { gte: since } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], skip, take, select: { organizationId: true },
+      });
+      const ids = rows.map((row) => row.organizationId);
+      const known = await this._weeks.model.oursFirstWeek.findMany({
+        where: { organizationId: { in: ids } }, select: { organizationId: true },
+      });
+      const enrolled = new Set(known.map((row) => row.organizationId));
+      missing.push(...ids.filter((id) => !enrolled.has(id)));
+      if (rows.length < take) return missing;
+    }
+  }
+
+  // Writes only for a business that is still open, and holds its row until
+  // the write is in: it can't be deleted, and so erased, in between.
+  private whileOpen(orgId: string, write: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.organization.updateMany({ where: { id: orgId, deletedAt: null }, data: { deletedAt: null } });
+      if (count) await write(tx);
     });
-    const ids = rows.map((row) => row.organizationId);
-    const known = await this._weeks.model.oursFirstWeek.findMany({
-      where: { organizationId: { in: ids } }, select: { organizationId: true },
-    });
-    const enrolled = new Set(known.map((row) => row.organizationId));
-    return ids.filter((id) => !enrolled.has(id));
   }
 
   // Null for a closed business, and for a free trial carried over from before
   // the move to Autumn, which never charges and isn't a new sign-up.
   async enrol(orgId: string) {
-    const [organisation, plan] = await Promise.all([
-      this._organisations.model.organization.findFirst({ where: { id: orgId, deletedAt: null }, select: { id: true } }),
-      this.plan(orgId),
-    ]);
-    if (!organisation || !plan || plan.carriedTrialEndsAt) return null;
+    const plan = await this.plan(orgId);
+    if (!plan || plan.carriedTrialEndsAt) return null;
     // the sweep and the owner's first look can get here together: an upsert
     // that changes nothing would fail for one of them
-    await this._weeks.model.oursFirstWeek.createMany({ data: { organizationId: orgId }, skipDuplicates: true });
+    await this.whileOpen(orgId, (tx) =>
+      tx.oursFirstWeek.createMany({ data: { organizationId: orgId }, skipDuplicates: true }));
     return this.find(orgId);
   }
 
@@ -78,18 +90,36 @@ export class FirstWeekRepository {
     });
   }
 
-  // The first posts that were scheduled, not their comments and not drafts.
-  posts(orgId: string) {
-    return this._posts.model.post.findMany({
-      where: {
-        organizationId: orgId, deletedAt: null, parentPostId: null, state: { in: ['QUEUE', 'PUBLISHED', 'ERROR'] },
-      },
-      orderBy: { publishDate: 'asc' }, take: 100,
+  // At most one of each: the first post that is out, the next one due and the
+  // last that didn't go out. Never a comment or a draft.
+  async posts(orgId: string) {
+    const [out, due, failed] = await Promise.all([
+      this.post(orgId, 'PUBLISHED', 'asc'), this.post(orgId, 'QUEUE', 'asc'), this.post(orgId, 'ERROR', 'desc'),
+    ]);
+    return [out, due, failed].flatMap((post) => post ?? []);
+  }
+
+  private post(orgId: string, state: 'PUBLISHED' | 'QUEUE' | 'ERROR', publishDate: Prisma.SortOrder) {
+    return this._posts.model.post.findFirst({
+      where: { organizationId: orgId, deletedAt: null, parentPostId: null, state },
+      orderBy: { publishDate },
       select: {
         id: true, state: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
         integration: { select: { id: true, name: true, customName: true } },
       },
     });
+  }
+
+  // When the first post from then on is due, or went out. Not a failed one.
+  async nextPlanned(orgId: string, from?: Date) {
+    const post = await this._posts.model.post.findFirst({
+      where: {
+        organizationId: orgId, deletedAt: null, parentPostId: null, state: { in: ['QUEUE', 'PUBLISHED'] },
+        ...(from ? { publishDate: { gte: from } } : {}),
+      },
+      orderBy: { publishDate: 'asc' }, select: { publishDate: true },
+    });
+    return post?.publishDate ?? null;
   }
 
   update(orgId: string, data: Prisma.OursFirstWeekUpdateManyMutationInput) {
@@ -127,10 +157,11 @@ export class FirstWeekRepository {
   }
 
   // Also the last check that the owner still wants it and still needs it.
-  async claimReminder(orgId: string, userId: string, sent: number, next: number, now = new Date()) {
+  // A yes given again since then starts the wait again.
+  async claimReminder(orgId: string, userId: string, askedAt: Date, sent: number, next: number, now = new Date()) {
     const { count } = await this._weeks.model.oursFirstWeek.updateMany({
       where: {
-        organizationId: orgId, remindersSent: sent, reminders: true, remindersUserId: userId,
+        organizationId: orgId, remindersSent: sent, reminders: true, remindersUserId: userId, remindersAt: askedAt,
         remindersStoppedAt: null, dismissedAt: null, publishedAt: null, leftAt: null,
       },
       data: { remindersSent: next, lastReminderAt: now },
@@ -145,8 +176,13 @@ export class FirstWeekRepository {
     return rows.map((row) => row.question);
   }
 
-  // The first answer stands: a second tab can't replace it.
+  // The first answer stands: a second tab can't replace it, or add why they
+  // left to why they stayed.
   async answer(orgId: string, data: { question: string; choice: string | null; note: string | null }) {
-    await this._answers.model.oursFirstWeekAnswer.createMany({ data: { organizationId: orgId, ...data }, skipDuplicates: true });
+    await this.whileOpen(orgId, async (tx) => {
+      const same = data.question === 'start' ? ['start'] : ['stay', 'leave'];
+      if (await tx.oursFirstWeekAnswer.count({ where: { organizationId: orgId, question: { in: same } } })) return;
+      await tx.oursFirstWeekAnswer.createMany({ data: { organizationId: orgId, ...data }, skipDuplicates: true });
+    });
   }
 }

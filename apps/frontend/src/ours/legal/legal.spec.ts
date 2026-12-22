@@ -518,7 +518,10 @@ describe('guided first week wording', () => {
     );
     const live = (name: string) => new RegExp(`^\\s*"${name}":\\s*"([^"]*)"`, 'm').exec(wrangler)?.[1];
     expect(live('EMAIL_PROVIDER')).toBe('nodemailer');
-    if (!defaults.firstWeek) expect(wrangler).not.toMatch(/^\s*"OURS_FIRST_WEEK_/m);
+    // the default for kanosena.com's copies, and what the app's own pages use
+    const published = defaults.firstWeek &&
+      legalFacts({ NEXT_PUBLIC_LEGAL_FIRST_WEEK: live('NEXT_PUBLIC_LEGAL_FIRST_WEEK') }).firstWeek;
+    if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_FIRST_WEEK_/m);
     // the words name Amazon SES in Sweden: another sender or region needs its own
     const sender = live('OURS_FIRST_WEEK_REMINDERS');
     if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);

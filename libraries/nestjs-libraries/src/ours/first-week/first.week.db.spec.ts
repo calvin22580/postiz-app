@@ -75,7 +75,10 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
     expect(await repository.notEnrolled(since)).not.toContain(org);
     await Promise.all([repositories[0].enrol(fresh), repositories[1].enrol(fresh)]);
     expect(await db.oursFirstWeek.count({ where: { organizationId: fresh } })).toBe(1);
-    expect(await repository.enrol(await signUp(null))).toBeNull();
+    // two that never get a row don't hide the ones behind them
+    const [first, second, last] = [await signUp(null), await signUp(null), await signUp()];
+    expect(await repository.notEnrolled(since, 1)).toEqual(expect.arrayContaining([first, second, last]));
+    expect(await repository.enrol(first)).toBeNull();
     expect(await repository.enrol(await signUp({ status: 'trialing', carriedTrialEndsAt: new Date() }))).toBeNull();
   });
 
@@ -94,17 +97,20 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
   });
 
   it('hands out each reminder once, and none after the owner changed their mind', async () => {
-    const yes = { reminders: true, remindersUserId: 'owner-1', remindersAt: new Date() };
+    const askedAt = new Date();
+    const yes = { reminders: true, remindersUserId: 'owner-1', remindersAt: askedAt };
     await repositories[0].update(org, yes);
-    expect((await race((repository) => repository.claimReminder(org, 'owner-1', 0, 1))).filter(Boolean)).toHaveLength(1);
+    expect((await race((repository) => repository.claimReminder(org, 'owner-1', askedAt, 0, 1))).filter(Boolean)).toHaveLength(1);
     expect(await row()).toMatchObject({ remindersSent: 1, lastReminderAt: expect.any(Date) });
-    expect(await repositories[0].claimReminder(org, 'owner-2', 1, 2)).toBe(false);
+    expect(await repositories[0].claimReminder(org, 'owner-2', askedAt, 1, 2)).toBe(false);
+    // stopped and asked for again since the sweep looked: a day's wait first
+    expect(await repositories[0].claimReminder(org, 'owner-1', new Date(+askedAt - MINUTE), 1, 2)).toBe(false);
     for (const change of ['remindersStoppedAt', 'dismissedAt', 'publishedAt', 'leftAt']) {
       await repositories[0].update(org, { [change]: new Date() });
-      expect(await repositories[1].claimReminder(org, 'owner-1', 1, 2)).toBe(false);
+      expect(await repositories[1].claimReminder(org, 'owner-1', askedAt, 1, 2)).toBe(false);
       await repositories[0].update(org, { [change]: null });
     }
-    expect(await repositories[1].claimReminder(org, 'owner-1', 1, 2)).toBe(true);
+    expect(await repositories[1].claimReminder(org, 'owner-1', askedAt, 1, 2)).toBe(true);
   });
 
   it('stops reminders for that row alone, and keeps the first time', async () => {
@@ -125,6 +131,58 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
     await race((repository) => repository.answer(org, { question: 'start', choice: 'price', note: 'second tab' }).then(() => true));
     expect(await repositories[0].answered(org)).toEqual(['start']);
     expect(await db.oursFirstWeekAnswer.findMany({ where: { organizationId: org } })).toMatchObject([{ choice: 'ideas', note: null }]);
+  });
+
+  it('keeps one answer about staying or leaving, whichever tab is first', async () => {
+    let i = 0;
+    await race((repository) => {
+      const question = i++ % 2 ? 'stay' : 'leave';
+      return repository.answer(org, { question, choice: null, note: null }).then(() => true);
+    });
+    await repositories[0].answer(org, { question: 'start', choice: null, note: null });
+    expect((await repositories[0].answered(org)).filter((question) => question !== 'start')).toHaveLength(1);
+    expect(await repositories[0].answered(org)).toHaveLength(2);
+  });
+
+  it('sees the post that is out, and the days, behind a long list of others', async () => {
+    const { id: integrationId } = await db.integration.create({
+      data: { internalId: randomUUID(), organizationId: org, name: 'Shop', providerIdentifier: 'facebook', type: 'social', token: 't' },
+      select: { id: true },
+    });
+    const add = (state: 'ERROR' | 'QUEUE' | 'PUBLISHED', at: number, count = 1) => db.post.createMany({
+      data: Array.from({ length: count }, (_, i) => ({
+        organizationId: org, integrationId, state, content: '', group: randomUUID(), publishDate: new Date(at + i),
+      })),
+    });
+    const start = Date.parse('2027-07-01T10:00:00Z');
+    await add('ERROR', start, 120);
+    await add('PUBLISHED', start + DAY, 120);
+    const [repository] = repositories;
+    expect((await repository.posts(org)).map((post) => post.state)).toEqual(['PUBLISHED', 'ERROR']);
+    expect(+(await repository.nextPlanned(org))!).toBe(start + DAY);
+    expect(await repository.nextPlanned(org, new Date(start + 2 * DAY))).toBeNull();
+    await add('QUEUE', start + 3 * DAY);
+    expect(+(await repository.nextPlanned(org, new Date(start + 2 * DAY)))!).toBe(start + 3 * DAY);
+    await db.post.deleteMany({ where: { organizationId: org } });
+    await db.integration.deleteMany({ where: { organizationId: org } });
+  });
+
+  it('writes nothing for a business that closes at the same moment', async () => {
+    const model = { model: db } as never;
+    for (let i = 0; i < 5; i++) {
+      const id = await signUp();
+      const close = async () => {
+        await db.organization.update({ where: { id }, data: { deletedAt: new Date() } });
+        await new ErasureRepository(model, model, model).eraseOrganisation(id);
+      };
+      await Promise.all([
+        repositories[1].enrol(id), repositories[1].answer(id, { question: 'start', choice: null, note: 'A private note' }), close(),
+      ]);
+      expect(await repositories[0].enrol(id)).toBeNull();
+      await repositories[0].answer(id, { question: 'leave', choice: null, note: 'A private note' });
+      expect(await db.oursFirstWeek.count({ where: { organizationId: id } })).toBe(0);
+      expect(await db.oursFirstWeekAnswer.count({ where: { organizationId: id } })).toBe(0);
+    }
   });
 
   it('goes when the business is erased, and only that business’s', async () => {

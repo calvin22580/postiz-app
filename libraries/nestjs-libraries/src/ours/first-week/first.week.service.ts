@@ -44,10 +44,6 @@ const shownPost = (posts: Post[], ready: Set<string>) => {
   };
 };
 
-const daysPlanned = (posts: Post[]) => new Set(
-  posts.filter((p) => p.state !== 'ERROR').map((p) => dayjs(p.publishDate).tz(captionTimezone()).format('YYYY-MM-DD'))
-).size;
-
 // What the owner still has to do before their first post is out.
 const nextStep = (connected: boolean, ready: boolean, post: ReturnType<typeof shownPost>) =>
   post?.state === 'published' ? null
@@ -86,8 +82,8 @@ export class FirstWeekService {
       row = await this._repository.enrol(orgId);
       if (!row) return null;
     }
-    const [plan, found, posts] = await Promise.all([
-      this._repository.plan(orgId), this._repository.channels(orgId), this._repository.posts(orgId),
+    const [plan, found, posts, days] = await Promise.all([
+      this._repository.plan(orgId), this._repository.channels(orgId), this._repository.posts(orgId), this.daysPlanned(orgId),
     ]);
     if (!plan || plan.carriedTrialEndsAt) return null;
     const channels = found.map((channel) => ({
@@ -108,7 +104,7 @@ export class FirstWeekService {
       channelAt: row.channelAt ?? found.find((c) => ready.has(c.id))?.createdAt ?? null,
       scheduledAt: row.scheduledAt ?? posts[0]?.createdAt ?? null,
       publishedAt: row.publishedAt ?? (published ? published.publishedAt ?? published.publishDate : null),
-      weekAt: row.weekAt ?? (daysPlanned(posts) >= WEEK_DAYS ? now : null),
+      weekAt: row.weekAt ?? (days >= WEEK_DAYS ? now : null),
       // no trial, no waiting: that plan was paid for at the checkout
       paidAt: row.paidAt ?? (plan.status === 'active' && (!trialEndsAt || +now >= +trialEndsAt + PAID_AFTER) ? now : null),
     };
@@ -127,7 +123,7 @@ export class FirstWeekService {
       row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
       // the plan's currency while its free trial runs and will charge at the end, for the welcome email
       trial: plan.status === 'trialing' ? { currency: plan.currency } : null,
-      days: Math.min(daysPlanned(posts), WEEK_DAYS), next: nextStep(!!seen.channelAt, ready.size > 0, post),
+      days, next: nextStep(!!seen.channelAt, ready.size > 0, post),
     };
   }
 
@@ -213,6 +209,19 @@ export class FirstWeekService {
     const week = await this.current(orgId);
     if (!week) throw new NotFoundException();
     return week;
+  }
+
+  // Different days with a post, as far as the week needs. One look for each
+  // day, so a day with hundreds of posts counts the same as any other.
+  private async daysPlanned(orgId: string) {
+    const zone = captionTimezone();
+    let from: Date | undefined;
+    for (let days = 0; days < WEEK_DAYS; days++) {
+      const next = await this._repository.nextPlanned(orgId, from);
+      if (!next) return days;
+      from = dayjs.tz(dayjs(next).tz(zone).add(1, 'day').format('YYYY-MM-DD'), zone).toDate();
+    }
+    return WEEK_DAYS;
   }
 
   private channelState(channel: Channel) {

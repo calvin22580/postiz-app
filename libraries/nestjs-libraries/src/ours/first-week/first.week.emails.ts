@@ -201,7 +201,7 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
     // The yes belongs to a person: only them, and only while they own this.
     const owner = await this._plans.owner(orgId);
     if (!owner || owner.id !== row.remindersUserId) return;
-    if (!(await this._repository.claimReminder(orgId, owner.id, row.remindersSent, due, now))) return;
+    if (!(await this._repository.claimReminder(orgId, owner.id, row.remindersAt!, row.remindersSent, due, now))) return;
     await this.deliver(this._mail.selectProvider(provider), owner.email, reminderEmail(next, row));
   }
 
