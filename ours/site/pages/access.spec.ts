@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS (2026-12-23): before sign-up opens, no page may offer the trial, give the
+// OURS (2026-12-22): before sign-up opens, no page may offer the trial, give the
 // price or lead to a page that isn't there. The specs that check the price and
 // the trial build the site as it is after sign-up opens.
 import { readFileSync, readdirSync } from 'node:fs';
@@ -19,10 +19,19 @@ const pages = files(root).filter((file) => basename(file) === 'index.html').map(
 const ours = pages.filter((page) => !FROZEN.includes(page));
 const ASK = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 
-it('is what we publish until sign-up opens', () => {
+it('is built from the words in the repo', () => {
+  const live = site();
   const published = files(PUBLIC).filter((file) => file.endsWith('.html')).map((file) => relative(PUBLIC, file));
-  expect(files(root).filter((file) => file.endsWith('.html')).map((file) => relative(root, file)).sort()).toEqual(published.sort());
-  for (const page of [...published, 'sitemap.xml']) expect(readFileSync(join(PUBLIC, page), 'utf8'), page).toBe(read(page));
+  expect(files(live).filter((file) => file.endsWith('.html')).map((file) => relative(live, file)).sort()).toEqual(published.sort());
+  for (const page of [...published, 'sitemap.xml']) expect(readFileSync(join(PUBLIC, page), 'utf8'), page).toBe(readFileSync(join(live, page), 'utf8'));
+});
+
+it.each(['open', 'invitation'] as const)('keeps the spaces between sentences when %s', (part) => {
+  for (const page of ['index.html', 'sample-week/index.html']) {
+    const doc = new DOMParser().parseFromString(readFileSync(join(site(part), page), 'utf8'), 'text/html');
+    for (const words of Array.from(doc.querySelectorAll('p, dd'))) expect(words.textContent, page).not.toMatch(/[a-z][.?!][A-Z]/);
+    expect(doc.querySelector('meta[name=description]')?.getAttribute('content'), page).not.toMatch(/[a-z][.?!][A-Z]/);
+  }
 });
 
 it.each(ours)('says accounts are by invitation on %s, with no price, trial or sign-up link', (page) => {

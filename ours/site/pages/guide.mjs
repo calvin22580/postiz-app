@@ -3,6 +3,7 @@
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
 // own, is named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
 import { groups, trades } from './trades.mjs';
@@ -15,6 +16,9 @@ const source = (esc, [label, url]) => url ? `<a class="src" href="${url}">${esc(
 const rows = (esc, items) => items.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n          ');
 // The first mention of each platform links to its guide.
 const linked = (html) => ['Facebook', 'Instagram'].reduce((out, name) => out.replace(name, `<a href="/channels/${name.toLowerCase()}/">${name}</a>`), html);
+// What a reader can connect today, beside the advice on where to post.
+const waiting = platforms.some(({ name, status }) => name === 'LinkedIn Pages' && status === 'next') ? ' LinkedIn isn’t ready yet.' : '';
+const works = `Facebook Pages and Instagram professional accounts work with Kanosena today.${waiting} <a href="/connected-accounts/">See the full list</a>.`;
 const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -57,6 +61,7 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
         <p>${esc(page.lead)}</p>
         <dl>
           ${linked(rows(esc, page.plan))}
+          <div><dt>What you can connect</dt><dd>${works}</dd></div>
         </dl>
       </section>
 
@@ -117,7 +122,7 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
         <h2>Advertising rules for ${plural}</h2>
         <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
         <ul class="rows">
-          ${t.rules.map(({ h, p, src, src2 }) => `<li><h3>${esc(h)}</h3><div><p>${esc(p)}</p>${[src, src2].filter(Boolean).map(from => source(esc, from)).join(' ')}</div></li>`).join('\n          ')}
+          ${t.rules.map(({ h, p, src, src2, src3 }) => `<li><h3>${esc(h)}</h3><div><p>${esc(p)}</p>${[src, src2, src3].filter(Boolean).map(from => source(esc, from)).join(' ')}</div></li>`).join('\n          ')}
         </ul>
         <p class="fine">General information, checked on ${t.checked ?? checked}. It isn’t legal advice: check with the body named for your own situation.</p>
       </section>

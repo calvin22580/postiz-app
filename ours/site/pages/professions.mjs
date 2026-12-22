@@ -62,6 +62,18 @@ const savingsClaims = ['Promotional savings claims (ASA)', 'https://www.asa.org.
 const bedBuying = ['Bed-buying survey 2026 (National Bed Federation)', 'https://www.bedfed.org.uk/latest-nbf-research-confirms-squeeze-on-consumer-spending/'];
 const youngDrivers = ['Young people and driving careers (Opinion Matters for Samsara)', 'https://www.samsara.com/uk/blog/driving-careers-appeal-to-gen-z-but-recruitment-hurdles-persists'];
 
+// OURS (2026-12-22): visitors see every guide, but Google is offered these
+// twelve at a time. To open the next step, raise `released` and rebuild. Do it
+// about two weeks apart, once most of the last step is indexed. Guides that lean
+// on LinkedIn are in the last one, because we can't post there yet.
+const released = 1;
+const steps = [
+  ['law-firms', 'aesthetic-clinics', 'architects', 'charities', 'banks', 'mortgage-brokers', 'pubs', 'travel-agents', 'opticians', 'therapists-and-counsellors', 'builders', 'osteopaths-and-chiropractors'],
+  ['visitor-attractions', 'financial-advisers', 'car-dealers', 'nurseries-and-childminders', 'insurance-brokers', 'letting-agents', 'vets', 'tutors', 'garages', 'care-homes', 'funeral-directors', 'driving-instructors'],
+  ['recruiters', 'it-support', 'hauliers-and-couriers', 'manufacturers', 'surveyors', 'audiologists', 'pharmacies', 'solar-and-heat-pump-installers', 'childrens-classes', 'butchers-and-farm-shops', 'kitchen-and-bathroom-showrooms', 'bed-and-furniture-shops'],
+];
+export const unreleased = steps.slice(released).flat();
+
 export const professions = [
   {
     slug: 'nurseries-and-childminders',
@@ -2466,6 +2478,8 @@ export const professions = [
         h: 'Check drink offers against your nation’s law',
         p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions, such as drinking games.',
         src: ['Licensing (Scotland) Act 2005, schedule 3', 'https://www.legislation.gov.uk/asp/2005/16/schedule/3'],
+        src2: ['Irresponsible Drinks Promotions Regulations (Northern Ireland) 2012', 'https://www.legislation.gov.uk/nisr/2012/435/contents/made'],
+        src3: ['Alcohol licensing in England and Wales (GOV.UK)', 'https://www.gov.uk/guidance/alcohol-licensing'],
       },
     ],
     example: {
@@ -2668,6 +2682,7 @@ export const professions = [
         h: 'Second-hand sofas need their fire label',
         p: 'The permanent fire safety label still has to be there when you sell used upholstered furniture. New furniture no longer needs the hanging display label, since 30 October 2025. Furniture made before 1950 is exempt. Photograph the permanent label before you list a used piece.',
         src: ['Furniture fire safety changes, 2025 (GOV.UK)', 'https://www.gov.uk/government/publications/furniture-and-furnishings-fire-safety-regulations/furniture-and-furnishings-fire-safety-amendment-regulations-2025-uk'],
+        src2: ['Second-hand upholstered furniture (Business Companion)', 'https://www.businesscompanion.info/node/472/printable/pdf'],
       },
       {
         h: 'Put delivery in the price, or beside it',
@@ -2737,6 +2752,7 @@ export const professions = [
         h: 'Only offer work your licence covers',
         p: 'In Great Britain you need an operator’s licence for most vehicles over 3,500 kg, counting the trailer. A restricted licence covers your own goods only, so you can’t sell space to other firms on it. Northern Ireland has its own rules.',
         src: ['Types of goods vehicle licence (GOV.UK)', 'https://www.gov.uk/being-a-goods-vehicle-operator/types-of-licence'],
+        src2: ['Being a goods vehicle operator (GOV.UK)', 'https://www.gov.uk/being-a-goods-vehicle-operator'],
       },
       {
         h: 'Be exact about green claims',
@@ -2940,7 +2956,7 @@ export const professionResearch = {
       ['August is student account month', 'In August, “student bank account” is searched about three times as often as usual. “Switch bank account” has its high point in November.', ownSearches],
     ],
     plan: [
-      ['Where', 'Facebook first, for local news and warnings people pass on. Instagram if you have a branch team happy to be seen.'],
+      ['Where', 'Facebook first, for local news and warnings people pass on. Instagram if you have a branch team happy to be seen. News for business customers suits LinkedIn, so post that by hand.'],
       ['How often', 'Two posts a week. Keep a scam warning ready to go out the same day.'],
     ],
     dates: [
@@ -2996,7 +3012,7 @@ export const professionResearch = {
       ['Fees first, then permission', 'January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.', ownSearches],
     ],
     plan: [
-      ['Where', 'Instagram for drawings, models and finished rooms. Add Facebook if you do extensions and lofts for local families.'],
+      ['Where', 'Instagram for drawings, models and finished rooms. Add Facebook if you do extensions and lofts for local families. If you also work for developers, post on LinkedIn by hand.'],
       ['How often', 'One or two a week. A single project can fill a month.'],
     ],
     dates: [
@@ -3076,10 +3092,10 @@ export const professionResearch = {
     facts: [
       ['Six in ten use a broker', 'In a February 2026 survey of 2,059 UK adults, six in ten of those who had taken out a mortgage in the past five years used a broker.', ['Should you use a mortgage broker? (Which?)', 'https://www.which.co.uk/news/article/should-you-use-a-broker-to-get-a-mortgage-a4Hfu2W2oWa9']],
       ['It’s the reassurance they value', 'A lender’s 2026 survey asked 500 UK adults who had recently bought, remortgaged or spoken to a broker. 84% said brokers give them a sense of security.', ['Broker survey, June 2026 (Santander)', 'https://www.santander.co.uk/about-santander/media-centre/press-releases/mortgage-brokers-continue-to-score-with-homeowners']],
-      ['January is your month', '“Mortgage broker near me” goes from its lowest month, December, straight to its highest. January is more than a third above average.', ownSearches],
+      ['January is your month', '“Mortgage broker near me” has its lowest month in December. In January it’s more than a third above average.', ownSearches],
     ],
     plan: [
-      ['Where', 'Facebook for home movers and people whose deal is ending. Instagram if you help a lot of first-time buyers.'],
+      ['Where', 'Facebook for home movers and people whose deal is ending. Instagram if you help a lot of first-time buyers. If estate agents and accountants send you clients, keep in touch with them on LinkedIn by hand.'],
       ['How often', 'Two a week: one explainer, and one that shows who you are.'],
     ],
     dates: [

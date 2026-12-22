@@ -118,7 +118,7 @@ export function channelPage(platform, esc, accountsPath, more) {
     <h2>Before you schedule</h2>
     <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
     <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-    <p>Not ready to pay for a tool? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
+    <p>Only need Facebook and Instagram? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
   </section>`,
   };
 }

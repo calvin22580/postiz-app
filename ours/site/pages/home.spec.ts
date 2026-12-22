@@ -283,7 +283,7 @@ describe('your business', () => {
   it('reads as one plain headline, without the crossed-out word', () => {
     const heading = page().querySelector('h1')!;
     expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
-      'Kanosena for UK businesses Schedule a month of social media posts for cafés and pubs');
+      'Kanosena for UK businesses Schedule a month of social media posts for cafés');
     expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -293,7 +293,7 @@ describe('your business', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(word()).toBe('dog groomers');
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
-    expect(chip('Cafés and pubs').getAttribute('aria-pressed')).toBe('false');
+    expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
     expect(Array.from(document.querySelectorAll('.stack .copy'), el => el.textContent))
       .toEqual(businesses.find(({ slug }) => slug === 'pet-businesses')!.posts.map(({ copy }) => copy));
     expect(Array.from(document.querySelectorAll('.mock .business'), el => el.textContent))
@@ -336,13 +336,13 @@ describe('your business', () => {
     await start();
     get('pick').dispatchEvent(new Event('pointerdown', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(word()).toBe('cafés and pubs');
+    expect(word()).toBe('cafés');
   });
 
   it('stays still for a visitor who asked for less motion', async () => {
     await start('', true);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(word()).toBe('cafés and pubs');
+    expect(word()).toBe('cafés');
     expect(get('pause').textContent).toBe('Play examples');
   });
 

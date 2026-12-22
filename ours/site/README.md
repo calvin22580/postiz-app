@@ -28,10 +28,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 - **Two parts.** The site can go live before anyone can sign up. `public/` holds
   that first part: every page says accounts are by invitation, and the price, the
   trial and the three comparison guides are left out. The second part goes live
-  at step D8 of `ours/docs/go-live.md`, never before: change the default of
-  `sign-up` in `build-pages.mjs` to `open`, build and commit. To look at it
-  first, run `node ours/site/build-pages.mjs --sign-up open`, then the plain
-  command to go back. The words of each part sit in `access` in
+  at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
+  in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
+  `ours/site/public` to a folder of its own and run
+  `node ours/site/build-pages.mjs --sign-up open --out <that folder>`. The words of each part sit in `access` in
   `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
   comments in `home.html` and `sample-week.html`. The specs build and check both
   (`pages/site.ts`, `pages/access.spec.ts`).

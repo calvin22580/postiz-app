@@ -236,7 +236,9 @@ afterwards, every charge failed with "No such product".
    anything is wrong, close sign-up again. If all is well, do D8 straight away:
    until then the public site still says access is by invitation, with no card.
 8. Publish item 2a's wording, without waiting for D9: bring its branch up to date
-   with `main` (which now has D1's terms), run `node ours/site/build-pages.mjs`,
+   with `main` (which now has D1's terms), change `LIVE` in
+   `ours/site/build-pages.mjs` to `'open'` (until then the site says accounts are
+   by invitation and leaves out the price), run `node ours/site/build-pages.mjs`,
    commit what changes, merge it, deploy kanosena.com from `main` and read the
    homepage.
 9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the

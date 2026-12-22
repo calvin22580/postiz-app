@@ -28,6 +28,7 @@
 #short dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 36px;margin-top:26px}
 #short dt{font-weight:600}
 #short dd{font-size:16px;line-height:1.5}
+#short dl>:nth-child(3){grid-column:1/-1}
 .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:28px}
 @media(min-width:760px){.findings:has(li:nth-child(4):last-child){grid-template-columns:1fr 1fr}}
 .findings li{display:flex;flex-direction:column;padding:24px 22px 18px;border-radius:20px;background:var(--tint)}

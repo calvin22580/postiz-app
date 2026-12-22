@@ -10,7 +10,7 @@ import { trades } from './trades.mjs';
 // posts never mention rates, returns, loans or the result of a case.
 const showcase = {
   'restaurants-and-cafes': {
-    word: 'cafés and pubs',
+    word: 'cafés',
     posts: [
       { photo: 'buns', alt: 'A plate of cinnamon buns on a wooden table',
         copy: 'Cinnamon buns are back from today. Grab one with your coffee on the way in.' },
