@@ -35,7 +35,7 @@ const EmailNotificationsComponent = () => {
   const t = useT();
   const fetch = useFetch();
   const toaster = useToaster();
-  const { data, isLoading } = useEmailNotifications();
+  const { data, isLoading, mutate } = useEmailNotifications(); // OURS (2026-12-22): mutate, to show the saved choices (QA R12-002)
 
   const [localSettings, setLocalSettings] = useState<EmailNotifications>({
     sendSuccessEmails: true,
@@ -69,8 +69,9 @@ const EmailNotificationsComponent = () => {
 
       await fetch('/user/email-notifications', {
         method: 'POST',
-        body: JSON.stringify(newData),
+        body: JSON.stringify({ [key]: value }), // OURS (2026-12-22): only this switch, so a choice made in another tab is kept (QA R12-002)
       });
+      mutate(); // OURS (2026-12-22): then show every choice as saved, including another tab's (QA R12-002)
 
       toaster.show(t('settings_updated', 'Settings updated'), 'success');
     },
