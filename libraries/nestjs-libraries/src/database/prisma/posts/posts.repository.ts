@@ -2,8 +2,7 @@ import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } f
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
-import { listDateWindow } from '@gitroom/nestjs-libraries/ours/publishing/list.window'; // OURS (2026-12-21): list view keeps past drafts
-import { listWithRepeating, occurrenceFrom } from '@gitroom/nestjs-libraries/ours/publishing/repeating.posts'; // OURS (2026-12-22): repeating posts in the list view
+import { listWithRepeating } from '@gitroom/nestjs-libraries/ours/publishing/repeating.posts'; // OURS (2026-12-22): repeating posts and the date window in the list view
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
@@ -344,7 +343,13 @@ export class PostsRepository {
       }
 
       const firstDate = dayjs.utc(post.publishDate);
-      let occurrence = occurrenceFrom(firstDate, post.intervalInDays, rangeStart); // OURS (2026-12-22): the list view's next date uses the same rule
+      let occurrence = firstDate;
+      if (rangeStart.isAfter(firstDate)) {
+        const skip = Math.ceil(
+          rangeStart.diff(firstDate, 'day', true) / post.intervalInDays
+        );
+        occurrence = firstDate.add(skip * post.intervalInDays, 'day');
+      }
 
       while (!occurrence.isAfter(rangeEnd)) {
         result.push({
@@ -396,7 +401,7 @@ export class PostsRepository {
       ...stateAndDate,
       // Published posts were already posted (publishDate in the past), so fetch
       // all of them; everything else stays upcoming. Ordering handles the rest.
-      ...listDateWindow(stateFilter, dayjs.utc().toDate()), // OURS (2026-12-21): drafts show whatever their date
+      // OURS (2026-12-22): the date window (ours/publishing/list.window.ts) is added in listWithRepeating, with the same now as repeating posts
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
       intervalInDays: null as number | null,
@@ -417,12 +422,12 @@ export class PostsRepository {
       },
     };
 
-    const [posts, total] = await listWithRepeating({ where, skip, limit, stateFilter, now: dayjs.utc().toDate() }, (page) => // OURS (2026-12-22): repeating posts once, at their next date
+    const [posts, total] = await listWithRepeating({ where, skip, limit, stateFilter, orderDirection, now: dayjs.utc().toDate() }, (page) => // OURS (2026-12-22): repeating posts once, at their next date
       this._post.model.post.findMany({
-        ...page, // OURS (2026-12-22): this page's where, skip and take
         orderBy: {
           publishDate: orderDirection,
         },
+        ...page, // OURS (2026-12-22): this page's where, skip, take and order (upstream's, then id for posts of the same date)
         select: {
           id: true,
           content: true,

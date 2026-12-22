@@ -3,7 +3,9 @@
 // next date (ours/publishing/repeating.posts.ts, QA R11-001), so its row says
 // how often it repeats, in the words of the composer's Repeat Post choices
 // (components/launches/repeat.component.tsx). Called from upstream's calendar
-// card by one marked line; renders nothing for a post that doesn't repeat.
+// card by one marked line; renders nothing for a post that doesn't repeat, or
+// for a failed one, whose series has stopped (the list shows it at the date
+// it failed on).
 import { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { RepeatIcon } from '@gitroom/frontend/components/ui/icons';
@@ -11,11 +13,8 @@ import { RepeatIcon } from '@gitroom/frontend/components/ui/icons';
 type T = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 
 export const repeatText = (t: T, intervalInDays?: number | null) => {
+  if (!intervalInDays || intervalInDays < 1) return '';
   switch (intervalInDays) {
-    case undefined:
-    case null:
-    case 0:
-      return '';
     case 1: return t('ours_repeats_every_day', 'Repeats every day');
     case 2: return t('ours_repeats_every_two_days', 'Repeats every two days');
     case 3: return t('ours_repeats_every_three_days', 'Repeats every three days');
@@ -31,9 +30,14 @@ export const repeatText = (t: T, intervalInDays?: number | null) => {
   }
 };
 
-export const RepeatMarker: FC<{ intervalInDays?: number | null }> = ({ intervalInDays }) => {
+// Whether a List row shows the marker; the card also keeps a line for its
+// text below it then.
+export const showsRepeat = (intervalInDays?: number | null, state?: string) =>
+  state !== 'ERROR' && !!intervalInDays && intervalInDays >= 1;
+
+export const RepeatMarker: FC<{ intervalInDays?: number | null; state?: string }> = ({ intervalInDays, state }) => {
   const t = useT() as unknown as T;
-  const text = repeatText(t, intervalInDays);
+  const text = showsRepeat(intervalInDays, state) ? repeatText(t, intervalInDays) : '';
   return text ? (
     <div
       className="flex items-center gap-[4px] text-start text-[12px] text-textItemBlur"

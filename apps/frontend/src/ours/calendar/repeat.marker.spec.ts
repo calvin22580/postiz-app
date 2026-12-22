@@ -50,6 +50,11 @@ describe('repeatText', () => {
     expect(repeatText(english, undefined)).toBe('');
     expect(repeatText(english, 0)).toBe('');
   });
+
+  it('says nothing for an interval below one day, which no Repeat Post choice gives', () => {
+    expect(repeatText(english, -1)).toBe('');
+    expect(repeatText(english, -7)).toBe('');
+  });
 });
 
 describe('a List row', () => {
@@ -62,15 +67,15 @@ describe('a List row', () => {
     });
   });
 
-  const row = (intervalInDays: number | null, showTime: boolean) => {
+  const row = (intervalInDays: number | null, showTime: boolean, state = 'QUEUE') => {
     const post = {
       id: 'p1', group: 'p1', content: '<p>Holiday counter</p>', publishDate: '2026-12-23T11:30:00.000Z',
-      state: 'QUEUE', tags: [], creationMethod: 'UNKNOWN', intervalInDays, releaseURL: null, releaseId: null,
+      state, tags: [], creationMethod: 'UNKNOWN', intervalInDays, releaseURL: null, releaseId: null,
       integration: { id: 'a', name: 'Fog Blue', providerIdentifier: 'sandbox', picture: '' },
     } as any;
     render(h(DndProvider, { backend: HTML5Backend, children: h(CalendarItem, {
       date: newDayjs('2026-12-23 11:30:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
-      deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations: [], state: 'QUEUE',
+      deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations: [], state,
       display: 'day', showTime, post,
     } as any) }));
   };
@@ -83,6 +88,23 @@ describe('a List row', () => {
   it('says nothing on a post that does not repeat', () => {
     row(null, true);
     expect(screen.queryByTestId('repeat-marker')).toBeNull();
+  });
+
+  it('says nothing on a failed repeating post, whose series has stopped', () => {
+    row(7, true, 'ERROR');
+    expect(screen.queryByTestId('repeat-marker')).toBeNull();
+  });
+
+  // the post's text sits in an absolutely placed line: with the marker above
+  // it, its box keeps that line's height so the text stays inside the card
+  it('keeps a line for the text below the marker', () => {
+    row(7, true);
+    expect(screen.getByText('Holiday counter').parentElement!.className).toContain('min-h-[1lh]');
+  });
+
+  it('leaves the text line of a post that does not repeat as it was', () => {
+    row(null, true);
+    expect(screen.getByText('Holiday counter').parentElement!.className).not.toContain('min-h-[1lh]');
   });
 
   it('leaves the Day view, which shows each occurrence, as it was', () => {

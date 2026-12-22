@@ -2,8 +2,9 @@
 // OURS (2026-12-22): Delete Post on any occurrence of a repeating post deletes
 // the one stored post, so the whole series goes (QA R11-002). The question
 // said only "Are you sure you want to delete this post?"; for a repeating post it
-// now says every occurrence goes, past and future, and how to stop it
-// repeating instead.
+// now says plainly that the whole repeating post goes, every occurrence, past
+// and future. It gives no advice on stopping the repeat instead: that path can
+// still publish a series that has already gone out once (review of PR 215).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement as h, useEffect } from 'react';
@@ -51,11 +52,14 @@ afterEach(() => {
 const english = (_key: string, fallback: string) => fallback;
 
 describe('repeatingDeleteWarning', () => {
-  it('says every occurrence goes, past and future, and how to stop it repeating instead', () => {
-    const warning = repeatingDeleteWarning(english, 7);
-    expect(warning).toMatch(/^ This is a repeating post\./);
-    expect(warning).toMatch(/deletes the repeating post and every occurrence, past and future, not just this one/);
-    expect(warning).toMatch(/set Repeat Post to Do Not Repeat instead/);
+  it('says only that the whole repeating post goes, every occurrence, past and future', () => {
+    expect(repeatingDeleteWarning(english, 7)).toBe(
+      ' This is a repeating post. Deleting it deletes the whole repeating post, with every occurrence, past and future, not just this one.'
+    );
+  });
+
+  it('gives no advice to stop it repeating instead', () => {
+    expect(repeatingDeleteWarning(english, 7)).not.toMatch(/Do Not Repeat|stop it repeating|open it/);
   });
 
   it('says nothing for a post that does not repeat', () => {

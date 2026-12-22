@@ -79,7 +79,7 @@ import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
-import { RepeatMarker } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
+import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 // Extend dayjs with necessary plugins
@@ -1530,14 +1530,14 @@ export const CalendarItem: FC<{
         >
           {/* OURS (2026-11-21): Sandbox label stays on the row after approval */}
           <SandboxCalendarMarker identifier={post.integration?.providerIdentifier} display={display} />
-          {showTime && <RepeatMarker intervalInDays={post.intervalInDays} />}{/* OURS (2026-12-22): List names a repeating post's interval (QA R11-001) */}
+          {showTime && <RepeatMarker intervalInDays={post.intervalInDays} state={state} />}{/* OURS (2026-12-22): List names a repeating post's interval, not a failed one's (QA R11-001) */}
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
             {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
             {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
-            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
-            <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
+            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. */}
+            <div className={clsx('w-full relative', (assistant || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
                 {calendarCardText(post.content) ||
