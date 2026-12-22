@@ -76,6 +76,8 @@ const Findings: FC<{ data: PostResults }> = ({ data }) => {
       ? `Posts on ${g.label}s`
       : g.key === 'none'
       ? 'Posts without a graphic'
+      : g.key === 'photo'
+      ? 'Posts with your own photo'
       : `Posts with the “${g.label}” graphic`;
   return (
     <Card testId="results-findings">

@@ -14,6 +14,8 @@ const { useCaptionGraphic } = vi.hoisted(() => ({
 const serverFetch = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ useCaptionGraphic }));
+// photo touch-ups: the photo picker loads the owner's photos itself; not under test here
+vi.mock('@gitroom/frontend/ours/photos/caption.photo.picker', () => ({ CaptionPhotoPicker: () => null }));
 
 afterEach(() => {
   cleanup();

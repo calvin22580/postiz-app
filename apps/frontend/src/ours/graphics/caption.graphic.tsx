@@ -1,11 +1,13 @@
 'use client';
 // OURS: a caption's graphic. Before approval: a live preview and a choice of
-// layout. After approval: the image that was attached to the scheduled post.
+// layout, or (photo touch-ups) one of the owner's own photos instead. After
+// approval: the image that was attached to the scheduled post.
 import { FC, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useCaptionGraphic } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { CaptionPhotoPicker } from '@gitroom/frontend/ours/photos/caption.photo.picker';
 
 const LAYOUTS = [
   { key: 'statement', label: 'Statement' },
@@ -41,17 +43,25 @@ export const CaptionGraphic: FC<{
 }> = ({ caption, brandVersion, onChanged, disabled = false, onSaving }) => {
   const fetch = useFetch();
   const approved = caption.status === 'APPROVED';
-  const hasGraphic = approved ? !!caption.graphic.path : !!caption.graphic.layout;
+  const photo = caption.graphic.photo;
+  const hasGraphic = approved ? !!caption.graphic.path : !!caption.graphic.layout || !!photo;
   const { data: preview, error } = useCaptionGraphic(
     caption.id,
-    !approved && hasGraphic && brandVersion !== null
-      ? // facts change when the caption is rewritten, and so can the graphic.
-        // QA R11-003: the kit as of the post's version too, so a reload that
-        // brings a new version never keeps an older picture.
-        `${caption.graphic.layout}-${caption.graphic.profileVersion}-${caption.graphic.brandVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
+    !approved && hasGraphic
+      ? photo
+        ? // a photo changes when it is touched up or another version is chosen
+          `photo-${photo.id}-${photo.version}`
+        : brandVersion !== null
+          ? // facts change when the caption is rewritten, and so can the graphic.
+            // QA R11-003: the kit as of the post's version too, so a reload that
+            // brings a new version never keeps an older picture.
+            `${caption.graphic.layout}-${caption.graphic.profileVersion}-${caption.graphic.brandVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
+          : null
       : null
   );
   const [saving, setSaving] = useState(false);
+  // a photo choice is saving: the layout waits for it
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const size = caption.graphic.size;
 
@@ -91,12 +101,17 @@ export const CaptionGraphic: FC<{
         <Frame caption={caption}>
           <img
             src={caption.graphic.path}
-            alt="Graphic attached to this post"
-            className="h-full w-full object-cover"
+            alt="Image attached to this post"
+            className="h-full w-full object-contain"
             data-testid="caption-graphic-image"
           />
         </Frame>
-        <span className="text-[12px] text-textItemBlur">Attached to the post</span>
+        <span className="text-[12px] text-textItemBlur w-[180px] mobile:w-full">
+          Attached to the post
+          {caption.graphic.madeWithAi && (
+            <span data-testid="caption-graphic-ai-label">. Touched up, so it’s labelled “made with AI” where the platform allows</span>
+          )}
+        </span>
       </div>
     );
   }
@@ -108,13 +123,13 @@ export const CaptionGraphic: FC<{
           {preview ? (
             <img
               src={preview}
-              alt={`${labelOf(caption.graphic.layout)} graphic for this post`}
-              className="h-full w-full object-cover"
+              alt={photo ? 'Your photo for this post' : `${labelOf(caption.graphic.layout)} graphic for this post`}
+              className={photo ? 'h-full w-full object-contain' : 'h-full w-full object-cover'}
               data-testid="caption-graphic-image"
             />
           ) : error ? (
             <span className="px-[12px] text-center text-[12px] text-textItemBlur">
-              We couldn’t draw this graphic.
+              {photo ? 'We couldn’t show this photo.' : 'We couldn’t draw this graphic.'}
             </span>
           ) : (
             <div className="h-full w-full bg-newBgLineColor animate-pulse" />
@@ -129,11 +144,16 @@ export const CaptionGraphic: FC<{
         <span className="sr-only">Graphic layout</span>
         <select
           value={caption.graphic.choice}
-          disabled={saving || disabled}
+          disabled={saving || photoSaving || disabled}
           onChange={(e) => choose(e.target.value)}
           data-testid="caption-graphic-layout"
           className="h-[32px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[8px] text-[13px]"
         >
+          {photo && (
+            <option value="photo" disabled>
+              Your photo
+            </option>
+          )}
           <option value="auto">Automatic</option>
           {LAYOUTS.map((l) => (
             <option key={l.key} value={l.key}>
@@ -142,12 +162,28 @@ export const CaptionGraphic: FC<{
           ))}
           <option value="none">No graphic</option>
         </select>
-        {size && hasGraphic && (
+        {photo ? (
           <span className="text-[12px] text-textItemBlur" data-testid="caption-graphic-info">
-            {labelOf(caption.graphic.layout)}, {size.width} × {size.height} px
+            Your photo{photo.edited ? (photo.demo ? ', demo touch-up' : ', edited with AI') : ''}
           </span>
+        ) : (
+          size &&
+          hasGraphic && (
+            <span className="text-[12px] text-textItemBlur" data-testid="caption-graphic-info">
+              {labelOf(caption.graphic.layout)}, {size.width} × {size.height} px
+            </span>
+          )
         )}
       </label>
+      <CaptionPhotoPicker
+        caption={caption}
+        onChanged={onChanged}
+        disabled={saving || disabled}
+        onSaving={(on) => {
+          setPhotoSaving(on);
+          onSaving?.(on);
+        }}
+      />
       {message && (
         <div role="alert" className="text-[13px] w-[180px] mobile:w-full">
           {message}
