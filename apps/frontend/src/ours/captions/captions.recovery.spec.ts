@@ -28,9 +28,16 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => currentUser.value,
 }));
-vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
-  useBrandKit: () => ({}),
-}));
+// QA R11-003: the brand kit is cached like the week, so a test can see it
+// reload with the posts
+const loadBrandKit = vi.hoisted(() => vi.fn(async () => ({ colour: '#123456', chosen: true, hasLogo: false, updatedAt: null })));
+vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', async () => {
+  const { default: useSWR } = await import('swr');
+  return {
+    BRAND_KIT_KEY: 'ours-brand-kit',
+    useBrandKit: () => useSWR('ours-brand-kit', loadBrandKit, { revalidateOnFocus: false }),
+  };
+});
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => ({}),
 }));
@@ -138,6 +145,7 @@ let reloadSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   setUserTimezone('Europe/London');
   request.mockReset();
+  loadBrandKit.mockClear();
   currentUser.value = { orgId: 'org-a' };
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
@@ -237,7 +245,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       channelId: null, postId: null, calendar: null, approvedAt: null, editedAt: null,
       rejectedAt: null, rejectReason: null, rewritesLeft: 5, previousText: null,
       maxLength: 2000, notInProfile: [],
-      graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+      graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
     })),
   });
 
@@ -560,6 +568,23 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       expect(callsFor('/ours/captions')).toBe(2);
       expect(screen.getByText('Hold until the pilot confirms stock.')).toBeTruthy();
       expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+    });
+
+    // the post's version includes the brand kit its graphic is drawn with: a
+    // kit changed in another tab reloads with it, for one post or for all
+    it.each(['one approval', 'approve all'])('reloads the brand kit with the posts after a refusal (%s)', async (how) => {
+      const week = await open(changed);
+      expect(loadBrandKit).toHaveBeenCalledTimes(1);
+      week.captions[0] = { ...week.captions[0], version: 'v-1b' };
+      if (how === 'one approval') {
+        await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      } else {
+        fireEvent.click(screen.getByTestId('captions-approve-all'));
+        await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(loadBrandKit).toHaveBeenCalledTimes(2);
     });
   });
 

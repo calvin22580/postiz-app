@@ -67,6 +67,9 @@ export interface Caption {
     // the image attached to the scheduled post, once approved
     path: string | null;
     profileVersion: number | null;
+    // QA R11-003: when the brand kit it is drawn with last changed, as of
+    // this version of the post (null: none chosen)
+    brandVersion: number | null;
   };
 }
 

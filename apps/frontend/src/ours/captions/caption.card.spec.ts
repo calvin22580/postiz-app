@@ -51,7 +51,7 @@ const caption = (over: Partial<Caption> = {}): Caption => ({
   previousText: null,
   maxLength: 63206,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
   ...over,
 });
 
@@ -516,5 +516,23 @@ describe('approving a post that changed since it was shown', () => {
     expect(screen.queryByText(/Check it before approving/)).toBeNull();
     view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
     expect(screen.queryByText(/Check it before approving/)).toBeNull();
+  });
+
+  it('doesn’t bring the notice back when the post is restored, or keep it while editing or rewriting', async () => {
+    serverFetch.mockResolvedValue(changed());
+    const view = render(card(props()));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+    // restored in another tab: the owner hasn't just tried to approve it
+    view.rerender(card(props()));
+    expect(screen.queryByText(/Check it before approving/)).toBeNull();
+    for (const action of ['caption-edit', 'caption-rewrite']) {
+      await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+      expect(screen.getByTestId('caption-error').textContent).toContain('Check it before approving');
+      fireEvent.click(screen.getByTestId(action));
+      expect(screen.queryByText(/Check it before approving/)).toBeNull();
+      view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+      view.rerender(card(props()));
+    }
   });
 });

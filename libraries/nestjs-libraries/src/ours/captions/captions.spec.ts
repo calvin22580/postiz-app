@@ -371,6 +371,8 @@ const SAVED_AT = new Date('2029-12-31T09:00:00.000Z');
 const PROFILE_AT = new Date('2030-01-01T00:00:00Z');
 const SEEN = captionVersion({ updatedAt: SAVED_AT }, { profile: PROFILE_AT, brandKit: null });
 const PLAIN = SAVED_AT.toISOString();
+// what a graphic drawn from that profile, and no brand kit, reports
+const DRAWN = { profile: PROFILE_AT, brandKit: null as Date | null };
 
 const makeService = () => {
   const repo = {
@@ -423,7 +425,7 @@ const makeService = () => {
   };
   const graphics = {
     // no graphic unless a test draws one
-    render: vi.fn(async (): Promise<{ png: Buffer; layout: string } | null> => null),
+    render: vi.fn(async (): Promise<{ png: Buffer; layout: string; drawnFrom: { profile: Date | null; brandKit: Date | null } } | null> => null),
     saveToMediaLibrary: vi.fn(async () => ({ id: 'media-1', path: 'http://localhost:4200/uploads/2030/01/01/abc.png' })),
     removeFromMediaLibrary: vi.fn(async () => undefined),
     // QA R11-003: no brand kit chosen yet unless a test sets one
@@ -612,8 +614,8 @@ describe('CaptionService.approve', () => {
       const { service, repo, posts } = makeService();
       repo.getDraft.mockResolvedValue(draft());
       repo.getVersions.mockResolvedValueOnce([
-        { id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT },
-        { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT },
+        { id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor },
+        { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor },
       ]);
       await service.approve('org-1', 'd1', 'sbx', undefined, SEEN, [
         { id: 'd2', version: SEEN },
@@ -641,9 +643,9 @@ describe('CaptionService.approve', () => {
       repo.getDraft.mockResolvedValue(draft());
       const batch = [{ id: 'd2', version: SEEN }, { id: 'd3', version: SEEN }];
       for (const now of [
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }, { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: LATER }],
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }],
-        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT }, { id: 'd3', status: 'REJECTED', updatedAt: SAVED_AT }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }, { id: 'd3', status: 'PENDING_APPROVAL', updatedAt: LATER, scheduledFor: draft().scheduledFor }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }],
+        [{ id: 'd2', status: 'PENDING_APPROVAL', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }, { id: 'd3', status: 'REJECTED', updatedAt: SAVED_AT, scheduledFor: draft().scheduledFor }],
       ]) {
         repo.getVersions.mockResolvedValueOnce(now);
         await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN, batch)).rejects.toMatchObject(changed);
@@ -732,6 +734,43 @@ describe('CaptionService.approve', () => {
         PLAIN,
       ]);
       expect(graphics.brandKitUpdatedAt).toHaveBeenCalledWith('org-1');
+      // the preview's key follows the brand kit of this version, as it does the profile
+      expect(week?.captions.map((c) => c.graphic.brandVersion)).toEqual([LATER.getTime(), LATER.getTime()]);
+      expect(week?.captions[0].graphic.profileVersion).toBe(PROFILE_AT.getTime());
+    });
+
+    // P1: the profile or brand kit changes after the version was checked,
+    // while the plan allowance is claimed and the post is held
+    it.each([
+      ['profile', { profile: LATER, brandKit: null }],
+      ['brand kit', { profile: PROFILE_AT, brandKit: LATER }],
+    ])('approves nothing when the %s changes before its graphic is drawn', async (_, used) => {
+      const { service, repo, posts, plans, graphics } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: used });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
+      expect(repo.claimForApproval).toHaveBeenCalledTimes(1);
+      expect(graphics.saveToMediaLibrary).not.toHaveBeenCalled();
+      expect(posts.createPost).not.toHaveBeenCalled();
+      // back as it was, at the version the owner saw, with the allowance returned
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      expect(plans.giveBack).toHaveBeenCalledTimes(1);
+      // drawn from what was shown, it is approved
+      graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
+      await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      expect(posts.createPost).toHaveBeenCalledTimes(1);
+    });
+
+    it('approves nothing when no graphic could be drawn because the profile changed meanwhile', async () => {
+      const { service, repo, posts, plans, profiles } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      profiles.getProfile
+        .mockResolvedValueOnce({ profile: { status: 'READY', fields: profileFields(), updatedAt: PROFILE_AT } })
+        .mockResolvedValueOnce({ profile: { status: 'READY', fields: profileFields(), updatedAt: LATER } });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
+      expect(posts.createPost).not.toHaveBeenCalled();
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      expect(plans.giveBack).toHaveBeenCalledTimes(1);
     });
 
     it('puts a post whose scheduling failed back at the version the owner saw, so their retry works', async () => {
@@ -869,7 +908,7 @@ describe('CaptionService graphics', () => {
   it('attaches the drawn graphic to the scheduled post', async () => {
     const { service, repo, posts, graphics } = makeService();
     repo.getDraft.mockResolvedValue(draft({ graphicLayout: 'card' }));
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
     await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
 
     expect(graphics.render).toHaveBeenCalledWith('org-1', {
@@ -899,7 +938,7 @@ describe('CaptionService graphics', () => {
     repo.getDraft.mockResolvedValue(draft());
     graphics.render.mockRejectedValueOnce(new Error('font missing'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
     graphics.saveToMediaLibrary.mockRejectedValueOnce(new Error('storage down'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
     expect(posts.createPost).not.toHaveBeenCalled();
@@ -909,7 +948,7 @@ describe('CaptionService graphics', () => {
   it('takes the graphic out of the media library again if the post can’t be scheduled', async () => {
     const { service, repo, posts, graphics } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
     posts.createPost.mockRejectedValueOnce(new Error('db down'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
     expect(graphics.removeFromMediaLibrary).toHaveBeenCalledWith('org-1', 'media-1');
@@ -2328,7 +2367,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     expect(body.posts[0].settings).toEqual({ __type: 'discord', channel: '1234567890' });
 
     repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'card' }));
-    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card', drawnFrom: DRAWN });
     await expect(service.approve('org-1', 'd1', 'pin', undefined, SEEN)).rejects.toThrow('Choose a board for this post first.');
     await service.approve('org-1', 'd1', 'pin', '987654', SEEN);
     [, body] = posts.createPost.mock.calls[1] as unknown as [string, any];

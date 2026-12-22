@@ -31,7 +31,7 @@ import {
   readError,
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { useBrandKit } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { BRAND_KIT_KEY, useBrandKit } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -505,7 +505,9 @@ const ApproveAll: FC<{
   waiting: Caption[];
   destinationFor: (caption: Caption) => Destination | null;
   batch: Batch;
-}> = ({ waiting: allWaiting, destinationFor, batch }) => {
+  // the brand kit the previews are drawn with
+  brandVersion?: string | null;
+}> = ({ waiting: allWaiting, destinationFor, batch, brandVersion = null }) => {
   const fetch = useFetch();
   const [confirming, setConfirming] = useState<string | null>(null);
   const waiting = allWaiting.flatMap((caption) => {
@@ -515,9 +517,11 @@ const ApproveAll: FC<{
   const leftOut = allWaiting.length - waiting.length;
   // Each confirmation belongs to these exact posts and destinations. A new
   // render with the same values is fine. Losing and regaining a channel is not.
-  const plan = JSON.stringify(waiting.map(({ caption, to }) => [
+  // QA R11-003: nor is a new brand kit, which changes the pictures at once,
+  // before the posts' versions reload.
+  const plan = JSON.stringify([brandVersion, waiting.map(({ caption, to }) => [
     caption.id, caption.version, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
-  ]));
+  ])]);
   if (confirming !== null && confirming !== plan) setConfirming(null);
   const current = useRef<{ running: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -577,7 +581,8 @@ const ApproveAll: FC<{
         // Only a refusal of this one post (400) lets the rest go on. Anything
         // else (a post gone, a clash, the session) stops the batch.
         if (res.status !== 400) {
-          result.halted = true;
+          // only when there are posts after it still waiting
+          result.halted = i < waiting.length - 1;
           break;
         }
       }
@@ -655,7 +660,8 @@ const ReviewBar: FC<{
   destinationFor: (caption: Caption) => Destination | null;
   manualOnly: boolean;
   batch: Batch;
-}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch }) => {
+  brandVersion: string | null;
+}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch, brandVersion }) => {
   if (!week.captions.length) {
     return <ApproveAll batch={batch} waiting={[]} destinationFor={destinationFor} />;
   }
@@ -699,7 +705,7 @@ const ReviewBar: FC<{
       </div>
       {/* A channel refresh can remove every destination while a batch is running.
           Keep its result visible. ApproveAll hides the action if none are ready. */}
-      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} />
+      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} brandVersion={brandVersion} />
     </div>
   );
 };
@@ -865,6 +871,7 @@ const WeekList: FC<{
         setFilter={setFilter}
         destinationFor={destinationFor}
         manualOnly={manualOnly}
+        brandVersion={brandVersion}
       />
       {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
@@ -922,6 +929,12 @@ export const CaptionsPage: FC = () => {
   const memory = useBrandMemory();
   const fetch = useFetch();
   const { mutate: mutateWeek } = useSWRConfig();
+  // QA R11-003: a post's version includes the brand kit its graphic is drawn
+  // with, so the kit (its panel and the previews) reloads with the week
+  const reloadWeek = useCallback(() => {
+    void mutateWeek(BRAND_KIT_KEY);
+    return mutate();
+  }, [mutate, mutateWeek]);
   // one start at a time, even from a quick double click
   const writing = useRef(false);
   // the business a start, or its error, is for: neither shows on another
@@ -937,7 +950,7 @@ export const CaptionsPage: FC = () => {
     viewedOrg,
     switchedBusiness ? undefined : data?.week?.id,
     isValidating,
-    canRefreshWeek ? mutate : undefined
+    canRefreshWeek ? reloadWeek : undefined
   );
   // Use the week's existing switch guard so a reconnect cannot dismiss the
   // reload request or fetch more data under the previous business's key.
@@ -1210,7 +1223,7 @@ export const CaptionsPage: FC = () => {
           week={week}
           availability={availability}
           batch={batch}
-          onChanged={() => mutate()}
+          onChanged={reloadWeek}
         />
       )}
 

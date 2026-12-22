@@ -39,8 +39,10 @@ export const CaptionGraphic: FC<{
   const { data: preview, error } = useCaptionGraphic(
     caption.id,
     !approved && hasGraphic && brandVersion !== null
-      ? // facts change when the caption is rewritten, and so can the graphic
-        `${caption.graphic.layout}-${caption.graphic.profileVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
+      ? // facts change when the caption is rewritten, and so can the graphic.
+        // QA R11-003: the kit as of the post's version too, so a reload that
+        // brings a new version never keeps an older picture.
+        `${caption.graphic.layout}-${caption.graphic.profileVersion}-${caption.graphic.brandVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
       : null
   );
   const [saving, setSaving] = useState(false);

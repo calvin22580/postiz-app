@@ -642,11 +642,21 @@ export class CaptionService {
     let mediaId: string | null = null;
     // why the channel's own rules refused the post, to tell the owner
     let refused = '';
+    // QA R11-003: the profile or brand kit changed while this was approved
+    let changed = false;
     try {
       // the graphic is drawn now, from the profile and brand kit as they are,
       // and saved to the media library so the post carries it
       const image = [] as { id: string; path: string }[];
       const graphic = await this.renderDraftGraphic(orgId, draft);
+      // Only from the profile and brand kit checked above: a change since
+      // would put a picture on the post that the owner never saw. With no
+      // picture drawn, they are read again now, after the drawing.
+      const used = graphic?.drawnFrom ?? (this.graphicLayoutFor(draft) ? await this.drawnFrom(orgId) : null);
+      if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
+        changed = true;
+        throw new Error('the profile or brand kit changed after the version was checked');
+      }
       if (graphic) {
         const media = await this._graphicService.saveToMediaLibrary(orgId, graphic.png);
         image.push(media);
@@ -708,6 +718,8 @@ export class CaptionService {
         // back as it was, at the version the owner saw, so a retry works
         await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        // the screen reloads the post with its new graphic, and "Approve all" stops
+        if (changed) throw changedSinceSeen();
         throw new HttpException(
           refused
             ? `${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`
@@ -1193,6 +1205,9 @@ export class CaptionService {
           path: d.graphicPath,
           // changes when the profile does, so previews redraw
           profileVersion: profile ? new Date(profile.updatedAt).getTime() : null,
+          // QA R11-003: the same for the brand kit, so a reload that brings a
+          // new version always brings the picture it was drawn with
+          brandVersion: drawnFrom?.brandKit ? new Date(drawnFrom.brandKit).getTime() : null,
         },
       })),
     };

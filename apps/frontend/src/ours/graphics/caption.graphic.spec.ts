@@ -39,7 +39,7 @@ const caption = (over: Partial<Caption> = {}): Caption => ({
   previousText: null,
   maxLength: 63206,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1 },
+  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1, brandVersion: null },
   ...over,
 });
 const versions = () => useCaptionGraphic.mock.calls.map(([, version]) => version);
@@ -64,11 +64,29 @@ it('asks for the preview with the brand kit in its key once the kit is known', (
 it('shows an approved post’s attached graphic straight away, without a preview', () => {
   render(
     createElement(CaptionGraphic, {
-      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1 } }),
+      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1, brandVersion: null } }),
       brandVersion: null,
       onChanged: vi.fn(),
     })
   );
   expect(screen.getByTestId('caption-graphic-image').getAttribute('src')).toBe('/uploads/g.png');
   expect(new Set(versions())).toEqual(new Set([null]));
+});
+
+// QA R11-003: another tab changed the brand kit. The approval answered 409
+// and the week reloaded with a new version, while this tab's own copy of the
+// kit is unchanged. The old picture must not stay on screen.
+it('asks for a new preview when the week reloads with a newer brand kit, even if this tab’s kit hasn’t', () => {
+  const props = { brandVersion: '#123456-2026-12-01', onChanged: vi.fn() };
+  const before = caption({ graphic: { ...caption().graphic, brandVersion: 1 } });
+  const view = render(createElement(CaptionGraphic, { caption: before, ...props }));
+  const old = versions().at(-1);
+  useCaptionGraphic.mockClear();
+  const after = caption({
+    version: '2026-12-12T09:00:00.000Z~1~2',
+    graphic: { ...caption().graphic, brandVersion: 2 },
+  });
+  view.rerender(createElement(CaptionGraphic, { caption: after, ...props }));
+  expect(versions().at(-1)).not.toBeNull();
+  expect(versions().at(-1)).not.toBe(old);
 });

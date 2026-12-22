@@ -177,7 +177,10 @@ export const CaptionCard: FC<{
   // (for example by "Approve all") or rejected meanwhile, the panels close
   const mode: Mode = caption.status === 'PENDING_APPROVAL' ? chosenMode : 'view';
   useEffect(() => {
-    if (caption.status !== 'PENDING_APPROVAL') setMode('view');
+    if (caption.status !== 'PENDING_APPROVAL') {
+      setMode('view');
+      setChangedNotice(null);
+    }
   }, [caption.status]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
@@ -690,6 +693,7 @@ export const CaptionCard: FC<{
               onClick={() => {
                 setDraft(caption.text);
                 setError(null);
+                setChangedNotice(null);
                 setMode('edit');
               }}
             >
@@ -700,6 +704,7 @@ export const CaptionCard: FC<{
               disabled={!!busy || !canRewrite}
               onClick={() => {
                 setError(null);
+                setChangedNotice(null);
                 setMode('rewrite');
               }}
             >
