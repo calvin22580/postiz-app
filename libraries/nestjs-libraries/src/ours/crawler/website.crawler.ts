@@ -10,6 +10,7 @@ import {
   forOurCountry,
   isBlogFront,
   isPostSitemap,
+  laterPage,
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
   pageAddress,
@@ -17,6 +18,7 @@ import {
   PRIORITY,
   saysTheSame,
   shownElsewhere,
+  siteAddress,
   SiteAddress,
   SiteAddresses,
   siteKey,
@@ -24,6 +26,7 @@ import {
   SKIP_PATH,
   usefulSitemaps,
 } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
+import { productPages, SHOP_PRODUCTS } from '@gitroom/nestjs-libraries/ours/crawler/shop.products';
 import {
   assertPublicUrl,
   crawlerAllowsPrivate,
@@ -49,6 +52,10 @@ const MAX_REST_MS = 120_000;
 const MAX_REFUSED = 500;
 // fewer characters than this is a page we couldn't really read
 export const MIN_PAGE_CHARS = 200;
+// A contact page can be shorter than that and still say something
+const MIN_OWN_CHARS = 40;
+// How many pages of a blog's own list are opened to find older posts
+const MAX_LIST_PAGES = 4;
 
 export interface CrawledPage {
   url: string;
@@ -264,6 +271,7 @@ export class WebsiteCrawler {
     const { allowPrivate, fetchImpl, ...begun } = await this.begin(start, options);
     let { robots } = begun;
     let country = false;
+    let products = new Map<string, string>();
 
     const open = async (address: URL) => {
       const url = country ? forOurCountry(address) : address;
@@ -272,6 +280,8 @@ export class WebsiteCrawler {
         if (country) finalUrl.searchParams.delete('country');
         return { ...cleanHtml(page.html, page.finalUrl, { ownWordsOnly: true }), finalUrl };
       };
+      const product = products.get(address.pathname.toLowerCase());
+      if (product) return clean({ finalUrl: url.toString(), html: product });
       if (options.source && options.sourceFor !== 'empty') {
         return clean(await options.source.open(url));
       }
@@ -288,6 +298,12 @@ export class WebsiteCrawler {
           : NOT_OPENED
       );
     });
+    if (!first.title && !first.text) {
+      // seen once on a site that was fine a moment later, and everything else
+      // is found from here
+      await sleep(options.pauseMs ?? 1000);
+      first = await open(start).catch(() => first);
+    }
     if (!sameSite(first.finalUrl, start) || shownElsewhere(first.country)) {
       country = true;
       const ours = await open(start).catch(() => null);
@@ -310,6 +326,13 @@ export class WebsiteCrawler {
     const addresses = new SiteAddresses(homeUrl, first.versions);
     first.links.forEach((l) => addresses.add(l, { onHome: true }));
     await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
+    if (first.country && robots.isAllowed(SHOP_PRODUCTS)) {
+      const list = new URL(SHOP_PRODUCTS, homeUrl);
+      products = await this.request(country ? forOurCountry(list) : list, fetchImpl, allowPrivate, 'application/json')
+        .then(async (res) => (res.ok ? productPages(await this.readBody(res), first.currency) : products))
+        .catch(() => products);
+      products.forEach((_, path) => addresses.add(new URL(path, homeUrl).toString()));
+    }
 
     const pages: SitePage[] = [{ ...pageOnly(first), url: canonical(homeUrl), kind: 'page' }];
     const skipped: CrawlResult['skipped'] = [];
@@ -323,9 +346,9 @@ export class WebsiteCrawler {
       });
     await progress(first.title);
 
-    // main pages until only the posts' share is left, then posts, then
-    // whatever main pages there is still room for
-    const mainShare = maxPages - Math.min(MAX_SITE_POSTS, Math.floor((maxPages * 2) / 3));
+    // half for main pages, then posts, then whatever main pages there is
+    // still room for
+    const mainShare = Math.ceil(maxPages / 2);
     const next = (): SiteAddress | null =>
       (count('page') < mainShare ? addresses.next('page') : null) ||
       (count('post') < MAX_SITE_POSTS ? addresses.next('post') : null) ||
@@ -350,16 +373,29 @@ export class WebsiteCrawler {
         await sleep(0);
         continue;
       }
-      await sleep(pause);
+      if (!products.has(url.pathname.toLowerCase())) await sleep(pause);
       try {
         const page = await open(url);
         if (!sameSite(page.finalUrl, homeUrl)) {
+          addresses.missing(target.url);
           skipped.push({ url: target.url, reason: 'left the site' });
           continue;
         }
-        const posts = isBlogFront(page.finalUrl.pathname) ? ('linked' as const) : undefined;
-        page.links.forEach((l) => addresses.add(l, { posts }));
-        const key = canonical(page.finalUrl);
+        if (isBlogFront(page.finalUrl.pathname)) {
+          page.links.forEach((l) => addresses.add(l, { posts: 'linked' }));
+          // older posts are on the list's next pages
+          let links = page.links;
+          for (let n = 2; n <= MAX_LIST_PAGES && Date.now() < until; n++) {
+            const more = laterPage(page.finalUrl, links, n);
+            if (!more || !robots.isAllowed(more.pathname + more.search)) break;
+            await sleep(pause);
+            links = await open(more).then((p) => p.links, () => []);
+            links.forEach((l) => addresses.add(l, { posts: 'linked' }));
+          }
+        } else {
+          page.links.forEach((l) => addresses.add(l));
+        }
+        const key = siteAddress(page.finalUrl, homeUrl);
         if (addresses.otherVersion(page.finalUrl.pathname) || pages.some((p) => p.url === key)) continue;
         const day = page.publishedOn || writtenDay(page.text);
         const kind = page.article || (target.kind === 'post' && (!target.likely || !!day)) ? 'post' : 'page';
@@ -386,10 +422,12 @@ export class WebsiteCrawler {
     this._logger.log(
       `Read ${count('page')} pages and ${count('post')} posts from ${homeUrl.hostname}, skipped ${skipped.length}`
     );
-    return {
-      pages: dropRepeatedLines(pages).filter((p, i) => i === 0 || p.text.length >= MIN_PAGE_CHARS),
-      skipped,
-    };
+    const told = dropRepeatedLines(pages).filter((p, i) => {
+      if (i === 0 || p.text.length >= MIN_OWN_CHARS) return true;
+      skipped.push({ url: p.url, reason: 'says too little' });
+      return false;
+    });
+    return { pages: told, skipped };
   }
 
   // The addresses in the site's own sitemaps: the ones robots.txt names, or
@@ -541,6 +579,9 @@ export class WebsiteCrawler {
         }
         chunks.push(value);
       }
+    } catch (e) {
+      // some servers send less or more than they say, and browsers show that
+      if (!chunks.length) throw e;
     } finally {
       clearTimeout(timer);
     }

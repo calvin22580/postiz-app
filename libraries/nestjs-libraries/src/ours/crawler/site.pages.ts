@@ -26,19 +26,32 @@ export const canonical = (u: URL) => {
   return c.toString();
 };
 
-// A link as the address of a page on this site, without its query, or null
-// when it leads elsewhere or to a file.
-export const pageAddress = (link: string, home: URL): URL | null => {
-  let u: URL;
+const pageLink = (link: string) => {
   try {
-    u = new URL(link);
+    const u = new URL(link);
+    return ['http:', 'https:'].includes(u.protocol) ? u : null;
   } catch {
     return null;
   }
-  if (!['http:', 'https:'].includes(u.protocol) || siteKey(u.hostname) !== siteKey(home.hostname)) return null;
+};
+
+// A link as the address of a page on this site, without its query, or null
+// when it leads elsewhere or to a file.
+export const pageAddress = (link: string, home: URL): URL | null => {
+  const u = pageLink(link);
+  if (!u || siteKey(u.hostname) !== siteKey(home.hostname)) return null;
   if (SKIP_EXT.test(u.pathname.toLowerCase())) return null;
   u.search = '';
   return u;
+};
+
+// The same page has one address here, with or without "www." or "https".
+export const siteAddress = (u: URL, home: URL) => {
+  const c = new URL(u);
+  c.protocol = home.protocol;
+  c.hostname = home.hostname;
+  c.port = home.port;
+  return canonical(c);
 };
 
 // The most pages read from one site, and how many of them may be posts.
@@ -68,6 +81,8 @@ export interface SiteAddress {
 
 const BLOG_FOLDER = /^(blogs?|news|articles?|journal|stories|insights|advice|guides?|updates|tips|latest|press|magazine|posts?)$/;
 const LISTING = /^(category|categories|tag|tags|tagged|topics?|author|page|archive)$/;
+// the second and later pages of a list, which only lead to posts
+const LATER_PAGE = /\/page\/\d+\/?$/;
 
 // A whole site has pages with all sorts of names, so here the rules above
 // match whole words: "/range" but not "/plumber-newtongrange", "/legal" but
@@ -83,14 +98,48 @@ const TELLING = [
 const NOT_READ = [
   /^(log-?in|sign-?(in|up)|register|(my-)?account|basket|cart|checkout|search|feed|tags?|tagged|author|cdn-cgi|wp-(admin|json|login.*))$/,
   /^(privacy|cookies?|terms|legal)(-(policy|policies|notice|statement|information|settings|preferences|and|of|conditions?|use)\b.*)?$/,
+  /-(privacy|cookies?)-(policy|notice|statement)$|^thank-?you$/,
 ];
 
-const partsOf = (path: string) => path.toLowerCase().split('/').filter(Boolean);
+// The parts of a path, without the country or language it may start with
+// (/uk/en/about, /en-gb/about).
+const partsOf = (path: string) => {
+  const parts = path.toLowerCase().split('/').filter(Boolean);
+  const from = parts.findIndex((p) => !/^[a-z]{2}(-[a-z]{2})?$/.test(p));
+  return from === -1 ? [] : parts.slice(from);
+};
+
+// Which part of the site a page is in. Shops keep all their main pages under
+// /pages/, so that isn't one. Pages like /plumbers-in-leith and
+// /plumbers-in-gorgie are, although they have no folder.
+const placeOf = (path: string) => {
+  const parts = partsOf(path);
+  const own = parts[0] === 'pages' ? parts.slice(1) : parts;
+  const words = own.length === 1 ? own[0].split('-') : [];
+  return {
+    folder: own.length > 1 ? own[0] : words.length > 2 ? `${words[0]}-${words[1]}-` : '',
+    within: parts.slice(0, -1).join('/'),
+    depth: own.length,
+  };
+};
 
 // The page that lists the posts: /blog, or one of a shop's /blogs/our-journal.
 export const isBlogFront = (path: string) => {
   const parts = partsOf(path);
   return BLOG_FOLDER.test(parts[parts.length - 1] || '') || (parts.length === 2 && parts[0] === 'blogs');
+};
+
+// The nth page of a list, when the list itself links to it.
+export const laterPage = (front: URL, links: string[], n: number): URL | null => {
+  const path = front.pathname.replace(/\/+$/, '');
+  for (const link of links) {
+    const u = pageLink(link);
+    if (!u || siteKey(u.hostname) !== siteKey(front.hostname)) continue;
+    const at = u.pathname.replace(/\/+$/, '');
+    if (at === `${path}/page/${n}`) return u;
+    if (at === path && u.searchParams.get('page') === String(n)) return u;
+  }
+  return null;
 };
 
 // A post lives in a blog-like folder (/blog/how-to-store-bread) or under a
@@ -115,6 +164,7 @@ interface KnownAddress extends SiteAddress {
   order: number;
   path: string;
   folder: string;
+  within: string;
   // main pages: the higher the sooner
   worth: number;
   depth: number;
@@ -124,8 +174,6 @@ interface KnownAddress extends SiteAddress {
 // How reading one part of a site is going
 interface FolderSoFar {
   pages: number;
-  opened: boolean;
-  missing: number;
   told: number;
   restsUntil: number;
 }
@@ -135,7 +183,10 @@ export class SiteAddresses {
   private _waiting = new Map<string, KnownAddress>();
   private _known = new Set<string>();
   private _folders = new Map<string, FolderSoFar>();
-  private _copies = new Map<string, { start: string; end: string; count: number }>();
+  // how many pages a folder turned out not to have, while none opened
+  private _missing = new Map<string, number>();
+  private _read: string[] = [];
+  private _copies = new Map<string, { like: (path: string) => boolean; count: number }>();
   private _versions: string[];
 
   // versions: where the same site for other countries or languages starts
@@ -156,8 +207,8 @@ export class SiteAddresses {
     const u = pageAddress(link, this._home);
     const path = u?.pathname.toLowerCase() || '';
     const parts = partsOf(path);
-    if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || this.otherVersion(path)) return;
-    const url = canonical(u);
+    if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.otherVersion(path)) return;
+    const url = siteAddress(u, this._home);
     const listing = parts.some((p) => LISTING.test(p)) || isBlogFront(path);
     if (this._known.has(url)) {
       const waiting = this._waiting.get(url);
@@ -175,9 +226,8 @@ export class SiteAddresses {
       changedOn: from.changedOn,
       order: this._known.size,
       path,
-      folder: parts.length > 1 ? parts[0] : '',
+      ...placeOf(path),
       worth: worth(path),
-      depth: parts.length,
       onHome: !!from.onHome,
     };
     this._waiting.set(url, added);
@@ -191,26 +241,29 @@ export class SiteAddresses {
   }
 
   private folder(url: string) {
-    const parts = partsOf(new URL(url).pathname);
-    const name = parts.length > 1 ? parts[0] : '';
+    const { folder: name, within } = placeOf(new URL(url).pathname);
     let so = this._folders.get(name);
-    if (!so) this._folders.set(name, (so = { pages: 0, opened: false, missing: 0, told: 0, restsUntil: 0 }));
-    return { name, so };
+    if (!so) this._folders.set(name, (so = { pages: 0, told: 0, restsUntil: 0 }));
+    return { name, within, so };
   }
 
   // The best page not read yet: main pages first, best first, or the newest
   // posts. Nothing when that kind has run out.
   next(kind: SitePageKind, fullFolders = false): SiteAddress | null {
     const now = Date.now();
-    const copied = [...this._copies.values()].filter((c) => c.count >= MAX_COPIES);
+    // most of the pages like it said nothing new
+    const copied = [...this._copies.values()].filter(
+      (c) => c.count >= MAX_COPIES && c.count > this._read.filter(c.like).length - c.count
+    );
     const [found] = [...this._waiting.values()]
       .filter((a) => {
         const so = this._folders.get(a.folder);
         return (
           a.kind === kind &&
           (so?.restsUntil || 0) <= now &&
+          (this._missing.get(a.within) || 0) < MAX_MISSING &&
           (kind === 'post' || fullFolders || !a.folder || (so?.pages || 0) < MAX_PER_FOLDER) &&
-          !copied.some((c) => a.path.startsWith(c.start) && a.path.endsWith(c.end))
+          !copied.some((c) => c.like(a.path))
         );
       })
       .sort((a, b) =>
@@ -229,17 +282,18 @@ export class SiteAddresses {
 
   // A page was read. When it turned out to be a post, so are its neighbours.
   read(url: string, kind: SitePageKind) {
-    const { name, so } = this.folder(url);
-    so.opened = true;
+    const { name, within, so } = this.folder(url);
+    this._read.push(new URL(url).pathname);
+    this._missing.set(within, -Infinity);
     if (kind === 'page') so.pages++;
     else if (name) [...this._waiting.values()].filter((a) => a.folder === name).forEach((a) => this.likelyPost(a));
   }
 
-  // The site says there is no such page. A sitemap can list a whole folder
-  // that was moved or taken away.
+  // There is no such page, or it leads to another site. A sitemap can list a
+  // whole folder that was moved or taken away.
   missing(url: string) {
-    const { name, so } = this.folder(url);
-    if (name && ++so.missing >= MAX_MISSING && !so.opened) so.restsUntil = Infinity;
+    const { within } = this.folder(url);
+    if (within) this._missing.set(within, (this._missing.get(within) || 0) + 1);
   }
 
   // The site asked us to slow down. Shops do that for one part, such as their
@@ -247,17 +301,8 @@ export class SiteAddresses {
   rest(address: SiteAddress, ms: number) {
     const { so } = this.folder(address.url);
     so.restsUntil = ++so.told >= MAX_TOLD ? Infinity : Date.now() + ms;
-    const u = new URL(address.url);
-    const parts = partsOf(u.pathname);
-    this._waiting.set(address.url, {
-      ...address,
-      order: 0,
-      path: u.pathname.toLowerCase(),
-      folder: parts.length > 1 ? parts[0] : '',
-      worth: worth(u.pathname.toLowerCase()),
-      depth: parts.length,
-      onHome: false,
-    });
+    const path = new URL(address.url).pathname.toLowerCase();
+    this._waiting.set(address.url, { ...address, order: 0, path, ...placeOf(path), worth: worth(path), onHome: false });
   }
 
   // When the next resting part may be read again, if there is one.
@@ -268,23 +313,30 @@ export class SiteAddresses {
     return ends.length ? Math.min(...ends) : null;
   }
 
-  // Two pages say the same, such as one per town. What their addresses have
-  // in common tells which others will.
+  // Two pages say the same, such as one per town. When their addresses differ
+  // in one place only, that tells which others may too.
   copies(a: string, b: string) {
-    const x = new URL(a).pathname.toLowerCase();
-    const y = new URL(b).pathname.toLowerCase();
-    const most = Math.min(x.length, y.length);
+    const x = partsOf(new URL(a).pathname);
+    const y = partsOf(new URL(b).pathname);
+    const at = x.findIndex((p, i) => p !== y[i]);
+    if (at === -1 || x.length !== y.length || x.some((p, i) => i !== at && p !== y[i])) return;
+    const [one, other] = [x[at].split('-'), y[at].split('-')];
+    const most = Math.min(one.length, other.length) - 1;
     let from = 0;
-    while (from < most && x[from] === y[from]) from++;
+    while (from < most && one[from] === other[from]) from++;
     let to = 0;
-    while (to < most - from && x[x.length - 1 - to] === y[y.length - 1 - to]) to++;
-    // whole words only
-    const start = x.slice(0, from).replace(/[^/-]*$/, '');
-    const end = to ? x.slice(-to).replace(/^[^/-]*/, '') : '';
-    if (start.length < 2 && end.length < 2) return;
-    const known = this._copies.get(`${start}*${end}`) || { start, end, count: 0 };
+    while (to < most - from && one[one.length - 1 - to] === other[other.length - 1 - to]) to++;
+    if (x.length === 1 && !from && !to) return;
+    const start = one.slice(0, from).map((w) => `${w}-`).join('');
+    const end = one.slice(one.length - to).map((w) => `-${w}`).join('');
+    const key = x.map((p, i) => (i === at ? `${start}*${end}` : p)).join('/');
+    const like = (path: string) => {
+      const parts = partsOf(path);
+      return parts.length === x.length && parts.every((p, i) => (i === at ? p.startsWith(start) && p.endsWith(end) : p === x[i]));
+    };
+    const known = this._copies.get(key) || { like, count: 0 };
     known.count++;
-    this._copies.set(`${start}*${end}`, known);
+    this._copies.set(key, known);
   }
 }
 
@@ -342,20 +394,39 @@ export const saysTheSame = (text: string, other: string) => {
 
 // Menus, footers and the same few lines about delivery repeat on many pages.
 // Kept once, where they first appear, so the AI reads each page's own words.
+// A price or a number stays with the words around it: "500+" next to the wrong
+// words is a wrong fact.
 export const dropRepeatedLines = <T extends { text: string }>(pages: T[]): T[] => {
   if (pages.length < 5) return pages;
   const counts = new Map<string, number>();
   for (const p of pages) {
     for (const line of new Set(p.text.split('\n'))) counts.set(line, (counts.get(line) || 0) + 1);
   }
-  const repeated = Math.max(5, pages.length / 3);
-  const kept = new Set<string>();
+  const repeated = Math.max(5, pages.length / 8);
+  const seen = new Set<string>();
   return pages.map((p) => {
-    const text = p.text.split('\n').filter((line) => (counts.get(line) || 0) < repeated || !kept.has(line)).join('\n');
-    p.text.split('\n').forEach((line) => kept.add(line));
-    return { ...p, text };
+    const lines = p.text.split('\n');
+    const own = lines.map((line) => (counts.get(line) || 0) < repeated || !seen.has(line));
+    const keep = [...own];
+    for (let from = 0; from < lines.length; from++) {
+      if (own[from]) continue;
+      let to = from;
+      while (to + 1 < lines.length && !own[to + 1]) to++;
+      if (to - from < SHORT_RUN && lines.slice(from, to + 1).some(isFigure)) keep.fill(true, from, to + 1);
+      if (from > 0 && (isFigure(lines[from]) || isFigure(lines[from - 1]))) keep[from] = true;
+      if (to + 1 < lines.length && (isFigure(lines[to]) || isFigure(lines[to + 1]))) keep[to] = true;
+      from = to;
+    }
+    lines.forEach((line) => seen.add(line));
+    return { ...p, text: lines.filter((_, i) => keep[i]).join('\n') };
   });
 };
+
+// A list this long that repeats is a menu or other products, also when there
+// are prices in it.
+const SHORT_RUN = 5;
+// a price, an amount or a time, but not a phone number
+const isFigure = (line: string) => line.length <= 60 && /\d/.test(line) && line.replace(/\D/g, '').length < 9;
 
 // Shops often show visitors the site, prices and money of the country they
 // come from, and our server isn't in the UK. This asks for our own country's.

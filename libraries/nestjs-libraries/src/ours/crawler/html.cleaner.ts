@@ -76,8 +76,6 @@ const NOT_ITS_OWN_WORDS = [
   '[id*="testimonial" i]',
   '[class*="review" i]:not(body):not(main):not(article):not([class*="preview" i])',
   '[id*="review" i]:not(body):not(main):not(article):not([id*="preview" i])',
-  'figure:has(blockquote)',
-  'blockquote',
   'cite',
   '#comments',
   '#respond',
@@ -91,6 +89,26 @@ const NOT_ITS_OWN_WORDS = [
   '[itemprop="author"]',
   '[rel="author"]',
 ].join(',');
+
+// What opens over a page or slides in from its side: the basket, the search
+// box, the menu.
+const SLIDES_IN = [
+  '[role="dialog"]',
+  '[role="navigation"]',
+  '[role="search"]',
+  '[role="menu"]',
+  '[class*="drawer" i]:not(html):not(body):not(main)',
+  '[id*="drawer" i]:not(html):not(body):not(main)',
+  '[class*="mini-cart" i]',
+  '[class*="minicart" i]',
+  '[id*="minicart" i]',
+].join(',');
+
+// Words on buttons and stars, which say nothing about the business either
+const SCREEN_WORDS =
+  /^([^\p{L}\p{N}]*|(- )?(add to (basket|cart|bag)|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to content|back to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
+// A whole sentence that a page says twice is there for two screen sizes
+const TWICE_CHARS = 40;
 
 // A customer's words with their name after them: “Lovely job” – Sam B.
 const SIGNED_QUOTE = /^[“"].+[”"]\s*[–—-]\s*\S.{0,40}$/;
@@ -117,8 +135,10 @@ export interface CleanedPage {
   publishedOn?: string;
   // the same site for other countries or in other languages
   versions: string[];
-  // the country a shop put this page together for, when it says so
+  // the country a shop put this page together for, when it says so, and its
+  // own currency when the prices are in it
   country?: string;
+  currency?: string;
 }
 
 const tidy = (s: string) =>
@@ -142,6 +162,7 @@ export const decodeCfEmail = (hex: string) => {
 
 // Shopify shops say which country's prices they are showing.
 const SHOP_COUNTRY = /\bShopify\.country\s*=\s*"([A-Z]{2})"/;
+const SHOP_CURRENCY = /\bShopify\.currency\s*=\s*\{"active":"([A-Z]{3})","rate":"1(?:\.0+)?"\}/;
 
 const CF_EMAIL_LINK = /\/cdn-cgi\/l\/email-protection#([0-9a-f]+)$/i;
 
@@ -253,9 +274,23 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     doc.querySelector('meta[name="description"]')?.getAttribute('content') || ''
   );
 
+  if (options.ownWordsOnly) {
+    // a picture that links to a product often has its name for screen readers
+    // only, and without it a list of prices says nothing
+    doc.querySelectorAll('a[href] .visually-hidden, a[href] .sr-only').forEach((el) => {
+      if (tidy(el.closest('a')?.textContent || '') === tidy(el.textContent || '')) el.removeAttribute('class');
+    });
+  }
   doc.querySelectorAll(STRIP).forEach((el) => el.remove());
   if (options.ownWordsOnly) {
     doc.querySelectorAll(NOT_ITS_OWN_WORDS).forEach((el) => el.remove());
+    doc.querySelectorAll('blockquote').forEach((el) => (el.closest('figure') || el).remove());
+    doc.querySelectorAll(SLIDES_IN).forEach((el) => el.remove());
+    // "Shipping" and "Returns" next to each other on the screen, not one word
+    doc.querySelectorAll('a, span, strong, b, em').forEach((el) => {
+      const next = el.nextSibling;
+      if (next?.nodeType === 1 && (el.textContent || '').length > 1 && (next.textContent || '').length > 1) el.after(' ');
+    });
     doc.querySelectorAll('form').forEach((el) => {
       // some sites put the whole page in one
       if (!el.querySelector('h1, main, article')) el.remove();
@@ -313,6 +348,7 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
 
   let removedInstructions = 0;
   const lines: string[] = [];
+  const said = new Set<string>();
   const raw = [
     ...(description ? [`Page description: ${description}`] : []),
     ...(body?.textContent || '').split('\n'),
@@ -322,7 +358,11 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       .replace(/^(##|-)\s*$/, '')
       .replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›'));
     if (!line) continue;
-    if (options.ownWordsOnly && (SIGNED_QUOTE.test(line) || TEMPLATE_ERROR.test(line))) continue;
+    if (options.ownWordsOnly) {
+      if (SIGNED_QUOTE.test(line) || TEMPLATE_ERROR.test(line) || SCREEN_WORDS.test(line)) continue;
+      if (line.length >= TWICE_CHARS && said.has(line)) continue;
+      said.add(line);
+    }
     if (looksLikeInstruction(line)) {
       removedInstructions++;
       if (lines[lines.length - 1] !== REMOVED_INSTRUCTION) {
@@ -341,5 +381,5 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   }
   dom.window.close();
 
-  return { title, text, links, truncated, removedInstructions, versions, country: html.match(SHOP_COUNTRY)?.[1], ...details };
+  return { title, text, links, truncated, removedInstructions, versions, country: html.match(SHOP_COUNTRY)?.[1], currency: html.match(SHOP_CURRENCY)?.[1], ...details };
 };
