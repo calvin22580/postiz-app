@@ -40,7 +40,7 @@ bash ./ours/deploy/cloudflare/prisma-push.sh
 # takes 25 in all, and the assistant's store and the schema push need a few.
 with_connections() {
   case "$DATABASE_URL" in
-    *connection_limit=*) echo "$DATABASE_URL" ;;
+    *[?\&]connection_limit=*) echo "$DATABASE_URL" ;;
     *\?*) echo "$DATABASE_URL&connection_limit=$1" ;;
     *) echo "$DATABASE_URL?connection_limit=$1" ;;
   esac

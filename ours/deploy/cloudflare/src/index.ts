@@ -54,8 +54,6 @@ export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
   private ready = false;
-  // Set on the old instance after a move, so a late visitor can't start it again.
-  private retired = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
 
@@ -128,9 +126,10 @@ export class AppContainer extends DurableObject<Env> {
     return !!this.ctx.container?.running;
   }
 
-  // Called once another instance has taken over.
+  // Called once another instance has taken over. Stored, so a late visitor can't
+  // start this one again, even after the Durable Object itself has restarted.
   async retire(): Promise<void> {
-    this.retired = true;
+    await this.ctx.storage.put('retired', true);
     if (this.ctx.container?.running) await this.stopRunning(this.ctx.container);
   }
 
@@ -168,9 +167,6 @@ export class AppContainer extends DurableObject<Env> {
     if (this.stopping) {
       return this.stopping.then(() => this.ensureReady());
     }
-    if (this.retired) {
-      return Promise.reject(new Error('This instance has been replaced by another'));
-    }
     if (!this.starting) {
       const generation = this.generation;
       const starting: Promise<void> = this.startAndWait(generation).finally(() => {
@@ -187,6 +183,9 @@ export class AppContainer extends DurableObject<Env> {
     const container = this.ctx.container!;
     this.ready = false;
     if (!container.running) {
+      if (await this.ctx.storage.get('retired')) {
+        throw new Error('This instance has been replaced by another');
+      }
       const image = container.images.base;
       const env = containerEnv(this.env);
       // Stored first, so a cron call in between never takes the new container
@@ -304,7 +303,10 @@ async function tick(env: Env): Promise<void> {
   // posts it sends on time, for as long as the new one can't start.
   const oldRunning = await oldAppRunning(env);
   const ready = await currentApp(env).keepAlive();
-  if (oldRunning && ready) await oldApp(env).retire();
+  if (oldRunning && ready) {
+    // Code from before the deploy has no retire(); the next minute asks again.
+    await oldApp(env).retire().catch((err: unknown) => console.warn('Could not stop the old instance yet', err));
+  }
 }
 
 // Any other host on this Worker (the old app.steadylamp.com address) gets a

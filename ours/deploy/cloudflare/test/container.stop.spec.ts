@@ -144,13 +144,15 @@ describe('replacing the running container', () => {
   });
 
   it('stops for good once another instance has taken over, even for a late visitor', async () => {
-    const { app, container, visit } = await running();
+    const { app, container, visit, open } = await running();
     const retiring = app.retire();
     await askedToStop(container);
     expect(await visit()).toBe('served by start 1');
     container.stopped();
     await retiring;
     expect(await visit()).toContain('trouble starting');
+    // The same after the Durable Object has restarted.
+    expect(await visit(open())).toContain('trouble starting');
     expect(container.start).toHaveBeenCalledTimes(1);
   });
 });

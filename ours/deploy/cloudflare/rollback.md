@@ -71,7 +71,7 @@ applied. Then:
 
 <!-- OURS (2026-12-21): the app moved from instance app-2 (US) to app-3 (EU). -->
 **After the move to the EU** (`INSTANCE_NAME = 'app-3'` in `src/index.ts`),
-keep today's `ours/deploy/cloudflare/src` as well, with `--source=<RELEASE>`.
+keep today's `ours/deploy/cloudflare/src` as well, as the commands below do.
 Older code only knows `app-2`: it would start the app in the US again, while
 `app-3` kept publishing beside it for up to 45 minutes.
 
@@ -83,15 +83,16 @@ the intended stop.
 on `main`).
 
 1. Build the rollback tree on a branch. It is exactly `<PREVIOUS>` plus the
-   release's schema file:
+   release's schema file and Worker code (and the Standard files above, once a
+   lock is stored):
 
    ```bash
    git fetch origin
    git switch -c rollback/YYYYMMDD origin/main
    git restore --source=<PREVIOUS> --staged --worktree -- .
-   git restore --source=<RELEASE> --staged --worktree -- libraries/nestjs-libraries/src/database/prisma/schema.prisma
-   git diff --cached --stat <PREVIOUS>     # must list schema.prisma and nothing else
-   git commit -m "Roll back to <PREVIOUS> code and keep the <RELEASE> schema"
+   git restore --source=<RELEASE> --staged --worktree -- libraries/nestjs-libraries/src/database/prisma/schema.prisma ours/deploy/cloudflare/src
+   git diff --cached --stat <PREVIOUS>     # must list only the files kept from <RELEASE>
+   git commit -m "Roll back to <PREVIOUS> code and keep the <RELEASE> schema and Worker"
    git push -u origin rollback/YYYYMMDD
    ```
 

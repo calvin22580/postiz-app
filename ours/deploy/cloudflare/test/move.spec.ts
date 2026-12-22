@@ -71,6 +71,16 @@ describe('moving the app to the EU', () => {
     await tick();
     expect(current.keepAlive).toHaveBeenCalledTimes(1);
     expect(await visit()).toBe('old');
+
+    // Stopping it has to wait too, without failing the cron run.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    current.state.ready = true;
+    old.retire.mockRejectedValueOnce(new TypeError('The RPC receiver does not implement the method "retire".'));
+    await tick();
+    expect(warn).toHaveBeenCalledTimes(1);
+    await tick();
+    expect(old.retire).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('keeps asking the old instance, so it stays awake, while the new one fails', async () => {
@@ -91,7 +101,9 @@ describe('database connections', () => {
   it('adds the limit to the address, and leaves one already set', () => {
     expect(url('postgresql://u:p@db/app')).toBe('postgresql://u:p@db/app?connection_limit=8');
     expect(url('postgresql://u:p@db/app?sslmode=require')).toBe('postgresql://u:p@db/app?sslmode=require&connection_limit=8');
-    expect(url('postgresql://u:p@db/app?connection_limit=4')).toBe('postgresql://u:p@db/app?connection_limit=4');
+    for (const set of ['?connection_limit=4', '?sslmode=require&connection_limit=4']) {
+      expect(url(`postgresql://u:p@db/app${set}`)).toBe(`postgresql://u:p@db/app${set}`);
+    }
   });
 
   it('stays well inside the 25 the database takes', () => {
