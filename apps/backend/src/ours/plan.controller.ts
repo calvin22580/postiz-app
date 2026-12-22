@@ -47,7 +47,7 @@ export class PlanController {
   startSubscription(@GetOrgFromRequest() org: Organization, @Body() body: StartSubscriptionDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.start(orgId, canManagePlan(org), body.paysWith);
+    return this._subscription.start(orgId, canManagePlan(org), body.paysWith, body.trial);
   }
 
   @Post('/subscription/cancel')

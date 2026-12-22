@@ -37,6 +37,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
+import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
@@ -612,6 +613,8 @@ const ApproveAll: FC<{
   // before the posts' versions reload.
   const plan = JSON.stringify([brandVersion, waiting.map(({ caption, to }) => [
     caption.id, caption.version, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
+    // the picture too: a different graphic or photo version needs a new confirmation
+    caption.graphic.choice, caption.graphic.photo?.id ?? null, caption.graphic.photo?.version ?? null,
   ])]);
   // QA R14-002: typed words (an edit, or a rewrite note) would be lost, and
   // the saved wording scheduled, so the owner finishes or cancels them
@@ -666,11 +669,18 @@ const ApproveAll: FC<{
       // come as they saw them. If any has changed since, nothing is approved.
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
+        // the photo version shown too, so a changed photo is never posted unseen
         body: JSON.stringify({
           integrationId: to.channelId,
           choice: to.choice,
           version: caption.version,
-          batch: waiting.slice(i + 1).map((next) => ({ id: next.caption.id, version: next.caption.version })),
+          batch: waiting.slice(i + 1).map((next) => ({
+            id: next.caption.id,
+            version: next.caption.version,
+            // a touch-up changes the photo, not the post, so its version goes too
+            photoVersion: next.caption.graphic.photo?.version ?? null,
+          })),
+          photoVersion: caption.graphic.photo?.version,
         }),
       }).catch(() => null);
       // The server may already have scheduled this post. Stop without retrying.
@@ -1053,6 +1063,7 @@ const WeekList: FC<{
           </button>
         </Notice>
       )}
+      {hasDrafts && <PhotosPanel />}
       {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}

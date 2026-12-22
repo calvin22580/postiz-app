@@ -476,6 +476,17 @@ describe('Copy text', () => {
     expect(serverFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('approves with the photo version the owner saw', async () => {
+    serverFetch.mockResolvedValueOnce({ ok: true });
+    const photo = { id: 'photo-1', edited: true, demo: false, version: 4 };
+    render(card(props({ destination: OWN, caption: caption({ graphic: { ...caption().graphic, choice: 'photo', photo } }) })));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = serverFetch.mock.calls[0];
+    expect(url).toBe('/ours/captions/caption-1/approve');
+    expect(JSON.parse(init.body)).toEqual({ integrationId: 'facebook-1', version: caption().version, photoVersion: 4 });
+  });
+
   it('keeps the Sandbox approve button and the check before approving', () => {
     render(card(props({ caption: caption({ notInProfile: ['20% off'] }) })));
 

@@ -20,6 +20,7 @@ import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
 import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { TrialRegistration } from './trial.registration';
+import { trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -685,6 +686,41 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(text).not.toMatch(FORBIDDEN_COPY_RE);
     expect(section.innerHTML).not.toMatch(/mailto:|postiz\.com|\/auth\/activate/i);
     expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
+  });
+
+  // OURS (2026-12-22): with Autumn the free trial starts on the plan page, with a card
+  it('says a card comes next, promises no charge only before the trial ends, and sends a new account to its plan', async () => {
+    render(createElement(TrialRegistration, { takesCard: true }));
+    expect(screen.getByTestId('trial-signup').textContent).toContain('14 days free. Cancel any time.');
+    expect(document.body.textContent).not.toMatch(/no card needed/i);
+    // someone who already has an account just signs in
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    const step2 = screen.getByTestId('trial-complete');
+    expect(step2.textContent).toContain('you’ll add a card to start your 14-day free trial. You pay nothing during it.');
+    expect(step2.textContent).toContain('If you cancel before that date, you won’t be charged.');
+    expect(step2.textContent).toContain('By creating your account, you agree');
+    expect(step2.textContent).not.toMatch(/charged automatically|no card needed/i);
+    expect(within(step2).getByRole('button', { name: 'Create my account' })).toBeTruthy();
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+    await act(async () => {
+      step2.querySelector('form')!.requestSubmit();
+    });
+    const created = screen.getByTestId('trial-created');
+    expect(created.textContent).toContain('One step left to start your free trial');
+    expect(created.textContent).toContain('add a card on Stripe’s secure page. You pay nothing today.');
+    expect(within(created).getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login?returnUrl=%2Fplan');
+  });
+
+  it('takes a card only while Autumn does the billing', () => {
+    expect(trialTakesCard({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
+    expect(trialTakesCard({ OURS_BILLING_MODE: 'stripe' })).toBe(false);
+    expect(trialTakesCard({})).toBe(false);
   });
 
   it('scrubs ad click parameters and returnUrl from URL and localStorage on mount without sending them', () => {

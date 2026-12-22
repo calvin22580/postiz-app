@@ -55,7 +55,7 @@ import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
 import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
-import { features } from './autumn/validation';
+import { features, hasFeature } from './autumn/validation';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -515,6 +515,8 @@ export class PlanService {
         PLAN_LIMIT_STATUS
       );
     }
+    // photo touch-ups have no Autumn feature yet: never allowed, never untracked
+    if (!hasFeature(metric)) throw new HttpException('This isn’t available on your plan yet.', PLAN_LIMIT_STATUS);
     const feature = features[metric];
     const balance = access.balances[feature];
     // Uses not yet sent to Autumn aren't counted here: Standard's 1,000,000
@@ -539,6 +541,7 @@ export class PlanService {
   async allowance(orgId: string, metric: MeteredKey, now: Date = new Date()) {
     const { row, plan } = await this.current(orgId, now);
     if (row.billedBy) {
+      if (!hasFeature(metric)) return { used: 0, limit: 0, resetsOn: null };
       const balance = row.billedBy.balances[features[metric]];
       return {
         used: balance ? Math.max(0, balance.granted - balance.remaining) : 0,

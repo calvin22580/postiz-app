@@ -21,6 +21,7 @@ import { ConfigurationChecker } from '@gitroom/helpers/configuration/configurati
 import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
 import { trustedOrigins } from '@gitroom/backend/services/auth/auth.middleware';
 import { startConnector } from '@gitroom/nestjs-libraries/ours/connector/start.connector'; // OURS (2026-12-09): assistant connector
+import { photoUploadBody } from '@gitroom/nestjs-libraries/ours/photos/photo.config'; // OURS (2026-12-22): photo uploads' body limit
 
 async function start() {
   const app = await NestFactory.create(AppModule, {
@@ -72,6 +73,7 @@ async function start() {
   app.use(['/copilot/{*splat}', '/posts'], (req: any, res: any, next: any) => {
     json({ limit: '50mb' })(req, res, next);
   });
+  app.use('/ours/photos', photoUploadBody()); // OURS (2026-12-22): photo uploads arrive as data URLs (up to ~17 MB); only while photo touch-ups are on
 
   // Meta delivers many comments in one automation webhook: the bytes are
   // kept as they came, the signature is checked over them and only then they

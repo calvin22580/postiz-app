@@ -35,8 +35,8 @@ vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const trial = { id: 'trial' } as Organization;
 const existing = { id: 'review' } as Organization;
-const approved = ['facebook', 'instagram', 'tumblr', 'discord'];
-const blocked = ['x', 'sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'new-provider'];
+const approved = ['facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk'];
+const blocked = ['x', 'sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'telegram', 'devto', 'new-provider'];
 
 function setup(identifier = 'x') {
   const findUnique = vi.fn(async ({ where }) => {
@@ -234,13 +234,14 @@ describe('platforms limited until review', () => {
       .toEqual({ identifier: 'tiktok', name: 'tiktok' });
   });
 
-  it('leaves the catalogue alone when nothing is restricted, and keeps trial workspaces to their four', async () => {
+  it('leaves the catalogue alone when nothing is restricted, and keeps trial workspaces to their own list', async () => {
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', '');
     const f = setup();
     expect((await f.web.availableChannels(existing)).social.every(p => p.name === p.identifier)).toBe(true);
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
     expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
       ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['tumblr', 'tumblr'], ['discord', 'discord'],
+      ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'],
     ]);
   });
 

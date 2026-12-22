@@ -1,7 +1,9 @@
-// OURS (2026-12-18): only the two Checkout notices can travel through login.
+// OURS (2026-12-18): only the plan page and its two Checkout notices can
+// travel through login (the page itself since 22/12/2026: a new sign-up
+// starts its free trial there).
 // Billing and approval still come from the server.
 export function isCheckoutReturn(path: string) {
-  return path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
+  return path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
 }
 
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {
