@@ -17,7 +17,7 @@ The live site bills through the old Stripe path in test mode
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
-| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | To do. **Before A2 and B0** |
+| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026 |
 | 3 | The trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026 (the last after 23:05 London) and, for the one that should charge, after 08:00 on 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
@@ -320,7 +320,8 @@ proved:
 - **Bringing a workspace from before the move into Autumn** with the trial days it
   had left. Tested with a stand-in for Autumn only: B3 is the first real one.
 - **Choosing Standard with a card already saved**, which charges it with no
-  payment page. B4.
+  payment page. B4. (Starting the free trial on a saved card was tried on
+  22/12/2026.)
 - **A renewal on a card that asks for the bank's approval** (3D Secure), usual
   in the UK. On 22/12/2026 a free trial started with one, and its £29 test
   charge went through when collected as Stripe does with the customer away. B4

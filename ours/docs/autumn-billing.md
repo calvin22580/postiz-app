@@ -582,13 +582,18 @@ aliases of one, so each workspace gets its own trial.
 **Part A was run on 21/12/2026** and all 14 steps passed, with two fixes (currency
 conversion at checkout, and a false "renewal not stopped" email after a dispute).
 That was with trials that needed no card. Steps 1, 4, 5 and 12 changed on
-22/12/2026, when trials began to start with a card.
+22/12/2026, when trials began to start with a card, and were run again that day
+without a webhook to the local backend (each plan was read on Plan and usage):
+a new card, a card that asks for the bank's approval and a saved card each
+started one trial with nothing taken; two starts at once gave one trial; cancel
+and "Keep my plan" worked; trials ended early took £29; and closing an account
+set its trial to end without a charge.
 Not proven there:
 
 - A trial ending by itself. The trials were ended early instead; five on the
   test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
-- The free trial that starts with a card (steps 1, 4, 5 and 12 as they now
-  stand).
+- Autumn's webhook arriving when a trial that started with a card changes
+  (step 5's last part). Part B's webhooks go through the same code.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
   about it.
 - A real Facebook Page post by a new trial. New sign-ups are held from Page
