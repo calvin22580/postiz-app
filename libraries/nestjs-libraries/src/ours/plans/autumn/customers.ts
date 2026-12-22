@@ -8,6 +8,7 @@
 // screen, once the owner has given a card (subscription.ts, 22/12/2026).
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { AutumnRepository } from './autumn.repository';
@@ -214,19 +215,22 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const plan = planState(await autumn.getCustomer(organizationId));
-    await this.repository.save(organizationId, plan, readAt);
+    const read = planState(await autumn.getCustomer(organizationId));
+    let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).
     // OURS (2026-12-22): a trial started that way would charge the card at
-    // its end, so it is set to end without charging. This moves no money.
-    if (['trialing', 'active', 'past_due'].includes(plan.status)) {
-      const closure = await this.repository.closure(organizationId).catch(() => null);
-      if (closure === 'closed') {
-        if (plan.status === 'trialing') await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle').catch(() => undefined);
-        this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+    // its end, so it is set to end without charging (this moves no money).
+    // Before saving, and a failure is thrown: the webhook or the check that
+    // asked then tries again soon.
+    if (['trialing', 'active', 'past_due'].includes(plan.status) && (await this.repository.closure(organizationId)) === 'closed') {
+      this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+      if (plan.status === 'trialing') {
+        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+        plan = { ...plan, status: 'canceling' };
       }
     }
+    await this.repository.save(organizationId, plan, readAt);
     return plan;
   }
 }

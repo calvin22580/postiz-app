@@ -10,7 +10,7 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { carriedTrialOver } from './access';
+import { settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
@@ -249,10 +249,10 @@ export class AutumnSubscription {
     const readAt = read?.readAt ?? new Date();
     const customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
-    const plan = planState(customer);
-    await this.repository.save(organizationId, plan, readAt);
     const row = await this.repository.find(organizationId);
-    const view = this.view(organizationId, canManage, carriedTrialOver(row, plan, readAt) ? 'none' : plan.status, plan);
+    const plan = settledPlan(row, planState(customer), readAt);
+    await this.repository.save(organizationId, plan, readAt);
+    const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
@@ -280,13 +280,12 @@ export class AutumnSubscription {
   private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
     const row = await this.repository.find(organizationId);
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
-    const plan: AutumnPlanState = {
+    const plan = settledPlan(row, {
       planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
-    };
-    const status = carriedTrialOver(row, plan, new Date()) ? 'none' : plan.status;
-    return { ...this.view(organizationId, canManage, status, plan), current: false, trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt };
+    }, new Date());
+    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt };
   }
 
   private view(

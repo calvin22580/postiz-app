@@ -218,6 +218,7 @@ function fakeRepository() {
     retryStale: vi.fn().mockResolvedValue(undefined),
     importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
     closure: vi.fn().mockResolvedValue(null),
+    find: vi.fn().mockResolvedValue(null),
     setAsideClosed: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -714,9 +715,21 @@ describe('AutumnCustomers and a closed business', () => {
     await customers.sync(org);
     expect(calls()[1]).toEqual({ method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } });
     expect(warn).toHaveBeenCalledTimes(1);
-    // Autumn failing never breaks the webhook that called this
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling' }), expect.any(Date));
+    // Not done: nothing is saved and it throws, so it is tried again soon
+    repository.save.mockClear();
     request.mockResolvedValueOnce(reply(customer([standard()]))).mockRejectedValueOnce(new Error('offline'));
-    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'trialing' });
+    await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-22): Autumn can list it for a moment longer, as if paid for
+  it('saves a trial from before the move as no plan once it is over', async () => {
+    const { repository, customers } = setup();
+    repository.find.mockResolvedValue({ organizationId: org, carriedTrialEndsAt: new Date(now - 1000) });
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000 })])));
+    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null });
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {
