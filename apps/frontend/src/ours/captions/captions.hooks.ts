@@ -182,6 +182,10 @@ export const CHANGED_WHILE_EDITING_RELOAD =
 
 const SWITCHED_ERROR = new BusinessSwitchedError();
 
+// review P1: the reads of the week started so far, and the last one that
+// counts as loaded (see useCaptionWeek)
+export type WeekReads = { started: number; loaded: number };
+
 // The week of the business this page is on (the user's orgId). An answer for
 // another business is never shown or kept as this one's: the page asks for
 // a reload instead, as the profile screen does.
@@ -196,16 +200,23 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
-  // review P1: how many times the week has been read, so the page can tell
-  // a read succeeded even when it found nothing new
+  // review P1: each read of the week is numbered as it starts. `loaded` is
+  // the number of the last read that succeeded while it was still the newest
+  // read, for the business this page is still on, so the page can tell the
+  // posts on screen were read after a given moment, even when nothing changed
+  const reads = useRef<WeekReads>({ started: 0, loaded: 0 });
   const [loaded, setLoaded] = useState(0);
   const load = useCallback(async (): Promise<CaptionWeekResponse> => {
+    const read = ++reads.current.started;
     const res = await fetch('/ours/captions');
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
     if (!isCaptionWeekResponse(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
-    setLoaded((count) => count + 1);
+    if (currentOrg.current === orgId && read === reads.current.started) {
+      reads.current.loaded = read;
+      setLoaded(read);
+    }
     return body;
   }, [fetch, orgId]);
   const swr = useSWR<CaptionWeekResponse>(
@@ -256,6 +267,7 @@ export const useCaptionWeek = (enabled = true) => {
     markSwitched,
     loadLatest,
     loaded,
+    reads: reads.current,
   };
 };
 
