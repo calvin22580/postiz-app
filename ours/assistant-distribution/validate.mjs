@@ -121,6 +121,7 @@ function checkListing(plugin) {
     'The connector sells nothing. It cannot take payments, start a purchase or manage a subscription.'
   );
   for (const text of [JSON.stringify(review.test_cases), publication.release_notes]) checkOffers(text);
+  assert.doesNotMatch(publication.release_notes, publishing);
   for (const c of review.test_cases.positive) assert.doesNotMatch(c.expected_behavior, /\b(?:publishes|schedules)\b/i);
   assert.equal(onboardingSkill, './skills/kanosena-start/SKILL.md');
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
@@ -196,9 +197,13 @@ function checkPublicText(text) {
     'disconnect at any time',
   ])
     assert.ok(text.includes(phrase), phrase);
-  assert.doesNotMatch(text, /\bMCP\b|Pinterest|\bcan (?:also )?(?:publish|schedule)\b/i);
+  assert.doesNotMatch(text, /\bMCP\b|Pinterest/i);
+  assert.doesNotMatch(text, publishing);
   checkOffers(text);
 }
+
+// The assistant never publishes or schedules. A team member can schedule.
+const publishing = /\b(?:it|you|assistant|Kanosena) (?:can (?:also )?)?(?:publish|schedule)(?:es|s)?\b/i;
 
 // Neither directory wants offers, and OpenAI refuses prices and trials.
 function checkOffers(text) {
@@ -274,6 +279,7 @@ function checkHelp(files) {
     assert.ok(files[base + 'assets/kanosena.png'].equals(logoBytes), 'Different local logo');
     const skill = files[base + 'skills/kanosena-start/SKILL.md'].toString();
     checkOffers(skill);
+    assert.doesNotMatch(skill, publishing);
     assert.doesNotMatch(skill, /Pinterest/i);
     const source = readFileSync(
       join(import.meta.dirname, '../../libraries/nestjs-libraries/src/ours/connector/connector.tools.ts'),
@@ -321,6 +327,8 @@ function checkHelp(files) {
     assert.ok(help.includes('> ' + firstRequest));
     assert.ok(help.includes('[AI assistants](' + review + ')'));
     checkAccess(help);
+    checkOffers(help);
+    assert.doesNotMatch(help, publishing);
   }
 }
 
@@ -343,6 +351,8 @@ export function checkFormats(files, validate) {
   assert.equal(registry.name, 'com.kanosena/kanosena');
   assert.equal(registry.version, '2.0.0');
   assert.ok(registry.description.includes('connector 2.0.0'));
+  checkOffers(registry.description);
+  assert.doesNotMatch(registry.description, publishing);
   assert.equal(registry.title, 'Kanosena');
   assert.equal(registry.websiteUrl, guide);
   assert.deepEqual(registry.icons, [{ src: logo, mimeType: 'image/png', sizes: ['512x512'] }]);

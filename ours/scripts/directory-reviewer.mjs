@@ -41,10 +41,14 @@ const need = (name) => {
 };
 
 async function account() {
-  const database = new URL(need('DATABASE_URL'));
+  const address = need('DATABASE_URL');
+  // new URL's own error would print the address, password included
+  if (!URL.canParse(address)) throw new Error('DATABASE_URL is not a valid address.');
+  const database = new URL(address);
   console.log(`Database: ${database.pathname.slice(1)} on ${database.hostname}`);
   const email = need('REVIEWER_EMAIL').toLowerCase();
   const password = need('REVIEWER_PASSWORD');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('REVIEWER_EMAIL is not an email address.');
   if (password.length < 16 || password.length > 64) throw new Error('Use a password of 16 to 64 characters.');
   const prisma = new PrismaClient();
   try {

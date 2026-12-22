@@ -120,6 +120,7 @@ for (const [scenario, file, mutate] of [
       (value.extensions['com.openai'].review.test_cases.positive[0].expected_behavior +=
         ' Publishes the draft.'),
   ],
+  ['publishing claim in the release notes', manifest, (value) => (value.extensions['com.openai'].publication.release_notes += ' It publishes posts.')],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
   ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.6')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
