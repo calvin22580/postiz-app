@@ -10,7 +10,7 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { settledPlan } from './access';
+import { carriedTrialOver, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
@@ -226,7 +226,13 @@ export class AutumnSubscription {
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
-      const redirect = await work(customer, planState(customer));
+      const plan = planState(customer);
+      // the screen already says there's no plan, but Autumn still lists the
+      // old trial: nothing is bought on top of it
+      if (carriedTrialOver(row, plan, readAt)) {
+        throw refused('Your free trial has just ended. Please wait a few minutes, then try again.');
+      }
+      const redirect = await work(customer, plan);
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
       try {

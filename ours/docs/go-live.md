@@ -233,13 +233,16 @@ afterwards, every charge failed with "No such product".
    Stripe's page must show nothing due today and £29.00 a month from the date the
    screen showed, and Stripe must show a subscription in trial and no payment. A
    channel connects, a post goes out (a public post needs Calvin's word). If
-   anything is wrong, close sign-up again. Then keep the trial for at least 8 days:
+   anything is wrong, close sign-up again. If all is well, do D8 straight away:
+   until then the public site still says access is by invitation. Keep this
+   trial for at least 8 days:
    it is the only proof that Stripe sends the reminder about 7 days before the
    first payment. If it doesn't come, email everyone on a trial by hand before
    theirs charges (few, while places are capped), and don't raise the number of
    places until it is fixed. After that Calvin cancels it, or keeps it to see
    the first automatic £29.
-8. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
+8. Publish item 2a's wording as soon as D7's checks pass, without waiting for
+   the reminder email: merge it, run `node ours/site/build-pages.mjs`,
    deploy kanosena.com and read the homepage.
 
 Watch daily for the first week:

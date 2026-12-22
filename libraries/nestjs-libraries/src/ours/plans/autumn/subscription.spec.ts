@@ -283,6 +283,11 @@ describe('AutumnSubscription changes', () => {
     const carried = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000) });
     request.mockResolvedValueOnce(reply(customer([past], used)));
     expect(await carried.subscription.overview(org, true)).toMatchObject({ status: 'none', trialEndsAt: null, trialOffer: null });
+    // Autumn still lists it: nothing is bought on top, and the reason is true
+    request.mockClear();
+    request.mockResolvedValueOnce(reply(customer([past], used)));
+    await expect(carried.subscription.start(org, true)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('has just ended') });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     const { subscription } = service();
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - day, current_period_end: now + 30 * day, canceled_at: now })], used)));
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: null });

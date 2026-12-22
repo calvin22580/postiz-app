@@ -562,9 +562,9 @@ aliases of one, so each workspace gets its own trial.
    then resume (renews again).
 9. A partial refund in Stripe: the billing review email arrives and the plan
    keeps renewing. Then refund the rest: the plan stops renewing.
-10. A dispute: another workspace with no plan checks out with Stripe's
-    dispute card `4000 0000 0000 0259`. Renewal stops at once and the review
-    email arrives.
+10. A dispute: another workspace whose free trial is used and whose plan has
+    ended (so it pays at checkout) buys Standard with Stripe's dispute card
+    `4000 0000 0000 0259`. Renewal stops at once and the review email arrives.
 11. Ending access by hand: first preview a cancel with proration off in
     Autumn (it should show no refund), then in Stripe cancel a paid
     subscription **Immediately** with **No refund**. Autumn ends the plan
