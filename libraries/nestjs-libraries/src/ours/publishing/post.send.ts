@@ -1,0 +1,300 @@
+// OURS (2026-12-22): one record per post or comment a run sets out to send
+// (OursPostSend). It answers what the workflow can't know after a crash, a
+// lost answer or a database outage: was the platform already asked to publish?
+//
+// PREPARING  nothing sent. The newest run owns the record, so a run replaced
+//            by an edit can no longer publish.
+// SENDING    set before the platform is asked. From here no other run sends.
+// PROCESSING the platform accepted it and is still working on it.
+// SENT       another run gets this result instead of sending again.
+// UNCONFIRMED it may be live. Only the owner's next save clears it.
+import { BadRequestException } from '@nestjs/common';
+import { ApplicationFailure, Context } from '@temporalio/activity';
+import type { OursPostSendState, Post, Prisma } from '@prisma/client';
+import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { POST_WORKFLOW, sendOutcome } from './send.outcome';
+import { LostAnswer, neverSent, PlatformBusy, PostWithdrawn } from './send.errors';
+import type { SendRules } from './send.rules';
+
+export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
+
+// Longer than a publishing activity can run (30 minutes), so a record left
+// by a crash can't lock the owner out for good.
+const IN_PROGRESS_MS = 35 * 60 * 1000;
+// Clocks differ a little, and the workflow wakes on the second.
+const EARLY_MS = 60 * 1000;
+
+// The post a run is for: post_<id> when scheduled, post_<id>_<random> for a repeat.
+export async function runRoot(db: Pick<SendStore, 'post'>, organizationId: string, workflowId: string) {
+  const id = workflowId.replace(/^post_/, '');
+  const root = await db.post.findFirst({
+    where: { organizationId, id: { in: [id, id.replace(/_[^_]*$/, '')] } }, select: { id: true },
+  });
+  return root?.id;
+}
+
+export const movedLater = (post: Pick<Post, 'state' | 'publishDate'>) =>
+  post.state === 'QUEUE' && +new Date(post.publishDate) > Date.now() + EARLY_MS;
+
+const SEND = Symbol.for('ours.postSend');
+export function currentSend(): PostSend | undefined {
+  try {
+    return (Context.current() as any)[SEND];
+  } catch {
+    // API requests and analytics use the same fetch
+    return undefined;
+  }
+}
+
+type Subject = {
+  organizationId: string; rootId: string; postId: string; workflowId: string; runId: string; postGroup?: string | null;
+};
+type Outcome = PostResponse[] | PendingCheckResponse;
+
+export class PostSend {
+  // this activity asked the platform to publish / the platform said yes
+  claimed = false;
+  landed = false;
+  // finalizePost: what this run left behind, and may carry on from
+  private from: OursPostSendState = 'PREPARING';
+  private resumed = false;
+
+  constructor(
+    private db: SendStore, private subject: Subject, private identifier: string,
+    // the provider doesn't say which request publishes
+    private atDispatch: boolean
+  ) {}
+
+  private get key() {
+    const { workflowId, postId } = this.subject;
+    return { workflowId, postId };
+  }
+
+  // Before any work. Returns what an earlier run already published.
+  async begin(resume: boolean) {
+    const { workflowId, postId, runId, postGroup } = this.subject;
+    this.resumed = resume;
+    for (let tries = 0; tries < 3; tries++) {
+      const row = await this.db.oursPostSend.findUnique({ where: { workflowId_postId: { workflowId, postId } } });
+      if (!row) {
+        // two runs can only create it once: the other one reads it back
+        const { count } = await this.db.oursPostSend.createMany({ data: [this.subject], skipDuplicates: true });
+        if (count) return;
+        continue;
+      }
+      // finalizePost isn't given the post, only its run
+      if (resume) this.subject.postGroup = row.postGroup;
+      if (row.state === 'SENT') return { postId: row.releaseId || '', releaseURL: row.releaseURL || '' };
+      if (row.state === 'PREPARING') {
+        // finalizePost carries on what its own run prepared
+        if (resume && row.runId !== runId) throw new PostWithdrawn(this.identifier);
+        const { count } = await this.db.oursPostSend.updateMany({
+          where: { ...this.key, state: 'PREPARING' }, data: { runId, ...(resume ? {} : { postGroup }) },
+        });
+        if (count) return;
+        continue;
+      }
+      // The next part of a post sent in parts (stories). Or, for a provider
+      // without rules, a publish it looks for itself before it repeats it.
+      if (resume && row.runId === runId && (row.state === 'PROCESSING' || (row.state === 'SENDING' && this.atDispatch))) {
+        this.from = row.state;
+        return;
+      }
+      // Another run is still sending it: come back for its result.
+      if (row.runId !== runId && row.state !== 'UNCONFIRMED' && +row.updatedAt > Date.now() - IN_PROGRESS_MS) {
+        throw new PlatformBusy(this.identifier);
+      }
+      throw new LostAnswer(this.identifier);
+    }
+    throw new PlatformBusy(this.identifier);
+  }
+
+  async dispatch() {
+    if (this.atDispatch) await this.claim();
+  }
+
+  // The last step before the platform is asked to publish.
+  async claim() {
+    if (this.claimed) return;
+    const { runId } = this.subject;
+    const { count } = await this.db.oursPostSend.updateMany({
+      where: { ...this.key, runId, state: this.from }, data: { state: 'SENDING' },
+    });
+    if (count !== 1) throw new PostWithdrawn(this.identifier);
+    this.claimed = true;
+    // After the claim: an owner's change is either seen here, or is refused
+    // because the record says the post is being sent.
+    if (!await this.stillWanted()) {
+      await this.release();
+      throw new PostWithdrawn(this.identifier);
+    }
+  }
+
+  private async stillWanted() {
+    const { organizationId, rootId, postId, postGroup } = this.subject;
+    const rows = await this.db.post.findMany({
+      where: { organizationId, id: { in: [rootId, postId] }, deletedAt: null },
+      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true },
+    });
+    const root = rows.find(({ id }) => id === rootId);
+    if (!root || !rows.some(({ id }) => id === postId)) return false;
+    // its comments follow a post that is already out
+    if (postId !== rootId) return true;
+    return root.state !== 'DRAFT' && !movedLater(root) &&
+      !(root.state === 'PUBLISHED' && !((root.intervalInDays ?? 0) > 0)) &&
+      (!postGroup || root.group === postGroup);
+  }
+
+  // The platform surely didn't publish it.
+  async release() {
+    if (!this.claimed || this.landed) return;
+    await this.db.oursPostSend.updateMany({
+      where: { ...this.key, runId: this.subject.runId }, data: { state: this.from },
+    });
+    this.claimed = false;
+  }
+
+  // The post is out (or stopped) whatever the database says, so a failed write
+  // here never fails the send. An unsettled record is read as unconfirmed.
+  private async mark(state: 'PROCESSING' | 'SENT' | 'UNCONFIRMED', release?: { postId?: string; releaseURL?: string }) {
+    try {
+      await this.db.oursPostSend.updateMany({
+        where: this.key,
+        data: { state, ...(release && { releaseId: release.postId || '', releaseURL: release.releaseURL || '' }) },
+      });
+    } catch (err) {
+      console.error(`Could not record the send of post ${this.subject.postId}: ${(err as Error)?.message}`);
+    }
+  }
+
+  async settle(result: Outcome) {
+    const [first] = Array.isArray(result) ? result : [result];
+    if (!first) return;
+    if (first.status !== 'pending') return this.mark('SENT', first as { postId?: string; releaseURL?: string });
+    if (this.claimed) await this.mark('PROCESSING');
+  }
+
+  // The failure to report, once the record says what it means.
+  async failed(err: any) {
+    if (err?.type === 'published_with_error') {
+      await this.mark('SENT', { postId: err.releaseId, releaseURL: err.releaseURL });
+      return err;
+    }
+    const outcome = sendOutcome(err);
+    if (outcome === 'busy' || outcome === 'withdrawn') {
+      if (!this.landed) {
+        await this.release().catch(() => {});
+        return err;
+      }
+    } else if (outcome !== 'unconfirmed') {
+      const verdict = ['bad_body', 'refresh_token', 'disconnect'].includes(err?.type);
+      // its next status check finds out (see `begin`)
+      if (this.resumed && this.atDispatch && !verdict) return err;
+      if (!this.landed && (!this.claimed || verdict || neverSent(err))) {
+        await this.release().catch(() => {});
+        return err;
+      }
+      // refused, but part of it had already gone out
+      if (verdict) {
+        await this.mark('UNCONFIRMED');
+        return err;
+      }
+    }
+    await this.mark('UNCONFIRMED');
+    return outcome === 'unconfirmed' ? err : new LostAnswer(this.identifier);
+  }
+}
+
+type Provider = { identifier: string; sending?: SendRules };
+
+// Wraps one publishing activity:
+// - post, comment: the platform is asked to publish.
+// - prepare: postPending. A provider without rules only prepares there.
+// - finish: finalizePost, which carries on what the same run prepared.
+// A provider that declares its rules claims the send at the request that
+// publishes (send.rules.ts), any other when it is called (dispatching).
+export async function sendOnce<T extends Outcome>(
+  db: SendStore, provider: Provider, organizationId: string,
+  step: 'post' | 'prepare' | 'comment' | 'finish', post: Pick<Post, 'id' | 'group'> | undefined, run: () => Promise<T>
+): Promise<T> {
+  const context = Context.current();
+  const { workflowExecution: { workflowId, runId }, workflowType } = context.info;
+  const { identifier, sending } = provider;
+  const root = step === 'post' || step === 'prepare' ? post : undefined;
+  const rootId = root?.id ?? await runRoot(db, organizationId, workflowId);
+  if (!rootId) throw new PostWithdrawn(identifier);
+  const send = new PostSend(
+    db, { organizationId, rootId, postId: post?.id ?? rootId, workflowId, runId, postGroup: post?.group },
+    identifier, !sending && step !== 'prepare'
+  );
+  try {
+    const published = await send.begin(step === 'finish');
+    if (published) {
+      return (post
+        ? [{ id: post.id, status: 'success', ...published }]
+        : { status: 'completed', ...published }) as T;
+    }
+    (context as any)[SEND] = send;
+    const result = await run();
+    await send.settle(result);
+    return result;
+  } catch (err) {
+    const failure = await send.failed(err);
+    // The frozen workflows know neither: they would repeat it at once, five
+    // times, and then say it may have been sent. bad_body stops them.
+    throw workflowType !== POST_WORKFLOW && ['busy', 'withdrawn'].includes(sendOutcome(failure)!)
+      ? ApplicationFailure.create({ message: failure.message, type: 'bad_body', nonRetryable: true, details: failure.details })
+      : failure;
+  }
+}
+
+// The provider is called next (guarded.publish.ts, facebook.publish.ts).
+export const dispatching = () => currentSend()?.dispatch();
+
+// updatePost: the platform's final word, also when it came from a status check.
+export async function recordSent(db: SendStore, postId: string, releaseId: string, releaseURL: string) {
+  const { workflowId } = Context.current().info.workflowExecution;
+  await db.oursPostSend.updateMany({
+    where: { workflowId, postId }, data: { state: 'SENT', releaseId: releaseId || '', releaseURL: releaseURL || '' },
+  });
+}
+
+export const SENDING_NOW_MESSAGE =
+  'This post is being sent right now, so it can’t be changed or deleted. Give it a minute, then check it in the calendar.';
+
+// An owner's change must not overtake the platform: deleting would say
+// "deleted" about a post that then appears, and a new time would send it twice.
+// `calendarRefused` tells the calendar that nothing at all was saved.
+export async function refuseWhileSending(
+  db: SendStore, organizationId: string, posts: Prisma.PostWhereInput, calendarRefused = true
+) {
+  const targets = await db.post.findMany({
+    where: { organizationId, parentPostId: null, deletedAt: null, ...posts }, select: { id: true, state: true },
+  });
+  if (!targets.length) return;
+  const rows = await db.oursPostSend.findMany({
+    where: {
+      organizationId, rootId: { in: targets.map(({ id }) => id) },
+      updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) }, state: { in: ['SENDING', 'PROCESSING', 'SENT'] },
+    },
+    select: { rootId: true, state: true },
+  });
+  // sent, but the calendar doesn't show it yet
+  const queued = (id: string) => targets.some(target => target.id === id && target.state === 'QUEUE');
+  if (rows.some(({ rootId, state }) => state !== 'SENT' || queued(rootId))) {
+    throw new BadRequestException({ statusCode: 400, message: SENDING_NOW_MESSAGE, calendarRefused, postSending: true });
+  }
+}
+
+// The owner scheduled the post again, knowing how the last send ended.
+export async function clearSends(db: SendStore, organizationId: string, rootId: string) {
+  await db.oursPostSend.deleteMany({
+    where: {
+      organizationId, rootId,
+      OR: [
+        { state: { in: ['SENT', 'UNCONFIRMED'] } },
+        { state: { in: ['SENDING', 'PROCESSING'] }, updatedAt: { lte: new Date(Date.now() - IN_PROGRESS_MS) } },
+      ],
+    },
+  });
+}

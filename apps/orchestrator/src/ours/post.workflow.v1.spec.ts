@@ -1,0 +1,396 @@
+// OURS (2026-12-22): our post workflow against the real activities, with the
+// clock, the database and the platform played by the test.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityFailure, ApplicationFailure, RetryState, TimeoutFailure, TimeoutType } from '@temporalio/common';
+
+const { flow, activity } = vi.hoisted(() => ({
+  flow: { call: null as any, wait: null as any, startChild: vi.fn(), poke: () => {} },
+  activity: { info: undefined as any },
+}));
+vi.mock('@temporalio/workflow', async () => ({
+  ...await import('@temporalio/common'),
+  defineSignal: vi.fn(),
+  setHandler: (_: unknown, handler: () => void) => { flow.poke = handler; },
+  sleep: async (ms: number | string) => { await flow.wait(typeof ms === 'number' ? ms : 20_000); },
+  condition: async (met: () => boolean, ms: number) => { await flow.wait(ms, met); return met(); },
+  startChild: flow.startChild,
+  proxyActivities: (options: any) => new Proxy({}, { get: (_, name) => (...args: any[]) => flow.call(name, args, options) }),
+}));
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(),
+  Context: { current: () => activity },
+}));
+vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {}, NotificationType: String }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service', () => ({ WebhooksService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
+
+import { PostActivity } from '../activities/post.activity';
+import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
+import { missedMessage, notSentMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { currentSend } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { LostAnswer, PlatformBusy } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
+import { oursPostWorkflowV1 } from './post.workflow.v1';
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const NOW = +new Date('2026-12-22T09:00:00Z');
+
+let db: ReturnType<typeof sendStore>;
+let root: any;
+const comments = () => db.posts.slice(1);
+const notices: { at: number; subject: string; message: string; type: string }[] = [];
+const sent: { at: number; what: string }[] = [];
+// what the platform does with the next requests; empty: it takes them
+let answers: ((step: string) => unknown)[] = [];
+// something that happens at a moment, whatever the workflow is doing
+let events: { at: number; run: () => void }[] = [];
+// activities that fail before they do anything
+let broken: Record<string, number> = {};
+
+const at = (time: number, run: () => void) => events.push({ at: time, run });
+const wire = (value: any) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+const publish = async (step: string, id: string) => {
+  await currentSend()!.claim();
+  const answer = answers.shift()?.(step);
+  if (answer !== 'lost') sent.push({ at: Date.now(), what: step });
+  return [{ id, postId: step + '-' + sent.length, releaseURL: 'https://platform.example/' + sent.length, status: 'success' }];
+};
+const provider = {
+  identifier: 'example', editor: 'normal', sending: { publishes: () => true },
+  post: (_id: string, _token: string, [post]: any[]) => publish('post', post.id),
+  comment: (_id: string, _post: string, _last: string, _token: string, [post]: any[]) => publish('comment', post.id),
+};
+
+const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {}) => {
+  activity.info = {
+    workflowExecution: { workflowId: args.dueAt ? 'post_root_' + Date.now() : 'post_root', runId: 'run' }, workflowType: POST_WORKFLOW,
+  };
+  await oursPostWorkflowV1({ taskQueue: 'example', postId: 'root', organizationId: 'org', ...args });
+};
+const next = () => flow.startChild.mock.calls.at(-1)?.[1].args[0];
+const busy = () => { throw new PlatformBusy('example'); };
+const lost = () => { throw new LostAnswer('example'); };
+const refuse = () => { throw ApplicationFailure.create({ type: 'bad_body', message: 'Too long', nonRetryable: true }); };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  flow.startChild.mockReset();
+  notices.length = sent.length = 0;
+  answers = [];
+  events = [];
+  broken = {};
+  const post = {
+    id: 'root', organizationId: 'org', integrationId: 'channel', group: 'g', parentPostId: null as string | null, deletedAt: null as Date | null,
+    state: 'QUEUE', content: '<p>Fresh loaves & cakes</p>', settings: '{}', image: '[]', delay: 0, error: null as unknown,
+    publishDate: new Date(NOW + 10 * MINUTE), updatedAt: new Date(NOW), intervalInDays: null as number | null,
+    integration: { id: 'channel', organizationId: 'org', name: 'Bakery', providerIdentifier: 'example', internalId: 'page', token: 't' },
+  };
+  root = post;
+  db = sendStore([post]);
+
+  const posts = {
+    getPostById: async () => ({ ...root }),
+    getPostsRecursively: async () => (root.deletedAt ? [] : db.posts.map(row => ({ ...row }))),
+    getPostState: async (id: string) => ({ ...db.posts.find(row => row.id === id), integration: root.integration }),
+    changeState: async (id: string, state: string, error: unknown) => { Object.assign(db.posts.find(row => row.id === id)!, { state, error }); },
+    updatePost: async (id: string, releaseId: string, releaseURL: string) => {
+      Object.assign(db.posts.find(row => row.id === id)!, { state: 'PUBLISHED', releaseId, releaseURL });
+    },
+    updateTags: async (_org: string, list: any[]) => list,
+    updateMedia: async (): Promise<any[]> => [],
+  };
+  const activities = new PostActivity(
+    posts as any,
+    { inAppNotification: async (_org: string, subject: string, message: string, _email: boolean, _digest: boolean, type: string) => {
+      notices.push({ at: Date.now(), subject, message, type });
+    } } as any,
+    { getSocialIntegration: () => provider } as any,
+    { decryptTokens: async (integration: any) => integration } as any,
+    null!, { getWebhooks: async (): Promise<any[]> => [] } as any, null!, null!
+  );
+  Object.assign(activities, { publishDb: db, internalPlugs: async (): Promise<any[]> => [], globalPlugs: async (): Promise<any[]> => [] });
+
+  flow.wait = async (ms: number, met: () => boolean = () => false) => {
+    const end = Date.now() + Math.max(0, ms);
+    for (;;) {
+      events.sort((a, b) => a.at - b.at);
+      if (met() || !events.length || events[0].at > end) break;
+      const event = events.shift()!;
+      vi.setSystemTime(Math.max(Date.now(), event.at));
+      event.run();
+    }
+    if (!met()) vi.setSystemTime(end);
+  };
+  flow.call = async (name: string, args: any[], options: any) => {
+    const giveUp = Date.now() + (options.scheduleToCloseTimeout === '1 day' ? DAY : 2 * HOUR);
+    for (;;) {
+      try {
+        if (broken[name]-- > 0) throw new Error('database unavailable');
+        return wire(await (activities as any)[name](...args.map(wire)));
+      } catch (err: any) {
+        const failure = err instanceof TimeoutFailure || err instanceof ApplicationFailure ? err : ApplicationFailure.fromError(err);
+        // the scheduler's own retries
+        if (options.scheduleToCloseTimeout && !(failure as ApplicationFailure).nonRetryable && Date.now() < giveUp) {
+          await flow.wait(10 * MINUTE);
+          continue;
+        }
+        throw new ActivityFailure('failed', name, '1', RetryState.MAXIMUM_ATTEMPTS_REACHED, 'worker', failure);
+      }
+    }
+  };
+});
+afterEach(() => vi.useRealTimers());
+
+it('sends a post once, at its time, and tells the owner', async () => {
+  await run();
+  expect(sent).toEqual([{ at: NOW + 10 * MINUTE, what: 'post' }]);
+  expect(root).toMatchObject({ state: 'PUBLISHED', releaseId: 'post-1' });
+  expect(notices).toMatchObject([{ type: 'success', subject: 'Your post has been published on Example' }]);
+  expect(flow.startChild).not.toHaveBeenCalled();
+});
+
+describe('a post the owner changed while its run waited', () => {
+  it('goes out at an earlier time once the run is told', async () => {
+    at(NOW + MINUTE, () => { root.publishDate = new Date(NOW + 3 * MINUTE); flow.poke(); });
+    await run();
+    expect(sent).toEqual([{ at: NOW + 3 * MINUTE, what: 'post' }]);
+  });
+
+  it('goes out at the later time even when the run was never told', async () => {
+    at(NOW + MINUTE, () => { root.publishDate = new Date(NOW + 5 * HOUR); });
+    await run();
+    expect(sent).toEqual([{ at: NOW + 5 * HOUR, what: 'post' }]);
+  });
+
+  it.each([['draft', { state: 'DRAFT' }], ['deleted', { deletedAt: new Date(NOW) }]])('is not sent when it is %s', async (_, change) => {
+    at(NOW + MINUTE, () => Object.assign(root, change));
+    await run();
+    expect(sent).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  it('is sent as it is now after a wait for a busy platform', async () => {
+    answers = [busy];
+    at(NOW + 10 * MINUTE + 1, () => { root.publishDate = new Date(NOW + 2 * HOUR); });
+    await run();
+    expect(sent).toEqual([{ at: NOW + 2 * HOUR, what: 'post' }]);
+  });
+});
+
+describe('a busy platform', () => {
+  it('is asked again until it takes the post, without a word to the owner', async () => {
+    answers = [busy, busy, busy];
+    await run();
+    expect(sent).toEqual([{ at: NOW + (10 + 1 + 5 + 10) * MINUTE, what: 'post' }]);
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it('is given up on after an hour and a half, and the owner is told what to do', async () => {
+    answers = Array(7).fill(busy);
+    await run();
+    expect(sent).toEqual([]);
+    expect(root.state).toBe('ERROR');
+    expect(notices).toMatchObject([{ type: 'fail', at: NOW + 101 * MINUTE, subject: 'Your post didn’t go out on Example (Bakery)' }]);
+    expect(notices[0].message).toContain('Post it again a little later. The post: “Fresh loaves cakes”');
+  });
+});
+
+it('never repeats a post whose answer was lost: the owner is asked to look first', async () => {
+  answers = [lost];
+  await run();
+  expect(root.state).toBe('ERROR');
+  expect(notices).toMatchObject([{ type: 'fail', subject: 'Check your post on Example (Bakery)', message: expect.stringContaining('may already be live') }]);
+  expect(Date.now()).toBe(NOW + 10 * MINUTE);
+});
+
+it('gives the platform’s own reason for a refusal', async () => {
+  answers = [refuse];
+  await run();
+  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long The post: “Fresh loaves cakes”' }]);
+});
+
+describe('our own trouble', () => {
+  it('a worker that stops after asking the platform never leads to a second post', async () => {
+    const { post } = provider;
+    provider.post = async (...args) => { await post(...args); return new Promise(() => {}); };
+    const { call } = flow;
+    flow.call = async (name: string, args: any[], options: any) => {
+      if (name !== 'postSocialPending' || sent.length) return call(name, args, options);
+      void call(name, args, options);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      throw new ActivityFailure('failed', name, '1', RetryState.TIMEOUT, 'worker', new TimeoutFailure('stopped', undefined, TimeoutType.HEARTBEAT));
+    };
+    try {
+      await run();
+    } finally {
+      provider.post = post;
+    }
+    expect(sent).toHaveLength(1);
+    expect(root.state).toBe('ERROR');
+    expect(notices[0].message).toContain('may already be live');
+  });
+
+  it('a worker that stops before that sends the post once', async () => {
+    const { call } = flow;
+    let stops = 2;
+    flow.call = async (name: string, args: any[], options: any) => {
+      if (name === 'postSocialPending' && stops-- > 0) {
+        throw new ActivityFailure('failed', name, '1', RetryState.TIMEOUT, 'worker', new TimeoutFailure('stopped', undefined, TimeoutType.HEARTBEAT));
+      }
+      return call(name, args, options);
+    };
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(root.state).toBe('PUBLISHED');
+  });
+
+  it('a database that is away for an hour delays the record, not the truth', async () => {
+    broken = { updatePost: 6 };
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(root.state).toBe('PUBLISHED');
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
+  it('something of ours that stays down is not blamed on the platform', async () => {
+    broken = { postSocialPending: 99 };
+    await run();
+    expect(root).toMatchObject({ state: 'ERROR', error: notSentMessage });
+    expect(notices[0].message).toContain('Something went wrong on our side');
+  });
+
+  it('holds back a post that is more than two hours late', async () => {
+    broken = { getPostsList: 15 };
+    await run();
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'ERROR', error: missedMessage });
+    expect(notices).toMatchObject([{ type: 'fail', subject: 'Your post didn’t go out' }]);
+  });
+});
+
+describe('comments', () => {
+  const thread = (count: number) => {
+    for (let i = 1; i <= count; i++) db.posts.push({ ...root, id: 'comment' + i, parentPostId: 'root', integration: undefined });
+  };
+
+  it('follow the post in order', async () => {
+    thread(2);
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['post', 'comment', 'comment']);
+    expect(comments().map(({ state }) => state)).toEqual(['PUBLISHED', 'PUBLISHED']);
+  });
+
+  it('that fail leave the live post published and stop the ones after them', async () => {
+    thread(3);
+    root.intervalInDays = 1;
+    answers = [() => undefined, () => undefined, refuse];
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['post', 'comment']);
+    expect(root.state).toBe('PUBLISHED');
+    expect(comments().map(({ state }) => state)).toEqual(['PUBLISHED', 'ERROR', 'ERROR']);
+    expect(notices.at(-1)).toMatchObject({
+      type: 'fail', subject: 'A comment didn’t go out on Example (Bakery)',
+      message: expect.stringContaining('Your post itself is live. Too long The comments after it weren’t sent.'),
+    });
+    expect(next()).toMatchObject({ misses: 0 });
+  });
+
+  it('whose answer was lost are never sent twice', async () => {
+    thread(1);
+    answers = [() => undefined, lost];
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(root.state).toBe('PUBLISHED');
+    expect(notices.at(-1)!.message).toContain('We couldn’t confirm a comment under it');
+  });
+});
+
+describe('a repeating post', () => {
+  const due = NOW + 10 * MINUTE;
+  beforeEach(() => { root.intervalInDays = 1; });
+
+  it('starts the next one on its own date, however long this one took', async () => {
+    answers = [busy, busy];
+    await run();
+    expect(next()).toMatchObject({ dueAt: due + DAY, misses: 0 });
+    expect(Date.now()).toBe(due + DAY);
+  });
+
+  it('carries on after a failure and says so', async () => {
+    answers = [refuse];
+    await run();
+    expect(notices[0].message).toContain('the next one still goes out as planned');
+    expect(next()).toMatchObject({ dueAt: due + DAY, misses: 1 });
+    await run(next());
+    expect(sent).toEqual([{ at: due + DAY, what: 'post' }]);
+    expect(root.state).toBe('PUBLISHED');
+    expect(next()).toMatchObject({ dueAt: due + 2 * DAY, misses: 0 });
+  });
+
+  it('stops after five failures in a row and says so', async () => {
+    root.state = 'ERROR';
+    vi.setSystemTime(due);
+    answers = [refuse];
+    await run({ dueAt: due, misses: 4 });
+    expect(notices[0].message).toContain('failed 5 times in a row, so we’ve stopped repeating it');
+    expect(flow.startChild).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing once the repeat is turned off, or once the owner saved it again', async () => {
+    vi.setSystemTime(due + DAY);
+    Object.assign(root, { state: 'PUBLISHED', intervalInDays: null });
+    await run({ dueAt: due + DAY });
+    Object.assign(root, { state: 'QUEUE', intervalInDays: 1 });
+    await run({ dueAt: due + DAY });
+    expect(sent).toEqual([]);
+    expect(notices).toEqual([]);
+    expect(flow.startChild).not.toHaveBeenCalled();
+  });
+
+  it('skips one that is more than two hours late, and keeps to its dates', async () => {
+    root.state = 'PUBLISHED';
+    vi.setSystemTime(due + DAY + 5 * HOUR);
+    await run({ dueAt: due + DAY, misses: 2 });
+    expect(sent).toEqual([]);
+    expect(notices).toMatchObject([{ type: 'info', subject: 'A repeating post was skipped on Example (Bakery)' }]);
+    expect(root.state).toBe('PUBLISHED');
+    expect(next()).toMatchObject({ dueAt: due + 2 * DAY, misses: 2 });
+  });
+
+  it('does the same for its first one', async () => {
+    broken = { getPostsList: 15 };
+    await run();
+    expect(notices[0]).toMatchObject({ subject: 'A repeating post was skipped on Example (Bakery)' });
+    expect(sent).toEqual([{ at: due + DAY, what: 'post' }]);
+  });
+
+  it('that was saved again long after its first date goes out on its next date', async () => {
+    root.publishDate = new Date(due - 30 * DAY);
+    await run();
+    expect(sent).toEqual([{ at: due, what: 'post' }]);
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+    expect(next()).toMatchObject({ dueAt: due + DAY });
+  });
+});
+
+it('sends nothing on a channel that is off or signed out, and says which', async () => {
+  root.integration.disabled = true;
+  await run();
+  expect(root).toMatchObject({ state: 'ERROR', error: 'Channel disabled' });
+  Object.assign(root, { state: 'QUEUE' });
+  Object.assign(root.integration, { disabled: false, refreshNeeded: true });
+  await run();
+  expect(root.error).toBe('Refresh channel needed');
+  expect(sent).toEqual([]);
+  expect(notices.map(({ message }) => message)).toEqual([
+    expect.stringContaining('switched off'), expect.stringContaining('needs to be reconnected'),
+  ]);
+});

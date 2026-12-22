@@ -4,14 +4,17 @@
 // So the activities decide from the post as it is now, never from the run.
 import type { Post } from '@prisma/client';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 
 // Something is left to send only for a post waiting in the queue, or for a
 // published post that still repeats. Nothing is left for a draft, for a post
 // whose repeat the owner turned off, or for a failed post: the frozen
 // workflows end a series at its first failure, and the owner's retry puts the
 // post back in the queue. "Post now" and republishing do too, so they still send.
-export const withdrawn = (root: Pick<Post, 'state' | 'intervalInDays'>) =>
-  root.state !== 'QUEUE' && !(root.state === 'PUBLISHED' && (root.intervalInDays ?? 0) > 0);
+// Our own workflow carries a series on after a failure (`carriesOn`).
+export const withdrawn = (root: Pick<Post, 'state' | 'intervalInDays'>, carriesOn = false) =>
+  root.state !== 'QUEUE' &&
+  !((root.state === 'PUBLISHED' || (carriesOn && root.state === 'ERROR')) && (root.intervalInDays ?? 0) > 0);
 
 // The run that found nothing to send reports "No Post" with no post attached.
 // It must not mark a withdrawn post failed: a draft stays a draft, a post that
@@ -27,6 +30,7 @@ export async function keepsWithdrawnState(
   const current = await posts.getPostState(id);
   if (!current) return false;
   if (current.state === 'DRAFT') return true;
-  if (current.state === 'QUEUE') return false;
+  // OURS (2026-12-22): a queued post moved to a later time still goes out then
+  if (current.state === 'QUEUE') return !body && movedLater(current);
   return err === 'Already posted' || (!body && withdrawn(current));
 }

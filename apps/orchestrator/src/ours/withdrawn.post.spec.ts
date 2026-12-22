@@ -21,10 +21,16 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.serv
 vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service', () => ({ WebhooksService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
+// OURS (2026-12-22): the activities read and settle this run's record of sends (post.send.ts)
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(),
+  Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_post', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
+}));
+const sends = { oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) } };
 
 const post = {
   id: 'post', organizationId: 'org', integrationId: 'channel', group: 'group', settings: '{}',
-  publishDate: new Date('2098-07-12T14:05:00.000Z'), state: 'QUEUE',
+  publishDate: new Date(), state: 'QUEUE',
   integration: { id: 'channel', providerIdentifier: 'example', organizationId: 'org' },
 };
 let row = { ...post };
@@ -46,6 +52,7 @@ beforeEach(() => {
   posts.updatePost.mockImplementation(async () => { row.state = 'PUBLISHED'; });
   publish.mockResolvedValue([{ postId: 'live', releaseURL: 'https://example.invalid/live', status: 'success' }]);
   const activity = new PostActivity(posts as any, null!, null!, null!, null!, null!, null!, null!);
+  Object.assign(activity, { publishDb: sends });
   queues.main = {
     getPost: activity.getPost.bind(activity),
     getPostsList: activity.getPostsList.bind(activity),

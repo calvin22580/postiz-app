@@ -2,9 +2,12 @@ import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishin
 import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 // OURS (2026-12-17): opt-in durable publishing guard.
 import { requireOrdinaryDelivery } from '../ours/facebook.publish';
-import { deliveryNotice } from '../ours/delivery.notice';
+import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
-import { withdrawn } from '../ours/withdrawn.post'; // OURS (2026-12-22): draft or stopped repeat
+import { holdBackForgotten, leaveUnsent, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
+import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
+import { recordSent, sendOnce } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -125,7 +128,8 @@ export class PostActivity {
 
   @ActivityMethod()
   async searchForMissingThreeHoursPosts() {
-    const list = await this._postService.searchForMissingThreeHoursPosts();
+    await holdBackForgotten(this.publishDb, this._postService, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
+    const list = [...await this._postService.searchForMissingThreeHoursPosts(), ...await waitingRepeats(this.publishDb)]; // OURS (2026-12-22): repeats older than the search
     for (const post of list) {
       // the list can be long, the post may have been published since it was loaded
       const current = await this._postService.getPostState(post.id);
@@ -135,7 +139,7 @@ export class PostActivity {
 
       await this._temporalService.client
         .getRawClient()
-        .workflow.signalWithStart('postWorkflowV113', {
+        .workflow.signalWithStart(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
           workflowId: `post_${post.id}`,
           taskQueue: 'main',
           signal: 'poke',
@@ -184,6 +188,7 @@ export class PostActivity {
       return;
     }
     await this._postService.updatePost(id, postId, releaseURL);
+    await recordSent(this.publishDb, id, postId, releaseURL); // OURS (2026-12-22): also when a status check found it
   }
 
   @ActivityMethod()
@@ -223,7 +228,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (withdrawn(getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, or whose repeat was turned off, while its run slept
+    if (await leaveUnsent(this._postService, this._notificationService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
@@ -256,7 +261,7 @@ export class PostActivity {
     // them. Under V109+ (no heartbeatTimeout) this is a no-op and can be
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
-      this.handleDisconnect(integration, async () => {
+      this.handleDisconnect(integration, () => sendOnce(this.publishDb, this._integrationManager.getSocialIntegration(integration.providerIdentifier), integration.organizationId, 'comment', posts[0], async () => { // OURS (2026-12-22): never publish twice
         const getIntegration = this._integrationManager.getSocialIntegration(
           integration.providerIdentifier
         );
@@ -294,7 +299,7 @@ export class PostActivity {
           ),
           integration
         );
-      })
+      })) // OURS (2026-12-22)
     );
   }
 
@@ -447,7 +452,9 @@ export class PostActivity {
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
+        sendOnce(this.publishDb, getIntegration, integration.organizationId, allowPending && getIntegration.postPending ? 'prepare' : 'post', posts[0], () => // OURS (2026-12-22): never publish twice
         this.postSocialBody(integration, posts, allowPending)
+        ) // OURS (2026-12-22)
       )
     );
   }
@@ -570,10 +577,12 @@ export class PostActivity {
 
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
+        sendOnce(this.publishDb, getIntegration, integration.organizationId, 'finish', undefined, () => // OURS (2026-12-22): never publish twice
         this.refreshAndRepeat(integration, async (current) => {
           await requireOrdinaryDelivery(this.publishDb, current); // OURS (2026-12-17): pending stories and retries
           return getIntegration.finalizePost(current.token, pendingData, current);
         })
+        ) // OURS (2026-12-22)
       )
     );
   }
@@ -587,7 +596,7 @@ export class PostActivity {
     digest = false,
     type: NotificationType = 'success'
   ) {
-    ({ subject, message } = deliveryNotice(subject, message, type)); // OURS (2026-12-17): neutral timeout notice
+    ({ subject, message } = await runNotice(this.publishDb, orgId, subject, message, type)); // OURS (2026-12-17, 2026-12-22): neutral timeout notice, and which post it is about
     await this._notificationService.inAppNotification(
       orgId,
       subject,
@@ -610,6 +619,7 @@ export class PostActivity {
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
     if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body, err)) return; // OURS (2026-12-22): protect newer revisions, receipts and posts no longer queued
+    if (state === 'ERROR' && await recordRunFailure(this.publishDb, this._postService, id, err, body)) return; // OURS (2026-12-22): only the comment failed
     await this._postService.changeState(id, state, err, body);
   }
 

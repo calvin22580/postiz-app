@@ -78,6 +78,13 @@ Older code only knows `app-2`: it would start the app in the US again, while
 The gate refuses a rollback deploy whose `vars` don't match the lock, which is
 the intended stop.
 
+<!-- OURS (2026-12-22): posts now run on our own workflow. -->
+**Once posts run on our own workflow** (`oursPostWorkflowV1`), fix forward
+instead of going back past the commit that added it. Older code doesn't know
+that workflow, so every post scheduled since would stay unsent until newer
+code is live again. Those then more than two hours late are held back, and
+their owners are told.
+
 `<PREVIOUS>` is the commit production ran before (6872fc14 for this release).
 `<RELEASE>` is the commit being backed out (84f61255, or the merge that put it
 on `main`).

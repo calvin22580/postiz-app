@@ -7,6 +7,7 @@ import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.d
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
+import { refuseWhileSending } from './post.send'; // OURS (2026-12-22): the owner's changes wait for a send in progress
 import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
 
 type Store = PageStore;
@@ -105,12 +106,19 @@ export async function assertEditable(db: Store, organizationId: string, postId: 
   if (row && (await pageChecks(db, organizationId, [row.integrationId])).size) conflict();
 }
 
+// OURS (2026-12-22): a new date or state. Not for the media the run itself
+// refreshes while it sends (assertEditable alone).
+export async function assertChangeable(db: Store, organizationId: string, postId: string) {
+  await assertEditable(db, organizationId, postId);
+  await refuseWhileSending(db, organizationId, { id: postId });
+}
+
 // Cancellation, edit and dispatch all compete on the same QUEUED revision.
 // Nothing, including an operator turning off activation, unlocks a claim.
 export async function cancelIntent(db: IntentStore, organizationId: string, postGroup: string) {
   if (!organizationId || !postGroup) conflict();
   const intent = await db.oursFacebookIntent.findFirst({ where: { organizationId, postGroup } });
-  if (!intent) return;
+  if (!intent) return refuseWhileSending(db, organizationId, { group: postGroup });
   const { postId: id, integrationId } = intent;
   return db.$transaction(async tx => {
     const cancelled = await tx.oursFacebookIntent.updateMany({
@@ -135,6 +143,7 @@ export async function prepareCalendarWrite(
   const integrationId = body.integration.id;
   const ids = body.value.map(v => v.id).filter(Boolean);
   const group = body.group;
+  await refuseWhileSending(db, organizationId, { OR: [{ id: { in: ids } }, { group: { in: group ? [group] : [] } }] }, false);
   const targets = await db.post.findMany({
     where: { organizationId, OR: [{ id: { in: ids } }, { group: { in: group ? [group] : [] }, deletedAt: null }] },
     select: { integrationId: true },

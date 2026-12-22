@@ -12,6 +12,8 @@ import {
   plainPageSettings,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { activePage, lockGrant, ownerWhere, requireValidity } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
+import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { dispatching } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sendPageRequest } from './facebook.feed';
 
 // Allow a full transport timeout for each request, including after upload.
@@ -19,8 +21,9 @@ const dispatchMarginMs = 30_000;
 
 // Post workflows whose single-post input and result this guard was reviewed
 // against. V113 (upstream v2.30.0) adds post notes and stops comments on a
-// post with no platform ID. V112 stays for runs already in flight.
-const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113'];
+// post with no platform ID. V112 stays for runs already in flight. Ours
+// (2026-12-22) calls the same activity with the same single post.
+const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113', POST_WORKFLOW];
 
 function hold(): never {
   throw new BadBody(
@@ -33,6 +36,7 @@ function hold(): never {
 
 export async function requireOrdinaryDelivery(db: PrismaClient, integration: Integration) {
   if (!await ordinaryDeliveryAllowed(db, integration)) hold();
+  await dispatching(); // OURS (2026-12-22): comments and finalizePost are never published twice
 }
 
 function receipt(page: string, id: unknown, url: unknown) {

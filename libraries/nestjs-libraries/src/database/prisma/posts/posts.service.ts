@@ -50,6 +50,8 @@ import {
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
 import { assertChannelAvailable, assertChannelsAvailable, channelRemovedRefusal } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability'; // OURS (2026-12-22): no schedule on a disabled or removed channel (QA R12-003)
+import { keepStarting } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): a scheduler that can't be reached
+import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
 import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
 import { ownMedia } from '@gitroom/nestjs-libraries/ours/media/own.media'; // OURS (2026-12-21): media refresh scope
@@ -1093,10 +1095,11 @@ export class PostsService {
       return;
     }
 
+    await this._postRepository.clearSends(orgId, postId).catch(() => {}); // OURS (2026-12-22): the owner chose to send it again
     try {
       await this._temporalService.client
         .getRawClient()
-        ?.workflow.start('postWorkflowV113', {
+        ?.workflow.start(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
           workflowId: `post_${postId}`,
           taskQueue: 'main',
           workflowIdConflictPolicy: 'TERMINATE_EXISTING',
@@ -1118,7 +1121,7 @@ export class PostsService {
             },
           ]),
         });
-    } catch (err) {}
+    } catch (err) { keepStarting(this._temporalService, this._postRepository, { taskQueue, postId, organizationId: orgId }); } // OURS (2026-12-22): the scheduler couldn't be reached, was ignored
   }
 
   /**

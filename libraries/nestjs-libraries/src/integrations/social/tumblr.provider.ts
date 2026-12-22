@@ -19,6 +19,7 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import dayjs from 'dayjs';
 import { appUserAgent } from '@gitroom/nestjs-libraries/ours/brand/brand'; // OURS (2026-12-11): our name in requests to Tumblr
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 const TUMBLR_API_URL = 'https://api.tumblr.com/v2';
 const TUMBLR_USER_AGENT = appUserAgent(); // OURS (2026-12-11): was 'Postiz/1.0 (+https://postiz.com)'; our name, not Postiz's, in requests to Tumblr
@@ -97,6 +98,7 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
   noRefreshBeforeCall = true;
   editor = 'normal' as const;
   dto = TumblrDto;
+  override sending: SendRules = { uploads: true, publishes: (url, { method }) => method === 'POST' && url.endsWith('/posts') }; // OURS (2026-12-22): never publish twice
 
   maxLength() {
     return 32768;

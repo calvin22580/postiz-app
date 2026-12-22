@@ -1,4 +1,6 @@
-import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
@@ -76,7 +78,7 @@ export class PostsRepository {
         },
         publishDate: {
           gte: dayjs.utc().subtract(2, 'day').toDate(),
-          lt: dayjs.utc().toDate(),
+          lt: dayjs.utc().add(65, 'minute').toDate(), // OURS (2026-12-22): was now; also a post due before the next search whose run never started
         },
         state: 'QUEUE',
         deletedAt: null,
@@ -95,6 +97,11 @@ export class PostsRepository {
     });
   }
 
+  // OURS (2026-12-22): the owner chose to send it again (ours/publishing/post.send.ts)
+  clearSends(orgId: string, id: string) {
+    return clearSends(this._post.model, orgId, id);
+  }
+
   getPostState(id: string) {
     return this._post.model.post.findUnique({
       where: {
@@ -107,6 +114,7 @@ export class PostsRepository {
         integration: { select: { providerIdentifier: true } },
         state: true,
         intervalInDays: true, // OURS (2026-12-22): a stopped repeat is read without the channel's credentials
+        publishDate: true, // OURS (2026-12-22): a post moved later
       },
     });
   }
@@ -192,6 +200,7 @@ export class PostsRepository {
     }
     // OURS (2026-12-17): allow only our fixed hold guidance through this filter.
     if (error === pageHoldMessage) return pageHoldMessage;
+    if (error === missedMessage || error === notSentMessage) return error; // OURS (2026-12-22): written for the owner
     // the post may be live, but the platform never gave a final status
     if (
       error === 'Could not confirm the post status' ||
@@ -227,7 +236,7 @@ export class PostsRepository {
       if (type === 'refresh_token') {
         return reconnect;
       }
-      return type === 'bad_body' && message && message !== 'Unknown Error'
+      return (type === 'bad_body' || type === 'platform_busy') && message && message !== 'Unknown Error' // OURS (2026-12-22): platform_busy
         ? message
         : null;
     } catch (err) {
@@ -832,7 +841,7 @@ export class PostsRepository {
   }
 
   async changeState(id: string, state: State, err?: any, body?: any, orgId?: string) {
-    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): no status bypass
+    if (orgId) await assertChangeable(this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): no status bypass, and not while it is being sent
     // OURS (2026-12-16): workflows target the root even for failed comment writes.
     if (state === 'ERROR') {
       const published = await recordSkippedComments(this._post.model, id, err, body);
@@ -894,7 +903,7 @@ export class PostsRepository {
     action: 'schedule' | 'update' = 'schedule',
     tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    await assertEditable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17): retry only via an approved edit
+    await assertChangeable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): retry only via an approved edit, and not while it is being sent
     const write = (client?: Prisma.TransactionClient) => (client ?? this._post.model).post.update({ // OURS (2026-12-17): retry in the calendar transaction
       where: {
         organizationId: orgId,

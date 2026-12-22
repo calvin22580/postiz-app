@@ -57,7 +57,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    dependencies back. `schema.prisma`: upstream's models stay above our
    `OURS` block, which stays last and unchanged. Never edit a Temporal
    workflow that is already on `main`: if upstream ships a new workflow
-   version, check our activities and callers against it.
+   version, check our activities and callers against it ("Sending a post
+   once" below).
 4. **Update the register.** Change the "Based on upstream release" line (tag,
    commit, dates), rewrite any row whose patch changed, and add a History
    line. `node ours/scripts/upstream-sync.mjs --check` must pass.
@@ -425,6 +426,39 @@ The connector lives in
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
+
+## Sending a post once
+
+A post must not go out twice, go out without the owner knowing, or stay
+missing without a word. Our code for this sits in
+`libraries/nestjs-libraries/src/ours/publishing/` and
+`apps/orchestrator/src/ours/`.
+
+- **A record per send** (`post.send.ts`, table `ours_post_send`). Every send
+  claims its record before the request that publishes. A run that finds a claim
+  it did not finish never sends again. If the platform gave a post ID, it is
+  used. If not, the post is marked as failed and the owner is asked to look at
+  the channel before trying again.
+- **Which requests publish** (`SendRules`, the optional `sending` member of a
+  provider). A lost answer or a server error on one of them is never retried. A
+  clear "too busy" is, by the workflow. Reads and uploads keep upstream's
+  retries. A provider without `sending` is claimed when it is called. Add
+  `sending` when switching on a platform.
+- **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
+  in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
+  saved from now on. Runs that started on an older version finish on it, and
+  their sends use the same record. A repeating post moves to ours when its
+  owner next saves it, or when the hourly search finds it without a run.
+- **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
+  example after a long outage) is not sent. It is marked as failed and the owner is told.
+  A repeating post skips that date and carries on with the next.
+- **Changes while sending.** Moving, editing or deleting a post in the seconds
+  it is being sent is refused with a message to try again in a minute.
+
+Once our workflow is on `main` it is frozen, like upstream's: a change needs a
+new version, and `POST_WORKFLOW` pointed at it. When an upstream release
+brings a newer post workflow, keep ours running, read what theirs changed, and
+bring it into our next version if we want it.
 
 ## Sandbox channel
 

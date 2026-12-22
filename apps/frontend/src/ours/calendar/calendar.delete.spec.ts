@@ -36,6 +36,14 @@ it.each([
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+// OURS (2026-12-22): it used to say "deleted" about a post that then appeared.
+it('says a post that is going out right now was not deleted', async () => {
+  const warn = vi.fn();
+  const reply = () => Response.json({ statusCode: 400, message: 'busy', postSending: true }, { status: 400 });
+  expect(await deleteCalendarPosts(async () => reply(), [root], warn, vi.fn(), t)).toBe(false);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('being sent right now, so it wasn’t deleted'));
+});
+
 it('times out a swallowed response without a retry or a second result', async () => {
   vi.useFakeTimers();
   const warn = vi.fn();

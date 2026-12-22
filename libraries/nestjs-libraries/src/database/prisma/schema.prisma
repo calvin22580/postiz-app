@@ -2957,3 +2957,41 @@ model OursUsageOutbox {
   @@index([organizationId])
   @@map("ours_usage_outbox")
 }
+
+// OURS (2026-12-22): what became of each post or comment a run set out to
+// send (ours/publishing/post.send.ts). Kept from before the platform is asked
+// to publish, so a crash, a lost answer or a second run never sends it again.
+// Ids and the platform's own link only, never content.
+enum OursPostSendState {
+  // nothing has been sent yet: a newer run may take over
+  PREPARING
+  // the platform was asked to publish and hasn't answered
+  SENDING
+  // the platform accepted it and is still working on it
+  PROCESSING
+  SENT
+  // it may be live: only the owner may send it again
+  UNCONFIRMED
+}
+
+model OursPostSend {
+  id             String            @id @default(uuid())
+  organizationId String
+  // the first post of the thread, and the post or comment being sent
+  rootId         String
+  postId         String
+  // one workflow id per occurrence of a repeating post
+  workflowId     String
+  runId          String
+  // Post.group when the run read the post: every editor save changes it
+  postGroup      String?
+  state          OursPostSendState @default(PREPARING)
+  releaseId      String?
+  releaseURL     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([workflowId, postId])
+  @@index([organizationId, rootId])
+  @@map("ours_post_send")
+}
