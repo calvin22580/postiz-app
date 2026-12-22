@@ -3,6 +3,7 @@
 // editor.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
+import { Readable } from 'stream';
 import { ApiError, Background, FinishReason, ImageTask, MediaModality } from '@google/genai';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { shownMetrics, PAID_PLANS, TRIAL_PLAN, AI_METRICS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -11,6 +12,7 @@ import {
   MAX_EDITS_PER_PHOTO,
   photoEditModel,
   photoEditSize,
+  photoUploadBody,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { cleanResult, cleanUpload, fitForPost, postCrop } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
@@ -31,6 +33,25 @@ describe('photo settings', () => {
     expect(photoEditSize({})).toBe('2K');
     expect(photoEditSize({ OURS_PHOTO_EDIT_SIZE: '8k' })).toBe('2K');
     expect(photoEditSize({ OURS_PHOTO_EDIT_SIZE: '1k' })).toBe('1K');
+  });
+
+  it('reads large photo uploads only while touch-ups are on', async () => {
+    const big = JSON.stringify({ dataUrl: 'x'.repeat(2_000_000) });
+    const send = (env: NodeJS.ProcessEnv) =>
+      new Promise<{ body: unknown; error?: unknown }>((resolve) => {
+        const req = Readable.from([Buffer.from(big)]) as any;
+        Object.assign(req, {
+          headers: { 'content-type': 'application/json', 'content-length': String(big.length) },
+          method: 'POST',
+          url: '/ours/photos',
+        });
+        photoUploadBody(env)(req, {} as any, (error?: unknown) => resolve({ body: req.body, error }));
+      });
+    // switched off: left for the app's usual parser and its 100 kB limit
+    expect(await send({})).toEqual({ body: undefined, error: undefined });
+    const on = await send({ OURS_PHOTO_EDITS: 'true' });
+    expect(on.error).toBeUndefined();
+    expect((on.body as { dataUrl: string }).dataUrl).toHaveLength(2_000_000);
   });
 
   it('shows the touch-up allowance only while touch-ups are on, and counts them as AI work', () => {
@@ -325,7 +346,13 @@ const makeService = (over: { photos?: any[] } = {}) => {
       row.useEdited = useEdited;
       return true;
     }),
-    remove: vi.fn(async (_org: string, id: string) => rows.delete(id)),
+    // the row's files as it was deleted (null: already gone)
+    remove: vi.fn(async (_org: string, id: string) => {
+      const row = rows.get(id);
+      if (!row) return null;
+      rows.delete(id);
+      return { originalPath: row.originalPath, editedPath: row.editedPath ?? null };
+    }),
     clearFromWaitingPosts: vi.fn(async () => ({ count: 2 })),
   };
   const files = new Map<string, Buffer>();
@@ -567,10 +594,39 @@ describe('PhotoService', () => {
     await service.upload('org-1', dataUrl(await photo(800, 600)));
     const original = rows.get('p1').originalPath;
     await service.remove('org-1', 'p1');
+    // before and after the delete, so a post choosing it meanwhile lets go too
+    expect(repo.clearFromWaitingPosts).toHaveBeenCalledTimes(2);
     expect(repo.clearFromWaitingPosts).toHaveBeenCalledWith('org-1', 'p1');
     expect(files.has(original)).toBe(false);
     expect(rows.size).toBe(0);
     await expect(service.remove('org-1', 'p1')).rejects.toThrow('Photo not found');
+  });
+
+  it('removes a touch-up that finished while the photo was being deleted, never leaving it in storage', async () => {
+    const { service, repo, files, rows } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    const original = rows.get('p1').originalPath;
+    // read before the delete: no touch-up yet; the delete then finds one
+    const late = 'https://media.example/late.jpeg';
+    files.set(late, Buffer.from('late'));
+    repo.remove.mockImplementationOnce(async (_org: string, id: string) => {
+      rows.delete(id);
+      return { originalPath: original, editedPath: late };
+    });
+    await service.remove('org-1', 'p1');
+    expect(files.has(original)).toBe(false);
+    expect(files.has(late)).toBe(false);
+  });
+
+  it('labels a demo touch-up as edited but not "made with AI"', async () => {
+    process.env.OURS_PHOTO_EDITS = 'true';
+    const { service, rows } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    const row = rows.get('p1');
+    Object.assign(row, { editedPath: row.originalPath, useEdited: true, editProvider: 'demo' });
+    expect((await service.photoForPost('org-1', 'p1'))?.madeWithAi).toBe(false);
+    row.editProvider = 'gemini';
+    expect((await service.photoForPost('org-1', 'p1'))?.madeWithAi).toBe(true);
   });
 });
 

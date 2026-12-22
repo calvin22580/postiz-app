@@ -153,11 +153,20 @@ export class PhotoRepository {
     return count === 1;
   }
 
+  // The deleted photo's files, as they were at the moment it was deleted;
+  // null when it was already gone.
   async remove(orgId: string, id: string) {
-    const { count } = await this._photo.model.oursPhoto.deleteMany({
-      where: { organizationId: orgId, id },
-    });
-    return count === 1;
+    try {
+      return await this._photo.model.oursPhoto.delete({
+        where: { id, organizationId: orgId },
+        select: { originalPath: true, editedPath: true },
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
+        return null;
+      }
+      throw error;
+    }
   }
 
   // Weekly posts still waiting for approval that use a photo go back to

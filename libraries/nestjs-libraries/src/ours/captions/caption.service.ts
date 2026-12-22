@@ -227,7 +227,7 @@ const postingDates = (weekStart: string) =>
   POSTING_DAYS.map((_, i) => dayjs(weekStart).add(i, 'day').format('YYYY-MM-DD'));
 
 // photo touch-ups: the photo a post was to carry is no longer there
-const PHOTO_GONE = 'The photo chosen for this post was deleted. Choose another photo or a graphic.';
+const PHOTO_GONE = 'The photo chosen for this post was deleted, so it has its graphic again. Check it and approve it again.';
 // the photo was touched up, or another version chosen, after the owner saw it
 const PHOTO_CHANGED = 'The photo on this post changed. Check it and approve it again.';
 
@@ -674,6 +674,9 @@ export class CaptionService {
         );
       }
     }
+    // photo touch-ups: the photo as the owner saw it, before anything is
+    // claimed (it is read again, and checked again, when it is attached)
+    await this.checkPhotoSeen(orgId, draft, photoVersion ?? null);
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
@@ -784,6 +787,8 @@ export class CaptionService {
         if (changed) throw changedSinceSeen();
         // a deleted or changed photo is something the owner can fix: say so
         if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
+          // deleted while this was approved: the post goes back to its graphic
+          if (e.message === PHOTO_GONE) await this.letGoOfPhoto(orgId, draftId);
           throw e;
         }
         throw new HttpException(
@@ -1140,7 +1145,7 @@ export class CaptionService {
     if (draft.photoId && isPhotoEditingEnabled()) {
       const photo = await this._photoService.photoForPost(orgId, draft.photoId);
       if (!photo) {
-        throw new HttpException(PHOTO_GONE, 400);
+        throw changedSinceSeen(PHOTO_GONE);
       }
       if (photoVersion !== undefined && photo.version !== photoVersion) {
         throw changedSinceSeen(PHOTO_CHANGED);
@@ -1156,6 +1161,31 @@ export class CaptionService {
     return graphic
       ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom }
       : null;
+  }
+
+  // Photo touch-ups: before an approval claims anything, the post's photo is
+  // the version the owner saw (null: they saw no photo). A photo deleted
+  // since is let go of, so the post shows its graphic again.
+  private async checkPhotoSeen(orgId: string, draft: StoredCaptionDraft, photoVersion: number | null) {
+    if (!this.usesPhoto(draft)) {
+      if (photoVersion !== null) throw changedSinceSeen(PHOTO_CHANGED);
+      return;
+    }
+    const photo = await this._photoService.summary(orgId, draft.photoId!);
+    if (!photo) {
+      await this.letGoOfPhoto(orgId, draft.id);
+      throw changedSinceSeen(PHOTO_GONE);
+    }
+    if (photo.version !== photoVersion) throw changedSinceSeen(PHOTO_CHANGED);
+  }
+
+  // a waiting post whose photo is gone uses its graphic again
+  private async letGoOfPhoto(orgId: string, draftId: string) {
+    try {
+      await this._captionRepository.setPhoto(orgId, draftId, null);
+    } catch (e) {
+      this._logger.error(`Could not take a deleted photo off draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`);
+    }
   }
 
   // A preview of a caption's picture (graphic or photo), made now. Once
@@ -1184,6 +1214,11 @@ export class CaptionService {
     await this.waitingDraft(orgId, draftId);
     if (!(await this._captionRepository.setPhoto(orgId, draftId, photoId))) {
       throw new HttpException('The picture can only be changed before the post is approved.', 400);
+    }
+    // deleted while it was being chosen: never left on the post
+    if (photoId && !(await this._photoService.summary(orgId, photoId))) {
+      await this.letGoOfPhoto(orgId, draftId);
+      throw new HttpException('Photo not found', 404);
     }
     return this.getWeek(orgId);
   }

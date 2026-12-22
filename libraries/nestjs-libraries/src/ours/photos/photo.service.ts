@@ -267,11 +267,13 @@ export class PhotoService {
     photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'> & { editStartedAt: Date },
     request: { kind: PhotoEditKind; note: string | null; background?: string },
     ticket?: UsageTicket,
-    editor: PhotoEditor = createPhotoEditor()
+    given?: PhotoEditor
   ) {
     // stored but not yet on the row: removed if the touch-up fails
     let unsaved: string | null = null;
     try {
+      // made here, so an editor that can't start fails this touch-up at once
+      const editor = given ?? createPhotoEditor();
       const jpeg = await this._photoStorage.read(photo.originalPath);
       let output;
       try {
@@ -360,9 +362,14 @@ export class PhotoService {
       throw new HttpException('Photo not found', 404);
     }
     await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
-    if (await this._photoRepository.remove(orgId, photoId)) {
-      await this._photoStorage.remove(photo.originalPath);
-      await this._photoStorage.remove(photo.editedPath);
+    // the files on the row as it was deleted: a touch-up that finished
+    // meanwhile is removed too, never left in storage
+    const removed = await this._photoRepository.remove(orgId, photoId);
+    // and again, for a post that chose it while it was being deleted
+    await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
+    if (removed) {
+      await this._photoStorage.remove(removed.originalPath);
+      await this._photoStorage.remove(removed.editedPath);
     }
     return this.overview(orgId);
   }
@@ -387,9 +394,10 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) return null;
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     if (!photo) return null;
-    const madeWithAi = photo.useEdited && !!photo.editedPath;
-    const fitted = await fitForPost(await this._photoStorage.read(madeWithAi ? photo.editedPath! : photo.originalPath));
-    return { ...fitted, madeWithAi, version: this.present(photo).version };
+    const edited = photo.useEdited && !!photo.editedPath;
+    const fitted = await fitForPost(await this._photoStorage.read(edited ? photo.editedPath! : photo.originalPath));
+    // a demo touch-up uses no AI, so it asks for no "made with AI" label
+    return { ...fitted, madeWithAi: edited && photo.editProvider !== 'demo', version: this.present(photo).version };
   }
 
   private async logUsages(orgId: string, usages: AiCallUsage[]) {
