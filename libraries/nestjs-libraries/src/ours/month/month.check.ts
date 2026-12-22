@@ -1,0 +1,268 @@
+// OURS: the checks our own code makes on a hands-off month, whoever wrote it.
+// The rules that keep a post honest and postable are the weekly captions' own
+// (groundCaptions); breaking one is "hard": the post is fixed or left out.
+// The rest look across the whole month for what makes a page dull or gives
+// away a machine: they are sent back to the editor, never used to drop a post.
+// This file has no server imports, because the Managed Agents version runs it
+// inside its own sandbox (makers/managed.month.maker.ts).
+import {
+  platformRulesProblem,
+  unsupportedDetails,
+  withoutCitedDates,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import {
+  dateOfDay,
+  Month,
+  MONTH_DAYS,
+  MONTH_FORMATS,
+  MONTH_IDEAS,
+  MONTH_KINDS,
+  MonthFact,
+  MonthIdea,
+  monthPlatform,
+  MonthPlatform,
+  PICTURE_KEY,
+  pieceKey,
+  platformsFor,
+  VIDEO_KEY,
+  videosFor,
+} from '@gitroom/nestjs-libraries/ours/month/month.plan';
+
+export interface MonthProblem {
+  // the piece it is about ("i03:facebook"), or "month" for the whole month
+  key: string;
+  problem: string;
+  // true when the piece can't go out like this
+  hard: boolean;
+}
+
+export interface MonthRules {
+  facts: MonthFact[];
+  platforms: MonthPlatform[];
+  // the month's first Monday, YYYY-MM-DD
+  from: string;
+  ideas?: number;
+}
+
+const VIDEO_MIN_SECONDS = 8;
+const VIDEO_MAX_SECONDS = 35;
+// about three words a second is comfortable to read over a moving picture
+const WORDS_A_SECOND = 3;
+const PICTURE_WORDS_MAX = 60;
+
+// Wording people now recognise as written by a machine.
+const MACHINE_WORDING: [RegExp, string][] = [
+  [/—/, 'has an em dash'],
+  [/\bwhether you(?:'|’)?re\b/i, 'says "whether you’re X or Y"'],
+  [/\b(?:it|this|that)(?:'|’)?s not (?:just|only|about)\b/i, 'says "it’s not just X, it’s Y"'],
+  [/\bisn(?:'|’)?t just\b/i, 'says "isn’t just"'],
+  [/\b(?:elevate|unlock|unleash|nestled|look no further|game[- ]changer|seamless(?:ly)?|hassle[- ]free|say goodbye to|we(?:'|’)?ve got you covered|your one[- ]stop|take the stress out|bring(?:s|ing)? your .{1,30} to life)\b/i, 'uses a stock marketing phrase'],
+  [/\b(?:did you know|let(?:'|’)?s be honest|let(?:'|’)?s face it|here(?:'|’)?s the thing|the best part\?|the result\?|ever wondered)\b/i, 'uses a stock opener'],
+  [/\bwill thank you\b/i, 'says something "will thank you"'],
+  [/\bin today(?:'|’)?s\b/i, 'says "in today’s…"'],
+];
+
+const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
+
+const factsOf = (ids: string[], rules: MonthRules) =>
+  rules.facts.filter((f) => ids.includes(f.id));
+
+// Details no fact supports, in one piece of wording. A UK date's own name and
+// day count only where the idea cites it.
+const detailProblems = (text: string, idea: MonthIdea, extraIds: string[], rules: MonthRules) => {
+  const cited = factsOf([...idea.factIds, ...extraIds], rules).filter((f) => f.field === SEASONAL_FIELD);
+  return unsupportedDetails(
+    withoutCitedDates(text, cited),
+    rules.facts.filter((f) => f.field !== SEASONAL_FIELD)
+  );
+};
+
+const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
+  const problems: MonthProblem[] = [];
+  const add = (part: string, problem: string, hard: boolean) =>
+    problems.push({ key: pieceKey(idea, part), problem, hard });
+
+  for (const post of idea.posts) {
+    const info = monthPlatform(post.platform);
+    const broken = !info
+      ? 'bad platform'
+      : !rules.platforms.includes(post.platform)
+      ? 'platform not in this month'
+      : info.videoOnly && idea.format !== 'video'
+      ? 'this platform only takes videos'
+      : platformRulesProblem(info, post.text);
+    if (broken) add(post.platform, broken, true);
+    const details = detailProblems(post.text, idea, post.factIds, rules);
+    if (details.length) add(post.platform, `not in the facts: ${details.join(', ')}`, true);
+    for (const [pattern, what] of MACHINE_WORDING) {
+      if (pattern.test(post.text)) add(post.platform, what, false);
+    }
+  }
+
+  // a UK date is looked forward to, or marked on the day, never afterwards
+  const goesOut = dateOfDay(rules.from, idea.day);
+  for (const post of idea.posts) {
+    const past = factsOf([...idea.factIds, ...post.factIds], rules).find((f) => f.date && f.date < goesOut);
+    if (past) add(post.platform, `goes out after ${past.label}`, true);
+  }
+
+  if (idea.pictureWords) {
+    const details = detailProblems(idea.pictureWords, idea, [], rules);
+    if (details.length) add(PICTURE_KEY, `not in the facts: ${details.join(', ')}`, true);
+    if (idea.pictureWords.length > PICTURE_WORDS_MAX) {
+      add(PICTURE_KEY, `the words on the picture are over ${PICTURE_WORDS_MAX} characters`, true);
+    }
+  }
+
+  if (idea.format === 'video') {
+    const seconds = idea.scenes.reduce((sum, s) => sum + s.seconds, 0);
+    if (idea.scenes.length < 3 || seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
+      add(VIDEO_KEY, `needs at least 3 scenes and ${VIDEO_MIN_SECONDS} to ${VIDEO_MAX_SECONDS} seconds in all (it has ${idea.scenes.length} and ${seconds})`, true);
+    }
+    const details = detailProblems(idea.scenes.map((s) => s.words).join('\n'), idea, [], rules);
+    if (details.length) add(VIDEO_KEY, `not in the facts: ${details.join(', ')}`, true);
+    idea.scenes.forEach((s, i) => {
+      const count = wordsOf(s.words).length;
+      if (count > Math.ceil(s.seconds * WORDS_A_SECOND)) {
+        add(VIDEO_KEY, `scene ${i + 1} has ${count} words to read in ${s.seconds} seconds`, false);
+      }
+    });
+  }
+  return problems;
+};
+
+const shareOfWords = (a: string, b: string) => {
+  const pairs = (s: string) => {
+    const w = wordsOf(s);
+    return new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
+  };
+  const [x, y] = [pairs(a), pairs(b)];
+  const both = [...x].filter((p) => y.has(p)).length;
+  return both / Math.max(1, Math.min(x.size, y.size));
+};
+
+// The month read as a follower of one channel would, in date order.
+const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => {
+  const problems: MonthProblem[] = [];
+  const add = (key: string, problem: string) => problems.push({ key, problem, hard: false });
+  const ideas = [...month.ideas].sort((a, b) => a.day - b.day);
+
+  const wanted = rules.ideas ?? MONTH_IDEAS;
+  if (ideas.length < wanted) add('month', `has ${ideas.length} ideas, not ${wanted}`);
+  const videos = ideas.filter((i) => i.format === 'video').length;
+  if (videos < videosFor(rules.platforms)) add('month', `has ${videos} videos, not ${videosFor(rules.platforms)}`);
+
+  const days = new Map<number, string>();
+  for (const idea of ideas) {
+    const other = days.get(idea.day);
+    if (other) add('month', `${other} and ${idea.id} are on the same day (${dateOfDay(rules.from, idea.day)})`);
+    days.set(idea.day, idea.id);
+  }
+  const gaps = ideas.slice(1).filter((idea, i) => idea.day - ideas[i].day > 4);
+  for (const idea of gaps) add('month', `nothing goes out for more than three days before ${idea.id}`);
+
+  const uses = new Map<string, string[]>();
+  for (const idea of ideas) {
+    for (const f of factsOf(idea.factIds.slice(0, 1), rules)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
+  }
+  for (const [id, by] of uses) {
+    if (by.length > 3) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
+  }
+
+  for (const platform of rules.platforms) {
+    const posts = ideas.flatMap((idea) =>
+      idea.posts.filter((p) => p.platform === platform).map((p) => ({ key: pieceKey(idea, platform), text: p.text }))
+    );
+    const openings = new Map<string, string>();
+    for (const post of posts) {
+      const opening = wordsOf(post.text).slice(0, 2).join(' ');
+      const earlier = openings.get(opening);
+      if (earlier) add(post.key, `opens with the same words as ${earlier} ("${opening}")`);
+      else openings.set(opening, post.key);
+    }
+    posts.forEach((post, i) => {
+      const copy = posts.slice(0, i).find((p) => shareOfWords(p.text, post.text) > 0.4);
+      if (copy) add(post.key, `says much the same as ${copy.key}`);
+    });
+    const asks = posts.filter((p) => /\?\s*(?:#\S+\s*)*$/.test(p.text));
+    if (posts.length >= 6 && asks.length > posts.length / 3) {
+      add('month', `${asks.length} of ${posts.length} posts on ${platform} end with a question`);
+    }
+  }
+
+  for (const idea of ideas) {
+    idea.posts.forEach((post, i) => {
+      const twin = idea.posts.slice(0, i).find((p) => shareOfWords(p.text, post.text) > 0.6);
+      if (twin) add(pieceKey(idea, post.platform), `is nearly a copy of its ${twin.platform} version`);
+    });
+  }
+  return problems;
+};
+
+export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] => [
+  ...month.ideas.flatMap((idea) => pieceProblems(idea, rules)),
+  ...wholeMonthProblems(month, rules),
+];
+
+// Pieces that still break a hard rule are taken out: a post on its own, a
+// picture's words (the picture is then drawn without them), or a whole video
+// idea, because its posts lean on it.
+export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
+  ...month,
+  ideas: month.ideas
+    .filter((idea) => !keys.has(pieceKey(idea, VIDEO_KEY)))
+    .map((idea) => ({
+      ...idea,
+      pictureWords: keys.has(pieceKey(idea, PICTURE_KEY)) ? '' : idea.pictureWords,
+      posts: idea.posts.filter((p) => !keys.has(pieceKey(idea, p.platform))),
+    }))
+    .filter((idea) => idea.posts.length),
+});
+
+const text = (value: unknown, max = 5000) => String(value ?? '').trim().slice(0, max);
+const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+
+// Whatever a maker returned, in our own shape: unknown kinds, formats, facts
+// and days outside the month are put right or left out, never trusted.
+export const readMonth = (raw: any, rules: MonthRules): Month => {
+  const known = new Set(rules.facts.map((f) => f.id));
+  const ids = (value: unknown) => [...new Set(list(value).map(String).filter((id) => known.has(id)))];
+  const ideas = list(raw?.ideas)
+    .filter((i) => Number.isInteger(i?.day) && i.day >= 0 && i.day < MONTH_DAYS)
+    .sort((a, b) => a.day - b.day)
+    .map((i, n): MonthIdea => {
+      const format = MONTH_FORMATS.find((f) => f === i.format) || 'text';
+      const allowed = platformsFor(format, rules.platforms);
+      return {
+        id: text(i.id, 20) || `i${String(n + 1).padStart(2, '0')}`,
+        day: i.day,
+        kind: MONTH_KINDS.find((k) => k.key === i.kind)?.key || 'useful',
+        title: text(i.title, 120),
+        angle: text(i.angle, 600),
+        format,
+        factIds: ids(i.factIds),
+        advice: text(i.advice, 600),
+        photoWish: text(i.photoWish, 200),
+        picture: format === 'picture' ? text(i.picture, 400) : '',
+        pictureWords: format === 'picture' ? text(i.pictureWords, 200) : '',
+        scenes:
+          format === 'video'
+            ? list(i.scenes).map((s) => ({
+                seconds: Math.max(1, Math.round(Number(s?.seconds) || 0)),
+                shows: text(s?.shows, 300),
+                words: text(s?.words, 200),
+              }))
+            : [],
+        posts: allowed.flatMap((platform) => {
+          const post = list(i.posts).find((p) => p?.platform === platform && text(p?.text));
+          return post ? [{ platform, text: text(post.text), factIds: ids(post.factIds) }] : [];
+        }),
+      };
+    });
+  return {
+    voice: list(raw?.voice).map((v) => text(v, 200)).filter(Boolean).slice(0, 8),
+    ideas,
+    questions: list(raw?.questions).map((q) => text(q, 200)).filter(Boolean).slice(0, 3),
+  };
+};

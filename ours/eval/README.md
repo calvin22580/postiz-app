@@ -155,6 +155,28 @@ ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic --groups "fa
 
 The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1. It also runs on GitHub's machines with the stored key: the "Run AI tests (ours)" workflow, suite `platforms`.
 
+## A hands-off month
+
+`ours/eval/month/run.sh` writes four weeks of posts, text and video, for the three fictional businesses in `checker/sets/unseen` and puts every month through the same checks (`ours/month/month.check.ts`), whoever wrote it:
+
+- `demo` (the default): free, checks the plumbing.
+- `today`: the app's weekly caption writer run four times, as the baseline. No videos.
+- `code`: our own steps (plan, write, check, edit, check what changed).
+- `managed`: one Claude Managed Agents session with the same facts, rules and notes on writing, a sandbox with no internet, and our checks as a program it can run.
+
+```
+ours/eval/month/run.sh
+ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker code --cap 3 --only the-crooked-marrow
+ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-crooked-marrow
+```
+
+- `--cap`: US dollars a paid run may spend. Required. A business isn't started if `--each` (the most one may cost, also a session's hard budget) could take the run over it.
+- `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
+- `--businesses`: another file of the same shape. Months about real companies must be written outside the repository with `--out`.
+- `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
+
+For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month also adds a line to `runs/tally.csv`. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given.
+
 ## Photo touch-ups
 
 `ours/eval/photos/run.sh` is a live check of the photo editor, not a scored

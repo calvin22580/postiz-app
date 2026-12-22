@@ -1,0 +1,86 @@
+// OURS: a deterministic stand-in for the AI, used when no key is set (local
+// development, tests, demos). It lays the demo caption writer's ideas over
+// four weeks and adds no facts of its own, so the month passes the same
+// checks. Months made with it are labelled as demos in the app.
+import {
+  CaptionFact,
+  CaptionPlatform,
+  isCaptionPlatform,
+  POSTING_DAYS,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
+import { dateOfDay, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import {
+  MonthMaker,
+  MonthMakerInput,
+  MonthMakerOutput,
+} from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+
+// the weekdays used in each of the four weeks: fourteen ideas in all
+const WEEKS = [
+  [0, 1, 3, 4],
+  [0, 2, 4],
+  [0, 1, 3, 4],
+  [0, 2, 4],
+];
+
+export class DemoMonthMaker implements MonthMaker {
+  readonly name = 'demo';
+  private _writer = new DemoCaptionWriter();
+
+  async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
+    const videos = videosFor(input.platforms);
+    // a video-only channel borrows Facebook's voice
+    const written = [...new Set([...input.platforms.filter(isCaptionPlatform), 'facebook' as CaptionPlatform])];
+    const ideas: Record<string, unknown>[] = [];
+    for (const [week, days] of WEEKS.entries()) {
+      const { raw } = await this._writer.write({
+        facts: input.facts as CaptionFact[],
+        tone: input.tone,
+        days: [...POSTING_DAYS],
+        dates: POSTING_DAYS.map((_, d) => dateOfDay(input.from, week * 7 + d)),
+        platforms: written,
+      });
+      for (const day of days) {
+        const post = raw.posts?.find((p) => p.day === day);
+        if (!post) continue;
+        const caption = (platform: string) => post.captions?.find((c) => c.platform === platform);
+        const isVideo = ideas.length % 2 === 1 && ideas.filter((i) => i.format === 'video').length < videos;
+        const factIds = post.captions?.[0]?.factIds || [];
+        const values = input.facts.filter((f) => factIds.includes(f.id)).map((f) => f.value);
+        const title = post.theme || '';
+        ideas.push({
+          day: week * 7 + day,
+          kind: 'service',
+          title,
+          angle: `Demo idea: ${title}`,
+          format: isVideo ? 'video' : 'picture',
+          factIds,
+          picture: 'A plain card in the business’s colour',
+          pictureWords: title.length <= 60 ? title : '',
+          scenes: [title, ...values, ...values, title].slice(0, 4).map((words) => ({
+            seconds: Math.min(8, Math.max(3, Math.ceil(words.split(/\s+/).length / 3))),
+            shows: 'A plain card in the business’s colour',
+            words,
+          })),
+          posts: input.platforms.map((platform) => ({
+            platform,
+            text: caption(platform)?.text || (platform === 'youtube' ? title.padEnd(20, '.') : caption('facebook')?.text),
+            factIds: caption(platform)?.factIds || factIds,
+          })),
+        });
+      }
+    }
+    const month = readMonth({ voice: [input.tone], ideas, questions: [] }, input);
+    const dropped = monthProblems(month, input).filter((p) => p.hard);
+    return {
+      month: withoutPieces(month, new Set(dropped.map((p) => p.key))),
+      doubts: [],
+      dropped,
+      usages: [],
+      otherCostUsd: 0,
+      steps: [{ name: 'demo', seconds: 0 }],
+    };
+  }
+}

@@ -8,6 +8,7 @@ import {
   CAPTION_PLATFORMS,
   CaptionFact,
   CaptionPlatform,
+  CaptionPlatformInfo,
   isCaptionPlatform,
   isSeasonalFact,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -119,7 +120,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // taken out ("Black Friday", "Friday 27 November", "27/11"), so the rest can
 // be checked against the profile alone. A date's own numbers never support
 // anything else ("27 years of baking" still has to be in the profile).
-export const withoutCitedDates = (text: string, dates: CaptionFact[]) => {
+export const withoutCitedDates = (text: string, dates: Pick<CaptionFact, 'label' | 'date'>[]) => {
   let out = text;
   for (const f of dates) {
     const names = [f.label, f.label?.replace(/\s*\(.*?\)/g, '')].filter((n): n is string => !!n);
@@ -146,10 +147,11 @@ export const withoutCitedDates = (text: string, dates: CaptionFact[]) => {
 // two on X), its hashtag limit, and whether it takes links or contact details.
 export const platformProblem = (platform: CaptionPlatform, text: string) => {
   const rules = CAPTION_PLATFORMS.find((p) => p.key === platform);
-  if (!rules) {
-    return 'bad platform';
-  }
-  const length = countLength(platform, text);
+  return rules ? platformRulesProblem(rules, text) : 'bad platform';
+};
+
+export const platformRulesProblem = (rules: CaptionPlatformInfo, text: string) => {
+  const length = countLength(rules.key, text);
   if (text.length < 20 || length > rules.maxLength) {
     return 'length';
   }

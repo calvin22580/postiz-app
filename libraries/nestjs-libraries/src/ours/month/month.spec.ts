@@ -1,0 +1,277 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Month, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
+import { monthProblems, MonthRules, readMonth, withoutPieces } from './month.check';
+import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
+import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
+import { DemoMonthMaker } from './makers/demo.month.maker';
+import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
+import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT } from './makers/month.prompts';
+
+const facts: MonthFact[] = [
+  { id: 'businessName.0', field: 'businessName', label: 'Name', value: 'Ninepenny Glass Rounds' },
+  { id: 'services.0', field: 'services', label: 'Service', value: 'Gutter clearing from ground level' },
+  { id: 'services.1', field: 'services', label: 'Service', value: 'Window cleaning for houses, every 4 or 8 weeks' },
+  { id: 'phone.0', field: 'phone', label: 'Phone', value: '01632 960418' },
+  { id: 'seasonal.burns-night-2027-01-25', field: 'seasonal', label: 'Burns Night', value: 'Burns Night: Monday 25 January 2027.', date: '2027-01-25' },
+] as MonthFact[];
+
+const rules: MonthRules = { facts, platforms: ['facebook', 'instagram', 'tiktok'], from: '2027-01-04' };
+const input: MonthMakerInput = { ...rules, tone: 'cheerful', voice: [] };
+
+const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
+  id: 'i01',
+  day: 0,
+  kind: 'useful',
+  title: 'Blocked gutters',
+  angle: 'How to spot one from the pavement',
+  format: 'picture',
+  factIds: ['services.0'],
+  advice: '',
+  photoWish: '',
+  picture: 'A drawn gutter',
+  pictureWords: 'Three signs of a blocked gutter',
+  scenes: [],
+  posts: [{ platform: 'facebook', text: 'Green streaks down the wall under a gutter mean water is going over the edge.', factIds: ['services.0'] }],
+  ...over,
+});
+const month = (...ideas: MonthIdea[]): Month => ({ voice: [], ideas, questions: [] });
+const hard = (m: Month, r = rules) => monthProblems(m, r).filter((p) => p.hard).map((p) => `${p.key}: ${p.problem}`);
+const soft = (m: Month, r = rules) => monthProblems(m, r).filter((p) => !p.hard).map((p) => `${p.key}: ${p.problem}`);
+const post = (text: string, platform: MonthIdea['posts'][number]['platform'] = 'facebook') => ({ platform, text, factIds: [] });
+
+describe('the switch and the channels', () => {
+  it('is off unless it is switched on', () => {
+    expect(isMonthEnabled({} as NodeJS.ProcessEnv)).toBe(false);
+    expect(isMonthEnabled({ OURS_MONTH: 'true' } as unknown as NodeJS.ProcessEnv)).toBe(true);
+  });
+
+  it('sends only videos to a channel that takes nothing else', () => {
+    expect(platformsFor('picture', rules.platforms)).toEqual(['facebook', 'instagram']);
+    expect(platformsFor('video', rules.platforms)).toEqual(['facebook', 'instagram', 'tiktok']);
+  });
+});
+
+describe('hard rules', () => {
+  it('passes a post that sticks to the facts', () => {
+    expect(hard(month(idea()))).toEqual([]);
+  });
+
+  it('refuses details no fact supports, in posts, on pictures and in videos', () => {
+    const scenes = [1, 2, 3].map(() => ({ seconds: 4, shows: 'a card', words: 'From £15 a visit' }));
+    expect(hard(month(idea({ posts: [post('Gutters cleared for £40, guaranteed.')] })))[0]).toMatch(/^i01:facebook: not in the facts/);
+    expect(hard(month(idea({ pictureWords: 'Rated 5 stars' })))[0]).toMatch(/^i01:picture: not in the facts/);
+    expect(hard(month(idea({ format: 'video', scenes })))[0]).toMatch(/^i01:video: not in the facts/);
+  });
+
+  it('holds each channel to its own limits', () => {
+    const long = idea({ format: 'video', posts: [post('a '.repeat(60), 'youtube')] });
+    expect(hard(month(long), { ...rules, platforms: ['youtube'] }).join()).toMatch(/i01:youtube: /);
+    expect(hard(month(idea({ posts: [post('Clear them in winter.', 'tiktok')] })))).toContain('i01:tiktok: this platform only takes videos');
+  });
+
+  it('lets a UK date be named only where it is cited, and never after the day', () => {
+    const words = [post('Burns Night is Monday 25 January. Neeps on, windows clean.')];
+    expect(hard(month(idea({ day: 18, posts: words })))).not.toEqual([]);
+    expect(hard(month(idea({ day: 18, posts: words, factIds: ['services.1', 'seasonal.burns-night-2027-01-25'] })))).toEqual([]);
+    expect(hard(month(idea({ day: 22, posts: words, factIds: ['seasonal.burns-night-2027-01-25'] })))).toEqual([
+      'i01:facebook: goes out after Burns Night',
+    ]);
+  });
+
+  it('needs a video to have scenes and a watchable length', () => {
+    expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, shows: '', words: 'Look up' }] })))[0]).toMatch(/needs at least 3 scenes/);
+  });
+});
+
+describe('what makes a page dull', () => {
+  it('names wording that sounds like a machine', () => {
+    const found = soft(month(idea({ posts: [post('It’s not just a clean window — your home will thank you.')] }))).join();
+    expect(found).toMatch(/em dash/);
+    expect(found).toMatch(/not just X/);
+    expect(found).toMatch(/will thank you/);
+  });
+
+  it('sees repeats across the month and between channels', () => {
+    const text = 'Green streaks down the wall under a gutter mean water is going over the edge.';
+    const found = soft(
+      month(idea({ posts: [post(text), post(text, 'instagram')] }), idea({ id: 'i02', day: 0, posts: [post(text)] }))
+    ).join('\n');
+    expect(found).toMatch(/i02:facebook: opens with the same words as i01:facebook/);
+    expect(found).toMatch(/i02:facebook: says much the same as i01:facebook/);
+    expect(found).toMatch(/i01:instagram: is nearly a copy of its facebook version/);
+    expect(found).toMatch(/i01 and i02 are on the same day/);
+    expect(found).toMatch(/month: has 2 ideas, not 14/);
+  });
+
+  it('says when a scene has too many words to read', () => {
+    const scenes = [1, 2, 3].map(() => ({ seconds: 3, shows: '', words: 'one two three four five six seven eight nine ten' }));
+    expect(soft(month(idea({ format: 'video', scenes }))).join()).toMatch(/scene 1 has 10 words to read in 3 seconds/);
+  });
+});
+
+describe('reading what a maker returns', () => {
+  it('keeps only what it knows, in day order', () => {
+    const read = readMonth(
+      {
+        voice: ['dry', ''],
+        ideas: [
+          { day: 9, kind: 'nonsense', format: 'picture', factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
+          { day: 2, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
+          { day: 40, posts: [post('Outside the month')] },
+        ],
+      },
+      rules
+    );
+    expect(read.voice).toEqual(['dry']);
+    expect(read.ideas.map((i) => [i.id, i.day, i.kind, i.factIds, i.scenes.length, i.posts.map((p) => p.platform)])).toEqual([
+      ['i01', 2, 'useful', [], 1, ['tiktok']],
+      ['i02', 9, 'useful', ['services.0'], 0, ['facebook']],
+    ]);
+  });
+
+  it('survives anything that is not a month', () => {
+    for (const raw of [null, 'text', { ideas: 'none' }, { ideas: [null] }]) expect(readMonth(raw, rules).ideas).toEqual([]);
+  });
+
+  it('takes out a post, a picture’s words or a whole video', () => {
+    const video = idea({ id: 'i02', format: 'video' });
+    const two = idea({ posts: [post('One'), post('Two', 'instagram')] });
+    const left = withoutPieces(month(two, video), new Set(['i01:facebook', 'i01:picture', 'i02:video']));
+    expect(left.ideas.map((i) => [i.id, i.pictureWords, i.posts.map((p) => p.text)])).toEqual([['i01', '', ['Two']]]);
+  });
+
+  it('puts the editor’s changes in and says which pieces changed', () => {
+    const { month: after, changed } = applyChanges(month(idea()), [
+      { key: 'i01:facebook', text: 'New words', scenes: [] },
+      { key: 'i09:facebook', text: 'No such piece', scenes: [] },
+    ]);
+    expect(after.ideas[0].posts[0].text).toBe('New words');
+    expect([...changed]).toEqual(['i01:facebook']);
+  });
+});
+
+describe('the demo month', () => {
+  it('fills four weeks and keeps to the hard rules', async () => {
+    const more = ['whatTheyDo', 'location', 'serviceArea', 'openingHours', 'highlights'].map((field) => ({
+      id: `${field}.0`, field, label: field, value: `What the business says about its ${field}`,
+    })) as MonthFact[];
+    const full = { ...input, facts: [...facts, ...more] };
+    const { month: made, usages } = await new DemoMonthMaker().make(full);
+    expect(made.ideas.length).toBe(14);
+    expect(made.ideas.filter((i) => i.format === 'video').length).toBe(6);
+    expect(hard(made, full)).toEqual([]);
+    expect(usages).toEqual([]);
+  });
+});
+
+const usage = { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+const answers = (list: unknown[]) => {
+  const stream = vi.fn((_: any) => {
+    const next = list.shift();
+    const text = typeof next === 'string' ? next : JSON.stringify(next);
+    return { finalMessage: async () => ({ model: 'claude-opus-5-6', stop_reason: 'end_turn', usage, content: [{ type: 'text', text }] }) };
+  });
+  return { stream, client: { beta: { messages: { stream } } } as any };
+};
+const plan = { voice: ['dry'], questions: [], ideas: [{ ...idea({ posts: [] }), id: undefined }] };
+const written = (text: string) => ({ posts: [{ idea: 'i01', platform: 'facebook', text, factIds: ['services.0'] }], pictures: [{ idea: 'i01', shows: 'a gutter', words: 'Look up' }], videos: [] });
+
+describe('our own steps', () => {
+  it('plans, writes, checks, edits, then checks only what changed', async () => {
+    const { stream, client } = answers([
+      plan,
+      written('Dave cleared one like this on Tuesday.'),
+      { problems: [{ key: 'i01:facebook', words: 'Dave', kind: 'unsupported', why: 'Nobody called Dave is in the facts.' }] },
+      { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', scenes: [] }] },
+      { problems: [] },
+    ]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
+    expect(out.doubts).toEqual([]);
+    expect(out.dropped).toEqual([]);
+    expect(out.usages.length).toBe(5);
+    expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes']);
+    // the editor is told what the Checker found, and the second check is told what to read
+    expect(stream.mock.calls[3][0].messages[0].content).toMatch(/Nobody called Dave/);
+    expect(stream.mock.calls[4][0].messages[0].content).toMatch(/Only these pieces changed[^]*i01:facebook/);
+  });
+
+  it('tries once more to put a hard rule right, then leaves the post out', async () => {
+    const broken = { changes: [{ key: 'i01:facebook', text: 'Gutters cleared for £40 a visit.', scenes: [] }] };
+    const { client } = answers([plan, written('Gutters cleared for £40 a visit.'), { problems: [] }, broken, { problems: [] }, broken, { problems: [] }]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.month.ideas).toEqual([]);
+    expect(out.dropped.map((p) => p.key)).toEqual(['i01:facebook']);
+  });
+
+  it('asks again when an answer can’t be read, and keeps what both cost', async () => {
+    const { client } = answers(['{"voice":', '{"voice":']);
+    const error = await new AnthropicMonthMaker(client).make(input).catch((e) => e);
+    expect(error).toBeInstanceOf(MonthMakerError);
+    expect(error.usages.length).toBe(2);
+  });
+});
+
+describe('the Managed Agents version', () => {
+  const session = (over: object = {}) => {
+    const deleted: string[] = [];
+    const client = {
+      beta: {
+        messages: answers([{ problems: [] }]).client.beta.messages,
+        files: {
+          upload: vi.fn(async ({ file }: any) => ({ id: `file_${file.name}` })),
+          list: vi.fn(async () => ({ data: [{ id: 'file_out', filename: 'month.json', downloadable: true }] })),
+          download: vi.fn(async () => ({ text: async () => JSON.stringify(month(idea(), idea({ id: 'i02', day: 3, posts: [post('Gutters cleared for £40 a visit.')] }))) })),
+          delete: vi.fn(async (id: string) => void deleted.push(id)),
+        },
+        sessions: {
+          create: vi.fn(async (_: any) => ({ id: 'sesn_1' })),
+          retrieve: vi.fn(async () => ({
+            status: 'idle',
+            usage: { list_cost: { amount: '123', currency: 'USD' } },
+            outcome_evaluations: [{ result: 'satisfied' }],
+          })),
+          delete: vi.fn(async (id: string) => void deleted.push(id)),
+          events: {
+            list: () => (async function* () { yield { type: 'session.status_idle', stop_reason: { type: 'end_turn' } }; })(),
+          },
+          ...over,
+        },
+      },
+    } as any;
+    return { client, deleted };
+  };
+  const maker = (client: any) =>
+    new ManagedMonthMaker({ agent: { id: 'agent_1' }, environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5 }, client);
+
+  it('caps what a session may spend, checks its month like any other, and deletes it', async () => {
+    vi.useFakeTimers();
+    const { client, deleted } = session();
+    const making = maker(client).make(input);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const out = await making;
+    vi.useRealTimers();
+    const asked = client.beta.sessions.create.mock.calls[0][0];
+    expect(asked.budget.max_list_cost).toEqual({ amount: '250', currency: 'USD' });
+    expect(asked.resources.map((r: any) => r.mount_path)).toEqual(['/brief.md', '/rules.json', '/check.cjs']);
+    expect(out.otherCostUsd).toBe(1.23);
+    expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
+    expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
+    expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
+  });
+
+  it('has no way to reach the internet, our app or other agents', () => {
+    const agent = producerAgent();
+    expect(agent.tools).toHaveLength(1);
+    expect(agent.tools[0].default_config).toEqual({ enabled: false });
+    expect(agent.tools[0].configs.map((c) => c.name)).toEqual(['bash', 'read', 'write', 'edit']);
+    expect(agent.multiagent.subagents.type).toBe('disabled');
+    expect(agent.multiagent.workflows.type).toBe('disabled');
+  });
+});
+
+it('tells every writer the same rules on truth', () => {
+  const rule = 'a made-up detail is the worst mistake you can make';
+  for (const prompt of [PLAN_PROMPT, WRITE_PROMPT, EDIT_PROMPT, PRODUCER_PROMPT]) expect(prompt).toContain(rule);
+  for (const prompt of [CHECK_PROMPT, PRODUCER_PROMPT, PRODUCER_RUBRIC]) expect(prompt).not.toMatch(/undefined|\[object/);
+});
