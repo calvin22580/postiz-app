@@ -397,6 +397,8 @@ type BatchResult = {
   changed?: boolean;
   // a refusal other than of that one post, so nothing more was tried
   halted?: boolean;
+  // QA R14-002: a post's editor held unsaved words, so nothing more was approved
+  unsavedEdit?: boolean;
   limitReached?: { reason: string; remaining: number };
 };
 
@@ -448,9 +450,16 @@ const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
   </span>
 );
 
-const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
+// captions: the week's posts as they are now, when they could be loaded
+const BatchNotice: FC<{ result: BatchResult; captions?: Caption[] }> = ({ result, captions }) => {
   const t = useT();
   const { limitReached } = result;
+  // QA R14-001: a post approved since (one by one, or in another tab) is no
+  // longer one we couldn't schedule
+  const failed = captions
+    ? result.failed.filter(({ caption }) =>
+        captions.some((c) => c.id === caption.id && c.status === 'PENDING_APPROVAL'))
+    : result.failed;
   return (
     <div className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
       {result.ok > 0 && <p>Approved and scheduled {result.ok} {result.ok === 1 ? 'post' : 'posts'}.</p>}
@@ -461,6 +470,14 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
       )}
       {result.stopped && (
         <p>The posts or channels changed, so we stopped. Review the remaining drafts before approving them.</p>
+      )}
+      {result.unsavedEdit && (
+        <p data-testid="captions-approve-all-stopped-unsaved">
+          {t(
+            'ours_captions_approve_all_stopped_unsaved',
+            'We stopped because a post has changes you haven’t saved. Save or cancel your edit, then approve the rest.'
+          )}
+        </p>
       )}
       {result.unconfirmed && (
         <p>
@@ -475,11 +492,11 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
           {` ${limitReached.remaining} ${limitReached.remaining === 1 ? 'post is' : 'posts are'} still waiting for you.`}
         </span>
       )}
-      {result.failed.length > 0 && (
+      {failed.length > 0 && (
         <>
-          <p>We couldn’t schedule {result.failed.length === 1 ? 'this post' : 'these posts'}.</p>
-          <ul className="list-disc pl-[20px]">
-            {result.failed.map(({ caption, reason }) => (
+          <p>We couldn’t schedule {failed.length === 1 ? 'this post' : 'these posts'}.</p>
+          <ul className="list-disc pl-[20px]" data-testid="captions-approve-all-failed">
+            {failed.map(({ caption, reason }) => (
               <li key={caption.id}>
                 {newDayjs(caption.scheduledFor).format('dddd')} {PLATFORMS[caption.platform].label}:{' '}
                 <PlanMessage text={reason} />
@@ -503,12 +520,17 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
 // channel or Pinterest board still to pick) are left waiting.
 const ApproveAll: FC<{
   waiting: Caption[];
+  // the week's posts as they are now
+  captions: Caption[];
   destinationFor: (caption: Caption) => Destination | null;
   batch: Batch;
   // the brand kit the previews are drawn with
   brandVersion?: string | null;
-}> = ({ waiting: allWaiting, destinationFor, batch, brandVersion = null }) => {
+  // QA R14-002: posts whose editor holds words that aren't saved
+  unsavedEdits?: number;
+}> = ({ waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, unsavedEdits = 0 }) => {
   const fetch = useFetch();
+  const t = useT();
   const [confirming, setConfirming] = useState<string | null>(null);
   const waiting = allWaiting.flatMap((caption) => {
     const to = destinationFor(caption);
@@ -522,7 +544,13 @@ const ApproveAll: FC<{
   const plan = JSON.stringify([brandVersion, waiting.map(({ caption, to }) => [
     caption.id, caption.version, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
   ])]);
-  if (confirming !== null && confirming !== plan) setConfirming(null);
+  // QA R14-002: an unsaved edit would be lost, and the saved wording
+  // scheduled, so the owner saves or cancels it first
+  if (confirming !== null && (confirming !== plan || unsavedEdits > 0)) setConfirming(null);
+  const unsaved = useRef(unsavedEdits);
+  useLayoutEffect(() => {
+    unsaved.current = unsavedEdits;
+  });
   const current = useRef<{ running: boolean } | null>(null);
   useLayoutEffect(() => {
     current.current = { running: false };
@@ -539,13 +567,18 @@ const ApproveAll: FC<{
 
   const run = async () => {
     const confirmed = current.current;
-    if (!confirmed || confirmed.running || batch.busy || confirming !== plan) return;
+    if (!confirmed || confirmed.running || batch.busy || confirming !== plan || unsaved.current > 0) return;
     confirmed.running = true;
     setConfirming(null);
     const result: BatchResult = { ok: 0, failed: [] };
     for (const [i, { caption, to }] of waiting.entries()) {
       if (current.current !== confirmed) {
         result.stopped = true;
+        break;
+      }
+      // an edit started while the batch ran
+      if (unsaved.current > 0) {
+        result.unsavedEdit = true;
         break;
       }
       batch.report({ current: i + 1, total: waiting.length });
@@ -611,15 +644,32 @@ const ApproveAll: FC<{
           <SecondaryButton onClick={() => setConfirming(null)}>Cancel</SecondaryButton>
         </div>
       ) : (
-        <div>
-          <PrimarySmallButton testId="captions-approve-all" onClick={() => setConfirming(plan)}>
+        <div className="flex flex-wrap items-center gap-[10px]">
+          <PrimarySmallButton
+            testId="captions-approve-all"
+            disabled={unsavedEdits > 0}
+            onClick={() => { if (!unsaved.current) setConfirming(plan); }}
+          >
             Approve all {waiting.length} waiting
           </PrimarySmallButton>
+          {unsavedEdits > 0 && (
+            <span className="text-[14px]" data-testid="captions-approve-all-unsaved">
+              {unsavedEdits === 1
+                ? t(
+                    'ours_captions_approve_all_unsaved_one',
+                    'A post has changes you haven’t saved. Save or cancel your edit before approving all.'
+                  )
+                : t(
+                    'ours_captions_approve_all_unsaved_many',
+                    'Some posts have changes you haven’t saved. Save or cancel your edits before approving all.'
+                  )}
+            </span>
+          )}
         </div>
       ))}
       <div role="status" className={!progress && !batch.result ? 'sr-only' : undefined}>
         {progress && <BatchProgressNotice progress={progress} />}
-        {batch.result && <BatchNotice result={batch.result} />}
+        {batch.result && <BatchNotice result={batch.result} captions={captions} />}
       </div>
     </div>
   );
@@ -661,9 +711,10 @@ const ReviewBar: FC<{
   manualOnly: boolean;
   batch: Batch;
   brandVersion: string | null;
-}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch, brandVersion }) => {
+  unsavedEdits: number;
+}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch, brandVersion, unsavedEdits }) => {
   if (!week.captions.length) {
-    return <ApproveAll batch={batch} waiting={[]} destinationFor={destinationFor} />;
+    return <ApproveAll batch={batch} waiting={[]} captions={[]} destinationFor={destinationFor} />;
   }
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
@@ -705,7 +756,14 @@ const ReviewBar: FC<{
       </div>
       {/* A channel refresh can remove every destination while a batch is running.
           Keep its result visible. ApproveAll hides the action if none are ready. */}
-      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} brandVersion={brandVersion} />
+      <ApproveAll
+        batch={batch}
+        waiting={waiting}
+        captions={week.captions}
+        destinationFor={destinationFor}
+        brandVersion={brandVersion}
+        unsavedEdits={unsavedEdits}
+      />
     </div>
   );
 };
@@ -763,6 +821,14 @@ const WeekList: FC<{
     };
   };
   const [filter, setFilter] = useState<Filter>('all');
+  // QA R14-002: the posts whose editor holds words that aren't saved
+  const [unsavedEdits, setUnsavedEdits] = useState<string[]>([]);
+  const reportUnsaved = useCallback((id: string, unsaved: boolean) => {
+    setUnsavedEdits((all) => {
+      if (all.includes(id) === unsaved) return all;
+      return unsaved ? [...all, id] : all.filter((other) => other !== id);
+    });
+  }, []);
 
   const days = week.captions.reduce((all, c) => {
     const key = newDayjs(c.scheduledFor).format('YYYY-MM-DD');
@@ -874,6 +940,7 @@ const WeekList: FC<{
         destinationFor={destinationFor}
         manualOnly={manualOnly}
         brandVersion={brandVersion}
+        unsavedEdits={unsavedEdits.length}
       />
       {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
@@ -912,6 +979,7 @@ const WeekList: FC<{
               brandVersion={brandVersion}
               latestCopy={latestCopy}
               onChanged={onCardChanged}
+              onUnsavedEdit={reportUnsaved}
             />
           ))}
         </section>
