@@ -942,7 +942,7 @@ export const CalendarColumn: FC<{
         getDate = checked; // OURS (2026-12-21)
       }
 
-      const { status } = await move(item.id, { // OURS (2026-12-22): refused when the card is stale, the card held until the server answers
+      const { status } = await move(item.id, !!item.interval || action === 'schedule', { // OURS (2026-12-22): refused when the card is stale, the card held until the server answers and the reload below
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
@@ -1319,7 +1319,7 @@ export const CalendarItem: FC<{
         opacity,
       }}
     >
-      <CardSaving hold={held} />{/* OURS (2026-12-22): says the card is saving */}
+      <CardSaving hold={held} display={display} />{/* OURS (2026-12-22): says the card is saving, in its header */}
       {state === 'ERROR' && (
         <div
           className={clsx(

@@ -9,6 +9,7 @@ import utc from 'dayjs/plugin/utc';
 import { CalendarColumn } from '@gitroom/frontend/components/launches/calendar';
 import { cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move';
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
+import { calendarReloading, holdUntilReloaded } from '@gitroom/frontend/ours/calendar/calendar.hold';
 
 dayjs.extend(utc);
 const ui = vi.hoisted(() => ({
@@ -65,12 +66,22 @@ vi.mock('@gitroom/frontend/components/ui/icons', () => ({}));
 
 const original = '2030-01-10T10:00:00';
 const destination = dayjs.utc('2030-01-12T11:00:00');
+// The calendar context's reload, as calendar.context.tsx reports it.
+const reloadNow = () => {
+  calendarReloading(Promise.resolve());
+  return ui.rows;
+};
 beforeEach(() => {
   vi.clearAllMocks();
   ui.display = 'week';
-  ui.reload.mockImplementation(() => ui.rows);
+  ui.reload.mockImplementation(reloadNow);
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  // Lets go of any card a test left held for a reload.
+  calendarReloading(Promise.resolve());
+  await new Promise(resolve => setTimeout(resolve, 0));
+});
 
 it.each(['ERROR', 'PUBLISHED'])('keeps a refused %s retry in its saved slot', async (state) => {
   ui.rows = [{ id: 'post', state, publishDate: original }];
@@ -213,13 +224,13 @@ it('keeps one move function while the calendar view changes, and reloads the cur
   const first = ui.reload;
   const hook = renderHook(() => useCalendarMove());
   const move = hook.result.current;
-  const current = vi.fn();
+  const current = vi.fn(reloadNow);
   ui.reload = current;
   try {
     hook.rerender();
     expect(hook.result.current).toBe(move);
     ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status: 409 }));
-    await move('post', { method: 'PUT' });
+    await move('post', false, { method: 'PUT' });
     expect(current).toHaveBeenCalledOnce();
     expect(first).not.toHaveBeenCalled();
   } finally {
@@ -229,8 +240,17 @@ it('keeps one move function while the calendar view changes, and reloads the cur
 
 // OURS (2026-12-22): one owner in one tab is never refused (QA R14-003). A
 // card whose move is still saving can't be moved again, and once the server
-// has saved it, the card moves on from the version the server returned.
+// has saved it, the card stays held until the calendar has reloaded and shows
+// the post as saved. It always sends the post as the calendar shows it.
 const sent = (call: number) => JSON.parse(ui.request.mock.calls[call][1].body);
+const pendingReload = () => {
+  let reloaded!: () => void;
+  ui.reload.mockImplementationOnce(() => {
+    calendarReloading(new Promise<void>(resolve => { reloaded = resolve; }));
+    return ui.rows;
+  });
+  return () => reloaded();
+};
 
 it('holds a card while its move is saving, so a second drag sends nothing', async () => {
   ui.rows = [{ id: 'slow', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
@@ -247,44 +267,110 @@ it('holds a card while its move is saving, so a second drag sends nothing', asyn
     answer(Response.json({ id: 'slow', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
     await first;
   });
-  expect(shown.result.current).toBeUndefined();
+  await vi.waitFor(() => expect(shown.result.current).toBeUndefined());
   expect(ui.toast).not.toHaveBeenCalled();
 });
 
-it('moves a card again straight away from the version its last move saved', async () => {
+it('holds a moved card until the calendar has reloaded, then sends the post as reloaded', async () => {
   ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
-  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }))
-    .mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-11T11:00:00.000Z' }));
-  // The calendar has not reloaded: the card still shows its first date.
+  ui.request.mockResolvedValue(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+  const reloaded = pendingReload();
   render(createElement(CalendarColumn, { getDate: destination }));
   await ui.drop({ id: 'quick' });
-  expect(sent(0).calendarCard.publishDate).toBe('2030-01-10T10:00:00.000Z');
+  expect(cardHeld('quick')).toBe('moving');
+  // Still showing the replaced copy: a drop now is ignored, not refused.
+  await ui.drop({ id: 'quick' });
+  expect(ui.request).toHaveBeenCalledOnce();
+  ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
+  reloaded();
+  await vi.waitFor(() => expect(cardHeld('quick')).toBeUndefined());
+  render(createElement(CalendarColumn, { getDate: dayjs.utc('2030-01-13T11:00:00') }));
   await ui.drop({ id: 'quick' });
   expect(sent(1).calendarCard).toEqual({ group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' });
-  // And again, still before the calendar reloads.
-  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
-  await ui.drop({ id: 'quick' });
-  expect(sent(2).calendarCard.publishDate).toBe('2030-01-11T11:00:00.000Z');
-  // Once the calendar shows the saved post, the card sends what it shows.
-  ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
-  render(createElement(CalendarColumn, { getDate: dayjs.utc('2030-01-13T11:00:00') }));
-  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
-  await ui.drop({ id: 'quick' });
-  expect(sent(3).calendarCard.publishDate).toBe('2030-01-12T11:00:00.000Z');
   expect(ui.toast).not.toHaveBeenCalled();
 });
 
-it('keeps sending the card as shown after a refusal', async () => {
+// Review P1 #1: no memory of an earlier move outlives the reload, so a card
+// the reloaded calendar shows at its old date again (a teammate moved it back)
+// sends that date, and a stale card is still refused.
+it('sends what the reloaded calendar shows, even if an earlier move saved another version', async () => {
+  ui.rows = [{ id: 'back', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValueOnce(Response.json({ id: 'back', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }))
+    .mockResolvedValueOnce(Response.json({ id: 'back', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'back' });
+  await vi.waitFor(() => expect(cardHeld('back')).toBeUndefined());
+  // The reloaded calendar shows the post back on its first date.
+  await ui.drop({ id: 'back' });
+  expect(sent(1).calendarCard.publishDate).toBe('2030-01-10T10:00:00.000Z');
+});
+
+// Review P1 #2: a published post rescheduled is queued. Until the calendar
+// shows it queued, it can't be dragged again from its published copy.
+it('holds a rescheduled published card until the calendar shows it queued', async () => {
+  ui.rows = [{ id: 'out', state: 'PUBLISHED', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValue(Response.json({ id: 'out', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+  const reloaded = pendingReload();
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const first = ui.drop({ id: 'out' });
+  fireEvent.click(screen.getByText('Reschedule the post'));
+  await first;
+  expect(cardHeld('out')).toBe('moving');
+  await ui.drop({ id: 'out' });
+  expect(screen.getAllByText('Just update the post details')).toHaveLength(1); // no second question
+  expect(ui.request).toHaveBeenCalledOnce();
+  ui.rows = [{ id: 'out', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
+  reloaded();
+  await vi.waitFor(() => expect(cardHeld('out')).toBeUndefined());
+  render(createElement(CalendarColumn, { getDate: dayjs.utc('2030-01-14T11:00:00') }));
+  await ui.drop({ id: 'out' });
+  expect(sent(1).calendarCard).toEqual({ group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' });
+});
+
+it('lets go of a card straight away after “Just update”, which shows the saved date without a reload', async () => {
+  ui.rows = [{ id: 'date', state: 'PUBLISHED', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValue(Response.json({ id: 'date', group: 'g', state: 'PUBLISHED', publishDate: '2030-01-12T11:00:00.000Z' }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const result = ui.drop({ id: 'date' });
+  fireEvent.click(screen.getByText('Just update the post details'));
+  await result;
+  expect(ui.reload).not.toHaveBeenCalled();
+  expect(cardHeld('date')).toBeUndefined();
+});
+
+it('keeps a refused card held until the calendar has reloaded', async () => {
   ui.rows = [{ id: 'refused', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
-  ui.request.mockResolvedValueOnce(Response.json({ id: 'refused', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }))
-    .mockResolvedValueOnce(Response.json({ calendarStale: true }, { status: 409 }))
-    .mockResolvedValueOnce(Response.json({ calendarStale: true }, { status: 409 }));
+  ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status: 409 }));
+  const reloaded = pendingReload();
   render(createElement(CalendarColumn, { getDate: destination }));
   await ui.drop({ id: 'refused' });
-  await ui.drop({ id: 'refused' });
-  await ui.drop({ id: 'refused' });
-  expect(sent(1).calendarCard.publishDate).toBe('2030-01-12T11:00:00.000Z');
-  expect(sent(2).calendarCard.publishDate).toBe('2030-01-10T10:00:00.000Z');
+  expect(cardHeld('refused')).toBe('moving');
+  reloaded();
+  await vi.waitFor(() => expect(cardHeld('refused')).toBeUndefined());
+});
+
+it('waits for every reload started after the hold, and never longer than its limit', async () => {
+  let first!: () => void;
+  let second!: () => void;
+  holdUntilReloaded(['card'], 'moving');
+  calendarReloading(new Promise<void>(resolve => { first = resolve; }));
+  calendarReloading(new Promise<void>(resolve => { second = resolve; }));
+  first();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(cardHeld('card')).toBe('moving');
+  second();
+  await vi.waitFor(() => expect(cardHeld('card')).toBeUndefined());
+  vi.useFakeTimers();
+  try {
+    holdUntilReloaded(['hung'], 'deleting');
+    calendarReloading(new Promise(() => {}));
+    await vi.advanceTimersByTimeAsync(14999);
+    expect(cardHeld('hung')).toBe('deleting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cardHeld('hung')).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('holds a card while it is being deleted, so it is not moved meanwhile', async () => {
@@ -292,20 +378,34 @@ it('holds a card while it is being deleted, so it is not moved meanwhile', async
   let answer!: (response: Response) => void;
   const remove = vi.fn(() => new Promise<Response>(resolve => { answer = resolve; }));
   render(createElement(CalendarColumn, { getDate: destination }));
-  const deleting = deleteCalendarPosts(remove, [{ group: 'g', id: 'gone' }], vi.fn(), vi.fn());
+  let reloaded!: () => void;
+  const refresh = () => calendarReloading(new Promise<void>(resolve => { reloaded = resolve; }));
+  const deleting = deleteCalendarPosts(remove, [{ group: 'g', id: 'gone' }], vi.fn(), refresh);
   expect(cardHeld('gone')).toBe('deleting');
   await ui.drop({ id: 'gone' });
   expect(ui.request).not.toHaveBeenCalled();
   answer(Response.json({ id: 'gone' }));
   expect(await deleting).toBe(true);
-  expect(cardHeld('gone')).toBeUndefined();
+  // Review P0 #1: deleted, but the calendar still shows it until it reloads.
+  expect(cardHeld('gone')).toBe('deleting');
+  await ui.drop({ id: 'gone' });
+  expect(ui.request).not.toHaveBeenCalled();
+  reloaded();
+  await vi.waitFor(() => expect(cardHeld('gone')).toBeUndefined());
 });
 
-it('says the card is saving or deleting', () => {
-  render(createElement(CardSaving, { hold: 'moving' }));
-  expect(screen.getByText('Saving…')).toBeTruthy();
-  render(createElement(CardSaving, { hold: 'deleting' }));
-  expect(screen.getByText('Deleting…')).toBeTruthy();
+it('says the card is saving or deleting, in the card’s header', () => {
+  render(createElement(CardSaving, { hold: 'moving', display: 'week' }));
+  const saving = screen.getByRole('status');
+  expect(saving.textContent).toBe('Saving…');
+  // QA R15-002: the header strip at the top, never centred over the Sandbox badge.
+  expect(saving.className).toContain('top-0 h-[24px]');
+  expect(saving.className).not.toMatch(/inset-0|items-center justify-center rounded-\[10px\]/);
+  cleanup();
+  render(createElement(CardSaving, { hold: 'deleting', display: 'month' }));
+  expect(screen.getByRole('status').textContent).toBe('Deleting…');
+  expect(screen.getByRole('status').className).toContain('mobile:inset-0');
+  cleanup();
   const none = render(createElement(CardSaving, {}));
   expect(none.container.innerHTML).toBe('');
 });

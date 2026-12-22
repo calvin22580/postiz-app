@@ -1,7 +1,9 @@
 // OURS (2026-12-22): a dragged card sends the post as the owner saw it. If a
 // teammate has saved or moved it since, the server refuses the move with a
 // 409; the calendar reloads and says why (QA R12-005, calendar.version.ts).
+// While the move saves, the card is held (calendar.hold.ts, QA R14-003).
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import clsx from 'clsx';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -9,6 +11,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useShownRefusals } from '@gitroom/frontend/ours/calendar/calendar.drop';
+import { cardHeld, CardHold, holdCards, holdUntilReloaded, subscribeHolds } from './calendar.hold';
 
 dayjs.extend(utc);
 
@@ -16,48 +19,32 @@ type Card = { id?: string; group?: string; state?: string; publishDate?: string 
 type Version = { group: string; state: string; publishDate: string };
 type Translate = (key: string, fallback: string) => string;
 
-// OURS (2026-12-22): one owner in one tab is never refused (QA R14-003).
-// While a card's move or deletion waits for the server, the card is held: it
-// can't be dragged, opened or deleted again, and it says it's saving.
-export type CardHold = 'moving' | 'deleting';
-const holds = new Map<string, CardHold>();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-};
-const notify = () => listeners.forEach(listener => listener());
-
-export function cardHeld(id?: string) {
-  return id ? holds.get(id) : undefined;
-}
+export { cardHeld, holdCards } from './calendar.hold';
+export type { CardHold } from './calendar.hold';
 
 export function useCardHeld(id?: string) {
-  return useSyncExternalStore(subscribe, () => cardHeld(id), () => undefined);
+  return useSyncExternalStore(subscribeHolds, () => cardHeld(id), () => undefined);
 }
 
-// Holds the cards for the length of `work`. A card already held stays with
-// the action that holds it.
-export async function holdCards<T>(ids: (string | undefined)[], hold: CardHold, work: () => Promise<T>) {
-  const taken = [...new Set(ids)].filter((id): id is string => !!id && !holds.has(id));
-  taken.forEach(id => holds.set(id, hold));
-  if (taken.length) notify();
-  try {
-    return await work();
-  } finally {
-    taken.forEach(id => holds.delete(id));
-    if (taken.length) notify();
-  }
-}
-
-export function CardSaving({ hold }: { hold?: CardHold }) {
+// In the card's coloured header, over its tags and hover actions (which can't
+// be used while it is held), so it never covers the Sandbox badge or the
+// post's text (QA R15-002). The phone Month card has no header and shows only
+// the channel picture: there the whole card is tinted instead.
+export function CardSaving({ hold, display }: { hold?: CardHold; display?: string }) {
   const t = useT();
   if (!hold) return null;
+  const phoneMonth = display === 'month';
   return (
-    <div className="absolute inset-0 z-[17] flex items-center justify-center rounded-[10px] cursor-wait">
-      <div className="rounded-full bg-newBgColor text-textColor text-[11px] px-[8px] py-[2px] whitespace-nowrap shadow-md animate-pulse">
+    <div
+      role="status"
+      className={clsx(
+        'absolute z-[15] inset-x-0 top-0 h-[24px] flex items-center justify-center rounded-t-[10px] bg-btnPrimary text-white text-[11px] whitespace-nowrap overflow-hidden cursor-wait',
+        phoneMonth && 'mobile:inset-0 mobile:h-auto mobile:rounded-[10px] mobile:opacity-80'
+      )}
+    >
+      <span className={clsx('animate-pulse', phoneMonth && 'mobile:sr-only')}>
         {hold === 'deleting' ? t('ours_card_deleting', 'Deleting…') : t('ours_card_saving', 'Saving…')}
-      </div>
+      </span>
     </div>
   );
 }
@@ -69,44 +56,9 @@ function shownVersion(post?: Card): Version | undefined {
   return { group: post.group, state: post.state, publishDate: dayjs.utc(date).toISOString() };
 }
 
-// After a move the server saved, a card can show its old copy until the
-// calendar reloads. A move from that copy sends the post as the server saved
-// it for this tab, so moving it again straight away isn't refused. A
-// teammate's change since is still refused (QA R14-003).
-const saved = new Map<string, { shown: Set<string>; version: Version }>();
-const versionKey = (version: Version) => [version.group, version.state, version.publishDate].join('\n');
-
 export function calendarCardVersion(post?: Card) {
   const shown = shownVersion(post);
-  if (!shown) return {};
-  const after = post?.id ? saved.get(post.id) : undefined;
-  return { calendarCard: after?.shown.has(versionKey(shown)) ? after.version : shown };
-}
-
-function rememberMove(id: string, init: RequestInit, row: Card | null) {
-  let sent: Version | undefined;
-  try {
-    sent = JSON.parse(String(init.body)).calendarCard;
-  } catch {
-    sent = undefined;
-  }
-  const version = shownVersion(row ?? undefined);
-  if (!sent || !version) {
-    saved.delete(id);
-    return;
-  }
-  const before = saved.get(id);
-  const shown = new Set(before && versionKey(before.version) === versionKey(sent) ? before.shown : []);
-  shown.add(versionKey(sent));
-  saved.set(id, { shown, version });
-}
-
-async function savedRow(response: Response): Promise<Card | null> {
-  try {
-    return await response.clone().json();
-  } catch {
-    return null;
-  }
+  return shown ? { calendarCard: shown } : {};
 }
 
 export async function refusedMove(response: Response, t: Translate) {
@@ -119,9 +71,13 @@ export async function refusedMove(response: Response, t: Translate) {
 
 // PUT /posts/:id/date, reloading the calendar with an explanation on a 409,
 // and showing a refusal meant for the owner (a channel disabled since, QA
-// R13-003) in the editor's words. The same function for the cell's whole life, so upstream's drop target
-// needn't list it; it always uses the current calendar view. The card is held
-// until the server answers.
+// R13-003) in the editor's words. The same function for the cell's whole
+// life, so upstream's drop target needn't list it; it always uses the current
+// calendar view. The card is held
+// until the server answers. When the calendar then reloads (on a refusal, or
+// `reloads`: the caller reloads it after any answer but a 500), the card stays
+// held until the reload shows the post as the server has it, so its next move
+// sends that version (QA R14-003).
 export function useCalendarMove() {
   const fetch = useShownRefusals(useFetch());
   const toaster = useToaster();
@@ -131,16 +87,14 @@ export function useCalendarMove() {
   useLayoutEffect(() => {
     latest.current = { fetch, toaster, t, reloadCalendarView };
   }, [fetch, toaster, t, reloadCalendarView]);
-  return useCallback((id: string, init: RequestInit) => holdCards([id], 'moving', async () => {
+  return useCallback((id: string, reloads: boolean, init: RequestInit) => holdCards([id], 'moving', async () => {
     const { fetch, toaster, t, reloadCalendarView } = latest.current;
     const response = await fetch(`/posts/${id}/date`, init);
     const message = await refusedMove(response, t);
+    if (message !== undefined || (reloads && response.status !== 500)) holdUntilReloaded([id], 'moving');
     if (message !== undefined) {
-      saved.delete(id);
       reloadCalendarView();
       toaster.show(message, 'warning');
-    } else if (response.status >= 200 && response.status < 300) {
-      rememberMove(id, init, await savedRow(response));
     }
     return response;
   }), []);
