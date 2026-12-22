@@ -3,6 +3,7 @@
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
 // own, is named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { comparisons } from './compare.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
 import { groups, trades } from './trades.mjs';
@@ -144,6 +145,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
 export function hubMain(hub, { crumbs, closing, accountsPath, email, esc }) {
   const guide = ({ slug, name, short, also = [] }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
+  const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const roofing = { slug: 'roofers', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.', also: ['roofing', 'roof repairs', 'guttering'] };
   return `<main id="main">
   <div class="hero">
@@ -173,7 +175,14 @@ export function hubMain(hub, { crumbs, closing, accountsPath, email, esc }) {
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles">
-        ${basics.map(({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`).join('\n        ')}
+        ${basics.map(page).join('\n        ')}
+      </ul>
+    </section>
+
+    <section class="group" id="compare">
+      <h2>Tools and costs</h2>
+      <ul class="tiles">
+        ${comparisons.map(page).join('\n        ')}
       </ul>
     </section>
 

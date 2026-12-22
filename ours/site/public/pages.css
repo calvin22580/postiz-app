@@ -113,7 +113,7 @@ ol.ideas h3::before{content:counter(step) ". "}
   .stacked :is(table,tbody,tr,th,td){display:block;min-width:0}
   .stacked tr{padding:16px 0;border-top:1px solid var(--line)}
   .stacked tbody :is(th,td){padding:0;border:0}
-  .stacked td{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;margin-top:8px}
+  .stacked td{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:12px;margin-top:8px}
   .stacked td::before{content:attr(data-label);color:var(--muted)}
   .fit table{min-width:0;font-size:15px}
   .fit :is(th,td){padding-right:8px}

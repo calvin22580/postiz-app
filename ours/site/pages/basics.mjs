@@ -229,9 +229,9 @@ export function calendarCsv() {
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
+export const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
+export const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}
@@ -248,11 +248,11 @@ export const table = (esc, caption, head, rows, size = '') => `<div class="table
         </table>
       </div>`;
 
-const steps = (esc, items) => `<ol class="ideas" role="list">
+export const steps = (esc, items) => `<ol class="ideas" role="list">
         ${items.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
       </ol>`;
 
-const faq = (esc, items) => `<section id="questions">
+export const faq = (esc, items) => `<section id="questions">
     <div class="wrap">
       <div class="section-head"><h2>Questions</h2></div>
       <div class="faq">
@@ -407,7 +407,7 @@ function schedulePage(esc, { accountsPath, trialShort }) {
   <section id="kanosena">
     <div class="wrap narrow prose">
       <h2>Do you need a scheduling tool?</h2>
-      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.</p>
+      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need. If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.</p>
       <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
     </div>
