@@ -3,11 +3,12 @@
 // the original rows, so the cache can keep its existing object references.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { CalendarColumn } from '@gitroom/frontend/components/launches/calendar';
-import { useCalendarMove } from '@gitroom/frontend/ours/calendar/calendar.move';
+import { cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move';
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
 
 dayjs.extend(utc);
 const ui = vi.hoisted(() => ({
@@ -173,10 +174,93 @@ it('keeps one move function while the calendar view changes, and reloads the cur
     hook.rerender();
     expect(hook.result.current).toBe(move);
     ui.request.mockResolvedValue(Response.json({ calendarStale: true }, { status: 409 }));
-    await move('/posts/post/date', { method: 'PUT' });
+    await move('post', { method: 'PUT' });
     expect(current).toHaveBeenCalledOnce();
     expect(first).not.toHaveBeenCalled();
   } finally {
     ui.reload = first;
   }
+});
+
+// OURS (2026-12-22): one owner in one tab is never refused (QA R14-003). A
+// card whose move is still saving can't be moved again, and once the server
+// has saved it, the card moves on from the version the server returned.
+const sent = (call: number) => JSON.parse(ui.request.mock.calls[call][1].body);
+
+it('holds a card while its move is saving, so a second drag sends nothing', async () => {
+  ui.rows = [{ id: 'slow', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  let answer!: (response: Response) => void;
+  ui.request.mockReturnValueOnce(new Promise<Response>(resolve => { answer = resolve; }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const shown = renderHook(() => useCardHeld('slow'));
+  const first = ui.drop({ id: 'slow' });
+  await vi.waitFor(() => expect(ui.request).toHaveBeenCalledOnce());
+  expect(shown.result.current).toBe('moving');
+  await ui.drop({ id: 'slow' });
+  expect(ui.request).toHaveBeenCalledOnce();
+  await act(async () => {
+    answer(Response.json({ id: 'slow', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+    await first;
+  });
+  expect(shown.result.current).toBeUndefined();
+  expect(ui.toast).not.toHaveBeenCalled();
+});
+
+it('moves a card again straight away from the version its last move saved', async () => {
+  ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }))
+    .mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-11T11:00:00.000Z' }));
+  // The calendar has not reloaded: the card still shows its first date.
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'quick' });
+  expect(sent(0).calendarCard.publishDate).toBe('2030-01-10T10:00:00.000Z');
+  await ui.drop({ id: 'quick' });
+  expect(sent(1).calendarCard).toEqual({ group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' });
+  // And again, still before the calendar reloads.
+  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+  await ui.drop({ id: 'quick' });
+  expect(sent(2).calendarCard.publishDate).toBe('2030-01-11T11:00:00.000Z');
+  // Once the calendar shows the saved post, the card sends what it shows.
+  ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
+  render(createElement(CalendarColumn, { getDate: dayjs.utc('2030-01-13T11:00:00') }));
+  ui.request.mockResolvedValueOnce(Response.json({ id: 'quick', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }));
+  await ui.drop({ id: 'quick' });
+  expect(sent(3).calendarCard.publishDate).toBe('2030-01-12T11:00:00.000Z');
+  expect(ui.toast).not.toHaveBeenCalled();
+});
+
+it('keeps sending the card as shown after a refusal', async () => {
+  ui.rows = [{ id: 'refused', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  ui.request.mockResolvedValueOnce(Response.json({ id: 'refused', group: 'g', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z' }))
+    .mockResolvedValueOnce(Response.json({ calendarStale: true }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ calendarStale: true }, { status: 409 }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'refused' });
+  await ui.drop({ id: 'refused' });
+  await ui.drop({ id: 'refused' });
+  expect(sent(1).calendarCard.publishDate).toBe('2030-01-12T11:00:00.000Z');
+  expect(sent(2).calendarCard.publishDate).toBe('2030-01-10T10:00:00.000Z');
+});
+
+it('holds a card while it is being deleted, so it is not moved meanwhile', async () => {
+  ui.rows = [{ id: 'gone', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'g' }];
+  let answer!: (response: Response) => void;
+  const remove = vi.fn(() => new Promise<Response>(resolve => { answer = resolve; }));
+  render(createElement(CalendarColumn, { getDate: destination }));
+  const deleting = deleteCalendarPosts(remove, [{ group: 'g', id: 'gone' }], vi.fn(), vi.fn());
+  expect(cardHeld('gone')).toBe('deleting');
+  await ui.drop({ id: 'gone' });
+  expect(ui.request).not.toHaveBeenCalled();
+  answer(Response.json({ id: 'gone' }));
+  expect(await deleting).toBe(true);
+  expect(cardHeld('gone')).toBeUndefined();
+});
+
+it('says the card is saving or deleting', () => {
+  render(createElement(CardSaving, { hold: 'moving' }));
+  expect(screen.getByText('Saving…')).toBeTruthy();
+  render(createElement(CardSaving, { hold: 'deleting' }));
+  expect(screen.getByText('Deleting…')).toBeTruthy();
+  const none = render(createElement(CardSaving, {}));
+  expect(none.container.innerHTML).toBe('');
 });
