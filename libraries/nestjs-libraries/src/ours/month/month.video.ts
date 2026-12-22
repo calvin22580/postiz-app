@@ -27,13 +27,13 @@ const run = (args: string[]) =>
 
 // When each part of a card comes in, in seconds: the line first, then the
 // drawing, then a list one by one.
-// The first scene's line is there from the start: it is what stops the thumb,
-// and some apps use the first frame as the cover.
+// The first scene's line and drawing are there from the start: they are what
+// stops the thumb, and some apps use the first frame as the cover.
 const arrivals = (layers: CardLayer[], first: boolean) => {
   let point = 0;
   return layers.map((l) => {
     if (l.role === 'words') return first ? -1 : 0.12;
-    if (l.role === 'art') return 0.3;
+    if (l.role === 'art') return first ? -1 : 0.3;
     if (l.role === 'point') return 0.5 + 0.42 * point++;
     return 0;
   });

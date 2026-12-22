@@ -2,10 +2,11 @@
 // look through it the way its owner would. Free: no AI is called.
 //   ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marrow.json --colour "#6B3F2A"
 // --photos <folder>: the owner's photos, named <photo id>.jpg
+// --label <text>: the line under the name that says what the month is
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isCaptionPlatform, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES, textColourOn } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { dateOfDay, monthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { ideaPicture, ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.media';
@@ -49,20 +50,30 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
     const video = await ideaVideo({ month, idea, brand, photos });
     if (video) {
       writeFileSync(path.join(dir, `${idea.id}.mp4`), video);
-      media.push(`<video src="${idea.id}.mp4" controls muted playsinline preload="metadata"></video>`);
+      media.push(`<video src="${idea.id}.mp4#t=0.01" controls muted playsinline preload="metadata"></video>`);
     }
     console.log(`${idea.id}: ${media.length ? (video ? 'video' : 'picture') : 'words only'}`);
     days.push(
-      `<article><h2>${longDate(dateOfDay(input.from, idea.day))}</h2>${media.join('')}` +
-        idea.posts.map((p) => `<h3>${monthPlatform(p.platform)!.label}, ${monthPlatform(p.platform)!.time}</h3><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
+      `<article><h3>${longDate(dateOfDay(input.from, idea.day))}</h3>${media.join('')}` +
+        idea.posts.map((p) => `<h4>${monthPlatform(p.platform)!.label}, ${monthPlatform(p.platform)!.time}</h4><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
         `</article>`
     );
   }
+  const count = (format: string) => month.ideas.filter((i) => i.format === format).length;
+  const posts = month.ideas.reduce((n, i) => n + i.posts.length, 0);
+  const label = arg('label', 'A sample month for a made-up business. Nothing here has been posted.');
+  const weeks = [0, 1, 2, 3]
+    .map((w) => {
+      const inWeek = days.filter((_, i) => Math.floor(month.ideas[i].day / 7) === w);
+      return `<section><h2>Week ${w + 1}</h2><div>${inWeek.join('\n')}</div></section>`;
+    })
+    .join('\n');
   writeFileSync(
     path.join(dir, 'index.html'),
-    `<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(name)}</title>
-<style>body{font:16px/1.5 system-ui;margin:0;background:#eceae4;color:#14181c}header,main{max-width:1240px;margin:auto;padding:24px}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:24px;align-items:start}article{background:#fff;border-radius:14px;padding:18px}h1{margin:0}h2{font-size:16px;margin:0 0 12px}h3{font-size:13px;color:#59636b;margin:16px 0 4px}p{margin:0}img,video{width:100%;border-radius:8px;display:block}</style>
-<header><h1>${html(name)}</h1><p>A sample month for a made-up business. Nothing here has been posted.</p></header><main>${days.join('\n')}</main></html>`
+    `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(name)}: a month of posts</title>
+<meta name="claude:search" content="Four weeks of social media posts for ${html(name).replace(/"/g, '')}, with every picture and video, laid out by week and day to look through.">
+<style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#eceae4;color:#14181c;overflow-x:clip}header{background:${brand.colour};color:${textColourOn(brand.colour)};padding:40px 24px}header>*,section{max-width:1240px;margin:auto}header p{margin-top:8px}section{padding:32px 24px 0}section:last-of-type{padding-bottom:48px}section>div{columns:3 320px;column-gap:20px}article{break-inside:avoid;background:#fff;border-radius:14px;padding:18px;margin-bottom:20px}h1{margin:0 auto;font-size:clamp(28px,5vw,44px);line-height:1.1}h2{font-size:22px;margin:0 0 16px}h3{font-size:16px;margin:0 0 12px}h4{font-size:14px;color:#59636b;margin:16px 0 4px}p{margin:0;overflow-wrap:anywhere}img,video{width:100%;border-radius:8px;display:block}</style></head>
+<body><header><h1>${html(name)}</h1><p>${longDate(input.from)} to ${longDate(dateOfDay(input.from, 27))}: ${month.ideas.length} ideas, ${posts} posts, ${count('video')} videos and ${count('picture')} pictures.</p><p>${html(label)}</p></header>${weeks}</body></html>`
   );
   console.log(`Written to ${dir}`);
 })();
