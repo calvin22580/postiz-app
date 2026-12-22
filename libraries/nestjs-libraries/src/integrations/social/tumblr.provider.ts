@@ -20,6 +20,7 @@ import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashbo
 import dayjs from 'dayjs';
 import { appUserAgent } from '@gitroom/nestjs-libraries/ours/brand/brand'; // OURS (2026-12-11): our name in requests to Tumblr
 import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
+import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22)
 
 const TUMBLR_API_URL = 'https://api.tumblr.com/v2';
 const TUMBLR_USER_AGENT = appUserAgent(); // OURS (2026-12-11): was 'Postiz/1.0 (+https://postiz.com)'; our name, not Postiz's, in requests to Tumblr
@@ -641,12 +642,7 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
       // axios parses JSON silently: a non-JSON 200 (proxy/WAF page) comes
       // back as a raw string, which would publish the post with an empty id.
       if (!response || typeof response !== 'object' || !response.response) {
-        throw new BadBody(
-          this.identifier,
-          String(response || '{}'),
-          '{}',
-          'Tumblr did not return a valid post response'
-        );
+        throw new LostAnswer(this.identifier); // OURS (2026-12-22): it may be live, was a BadBody
       }
 
       return response as TumblrCreatePostResponse;

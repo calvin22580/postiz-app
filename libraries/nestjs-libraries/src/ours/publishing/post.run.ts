@@ -10,9 +10,25 @@ import { organizationId as organizationIdSearchParam, postId as postIdSearchPara
 import { POST_WORKFLOW } from './send.outcome';
 
 type PostRun = { taskQueue: string; postId: string; organizationId: string };
+type Runs = Pick<TemporalService, 'client'>;
+
+// After its first date a repeating post runs as post_<id>_<random>. Saving it
+// again ends those runs (startWorkflow). When that couldn't be done, the old
+// series would go on beside the new one. A send of theirs is never cut off:
+// a post being sent can't be saved.
+export async function endRepeats(temporal: Runs, postId: string) {
+  const { workflow } = temporal.client.getRawClient()!;
+  for await (const { workflowId } of workflow.list({ query: `postId="${postId}" AND ExecutionStatus="Running"` })) {
+    if (!workflowId.startsWith(`post_${postId}_`)) continue;
+    await workflow.getHandle(workflowId).terminate().catch((err) => {
+      if (!(err instanceof WorkflowNotFoundError)) throw err;
+    });
+  }
+}
 
 // Wakes the post's run, which then reads the post's date again, or starts one.
-async function wakeRun(temporal: TemporalService, { taskQueue, postId, organizationId }: PostRun) {
+async function wakeRun(temporal: Runs, { taskQueue, postId, organizationId }: PostRun) {
+  await endRepeats(temporal, postId);
   const { workflow } = temporal.client.getRawClient()!;
   const workflowId = `post_${postId}`;
   // A run on a frozen workflow can't be told about a new date: replace it.

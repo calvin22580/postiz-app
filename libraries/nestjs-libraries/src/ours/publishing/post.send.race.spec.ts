@@ -12,8 +12,9 @@ vi.mock('@temporalio/activity', async (original) => ({
   Context: { current: () => activity },
 }));
 
+import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { assertChangeable } from './calendar.intent';
-import { clearSends, currentSend, sendOnce, unlessSending } from './post.send';
+import { asOneStep, clearSends, currentSend, sendOnce } from './post.send';
 
 const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
 const DAY = 24 * 60 * 60 * 1000;
@@ -97,12 +98,33 @@ describe.skipIf(!socket)('a change while the post is due', () => {
 
   it('looks again, and then refuses, when the run overtakes a change outside the calendar’s own save', async () => {
     const change = vi.fn(async (tx: Prisma.TransactionClient) => {
+      await assertChangeable(tx, organizationId, id);
       if (change.mock.calls.length === 1) expect(await send()).toBe('sent');
       return remove(tx);
     });
-    await expect(unlessSending(calendar, organizationId, { id }, change)).rejects.toMatchObject({ response: { postSending: true } });
-    expect(change).toHaveBeenCalledTimes(1);
+    await expect(asOneStep(calendar, change)).rejects.toMatchObject({ response: { postSending: true } });
+    expect(change).toHaveBeenCalledTimes(2);
     expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  // The public API, the assistant connector and a change of status bring no
+  // transaction of their own. The run gets in right after their check.
+  const overtaken = calendar.$extends({ query: { oursPostSend: { async findMany({ args, query }) {
+    const rows = await query(args);
+    await send();
+    return rows;
+  } } } });
+  const posts = new PostsRepository({ model: overtaken } as never, null!, null!, null!, null!, null!, null!);
+  const later = new Date(Date.now() + 7 * DAY).toISOString();
+  it.each([
+    ['new date', () => posts.changeDate(organizationId, id, later, false, 'update')],
+    ['new schedule', () => posts.changeDate(organizationId, id, later, false)],
+    ['draft', () => posts.changeState(id, 'DRAFT', undefined, undefined, organizationId)],
+    ['deletion', () => posts.deletePost(organizationId, 'group')],
+  ])('refuses a %s from elsewhere when the run gets in between its check and its write', async (_, change) => {
+    await expect(change()).rejects.toMatchObject({ response: { postSending: true } });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(await calendar.post.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: 'QUEUE', deletedAt: null });
   });
 
   it('is sent by one of two runs that start together', async () => {

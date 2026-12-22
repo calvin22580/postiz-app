@@ -6,7 +6,9 @@ import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, leaveUnsent, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
-import { recordSent, sendOnce } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
+import { endRepeats } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): one series per repeating post
 import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
@@ -137,6 +139,7 @@ export class PostActivity {
         continue;
       }
 
+      if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
         .getRawClient()
         .workflow.signalWithStart(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
@@ -405,12 +408,7 @@ export class PostActivity {
           /**empty**/
         }
 
-        throw new BadBody(
-          integration.providerIdentifier,
-          JSON.stringify({}),
-          Buffer.from('{}'),
-          err.message
-        );
+        throw new LiveWithError(integration.providerIdentifier, err.message); // OURS (2026-12-22): it is live, was a BadBody
       }
 
       throw err;
@@ -564,7 +562,9 @@ export class PostActivity {
     );
 
     return this.handleDisconnect(integration, () =>
+      whileProcessing(this.publishDb, getIntegration, integration.organizationId, () => // OURS (2026-12-22): never publish twice
       getIntegration.checkPostStatus(integration.token, pendingData, integration)
+      ) // OURS (2026-12-22)
     );
   }
 
@@ -688,7 +688,7 @@ export class PostActivity {
     totalRuns: number;
     currentRun: number;
   }) {
-    return this._integrationService.processPlugs(data);
+    return sendUnrecorded(() => this._integrationService.processPlugs(data)); // OURS (2026-12-22): never publish twice
   }
 
   @ActivityMethod()
@@ -701,7 +701,7 @@ export class PostActivity {
     delay: number;
     information: any;
   }) {
-    await this._integrationService.processInternalPlug(data);
+    await sendUnrecorded(() => this._integrationService.processInternalPlug(data)); // OURS (2026-12-22): never publish twice
   }
 
   @ActivityMethod()

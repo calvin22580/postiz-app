@@ -1,18 +1,14 @@
 // OURS (2026-12-22): how a send can end without a verdict from the platform.
 // The workflow only sees a failure's type, message and details (send.outcome.ts).
 import { ApplicationFailure } from '@temporalio/activity';
-
-const platform = (identifier: string) => {
-  const [name] = identifier.split('-');
-  return name.charAt(0).toUpperCase() + name.slice(1);
-};
+import { notSentMessage, partlyLive, platformName, refusalReason } from './send.outcome';
 
 // The post may be live. The same type as upstream's BadBody (which can't be
 // imported here: social.abstract.ts imports this file), so every frozen
 // workflow stops at it and shows the message.
 export class LostAnswer extends ApplicationFailure {
   constructor(identifier: string, hint = '') {
-    const name = platform(identifier);
+    const name = platformName(identifier);
     super(
       `${name} didn’t confirm this, so it may already be live. Check ${name} first, and only post it again if it isn’t there.${hint}`,
       'bad_body', true, [{ identifier, json: '{}', body: '{}', outcome: 'unconfirmed' }]
@@ -23,9 +19,16 @@ export class LostAnswer extends ApplicationFailure {
 // Refused, but an earlier part of it is out.
 export class PartlyLive extends ApplicationFailure {
   constructor(identifier: string, reason: string) {
-    const name = platform(identifier);
+    super(partlyLive(identifier, reason), 'bad_body', true, [{ identifier, json: '{}', body: '{}', outcome: 'unconfirmed' }]);
+  }
+}
+
+// It is out, but the platform refused something that belongs to it, such as
+// the cover picture (PublishedWithError).
+export class LiveWithError extends ApplicationFailure {
+  constructor(identifier: string, reason: string) {
     super(
-      `Some of this is already live on ${name}, but the rest couldn’t be sent: ${reason.replace(/[.\s]*$/, '')}. Check ${name} before you post it again.`,
+      `Your post is live on ${platformName(identifier)}, but a part of it was refused: ${refusalReason(identifier, reason)}`,
       'bad_body', true, [{ identifier, json: '{}', body: '{}', outcome: 'unconfirmed' }]
     );
   }
@@ -34,9 +37,16 @@ export class PartlyLive extends ApplicationFailure {
 export class PlatformBusy extends ApplicationFailure {
   constructor(identifier: string) {
     super(
-      `${platform(identifier)} was too busy to take this, so it wasn’t sent. Post it again a little later.`,
+      `${platformName(identifier)} was too busy to take this, so it wasn’t sent. Post it again a little later.`,
       'platform_busy', true, [{ identifier, outcome: 'busy' }]
     );
+  }
+}
+
+// Something of ours was down before the platform was asked: as safe to repeat.
+export class NotSentYet extends ApplicationFailure {
+  constructor(identifier: string) {
+    super(notSentMessage, 'platform_busy', true, [{ identifier, outcome: 'busy' }]);
   }
 }
 

@@ -48,7 +48,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     'user.info.stats',
   ];
   override maxConcurrentJob = 10000;
-  override sending: SendRules = { publishes: (url, { method }) => method === 'POST' && /\/post\/publish\/.*\/init\/$/.test(url) }; // OURS (2026-12-22): never publish twice
+  override sending: SendRules = { starts: true, publishes: (url, { method }) => method === 'POST' && /\/post\/publish\/.*\/init\/$/.test(url) }; // OURS (2026-12-22): never publish twice
   dto = TikTokDto;
   editor = 'normal' as const;
   maxLength() {

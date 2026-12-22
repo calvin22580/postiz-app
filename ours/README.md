@@ -443,12 +443,18 @@ missing without a word. Our code for this sits in
   provider). A lost answer or a server error on one of them is never retried. A
   clear "too busy" is, by the workflow. Reads and uploads keep upstream's
   retries. A provider without `sending` is claimed when it is called. Add
-  `sending` when switching on a platform.
+  `sending` when switching on a platform. `starts` is for a platform where that
+  request only starts the post, so a refusal after it is believed.
+- **Posts in several parts** (stories, albums, threads in one call). Once a
+  part is live, a failure of the rest says so, and never that the post didn't go
+  out. A provider without `sending` calls `partSent()` after each part.
 - **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
   in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
   saved from now on. Runs that started on an older version finish on it, and
   their sends use the same record. A repeating post moves to ours when its
   owner next saves it, or when the hourly search finds it without a run.
+  Saving a repeating post ends its old series. If the scheduler can't be
+  reached at that moment, that happens as soon as it is back (`post.run.ts`).
 - **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
   example after a long outage) is not sent. It is marked as failed and the owner is told.
   A repeating post skips that date and carries on with the next.
@@ -457,7 +463,8 @@ missing without a word. Our code for this sits in
   minutes. A change and a send that start together can't both go through: the
   change writes the post in a RepeatableRead transaction, and the send touches
   the same row before it publishes. Keep to that for any new way to change a
-  scheduled post (`unlessSending` does it; tested in `post.send.race.spec.ts`).
+  scheduled post: put the check and the write in `asOneStep` (tested in
+  `post.send.race.spec.ts`).
 
 Once our workflow is on `main` it is frozen, like upstream's: a change needs a
 new version, and `POST_WORKFLOW` pointed at it. When an upstream release

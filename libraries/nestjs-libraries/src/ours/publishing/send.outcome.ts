@@ -9,8 +9,26 @@ export const POST_WORKFLOW = 'oursPostWorkflowV1';
 // - withdrawn: the owner deleted, moved or changed it before it was sent.
 export type SendOutcome = 'unconfirmed' | 'busy' | 'withdrawn';
 
-export const sendOutcome = (failure?: { details?: unknown[] | null }) =>
-  (failure?.details as { outcome?: SendOutcome }[] | undefined)?.[0]?.outcome;
+type Details = { outcome?: SendOutcome; partly?: boolean };
+const detail = (failure?: { details?: unknown[] | null }) => (failure?.details as Details[] | undefined)?.[0];
+export const sendOutcome = (failure?: { details?: unknown[] | null }) => detail(failure)?.outcome;
+// A part of the post (a story) is out, whatever happens to the rest.
+export const partIsLive = (failure?: { details?: unknown[] | null }) => !!detail(failure)?.partly;
+
+// 'linkedin-page' is Linkedin to its owner.
+export const platformName = (identifier?: string) => {
+  const [name] = (identifier || '').split('-');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+// A platform's reason often has no full stop, and more is said after it.
+export const sentence = (text: string) => (/[.!?…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+// Upstream's text for an error it doesn't know is 'Unknown Error'.
+export const refusalReason = (identifier: string, reason?: string) =>
+  reason && reason !== 'Unknown Error' ? sentence(reason) : `${platformName(identifier)} didn’t say why.`;
+export const partlyLive = (identifier: string, reason?: string) => {
+  const name = platformName(identifier);
+  return `Some of this is already live on ${name}, but the rest couldn’t be sent: ${refusalReason(identifier, reason)} Check ${name} before you post it again.`;
+};
 
 // A post this late no longer goes out by itself: the owner decides. The same
 // two hours upstream allows a repeating post (REANCHOR_GRACE_MS).

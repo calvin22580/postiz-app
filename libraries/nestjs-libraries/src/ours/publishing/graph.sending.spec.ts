@@ -1,10 +1,25 @@
 // OURS (2026-12-22): which requests put something in front of the public, and
 // which answers leave that open.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const { activity, telegram, tumblr } = vi.hoisted(() => ({
+  activity: { info: { workflowExecution: { workflowId: 'post_root', runId: 'run' }, workflowType: 'oursPostWorkflowV1' } },
+  telegram: vi.fn(), tumblr: vi.fn(),
+}));
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(), Context: { current: () => activity },
+}));
+vi.mock('node-telegram-bot-api', () => ({ default: class { sendMediaGroup = telegram; } }));
+
 import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
+import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
+import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
+import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { facebookSending, graphBusy, graphUnsure, instagramSending, threadsSending } from './graph.sending';
 import { assertPostMedia, checkPostMedia } from './facebook.media';
+import { dispatching, sendOnce } from './post.send';
+import { sendStore } from './send.test.store';
 
 const graph = 'https://graph.facebook.com/v20.0/';
 const POST = { method: 'POST' };
@@ -93,4 +108,47 @@ it('refuses a Facebook post that mixes a video with anything else', () => {
     expect(checkPostMedia(media)).toMatch(/one video, or photos/);
     expect(() => assertPostMedia(media)).toThrow(/one video, or photos/);
   }
+});
+
+describe('Telegram', () => {
+  const tooMany = Object.assign(new Error('429'), { code: 'ETELEGRAM', response: { body: { error_code: 429, description: 'Too Many Requests' } } });
+  // more than ten photos go out as two albums
+  const albums = () => {
+    const provider = new TelegramProvider();
+    const post = { id: 'root', message: 'Hello', settings: {}, media: Array(12).fill({ type: 'image', path: 'https://media.example/a.jpg' }) };
+    const row = { id: 'root', organizationId: 'org', deletedAt: null as null, state: 'QUEUE', group: 'g', publishDate: new Date(0), updatedAt: new Date(0) };
+    return sendOnce(sendStore([row]) as any, provider, 'org', 'post', { id: 'root', group: 'g' }, async () => {
+      await dispatching();
+      return provider.post('chat', '-100', [post]);
+    });
+  };
+
+  it('is asked again later when it had too many requests', async () => {
+    telegram.mockReset().mockRejectedValue(tooMany);
+    await expect(albums()).rejects.toMatchObject({ details: [{ outcome: 'busy' }] });
+  });
+
+  it('never calls a post unsent once its first album is live', async () => {
+    telegram.mockReset().mockResolvedValueOnce([{ message_id: 1 }]).mockRejectedValue(tooMany);
+    await expect(albums()).rejects.toMatchObject({
+      message: expect.stringContaining('Some of this is already live on Telegram'), details: [{ outcome: 'unconfirmed' }],
+    });
+  });
+});
+
+it('treats an answer from Tumblr that can’t be read as a post that may be live', async () => {
+  const provider = new TumblrProvider();
+  vi.spyOn(provider as any, 'getSsrfSafeAxios').mockReturnValue({ post: tumblr.mockResolvedValue({ data: '<html>' }) });
+  vi.stubGlobal('fetch', async () => new Response('photo', { headers: { 'content-length': '5' } }));
+  try {
+    await expect((provider as any).createMultipartPost('blog', 'token', { content: [] }, [{ path: 'https://media.example/a.jpg' }]))
+      .rejects.toMatchObject({ type: 'bad_body', details: [{ outcome: 'unconfirmed' }] });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(tumblr).toHaveBeenCalledTimes(1);
+});
+
+it('knows that TikTok only starts a post when it takes it', () => {
+  expect(new TiktokProvider().sending).toMatchObject({ starts: true });
 });

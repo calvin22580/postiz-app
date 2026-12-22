@@ -129,7 +129,7 @@ describe('a failure the workflow reports against the first post', () => {
   const report = (sends: object[], err: any, state = 'PUBLISHED') => {
     const db = sendStore(thread);
     db.sends.push(...sends as any);
-    posts.getPostState.mockResolvedValue({ state });
+    posts.getPostState.mockResolvedValue({ state, organizationId: 'org' });
     return recordRunFailure(db as any, posts as any, 'root', err, thread).then(done => ({ done, db }));
   };
   const comment = { activityType: 'postComment', cause: { type: 'bad_body' } };
@@ -152,6 +152,13 @@ describe('a failure the workflow reports against the first post', () => {
     expect(done).toBe(false);
     expect(db.sends[0].state).toBe('UNCONFIRMED');
     expect((await report([], 'No Post')).done).toBe(false);
+  });
+
+  it('never reads the record of another organisation, or of a post that is gone', async () => {
+    const other = await report([{ ...send('root', 'SENDING'), organizationId: 'other' }], { activityType: 'postSocialPending' });
+    expect(other.db.sends[0].state).toBe('SENDING');
+    posts.getPostState.mockResolvedValue(null);
+    expect(await recordRunFailure(other.db as any, posts as any, 'root', comment, thread)).toBe(false);
   });
 
   it('is shown on a live post the platform refused a part of', async () => {

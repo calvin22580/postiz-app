@@ -1,5 +1,5 @@
 import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
-import { clearSends, unlessSending } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { asOneStep, clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
@@ -93,6 +93,7 @@ export class PostsRepository {
           },
         },
         publishDate: true,
+        intervalInDays: true, // OURS (2026-12-22): to end the runs of its later dates
       },
     });
   }
@@ -841,14 +842,16 @@ export class PostsRepository {
   }
 
   async changeState(id: string, state: State, err?: any, body?: any, orgId?: string) {
-    if (orgId) await assertChangeable(this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): no status bypass, and not while it is being sent
+    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): no status bypass
     // OURS (2026-12-16): workflows target the root even for failed comment writes.
     if (state === 'ERROR') {
       const published = await recordSkippedComments(this._post.model, id, err, body);
       if (published) return published;
     }
     // OURS (2026-12-17): public draft promotion also schedules a post.
-    const write = (tx?: Prisma.TransactionClient) => (tx ?? this._post.model).post.update({
+    const write = async (tx?: Prisma.TransactionClient) => {
+      if (orgId) await assertChangeable(tx ?? this._post.model, orgId, id); // OURS (2026-12-22): not while it is being sent
+      return (tx ?? this._post.model).post.update({
       where: { id, organizationId: orgId },
       data: {
         state,
@@ -864,10 +867,11 @@ export class PostsRepository {
         },
       },
     });
+    }; // OURS (2026-12-22)
 
     const update = orgId && state === 'QUEUE'
       ? await standardSchedule(this._post.model, undefined, orgId, { id }, write)
-      : orgId ? await unlessSending(this._post.model, orgId, { id }, write) // OURS (2026-12-22): not while it is being sent
+      : orgId ? await asOneStep(this._post.model, write) // OURS (2026-12-22): with its check
       : await write();
 
     if (state === 'ERROR' && err && body) {
@@ -904,8 +908,9 @@ export class PostsRepository {
     action: 'schedule' | 'update' = 'schedule',
     tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    await assertChangeable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): retry only via an approved edit, and not while it is being sent
-    const write = (client?: Prisma.TransactionClient) => (client ?? this._post.model).post.update({ // OURS (2026-12-17): retry in the calendar transaction
+    const write = async (client?: Prisma.TransactionClient) => { // OURS (2026-12-17): retry in the calendar transaction
+      await assertChangeable(client ?? this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): retry only via an approved edit, and not while it is being sent
+      return (client ?? this._post.model).post.update({
       where: {
         organizationId: orgId,
         id,
@@ -924,9 +929,10 @@ export class PostsRepository {
           : {}),
       },
     });
+    }; // OURS (2026-12-22)
     return action === 'schedule' && !isDraft
       ? standardSchedule(this._post.model, tx, orgId, { id }, write)
-      : write(tx);
+      : tx ? write(tx) : asOneStep(this._post.model, write); // OURS (2026-12-22): with its check
   }
 
   countPostsFromDay(orgId: string, date: Date) {
@@ -1179,7 +1185,7 @@ export class PostsRepository {
     await bind?.(posts[0]); // OURS (2026-12-17): commit approval before dispatch
     return { previousPost, posts };
     };
-    return state === 'draft' ? save(tx)
+    return state === 'draft' ? (tx ? save(tx) : asOneStep(this._post.model, save)) // OURS (2026-12-22): with its check
       : standardSchedule(this._post.model, tx, orgId, { state, body, inter }, save);
   }
 

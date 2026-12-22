@@ -1,6 +1,7 @@
 import { Context } from '@temporalio/activity';
 import type { PrismaClient } from '@prisma/client';
 import { runRoot } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
 // OURS (2026-12-17): the frozen activity input cannot tell us if dispatch
 // started or a receipt committed. Replace only the known Facebook failure.
@@ -23,7 +24,7 @@ export function nameThePost(message: string, content?: string | null) {
   const text = (content || '').replace(/<[^>]*>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').replace(/[<>&"]/g, '')
     .replace(/\s+/g, ' ').trim();
   if (!text) return message;
-  return `${message} The post: “${text.length > 60 ? text.slice(0, 60).trimEnd() + '…' : text}”`;
+  return `${sentence(message)} The post: “${text.length > 60 ? text.slice(0, 60).trimEnd() + '…' : text}”`;
 }
 
 // The workflows don't pass the post, but their run is named after it.

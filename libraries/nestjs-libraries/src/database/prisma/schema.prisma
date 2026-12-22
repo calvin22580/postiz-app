@@ -2969,6 +2969,8 @@ enum OursPostSendState {
   SENDING
   // the platform accepted it and is still working on it
   PROCESSING
+  // a part of it (a story) is live, and the same run sends the rest
+  PARTLY
   SENT
   // it may be live: only the owner may send it again
   UNCONFIRMED

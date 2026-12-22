@@ -61,7 +61,10 @@ export const waitingRepeats = (db: PrismaClient) => db.post.findMany({
     integration: { refreshNeeded: false, inBetweenSteps: false, disabled: false, deletedAt: null },
     publishDate: { lt: new Date(Date.now() - 2 * DAY) },
   },
-  select: { id: true, organizationId: true, publishDate: true, integration: { select: { providerIdentifier: true } } },
+  select: {
+    id: true, organizationId: true, publishDate: true, intervalInDays: true,
+    integration: { select: { providerIdentifier: true } },
+  },
 });
 
 // The same for any other post: it was never sent and nobody was told.

@@ -1,15 +1,15 @@
 // OURS (2026-12-22): a post saved while the scheduler can't be reached.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WorkflowNotFoundError } from '@temporalio/client';
-import { keepStarting } from './post.run';
+import { endRepeats, keepStarting } from './post.run';
 import { POST_WORKFLOW } from './send.outcome';
 
 const describeRun = vi.fn();
 const terminate = vi.fn();
 const signalWithStart = vi.fn();
-const temporal = {
-  client: { getRawClient: () => ({ workflow: { getHandle: () => ({ describe: describeRun, terminate }), signalWithStart } }) },
-} as any;
+const list = vi.fn();
+const getHandle = vi.fn();
+const temporal = { client: { getRawClient: () => ({ workflow: { getHandle, list, signalWithStart } }) } } as any;
 const getPostState = vi.fn();
 const clearSends = vi.fn();
 const posts = { getPostState, clearSends };
@@ -21,6 +21,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  getHandle.mockReturnValue({ describe: describeRun, terminate });
+  terminate.mockResolvedValue(undefined);
+  list.mockReturnValue([]);
   describeRun.mockRejectedValue(new WorkflowNotFoundError('none', 'post', undefined));
   getPostState.mockResolvedValue({ state: 'QUEUE' });
 });
@@ -77,4 +80,21 @@ it('forgets the last send once before it starts, when that failed too', async ()
   await minutes(60);
   expect(clearSends.mock.calls).toEqual([['org', post.postId], ['org', post.postId]]);
   expect(signalWithStart).toHaveBeenCalledTimes(2);
+});
+
+it('ends the series a repeating post had before it was saved again, and no other run', async () => {
+  const post = run();
+  const ids = [`post_${post.postId}`, `post_${post.postId}_later`, `post_${post.postId}_gone`, 'post_other_later'];
+  list.mockReturnValue(ids.map((workflowId) => ({ workflowId })));
+  terminate.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new WorkflowNotFoundError('none', 'post', undefined));
+  await endRepeats(temporal, post.postId);
+  expect(list).toHaveBeenCalledWith({ query: `postId="${post.postId}" AND ExecutionStatus="Running"` });
+  expect(getHandle.mock.calls).toEqual([[ids[1]], [ids[2]]]);
+  // and before the new one starts
+  terminate.mockRejectedValueOnce(new Error('unavailable'));
+  keepStarting(temporal, posts, post, true);
+  await minutes(0.25);
+  expect(signalWithStart).not.toHaveBeenCalled();
+  await minutes(1);
+  expect(signalWithStart).toHaveBeenCalledTimes(1);
 });

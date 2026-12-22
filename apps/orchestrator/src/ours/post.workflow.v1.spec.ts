@@ -4,15 +4,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityFailure, ApplicationFailure, RetryState, TimeoutFailure, TimeoutType } from '@temporalio/common';
 
 const { flow, activity } = vi.hoisted(() => ({
-  flow: { call: null as any, wait: null as any, startChild: vi.fn(), poke: () => {} },
+  flow: {
+    call: null as any, wait: null as any, startChild: vi.fn(), poke: () => {},
+    // those waiting for a condition without a time limit
+    waiting: [] as (() => void)[],
+    // the current run, and how it starts over (continueAsNew)
+    run: {}, Restart: class { constructor(public args: any) {} },
+  },
   activity: { info: undefined as any },
 }));
 vi.mock('@temporalio/workflow', async () => ({
   ...await import('@temporalio/common'),
   defineSignal: vi.fn(),
-  setHandler: (_: unknown, handler: () => void) => { flow.poke = handler; },
+  setHandler: (_: unknown, handler: () => void) => {
+    flow.waiting = [];
+    flow.poke = () => { handler(); flow.waiting.forEach(look => look()); };
+  },
   sleep: async (ms: number | string) => { await flow.wait(typeof ms === 'number' ? ms : 20_000); },
-  condition: async (met: () => boolean, ms: number) => { await flow.wait(ms, met); return met(); },
+  condition: async (met: () => boolean, ms?: number) => {
+    if (ms === undefined && !met()) await new Promise<void>(resolve => flow.waiting.push(() => { if (met()) resolve(); }));
+    if (ms !== undefined) await flow.wait(ms, met);
+    return met();
+  },
+  continueAsNew: async (args: any) => { throw new flow.Restart(args); },
   startChild: flow.startChild,
   proxyActivities: (options: any) => new Proxy({}, { get: (_, name) => (...args: any[]) => flow.call(name, args, options) }),
 }));
@@ -60,6 +74,7 @@ const publish = async (step: string, id: string) => {
   await currentSend()!.claim();
   const answer = answers.shift()?.(step);
   if (answer !== 'lost') sent.push({ at: Date.now(), what: step });
+  currentSend()!.landed = true;
   return [{ id, postId: step + '-' + sent.length, releaseURL: 'https://platform.example/' + sent.length, status: 'success' }];
 };
 const provider = {
@@ -95,7 +110,16 @@ const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {})
   activity.info = {
     workflowExecution: { workflowId: args.dueAt ? 'post_root_' + Date.now() : 'post_root', runId: 'run' }, workflowType: POST_WORKFLOW,
   };
-  await oursPostWorkflowV1({ taskQueue: 'example', postId: 'root', organizationId: 'org', ...args });
+  let input = { taskQueue: 'example', postId: 'root', organizationId: 'org', ...args };
+  for (;;) {
+    flow.run = {};
+    try {
+      return await oursPostWorkflowV1(input);
+    } catch (err) {
+      if (!(err instanceof flow.Restart)) throw err;
+      input = err.args;
+    }
+  }
 };
 const next = () => flow.startChild.mock.calls.at(-1)?.[1].args[0];
 const busy = () => { throw new PlatformBusy('example'); };
@@ -146,8 +170,12 @@ beforeEach(() => {
   Object.assign(activities, { publishDb: db, refreshTokenWithCause: async () => false, internalPlugs: async (): Promise<any[]> => [], globalPlugs: async (): Promise<any[]> => [] });
 
   flow.wait = async (ms: number, met: () => boolean = () => false) => {
+    const { run: mine } = flow;
     const end = Date.now() + Math.max(0, ms);
     for (;;) {
+      await new Promise(setImmediate);
+      // what a run that started over left behind
+      if (mine !== flow.run) return new Promise(() => {});
       events.sort((a, b) => a.at - b.at);
       if (met() || !events.length || events[0].at > end) break;
       const event = events.shift()!;
@@ -241,7 +269,7 @@ it('never repeats a post whose answer was lost: the owner is asked to look first
 it('gives the platform’s own reason for a refusal', async () => {
   answers = [refuse];
   await run();
-  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long The post: “Fresh loaves cakes”' }]);
+  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes”' }]);
 });
 
 describe('our own trouble', () => {
@@ -347,6 +375,26 @@ describe('a platform that takes the media first', () => {
     }]);
   });
 
+  it('that is busy for too long halfway says so, and never that the post wasn’t sent', async () => {
+    parts = 2;
+    answers = [() => undefined, ...Array(20).fill(busy)];
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(notices).toMatchObject([{
+      subject: 'Check your post on Example (Bakery)', message: expect.stringContaining('Some of this is already live on Example'),
+    }]);
+  });
+
+  it('that signs the channel out halfway says so too', async () => {
+    parts = 2;
+    answers = [() => undefined, signedOut];
+    await run();
+    expect(root).toMatchObject({ state: 'ERROR', error: 'Could not confirm the post status' });
+    expect(notices).toMatchObject([{
+      subject: 'Check your post on Example (Bakery)', message: expect.stringContaining('the rest couldn’t be sent: the channel needs to be reconnected.'),
+    }]);
+  });
+
   it('that no longer accepts the sign-in asks for a new one, not for a look at the channel', async () => {
     answers = [signedOut];
     await run();
@@ -408,6 +456,31 @@ it('tries an automatic action once, whatever went wrong', async () => {
   expect(root.state).toBe('PUBLISHED');
 });
 
+it('stops an automatic action’s later runs when its answer was lost, not when it was refused', async () => {
+  const processPlug = vi.fn(async ({ plugId }: any) => (plugId === 'lost' ? lost() : refuse()));
+  const { call } = flow;
+  flow.call = async (name: string, args: any[], options: any) => {
+    if (name === 'globalPlugs') return ['lost', 'refused'].map(plugId => ({ type: 'global', plugId, delay: HOUR, totalRuns: 3 }));
+    if (name !== 'processPlug') return call(name, args, options);
+    return processPlug(args[0]).catch((err) => { throw new ActivityFailure('failed', name, '1', RetryState.MAXIMUM_ATTEMPTS_REACHED, 'worker', err); });
+  };
+  await run();
+  expect(processPlug.mock.calls.map(([{ plugId }]) => plugId)).toEqual(['lost', 'refused', 'refused', 'refused']);
+});
+
+it('calls the owner’s webhooks once, also when one doesn’t answer', async () => {
+  const webhooks = vi.fn().mockRejectedValue(new Error('timeout'));
+  const { call } = flow;
+  flow.call = async (name: string, args: any[], options: any) => {
+    if (name !== 'sendWebhooks') return call(name, args, options);
+    expect(options.retry.maximumAttempts).toBe(1);
+    return webhooks();
+  };
+  await run();
+  expect(webhooks).toHaveBeenCalledTimes(1);
+  expect(root.state).toBe('PUBLISHED');
+});
+
 describe('comments', () => {
   const thread = (count: number) => {
     for (let i = 1; i <= count; i++) db.posts.push({ ...root, id: 'comment' + i, parentPostId: 'root', integration: undefined });
@@ -430,9 +503,26 @@ describe('comments', () => {
     expect(comments().map(({ state }) => state)).toEqual(['PUBLISHED', 'ERROR', 'ERROR']);
     expect(notices.at(-1)).toMatchObject({
       type: 'fail', subject: 'A comment didn’t go out on Example (Bakery)',
-      message: expect.stringContaining('Your post itself is live. Too long The comments after it weren’t sent.'),
+      message: expect.stringContaining('Your post itself is live. Too long. The comments after it weren’t sent.'),
     });
     expect(next()).toMatchObject({ misses: 0 });
+  });
+
+  it('go on after one the owner took out at the last moment', async () => {
+    thread(3);
+    const removed = () => { db.posts[2].deletedAt = new Date(); return undefined as unknown; };
+    const { comment } = provider;
+    provider.comment = async (...args) => {
+      if (args[4][0].id === 'comment2') removed();
+      return comment(...args);
+    };
+    try {
+      await run();
+    } finally {
+      provider.comment = comment;
+    }
+    expect(sent.map(({ what }) => what)).toEqual(['post', 'comment', 'comment']);
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
   });
 
   it('whose answer was lost are never sent twice', async () => {
@@ -502,6 +592,28 @@ describe('a repeating post', () => {
     await run();
     expect(notices[0]).toMatchObject({ subject: 'A repeating post was skipped on Example (Bakery)' });
     expect(sent).toEqual([{ at: due + DAY, what: 'post' }]);
+  });
+
+  // The save couldn't end this run, because the scheduler couldn't be reached.
+  it.each([['published', []], ['failed', [refuse]]])('starts over when it is saved again after it was %s', async (_, first) => {
+    answers = [...first];
+    const saved = due + 3 * HOUR;
+    at(saved, () => {
+      Object.assign(root, { state: 'QUEUE', group: 'edited', publishDate: new Date(due + 5 * HOUR), intervalInDays: 2 });
+      db.sends.length = 0;
+      flow.poke();
+    });
+    await run();
+    expect(sent.map(({ at: time }) => time)).toEqual([...(first.length ? [] : [due]), due + 5 * HOUR]);
+    expect(flow.startChild).toHaveBeenCalledTimes(1);
+    expect(next()).toMatchObject({ dueAt: due + 5 * HOUR + 2 * DAY, misses: 0 });
+  });
+
+  it('carries on when it is woken for nothing', async () => {
+    at(due + 3 * HOUR, () => flow.poke());
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(next()).toMatchObject({ dueAt: due + DAY });
   });
 
   describe('that was saved again long after its first date', () => {

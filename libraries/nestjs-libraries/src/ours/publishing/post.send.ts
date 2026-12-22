@@ -6,21 +6,25 @@
 //            by an edit can no longer publish.
 // SENDING    set before the platform is asked. From here no other run sends.
 // PROCESSING the platform accepted it and is still working on it.
+// PARTLY     a part of it (a story) is live, and the same run sends the rest.
 // SENT       another run gets this result instead of sending again.
 // UNCONFIRMED it may be live. Only the owner's next save clears it.
 import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { POST_WORKFLOW, sendOutcome } from './send.outcome';
+import { partlyLive, platformName, POST_WORKFLOW, sendOutcome } from './send.outcome';
 import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
 
-// Longer than a publishing activity can run (30 minutes), so a record left
-// by a crash can't lock the owner out for good.
-const IN_PROGRESS_MS = 35 * 60 * 1000;
+// Asked, and not settled yet.
+const OPEN: OursPostSendState[] = ['SENDING', 'PROCESSING', 'PARTLY'];
+// Longer than a publishing activity or the longest wait between two status
+// checks (30 minutes), so only a record left by a crash gets this old. That
+// one can't lock the owner out for good.
+const IN_PROGRESS_MS = 45 * 60 * 1000;
 // Clocks differ a little, and the workflow wakes on the second.
 const EARLY_MS = 60 * 1000;
 
@@ -59,11 +63,15 @@ export class PostSend {
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
 
+  private identifier: string;
+
   constructor(
-    private db: SendStore, private subject: Subject, private identifier: string,
+    private db: SendStore, private subject: Subject, private provider: Provider,
     // the provider doesn't say which request publishes
     private atDispatch: boolean
-  ) {}
+  ) {
+    this.identifier = provider.identifier;
+  }
 
   private get key() {
     const { organizationId, workflowId, postId } = this.subject;
@@ -95,7 +103,7 @@ export class PostSend {
         continue;
       }
       // the next part of a post sent in parts (stories)
-      if (resume && row.runId === runId && row.state === 'PROCESSING') {
+      if (resume && row.runId === runId && ['PROCESSING', 'PARTLY'].includes(row.state)) {
         this.from = row.state;
         return;
       }
@@ -133,7 +141,7 @@ export class PostSend {
   }
 
   // A change that began before the claim can't see it. It writes this row in a
-  // RepeatableRead transaction (the calendar, `unlessSending`), so touching the
+  // RepeatableRead transaction (the calendar, `asOneStep`), so touching the
   // row here makes it fail, or makes this wait for it and find the row changed.
   private async pin({ id, updatedAt }: Pick<Post, 'id' | 'updatedAt'>) {
     const { count } = await this.db.post.updateMany({
@@ -169,7 +177,7 @@ export class PostSend {
 
   // The post is out (or stopped) whatever the database says, so a failed write
   // here never fails the send. An unsettled record is read as unconfirmed.
-  private async mark(state: 'PROCESSING' | 'SENT' | 'UNCONFIRMED', release?: { postId?: string; releaseURL?: string }) {
+  private async mark(state: 'PROCESSING' | 'PARTLY' | 'SENT' | 'UNCONFIRMED', release?: { postId?: string; releaseURL?: string }) {
     try {
       await this.db.oursPostSend.updateMany({
         where: this.key,
@@ -184,7 +192,7 @@ export class PostSend {
     const [first] = Array.isArray(result) ? result : [result];
     if (!first) return;
     if (first.status !== 'pending') return this.mark('SENT', first as { postId?: string; releaseURL?: string });
-    if (this.claimed) await this.mark('PROCESSING');
+    if (this.claimed) await this.mark(this.resumed && this.landed ? 'PARTLY' : 'PROCESSING');
   }
 
   // The failure to report, once the record says what it means. `resumes`: our
@@ -199,21 +207,27 @@ export class PostSend {
       await this.mark('UNCONFIRMED');
       return err;
     }
-    // The stories before this one are out: finalizePost skips them next time.
-    if (this.landed && this.resumed && resumes && (outcome === 'busy' || err?.type === 'refresh_token')) {
-      await this.mark('PROCESSING');
-      return err;
-    }
-    // an earlier story, or a video whose last step was refused
-    const partly = this.landed || (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
     const verdict = ['bad_body', 'refresh_token', 'disconnect'].includes(err?.type);
+    if (verdict && this.provider.sending?.starts) this.landed = false;
+    // an earlier story, or a video whose last step was refused
+    const partly = this.landed || this.from === 'PARTLY' ||
+      (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
     if (!partly && (!this.claimed || outcome || verdict || neverSent(err))) {
       await this.release().catch(() => {});
       return err;
     }
+    const reason = outcome === 'busy' ? `${platformName(this.identifier)} was too busy` : err?.message;
+    // The stories before this one are out: finalizePost skips them next time.
+    if (this.resumed && resumes && (outcome === 'busy' || err?.type === 'refresh_token')) {
+      await this.mark('PARTLY');
+      return ApplicationFailure.create({
+        message: outcome === 'busy' ? partlyLive(this.identifier, reason) : reason,
+        type: err.type, nonRetryable: true, details: [{ ...err.details?.[0], partly: true }],
+      });
+    }
     await this.mark('UNCONFIRMED');
     if (err?.type === 'disconnect') return err;
-    return verdict ? new PartlyLive(this.identifier, err.message) : new LostAnswer(this.identifier);
+    return verdict || outcome === 'busy' ? new PartlyLive(this.identifier, reason) : new LostAnswer(this.identifier);
   }
 }
 
@@ -243,7 +257,7 @@ export async function sendOnce<T extends Outcome>(
   if (!rootId) throw report(new PostWithdrawn(identifier));
   const send = new PostSend(
     db, { organizationId, rootId, postId: post?.id ?? rootId, workflowId, runId, postGroup: post?.group },
-    identifier, !sending && step !== 'prepare'
+    provider, !sending && step !== 'prepare'
   );
   try {
     const published = await send.begin(step === 'finish');
@@ -263,6 +277,37 @@ export async function sendOnce<T extends Outcome>(
 
 // The provider is called next (guarded.publish.ts, facebook.publish.ts).
 export const dispatching = () => currentSend()?.dispatch();
+
+// A provider without rules sent one part of the post, and there is more.
+export const partSent = () => {
+  const send = currentSend();
+  if (send) send.landed = true;
+};
+
+// checkPostStatus, while the platform works on the post: the record stays
+// fresh, and a story refused after an earlier one is not "didn't go out".
+export async function whileProcessing<T>(
+  db: SendStore, { identifier }: Provider, organizationId: string, run: () => Promise<T>
+): Promise<T> {
+  const { workflowId } = Context.current().info.workflowExecution;
+  const where = { organizationId, workflowId };
+  await db.oursPostSend.updateMany({ where: { ...where, state: { in: OPEN } }, data: { updatedAt: new Date() } }).catch(() => {});
+  try {
+    return await run();
+  } catch (err: any) {
+    if (err?.type !== 'bad_body' || sendOutcome(err) ||
+        !await db.oursPostSend.findFirst({ where: { ...where, state: 'PARTLY' }, select: { id: true } })) throw err;
+    throw new PartlyLive(identifier, err.message);
+  }
+}
+
+// An automatic repost or comment under a live post. It has no record, but its
+// requests are not repeated after a lost answer either (send.rules.ts).
+export function sendUnrecorded<T>(run: () => Promise<T>): Promise<T> {
+  const nothing = async () => {};
+  (Context.current() as any)[SEND] = { claim: nothing, release: nothing, dispatch: nothing };
+  return run();
+}
 
 // updatePost: the platform's final word, also when it came from a status check.
 export async function recordSent(db: SendStore, postId: string, releaseId: string, releaseURL: string) {
@@ -290,7 +335,7 @@ export async function refuseWhileSending(
   const rows = await db.oursPostSend.findMany({
     where: {
       organizationId, rootId: { in: targets.map(({ id }) => id) },
-      updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) }, state: { in: ['SENDING', 'PROCESSING', 'SENT'] },
+      updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) }, state: { in: [...OPEN, 'SENT'] },
     },
     select: { rootId: true, state: true },
   });
@@ -301,23 +346,25 @@ export async function refuseWhileSending(
   }
 }
 
-// The check and the change as one step: see `pin`.
-export async function unlessSending<T>(
-  db: SendStore & Pick<PrismaClient, '$transaction'>, organizationId: string, posts: Prisma.PostWhereInput,
-  write: (tx: Prisma.TransactionClient) => Promise<T>
+// A change to a scheduled post, with its check (refuseWhileSending) in the same
+// step: see `pin`.
+export async function asOneStep<T>(
+  db: Pick<PrismaClient, '$transaction'>, change: (tx: Prisma.TransactionClient) => Promise<T>
 ) {
   for (let tries = 1; ; tries++) {
     try {
-      return await db.$transaction(async (tx) => {
-        await refuseWhileSending(tx, organizationId, posts);
-        return write(tx);
-      }, { isolationLevel: 'RepeatableRead' });
+      return await db.$transaction(change, { isolationLevel: 'RepeatableRead' });
     } catch (err) {
       // another write to the post came first: look again
       if (tries === 3 || !(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2034') throw err;
     }
   }
 }
+
+// Marks whatever this run left open: nobody will hear how it ended.
+export const settleOpen = (db: SendStore, organizationId: string, workflowId: string) => db.oursPostSend.updateMany({
+  where: { organizationId, workflowId, state: { in: OPEN } }, data: { state: 'UNCONFIRMED' },
+});
 
 // How the post's own send ended, for a run that finds it late.
 export const lastSend = (db: SendStore, organizationId: string, rootId: string) => db.oursPostSend.findFirst({
@@ -332,7 +379,7 @@ export async function clearSends(db: SendStore, organizationId: string, rootId: 
       organizationId, rootId,
       OR: [
         { state: { in: ['SENT', 'UNCONFIRMED'] } },
-        { state: { in: ['SENDING', 'PROCESSING'] }, updatedAt: { lte: new Date(Date.now() - IN_PROGRESS_MS) } },
+        { state: { in: OPEN }, updatedAt: { lte: new Date(Date.now() - IN_PROGRESS_MS) } },
       ],
     },
   });

@@ -11,7 +11,10 @@ vi.mock('@temporalio/activity', async (original) => ({
 }));
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 
-import { clearSends, currentSend, dispatching, recordSent, refuseWhileSending, sendOnce, unlessSending } from './post.send';
+import {
+  asOneStep, clearSends, currentSend, dispatching, partSent, recordSent, refuseWhileSending, sendOnce, sendUnrecorded, whileProcessing,
+} from './post.send';
+import { LostAnswer } from './send.errors';
 import { sendingFetch, sendingUpload } from './send.rules';
 import { sendStore } from './send.test.store';
 import { POST_WORKFLOW } from './send.outcome';
@@ -78,6 +81,7 @@ describe('an answer that leaves it open', () => {
     ['is a 500', async () => new Response('{"error":{"message":"unknown"}}', { status: 500 })],
     ['is a 400 that doesn’t know', async () => new Response('{"error":{"message":"unknown"}}', { status: 400 })],
     ['is a 503', async () => new Response('{"error":{"message":"unavailable"}}', { status: 503 })],
+    ['is a 500 with a reason we know', async () => new Response('{"error":"not allowed"}', { status: 500 })],
     ['is a 504', async () => new Response('', { status: 504 })],
   ])('that %s is never followed by a second post', async (_, answer) => {
     web.mockImplementation(answer);
@@ -281,13 +285,26 @@ describe('a provider that does not say which request publishes', () => {
   });
 });
 
+// TikTok: the request that starts a post isn't the post
+it('believes a refusal after a post was only started', async () => {
+  const starts = { ...provider, sending: { ...provider.sending, starts: true } };
+  const refusedLater = async () => {
+    await publish();
+    throw ApplicationFailure.create({ message: 'Video too short', type: 'bad_body', nonRetryable: true });
+  };
+  expect(await outcome(send(refusedLater, 'prepare', starts))).toBe('Video too short');
+  expect(state()).toBe('PREPARING');
+  // but never a lost answer
+  expect(await outcome(send(async () => { await publish(); throw new Error('socket hang up'); }, 'prepare', starts))).toBe('unconfirmed');
+});
+
 describe('a post published in parts', () => {
   const part = (status: string) => async () => { await publish(); return status === 'pending' ? { status, pendingData: {} } : { status, postId: 'live', releaseURL: '' }; };
 
   it('carries on with the next part, but never repeats one that was cut off', async () => {
     await send(async () => [{ id: 'root', postId: '', releaseURL: '', status: 'pending' }], 'prepare');
     await send(part('pending'), 'finish');
-    expect(state()).toBe('PROCESSING');
+    expect(state()).toBe('PARTLY');
     void send(async () => { await currentSend()!.claim(); return new Promise(() => {}); }, 'finish');
     await vi.waitFor(() => expect(state()).toBe('SENDING'));
     expect(await outcome(send(part('completed'), 'finish'))).toBe('unconfirmed');
@@ -304,11 +321,21 @@ describe('a post published in parts', () => {
     expect(state()).toBe('UNCONFIRMED');
   });
 
+  it('never shows our own words for an error without a reason', async () => {
+    await send(part('pending'), 'finish');
+    const unknown = async () => { throw ApplicationFailure.create({ message: 'Unknown Error', type: 'bad_body', nonRetryable: true }); };
+    await expect(send(unknown, 'finish')).rejects.toMatchObject({
+      message: 'Some of this is already live on Example, but the rest couldn’t be sent: Example didn’t say why. Check Example before you post it again.',
+    });
+  });
+
   it('waits with the rest when the platform gets busy halfway', async () => {
     const both = async () => { await publish(); await publish(); return { status: 'completed', postId: 'live', releaseURL: '' }; };
     web.mockResolvedValueOnce(ok()).mockImplementation(async () => new Response('', { status: 429 }));
-    expect(await outcome(send(both, 'finish'))).toBe('busy');
-    expect(state()).toBe('PROCESSING');
+    await expect(send(both, 'finish')).rejects.toMatchObject({
+      message: expect.stringContaining('Some of this is already live on Example'), details: [{ outcome: 'busy', partly: true }],
+    });
+    expect(state()).toBe('PARTLY');
     web.mockImplementation(async () => ok());
     expect(await outcome(send(part('completed'), 'finish'))).toBe('sent');
     expect(state()).toBe('SENT');
@@ -318,6 +345,39 @@ describe('a post published in parts', () => {
     web.mockResolvedValueOnce(ok()).mockImplementation(async () => new Response('', { status: 429 }));
     expect(await outcome(send(both, 'finish'))).toBe('unconfirmed');
   });
+
+  it('tells the workflow that a part is live when the sign-in is refused halfway', async () => {
+    await send(part('pending'), 'finish');
+    const signedOut = async () => { throw ApplicationFailure.create({ message: 'Expired', type: 'refresh_token', nonRetryable: true }); };
+    await expect(send(signedOut, 'finish')).rejects.toMatchObject({ type: 'refresh_token', details: [{ partly: true }] });
+    expect(await outcome(send(part('completed'), 'finish'))).toBe('sent');
+  });
+
+  it('says so too when the platform refuses the next part while it prepares it', async () => {
+    const refused = ApplicationFailure.create({ message: 'Video too short', type: 'bad_body', nonRetryable: true });
+    const check = () => whileProcessing(db as any, provider, 'org', async () => { throw refused; });
+    await send(async () => [{ id: 'root', postId: '', releaseURL: '', status: 'pending' }], 'prepare');
+    await expect(check()).rejects.toBe(refused);
+    await send(part('pending'), 'finish');
+    await expect(check()).rejects.toMatchObject({
+      message: expect.stringContaining('Some of this is already live on Example, but the rest couldn’t be sent: Video too short.'),
+      details: [{ outcome: 'unconfirmed' }],
+    });
+  });
+
+  it('counts the parts a provider without rules reports itself', async () => {
+    const albums = async () => { await dispatching(); partSent(); throw ApplicationFailure.create({ message: 'Too big', type: 'bad_body', nonRetryable: true }); };
+    await expect(send(albums, 'post', plain)).rejects.toMatchObject({
+      message: expect.stringContaining('Some of this is already live on Plain'), details: [{ outcome: 'unconfirmed' }],
+    });
+  });
+});
+
+it('asks for an automatic action once, though it keeps no record of it', async () => {
+  web.mockImplementation(async () => new Response('', { status: 500 }));
+  expect(await outcome(sendUnrecorded(publish))).toBe('unconfirmed');
+  expect(web).toHaveBeenCalledTimes(1);
+  expect(db.sends).toEqual([]);
 });
 
 it('keeps comments apart from their post', async () => {
@@ -352,6 +412,16 @@ describe('an upload that is the post itself', () => {
     expect(await outcome(second)).toBe('unconfirmed');
     expect(lost).toHaveBeenCalledTimes(1);
   });
+
+  it('is repeated when our own media couldn’t be read, and never when it answered without an id', async () => {
+    const [unread, first] = upload(new TypeError('fetch failed'));
+    expect(await outcome(first)).toBe('busy');
+    expect(unread).toHaveBeenCalledTimes(3);
+    expect(state()).toBe('PREPARING');
+    const [unclear, second] = upload(new LostAnswer('example'));
+    expect(await outcome(second)).toBe('unconfirmed');
+    expect(unclear).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the owner’s changes', () => {
@@ -371,14 +441,37 @@ describe('the owner’s changes', () => {
     expect(await refused()).toBe(false);
   });
 
+  it('are refused for as long as the platform works on the post', async () => {
+    const later = (minutes: number) => { db.sends[0].updatedAt = new Date(Date.now() - minutes * 60 * 1000); };
+    await send(async () => { await publish(); return [{ id: 'root', postId: '', releaseURL: '', status: 'pending' }]; }, 'prepare');
+    later(44);
+    expect(await refused()).toMatchObject({ postSending: true });
+    later(60);
+    expect(await refused()).toBe(false);
+    // each look at the status keeps the record fresh
+    await whileProcessing(db as any, provider, 'org', async () => ({}));
+    expect(await refused()).toMatchObject({ postSending: true });
+  });
+
   it('are checked again when a run got there first', async () => {
     const conflict = new Prisma.PrismaClientKnownRequestError('write conflict', { code: 'P2034', clientVersion: 'test' });
-    const write = vi.fn(async () => {
+    const change = vi.fn(async () => {
+      await refuseWhileSending(db as any, 'org', { id: 'root' });
       await send(async () => { await currentSend()!.claim(); return []; });
       throw conflict;
     });
-    await expect(unlessSending(db as any, 'org', { id: 'root' }, write)).rejects.toMatchObject({ status: 400 });
-    expect(write).toHaveBeenCalledTimes(1);
+    await expect(asOneStep(db as any, change)).rejects.toMatchObject({ status: 400 });
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+
+  it('give up after three conflicts, and at once on any other error', async () => {
+    const conflict = new Prisma.PrismaClientKnownRequestError('write conflict', { code: 'P2034', clientVersion: 'test' });
+    const change = vi.fn().mockRejectedValue(conflict);
+    await expect(asOneStep(db as any, change)).rejects.toBe(conflict);
+    expect(change).toHaveBeenCalledTimes(3);
+    change.mockReset().mockRejectedValue(new Error('unavailable'));
+    await expect(asOneStep(db as any, change)).rejects.toThrow('unavailable');
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('are not blocked for good by a worker that stopped', async () => {

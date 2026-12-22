@@ -17,6 +17,7 @@ import {
   ActivityFailure,
   ApplicationFailure,
   condition,
+  continueAsNew,
   defineSignal,
   proxyActivities,
   setHandler,
@@ -24,12 +25,21 @@ import {
   startChild,
 } from '@temporalio/workflow';
 import { TimeoutFailure, TypedSearchAttributes } from '@temporalio/common';
-import { capitalize, sortBy } from 'lodash';
+import { sortBy } from 'lodash';
 import type { Integration } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { postId as postIdSearchParam } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { LATE_MS, notSentMessage, sendOutcome, type SendOutcome } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import {
+  LATE_MS,
+  notSentMessage,
+  partIsLive,
+  partlyLive,
+  platformName,
+  sendOutcome,
+  sentence,
+  type SendOutcome,
+} from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -49,8 +59,19 @@ const patient = (scheduleToCloseTimeout: '2 hours' | '1 day') =>
     scheduleToCloseTimeout,
     retry: { initialInterval: '10 seconds', backoffCoefficient: 2, maximumInterval: '10 minutes' },
   });
-const { getPost, getPostsList, isCommentable, changeState, inAppNotification, setPostNote, sendWebhooks } = patient('1 day');
+const { getPost, getPostsList, isCommentable, changeState, setPostNote } = patient('1 day');
 const { updatePost } = patient('2 hours');
+// Each try would show and email the notice again. The outcome was stored just
+// before, so the database is there.
+const { inAppNotification } = proxyActivities<PostActivity>({
+  startToCloseTimeout: '2 minutes',
+  retry: { maximumAttempts: 4, initialInterval: '10 seconds', backoffCoefficient: 2 },
+});
+// Each try would call every webhook of the customer again.
+const { sendWebhooks } = proxyActivities<PostActivity>({
+  startToCloseTimeout: '10 minutes',
+  retry: { maximumAttempts: 1 },
+});
 
 type Thread = Awaited<ReturnType<PostActivity['getPostsList']>>;
 type Failure = {
@@ -75,6 +96,8 @@ const read = (err: unknown) => {
   return {
     type: known?.type,
     outcome: sendOutcome(known),
+    // an earlier story of the same post is out
+    partly: partIsLive(known),
     timeout: cause instanceof TimeoutFailure ? cause : undefined,
     failure: (failed: Failure['failed']): Failure => ({ failed, message, error: err }),
   };
@@ -141,7 +164,7 @@ export async function oursPostWorkflowV1({
   };
 
   const channel = () => thread[0]
-    ? `${capitalize(thread[0].integration?.providerIdentifier)} (${thread[0].integration?.name})` : 'your channel';
+    ? `${platformName(thread[0].integration?.providerIdentifier)} (${thread[0].integration?.name})` : 'your channel';
 
   const tellSkipped = () =>
     tell(
@@ -278,7 +301,7 @@ export async function oursPostWorkflowV1({
         pendingData = result.pendingData;
         errors = 0;
       } catch (err) {
-        const { type, outcome, failure } = read(err);
+        const { type, outcome, partly, failure } = read(err);
         // Whether finalizePost may run again is in the record of the send. The
         // provider's own mark ("confirmed") would call every retry a lost post.
         pendingData = before;
@@ -288,14 +311,17 @@ export async function oursPostWorkflowV1({
         if (type === 'refresh_token') {
           const signedIn = refreshes++ < 3 && (await refreshed(failure('refused')));
           if (signedIn) continue;
-          // turned away before it was published
-          if (finishing) return { ...failure('refused'), message: RECONNECT };
-          return { ...failure('unconfirmed'), message: UNCHECKED };
+          // turned away before anything was published
+          if (finishing && !partly) return { ...failure('refused'), message: RECONNECT };
+          return {
+            ...UNCONFIRMED,
+            message: partly ? partlyLive(integration.providerIdentifier, 'the channel needs to be reconnected') : UNCHECKED,
+          };
         }
         // Busy, or down for a while. A worker that stopped halfway ends up here
         // too: the record then says whether the platform had been asked.
         if (outcome === 'busy' || ++errors >= 5) {
-          if (waits === WAITS.length) return outcome === 'busy' ? failure(outcome) : UNCONFIRMED;
+          if (waits === WAITS.length) return outcome === 'busy' ? failure(partly ? 'unconfirmed' : outcome) : UNCONFIRMED;
           await sleep(WAITS[waits++] * MINUTE);
           continue;
         }
@@ -332,8 +358,6 @@ export async function oursPostWorkflowV1({
 
   // The outcome is stored first, so the owner can act on the notice.
   const report = async ({ failed, message, error }: Failure, comment?: { more: boolean }) => {
-    // a comment the owner took out just before it was sent
-    if (failed === 'withdrawn' && comment) return;
     if (failed === 'skipped') return tellSkipped();
     await changeState(postId, 'ERROR', error, thread);
     if (comment) {
@@ -341,21 +365,22 @@ export async function oursPostWorkflowV1({
         ? 'We couldn’t confirm a comment under it, so look at the post before you add it again.' : message;
       return tell(
         `A comment didn’t go out on ${channel()}`,
-        `Your post itself is live. ${reason}${comment.more ? ' The comments after it weren’t sent.' : ''}`
+        `Your post itself is live. ${sentence(reason)}${comment.more ? ' The comments after it weren’t sent.' : ''}`
       );
     }
+    const platform = platformName(thread[0]?.integration?.providerIdentifier);
     const next = !thread[0]?.intervalInDays ? ''
       : misses + 1 < MAX_MISSES ? ' It’s a repeating post, so the next one still goes out as planned.'
       : ` It has now failed ${MAX_MISSES} times in a row, so we’ve stopped repeating it. To start again, open it in the calendar and save it.`;
     if (failed === 'unconfirmed') {
       return tell(
         `Check your post on ${channel()}`,
-        `${message || `We couldn’t confirm whether it went out, so it may already be live. Check ${channel()} first, and only post it again if it isn’t there.`}${next}`
+        `${sentence(message || `We couldn’t confirm whether it went out, so it may already be live. Check ${channel()} first, and only post it again if it isn’t there.`)}${next}`
       );
     }
     return tell(
       `Your post didn’t go out on ${channel()}`,
-      `${message || `${capitalize(thread[0]?.integration?.providerIdentifier)} refused it without saying why.`}${next}`
+      `${sentence(message || `${platform} refused it without saying why.`)}${next}`
     );
   };
 
@@ -368,6 +393,8 @@ export async function oursPostWorkflowV1({
       if (comment.delay) await sleep(Math.max(0, Number(comment.delay)) * MINUTE);
       const sent = await publish(index, () => postComment(live.postId, last, thread[0].integration as Integration, [comment]));
       if (!sent) return;
+      // the owner took this one out just before it was sent
+      if (isFailure(sent) && sent.failed === 'withdrawn') continue;
       if (isFailure(sent)) return report(sent, { more: index < thread.length - 1 });
       last = sent.postId;
     }
@@ -392,10 +419,10 @@ export async function oursPostWorkflowV1({
           break;
         } catch (err) {
           // It may have gone out: only a refused sign-in is tried again.
-          const { type, failure } = read(err);
+          const { type, outcome, failure } = read(err);
           if (type !== 'refresh_token') {
             // nor by its later runs
-            if (plug.plugId && type !== 'bad_body') done.push(plug.plugId);
+            if (plug.plugId && (type !== 'bad_body' || outcome === 'unconfirmed')) done.push(plug.plugId);
             break;
           }
           const other = plug.type === 'internal-plug' ? await getIntegrationById(organizationId, plug.integration) : undefined;
@@ -431,15 +458,32 @@ export async function oursPostWorkflowV1({
     return postSocialPending(root.integration as Integration, [root]);
   });
   if (!live) return;
+
+  // Saved again since, while the scheduler couldn't be reached to end this
+  // run. It is woken once that is back, and starts over with what was saved.
+  const savedAgain = async () => {
+    for (;;) {
+      await condition(() => poked);
+      poked = false;
+      const post = await getPost(organizationId, postId).catch(() => undefined);
+      if (post && post.state === 'QUEUE') {
+        await continueAsNew<typeof oursPostWorkflowV1>({ taskQueue, postId, organizationId });
+      }
+    }
+  };
+
   if (isFailure(live)) {
-    await report(live);
-    await repeatNext(live.failed === 'skipped' ? misses : misses + 1);
+    const carryOn = async () => {
+      await report(live);
+      await repeatNext(live.failed === 'skipped' ? misses : misses + 1);
+    };
+    await Promise.race([carryOn(), savedAgain()]);
     return;
   }
 
   // The post is out. Whatever goes wrong from here, the series carries on.
   const followUp = async () => {
-    const platform = capitalize(thread[0].integration?.providerIdentifier);
+    const platform = platformName(thread[0].integration?.providerIdentifier);
     await tell(
       `Your post has been published on ${platform}`,
       `Your post has been published on ${platform}${live.releaseURL ? ` at ${live.releaseURL}` : ''}`,
@@ -455,5 +499,5 @@ export async function oursPostWorkflowV1({
     await sendWebhooks(live.postId || thread[0].id, organizationId, thread[0].integration!.id);
     await plugs(live);
   };
-  await Promise.all([repeatNext(0), followUp().catch(() => {})]);
+  await Promise.race([Promise.all([repeatNext(0), followUp().catch(() => {})]), savedAgain()]);
 }

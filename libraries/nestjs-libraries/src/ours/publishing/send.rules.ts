@@ -12,12 +12,17 @@ import { ApplicationFailure } from '@temporalio/activity';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { currentSend } from './post.send';
 import { LostAnswer, neverSent, PlatformBusy } from './send.errors';
+import { sendOutcome } from './send.outcome';
 
 export interface SendRules {
   // This request puts something in front of the public.
   publishes(url: string, options: RequestInit): boolean;
-  // runStreamedUpload sends the post itself, not a file for it.
+  // runStreamedUpload sends the post itself, not a file for it. It must go out
+  // through axios: a failed `fetch` in there is taken for reading our own media.
   uploads?: boolean;
+  // The request only starts the post (its video follows). Refused after that,
+  // it isn't live.
+  starts?: boolean;
   // The platform turned the request away for now, so nothing was published.
   busy?(body: string, status: number): boolean;
   // The answer doesn't say whether it was published, whatever its status code.
@@ -49,10 +54,12 @@ const readable = (body: string) => {
 // 'refused' keeps the platform's own verdict for upstream's classification.
 function judge(sender: Sender, publishing: boolean, body: string, status: number) {
   if (status === 429 || sender.sending!.busy?.(body, status)) return 'busy';
+  const unsure = status >= 500 || sender.sending!.unsure?.(body);
+  // a server error can follow a post that went out, even with a known message
+  if (publishing && unsure) return 'lost';
   const known = sender.handleErrors(body || '{}', status);
-  if (known && known.type !== 'retry') return 'refused';
-  if (status >= 500 || sender.sending!.unsure?.(body)) return publishing ? 'lost' : 'busy';
-  return known ? 'busy' : 'refused';
+  if (known) return known.type === 'retry' ? 'busy' : 'refused';
+  return unsure ? 'busy' : 'refused';
 }
 
 // Upstream's fetch, unless this provider is sending a post.
@@ -109,9 +116,11 @@ export function sendingUpload<T>(sender: Sender, upload: () => Promise<T>): () =
         return result;
       } catch (err: any) {
         const { data, status } = err?.response || {};
+        const ownMedia = err instanceof TypeError && err.message === 'fetch failed';
         const verdict = status
           ? judge(sender, true, typeof data === 'string' ? data : JSON.stringify(data ?? {}), status)
-          : err instanceof ApplicationFailure ? 'refused' : neverSent(err) ? 'busy' : 'lost';
+          : sendOutcome(err) === 'unconfirmed' ? 'lost'
+          : err instanceof ApplicationFailure ? 'refused' : ownMedia || neverSent(err) ? 'busy' : 'lost';
         if (verdict === 'lost') throw new LostAnswer(sender.identifier);
         await send.release();
         if (verdict === 'refused') throw err;
