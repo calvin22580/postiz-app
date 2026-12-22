@@ -107,6 +107,33 @@ const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
+// QA R11-003: what a post's graphic is drawn from when it is approved: when
+// the business profile and the brand kit last changed (null: there is none).
+export interface GraphicSource {
+  profile: Date | string | null;
+  brandKit: Date | string | null;
+}
+const stamp = (at: Date | string | null) => (at ? new Date(at).getTime() : '-');
+// QA R11-003: a post's version, as the screen shows it and an approval sends
+// it back. Any change to the post (an edit, a rewrite, its layout) makes a
+// new one. For a post with a graphic, so does a change to the profile or
+// brand kit it is drawn from: the approved post never carries a picture that
+// differs from the one shown.
+export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource | null) =>
+  drawnFrom
+    ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
+    : d.updatedAt.toISOString();
+// A post as the owner saw it, from an "Approve all"
+export interface SeenCaption {
+  id: string;
+  version: string;
+}
+const CHANGED_SINCE_SEEN =
+  'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
+// changedSinceSeen tells the screen to reload the posts and say why (and
+// "Approve all" to stop)
+const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
+  new HttpException({ statusCode: 409, message, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -227,12 +254,14 @@ export class CaptionService {
     const profile = drafts.length
       ? (await this._businessProfileService.getProfile(orgId)).profile
       : null;
+    // QA R11-003: part of the version of each post with a graphic
+    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, profile) : null;
     // approved posts as they are in the calendar now (moved, sent, deleted)
     const calendar = await this._performanceService.calendarPosts(
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return { week: this.present(week, drafts, profile, calendar), nextWeekStart: nextWeek };
+    return { week: this.present(week, drafts, profile, calendar, drawnFrom), nextWeekStart: nextWeek };
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -517,16 +546,52 @@ export class CaptionService {
 
   // choice: what the owner picked from the channel's own list, for platforms
   // that need one (a Discord channel, a Pinterest board)
-  async approve(orgId: string, draftId: string, integrationId: string, choice?: string) {
+  // version: the post's version the owner saw (QA R11-003). batch: in an
+  // "Approve all", the posts still to be approved after this one, as the
+  // owner saw them. If any of them has changed, nothing is approved.
+  async approve(
+    orgId: string,
+    draftId: string,
+    integrationId: string,
+    choice: string | undefined,
+    version: string,
+    batch?: SeenCaption[] | null
+  ) {
+    const others = (batch ?? []).filter((seen) => seen.id !== draftId);
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
+      // gone since the owner saw it: an "Approve all" stops here
+      if (others.length) throw changedSinceSeen();
       throw new HttpException('Caption not found', 404);
+    }
+    // The version first, so a tab showing an older one (even of a post since
+    // approved or rejected elsewhere) reloads, and "Approve all" stops.
+    const drawnFrom = await this.drawnFrom(orgId);
+    if (!version || version !== this.versionOf(draft, drawnFrom)) {
+      throw changedSinceSeen();
     }
     if (draft.status === OursCaptionStatus.REJECTED) {
       throw new HttpException('This post was rejected. Bring it back first.', 400);
     }
     if (draft.status !== OursCaptionStatus.PENDING_APPROVAL) {
       throw new HttpException('This caption is already approved.', 400);
+    }
+    if (others.length) {
+      const now = new Map(
+        (await this._captionRepository.getVersions(orgId, others.map((seen) => seen.id))).map((d) => [d.id, d])
+      );
+      if (
+        others.some((seen) => {
+          const current = now.get(seen.id);
+          return (
+            !current ||
+            current.status !== OursCaptionStatus.PENDING_APPROVAL ||
+            this.versionOf(current, drawnFrom) !== seen.version
+          );
+        })
+      ) {
+        throw changedSinceSeen();
+      }
     }
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
@@ -570,14 +635,16 @@ export class CaptionService {
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
     try {
-      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text);
+      // the version checked above, in the write itself: a change since fails it
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
     } catch (error) {
       if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
       throw error;
     }
     if (!claimed) {
       await this._planService.giveBack(orgId, ticket);
-      throw new HttpException('This post was approved or changed a moment ago. Please check it and try again.', 409);
+      // the screen reloads the post, and "Approve all" stops
+      throw changedSinceSeen('This post was approved or changed a moment ago. Please check it and try again.');
     }
 
     let postId: string | undefined;
@@ -648,7 +715,8 @@ export class CaptionService {
         if (mediaId) {
           await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
         }
-        await this._captionRepository.releaseApproval(orgId, draftId);
+        // back as it was, at the version the owner saw, so a retry works
+        await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         throw new HttpException(
           refused
@@ -797,8 +865,12 @@ export class CaptionService {
     // saved version, including when the writer or the approval race fails.
     let saved = false;
     try {
-      if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES))) {
+      if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES, draft.updatedAt))) {
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        if (draft.rewriteCount < MAX_REWRITES) {
+          // approved, rejected or changed since it was read
+          throw new HttpException('This post changed a moment ago. Please check it and try again.', 409);
+        }
         throw new HttpException(
           `This post has already been rewritten ${MAX_REWRITES} times. You can still edit it yourself.`,
           400
@@ -835,7 +907,7 @@ export class CaptionService {
         } else {
           // nothing was billed (busy service, network, demo has no other
           // version), so the owner keeps this rewrite
-          await this._captionRepository.giveBackRewrite(orgId, draftId).catch(() => undefined);
+          await this._captionRepository.giveBackRewrite(orgId, draftId, draft.updatedAt).catch(() => undefined);
           if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         }
         if (e instanceof CaptionWriterError) {
@@ -940,6 +1012,29 @@ export class CaptionService {
     return layoutForDay(draft.graphicLayout, (weekday + 6) % 7);
   }
 
+  // QA R11-003: what graphics are drawn from now. getWeek passes the profile
+  // it has already read.
+  private async drawnFrom(
+    orgId: string,
+    profile?: { updatedAt: Date | string } | null
+  ): Promise<GraphicSource> {
+    const current =
+      profile === undefined ? (await this._businessProfileService.getProfile(orgId)).profile : profile;
+    return {
+      profile: current?.updatedAt ?? null,
+      brandKit: await this._graphicService.brandKitUpdatedAt(orgId),
+    };
+  }
+
+  // QA R11-003: a post's version. Only a post with a graphic depends on the
+  // profile and brand kit.
+  private versionOf(
+    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor'>,
+    drawnFrom: GraphicSource | null
+  ) {
+    return captionVersion(d, this.graphicLayoutFor(d) ? drawnFrom : null);
+  }
+
   private renderDraftGraphic(orgId: string, draft: StoredCaptionDraft) {
     const layout = this.graphicLayoutFor(draft);
     if (!layout) {
@@ -1042,7 +1137,8 @@ export class CaptionService {
     week: StoredCaptionWeek,
     drafts: StoredCaptionDraft[],
     profile?: { fields: unknown; updatedAt: Date | string } | null,
-    calendar: Map<string, CalendarPost> = new Map()
+    calendar: Map<string, CalendarPost> = new Map(),
+    drawnFrom: GraphicSource | null = null
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     const profileFacts = fields ? factsFromProfile(fields) : [];
@@ -1070,6 +1166,8 @@ export class CaptionService {
       minLeadMs: MIN_LEAD_MS,
       captions: drafts.map((d) => ({
         id: d.id,
+        // QA R11-003: sent back with an approval, so only this version is approved
+        version: this.versionOf(d, drawnFrom),
         platform: d.platform,
         scheduledFor: d.scheduledFor,
         theme: d.theme,

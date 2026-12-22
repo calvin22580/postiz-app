@@ -99,7 +99,7 @@ test('writes a week of captions from the profile and schedules only the approved
     // approving twice is refused
     const again = await page.request.post(`${BACKEND}/ours/captions/${approved[0].id}/approve`, {
       headers: { auth, 'content-type': 'application/json' },
-      data: { integrationId: approved[0].channelId },
+      data: { integrationId: approved[0].channelId, version: approved[0].version },
     });
     expect(again.status()).toBe(400);
 

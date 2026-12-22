@@ -21,6 +21,7 @@ afterEach(() => {
 
 const caption = (over: Partial<Caption> = {}): Caption => ({
   id: 'caption-1',
+  version: '2026-12-12T09:00:00.000Z',
   platform: 'facebook',
   scheduledFor: '2026-12-14T08:30:00.000Z',
   theme: 'Weekend bakes',

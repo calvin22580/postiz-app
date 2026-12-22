@@ -1,5 +1,17 @@
 // OURS: request bodies for the caption endpoints.
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import {
   REJECT_REASON_KEYS,
   RejectReason,
@@ -20,6 +32,24 @@ export class WriteCaptionsDto {
   organizationId: string;
 }
 
+// QA R11-003: a page from before approvals carried what the owner saw
+// sends no version: it approves nothing until it is reloaded.
+const RELOAD_TO_CHECK = 'Reload this page and check your posts before approving them.';
+
+// A post as the owner saw it: its id and version, as GET /ours/captions gave
+// them.
+export class SeenCaptionDto {
+  @IsString({ message: RELOAD_TO_CHECK })
+  @MinLength(1, { message: RELOAD_TO_CHECK })
+  @MaxLength(100, { message: RELOAD_TO_CHECK })
+  id: string;
+
+  @IsString({ message: RELOAD_TO_CHECK })
+  @MinLength(1, { message: RELOAD_TO_CHECK })
+  @MaxLength(64, { message: RELOAD_TO_CHECK })
+  version: string;
+}
+
 export class ApproveCaptionDto {
   @IsString()
   @MinLength(1)
@@ -32,6 +62,26 @@ export class ApproveCaptionDto {
   @IsString()
   @MaxLength(100)
   choice?: string;
+
+  // QA R11-003: the version of the post the owner saw. Nothing is approved
+  // when the post has changed since (an edit or rewrite in another tab).
+  @IsString({ message: RELOAD_TO_CHECK })
+  @MinLength(1, { message: RELOAD_TO_CHECK })
+  @MaxLength(64, { message: RELOAD_TO_CHECK })
+  version: string;
+
+  // Approve all: the posts confirmed with this one that are still to be
+  // approved, as the owner saw them. If any has changed, this one isn't
+  // approved either, so the batch stops before scheduling anything unseen.
+  // Left out for one approval; null, or an entry that isn't a post, is
+  // refused rather than read as no other posts.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray({ message: RELOAD_TO_CHECK })
+  @ArrayMaxSize(100, { message: RELOAD_TO_CHECK })
+  @IsObject({ each: true, message: RELOAD_TO_CHECK })
+  @ValidateNested({ each: true, message: RELOAD_TO_CHECK })
+  @Type(() => SeenCaptionDto)
+  batch?: SeenCaptionDto[];
 }
 
 // Milestone 5: the owner's own wording. The longest platform limit is

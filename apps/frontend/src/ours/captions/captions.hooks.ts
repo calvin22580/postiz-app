@@ -11,6 +11,9 @@ export type CaptionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 
 export interface Caption {
   id: string;
+  // QA R11-003: this version of the post, sent back when the owner approves
+  // it, so a change made since (in another tab) is never approved unseen
+  version: string;
   // a platform key from the server's platform list (CAPTION_PLATFORMS)
   platform:
     | 'facebook'
@@ -160,6 +163,27 @@ export const isBusinessSwitchedRefusal = async (res: Response) => {
     return false;
   }
 };
+
+// QA R11-003: an approval refused because a post changed after this page
+// showed it (an edit or rewrite in another tab). Nothing was approved.
+export const isChangedSinceSeen = async (res: Response) => {
+  if (res.status !== 409) return false;
+  try {
+    const body = await res.clone().json();
+    return body?.changedSinceSeen === true;
+  } catch {
+    return false;
+  }
+};
+
+// the English text, also the fallback when a language has no translation
+export const CHANGED_SINCE_SEEN_ONE =
+  'This post changed after you opened it, so we haven’t approved it. We’ve loaded the latest version. Check it before approving.';
+export const CHANGED_SINCE_SEEN_ALL =
+  'A post changed after you opened this page, so we stopped before approving it. We’ve loaded the latest versions. Check the changed post before approving.';
+// when the latest version couldn't be loaded
+export const CHANGED_SINCE_SEEN_RELOAD =
+  'This post changed after you opened it, so we haven’t approved it. Reload this page to see the latest version before approving.';
 
 const SWITCHED_ERROR = new BusinessSwitchedError();
 

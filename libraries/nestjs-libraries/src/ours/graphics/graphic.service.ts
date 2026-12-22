@@ -48,6 +48,12 @@ export class GraphicService {
     };
   }
 
+  // QA R11-003: when the colour or logo graphics are drawn with last changed
+  // (null: never chosen), so a post's version follows them
+  async brandKitUpdatedAt(orgId: string) {
+    return (await this._brandKitRepository.getKit(orgId))?.updatedAt ?? null;
+  }
+
   async setColour(orgId: string, colour: string) {
     await this._brandKitRepository.setColour(orgId, colour.toUpperCase());
     return this.getBrandKit(orgId);

@@ -9,7 +9,16 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { approvedState, approvedWording, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import {
+  approvedState,
+  approvedWording,
+  type ApprovedState,
+  type Caption,
+  type CaptionWeek,
+  CHANGED_SINCE_SEEN_ONE,
+  CHANGED_SINCE_SEEN_RELOAD,
+  isChangedSinceSeen,
+} from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -138,6 +147,11 @@ export const CaptionCard: FC<{
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
+  // QA R11-003: an approval refused because the post changed. It is about
+  // the post while it waits: once reloaded as approved or rejected (in
+  // another tab), it no longer applies.
+  const [changedNotice, setChangedNotice] = useState<string | null>(null);
+  const shownError = error ?? (caption.status === 'PENDING_APPROVAL' ? changedNotice : null);
   const [draft, setDraft] = useState(caption.text);
   const [note, setNote] = useState('');
   // counted the platform's way (on X an emoji counts as two)
@@ -299,9 +313,21 @@ export const CaptionCard: FC<{
   ) => {
     setBusy(kind);
     setError(null);
+    setChangedNotice(null);
     try {
       const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
       if (!res.ok) {
+        // QA R11-003: the post changed in another tab. Show the latest version.
+        // Nothing was approved, even if it can't be loaded.
+        if (await isChangedSinceSeen(res)) {
+          try {
+            await onChanged();
+            setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
+          } catch {
+            setChangedNotice(t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD));
+          }
+          return false;
+        }
         setError((await readError(res)) || fallback);
         return false;
       }
@@ -322,7 +348,12 @@ export const CaptionCard: FC<{
       'approve',
       {
         method: 'POST',
-        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+        // only the version shown here is approved
+        body: JSON.stringify({
+          integrationId: destination?.channelId,
+          choice: destination?.choice,
+          version: caption.version,
+        }),
       },
       'We couldn’t approve this post. Please try again.'
     );
@@ -480,9 +511,9 @@ export const CaptionCard: FC<{
             {busy === 'restore' ? 'Bringing back…' : 'Bring back'}
           </SecondaryButton>
         </div>
-        {error && (
+        {shownError && (
           <div role="alert" className="text-[14px]">
-            <PlanMessage text={error} />
+            <PlanMessage text={shownError} />
           </div>
         )}
       </article>
@@ -632,9 +663,9 @@ export const CaptionCard: FC<{
         </div>
       )}
 
-      {error && (
+      {shownError && (
         <div role="alert" className="text-[14px]" data-testid="caption-error">
-          <PlanMessage text={error} />
+          <PlanMessage text={shownError} />
         </div>
       )}
 

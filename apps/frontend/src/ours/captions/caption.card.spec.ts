@@ -33,6 +33,7 @@ const NEW_TEXT = 'A new version 🍞\nwith different words.';
 
 const caption = (over: Partial<Caption> = {}): Caption => ({
   id: 'caption-1',
+  version: '2026-12-12T09:00:00.000Z',
   platform: 'facebook',
   scheduledFor: '2026-12-14T08:30:00.000Z',
   theme: 'Weekend bakes',
@@ -523,5 +524,39 @@ describe('an approved post edited in the calendar', () => {
     expect(screen.getByTestId('caption-status').textContent).toBe('Deleted in your calendar');
     expect(screen.getByTestId('caption-text').textContent).toBe('Last card updated. Confirm dates. Kite');
     expect(screen.queryByTestId('caption-calendar-wording')).toBeNull();
+  });
+});
+
+// QA R11-003: the post changed after this card showed it
+describe('approving a post that changed since it was shown', () => {
+  const changed = () => ({
+    ok: false,
+    status: 409,
+    clone() { return this; },
+    json: async () => ({ statusCode: 409, message: 'changed', changedSinceSeen: true }),
+  });
+
+  it('still says nothing was approved when the latest version can’t be loaded', async () => {
+    const onChanged = vi.fn(async () => { throw new Error('offline'); });
+    serverFetch.mockResolvedValueOnce(changed());
+    render(card(props({ onChanged })));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    const alert = screen.getByTestId('caption-error').textContent;
+    expect(alert).toContain('we haven’t approved it');
+    expect(alert).toContain('Reload this page to see the latest version');
+    expect(alert).not.toContain('couldn’t confirm');
+  });
+
+  it('drops the notice once the post reloads as approved or rejected in another tab', async () => {
+    serverFetch.mockResolvedValueOnce(changed());
+    const view = render(card(props()));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-approve')));
+    expect(screen.getByTestId('caption-error').textContent).toContain('Check it before approving');
+    view.rerender(card(props({ caption: caption({ status: 'APPROVED', approvedAt: '2026-12-12T10:00:00Z', channelId: 'sandbox-1', postId: 'p-1' }) })));
+    expect(screen.queryByTestId('caption-error')).toBeNull();
+    expect(screen.queryByText(/Check it before approving/)).toBeNull();
+    view.rerender(card(props({ caption: caption({ status: 'REJECTED', rejectedAt: '2026-12-12T10:00:00Z' }) })));
+    expect(screen.queryByText(/Check it before approving/)).toBeNull();
   });
 });

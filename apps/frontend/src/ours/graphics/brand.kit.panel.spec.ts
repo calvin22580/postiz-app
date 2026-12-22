@@ -69,3 +69,21 @@ it('unlocks the form when a local logo cannot be read', async () => {
   expect(request).not.toHaveBeenCalled();
   expect((screen.getByText('Save colour') as HTMLButtonElement).disabled).toBe(false);
 });
+
+// QA R11-003: each weekly post's version includes the brand kit its graphic
+// is drawn with, so the posts reload after a change (and only after one)
+it('reloads the weekly posts after the brand kit changes', async () => {
+  const onSaved = vi.fn();
+  render(createElement(BrandKitPanel, { onSaved }));
+  fireEvent.click(screen.getByText('Your graphics'));
+  fireEvent.change(screen.getByLabelText('Brand colour'), { target: { value: '#345678' } });
+  request.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: 'No' }) });
+  fireEvent.click(screen.getByText('Save colour'));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(onSaved).not.toHaveBeenCalled();
+  const updated = { ...kit, colour: '#345678', updatedAt: '2026-12-22T09:20:00Z' };
+  request.mockResolvedValueOnce({ ok: true, json: async () => updated });
+  fireEvent.click(screen.getByText('Save colour'));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(mutate).toHaveBeenCalledWith(updated, { revalidate: false });
+});

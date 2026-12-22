@@ -62,7 +62,9 @@ const LogoPreview: FC<{ kit: BrandKit }> = ({ kit }) => {
   );
 };
 
-export const BrandKitPanel: FC = () => {
+// onSaved: the weekly posts reload, since each post's version includes the
+// brand kit its graphic is drawn with (QA R11-003)
+export const BrandKitPanel: FC<{ onSaved?: () => unknown }> = ({ onSaved }) => {
   const { data: kit, error, mutate } = useBrandKit();
   const fetch = useFetch();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -106,6 +108,7 @@ export const BrandKitPanel: FC = () => {
       }
       // Previews redraw because their keys include the kit's version.
       await mutate(await res.json(), { revalidate: false });
+      void onSaved?.();
     } catch {
       setMessage('We couldn’t confirm the change. Check your graphics and try again.');
     } finally {

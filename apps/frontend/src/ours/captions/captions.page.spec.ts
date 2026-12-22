@@ -68,6 +68,7 @@ const setClipboard = (clipboard: unknown) => Object.defineProperty(navigator, 'c
 
 const makeCaption = (id: string, platform: Caption['platform'], day: string, over: Partial<Caption> = {}): Caption => ({
   id,
+  version: `${id}@2026-12-12T09:00:00.000Z`,
   platform,
   scheduledFor: `${day}T12:30:00.000Z`,
   theme: 'Spotlight: Sourdough loaves',
@@ -531,6 +532,27 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(result).toContain('Shorten this post.');
     expect(result?.match(/Plan limit reached/g)).toHaveLength(1);
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  // QA R11-003: only a refusal of that one post (400) lets the rest go on
+  it.each([404, 409, 401, 429])('stops "Approve all" at a %s refusal and approves nothing more', async (status) => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Caption not found' }), { status }))
+      .mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    const result = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result).toContain('Shorten this post.');
+    expect(result).toContain('Caption not found');
+    expect(result).not.toContain('scheduled');
+    expect(screen.getByTestId('captions-approve-all-halted').textContent).toContain('still waiting for you');
   });
 
   it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(

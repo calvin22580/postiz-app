@@ -17,8 +17,10 @@ import {
   CaptionChannel,
   CaptionWeek,
   captionWeekKey,
+  CHANGED_SINCE_SEEN_ALL,
   isBusinessSwitchedRefusal,
   isCaptionWeekResponse,
+  isChangedSinceSeen,
   useCaptionChannels,
   useCaptionWeek,
   useChannelChoices,
@@ -36,6 +38,7 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
   aPlatform,
   CaptionCard,
@@ -389,6 +392,11 @@ type BatchResult = {
   failed: { caption: Caption; reason: string }[];
   unconfirmed?: Caption;
   stopped?: boolean;
+  // QA R11-003: a post changed after this page showed it, so nothing more
+  // was approved
+  changed?: boolean;
+  // a refusal other than of that one post, so nothing more was tried
+  halted?: boolean;
   limitReached?: { reason: string; remaining: number };
 };
 
@@ -441,10 +449,16 @@ const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
 );
 
 const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
+  const t = useT();
   const { limitReached } = result;
   return (
     <div className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
       {result.ok > 0 && <p>Approved and scheduled {result.ok} {result.ok === 1 ? 'post' : 'posts'}.</p>}
+      {result.changed && (
+        <p data-testid="captions-approve-all-changed">
+          {t('ours_captions_changed_since_seen', CHANGED_SINCE_SEEN_ALL)}
+        </p>
+      )}
       {result.stopped && (
         <p>The posts or channels changed, so we stopped. Review the remaining drafts before approving them.</p>
       )}
@@ -472,6 +486,11 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
               </li>
             ))}
           </ul>
+          {result.halted && (
+            <p data-testid="captions-approve-all-halted">
+              {t('ours_captions_approve_all_halted', 'We stopped there, so the posts after it are still waiting for you.')}
+            </p>
+          )}
         </>
       )}
     </div>
@@ -497,7 +516,7 @@ const ApproveAll: FC<{
   // Each confirmation belongs to these exact posts and destinations. A new
   // render with the same values is fine. Losing and regaining a channel is not.
   const plan = JSON.stringify(waiting.map(({ caption, to }) => [
-    caption.id, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
+    caption.id, caption.version, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
   ]));
   if (confirming !== null && confirming !== plan) setConfirming(null);
   const current = useRef<{ running: boolean } | null>(null);
@@ -526,9 +545,16 @@ const ApproveAll: FC<{
         break;
       }
       batch.report({ current: i + 1, total: waiting.length });
+      // QA R11-003: the version the owner confirmed, and the posts still to
+      // come as they saw them. If any has changed since, nothing is approved.
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ integrationId: to.channelId, choice: to.choice }),
+        body: JSON.stringify({
+          integrationId: to.channelId,
+          choice: to.choice,
+          version: caption.version,
+          batch: waiting.slice(i + 1).map((next) => ({ id: next.caption.id, version: next.caption.version })),
+        }),
       }).catch(() => null);
       // The server may already have scheduled this post. Stop without retrying.
       if (!res || res.status === 408 || res.status >= 500) {
@@ -537,6 +563,10 @@ const ApproveAll: FC<{
       }
       if (res.ok) {
         result.ok++;
+      } else if (await isChangedSinceSeen(res)) {
+        // the result reloads the week, with the changed post still waiting
+        result.changed = true;
+        break;
       } else {
         const reason = (await readError(res)) || 'We couldn’t schedule it.';
         if (res.status === 403) {
@@ -544,6 +574,12 @@ const ApproveAll: FC<{
           break;
         }
         result.failed.push({ caption, reason });
+        // Only a refusal of this one post (400) lets the rest go on. Anything
+        // else (a post gone, a clash, the session) stops the batch.
+        if (res.status !== 400) {
+          result.halted = true;
+          break;
+        }
       }
     }
     confirmed.running = false;
@@ -796,7 +832,7 @@ const WeekList: FC<{
         </p>
       )}
       <div className="flex flex-wrap gap-[8px]">
-        {hasDrafts && <BrandKitPanel />}
+        {hasDrafts && <BrandKitPanel onSaved={onChanged} />}
         <UkDatesPanel />
       </div>
       {availability.error && (

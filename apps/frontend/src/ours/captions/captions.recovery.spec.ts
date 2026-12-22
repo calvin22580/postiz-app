@@ -232,7 +232,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
   const approvalWeek = () => makeWeek({
     status: 'READY',
     captions: [1, 2, 3].map((n) => ({
-      id: 'c-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
+      id: 'c-' + n, version: 'v-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
       theme: 'Bread', text: 'Fresh bread', facts: [], status: 'PENDING_APPROVAL',
       channelId: null, postId: null, calendar: null, approvedAt: null, editedAt: null,
       rejectedAt: null, rejectReason: null, rewritesLeft: 5, previousText: null,
@@ -377,7 +377,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
       expect(approve).toHaveBeenCalledTimes(1);
       const [, init] = request.mock.calls.find(([url]) => url.endsWith('/approve'))!;
-      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId });
+      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId, version: 'v-1' });
     });
 
     it('restores keyboard focus after retry unless the owner has moved on', async () => {
@@ -488,6 +488,78 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { settle(jsonResponse({})); });
       expect(approve).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('we stopped');
+    });
+  });
+
+  // QA R11-003: another tab saved an edit after this page showed the week
+  describe('approving only what the owner saw', () => {
+    const open = async (approve: (url: string) => Response) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+      const week = approvalWeek();
+      request.mockImplementation(async (url: string) => {
+        const org = currentUser.value!.orgId!;
+        if (url === '/ours/business-profile') return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+        if (url === '/ours/captions') return jsonResponse(weekResponse(org, week));
+        if (url === '/ours/captions/channels') return jsonResponse({
+          organizationId: org, sandboxEnabled: true, realEnabled: false,
+          channels: [{ id: 'sandbox', name: 'Test', identifier: 'sandbox', platform: null, choose: null }],
+        });
+        if (url.endsWith('/approve')) return approve(url);
+        throw new Error('Unexpected request');
+      });
+      renderPage();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      return week;
+    };
+    const sent = (url: string) =>
+      request.mock.calls.filter(([called]) => called === url).map(([, init]) => JSON.parse(init.body));
+    const changed = () => jsonResponse({ statusCode: 409, message: 'changed', changedSinceSeen: true }, 409);
+
+    it('sends each post’s version, with the posts still to come, when nothing has changed', async () => {
+      await open(() => jsonResponse({}));
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      expect(sent('/ours/captions/c-1/approve')).toEqual([{
+        integrationId: 'sandbox', version: 'v-1',
+        batch: [{ id: 'c-2', version: 'v-2' }, { id: 'c-3', version: 'v-3' }],
+      }]);
+      expect(sent('/ours/captions/c-2/approve')[0].batch).toEqual([{ id: 'c-3', version: 'v-3' }]);
+      expect(sent('/ours/captions/c-3/approve')[0]).toMatchObject({ version: 'v-3', batch: [] });
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
+      expect(screen.queryByTestId('captions-approve-all-changed')).toBeNull();
+    });
+
+    it('stops "Approve all" when a post changed, approves nothing more and reloads the posts', async () => {
+      const week = await open(changed);
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      // meanwhile, in another tab
+      week.captions[0] = { ...week.captions[0], version: 'v-1b', text: 'Internal draft only. Check collection hours before posting.' };
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      const result = screen.getByTestId('captions-approve-all-result').textContent;
+      expect(result).toContain('A post changed after you opened this page');
+      expect(result).toContain('Check the changed post before approving');
+      expect(result).not.toContain('scheduled');
+      expect(callsFor('/ours/captions')).toBe(2);
+      // the changed post, as it is now, still waits for the owner
+      expect(screen.getByText('Internal draft only. Check collection hours before posting.')).toBeTruthy();
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
+    });
+
+    it('refuses one approval of a post that changed, says why and shows the latest version', async () => {
+      const week = await open(changed);
+      week.captions[0] = { ...week.captions[0], version: 'v-1b', text: 'Hold until the pilot confirms stock.' };
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-1/approve')).toEqual([{ integrationId: 'sandbox', version: 'v-1' }]);
+      expect(screen.getByTestId('caption-error').textContent).toContain('This post changed after you opened it');
+      expect(callsFor('/ours/captions')).toBe(2);
+      expect(screen.getByText('Hold until the pilot confirms stock.')).toBeTruthy();
+      expect(screen.queryAllByTestId('caption-approved')).toHaveLength(0);
     });
   });
 
