@@ -15,9 +15,11 @@
 //          needs no payment and has no end date (LOCAL_PAYMENT_PROVIDERS)
 // fill     signs in to the app like anyone else and adds the profile, the
 //          Sandbox channel, porch.jpg and the waiting drafts. Safe to run
-//          again: it only adds what is missing
+//          again once the last run has finished: it only adds what is
+//          missing. Two runs at once would double the drafts
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { isEmail } from 'class-validator';
 import { readFileSync } from 'node:fs';
 
 const BUSINESS = 'Sample Porch Roofs (test business)';
@@ -48,7 +50,8 @@ async function account() {
   console.log(`Database: ${database.pathname.slice(1)} on ${database.hostname}`);
   const email = need('REVIEWER_EMAIL').toLowerCase();
   const password = need('REVIEWER_PASSWORD');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('REVIEWER_EMAIL is not an email address.');
+  // the same check as signing in, so that the account can be used and deleted
+  if (!isEmail(email)) throw new Error('REVIEWER_EMAIL is not an email address.');
   if (password.length < 16 || password.length > 64) throw new Error('Use a password of 16 to 64 characters.');
   const prisma = new PrismaClient();
   try {
@@ -80,7 +83,7 @@ async function account() {
     console.log(made ? 'Made the reviewer account and its workspace.' : 'That address already has an account. Nothing changed.');
   } catch (e) {
     // Prisma's own message can repeat the values it was given
-    throw new Error(`The account was not made (${e.code || e.name}).`);
+    throw new Error(`The account may not have been made (${e.code || e.name}). Run this step again with the same address to check.`);
   } finally {
     await prisma.$disconnect();
   }

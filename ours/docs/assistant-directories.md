@@ -103,13 +103,17 @@ Also test saves with neither extra, each extra alone and both together. Check un
 
 ## Reviewer account
 
-[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. As made, its only channel is Sandbox · Sample week, so nothing can reach a real platform. Whoever holds the login could connect another, so change the password when both reviews end.
+[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. As made, its only channel is Sandbox · Sample week, so nothing can reach a real platform. Whoever holds the login could connect another, so delete the account once neither directory needs it.
 
 It writes to the database it is given, so run it on live only with the owner’s word, in a release window after the backup. Give `REVIEWER_EMAIL` an address the company reads and `REVIEWER_PASSWORD` a new password of 16 to 64 characters from a password manager. Never put either in Git, chat or a log.
 
 1. `node ours/scripts/directory-reviewer.mjs account` with `DATABASE_URL`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set creates the login, workspace and plan.
-2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every week of the next six months. Running it again adds only what is missing, so repeat it if a review runs long.
+2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every week of the next six months. Wait for one run to finish before starting another: two at once would double the drafts. Running it again adds only what is missing, so repeat it if a review runs long. Each run is one sign-in, and ten in 15 minutes is the limit.
 3. Sign in once in a private window, then run the eight cases in ChatGPT and Claude.
+
+If a step stops halfway, run it again with the same address. `account` makes everything or nothing, and `fill` carries on from where it stopped.
+
+To undo it, sign in as the reviewer, open **Settings → Delete Account** and confirm. That signs out every session, ends the assistant connections, erases the picture, profile and draft text, and frees the address. Emptied rows, the closed plan and the erasure record stay, as for any closed account. Changing the password alone leaves the assistants connected.
 
 If two-step login ever becomes compulsory, this account needs a way round it: reviewers can’t enter codes.
 
