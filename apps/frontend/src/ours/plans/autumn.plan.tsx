@@ -258,7 +258,8 @@ const CurrentPlan: FC<{
           Your last payment didn’t go through. Update your card on your billing page to keep scheduling.
         </Notice>
       )}
-      {status === 'none' && data.trialOffer !== null && (
+      {/* while it is confirmed, nothing that reads like it still has to be started */}
+      {status === 'none' && !confirming && data.trialOffer !== null && (
         <div className="flex flex-col gap-[6px] text-[14px]" data-testid="plan-trial-offer">
           <p>
             Try Standard free for {data.trialOffer} days.{' '}
@@ -277,7 +278,7 @@ const CurrentPlan: FC<{
           </p></>}
         </div>
       )}
-      {status === 'none' && data.trialOffer === null && (
+      {status === 'none' && !confirming && data.trialOffer === null && (
         <p className="text-[14px]" data-testid="plan-none">
           {data.trialUsed ? 'Your free trial has ended. ' : ''}
           New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
@@ -301,9 +302,9 @@ const CurrentPlan: FC<{
 
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && (
-            <Button primary disabled={!!busy || confirming} onClick={() => run('start')} testId="plan-start">
-              {busy === 'start' || confirming
+          {status === 'none' && data.salesOpen && !confirming && (
+            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
+              {busy === 'start'
                 ? 'Opening…'
                 : data.trialOffer !== null
                   ? `Start ${data.trialOffer}-day free trial${pays ? ` with ${pays}` : ''}`
@@ -327,7 +328,7 @@ const CurrentPlan: FC<{
           )}
         </div>
       )}
-      {status === 'none' && data.trialOffer === null && canStart && (
+      {status === 'none' && !confirming && data.trialOffer === null && canStart && (
         <p className="text-[13px] text-textItemBlur" data-testid="plan-pay-terms">
           {pays ? 'You’ll be charged today' : 'You’ll pay today on Stripe’s secure page'}, then automatically every month until you
           cancel. To cancel, choose “Cancel plan” on this page.

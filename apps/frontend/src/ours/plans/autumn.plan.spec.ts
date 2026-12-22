@@ -265,5 +265,7 @@ describe('Autumn plan screen', () => {
     mount();
     expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('We’re setting up your plan');
     expect(session.router.replace).toHaveBeenCalledWith('/plan');
+    // nothing beside it reads like the plan still has to be started
+    for (const id of ['plan-start', 'plan-none', 'plan-trial-offer', 'plan-pay-terms']) expect(screen.queryByTestId(id)).toBeNull();
   });
 });
