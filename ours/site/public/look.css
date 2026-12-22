@@ -1,7 +1,6 @@
 /* OURS (2026-12-22): the look the homepage and the guides share. The legal
    pages and /app/ keep site.css as Google's review saw it. */
 @font-face{font-family:"Dela Gothic One";src:url(/fonts/DelaGothicOne-Regular-latin.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-latin.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Instrument Sans";src:url(/fonts/InstrumentSans-Variable-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
 :root{
   color-scheme:light;

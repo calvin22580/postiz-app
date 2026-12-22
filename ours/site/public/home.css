@@ -1,6 +1,8 @@
 /* OURS (2026-12-22): the homepage only. look.css holds what it shares with the guides. */
+/* Only the letters in "month". To write another word by hand, use Caveat-Bold-latin.woff2. */
+@font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-month.woff2) format("woff2");font-weight:700;font-display:swap}
 /* the trade at the top */
-h1{font:600 16px/1.4 var(--k-font-ui);color:var(--muted)}
+h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;color:var(--muted)}
 .outcome{display:block;margin-top:14px;color:var(--k-ink);font:400 clamp(31px,4.3vw,61px)/1.2 var(--k-font-display);letter-spacing:-.02em}
 .outcome>span{display:block}
 .outcome em{font-style:normal;white-space:nowrap;color:var(--k-violet)}

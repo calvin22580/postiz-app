@@ -20,8 +20,9 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
-  headings, Instrument Sans for everything else, and Caveat for the short
-  handwritten notes.
+  headings, Instrument Sans for everything else, and Caveat for the one
+  word written by hand in the homepage headline. That page loads a file with
+  only the letters of "month"; the full file is for `/app/` and the legal pages.
 - **Price and trial.** The words assume self-service sign-up is open and the
   trial charges by itself, so publish them only at step D8 of
   `ours/docs/go-live.md`, never before. The price, the short trial line and
