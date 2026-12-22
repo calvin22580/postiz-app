@@ -43,16 +43,16 @@ it('has a complete static sample and limits new connections to supported account
   expect(Array.from(accounts.querySelectorAll('#earlier h3'), (el) => el.textContent))
     .toEqual(['Bluesky', 'X', 'Telegram channels and groups', 'TikTok', 'Threads']);
   expect(Array.from(accounts.querySelectorAll('#earlier .stk'), (el) => el.textContent))
-    .toEqual(['Check access', 'Check access', 'Check access', 'Limited until review', 'Limited until review']);
+    .toEqual(['Older accounts only', 'Older accounts only', 'Older accounts only', 'Limited until review', 'Limited until review']);
   for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X']) {
     expect(Array.from(accounts.querySelectorAll('#next h3'), (el) => el.textContent)).not.toContain(name);
   }
   expect(home.querySelector('footer [href="/app/"]')).toBeNull();
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
   expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');
-  expect(accounts.querySelector('#earlier')?.textContent).toContain('Check Add Channel in your calendar');
-  expect(accounts.querySelector('#now')?.textContent).toContain('Access varies');
-  expect(accounts.querySelector('#now')?.textContent).not.toContain('Available now');
+  expect(accounts.querySelector('#earlier')?.textContent).toContain('New Kanosena accounts can’t connect these.');
+  expect(accounts.querySelector('#now')?.textContent).toContain('Every new Kanosena account can connect these');
+  expect(accounts.querySelector('#now')?.textContent).not.toMatch(/Available now|Check workspace/);
 });
 
 it('offers optional guidance without implying access or scheduling from chat', () => {

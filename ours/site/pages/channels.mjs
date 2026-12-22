@@ -76,7 +76,7 @@ export const examples = {
   },
 };
 
-export function channelPage(platform, esc, accountsPath, accessUrl) {
+export function channelPage(platform, esc, accountsPath, trial) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
@@ -109,7 +109,7 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
     body: `<section id="steps" class="wrap">
     <div class="section-head">
       <h2>${esc(guide)}</h2>
-      <p>Access is by invitation and varies by workspace. Already invited? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b> in your workspace. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+      <p>New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
     </div>
     <ol class="ideas" role="list">
       ${steps.map(([label, text]) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p></li>`).join('\n      ')}
@@ -120,15 +120,15 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
     <h2>Before you schedule</h2>
     <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
     <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-    <p>Not invited yet? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
+    <p>Not ready to pay for a tool? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
   </section>`,
     pageClosing: `<section class="closing">
     <div class="wrap">
       <h2>Plan your own week</h2>
-      <p>For an invitation, email support@kanosena.com. Check which accounts your workspace supports before you schedule.</p>
+      <p>${esc(trial.short)} Questions? Email support@kanosena.com.</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${accessUrl}">Request early access</a>
-        <a class="btn btn-ghost" href="/#pricing">How early access works</a>
+        <a class="btn btn-butter" href="${trial.url}">Start free trial</a>
+        <a class="btn btn-ghost" href="/#pricing">How the trial works</a>
       </div>
     </div>
   </section>`,

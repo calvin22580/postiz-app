@@ -106,7 +106,7 @@ export const platforms = [
   {
     name: 'Bluesky',
     limitedAccess: true,
-    note: 'Access to Bluesky depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    note: 'New Kanosena accounts can’t connect Bluesky. If your account is older, check Add Channel in your calendar to see whether you can.',
     status: 'now',
     sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
     does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
@@ -114,7 +114,7 @@ export const platforms = [
   {
     name: 'X',
     limitedAccess: true,
-    note: 'Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    note: 'New Kanosena accounts can’t connect X. If your account is older, check Add Channel in your calendar to see whether you can.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
@@ -122,7 +122,7 @@ export const platforms = [
   {
     name: 'Telegram channels and groups',
     limitedAccess: true,
-    note: 'Access to Telegram depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    note: 'New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.',
     status: 'now',
     sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
