@@ -24,7 +24,11 @@ const post = (change: object = {}): any => ({
 const posts = { changeState: vi.fn(), updatePost: vi.fn(), getPostState: vi.fn() };
 const notifications = { inAppNotification: vi.fn() };
 let db: ReturnType<typeof sendStore>;
-const left = (change: object) => leaveUnsent(db as any, posts as any, notifications as any, post(change));
+const left = (change: object) => {
+  const row = post(change);
+  db.posts.splice(0, db.posts.length, row);
+  return leaveUnsent(db as any, notifications as any, { ...row, integration: { providerIdentifier: 'example' } });
+};
 const asked = (state: string, postId = 'root') => ({
   workflowId: 'post_' + postId, rootId: postId, postId, organizationId: 'org', state, releaseId: 'live', releaseURL: 'url',
 });
@@ -44,12 +48,13 @@ describe('a run that wakes', () => {
 
   it('leaves a post the owner moved to a later time', async () => {
     expect(await left({ publishDate: ago(-1) })).toBe(true);
-    expect(posts.changeState).not.toHaveBeenCalled();
+    expect(db.posts[0].state).toBe('QUEUE');
   });
 
   it('holds back a later one and tells the owner which post it was', async () => {
     expect(await left({ publishDate: ago(3) })).toBe(true);
-    expect(posts.changeState).toHaveBeenCalledExactlyOnceWith('root', 'ERROR', missedMessage, [expect.objectContaining({ id: 'root' })]);
+    expect(db.posts[0]).toMatchObject({ state: 'ERROR', error: missedMessage });
+    expect(db.failures).toEqual([{ message: missedMessage, organizationId: 'org', platform: 'example', postId: 'root' }]);
     expect(notifications.inAppNotification).toHaveBeenCalledExactlyOnceWith(
       'org', 'Your post didn’t go out', `${missedMessage} The post: “Hello”`, true, false, 'fail'
     );
@@ -68,7 +73,18 @@ describe('a run that wakes', () => {
   it('is told again when the notice could not be saved, before the post is marked', async () => {
     notifications.inAppNotification.mockRejectedValue(new Error('database unavailable'));
     await expect(left({ publishDate: ago(3) })).rejects.toThrow('unavailable');
-    expect(posts.changeState).not.toHaveBeenCalled();
+    expect(db.posts[0].state).toBe('QUEUE');
+  });
+
+  it('keeps what the owner saves while they are being told', async () => {
+    const later = { publishDate: ago(-24), updatedAt: ago(0) };
+    notifications.inAppNotification.mockImplementation(async () => { Object.assign(db.posts[0], later); });
+    // the frozen workflows stop, ours goes on and reads it again
+    expect(await left({ publishDate: ago(3) })).toBe(true);
+    activity.info.workflowType = POST_WORKFLOW;
+    expect(await left({ publishDate: ago(3) })).toBe(false);
+    expect(db.posts[0]).toMatchObject({ state: 'QUEUE', ...later });
+    expect(db.failures).toEqual([]);
   });
 
   it('sends a post the owner only just saved with an old date, and leaves repeats to their next date', async () => {
@@ -89,14 +105,15 @@ describe('a run that wakes', () => {
 it('the hourly search tells the owner about a post it can no longer reach, once', async () => {
   const integration = { providerIdentifier: 'example' };
   const rows = [
-    post({ publishDate: ago(72) }), post({ id: 'saved', publishDate: ago(72), updatedAt: ago(1) }),
-    post({ id: 'live', publishDate: ago(72) }), post({ id: 'unclear', publishDate: ago(72), integration }),
+    post({ publishDate: ago(72), integration }), post({ id: 'saved', publishDate: ago(72), updatedAt: ago(1), integration }),
+    post({ id: 'live', publishDate: ago(72), integration }), post({ id: 'unclear', publishDate: ago(72), integration }),
   ];
-  db.post.findMany = async () => rows;
+  db.posts.push(...rows);
+  db.post.findMany = async () => rows.map(row => ({ ...row }));
   db.sends = [asked('SENT', 'live'), asked('SENDING', 'unclear')];
   await holdBackForgotten(db as any, posts as any, notifications as any);
-  expect(posts.changeState.mock.calls.map(([id, state, error]) => [id, state, error])).toEqual([
-    ['root', 'ERROR', missedMessage], ['unclear', 'ERROR', 'Could not confirm the post status'],
+  expect(rows.map(({ state, error }) => [state, error])).toEqual([
+    ['ERROR', missedMessage], ['QUEUE', undefined], ['QUEUE', undefined], ['ERROR', 'Could not confirm the post status'],
   ]);
   expect(posts.updatePost).toHaveBeenCalledExactlyOnceWith('live', 'live', 'url');
   expect(notifications.inAppNotification.mock.calls.map(([, subject, message]) => [subject, message])).toEqual([
@@ -109,10 +126,11 @@ describe('the hourly search', () => {
   it('goes on after a post it can’t handle', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const rows = ['bad', 'good'].map(id => post({ id, publishDate: ago(72), updatedAt: ago(72), integration: { providerIdentifier: 'example' } }));
-    db.post.findMany = async () => rows;
-    posts.changeState.mockRejectedValueOnce(new Error('unexpected'));
+    db.posts.push(...rows);
+    db.post.findMany = async () => rows.map(row => ({ ...row }));
+    notifications.inAppNotification.mockRejectedValueOnce(new Error('unexpected'));
     await holdBackForgotten(db as any, posts as any, notifications as any);
-    expect(posts.changeState.mock.calls.map(([id]) => id)).toEqual(['bad', 'good']);
+    expect(rows.map(({ state }) => state)).toEqual(['QUEUE', 'ERROR']);
   });
 
   it('is tried three times in an outage, and never ends', async () => {

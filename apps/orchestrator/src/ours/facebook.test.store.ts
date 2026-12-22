@@ -31,7 +31,8 @@ export function withoutRecord(worker: PostActivity, db: PrismaClient) {
   for (const name of ['postSocial', 'postSocialPending', 'finalizePost', 'postComment'] as const) {
     const run = worker[name].bind(worker) as (...args: unknown[]) => Promise<never>;
     worker[name] = async (...args: unknown[]) => {
-      await db.oursPostSend.deleteMany();
+      const organizationId = args.map((arg) => (arg as { organizationId?: string })?.organizationId).find(Boolean);
+      if (organizationId) await db.oursPostSend.deleteMany({ where: { organizationId } });
       return run(...args);
     };
   }

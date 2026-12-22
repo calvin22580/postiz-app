@@ -46,6 +46,8 @@ export async function deleteCalendarPosts(
   if (!confirmed) {
     warn(outcomes.includes('unknown')
       ? t('ours_delete_unconfirmed', 'We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.')
+      : outcomes.includes('sending') && outcomes.includes('deleted')
+        ? t('ours_delete_partly_sending', 'Some channels were deleted, but at least one is being sent right now, so it wasn’t deleted. Check it in Calendar in a few minutes.')
       : outcomes.includes('sending')
         ? t('ours_delete_sending', 'This post is being sent right now, so it wasn’t deleted. Check it in Calendar in a few minutes.')
       : outcomes.includes('deleted')

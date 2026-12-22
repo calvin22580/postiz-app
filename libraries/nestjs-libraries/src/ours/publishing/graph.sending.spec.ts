@@ -161,6 +161,27 @@ it.each([
   expect(web.mock.calls.filter(([url]) => url.includes('/media_publish'))).toHaveLength(1);
 });
 
+it('says that the first Instagram story is live when its answer was lost and the next one is refused', async () => {
+  const post = { id: 'root', organizationId: 'org', deletedAt: null as null, state: 'QUEUE', group: 'g', publishDate: new Date(0), updatedAt: new Date(0) };
+  const db = sendStore([post]);
+  let asked = false;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('creation_id=second')) return Response.json({ error: { code: 100, message: 'x' } }, { status: 400 });
+    if (url.includes('/media_publish')) { asked = true; return new Response('', { status: 502 }); }
+    return Response.json({ status_code: asked && url.includes('/first') ? 'PUBLISHED' : 'FINISHED' });
+  });
+  try {
+    await expect(sendOnce(db as any, new InstagramProvider(), 'org', 'finish', undefined, () =>
+      new InstagramProvider().finalizePost('token', { type: 'graph.facebook.com', postType: 'stories', containers: ['first', 'second'] } as any, { internalId: '17' } as any)
+    )).rejects.toMatchObject({
+      message: expect.stringContaining('Some of this is already live on Instagram'), details: [{ outcome: 'unconfirmed' }],
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(db.sends[0].state).toBe('UNCONFIRMED');
+});
+
 it.each([[429, 'busy'], [400, undefined], [502, undefined]])('knows whether Bluesky created the post after a %s', async (status, outcome) => {
   const provider = new BlueskyProvider();
   const post = vi.fn().mockRejectedValue(Object.assign(new Error('no'), { status }));

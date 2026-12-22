@@ -13,7 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { isOurWorkflow, partlyLive, platformName, sendOutcome } from './send.outcome';
+import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
 import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
@@ -131,10 +131,16 @@ export class PostSend {
     this.claimed = true;
     // After the claim: an owner's change is either seen here, or is refused
     // because the record says the post is being sent.
-    for (let tries = 0; tries < 3; tries++) {
-      const root = await this.stillWanted();
-      if (!root) break;
-      if (root === 'comment' || await this.pin(root)) return;
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        const row = await this.stillWanted();
+        if (!row) break;
+        if (await this.pin(row)) return;
+      }
+    } catch (err) {
+      // the platform wasn't asked, so this may be tried again
+      await this.release().catch(() => {});
+      throw err;
     }
     await this.release();
     throw new PostWithdrawn(this.identifier);
@@ -150,6 +156,7 @@ export class PostSend {
     return count === 1;
   }
 
+  // The row to send, the post or a comment, as it is now.
   private async stillWanted() {
     const { organizationId, rootId, postId, postGroup } = this.subject;
     const rows = await this.db.post.findMany({
@@ -157,9 +164,9 @@ export class PostSend {
       select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, updatedAt: true },
     });
     const root = rows.find(({ id }) => id === rootId);
-    if (!root || !rows.some(({ id }) => id === postId)) return;
+    const row = rows.find(({ id }) => id === postId);
     // its comments follow a post that is already out
-    if (postId !== rootId) return 'comment';
+    if (!root || !row || postId !== rootId) return root && row;
     const wanted = root.state !== 'DRAFT' && !movedLater(root) &&
       !(root.state === 'PUBLISHED' && !((root.intervalInDays ?? 0) > 0)) &&
       (!postGroup || root.group === postGroup);
@@ -212,7 +219,9 @@ export class PostSend {
     // an earlier story, or a video whose last step was refused
     const partly = this.landed || this.from === 'PARTLY' ||
       (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
-    if (!partly && (!this.claimed || outcome || verdict || neverSent(err))) {
+    // our own trouble before the next part: the record still says where it was
+    const untouched = !this.claimed && !this.landed && !outcome && !verdict;
+    if (untouched || (!partly && (!this.claimed || outcome || verdict || neverSent(err)))) {
       await this.release().catch(() => {});
       return err;
     }
@@ -232,6 +241,13 @@ export class PostSend {
 }
 
 type Provider = { identifier: string; sending?: SendRules };
+
+// It is out, but the platform gave no id for it, so it gets no comments. The
+// note tells the owner, also when the provider's own note was lost with the
+// answer and the result comes from the record.
+const noted = <R extends { status?: string; postId?: string; note?: string }>(identifier: string, result: R): R =>
+  !result || result.postId || result.note || ['pending', 'ready'].includes(result.status!)
+    ? result : { ...result, note: publishedWithoutId(identifier) };
 
 // Wraps one publishing activity:
 // - post, comment: the platform is asked to publish.
@@ -262,14 +278,13 @@ export async function sendOnce<T extends Outcome>(
   try {
     const published = await send.begin(step === 'finish');
     if (published) {
-      return (post
-        ? [{ id: post.id, status: 'success', ...published }]
-        : { status: 'completed', ...published }) as T;
+      const result = noted(identifier, { status: post ? 'success' : 'completed', ...published });
+      return (post ? [{ id: post.id, ...result }] : result) as T;
     }
     (context as any)[SEND] = send;
     const result = await run();
     await send.settle(result);
-    return result;
+    return (Array.isArray(result) ? result.map((one) => noted(identifier, one)) : noted(identifier, result as PendingCheckResponse)) as T;
   } catch (err) {
     throw report(await send.failed(err, patient));
   }
@@ -360,6 +375,11 @@ export async function asOneStep<T>(
     }
   }
 }
+
+// A run is sending the post right now.
+export const isSending = async (db: SendStore, organizationId: string, rootId: string) => !!await db.oursPostSend.findFirst({
+  where: { organizationId, rootId, state: { in: OPEN }, updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) } }, select: { id: true },
+});
 
 // Marks whatever this run left open: nobody will hear how it ended.
 export const settleOpen = (db: SendStore, organizationId: string, workflowId: string) => db.oursPostSend.updateMany({

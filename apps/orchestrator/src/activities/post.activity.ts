@@ -6,7 +6,7 @@ import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
-import { recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { isSending, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
 import { endRepeats } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): one series per repeating post
 import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
@@ -142,7 +142,7 @@ export class PostActivity {
         continue;
       }
 
-      if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
+      if (post.intervalInDays && !await isSending(this.publishDb, post.organizationId, post.id)) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
         .getRawClient()
         .workflow.signalWithStart(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
@@ -237,7 +237,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (await leaveUnsent(this.publishDb, this._postService, this._notificationService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
+    if (await leaveUnsent(this.publishDb, this._notificationService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments

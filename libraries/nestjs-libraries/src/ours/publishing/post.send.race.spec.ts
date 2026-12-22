@@ -107,6 +107,42 @@ describe.skipIf(!socket)('a change while the post is due', () => {
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
+  it('gives way for a comment too, whichever of the two comes first', async () => {
+    const { integrationId } = await calendar.post.findUniqueOrThrow({ where: { id } });
+    const reply = randomUUID();
+    await calendar.post.create({ data: {
+      id: reply, organizationId, integrationId, group: 'group', parentPostId: id, content: 'Open till six', image: '[]', settings: '{}', publishDate: new Date(),
+    } });
+    await calendar.post.update({ where: { id }, data: { state: 'PUBLISHED' } });
+    const comment = () => sendOnce(
+      worker, { identifier: 'example', sending: { publishes: () => true } }, organizationId, 'comment', { id: reply, group: 'group' },
+      async () => {
+        await currentSend()!.claim();
+        publish('comment');
+        return [{ id: reply, postId: 'live', releaseURL: '', status: 'success' }];
+      }
+    ).then(() => 'sent', (err) => err.details?.[0]?.outcome ?? err.message);
+    const removeAll = (tx: Prisma.TransactionClient) => tx.post.updateMany({ where: { organizationId, group: 'group' }, data: { deletedAt: new Date() } });
+
+    let run: Promise<string>;
+    await calendar.$transaction(async tx => {
+      await assertChangeable(tx, organizationId, id);
+      await removeAll(tx);
+      run = comment();
+      await vi.waitFor(async () => expect(await calendar.oursPostSend.count({ where: { postId: reply, state: 'SENDING' } })).toBe(1));
+    }, { isolationLevel: 'RepeatableRead' });
+    expect(await run!).toBe('withdrawn');
+    expect(publish).not.toHaveBeenCalled();
+
+    await calendar.post.updateMany({ where: { organizationId }, data: { deletedAt: null } });
+    await expect(calendar.$transaction(async tx => {
+      await assertChangeable(tx, organizationId, id);
+      expect(await comment()).toBe('sent');
+      return removeAll(tx);
+    }, { isolationLevel: 'RepeatableRead' })).rejects.toMatchObject({ code: 'P2034' });
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
   // The public API, the assistant connector and a change of status bring no
   // transaction of their own. The run gets in right after their check.
   const overtaken = calendar.$extends({ query: { oursPostSend: { async findMany({ args, query }) {

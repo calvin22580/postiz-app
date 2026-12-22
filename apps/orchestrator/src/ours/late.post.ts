@@ -22,15 +22,21 @@ const missed = ({ state, intervalInDays, publishDate, updatedAt }: Root) =>
   state === 'QUEUE' && !intervalInDays &&
   Date.now() - Math.max(+new Date(publishDate), +new Date(updatedAt || 0)) > LATE_MS;
 
-// The owner is told first: once the post is marked failed nothing finds it again.
+// The owner is told first: once the post is marked failed nothing finds it
+// again. What they save meanwhile stands: false, and the post isn't held back.
 async function holdBack(
-  posts: PostsService, notifications: NotificationService, root: Root,
+  db: PrismaClient, notifications: NotificationService, { id, organizationId, updatedAt, content }: Root, platform: string,
   [subject, message, error] = ['Your post didn’t go out', missedMessage, missedMessage]
 ) {
   await notifications.inAppNotification(
-    root.organizationId, subject, nameThePost(message, root.content), true, false, 'fail'
+    organizationId, subject, nameThePost(message, content), true, false, 'fail'
   );
-  await posts.changeState(root.id, 'ERROR', error, [root]);
+  const { count } = await db.post.updateMany({
+    where: { id, organizationId, state: 'QUEUE', updatedAt, deletedAt: null }, data: { state: 'ERROR', error },
+  });
+  // for the admin's list of failures, as PostsRepository.changeState does
+  if (count) await db.errors.create({ data: { message: error, organizationId, platform, postId: id } }).catch(() => {});
+  return count > 0;
 }
 
 const carriesOn = () => {
@@ -42,14 +48,17 @@ const carriesOn = () => {
 };
 
 // Read by every workflow version just before it sends.
-export async function leaveUnsent(db: PrismaClient, posts: PostsService, notifications: NotificationService, root: Root) {
+export async function leaveUnsent(
+  db: PrismaClient, notifications: NotificationService, root: Root & { integration?: { providerIdentifier: string } }
+) {
   if (withdrawn(root, carriesOn()) || movedLater(root)) return true;
   if (!missed(root)) return false;
   // The platform was already asked, before the outage: the run goes on and
   // reads how that ended (post.send.ts).
   if (await lastSend(db, root.organizationId, root.id)) return false;
-  await holdBack(posts, notifications, root);
-  return true;
+  // Saved again just now: our own workflow goes on, and reads it again before
+  // it asks the platform. The frozen ones would call that a failure.
+  return await holdBack(db, notifications, root, root.integration?.providerIdentifier || '') || !carriesOn();
 }
 
 // The hourly search ends for good when it fails three times
@@ -90,12 +99,13 @@ export async function holdBackForgotten(db: PrismaClient, posts: PostsService, n
     },
   });
   for (const root of forgotten.filter(missed)) {
+    const { providerIdentifier } = root.integration;
     try {
       const sent = await lastSend(db, root.organizationId, root.id);
       if (sent?.state === 'SENT') await posts.updatePost(root.id, sent.releaseId || '', sent.releaseURL || '');
-      else if (!sent) await holdBack(posts, notifications, root);
-      else await holdBack(posts, notifications, root, [
-        'Check your post', new LostAnswer(root.integration.providerIdentifier).message, 'Could not confirm the post status',
+      else if (!sent) await holdBack(db, notifications, root, providerIdentifier);
+      else await holdBack(db, notifications, root, providerIdentifier, [
+        'Check your post', new LostAnswer(providerIdentifier).message, 'Could not confirm the post status',
       ]);
     } catch (err) {
       skipBadPost(root.id, err);

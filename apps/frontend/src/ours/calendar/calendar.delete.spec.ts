@@ -44,6 +44,16 @@ it('says a post that is going out right now was not deleted', async () => {
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('being sent right now, so it wasn’t deleted'));
 });
 
+it('says so too when the other channels were deleted', async () => {
+  const warn = vi.fn();
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ id: root.id }))
+    .mockResolvedValueOnce(Response.json({ postSending: true }, { status: 400 }));
+  expect(await deleteCalendarPosts(request, [root, { group: 'second', id: 'other' }], warn, vi.fn(), t)).toBe(false);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    'Some channels were deleted, but at least one is being sent right now, so it wasn’t deleted. Check it in Calendar in a few minutes.'
+  );
+});
+
 it('times out a swallowed response without a retry or a second result', async () => {
   vi.useFakeTimers();
   const warn = vi.fn();

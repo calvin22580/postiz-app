@@ -14,8 +14,9 @@ type Runs = Pick<TemporalService, 'client'>;
 
 // After its first date a repeating post runs as post_<id>_<random>. Saving it
 // again ends those runs (startWorkflow). When that couldn't be done, the old
-// series would go on beside the new one. A send of theirs is never cut off:
-// a post being sent can't be saved.
+// series would go on beside the new one. A send of theirs is never cut off: a
+// post being sent can't be saved, and whoever calls this later looks first
+// (isSending).
 export async function endRepeats(temporal: Runs, postId: string) {
   const { workflow } = temporal.client.getRawClient()!;
   for await (const { workflowId } of workflow.list({ query: `postId="${postId}" AND ExecutionStatus="Running"` })) {
@@ -61,6 +62,7 @@ export function keepStarting(
   posts: {
     getPostState(id: string): PromiseLike<{ state: string } | null>;
     clearSends(organizationId: string, id: string): PromiseLike<unknown>;
+    isSending(organizationId: string, id: string): PromiseLike<boolean>;
   },
   run: PostRun,
   cleared: boolean
@@ -75,6 +77,8 @@ export function keepStarting(
       try {
         // since put back to draft, deleted or sent
         if ((await posts.getPostState(postId))?.state === 'QUEUE') {
+          // by a run that was there before: let it finish
+          if (await posts.isSending(organizationId, postId)) return next(attempt + 1);
           if (!cleared) await posts.clearSends(organizationId, postId);
           cleared = true;
           await wakeRun(temporal, run);

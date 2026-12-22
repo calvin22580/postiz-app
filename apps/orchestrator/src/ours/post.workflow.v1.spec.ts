@@ -293,6 +293,21 @@ describe('our own trouble', () => {
     expect(notices[0].message).toContain('may already be live');
   });
 
+  it('a worker that stops after it stored the post as published still leads to the rest', async () => {
+    const { call } = flow;
+    let stops = 1;
+    flow.call = async (name: string, args: any[], options: any) => {
+      if (name !== 'postSocialPending' || !stops--) return call(name, args, options);
+      // as the guard of approved Facebook posts does (facebook.publish.ts)
+      Object.assign(root, { state: 'PUBLISHED', releaseId: 'live', releaseURL: 'https://platform.example/live' });
+      throw new ActivityFailure('failed', name, '1', RetryState.TIMEOUT, 'worker', new TimeoutFailure('stopped', undefined, TimeoutType.HEARTBEAT));
+    };
+    await run();
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'PUBLISHED', releaseId: 'live' });
+    expect(notices).toMatchObject([{ type: 'success', message: expect.stringContaining('https://platform.example/live') }]);
+  });
+
   it('a worker that stops before that sends the post once', async () => {
     const { call } = flow;
     let stops = 2;

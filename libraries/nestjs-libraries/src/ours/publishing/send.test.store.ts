@@ -17,7 +17,7 @@ const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).ev
 
 export function sendStore(posts: Row[]) {
   const store = {
-    posts, sends: [] as Row[],
+    posts, sends: [] as Row[], failures: [] as Row[],
     $transaction: async (run: (tx: Row) => Promise<unknown>): Promise<any> => run(store),
     post: {
       findUnique: async ({ where }: Row) => posts.find(row => matches(row, where)) ?? null,
@@ -29,6 +29,7 @@ export function sendStore(posts: Row[]) {
       findFirst: async ({ where }: Row) => posts.find(row => matches(row, where)) ?? null,
       findMany: async ({ where }: Row) => posts.filter(row => matches(row, where)).map(row => ({ ...row })),
     },
+    errors: { create: async ({ data }: Row) => { store.failures.push(data); return data; } },
     oursPostSend: {
       findFirst: async ({ where }: Row) => store.sends.find(row => matches(row, where)) ?? null,
       findUnique: async ({ where }: Row) => store.sends.find(row => matches(row, where)) ?? null,

@@ -95,7 +95,10 @@ If going back can't be avoided, hand the posts over once the old code is live
 2. End the runs the old code can't read:
    `temporal workflow terminate --query 'WorkflowType="oursPostWorkflowV1" AND ExecutionStatus="Running"' --reason "rolled back" --yes`.
 3. The old hourly search then sends each post up to an hour after its time.
-   One that is moved or saved again in the calendar goes out on time.
+   One that is moved or saved again in the calendar goes out on time. The
+   search only reaches back two days, so list the posts it can't see:
+   `select id, "publishDate" from "Post" where state = 'QUEUE' and "deletedAt" is null and "parentPostId" is null and "publishDate" < now() - interval '2 days'`.
+   Those stay unsent until they are saved with a new time.
 4. A repeating post that has already gone out once stops. It starts again when
    it is next saved.
 

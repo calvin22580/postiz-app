@@ -153,6 +153,8 @@ export async function oursPostWorkflowV1({
   // its time has come: from here it is about this date
   let ready = false;
   let thread: Thread = [];
+  // the worker stopped while it was sending, and its answer is lost
+  let cutOff = false;
 
   // A notice that can't be saved must never stop or repeat a post.
   const tell = async (subject: string, message: string, type: 'fail' | 'info' | 'success' = 'fail', email = true) => {
@@ -243,6 +245,7 @@ export async function oursPostWorkflowV1({
         const { type, outcome, timeout, failure } = read(err);
         // The worker stopped: the record says how far it got.
         if (timeout) {
+          cutOff = true;
           if (restarts++ < 3) continue;
           return UNCONFIRMED;
         }
@@ -450,8 +453,16 @@ export async function oursPostWorkflowV1({
     });
   };
 
+  // An approved Facebook post is stored as published by the activity itself. If
+  // the answer was lost after that, what follows the post still has to happen.
+  const alreadyOut = async (): Promise<PostResponse[] | undefined> => {
+    const post = cutOff && !repeat && (await getPost(organizationId, postId));
+    if (!post || post.state !== 'PUBLISHED') return undefined;
+    return [{ id: postId, status: 'success', postId: post.releaseId || '', releaseURL: post.releaseURL || '' }];
+  };
+
   const live = await publish(0, async () => {
-    if (!(await load())) return undefined;
+    if (!(await load())) return alreadyOut();
     if (repeat && Date.now() - due > LATE_MS) return { failed: 'skipped', message: '', error: '' };
     const [root] = thread;
     if (root.integration?.refreshNeeded) return { failed: 'refused', message: RECONNECT, error: 'Refresh channel needed' };

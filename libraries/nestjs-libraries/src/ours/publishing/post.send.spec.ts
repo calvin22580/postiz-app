@@ -12,7 +12,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 
 import {
-  asOneStep, clearSends, currentSend, dispatching, partSent, recordSent, refuseWhileSending, sendOnce, sendUnrecorded, whileProcessing,
+  asOneStep, clearSends, currentSend, dispatching, isSending, partSent, recordSent, refuseWhileSending, sendOnce, sendUnrecorded, whileProcessing,
 } from './post.send';
 import { LostAnswer } from './send.errors';
 import { sendingFetch, sendingUpload } from './send.rules';
@@ -225,6 +225,64 @@ it('keeps the result when the database is away after the platform took the post'
   expect(web).toHaveBeenCalledTimes(1);
 });
 
+describe('a database that fails between the claim and the request', () => {
+  // the last look at the post, before the platform is asked
+  const failOnce = () => {
+    const { findMany } = db.post;
+    db.post.findMany = async () => { db.post.findMany = findMany; throw new Error('database unavailable'); };
+  };
+
+  it('leaves a post that can be sent later', async () => {
+    failOnce();
+    expect(await outcome(send())).toBe('database unavailable');
+    expect(web).not.toHaveBeenCalled();
+    expect(state()).toBe('PREPARING');
+    expect(await outcome(send())).toBe('sent');
+    expect(web).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the next part of a post to be sent later', async () => {
+    await send(async () => { await publish(); return { status: 'pending', pendingData: {} }; }, 'finish');
+    failOnce();
+    expect(await outcome(send(publish, 'finish'))).toBe('database unavailable');
+    expect(state()).toBe('PARTLY');
+    expect(await outcome(send(publish, 'finish'))).toBe('sent');
+    expect(web).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves it to the owner when the record can’t be put back either', async () => {
+    failOnce();
+    const { updateMany } = db.oursPostSend;
+    db.oursPostSend.updateMany = async (args: any) => {
+      if (args.data.state === 'PREPARING') throw new Error('database unavailable');
+      return updateMany(args);
+    };
+    expect(await outcome(send())).toBe('unconfirmed');
+    expect(web).not.toHaveBeenCalled();
+  });
+});
+
+describe('a post the platform gave no id for', () => {
+  const unnamed = async () => { await publish(); return [{ id: 'root', postId: '', releaseURL: '', status: 'success' }]; };
+
+  it('comes with a note for the owner, also when it is read from the record', async () => {
+    const note = 'Example published this but didn’t give us its ID, so it may have no link here, and any comments weren’t posted.';
+    expect(await send(unnamed)).toMatchObject([{ postId: '', note }]);
+    expect(state()).toBe('SENT');
+    expect(await send(unnamed)).toMatchObject([{ postId: '', note }]);
+    expect(await send(unnamed, 'finish')).toMatchObject({ status: 'completed', note });
+    expect(web).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the provider’s own note, and one with an id gets none', async () => {
+    expect(await send(async () => [{ ...(await unnamed())[0], note: 'Look in the group' }])).toMatchObject([{ note: 'Look in the group' }]);
+    db.sends.length = 0;
+    expect((await send())[0]).not.toHaveProperty('note');
+    db.sends.length = 0;
+    expect((await send(async () => [{ id: 'root', postId: '', releaseURL: '', status: 'pending' }], 'prepare'))[0]).not.toHaveProperty('note');
+  });
+});
+
 describe('a post the owner changed at the last moment', () => {
   it.each([
     ['deleted', { deletedAt: new Date() }],
@@ -247,6 +305,19 @@ describe('a post the owner changed at the last moment', () => {
     };
     expect(await outcome(send())).toBe('withdrawn');
     expect(web).not.toHaveBeenCalled();
+  });
+
+  it('sends no comment that is deleted at that moment', async () => {
+    const { updateMany } = db.post;
+    db.post.updateMany = async (args: any) => {
+      expect(args.where.id).toBe('comment');
+      Object.assign(db.posts[1], { deletedAt: new Date(), updatedAt: new Date() });
+      db.post.updateMany = updateMany;
+      return updateMany(args);
+    };
+    expect(await outcome(send(publish, 'comment', provider, { id: 'comment', group: 'g' }))).toBe('withdrawn');
+    expect(web).not.toHaveBeenCalled();
+    expect(state('comment')).toBe('PREPARING');
   });
 
   it('is sent when only something else about it was written', async () => {
@@ -480,6 +551,17 @@ describe('the owner’s changes', () => {
     change.mockReset().mockRejectedValue(new Error('unavailable'));
     await expect(asOneStep(db as any, change)).rejects.toThrow('unavailable');
     expect(change).toHaveBeenCalledTimes(1);
+  });
+
+  it('can ask whether a run is sending the post', async () => {
+    const sending = () => isSending(db as any, 'org', 'root');
+    expect(await sending()).toBe(false);
+    await send(async () => { expect(await sending()).toBe(false); await currentSend()!.claim(); expect(await sending()).toBe(true); return publish(); });
+    expect(await sending()).toBe(false);
+    db.sends[0].state = 'SENDING';
+    expect(await isSending(db as any, 'other', 'root')).toBe(false);
+    db.sends[0].updatedAt = new Date(Date.now() - HOUR);
+    expect(await sending()).toBe(false);
   });
 
   it('are not blocked for good by a worker that stopped', async () => {

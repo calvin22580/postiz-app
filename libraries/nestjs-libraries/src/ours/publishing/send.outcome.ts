@@ -34,6 +34,10 @@ export const partlyLive = (identifier: string, reason?: string) => {
   return `Some of this is already live on ${name}, but the rest couldn’t be sent: ${refusalReason(identifier, reason)} Check ${name} before you post it again.`;
 };
 
+// Shown with the post, and in a notice (Post.note).
+export const publishedWithoutId = (identifier: string) =>
+  `${platformName(identifier)} published this but didn’t give us its ID, so it may have no link here, and any comments weren’t posted.`;
+
 // A post this late no longer goes out by itself: the owner decides. The same
 // two hours upstream allows a repeating post (REANCHOR_GRACE_MS).
 export const LATE_MS = 2 * 60 * 60 * 1000;

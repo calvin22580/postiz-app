@@ -1,6 +1,7 @@
 import { checkInstagramPublishError, containerVerdict, publishedWithoutMediaId, unconfirmedPublish } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery'; // OURS (2026-12-16): confirmed publication without an identifiable post
 import { instagramSending } from '@gitroom/nestjs-libraries/ours/publishing/graph.sending'; // OURS (2026-12-22): never publish twice
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22)
+import { partSent } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22)
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -1071,6 +1072,7 @@ export class InstagramProvider
           ) {
             throw err;
           }
+          partSent(); // OURS (2026-12-22): this story is live, whatever happens to the next one
         }
       }
 
