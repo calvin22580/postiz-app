@@ -200,21 +200,21 @@ test('owners touch up their own photos and use them on approved posts', async ({
     await first.getByTestId('caption-photo-option').first().click();
     await expect(first.getByTestId('caption-photo-clear')).toBeVisible();
 
-    // approve it: the post carries one image, the touched-up photo, and asks
-    // for the "made with AI" label
+    // approve it: the post carries one image, the touched-up photo; a demo
+    // touch-up uses no AI, so it asks for no "made with AI" label
     await first.getByRole('button', { name: /Approve and schedule on Sandbox · Photo Bakery/ }).click();
     await expect(first.getByTestId('caption-status')).toHaveText('Approved and scheduled');
-    await expect(first.getByTestId('caption-graphic-ai-label')).toBeVisible();
+    await expect(first.getByTestId('caption-graphic-ai-label')).toHaveCount(0);
     caption = (await week()).captions.find((c: any) => c.id === firstId);
     expect(caption.graphic.path).toMatch(/\/uploads\/.+\.jpe?g$/);
-    expect(caption.graphic.madeWithAi).toBe(true);
+    expect(caption.graphic.madeWithAi).toBe(false);
     const post = (await (await api(`/posts/${caption.postId}`)).json()).posts[0];
     expect(post.integration.providerIdentifier).toBe('sandbox');
     const images = typeof post.image === 'string' ? JSON.parse(post.image) : post.image;
     expect(images).toHaveLength(1);
     expect(images[0].path).toBe(caption.graphic.path);
     const settings = typeof post.settings === 'string' ? JSON.parse(post.settings) : post.settings;
-    expect(settings.made_with_ai).toBe(true);
+    expect(settings.made_with_ai).toBeUndefined();
     const attached = await page.request.get(caption.graphic.path);
     expect(attached.ok()).toBe(true);
     // fitted to a shape every platform accepts (4:5 to 1.91:1)
@@ -222,11 +222,11 @@ test('owners touch up their own photos and use them on approved posts', async ({
     expect(size.width / size.height).toBeGreaterThanOrEqual(0.8);
     expect(size.width / size.height).toBeLessThanOrEqual(1.91);
 
-    // the Sandbox page shows the image and the AI label
+    // the Sandbox page shows the image, without the AI label
     await page.goto(`/sandbox/${caption.postId}`);
     await expect(page.getByTestId('sandbox-post')).toBeVisible();
     await expect(page.getByTestId('sandbox-post-image')).toHaveCount(1);
-    await expect(page.getByTestId('sandbox-post-ai-label')).toBeVisible();
+    await expect(page.getByTestId('sandbox-post-ai-label')).toHaveCount(0);
     await page.getByTestId('sandbox-post').screenshot({ path: 'test-results/photos-sandbox-post.png' });
 
     // deleting the photo leaves the approved post's own copy in place
