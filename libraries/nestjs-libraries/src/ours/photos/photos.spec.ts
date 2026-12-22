@@ -122,17 +122,18 @@ describe('photo settings', () => {
 });
 
 describe('looksUnchanged', () => {
-  const withSpot = async (left: number, top: number) =>
+  const withSpot = async (left: number, top: number, width = 60, height = 60) =>
     sharp(await photo(1200, 900))
-      .composite([{ input: await photo(60, 60, '#777777'), left, top }])
+      .composite([{ input: await photo(width, height, '#777777'), left, top }])
       .jpeg()
       .toBuffer();
 
   it('sees one small thing taken out, wherever it was, and not the noise of being drawn again at another size', async () => {
-    // in the middle of a block, and across the corner of four
+    // in the middle of a block, across the corner of four, and as thin as a cable
     expect(await looksUnchanged(await withSpot(532, 420), await photo(1200, 900))).toBe(false);
     expect(await looksUnchanged(await withSpot(570, 420), await photo(1200, 900))).toBe(false);
-    expect(await looksUnchanged(await photo(1200, 900), await photo(1360, 1020, '#C44E2F'))).toBe(true);
+    expect(await looksUnchanged(await withSpot(570, 420, 4, 400), await photo(1200, 900))).toBe(false);
+    expect(await looksUnchanged(await photo(1200, 900), await photo(1360, 1020, '#C24C2D'))).toBe(true);
     // black and white photos have one channel, not three
     const grey = await sharp(await photo(800, 600, '#808080')).greyscale().jpeg().toBuffer();
     expect(await looksUnchanged(grey, grey)).toBe(true);
@@ -572,7 +573,7 @@ describe('PhotoService', () => {
     const row = rows.get('p1');
     const usages = [{ provider: 'google', model: 'm', inputTokens: 5, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }];
     // a touch lighter, as a photo is when a model only draws it again
-    const same = { name: 'gemini' as const, edit: vi.fn(async () => ({ image: await photo(1000, 750, '#C44E2F'), cutout: false, model: 'm', usages })) };
+    const same = { name: 'gemini' as const, edit: vi.fn(async () => ({ image: await photo(1000, 750, '#C24C2D'), cutout: false, model: 'm', usages })) };
     for (const kind of ['light', 'remove', 'ask'] as const) {
       Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
       const passes = { name: 'demo' as const, check: vi.fn(async () => ({ refused: null, usages: [] })) };

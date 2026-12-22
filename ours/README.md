@@ -753,9 +753,9 @@ photo of the business, its work, its premises or its people.
 Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
 Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
 touch-up that fails is given back. So is a light, "remove" or typed change
-that comes back looking the same as it went in (`looksUnchanged` in
-`photo.image.ts`): the owner is told so and nothing is kept, though its cost is
-still logged. The plans page lists them only while the feature is on. Each
+that comes back just as it went in (`looksUnchanged` in `photo.image.ts`): the
+owner is told so and nothing is kept, though its cost is still logged. A faint
+change is kept, for the owner to judge. The plans page lists them only while the feature is on. Each
 Gemini call's tokens and cost are logged under `photo-edit` (image output
 tokens at $30 per million, text and thinking at $7.50, input at $1.50; about
 $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts back on

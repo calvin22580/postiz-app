@@ -68,13 +68,14 @@ export const cleanResult = async (input: Buffer, background = '#FFFFFF'): Promis
 
 // An editor that won't make a change, or sees nothing to change, sends the
 // photo back as it was. Compared small and in overlapping blocks, because
-// taking one thing out changes only a few of them. In 31 touch-ups of real
-// photos (22/12/2026) the block that changed most differed by 7 levels of 255
-// or less when nothing had been done, and by 13 (a gently blurred background)
-// or more when something had.
+// taking one thing out changes only a few of them. In 42 touch-ups of real
+// photos (22/12/2026) the block that changed most differed by 1 or 2 levels of
+// 255 in the two that came back as they were, and by 5 or more in the rest. A
+// faint change is kept, for the owner to judge: a thin cable taken out, or a
+// photo made sharper, hardly shows at this size.
 const COMPARE_SIDE = 256;
 const COMPARE_BLOCK = 16;
-const CHANGED_LEVELS = 10;
+const CHANGED_LEVELS = 3;
 
 export const looksUnchanged = async (before: Buffer, after: Buffer) => {
   const [a, b] = await Promise.all(

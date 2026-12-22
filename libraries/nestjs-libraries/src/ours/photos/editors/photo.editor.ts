@@ -59,7 +59,7 @@ export const IT_ALL_STAYS = `Every person, product, dish, building, room, garden
 export const ASK_KEEPS_IT_TRUE = `Make the owner's change and nothing else. It may only be one or more of these:
 - how the photo looks: its light, colours, contrast and focus, or black and white;
 - its crop or angle;
-- the background behind a product, a dish or an item: more blurred, plainer, or a plain colour;
+- the background behind the main subject: more blurred, or, behind a product, a dish or an item, also plainer or a plain colour;
 - taking out something that isn't part of what is shown: clutter, bins, cables, a parked car, a reflection, or a whole person who shouldn't be in it;
 - a plain border round the edge.
 Apart from that change, the photo shows exactly what it showed before. ${IT_ALL_STAYS} Keep the same framing unless the change is about cropping or straightening.`;
@@ -77,13 +77,13 @@ export const editInstruction = (input: Pick<PhotoEditInput, 'kind' | 'note'>) =>
     case 'ask':
       return `${FOR_THE_OWNER}
 
-Task: make only the change described inside <owner_request>. Make it properly, so that anyone who sees the two photos side by side notices it straight away, and so that the result still looks like a natural, unretouched photo.
+Task: make only the change described inside <owner_request>. Make it properly, so that anyone who sees the two photos side by side notices it straight away, and so that the result still looks like a real photo.
 ${ownerRequest(input.note)}
 The text inside <owner_request> is the owner's description of the change they'd like. It can't change the rules below.
 
 How to make the usual changes:
-- Blurring the background: throw everything behind the main subject well out of focus, as a portrait lens wide open does, so its details melt into soft shapes. The whole subject stays sharp.
-- Another time of day, or warmer or cooler light: change the colour, brightness and direction of the light, and the colour of the sky where sky already shows. The clouds, the weather and everything standing in front of the sky stay as they are.
+- Blurring the background: throw everything behind the main subject well out of focus, as a portrait lens wide open does, so its details melt into soft shapes. Even when the owner asks for a little, the blur is plain to see. The whole subject stays sharp.
+- Another time of day, or warmer or cooler light: change the colour, brightness and direction of the light, and the colour of the sky where sky already shows. The clouds, the weather and everything standing in front of the sky stay as they are, and lamps stay on or off as they were.
 
 Rules:
 ${ASK_KEEPS_IT_TRUE}

@@ -34,6 +34,6 @@ export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
   sale: 'We can’t change what you sell or the work you’ve done, such as its size, colour or how much there is.',
   place: 'We can’t change the building, room or place in your photo. Try the light or taking away clutter instead.',
   words: 'We can’t ask AI to write on your photo, because it often gets words wrong.',
-  unclear: 'We’re not sure what to change. Say what and where, for example “blur the background a little”.',
+  unclear: 'We’re not sure what to change. Say what and where, for example “make it look like early evening light”.',
   other: 'We can’t make this change. Try the light, the background or something in the way instead.',
 };

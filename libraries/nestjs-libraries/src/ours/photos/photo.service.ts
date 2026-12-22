@@ -91,9 +91,9 @@ const editKinds = () => PHOTO_EDIT_KINDS.filter((k) => k.key !== 'ask' || isPhot
 
 const labelOf = (kind: string | null) => PHOTO_EDIT_KINDS.find((k) => k.key === kind)?.label || null;
 
-// what the owner is told when a touch-up comes back looking the same: it
-// fails, so it isn't kept, labelled as AI or counted. The other touch-ups are
-// left out: a sharper copy looks the same at this size, and a cut-out can't.
+// what the owner is told when a touch-up comes back as it was: it fails, so it
+// isn't kept, labelled as AI or counted. The other touch-ups are left out: a
+// sharper copy looks the same at this size, and a cut-out can't.
 export const UNCHANGED_MESSAGES: Partial<Record<PhotoEditKind, string>> = {
   light: 'The photo came back the same, so there was nothing new to keep. If it still looks dark, try again, or use one taken in better light.',
   remove: 'The photo came back the same, so nothing was taken out. Say what it is and where, for example “the bin by the door”.',
@@ -279,7 +279,7 @@ export class PhotoService {
       throw new HttpException('Say what you’d like removed, for example “the bin by the door”.', 400);
     }
     if (body.kind === 'ask' && !note) {
-      throw new HttpException('Say what you’d like changed, for example “blur the background a little”.', 400);
+      throw new HttpException('Say what you’d like changed, for example “make it look like early evening light”.', 400);
     }
     const background: PhotoBackground = (PHOTO_BACKGROUNDS as readonly string[]).includes(body.background || '')
       ? (body.background as PhotoBackground)
