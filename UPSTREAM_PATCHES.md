@@ -56,6 +56,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
 | `apps/orchestrator/src/activities/post.activity.ts` | 16/12/2026 | 21/12/2026 | No workflow and no activity signature changes. A missing platform ID fails only the unsent comment, never its published parent, and no blank release ID is looked up. The Facebook Page guard runs before dispatch, queued comments and pending finalisation, receipts are protected from late failures, approved media are not rewritten, comments pass their organisation to media refresh, timeout notices use neutral wording, and a post put back to draft is not loaded for sending. |
+| `apps/orchestrator/src/app.module.ts` | 21/12/2026 | 21/12/2026 | Import plus `DrainService` in `providers`: when the orchestrator is asked to stop, posts being published finish first. |
 | `apps/orchestrator/tsconfig.build.json` | 17/12/2026 | 17/12/2026 | Excludes `src/ours/facebook.test.store.ts` (a Vitest helper) from the production build, avoiding TS4023. |
 
 ### Shared server code (`libraries/nestjs-libraries/src`)

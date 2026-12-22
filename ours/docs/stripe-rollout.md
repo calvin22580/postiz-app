@@ -368,7 +368,7 @@ reviewed commit, `cd ours/deploy/cloudflare && pnpm install`, deploy when no
 post is due for 15 minutes, and wait for the cold start before checking.
 Every `vars` change goes through a pull request into `main` first. Each
 `wrangler secret put` or `delete` changes the running Worker at once and
-restarts the container (2 to 5 minutes, publishing interrupted), so do the
+restarts the container (2 to 5 minutes, publishing paused), so do the
 secret steps back to back in one quiet window. The gate checks settings, not
 results: always do the check on the site that each step gives.
 

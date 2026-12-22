@@ -1,8 +1,29 @@
 #!/usr/bin/env bash
 # OURS: container start for the Cloudflare deployment.
 # Redis holds a cache and short-lived upload sessions in memory only.
-# A container restart also interrupts outstanding worker tasks.
+# On SIGTERM (a deploy, or Cloudflare moving the container) posts already being
+# published get to finish first.
 set -e
+# OURS (2026-12-21): only the orchestrator is asked to stop, and it finishes
+# what it is publishing (apps/orchestrator/src/ours/drain.service.ts, 3 minutes
+# at most). The site stays up meanwhile. It is found through /proc because the
+# image has no ps, and signalled directly because pm2 would restart it if the
+# pnpm process around it went first. The container ends when this script does.
+stop() {
+  echo 'Stopping once the posts being published have finished'
+  for proc in /proc/[0-9]*; do
+    if tr '\0' ' ' 2>/dev/null < "$proc/cmdline" | grep -q '^node --.*orchestrator/src/main\.js'; then
+      pid="${proc#/proc/}"
+      kill -TERM "$pid" || true
+      for _ in {1..200}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 1
+      done
+    fi
+  done
+  exit 0
+}
+trap stop TERM
 # OURS (2026-12-19): started by the Worker in src/index.ts.
 redis-server --daemonize yes --save '' --appendonly no --bind 127.0.0.1 --port 6379
 nginx
@@ -15,4 +36,6 @@ bash ./ours/deploy/cloudflare/prisma-push.sh
 for app in frontend backend orchestrator; do
   pm2 start pnpm --cwd "/app/apps/$app" --name "$app" -- start
 done
-exec pm2 logs
+# In the background, because bash runs a trap only between foreground commands.
+pm2 logs &
+wait $!
