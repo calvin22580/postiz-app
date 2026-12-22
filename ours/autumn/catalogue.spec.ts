@@ -78,7 +78,7 @@ describe('Autumn pricing', () => {
   it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {
     expect(TRIAL_DAYS).toBe(trialDays({}));
     expect(STANDARD_TRIAL_DAYS).toBe(TRIAL_DAYS);
-    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: false, onEnd: 'bill' });
+    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: true, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });
 

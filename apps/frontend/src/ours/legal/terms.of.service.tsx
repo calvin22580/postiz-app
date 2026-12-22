@@ -243,19 +243,23 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="fees" title="8. Fees">
         {/* keep the trial length in step with OURS_TRIAL_DAYS and the
             kanosena.com homepage */}
-        <p>
-          Every business starts with a 14-day free trial of {name}. You do not
-          need a payment card to start it. When the trial ends, we will not
-          charge you automatically or move you to a paid plan. At that point,
-          writing and scheduling new posts pause. Any posts you have already
-          scheduled still go out unless you cancel them.
-        </p>
         {facts.paidPlans ? (
           <>
             <p>
-              To keep using {name} after the trial, you subscribe to a paid
-              plan. Before you pay, the Plan page shows the plan&apos;s price,
-              the currency you will pay in and what the plan includes. Stripe
+              Every new business can start one 14-day free trial of {name}. You
+              add a payment card to start it and pay nothing during it. When
+              the trial ends, your paid plan starts and we charge your card
+              automatically, then every month, unless you cancel before the
+              trial ends. We will email you a reminder about 7 days before
+              your first payment. If your trial started without a card, it
+              ends by itself and we will not charge you.
+            </p>
+            <p>
+              Before you start, the Plan page shows the plan&apos;s price, the
+              currency you will pay in, the date of your first payment, how to
+              cancel and what the plan includes. When a trial or plan ends,
+              scheduling new posts pauses. Any posts you have already scheduled
+              still go out unless you cancel them. Stripe
               takes the payments for us. {facts.companyName} is not registered
               for VAT, so no VAT is added to our prices. Any other taxes due
               where your business is based are yours to pay.
@@ -270,10 +274,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 later payments stay in that currency.
               </li>
               <li>
-                You can cancel at any time from &quot;Card, invoices and
-                cancelling&quot; on the Plan page. Your plan then runs to the
-                end of the month you have paid for, and you will not be
-                charged again.
+                You can cancel at any time on the Plan page. Your plan then
+                runs to the end of your free trial or of the month you have
+                paid for, and you will not be charged again.
               </li>
               <li>
                 If a payment fails, is refunded or is disputed, you cannot
@@ -302,12 +305,21 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             </List>
           </>
         ) : (
+          <>
+          <p>
+            Every business starts with a 14-day free trial of {name}. You do not
+            need a payment card to start it. When the trial ends, we will not
+            charge you automatically or move you to a paid plan. At that point,
+            writing and scheduling new posts pause. Any posts you have already
+            scheduled still go out unless you cancel them.
+          </p>
           <p>
             Paid plans are not currently available to new customers. Prices
             shown for new plans are provisional. We will not charge you for a
             new plan without first showing you the price and terms and getting
             your separate agreement.
           </p>
+          </>
         )}
       </Section>
 

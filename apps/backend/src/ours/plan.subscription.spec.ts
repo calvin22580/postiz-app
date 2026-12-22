@@ -26,7 +26,7 @@ describe('PlanController Autumn routes', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'test');
     const { controller, subscription } = setup();
     expect(controller.getSubscription(admin)).toEqual({ mode: 'other' });
-    expect(() => controller.startSubscription(admin, { paysWith: null })).toThrow('Not found');
+    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false })).toThrow('Not found');
     expect(() => controller.cancelSubscription(admin)).toThrow('Not found');
     expect(() => controller.resumeSubscription(admin)).toThrow('Not found');
     expect(Object.values(subscription).every((f) => f.mock.calls.length === 0)).toBe(true);
@@ -37,8 +37,8 @@ describe('PlanController Autumn routes', () => {
     const { controller, subscription } = setup();
     await controller.getSubscription(member);
     expect(subscription.overview).toHaveBeenCalledWith('org-1', false);
-    await controller.startSubscription(admin, { paysWith: 'card:visa:4242' });
-    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242');
+    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true });
+    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true);
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);

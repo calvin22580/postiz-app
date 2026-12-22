@@ -208,6 +208,18 @@ export class AutumnRepository {
     });
   }
 
+  // OURS (2026-12-22): whether the free trial of this sign-up address is
+  // still this workspace's to start: nobody else holds it, and the workspace
+  // didn't bring a trial from before the move. Changes nothing.
+  async trialOpen(organizationId: string, fingerprint: string) {
+    const row = await this.find(organizationId);
+    if (!row || row.carriedTrialEndsAt || (row.trialFingerprint && row.trialFingerprint !== fingerprint)) return false;
+    const holder = await this.customers.model.oursAutumnCustomer.findUnique({
+      where: { trialFingerprint: fingerprint }, select: { organizationId: true },
+    });
+    return !holder || holder.organizationId === organizationId;
+  }
+
   // Marks this workspace as the one that has the free trial for this sign-up
   // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {

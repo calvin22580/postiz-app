@@ -8,7 +8,7 @@ import { getT } from '@gitroom/react/translation/get.translation.service.backend
 import { LoginWithOidc } from '@gitroom/frontend/components/auth/login.with.oidc';
 import { OursRegistrationClosed } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-12-10): how to get early access
 import { publicTrialsEnabled } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): self-service trial sign-up
-import { TrialRegistration } from '@gitroom/frontend/ours/trial/trial.registration'; // OURS (2026-12-12): self-service trial sign-up
+import { TrialRegistration } from '@gitroom/frontend/ours/trial/trial.sign.up'; // OURS (2026-12-12): self-service trial sign-up
 export const metadata: Metadata = {
   title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Register`,
   description: '',

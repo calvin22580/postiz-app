@@ -139,12 +139,12 @@ describe('AutumnCustomers with a carried trial', () => {
       claimPending: vi.fn().mockResolvedValue({ attempts: 1, lease: at(120_000), carriedTrialEndsAt }),
       claimTrial: vi.fn().mockResolvedValue(claimTrial),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
-      save: vi.fn(), retryPending: vi.fn(), closure: vi.fn().mockResolvedValue(null),
+      save: vi.fn(), retryPending: vi.fn().mockResolvedValue(undefined), closure: vi.fn().mockResolvedValue(null),
     };
     return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never)) };
   };
 
-  it('starts the trial with the days it had left, rounded up and never more than Standard’s', async () => {
+  it('carries the days it had left, rounded up and never more than Standard’s, and never charges at the end', async () => {
     for (const [ends, days] of [[5 * day - 3_600_000, 5], [30 * day, 14]] as const) {
       request.mockReset();
       const { repository, customers } = setup(at(ends));
@@ -154,7 +154,7 @@ describe('AutumnCustomers with a carried trial', () => {
       expect(await customers.create(org)).toBe(true);
       expect(calls()[1].body).toEqual({
         customer_id: org, plan_id: 'standard', redirect_mode: 'if_required',
-        customize: { free_trial: { duration_length: days, duration_type: 'day', card_required: false, on_end: 'bill' } },
+        customize: { free_trial: { duration_length: days, duration_type: 'day', card_required: false, on_end: 'revert' } },
       });
       expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
     }
@@ -202,10 +202,18 @@ describe('AutumnCustomers with a carried trial', () => {
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
   });
 
-  it('sends no trial settings for a new sign-up', async () => {
-    request.mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }));
-    await autumn.attach(org, 'standard');
-    expect(calls()[0].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
+  it('never saves a carried trial that asks for payment or does not start', async () => {
+    for (const [attached, after] of [
+      [{ customer_id: org, payment_url: 'https://checkout.stripe.com/x' }, null],
+      [{ customer_id: org, payment_url: null }, customer()],
+    ]) {
+      const { repository, customers } = setup(at(3 * day));
+      request.mockReset().mockResolvedValueOnce(reply(customer())).mockResolvedValueOnce(reply(attached));
+      if (after) request.mockResolvedValueOnce(reply(after));
+      expect(await customers.create(org)).toBe(false);
+      expect(repository.save).not.toHaveBeenCalled();
+      expect(repository.retryPending).toHaveBeenCalled();
+    }
   });
 });
 
@@ -265,7 +273,7 @@ describe('access while the import is under way', () => {
     expect(autumnPlan(row({ carriedTrialEndsAt: at(0) }), at(0)).status).toBe('ended');
     const over = autumnPlan(row({ carriedTrialEndsAt: at(-1) }), at(0));
     expect(over.status).toBe('ended');
-    expect(autumnStopped(over.row.billedBy, false)).toMatch(/free trial or plan has ended/);
+    expect(autumnStopped(over.row.billedBy, false)).toMatch(/don’t have a plan at the moment/);
     // set aside after its business closed
     expect(autumnPlan(row({ state: 'closed' }), at(0)).status).toBe('ended');
   });

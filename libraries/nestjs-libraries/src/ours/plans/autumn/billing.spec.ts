@@ -229,65 +229,15 @@ describe('AutumnCustomers', () => {
     return { repository, customers: new AutumnCustomers(repository as never, outbox) };
   };
 
-  it('creates the customer and starts the free trial once', async () => {
+  it('creates the customer with no plan, and neither starts nor claims the free trial', async () => {
     const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
-      .mockResolvedValueOnce(reply(customer([standard()])));
-    expect(await customers.create(org)).toBe(true);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create', 'billing.attach', 'customers.get']);
-    expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
-    expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
-    expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
-  });
-
-  it('saves the new customer as of the last read of Autumn', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockImplementationOnce(async () => {
-        vi.setSystemTime(now + 1_000);
-        return reply({ customer_id: org, payment_url: null });
-      })
-      .mockImplementationOnce(async () => {
-        vi.setSystemTime(now + 5_000);
-        return reply(customer([standard()]));
-      });
-    await customers.create(org);
-    // after the trial started (now + 1 s), before the reply (now + 5 s)
-    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now + 1_000));
-  });
-
-  it('gives no trial when another workspace holds the same fingerprint', async () => {
-    const { repository, customers } = setup();
-    repository.claimTrial.mockResolvedValueOnce(false);
     request.mockResolvedValueOnce(reply(customer()));
     expect(await customers.create(org)).toBe(true);
+    // the owner starts it on the plan screen, with a card
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
-  });
-
-  it('never saves a workspace as ready when the trial asks for payment or does not start', async () => {
-    for (const [attached, after] of [
-      [{ customer_id: org, payment_url: null }, customer([standard({ trial_ends_at: null })])],
-      [{ customer_id: org, payment_url: null }, customer()],
-    ]) {
-      const { repository, customers } = setup();
-      request.mockReset().mockResolvedValueOnce(reply(customer()))
-        .mockResolvedValueOnce(reply(attached)).mockResolvedValueOnce(reply(after));
-      expect(await customers.create(org)).toBe(false);
-      expect(repository.save).not.toHaveBeenCalled();
-      expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
-    }
-  });
-
-  it('gives no second trial to the same person, even though Autumn would', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard' }] })));
-    expect(await customers.create(org)).toBe(true);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
     expect(repository.claimTrial).not.toHaveBeenCalled();
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), new Date(now));
   });
 
   it('keeps a workspace pending when a retry finds a plan that started without a trial', async () => {
@@ -295,15 +245,6 @@ describe('AutumnCustomers', () => {
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
     expect(await customers.create(org)).toBe(false);
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).not.toHaveBeenCalled();
-  });
-
-  it('asks Autumn nothing more once the trial asks for payment', async () => {
-    const { repository, customers } = setup();
-    request.mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.test/x' }));
-    expect(await customers.create(org)).toBe(false);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create', 'billing.attach']);
     expect(repository.save).not.toHaveBeenCalled();
   });
 

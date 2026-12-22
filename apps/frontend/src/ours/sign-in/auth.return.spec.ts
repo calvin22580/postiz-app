@@ -88,6 +88,11 @@ it('does not attach an inherited fragment to consent or an unrelated login', () 
   expect(takeLoginReturn()).toBeNull();
 });
 
+it('takes a new sign-up on to the plan page after signing in', () => {
+  visit(login('/plan'));
+  expect(takeLoginReturn()).toBe(window.location.origin + '/plan');
+});
+
 it('keeps the assistants return fixed even for an absolute link with extra parameters', () => {
   const assistants = window.location.origin + '/connect-claude';
   visit(login(assistants + '?org=other&returnUrl=elsewhere' + draft + '&text=private'));
@@ -104,7 +109,7 @@ it('drops the fragment even when session storage is blocked', () => {
 
 it.each([
   // OURS (2026-12-18): never extend the fixed paths to arbitrary plan URLs.
-  '/plan', '/plan?checkout=success&org=other', '/plan?checkout=cancelled#extra',
+  '/plan?org=other', '/plan#extra', '/plan/other', '/plan?checkout=success&org=other', '/plan?checkout=cancelled#extra',
   '/plan?checkout=success&checkout=cancelled', '/plan?checkout=unknown',
   '', 'not a URL', '//other.invalid', '/relative', 'javascript:alert(1)',
   'https://other.invalid', 'blob:' + target, window.location.origin + '//other.invalid',

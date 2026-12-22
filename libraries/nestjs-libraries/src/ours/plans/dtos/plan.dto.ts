@@ -1,6 +1,6 @@
 // OURS (2026-12-16): PlanService checks the active catalogue on every change.
 // OURS: request body for changing plan (Milestone 7).
-import { IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
 import { KNOWN_PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 export class ChangePlanDto {
@@ -30,4 +30,9 @@ export class StartSubscriptionDto {
   @IsString()
   @Matches(/^(card:[a-z0-9_]{1,40}:\d{4}|type:[a-z0-9_]{1,40})$/)
   paysWith: string | null;
+
+  // OURS (2026-12-22): true when the owner was shown the free trial, false
+  // when they were shown paying today. Refused if it isn't what they'd get.
+  @IsBoolean()
+  trial: boolean;
 }

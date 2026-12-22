@@ -38,9 +38,14 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // Autumn reads the plan again just after the trial or period ends (the
   // daily check); until then a running trial or renewal carries on, but a
   // cancelled plan stops when its period does.
+  // OURS (2026-12-22): a trial from before the move never charges, so it
+  // stops at its end too. A new sign-up has nothing to use until its owner
+  // starts the free trial with a card, so waiting for Autumn gives no access;
+  // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
-  const ended = pending ? +copy.createdAt + PENDING_FOR <= +now
-    : status === 'canceling' && !!ends && +ends <= +now;
+  const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
+    : status === 'canceling' ? !!ends && +ends <= +now
+    : status === 'trialing' && !!copy.carriedTrialEndsAt && !!copy.trialEndsAt && +copy.trialEndsAt <= +now;
   const access: AutumnAccess = { status, balances, ended };
   const plan: PlanDefinition = {
     ...SCHEDULER_STANDARD,
@@ -68,12 +73,13 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
 // Why a workspace billed by Autumn can't start new work.
 export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode()) => {
   if (access.status === 'pending') {
-    return 'We couldn’t finish setting up your free trial. Please get in touch and we’ll sort it out.';
+    return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
   }
   if (access.status === 'past_due') {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';
   }
+  // before the free trial starts, or once a trial or plan has ended
   return trialOnly
-    ? 'Your free trial or plan has ended. New paid plans aren’t available right now, so new work is paused.'
-    : 'Your free trial or plan has ended. Choose Standard on Plan and usage to keep going.';
+    ? 'You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.'
+    : 'You don’t have a plan at the moment. Start one on Plan and usage to schedule posts and connect channels.';
 };
