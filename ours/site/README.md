@@ -172,6 +172,11 @@ no build step:
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
   updated when the facts are re-checked. Record significant changes for
   individual pages in `lastModified()` in `build-pages.mjs`.
+- Four of the trades also have researched sections: how customers choose, when
+  to start posting in 2027 and posts to fill in. Their words live in
+  `pages/industries.mjs` (rules at the top of that file). To add a trade, add an
+  entry under its slug. Replace the 2027 dates each autumn, and update
+  `INDUSTRIES_CHECKED` when the sources are read again.
 - Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
