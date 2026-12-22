@@ -31,7 +31,7 @@ const VIDEO_PLATFORM_LIST = [
     time: '18:00',
     maxLength: 2200,
     providers: ['tiktok'],
-    style: 'the words under the video: one or two short sentences that add something the video doesn’t say, then up to three hashtags.',
+    style: 'the words under the video: one or two short sentences that name the subject again and add to it, then up to three hashtags.',
     maxHashtags: 5,
     noLinks: true,
   },
@@ -77,13 +77,13 @@ export type MonthKind = (typeof MONTH_KINDS)[number]['key'];
 // How a post is built. People tire of a page where every post is built the same
 // way, so the plan sets a mix and the checks count it.
 export const MONTH_SHAPES = [
-  { key: 'line', hint: 'one line, and nothing after it' },
+  { key: 'line', hint: 'one line and nothing after it, except hashtags where the channel uses them' },
   { key: 'plain', hint: 'a plain statement or two, said flat, the way you would tell a customer' },
   { key: 'tip', hint: 'one named problem and what to do about it' },
   { key: 'list', hint: 'a short list with no wrapping round it' },
   { key: 'steps', hint: 'how something is done, in order' },
   { key: 'notice', hint: 'news or a date, like a note in the window' },
-  { key: 'opinion', hint: 'a view on something small in the trade that people will argue about' },
+  { key: 'opinion', hint: 'a view on something small in the trade or in daily life that people like to argue about' },
   { key: 'question', hint: 'a question people really want to answer, with little else' },
   { key: 'closer', hint: 'a close look at one thing: an object, a word, a place, a part of the job' },
 ] as const;
@@ -122,6 +122,8 @@ export interface MonthCard {
   words: string;
   // a short list under it, when it needs one
   points: string[];
+  // the list is in order, so its lines are numbered
+  ordered: boolean;
   // what the small drawing on it shows; empty for words alone
   art: string;
   // the owner's photo to use instead of a drawing; empty for none

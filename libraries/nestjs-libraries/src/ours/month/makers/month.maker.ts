@@ -19,6 +19,8 @@ export interface MonthMakerInput {
   pastPosts?: string[];
   // what earlier months were about, so this one doesn't repeat them
   recentTitles?: string[];
+  // its own colour (#RRGGBB), which its drawings will use
+  colour?: string;
   // the owner's own photos, which the month may use
   photos?: MonthPhoto[];
   platforms: MonthPlatform[];

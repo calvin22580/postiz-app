@@ -66,7 +66,7 @@ const MACHINE_WORDING: [RegExp, string][] = [
   [/\bwhether you(?:'|’)?re\b/i, 'says "whether you’re X or Y"'],
   [/\b(?:it|this|that)(?:'|’)?s not (?:just|only|about)\b/i, 'says "it’s not just X, it’s Y"'],
   [/\bisn(?:'|’)?t just\b/i, 'says "isn’t just"'],
-  [/\b(?:elevate|unlock|unleash|nestled|look no further|game[- ]changer|seamless(?:ly)?|hassle[- ]free|say goodbye to|we(?:'|’)?ve got you covered|your one[- ]stop|take the stress out|bring(?:s|ing)? your .{1,30} to life)\b/i, 'uses a stock marketing phrase'],
+  [/\b(?:elevate|unlock(?:ing)? (?:your|the (?:full|true|power|secrets?|potential))|unleash|nestled|look no further|game[- ]changer|seamless(?:ly)?|hassle[- ]free|say goodbye to|we(?:'|’)?ve got you covered|your one[- ]stop|take the stress out|bring(?:s|ing)? your .{1,30} to life)\b/i, 'uses a stock marketing phrase'],
   [/\b(?:did you know|let(?:'|’)?s be honest|let(?:'|’)?s face it|here(?:'|’)?s the thing|the best part\?|the result\?|ever wondered)\b/i, 'uses a stock opener'],
   [/\bwill thank you\b/i, 'says something "will thank you"'],
   [/\bin today(?:'|’)?s\b/i, 'says "in today’s…"'],
@@ -80,6 +80,10 @@ const PLACE_FIELDS = ['businessName', 'location', 'serviceArea', 'openingHours',
 const cardText = (card: MonthCard) => [card.words, ...card.points].filter(Boolean).join('\n');
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
+
+const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
+
+const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
 
 const factsOf = (ids: string[], rules: MonthRules) =>
   rules.facts.filter((f) => ids.includes(f.id));
@@ -243,11 +247,19 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (posts.length >= 6 && asks.length > posts.length / 4) {
       add('month', `${asks.length} of ${posts.length} posts on ${platform} end with a question`);
     }
-    const alone = posts.filter((p) => /^[^\n]{1,90}\n\s*\n/.test(p.text));
+    const alone = posts.filter((p) => /^[^\n]{1,90}\n\s*\n/.test(withoutTags(p.text)));
     if (posts.length >= 6 && alone.length > posts.length / 3) {
       add('month', `${alone.length} of ${posts.length} posts on ${platform} open with a line on its own and then a gap`);
     }
-    const noes = posts.filter((p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(p.text.split(/(?<=[.!?])\s|\n/)[0]));
+    const endings = new Map<string, number>();
+    for (const post of posts) {
+      const ending = wordsOf(sentences(withoutTags(post.text)).slice(1).pop() || '').slice(0, 2).join(' ');
+      if (ending) endings.set(ending, (endings.get(ending) || 0) + 1);
+    }
+    for (const [ending, count] of endings) {
+      if (count > 2) add('month', `${count} of ${posts.length} posts on ${platform} finish with a sentence that starts "${ending}"`);
+    }
+    const noes = posts.filter((p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(sentences(p.text)[0]));
     if (posts.length >= 6 && noes.length > posts.length / 4) {
       add('month', `${noes.length} of ${posts.length} posts on ${platform} start by saying what isn’t so`);
     }
@@ -356,6 +368,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
   const card = (c: any): MonthCard => ({
     words: text(c?.words, 200),
     points: list(c?.points).map((p) => text(p, 200)).filter(Boolean),
+    ordered: c?.ordered === true,
     art: text(c?.art, 200),
     photoId: photos.has(String(c?.photoId)) ? String(c.photoId) : '',
   });

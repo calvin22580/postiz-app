@@ -58,7 +58,7 @@ export class DemoMonthMaker implements MonthMaker {
           angle: `Demo idea: ${title}`,
           format: isVideo ? 'video' : 'picture',
           factIds,
-          picture: { words: title.length <= 60 ? title : '', points: [], art: '', photoId: '' },
+          picture: { words: title.length <= 60 ? title : '', points: [], ordered: false, art: '', photoId: '' },
           scenes: [title, ...values, ...values, title].slice(0, 4).map((words) => ({
             seconds: Math.min(8, Math.max(3, Math.ceil(words.split(/\s+/).length / 3))),
             words,

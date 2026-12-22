@@ -52,6 +52,8 @@ interface Business {
   name: string;
   tone: string;
   facts: TestFact[];
+  // its brand colour, for the drawings
+  colour?: string;
   voice?: string[];
   pastPosts?: string[];
   photos?: MonthPhoto[];
@@ -249,6 +251,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       voice: business.voice || [],
       pastPosts: business.pastPosts,
       photos: business.photos,
+      colour: business.colour,
       platforms: business.platforms || platforms,
       from,
     };

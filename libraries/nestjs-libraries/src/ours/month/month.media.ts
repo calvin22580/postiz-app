@@ -22,7 +22,7 @@ export const ideaPicture = async (input: MediaInput & { width: number; height: n
   if (!idea.picture) return null;
   // cards next to each other in the feed look different
   const look = month.ideas.filter((i) => i.picture).indexOf(idea) % 4;
-  return flatten(await drawCard({ card: idea.picture, brand, width, height, look, numbered: idea.shape === 'steps', ...has(input, idea.picture) }));
+  return flatten(await drawCard({ card: idea.picture, brand, width, height, look, ...has(input, idea.picture) }));
 };
 
 export const ideaVideo = async (input: MediaInput) => {
@@ -31,7 +31,7 @@ export const ideaVideo = async (input: MediaInput) => {
   const { width, height, top, bottom } = VIDEO_SIZE;
   const scenes = [];
   for (const [i, scene] of idea.scenes.entries()) {
-    const card = await drawCard({ card: scene, brand, width, height, top, bottom, look: i + 1, numbered: idea.shape === 'steps', ...has(input, scene) });
+    const card = await drawCard({ card: scene, brand, width, height, top, bottom, look: i + 1, ...has(input, scene) });
     scenes.push({ card, seconds: scene.seconds });
   }
   return renderVideo(scenes);

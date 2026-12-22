@@ -49,10 +49,10 @@ ${DRAWING}
 # How you work
 
 - Read ${UPLOADS}/brief.md first. It has the facts, the channels and the month.
-- Write the month to /mnt/session/outputs/${RESULT}, in the shape below. Edit that file as you improve it rather than writing it out again.
-- Run \`node ${UPLOADS}/check.cjs /mnt/session/outputs/${RESULT}\` whenever you have changed it. It runs the business's own rules. Everything it marks "must be put right" would be thrown away, so fix all of those. The other lines are things to weigh.
+- Write the month to /mnt/session/outputs/${RESULT}, in the shape below. Edit that file as you improve it rather than writing it out again. Write with your eye on the reader and don't count as you go: the check counts shapes, openings, endings, questions, prices and contact details for you.
+- Run \`node ${UPLOADS}/check.cjs /mnt/session/outputs/${RESULT}\` whenever you have changed it. It runs the business's own rules. Everything it marks "must be put right" would be thrown away, so fix all of those. The other lines are things to weigh. It can't tell whether a post is any good, so a clean check is where your own reading starts.
 - When the draft is complete, put it down and read it as a follower would, in order. Then rewrite the posts you would scroll past, the ones that could be any business's, and the ones that sound like a machine. Check every claim against the facts one last time.
-- Make the drawings last. The check puts them all on one page and gives you the command that turns it into a picture. Look at it as a stranger would, before you read what each was meant to be: about half of first drawings turn out to look like something else. Redraw those and look again.
+- Make the drawings last. The check puts them all on one page and gives you the command that turns it into a picture. Look at it as a stranger would, before you read what each was meant to be: about half of first drawings turn out to look like something else. Redraw those and look again. It also lays out every card and video scene roughly as people will see them: read those too, for words and drawings that don't belong together and videos that don't make sense.
 - There is no internet, and you don't need any other tool or file.
 
 # The shape of ${RESULT}
@@ -66,8 +66,8 @@ ${DRAWING}
     "factIds": ["ids of the facts it uses, the leading one first"],
     "advice": "the general advice it relies on, or empty",
     "photoWish": "one easy photo that would make it better, or empty",
-    "picture": { "words": "", "points": [], "art": "", "photoId": "" },
-    "scenes": [{ "seconds": 3, "words": "", "points": [], "art": "", "photoId": "" }],
+    "picture": { "words": "", "points": [], "ordered": false, "art": "", "photoId": "" },
+    "scenes": [{ "seconds": 3, "words": "", "points": [], "ordered": false, "art": "", "photoId": "" }],
     "posts": [{ "platform": "the channel's key", "text": "the post exactly as it goes out", "factIds": ["ids"] }]
   }],
   "drawings": [{ "shows": "an \"art\" text, word for word", "svg": "<g>…</g>" }],
@@ -93,11 +93,11 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
 - At least nine ideas lead to something the business sells, does, stocks or is, by name, and at least five are ones only this business could post. Everything it sells or is proud of in the brief is in the month, as far as it fits. At most one idea is about something it doesn't do.
-- On Facebook and Instagram, at least three posts each say how to buy, book or visit.
+- On each channel that takes more than videos, at least three posts say how to buy, book or visit.
 - No post could belong to a competitor just by changing the name, unless it is general advice.
-- Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways, most don't end on a joke, a question or a neat line, and no more than one in four ends with a question.
-- On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one Instagram post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
-- First lines start on something concrete, and each post makes sense without its picture.
+- Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
+- On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
+- First lines start on something concrete, and each post names its subject and makes sense without its picture or video.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
@@ -169,7 +169,7 @@ export class ManagedMonthMaker implements MonthMaker {
     const upload = async (name: string, content: string) =>
       (await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) })).id;
     const brief = `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`;
-    const rules = JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from });
+    const rules = JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour });
     const files = [
       { name: 'brief.md', id: await upload('brief.md', brief) },
       { name: 'rules.json', id: await upload('rules.json', rules) },

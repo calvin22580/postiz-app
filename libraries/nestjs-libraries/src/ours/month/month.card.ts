@@ -113,8 +113,6 @@ export interface CardOptions {
   bottom?: number;
   // which of the looks to use, so cards in a row differ
   look?: number;
-  // the list is in order, so its lines get numbers instead of dots
-  numbered?: boolean;
   // the drawing's SVG and the owner's photo, when the card has them
   art?: string | null;
   photo?: Buffer | null;
@@ -210,9 +208,9 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     const room = footTop - y - artSize - 30 * s;
     const row = Math.min(room / points.length, (tall ? 215 : 190) * s);
     for (const [i, point] of points.entries()) {
-      const mark = Math.min((tall ? 76 : 62) * s, row * 0.6) * (o.numbered ? 1 : 0.36);
+      const mark = Math.min((tall ? 76 : 62) * s, row * 0.6) * (card.ordered ? 1 : 0.36);
       const dot = await shape(mark, mark, rect(0, 0, mark, mark, onBrand ? text : brand.colour, mark / 2));
-      const number = o.numbered && await textBlock({
+      const number = card.ordered && await textBlock({
         text: String(i + 1), weight: 'bold', size: mark * 0.52, colour: onBrand ? brand.colour : textColourOn(brand.colour), width: mark, maxHeight: mark, align: 'centre',
       });
       const line = await textBlock({ text: point, weight: 'medium', size: (tall ? 66 : 48) * s, colour: text, width: inner - mark - 34 * s, maxHeight: row * 0.82 });

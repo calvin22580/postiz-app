@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { artPicture, artSvg, drawCard, flatten } from './month.card';
 
 const brand = { name: 'Ninepenny Glass Rounds', colour: '#1F6F8B' };
-const card = { words: 'Three signs of a blocked gutter', points: [] as string[], art: 'a gutter', photoId: '' };
+const card = { words: 'Three signs of a blocked gutter', points: [] as string[], ordered: false, art: 'a gutter', photoId: '' };
 const art = '<g><rect x="40" y="90" width="320" height="50" rx="10" fill="brand"/><circle cx="200" cy="220" r="30" fill="ink"/></g>';
 
 describe('drawings', () => {
@@ -56,7 +56,7 @@ describe('cards', () => {
   it('numbers a list only when it is in order', async () => {
     const points = ['House or shop', 'How many floors'];
     const [dots, numbers] = await Promise.all(
-      [false, true].map(async (numbered) => flatten(await drawCard({ card: { ...card, points }, brand, ...size, numbered })))
+      [false, true].map(async (ordered) => flatten(await drawCard({ card: { ...card, points, ordered }, brand, ...size })))
     );
     expect(dots.equals(numbers)).toBe(false);
   });

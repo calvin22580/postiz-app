@@ -52,7 +52,7 @@ const object = (properties: Record<string, unknown>) => ({
 const string = { type: 'string' };
 const strings = { type: 'array', items: string };
 const listOf = (properties: Record<string, unknown>) => ({ type: 'array', items: object(properties) });
-const card = { words: string, points: strings, art: string, photoId: string };
+const card = { words: string, points: strings, ordered: { type: 'boolean' }, art: string, photoId: string };
 const cards = listOf({ seconds: { type: 'integer' }, ...card });
 
 export const planSchema = object({
@@ -99,7 +99,7 @@ export const drawSchema = object({
   drawings: listOf({ number: { type: 'integer' }, svg: string }),
 });
 
-// any brand colour will do for looking at a drawing
+// for looking at a drawing when we don't know the business's own colour
 const LOOK_COLOUR = '#1F6F8B';
 
 type MessagesClient = Pick<Anthropic, 'beta'>;
@@ -349,7 +349,7 @@ export class AnthropicMonthMaker implements MonthMaker {
     // sees each one as people will, and redraws the ones that fail
     const content: Anthropic.Beta.BetaContentBlockParam[] = [];
     for (const [i, { shows, svg }] of first.entries()) {
-      const picture = await artPicture(svg, LOOK_COLOUR);
+      const picture = await artPicture(svg, input.colour || LOOK_COLOUR);
       content.push({ type: 'text', text: `Drawing ${i + 1}${picture ? '' : ' has nothing in it that can be drawn'}` });
       if (picture) {
         content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture.toString('base64') } });

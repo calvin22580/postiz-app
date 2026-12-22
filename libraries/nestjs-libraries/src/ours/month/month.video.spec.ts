@@ -7,7 +7,7 @@ import { MonthIdea } from './month.plan';
 import { ideaPicture, ideaVideo } from './month.media';
 
 const has = (tool: string) => spawnSync(tool, ['-version']).status === 0;
-const scene = (words: string, seconds: number, over = {}) => ({ words, seconds, points: [], art: '', photoId: '', ...over });
+const scene = (words: string, seconds: number, over = {}) => ({ words, seconds, points: [], ordered: false, art: '', photoId: '', ...over });
 const idea = {
   id: 'i01',
   picture: null,

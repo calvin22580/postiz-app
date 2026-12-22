@@ -18,7 +18,7 @@ const facts: MonthFact[] = [
 const rules: MonthRules = { facts, platforms: ['facebook', 'instagram', 'tiktok'], from: '2027-01-04' };
 const input: MonthMakerInput = { ...rules, tone: 'cheerful', voice: [] };
 
-const card = (words: string, over: Partial<MonthCard> = {}): MonthCard => ({ words, points: [], art: 'a blocked gutter', photoId: '', ...over });
+const card = (words: string, over: Partial<MonthCard> = {}): MonthCard => ({ words, points: [], ordered: false, art: 'a blocked gutter', photoId: '', ...over });
 const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   id: 'i01',
   day: 0,
@@ -116,6 +116,16 @@ describe('hard rules', () => {
     expect(said).toMatch(/no post uses: services\.0 \("Gutter clearing from ground level"\); services\.1/);
     expect(said).toMatch(/8 of 8 posts on instagram open with a line on its own/);
     expect(said).toMatch(/3 of 8 posts on instagram start by saying what isn’t so/);
+    expect(said).toMatch(/8 of 8 posts on instagram finish with a sentence that starts "then the"/);
+  });
+
+  it('doesn’t take hashtags for a second paragraph, or an unlocked gate for marketing', () => {
+    const ideas = ['Leave the side gate unlocked', 'Unlock the side gate', 'Shut the top window', 'Move the pots', 'Bring the washing in', 'Tell us about the dog'].map((o, i) =>
+      idea({ id: `i0${i}`, day: i * 3, posts: [post(`${o}.\n\n#gutters`, 'instagram')] })
+    );
+    const said = soft(month(...ideas), { ...rules, platforms: ['instagram'] }).join(' | ');
+    expect(said).not.toMatch(/line on its own/);
+    expect(said).not.toMatch(/stock marketing phrase/);
   });
 
   it('needs a video to have scenes and a watchable length', () => {
@@ -155,7 +165,7 @@ describe('reading what a maker returns', () => {
       {
         voice: ['dry', ''],
         ideas: [
-          { day: 9, kind: 'nonsense', format: 'picture', factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
+          { day: 9, kind: 'nonsense', format: 'picture', picture: { words: 'z', ordered: 'yes' }, factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
           { day: 2, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
           { day: 40, posts: [post('Outside the month')] },
         ],
@@ -163,6 +173,7 @@ describe('reading what a maker returns', () => {
       rules
     );
     expect(read.voice).toEqual(['dry']);
+    expect(read.ideas[1].picture?.ordered).toBe(false);
     expect(read.ideas.map((i) => [i.id, i.day, i.kind, i.factIds, i.scenes.length, i.posts.map((p) => p.platform)])).toEqual([
       ['i01', 2, 'useful', [], 1, ['tiktok']],
       ['i02', 9, 'useful', ['services.0'], 0, ['facebook']],
