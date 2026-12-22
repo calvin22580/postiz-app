@@ -384,6 +384,30 @@ describe('Calendar retry', () => {
     expect(writes()[2].posts[0].value[0].content).toBe('New text');
   });
 
+  // Review P1: the internal plugs of LinkedIn, LinkedIn Page and X can load
+  // after the first batch landed. Their empty keys on a retry are not an
+  // edit to the saved channel; turning a plug on or filling it still is.
+  it.each([['empty plugs that loaded late', true], ['a plug turned on', false], ['a plug account picked', false], ['a plug delay', false], ['a plug field filled', false]] as const)('retries the outstanding channel after %s on a saved channel', async (change, saves) => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403))
+      .mockResolvedValueOnce(success('second'));
+    expect(await ui.save()).toBe(false);
+    const retry = input();
+    const plug = {
+      'plug--linkedin-add-comment--active': false, 'plug--linkedin-add-comment--integrations': [],
+      'plug--linkedin-add-comment--delay': '0', 'plug--linkedin-add-comment--comment': '',
+    };
+    if (change === 'a plug turned on') plug['plug--linkedin-add-comment--active'] = true;
+    if (change === 'a plug account picked') plug['plug--linkedin-add-comment--integrations'] = [{ id: 'third' }] as never;
+    if (change === 'a plug delay') plug['plug--linkedin-add-comment--delay'] = '3600000';
+    if (change === 'a plug field filled') plug['plug--linkedin-add-comment--comment'] = 'See you there';
+    Object.assign(retry.posts[0].settings, plug);
+    expect(await ui.save(retry)).toBe(saves);
+    expect(writes().map(w => w.type)).toEqual(saves ? ['update', 'schedule', 'schedule'] : ['update', 'schedule']);
+    expect(writes().flatMap(w => w.posts.map((p: any) => p.integration.id))).toEqual(saves ? ['first', 'second', 'second'] : ['first', 'second']);
+    if (!saves) expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('Changes to Shop won’t be saved here'), 'warning');
+  });
+
   it('lets the owner pick another time at once after a refusal the server made before any write', async () => {
     const ui = editor({ integration: '', posts: [] });
     request.mockResolvedValueOnce(Response.json({ message: 'That time has already passed.', calendarRefused: true }, { status: 400 }))
@@ -804,6 +828,21 @@ describe('effective save comparison', () => {
       { value: [item.value[0], { ...item.value[1], delay: 1 }] },
       { value: [{ ...item.value[0], image: [{ path: '/image', alt: 'Changed' }] }, ...item.value.slice(1)] },
     ]) expect(fingerprint({ ...data, posts: [{ ...item, ...changes }] })).not.toBe(original);
+  });
+
+  it('leaves out only plugs that do nothing, and sends the settings unchanged', () => {
+    const data = input(), original = fingerprint(data), item = data.posts[0];
+    const empty = {
+      'plug--x-autoplug--active': false, 'plug--x-autoplug--integrations': [],
+      'plug--x-autoplug--delay': 0, 'plug--x-autoplug--post': '',
+    };
+    const late = { ...data, posts: [{ ...item, settings: { ...item.settings, ...empty } }] };
+    expect(fingerprint(late)).toBe(original);
+    expect(channelSaves(late, [first], () => 'schedule')[0].post.settings).toEqual({ ...item.settings, ...empty });
+    for (const changes of [
+      { 'plug--x-autoplug--active': true }, { 'plug--x-autoplug--integrations': [{ id: 'third' }] },
+      { 'plug--x-autoplug--delay': '3600000' }, { 'plug--x-autoplug--post': 'Thanks' },
+    ]) expect(fingerprint({ ...data, posts: [{ ...item, settings: { ...item.settings, ...empty, ...changes } }] })).not.toBe(original);
   });
 
   it('uses a sibling’s own date and the loaded assistant root', () => {

@@ -14,6 +14,7 @@ type Post = {
   integration: { id: string };
   group: string;
   date?: string;
+  settings?: Record<string, unknown>;
   value: { id?: string }[];
 };
 export type Save = {
@@ -61,6 +62,25 @@ export function sameEdits(captured: string, values: unknown) {
   return captured === JSON.stringify(now);
 }
 
+// An internal plug that is off, picks no account, waits no time and has no
+// text does nothing (checkInternalPlug in posts.service.ts). Its keys appear
+// once the panel loads, so a retry would otherwise see a saved channel change.
+function withoutEmptyPlugs(settings: Record<string, unknown>) {
+  const empty = (field: string, value: unknown) => value === undefined || value === null || value === '' ||
+    (field === 'active' && value === false) || (field === 'delay' && (value === 0 || value === '0')) ||
+    (field === 'integrations' && Array.isArray(value) && !value.length);
+  const plugs = new Map<string, string[]>();
+  for (const key of Object.keys(settings)) {
+    const [prefix, name] = key.split('--');
+    if (prefix === 'plug' && name) plugs.set(name, [...(plugs.get(name) ?? []), key]);
+  }
+  const kept = { ...settings };
+  for (const keys of plugs.values()) {
+    if (keys.every(key => empty(key.split('--')[2], settings[key]))) for (const key of keys) delete kept[key];
+  }
+  return kept;
+}
+
 export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) => Action) {
   const { posts, ...shared } = data;
   return calendarEdit(posts, loaded).map(post => {
@@ -68,7 +88,9 @@ export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) 
     const type = action(id);
     // Match the effective wire payload, including settings, automation,
     // media and every reply. A sibling's own date overrides the main date.
-    const fingerprint = JSON.stringify({ ...shared, type, date: post.date || data.date, post });
+    // Only the comparison leaves out empty plugs; the post is sent as it is.
+    const compared = post.settings ? { ...post, settings: withoutEmptyPlugs(post.settings) } : post;
+    const fingerprint = JSON.stringify({ ...shared, type, date: post.date || data.date, post: compared });
     return { id, type, post, fingerprint };
   });
 }
