@@ -437,6 +437,14 @@ export const AutumnPlanScreen: FC<{
                 : waitedEnough
                   ? 'We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before paying again.'
                   : 'Thank you. We’re setting up your plan, which takes a moment.'}
+              {data.status === 'trialing' && (
+                <>
+                  {' '}
+                  <a href="/launches?onboarding=true" className="underline" data-testid="plan-connect-channel">
+                    Connect your first channel
+                  </a>
+                </>
+              )}
             </Notice>
           )}
           {returned === 'updated' && (

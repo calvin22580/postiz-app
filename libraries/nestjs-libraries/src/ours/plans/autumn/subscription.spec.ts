@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
 import { autumn, AutumnUnavailable } from './client';
+import { newOwnerLanding } from '../plans.config';
 import { trialFingerprint } from './customers';
 import { AutumnSubscription, STANDARD_MONTHLY_MINOR } from './subscription';
 
@@ -512,5 +513,17 @@ describe('AutumnSubscription while a business is being closed', () => {
     expect(calls().find((c) => c.method === 'billing.update')?.body).toEqual({
       customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle',
     });
+  });
+});
+
+// OURS (2026-12-22): a new owner's first page
+describe('newOwnerLanding', () => {
+  it('opens the plan screen for a new owner only when Autumn bills them', () => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    expect(newOwnerLanding()).toBe('plan');
+    expect(newOwnerLanding(false)).toBe('plan');
+    expect(newOwnerLanding({ organizationId: 'org-2' })).toBe('true');
+    vi.stubEnv('OURS_BILLING_MODE', 'stripe');
+    expect(newOwnerLanding()).toBe('true');
   });
 });

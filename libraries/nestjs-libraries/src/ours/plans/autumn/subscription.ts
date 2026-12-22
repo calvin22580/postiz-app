@@ -250,7 +250,7 @@ export class AutumnSubscription {
     const customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
-    const plan = settledPlan(row, planState(customer), readAt);
+    const plan = settledPlan(row, planState(customer, +readAt), readAt);
     await this.repository.save(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);

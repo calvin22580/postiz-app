@@ -280,6 +280,11 @@ export const autumnSandboxMode = () => process.env.OURS_BILLING_MODE === 'autumn
 // OURS (2026-12-20): Autumn holds plans, trials and usage (the move to Autumn
 // billing, ours/docs/autumn-billing.md). Off on the live site until the switch.
 export const autumnMode = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BILLING_MODE === 'autumn';
+// OURS (2026-12-22): the "onboarding" signal after signing up or activating.
+// With Autumn a new owner has no plan until they start the free trial, so the
+// app opens Plan and usage ('plan'); someone who joined a team, and every
+// other mode, keeps upstream's channel setup ('true').
+export const newOwnerLanding = (joined?: unknown) => (autumnMode() && !joined ? 'plan' : 'true');
 
 // A live Stripe key takes real money, so it only counts when
 // OURS_STRIPE_ALLOW_LIVE=true says so on purpose. Anything else falls back to

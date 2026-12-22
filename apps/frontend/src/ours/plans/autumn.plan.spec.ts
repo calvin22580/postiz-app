@@ -125,6 +125,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan()));
     mount();
     expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('Your free trial has started. Nothing has been charged.');
+    expect(screen.getByTestId('plan-connect-channel').getAttribute('href')).toBe('/launches?onboarding=true');
   });
 
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {

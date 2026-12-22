@@ -215,7 +215,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const read = planState(await autumn.getCustomer(organizationId));
+    const read = planState(await autumn.getCustomer(organizationId), +readAt);
     let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).

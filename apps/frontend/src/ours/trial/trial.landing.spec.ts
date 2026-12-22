@@ -88,4 +88,10 @@ describe('first sign-in after a free trial', () => {
     expect((await land({ reload: 'true' })).reload).toHaveBeenCalledOnce();
     expect((await land({ onboarding: 'true' })).href).toBe('/launches?onboarding=true');
   });
+
+  it('opens Plan and usage for a new owner who has a free trial to start, unless a page was saved', async () => {
+    expect((await land({ onboarding: 'plan' })).href).toBe('/plan');
+    const target = 'https://app.example.invalid/business-profile';
+    expect((await land({ onboarding: 'plan' }, target)).href).toBe(target);
+  });
 });
