@@ -229,6 +229,9 @@ export const CaptionCard: FC<{
   // are lost when it closes; nor while the post is locked
   const editLocked = busy === 'save' || locked;
   const noteLocked = busy === 'rewrite' || locked;
+  // review P1: nothing else that changes the post either, also after a
+  // failed reload once "Approve all" has finished
+  const frozen = approvingAll || locked;
   // reported before paint, so "Approve all" never starts its next post in
   // between (review P2)
   useLayoutEffect(() => {
@@ -706,7 +709,7 @@ export const CaptionCard: FC<{
                 {caption.previousText}
               </p>
               <div>
-                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={saving || approvingAll}>
+                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={saving || frozen}>
                   {busy === 'previous' ? 'Going back…' : 'Keep the earlier version'}
                 </SecondaryButton>
               </div>
@@ -731,7 +734,7 @@ export const CaptionCard: FC<{
           caption={caption}
           brandVersion={brandVersion}
           onChanged={onChanged}
-          disabled={!!busy || approvingAll}
+          disabled={!!busy || frozen}
           onSaving={setGraphicSaving}
         />
       </div>
@@ -766,7 +769,7 @@ export const CaptionCard: FC<{
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={saving || approvingAll || !canRewrite}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={saving || frozen || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -814,7 +817,7 @@ export const CaptionCard: FC<{
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
-                disabled={approvingAll || held || saving || (!!destination.chooseLabel && !destination.choice)}
+                disabled={frozen || held || saving || (!!destination.chooseLabel && !destination.choice)}
               >
                 {busy === 'approve'
                   ? 'Scheduling…'
@@ -840,7 +843,7 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={saving || approvingAll || !canRewrite}
+              disabled={saving || frozen || !canRewrite}
               onClick={() => {
                 setError(null);
                 setChangedNotice(null);
@@ -851,7 +854,7 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"
-              disabled={saving || approvingAll}
+              disabled={saving || frozen}
               onClick={() =>
                 act('reject', 'reject', { method: 'POST' }, 'We couldn’t reject this post. Please try again.')
               }

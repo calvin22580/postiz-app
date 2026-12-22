@@ -885,7 +885,78 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       expect((within(cards[1]).getByTestId('caption-edit') as HTMLButtonElement).disabled).toBe(false);
     });
 
-    const approvedNow = (week: CaptionWeek, url: string) => {
+    // review P1: after that failed reload, every change to a post "Approve
+    // all" sent stays locked, as does "Approve all", until the posts load
+    // again; then everything unlocks
+    const stopThenFailReload = async (answer: Response) => {
+      realGraphic.on = true;
+      let settle!: (response: Response) => void;
+      const week = await open((url) => {
+        if (url === '/ours/captions/c-1/approve') return new Promise<Response>((resolve) => { settle = resolve; });
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      const online = request.getMockImplementation()!;
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/captions') throw new Error('offline');
+        return online(url, init);
+      });
+      await act(async () => { settle(answer); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByTestId('captions-approve-all-reload-failed')).toBeTruthy();
+      return { week, online };
+    };
+    const changesTo = (card: HTMLElement) => [
+      within(card).getByTestId('caption-approve'),
+      within(card).getByTestId('caption-edit'),
+      within(card).getByTestId('caption-rewrite'),
+      within(card).getByTestId('caption-reject'),
+      within(card).getByTestId('caption-graphic-layout'),
+    ].map((control) => (control as HTMLButtonElement).disabled);
+
+    it('keeps a post "Approve all" sent locked after a failed reload, even once typed words are cancelled, and unlocks on "Try again"', async () => {
+      const { week, online } = await stopThenFailReload(jsonResponse({}));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      fireEvent.click(within(screen.getAllByTestId('caption-card')[2]).getByRole('button', { name: 'Cancel' }));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      const all = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(all.disabled).toBe(true);
+      fireEvent.click(all);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(screen.getByTestId('captions-approve-all-reload-failed').textContent).not.toContain('unsaved words');
+      // back online: the post was approved
+      approvedNow(week, '/ours/captions/c-1/approve');
+      request.mockImplementation(online);
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-retry')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      const next = screen.getAllByTestId('caption-card')[1];
+      expect(changesTo(next)).toEqual([false, false, false, false, false]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).textContent).toBe('Approve all 2 waiting');
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+      expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+    });
+
+    it('unlocks a post "Approve all" couldn’t confirm once saving typed words reads the posts again', async () => {
+      const { online } = await stopThenFailReload(jsonResponse({}, 502));
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([true, true, true, true, true]);
+      request.mockImplementation(online);
+      const card = screen.getAllByTestId('caption-card')[2];
+      await act(async () => { fireEvent.click(within(card).getByTestId('caption-edit-save')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(sent('/ours/captions/c-3/text')).toEqual([{ text: 'Closed Friday for repairs', version: 'v-3' }]);
+      // the read shows it still waiting, so the owner can approve it again
+      expect(screen.queryByTestId('captions-approve-all-reload-failed')).toBeNull();
+      expect(changesTo(screen.getAllByTestId('caption-card')[0])).toEqual([false, false, false, false, false]);
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    const approvedNow =(week: CaptionWeek, url: string) => {
       const post = week.captions.find((c) => url === `/ours/captions/${c.id}/approve`)!;
       post.status = 'APPROVED';
       post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };

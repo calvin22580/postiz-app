@@ -196,12 +196,16 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
+  // review P1: how many times the week has been read, so the page can tell
+  // a read succeeded even when it found nothing new
+  const [loaded, setLoaded] = useState(0);
   const load = useCallback(async (): Promise<CaptionWeekResponse> => {
     const res = await fetch('/ours/captions');
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
     if (!isCaptionWeekResponse(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+    setLoaded((count) => count + 1);
     return body;
   }, [fetch, orgId]);
   const swr = useSWR<CaptionWeekResponse>(
@@ -251,6 +255,7 @@ export const useCaptionWeek = (enabled = true) => {
     error: switched ? SWITCHED_ERROR : swr.error,
     markSwitched,
     loadLatest,
+    loaded,
   };
 };
 

@@ -418,6 +418,8 @@ type Batch = {
   // the posts have reloaded (each is approved, or may be)
   sent: string[];
   report: (value: BatchProgress | BatchResult) => void;
+  // review P1: reads the posts again after a failed reload
+  retry: () => void;
 };
 
 // An unsuccessful read hides the list, but an approval already sent may still
@@ -427,7 +429,11 @@ const useBatch = (
   org: string | undefined,
   weekId: string | undefined,
   checking: boolean,
-  refresh?: () => Promise<unknown>
+  refresh?: () => Promise<unknown>,
+  // review P1: successful reads of the week so far. Any read after a failed
+  // reload (a retry, or after a change to one post) shows the posts as they
+  // are, so what was sent can be changed again.
+  loaded = 0
 ): Batch => {
   const [receipt, setReceipt] = useState<{
     scope: { org?: string; weekId?: string };
@@ -443,19 +449,27 @@ const useBatch = (
   const handled = useRef<BatchResult | null>(null);
   // review P1 #2: a reload that keeps the posts on screen (while an owner's
   // words are open) isn't SWR's own check, so its state is kept here
-  const [reload, setReload] = useState<{ result: BatchResult; failed: boolean } | null>(null);
+  const [reload, setReload] = useState<{ result: BatchResult; failed: boolean; loaded?: number } | null>(null);
+  const reads = useRef(loaded);
+  useLayoutEffect(() => {
+    reads.current = loaded;
+  });
+  const start = useCallback((result: BatchResult) => {
+    if (!refresh) return;
+    const settle = (failed: boolean) =>
+      setReload((latest) =>
+        latest?.result !== result ? latest : failed ? { result, failed, loaded: reads.current } : null);
+    setReload({ result, failed: false });
+    Promise.resolve(refresh()).then(() => settle(false), () => settle(true));
+  }, [refresh]);
   useLayoutEffect(() => {
     if (handled.current === result) return;
     handled.current = result;
-    if (!result || !refresh) return;
-    const settle = (failed: boolean) =>
-      setReload((latest) => latest?.result !== result ? latest : failed ? { result, failed } : null);
-    setReload({ result, failed: false });
-    Promise.resolve(refresh()).then(() => settle(false), () => settle(true));
-  }, [result, refresh]);
+    if (result) start(result);
+  }, [result, start]);
   const reloading = !!result && reload?.result === result && !reload.failed;
   const busy = !!progress || (!!result && (checking || reloading));
-  const reloadFailed = !!result && reload?.result === result && reload.failed;
+  const reloadFailed = !!result && reload?.result === result && reload.failed && reload.loaded === loaded;
   return {
     result,
     progress,
@@ -463,6 +477,7 @@ const useBatch = (
     reloadFailed,
     sent: progress ? progress.sent : result && (busy || reloadFailed) ? result.sent : [],
     report: (next) => setReceipt((latest) => latest.scope === scope ? { scope, value: next } : latest),
+    retry: () => { if (result && reloadFailed) start(result); },
   };
 };
 
@@ -479,7 +494,8 @@ const BatchNotice: FC<{
   captions?: Caption[];
   typed?: number;
   reloadFailed?: boolean;
-}> = ({ result, captions, typed = 0, reloadFailed = false }) => {
+  onRetry?: () => void;
+}> = ({ result, captions, typed = 0, reloadFailed = false, onRetry }) => {
   const t = useT();
   const { limitReached } = result;
   // QA R14-001: a post approved since (one by one, or in another tab) is no
@@ -515,9 +531,17 @@ const BatchNotice: FC<{
       )}
       {reloadFailed && (
         <p data-testid="captions-approve-all-reload-failed">
+          {/* review P1: the posts sent stay locked until a read succeeds */}
           {t(
             'ours_captions_approve_all_reload_failed',
-            'We couldn’t load your posts just now, so some may not show what was approved. Your unsaved words are still here. Save or copy them, then reload this page.'
+            'We couldn’t load your posts just now, so some may not show what was approved. Those stay locked until your posts load.'
+          )}
+          {typed > 0 &&
+            ` ${t('ours_captions_approve_all_reload_failed_typed', 'Your unsaved words are still here.')}`}{' '}
+          {onRetry && (
+            <button type="button" className="underline" data-testid="captions-approve-all-retry" onClick={onRetry}>
+              {t('ours_captions_approve_all_retry', 'Try again')}
+            </button>
           )}
         </p>
       )}
@@ -593,7 +617,9 @@ const ApproveAll: FC<{
   // the saved wording scheduled, so the owner finishes or cancels them
   // first. QA R15-004: a change on its way gives a post a new version, so
   // approving waits for it.
-  const held = typed > 0 || saving > 0;
+  // review P1: nor while the posts it sent may show as waiting (a failed
+  // reload), so none is sent twice
+  const held = typed > 0 || saving > 0 || batch.reloadFailed;
   if (confirming !== null && (confirming !== plan || held)) setConfirming(null);
   // interrupted: the owner started changing a post since the batch began,
   // even if that change has already been saved
@@ -735,6 +761,7 @@ const ApproveAll: FC<{
             captions={captions}
             typed={typed}
             reloadFailed={batch.reloadFailed}
+            onRetry={batch.retry}
           />
         )}
       </div>
@@ -1012,7 +1039,7 @@ const WeekList: FC<{
             onBusy={setKitSaving}
             // QA R15-004: the kit changes every post's version, so it waits
             // for approvals and changes to posts on their way
-            locked={batch.busy || active.some(([, a]) => a.saving)}
+            locked={batch.busy || batch.reloadFailed || active.some(([, a]) => a.saving)}
           />
         )}
         <UkDatesPanel />
@@ -1102,7 +1129,7 @@ const WeekList: FC<{
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest } =
+  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded } =
     useCaptionWeek(!profileSwitched);
   const availability = useCaptionChannels(!profileSwitched && !error && data?.week?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
@@ -1144,7 +1171,8 @@ export const CaptionsPage: FC = () => {
     viewedOrg,
     switchedBusiness ? undefined : data?.week?.id,
     isValidating,
-    canRefreshWeek ? reloadWeek : undefined
+    canRefreshWeek ? reloadWeek : undefined,
+    loaded
   );
   // Use the week's existing switch guard so a reconnect cannot dismiss the
   // reload request or fetch more data under the previous business's key.
