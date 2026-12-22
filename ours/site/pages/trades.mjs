@@ -660,7 +660,7 @@ export const trades = [
       {
         h: 'Show your licence number',
         p: 'In England most businesses that board dogs, at home or in kennels, or look after them by day need a council licence. The licence holder’s name and licence number must be clearly shown on any website you use for it. We suggest putting them on your social pages too. Other nations have their own rules.',
-        src: ['Licensing guidance for animal activities (GOV.UK)', 'https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities/dog-kennel-boarding-licensing-statutory-guidance-for-local-authorities'],
+        src: ['Licensing guidance for animal activities (GOV.UK)', 'https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities'],
       },
       {
         h: 'Never show an animal in distress',
@@ -802,7 +802,7 @@ export const trades = [
       },
       {
         h: 'Include cleaning fees and visitor levies',
-        p: 'If guests can’t avoid a charge, it belongs in the price you show. Some councils, Edinburgh included, now have a visitor levy, and more start in 2027.',
+        p: 'If guests can’t avoid a charge, it belongs in the price you show. That includes visitor levies: Edinburgh’s began in July 2026, and Glasgow and Aberdeen start in 2027.',
         src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
       },
       {
