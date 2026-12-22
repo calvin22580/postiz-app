@@ -2,7 +2,8 @@
 
 // OURS (2026-12-15): keep split-save recovery inside the open editor. No
 // content or version checks are persisted or shared with another edit.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -10,12 +11,27 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { holdUntilReloaded } from './calendar.hold';
-import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
+import { watchAnswer } from './calendar.answer';
+import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
+// How long a save waits for the server's answer before the editor unlocks.
+// Long enough for a slow connection; Delete waits 15 seconds
+// (calendar.delete.ts). A question the dashboard asks about the answer, such
+// as signing in again or paying, isn't waited for.
+const unanswered = 20_000;
+type Sent = Awaited<ReturnType<typeof sendChannels>>;
+type Batch = Parameters<typeof sendChannels>[2];
+// Only the controls the owner changes here count as edits. A setting that
+// finishes loading after a quick Update, like the shortlink preference after
+// a reload, is not one (QA R16-003). Text, media and settings come from
+// readValues, compared by sameEdits, which leaves out settings that appear
+// only after Update, such as late-loading internal plugs.
+const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
+  JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]);
 
 export function useCalendarSave(
   opened: Loaded & { siblings?: Loaded[] },
@@ -23,7 +39,6 @@ export function useCalendarSave(
   setLoading: (value: boolean) => void,
   mutate: () => void,
   readValues: () => Promise<unknown>,
-  options: unknown[],
   prefilled = false
 ) {
   const fetch = useFetch();
@@ -46,6 +61,9 @@ export function useCalendarSave(
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
     identity, active: false, busy: false, finished: false, invalid: false, stale: false,
+    // Writes sent from this editor, so a late answer knows if it is the latest,
+    // and late answers concluded, so a check running meanwhile leaves them be.
+    sent: 0, settled: 0,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -63,21 +81,58 @@ export function useCalendarSave(
     mutate();
   };
   const [notice, setNotice] = useState('');
+  // Locks the editor from Update until the save ends, as the weekly editor
+  // does, so no correction can be typed into a write in flight (QA R16-002).
+  const [saving, setSaving] = useState(false);
   const snapshot = useRef('');
-  const controls = JSON.stringify(options);
-  const latest = useRef(controls);
+  // The controls as this render shows them: the editor at Update. Compared
+  // with the store itself, not a copy updated after React commits, so a tag
+  // that lands mid-save is never missed.
+  const controls = useLaunchStore(launchControls);
+  // What had focus when the save began, given back when the editor unlocks.
+  const trigger = useRef<HTMLElement | null>(null);
 
-  useLayoutEffect(() => {
-    latest.current = controls;
-  }, [controls]);
   useLayoutEffect(() => {
     if (edit.identity !== identity) {
       edit.invalid = true;
       setLoading(false);
+      // Abandoned: unlock now, not when the request settles, so the owner
+      // can copy their text and read the notice.
+      if (!edit.finished) setSaving(false);
     }
     edit.active = !edit.invalid;
     return () => { edit.active = false; };
   }, [identity, edit, setLoading]);
+  // A question the save asked (channels, past date, Save remaining only)
+  // closes while the editor is still inert, so focus can't go back to the
+  // button that opened it. Give it back once the editor unlocks, unless the
+  // owner has put focus somewhere else.
+  useLayoutEffect(() => {
+    const opener = trigger.current;
+    if (saving || !opener) return;
+    trigger.current = null;
+    const doc = opener.ownerDocument;
+    const active = doc.activeElement;
+    if (opener.isConnected && (!active || active === doc.body || (active !== opener && active.contains(opener)))) {
+      opener.focus({ preventScroll: true });
+    }
+  }, [saving]);
+  // QA R17-001: Escape reaches the editor's modal from the whole page, so the
+  // inert editor did not stop it closing over a write in flight. While saving,
+  // Escape waits as Close and Back do. A question this save opened on top
+  // still closes with Escape.
+  useEffect(() => {
+    if (!saving) return;
+    const hold = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const from = event.target instanceof Element ? event.target : null;
+      const dialog = from?.closest('[aria-modal="true"]');
+      if (dialog && !from?.closest('[inert]') && !dialog.querySelector('[inert]')) return;
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('keydown', hold, true);
+    return () => window.removeEventListener('keydown', hold, true);
+  }, [saving]);
 
   // Channels named as the channel picker labels them, so two channels called
   // the same are told apart (QA R10-003).
@@ -107,6 +162,9 @@ export function useCalendarSave(
       return;
     }
     edit.busy = true;
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    trigger.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    setSaving(true);
     try {
       await work();
     } catch {
@@ -114,6 +172,9 @@ export function useCalendarSave(
       warn('Could not finish. Your edits are still here. Check Calendar before trying again.');
     } finally {
       edit.busy = false;
+      // A finished save closes the editor. Otherwise unlock, even for a
+      // changed account or post, so the owner can copy the text.
+      if (!edit.finished) setSaving(false);
       if (edit.active && !edit.finished) setLoading(false);
     }
   }
@@ -123,24 +184,28 @@ export function useCalendarSave(
     const last = previous.current;
     if (!last || !edit.uncertain.size) return;
     setLoading(true);
+    // A late answer can settle the doubt while this check waits. Its notice
+    // stands, and this check stops.
+    const settled = edit.settled;
+    const current = () => edit.active && edit.settled === settled;
     if (!loaded.length) {
       // New posts have no server ID to read after a lost response.
       if (!await decision.open({
         title: 'Have you checked Calendar?',
         description: 'Check ' + names(edit.uncertain) + ' in a separate tab. Only retry if none of these posts appeared. Otherwise copy your edits and reopen the saved posts.',
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
-      }) || !edit.active) return;
+      }) || !current()) return;
       edit.uncertain.clear();
     } else {
       for (const id of edit.uncertain) {
         const original = loaded.find(p => p.integration === id);
         if (!original?.group) continue;
         const response = await fetch('/posts/group/' + encodeURIComponent(original.group), { cache: 'no-store' });
-        if (!edit.active) return;
+        if (!current()) return;
         if (!response.ok && response.status !== 404) continue;
-        const current = response.ok ? await response.json() : null;
-        if (!edit.active) return;
-        if (!current || !sameVersion(original, current)) edit.changed.add(id);
+        const group = response.ok ? await response.json() : null;
+        if (!current()) return;
+        if (!group || !sameVersion(original, group)) edit.changed.add(id);
         edit.uncertain.delete(id);
       }
     }
@@ -153,6 +218,93 @@ export function useCalendarSave(
   }
 
   async function save(data: Save, action: (id: string) => Action) {
+    const writes = { sent: false };
+    try {
+      return await write(data, action, writes);
+    } finally {
+      // Closed (or the account changed) with a write in flight: the editor
+      // can't say what happened, so Calendar reloads once it settles and
+      // shows what was saved before anything else is moved (QA R17-001).
+      // Its cards stay held until that reload lands (QA R14-003).
+      if (writes.sent && !edit.active && !temporary) {
+        holdOpened();
+        mutate();
+      }
+    }
+  }
+
+  // Upstream's fetch waits for the dashboard's afterRequest, which can hold
+  // a question open, and never settles once that has sent the owner on: to
+  // billing after a 402, or after the 406 question about ending the trial.
+  // The editor then stayed locked (CodeRabbit, PR 224).
+  // - The save takes the server's answer as it arrives (calendar.answer.ts),
+  //   so no question about it, open, answered or closed, holds the editor.
+  // - A request with no answer at all is given up on after a while, as Delete
+  //   does. It counts as unconfirmed: nothing is sent again until the owner
+  //   checks, and a retry carries the same save ID and opened version, so the
+  //   server refuses a second copy or one over a newer save.
+  function answered(send: (request: Parameters<typeof sendChannels>[0]) => Promise<Sent>, late: (result: Sent) => void) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gaveUp = false;
+    const answer = send((url, options) => new Promise<Response>((resolve, reject) => {
+      watchAnswer(options, resolve);
+      fetch(url, options).then(resolve, reject);
+    }));
+    answer.then(result => { if (gaveUp) late(result); }, () => undefined);
+    return Promise.race([answer, new Promise<Sent>(resolve => {
+      timer = setTimeout(() => {
+        gaveUp = true;
+        resolve({ status: 'uncertain', message: '' });
+      }, unanswered);
+    })]).finally(() => clearTimeout(timer));
+  }
+
+  // An answer that came after the editor stopped waiting for it. A refusal
+  // came before any write, so its channels are no longer in doubt and nothing
+  // reloads: signed out, a reload would only ask the owner again. Any other
+  // answer may have saved something, so Calendar reloads to show it.
+  function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
+    if (result.status !== 'refused') {
+      if (!temporary) {
+        holdOpened();
+        mutate();
+      }
+      return;
+    }
+    if (!edit.active || edit.sent !== sent || !batch.every(({ id }) => edit.uncertain.has(id))) return;
+    for (const { id } of batch) edit.uncertain.delete(id);
+    edit.settled++;
+    conclude(result, batch, remaining);
+  }
+
+  // What an answer that saved nothing certain means for the editor.
+  function conclude(result: Exclude<Sent, { status: 'saved' }>, batch: Batch, remaining: Batch) {
+    const staleResult = 'stale' in result && result.stale;
+    // Stale for the whole editor only when nothing has been saved from it.
+    if (staleResult && result.status === 'refused') {
+      if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
+      else edit.stale = true;
+    }
+    const earlier = result.status === 'earlier' ? result.ids : [];
+    for (const id of earlier) edit.saved.set(id, null);
+    // The conflict may follow a partial write. Absence from its receipt
+    // is not a refusal, and a competing write could still be in flight.
+    if (result.status !== 'refused') {
+      for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
+    }
+    const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
+    // Signed out, a refresh would only fail again and ask the owner again.
+    const away = result.status === 'refused' && result.signedOut;
+    const message = result.status === 'earlier'
+      ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
+      : away ? signedOut : !staleResult ? result.message
+        : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
+    warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
+      .filter(Boolean).join(' '), earlier);
+    if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
+  }
+
+  async function write(data: Save, action: (id: string) => Action, writes: { sent: boolean }) {
     if (!edit.active || edit.uncertain.size) return false;
     // Every later save from this copy would be refused the same way.
     if (edit.stale) {
@@ -189,7 +341,8 @@ export function useCalendarSave(
     const unchanged = async () => {
       if (!edit.active) return false;
       const values = await readValues();
-      return edit.active && latest.current === controls && snapshot.current === JSON.stringify(values);
+      return edit.active && launchControls(useLaunchStore.getState()) === controls &&
+        sameEdits(snapshot.current, values);
     };
     previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
     const interrupted = 'Your edits changed during the save. Review them before continuing.';
@@ -199,32 +352,13 @@ export function useCalendarSave(
         if (edit.saved.size) refresh();
         return false;
       }
-      const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
+      writes.sent = true;
+      const sent = ++edit.sent;
+      const result = await answered(request => sendChannels(request, data, batch, loaded, edit.saveIds),
+        answer => late(answer, batch, remaining, sent));
       if (!edit.active) return false;
       if (result.status !== 'saved') {
-        const staleResult = 'stale' in result && result.stale;
-        // Stale for the whole editor only when nothing has been saved from it.
-        if (staleResult && result.status === 'refused') {
-          if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
-          else edit.stale = true;
-        }
-        const earlier = result.status === 'earlier' ? result.ids : [];
-        for (const id of earlier) edit.saved.set(id, null);
-        // The conflict may follow a partial write. Absence from its receipt
-        // is not a refusal, and a competing write could still be in flight.
-        if (result.status !== 'refused') {
-          for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
-        }
-        const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
-        // Signed out, a refresh would only fail again and ask the owner again.
-        const away = result.status === 'refused' && result.signedOut;
-        const message = result.status === 'earlier'
-          ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : away ? signedOut : !staleResult ? result.message
-            : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
-        warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
-          .filter(Boolean).join(' '), earlier);
-        if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
+        conclude(result, batch, remaining);
         return false;
       }
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
@@ -243,7 +377,7 @@ export function useCalendarSave(
   }
 
   return {
-    run, pending, save,
+    run, pending, save, saving,
     retryNote: edit.saved.size || edit.changed.size
       ? 'Only outstanding channels will be saved. Check the choices below. Unticked channels keep their status.'
       : '',

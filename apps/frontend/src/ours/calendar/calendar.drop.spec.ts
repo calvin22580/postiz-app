@@ -2,7 +2,7 @@
 // in the user's time zone, and never lands in the past.
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { calendarDropDate, recheckDropDate } from './calendar.drop';
+import { calendarDropDate, droppedInOwnCell, recheckDropDate } from './calendar.drop';
 
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
 
@@ -179,4 +179,81 @@ it('shows a kept time that passed during the question again before it is sent', 
   expect(ask).toHaveBeenCalledTimes(2);
   // Week and day slots are upstream's: left as they are.
   expect(await recheckDropDate(shown, kept, 'week', t, () => clock)).toBe(shown);
+});
+
+// QA R19-004: what WeekView passes for an hour cell and DayView for a slot
+const weekCell = (day: string, hour: number) => tz.newDayjs(day).hour(hour).startOf('hour');
+const daySlot = (day: string, time: number) => tz.newDayjs(day).hour(Math.floor(time / 60)).minute(time % 60);
+
+it('does nothing when a Week card at 13:45 is dropped back in its own hour (R19-004)', () => {
+  tz.setUserTimezone('Europe/London');
+  const post = tz.fromUtc('2026-12-25T13:45:00');
+  // the date upstream's hour cell would send: the full hour, 45 minutes early
+  expect(calendarDropDate(weekCell('2026-12-25', 13), 'week', post).format('HH:mm')).toBe('13:00');
+  expect(droppedInOwnCell(weekCell('2026-12-25', 13), 'week', post)).toBe(true);
+  // another hour or another day still moves it to that hour's start
+  expect(droppedInOwnCell(weekCell('2026-12-25', 14), 'week', post)).toBe(false);
+  expect(droppedInOwnCell(weekCell('2026-12-25', 12), 'week', post)).toBe(false);
+  expect(droppedInOwnCell(weekCell('2026-12-26', 13), 'week', post)).toBe(false);
+});
+
+it('finds the own hour in the user time zone, not UTC or the machine', () => {
+  tz.setUserTimezone('Asia/Tokyo');
+  // 13:45 in Tokyo is 04:45 UTC
+  const post = tz.fromUtc('2026-12-25T04:45:00');
+  expect(droppedInOwnCell(weekCell('2026-12-25', 13), 'week', post)).toBe(true);
+  expect(droppedInOwnCell(weekCell('2026-12-25', 4), 'week', post)).toBe(false);
+});
+
+it('does nothing when a Day card is dropped back in its own slot', () => {
+  tz.setUserTimezone('Europe/London');
+  const post = tz.fromUtc('2026-12-25T13:45:00');
+  expect(droppedInOwnCell(daySlot('2026-12-25', 13 * 60 + 45), 'day', post)).toBe(true);
+  expect(droppedInOwnCell(daySlot('2026-12-25', 13 * 60), 'day', post)).toBe(false);
+});
+
+it('does nothing when a Month card is dropped back on its own day, and moves it to another', () => {
+  tz.setUserTimezone('Europe/London');
+  const post = tz.fromUtc('2026-12-25T13:45:00');
+  expect(droppedInOwnCell(cell('2026-12-25'), 'month', post)).toBe(true);
+  expect(droppedInOwnCell(cell('2026-12-26'), 'month', post)).toBe(false);
+  // a day in another month is another cell too
+  expect(droppedInOwnCell(cell('2027-01-25'), 'month', post)).toBe(false);
+});
+
+it('treats a card with no known date as dropped elsewhere', () => {
+  tz.setUserTimezone('Europe/London');
+  expect(droppedInOwnCell(weekCell('2026-12-25', 13), 'week')).toBe(false);
+  expect(droppedInOwnCell(weekCell('2026-12-25', 13), 'week', tz.fromUtc('not a date'))).toBe(false);
+});
+
+// A daily post at 13:45 shows one card a day, all with the same post id. Each
+// card carries the date of the cell it is shown in (CalendarItem's `date`).
+it('does nothing when a later occurrence of a repeating post is dropped back in its own cell', () => {
+  tz.setUserTimezone('Europe/London');
+  const first = tz.fromUtc('2026-12-24T13:45:00');
+  // Week: Saturday's card is in Saturday's 13:00 cell, not Thursday's
+  const saturday = weekCell('2026-12-26', 13);
+  expect(droppedInOwnCell(saturday, 'week', saturday)).toBe(true);
+  expect(droppedInOwnCell(saturday, 'week', first)).toBe(false);
+  // Day: the card's slot is its own minute
+  const slot = daySlot('2026-12-26', 13 * 60 + 45);
+  expect(droppedInOwnCell(slot, 'day', slot)).toBe(true);
+  // Month: the card's day
+  expect(droppedInOwnCell(cell('2026-12-26'), 'month', cell('2026-12-26'))).toBe(true);
+});
+
+it('moves a later occurrence dragged onto another occurrence’s cell', () => {
+  tz.setUserTimezone('Europe/London');
+  const first = tz.fromUtc('2026-12-24T13:45:00');
+  // Saturday's card dropped on Thursday's cell, where the first occurrence is
+  expect(droppedInOwnCell(weekCell('2026-12-24', 13), 'week', weekCell('2026-12-26', 13))).toBe(false);
+  expect(droppedInOwnCell(weekCell('2026-12-24', 13), 'week', first)).toBe(true);
+  expect(droppedInOwnCell(daySlot('2026-12-24', 13 * 60 + 45), 'day', daySlot('2026-12-26', 13 * 60 + 45))).toBe(false);
+  expect(droppedInOwnCell(cell('2026-12-24'), 'month', cell('2026-12-26'))).toBe(false);
+});
+
+it('treats a card date that is not a date as dropped elsewhere', () => {
+  tz.setUserTimezone('Europe/London');
+  expect(droppedInOwnCell(weekCell('2026-12-25', 13), 'week', '2026-12-25T13:45:00' as never)).toBe(false);
 });
