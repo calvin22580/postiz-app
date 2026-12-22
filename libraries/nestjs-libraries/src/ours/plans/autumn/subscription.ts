@@ -110,8 +110,14 @@ export class AutumnSubscription {
   // trial: whether the owner was shown the free trial or paying today, so
   // nobody shown one ever gets the other.
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false) {
-    return this.change(organizationId, canManage, async (customer, plan) => {
+    return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      if (stillListed) {
+        // the screen already says there's no plan, but Autumn still lists the
+        // old trial: nothing is bought on top of it
+        await this.notClosing(organizationId);
+        throw refused('Your free trial has just ended. Please wait a few minutes, then try again.');
+      }
       return this.fenced(organizationId, async () => {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
@@ -216,7 +222,7 @@ export class AutumnSubscription {
   private async change(
     organizationId: string,
     canManage: boolean,
-    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState) => Promise<string | undefined>
+    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean) => Promise<string | undefined>
   ): Promise<AutumnPlanView & { redirect?: string }> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     if (this.busy.has(organizationId)) throw refused('We’re already changing your plan. Please wait a moment.');
@@ -226,13 +232,8 @@ export class AutumnSubscription {
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
-      const plan = planState(customer);
-      // the screen already says there's no plan, but Autumn still lists the
-      // old trial: nothing is bought on top of it
-      if (carriedTrialOver(row, plan, readAt)) {
-        throw refused('Your free trial has just ended. Please wait a few minutes, then try again.');
-      }
-      const redirect = await work(customer, plan);
+      const plan = planState(customer, +readAt);
+      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt));
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
       try {
