@@ -53,8 +53,13 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="who" title="2. Who can use it">
         <List>
           <li>
-            {name} is for businesses. You must be at least 18 and have the
-            authority to accept these terms for the business you represent.
+            {name} is only for business use, including by sole traders and
+            freelancers. Please don&apos;t sign up if you would use it mainly
+            for personal purposes.
+          </li>
+          <li>
+            You must be at least 18 and have the authority to accept these
+            terms for the business you represent.
           </li>
           <li>
             You must give accurate details when you sign up and keep your

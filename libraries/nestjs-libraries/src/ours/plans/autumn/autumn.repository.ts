@@ -184,6 +184,13 @@ export class AutumnRepository {
     });
   }
 
+  // OURS (2026-12-22): when an admin confirmed they're buying for a business
+  async confirmBusinessUse(organizationId: string, now = new Date()) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'ready' }, data: { businessUseAt: now },
+    });
+  }
+
   // A pending row of a business that closed before it reached Autumn: out of
   // the sweep for good ('closed' is neither pending nor ready).
   async setAsideClosed(organizationId: string) {

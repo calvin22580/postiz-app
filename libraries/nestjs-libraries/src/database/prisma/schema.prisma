@@ -2924,6 +2924,9 @@ model OursAutumnCustomer {
   // while the plan screen starts or keeps a plan: account closure waits
   // until it is let go of or lapses (AutumnSubscription.fenced)
   changingUntil  DateTime?
+  // when an admin last ticked, on starting Standard or its trial, that they
+  // are buying it for a business (we don't sell to consumers)
+  businessUseAt  DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)

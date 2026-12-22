@@ -39,7 +39,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('20/12/2026');
+    expect(facts.lastUpdated).toBe('23/12/2026');
     // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
     expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
@@ -153,6 +153,13 @@ describe('legal pages', () => {
     expect(html).toContain('AI can still make mistakes');
     // the right to complain to the ICO
     expect(html).toContain('ico.org.uk/make-a-complaint');
+  });
+
+  // OURS (2026-12-22): we don't sell to consumers (the plan screen asks too)
+  it('terms say it is only for business use, sole traders included', () => {
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('is only for business use, including by sole traders and freelancers.');
+    expect(terms).toContain('You must be at least 18');
   });
 
   it('terms ban sexual or intimate images, as Google asks of apps', () => {

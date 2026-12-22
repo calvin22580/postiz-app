@@ -64,12 +64,18 @@ describe('Autumn plan screen', () => {
     expect(offer).toContain('choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.');
     expect(text(screen.getByTestId('plan-test-payments'))).toContain('No real money is taken.');
     expect(screen.queryByTestId('plan-none')).toBeNull();
-    const button = screen.getByTestId('plan-start');
+    const button = screen.getByTestId('plan-start') as HTMLButtonElement;
     expect(text(button)).toBe('Start 14-day free trial');
+    // nothing starts until the box is ticked
+    expect(text(screen.getByTestId('plan-for-business').closest('label')!)).toBe('I’m buying this for my business. Sole traders and freelancers count.');
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('plan-for-business'));
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(button);
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"business":true}' });
   });
 
   it('names the saved card the trial will charge', async () => {
@@ -136,10 +142,11 @@ describe('Autumn plan screen', () => {
     mount();
     const button = await screen.findByTestId('plan-start');
     expect(text(button)).toBe('Pay £29 a month with your Visa ending 4242');
+    fireEvent.click(screen.getByTestId('plan-for-business'));
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false,"business":true}' });
   });
 
   it('reads the plan again when a change is refused, since it has likely changed', async () => {
@@ -147,7 +154,8 @@ describe('Autumn plan screen', () => {
     mount();
     request.mockResolvedValueOnce(reply({ message: 'Your payment details have changed.' }, 409));
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, paysWith: 'card:visa:1111', card: { brand: 'visa', last4: '1111' } })));
-    fireEvent.click(await screen.findByTestId('plan-start'));
+    fireEvent.click(await screen.findByTestId('plan-for-business'));
+    fireEvent.click(screen.getByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('Your payment details have changed.');
     await waitFor(() => expect(text(screen.getByTestId('plan-start'))).toContain('Visa ending 1111'));
   });
@@ -179,7 +187,8 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan(none)));
     mount();
     request.mockResolvedValueOnce(reply(plan({ redirect: 'https://evil.test/stripe.com' })));
-    fireEvent.click(await screen.findByTestId('plan-start'));
+    fireEvent.click(await screen.findByTestId('plan-for-business'));
+    fireEvent.click(screen.getByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('We couldn’t update your plan.');
     expect(location.href).toBe('');
   });
@@ -214,7 +223,8 @@ describe('Autumn plan screen', () => {
     mount();
     request.mockResolvedValueOnce(reply({ message: 'You already have Standard.' }, 409));
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-19' })));
-    fireEvent.click(await screen.findByTestId('plan-start'));
+    fireEvent.click(await screen.findByTestId('plan-for-business'));
+    fireEvent.click(screen.getByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('You already have Standard.');
     expect(location.href).toBe('');
   });
@@ -284,6 +294,7 @@ describe('Autumn plan screen', () => {
     mount();
     expect(await screen.findByTestId('plan-none')).toBeTruthy();
     expect(screen.queryByTestId('plan-start')).toBeNull();
+    expect(screen.queryByTestId('plan-for-business')).toBeNull();
     expect(screen.queryByTestId('plan-invoices')).toBeNull();
   });
 
@@ -315,6 +326,6 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('We’re setting up your plan');
     expect(session.router.replace).toHaveBeenCalledWith('/plan');
     // nothing beside it reads like the plan still has to be started
-    for (const id of ['plan-start', 'plan-none', 'plan-trial-offer', 'plan-pay-terms']) expect(screen.queryByTestId(id)).toBeNull();
+    for (const id of ['plan-start', 'plan-for-business', 'plan-none', 'plan-trial-offer', 'plan-pay-terms']) expect(screen.queryByTestId(id)).toBeNull();
   });
 });

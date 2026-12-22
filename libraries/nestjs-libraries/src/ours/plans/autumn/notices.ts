@@ -1,12 +1,21 @@
-// OURS (2026-12-22): tells a business when its plan changes by itself
-// (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
+// OURS (2026-12-22): tells a business when its plan changes by itself or is
+// cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
-// plan ends. Emails about payments and cards come from Stripe, never from here.
+// plan ends or is cancelled (on the plan screen, on Stripe's page or by us
+// after a refund or a dispute). Emails about payments and cards come from
+// Stripe, never from here.
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { trialOnlyMode } from '../plans.config';
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 const EMAIL_TIMEOUT = 5000;
 
@@ -15,7 +24,7 @@ const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/p
 export type PlanNotice = { subject: string; lines: string[]; action: string; email: boolean };
 
 // What to say when the saved plan moves from one status to another, or null.
-// Things the owner did on the plan screen themselves need no note.
+// Starting or keeping a plan on the plan screen needs no note.
 export function planNotice(before: PlanMoment, plan: PlanMoment): PlanNotice | null {
   if (plan.status === 'none' && before.status !== 'none') {
     const subject = inTrialPeriod(before) ? 'Your free trial has ended' : 'Your Standard plan has ended';
@@ -26,6 +35,20 @@ export function planNotice(before: PlanMoment, plan: PlanMoment): PlanNotice | n
         'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
       ],
       action: trialOnlyMode() ? 'See your plan on Plan and usage:' : 'To carry on, choose Standard on Plan and usage:',
+      email: true,
+    };
+  }
+  if (plan.status === 'canceling' && before.status !== 'canceling') {
+    const trial = inTrialPeriod(plan);
+    const end = plan.periodEnd ?? plan.trialEndsAt;
+    const when = end ? `on ${dayjs(end).tz(captionTimezone()).format('DD/MM/YYYY')}` : 'at the end of this period';
+    return {
+      subject: 'Your Standard plan has been cancelled',
+      lines: [
+        `Your Standard plan has been cancelled. ${trial ? 'Your free trial' : 'It'} ends ${when} and you won’t be charged${trial ? '' : ' again'}.`,
+        'After that, new scheduling and channel connections pause. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+      ],
+      action: 'See your plan on Plan and usage:',
       email: true,
     };
   }

@@ -112,6 +112,8 @@ export class AutumnSubscription {
   // card saved elsewhere since is never charged without them seeing it.
   // trial: whether the owner was shown the free trial or paying today, so
   // nobody shown one ever gets the other.
+  // Only called once they've ticked that it's for a business
+  // (StartSubscriptionDto), and the date is saved before anything is bought.
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false) {
     return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
@@ -134,6 +136,7 @@ export class AutumnSubscription {
           if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
             throw refused(OFFER_CHANGED);
           }
+          await this.repository.confirmBusinessUse(organizationId);
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
             organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success')).catch((e) => {
             // Autumn may have charged a saved card before its answer was lost

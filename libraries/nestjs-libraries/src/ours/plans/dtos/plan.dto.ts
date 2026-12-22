@@ -1,6 +1,6 @@
 // OURS (2026-12-16): PlanService checks the active catalogue on every change.
 // OURS: request body for changing plan (Milestone 7).
-import { IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
+import { Equals, IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
 import { KNOWN_PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 export class ChangePlanDto {
@@ -35,4 +35,9 @@ export class StartSubscriptionDto {
   // when they were shown paying today. Refused if it isn't what they'd get.
   @IsBoolean()
   trial: boolean;
+
+  // OURS (2026-12-22): the "for my business" box on the plan screen. Standard
+  // isn't sold for personal use.
+  @Equals(true, { message: 'Tick the box to say you’re buying this for your business. If you can’t see it, refresh the page.' })
+  business: true;
 }

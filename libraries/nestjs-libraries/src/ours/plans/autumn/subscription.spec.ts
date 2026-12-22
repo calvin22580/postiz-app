@@ -50,6 +50,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
     trialOpen: vi.fn().mockResolvedValue(true),
     claimTrial: vi.fn().mockResolvedValue(true),
+    confirmBusinessUse: vi.fn().mockResolvedValue(undefined),
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
   };
@@ -228,6 +229,18 @@ describe('AutumnSubscription changes', () => {
     });
   });
 
+  it('saves that it’s for a business before anything is bought, and buys nothing if that fails', async () => {
+    const { subscription, repository } = service();
+    request.mockImplementation(async () => reply(customer()));
+    repository.confirmBusinessUse.mockImplementation(async () => {
+      expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+      throw new Error('database away');
+    });
+    await expect(subscription.start(org, true, null, true)).rejects.toThrow('database away');
+    expect(repository.confirmBusinessUse).toHaveBeenCalledWith(org);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+  });
+
   it('never charges someone shown the free trial, nor starts a trial for someone shown a payment', async () => {
     const shownTrial = async (extra: object, change: (r: ReturnType<typeof service>['repository']) => void = () => {}) => {
       const { subscription, repository } = service();
@@ -249,6 +262,7 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.start(org, true, null, false)).rejects.toMatchObject({ status: 409 });
     expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     expect(repository.claimTrial).not.toHaveBeenCalled();
+    expect(repository.confirmBusinessUse).not.toHaveBeenCalled();
   });
 
   it('offers the free trial only while it can be started', async () => {

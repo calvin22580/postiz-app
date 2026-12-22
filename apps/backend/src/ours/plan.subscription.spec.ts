@@ -27,7 +27,7 @@ describe('PlanController Autumn routes', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'test');
     const { controller, subscription } = setup();
     expect(controller.getSubscription(admin)).toEqual({ mode: 'other' });
-    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false })).toThrow('Not found');
+    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false, business: true })).toThrow('Not found');
     expect(() => controller.cancelSubscription(admin)).toThrow('Not found');
     expect(() => controller.resumeSubscription(admin)).toThrow('Not found');
     expect(Object.values(subscription).every((f) => f.mock.calls.length === 0)).toBe(true);
@@ -38,7 +38,7 @@ describe('PlanController Autumn routes', () => {
     const { controller, subscription } = setup();
     await controller.getSubscription(member);
     expect(subscription.overview).toHaveBeenCalledWith('org-1', false);
-    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true });
+    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true, business: true });
     expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true);
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
@@ -51,8 +51,10 @@ describe('PlanController Autumn routes', () => {
     const { ValidationPipe } = await import('@nestjs/common');
     const pipe = new ValidationPipe({ transform: true });
     const read = (body: object) => pipe.transform(body, { type: 'body', metatype: StartSubscriptionDto });
-    await expect(read({ paysWith: null, trial: true })).resolves.toMatchObject({ trial: true });
-    for (const body of [{ paysWith: null }, { paysWith: null, trial: 'yes' }]) {
+    await expect(read({ paysWith: null, trial: true, business: true })).resolves.toMatchObject({ trial: true });
+    for (const body of [{ paysWith: null, business: true }, { paysWith: null, trial: 'yes', business: true },
+      // the "for my business" box: missing, unticked or not a tick
+      { paysWith: null, trial: true }, { paysWith: null, trial: true, business: false }, { paysWith: null, trial: true, business: 'true' }]) {
       await expect(read(body)).rejects.toMatchObject({ status: 400 });
     }
   });

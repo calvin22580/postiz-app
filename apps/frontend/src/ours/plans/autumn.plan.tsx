@@ -99,7 +99,7 @@ type Action = 'start' | 'cancel' | 'resume' | 'billing';
 // Runs one action at a time for the business the page was opened for. A
 // redirect goes to Stripe's page; anything else shows the plan as the server
 // now has it. A refusal reads the plan again, since it has likely changed.
-const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => void) => {
+const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => void, forBusiness: boolean) => {
   const fetch = useFetch();
   const current = useCurrentPage();
   const running = useRef(false);
@@ -132,7 +132,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
         : action === 'start'
-          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null }) })
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null, business: forBusiness }) })
           : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
@@ -184,10 +184,13 @@ const CurrentPlan: FC<{
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
 }> = ({ data, onChanged, onRefused, confirming }) => {
-  const { busy, message, run, running } = useAction(data, onChanged, onRefused);
+  // ticked before Standard or its trial can start: it isn't sold for personal use
+  const [forBusiness, setForBusiness] = useState(false);
+  const { busy, message, run, running } = useAction(data, onChanged, onRefused, forBusiness);
   const { status, card, trialEndsAt, periodEnd } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
+  const starting = canStart && status === 'none' && !confirming;
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
@@ -317,10 +320,23 @@ const CurrentPlan: FC<{
         </p>
       )}
 
+      {starting && (
+        <label className="flex items-start gap-[10px] text-[14px] leading-[1.5]">
+          <input
+            type="checkbox"
+            checked={forBusiness}
+            disabled={!!busy}
+            onChange={(e) => setForBusiness(e.target.checked)}
+            className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
+            data-testid="plan-for-business"
+          />
+          <span>I’m buying this for my business. Sole traders and freelancers count.</span>
+        </label>
+      )}
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && !confirming && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
+          {starting && (
+            <Button primary disabled={!!busy || !forBusiness} onClick={() => run('start')} testId="plan-start">
               {busy === 'start'
                 ? 'Opening…'
                 : data.trialOffer !== null

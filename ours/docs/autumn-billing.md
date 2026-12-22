@@ -92,12 +92,13 @@ the daily check or the plan screen), the business is told once:
 | What happened | Bell | Our email | Stripe's email (go-live A6) |
 | --- | --- | --- | --- |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
+| Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
 
 Nothing is sent about a business that is closing or closed. A note or email that
-fails is logged ("Autumn notices: …") and isn't tried again. Changes the owner
-makes on the plan screen send nothing.
+fails is logged ("Autumn notices: …") and isn't tried again. Starting or
+keeping a plan on the plan screen sends nothing.
 
 ## Autumn's webhooks
 
@@ -314,6 +315,12 @@ is set up there and then. Only admins (the same rule as before) see the card
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
 | Payment failed | Billing page | |
+
+Standard is sold to businesses only, sole traders and freelancers included.
+Before either start button works, an admin ticks "I'm buying this for my
+business"; the server refuses a start without it (`business`, 400) and saves
+the date of the latest tick in `businessUseAt` before anything is bought. A
+workspace whose trial or plan began before this has no date.
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
