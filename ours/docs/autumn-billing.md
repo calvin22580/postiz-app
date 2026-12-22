@@ -15,7 +15,9 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
   `OURS_AUTUMN_ALLOW_LIVE=true`; a live key (`am_sk_live_…`) works only with
   it. A customer
   from the other side (test or live) is refused. Autumn's own messages are
-  never shown or logged: callers get "Billing could not be reached" (503).
+  never shown or logged: callers get "Billing could not be reached" (503). The
+  log line "Autumn billing.attach failed: 429 rate_limit_exceeded" gives the
+  call, the status and Autumn's error code only.
 - `customers.ts`: each workspace's Autumn customer, a free trial carried over
   from before the move, and the local copy of its plan.
 - `subscription.ts`: the plan screen (step 5): the plan, the saved card,
