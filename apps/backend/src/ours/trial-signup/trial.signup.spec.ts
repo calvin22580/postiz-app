@@ -532,6 +532,16 @@ describe('public trial sign-up', () => {
     await expect(f.login()).rejects.toThrow('Invalid user name or password');
   });
 
+  // OURS (2026-12-22): with Autumn there is no plan until the trial is started
+  it('opens Plan and usage on that first sign-in when Autumn bills them', async () => {
+    const f = setup();
+    await f.send();
+    await f.complete();
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    expect((await f.signIn()).headers.get('onboarding')).toBe('plan');
+    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
+  });
+
   it('opens Business profile only on the new trial owner’s first successful password sign-in', async () => {
     const f = setup();
     await f.send();

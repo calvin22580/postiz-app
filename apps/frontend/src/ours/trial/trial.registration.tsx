@@ -100,12 +100,16 @@ const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 // OURS (2026-12-17): a returning recipient can enter a code without spending another send.
-export function TrialRegistration() {
+// takesCard (2026-12-22): the free trial starts on the plan page, with a card.
+export function TrialRegistration({ takesCard = false }: { takesCard?: boolean }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
   // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
   const signInHref = useAuthReturnLink('/auth/login');
+  // a new account goes on to start its free trial, unless it was already
+  // on its way somewhere
+  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=%2Fplan' : signInHref;
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -443,7 +447,7 @@ export function TrialRegistration() {
       >
         <div className="flex flex-col gap-3">
           <span className="inline-flex self-start rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
-            Trial created
+            {takesCard ? 'Account created' : 'Trial created'}
           </span>
           <h1
             id="trial-created-heading"
@@ -451,21 +455,21 @@ export function TrialRegistration() {
             tabIndex={-1}
             className="k-display text-[28px] sm:text-[32px] leading-[1.18] text-white focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded"
           >
-            Your 14-day free trial is ready
+            {takesCard ? 'One step left to start your free trial' : 'Your 14-day free trial is ready'}
           </h1>
           <p className="text-[15px] leading-[1.55] text-white/85">
             Sign in with{' '}
             <span className="font-medium text-white [overflow-wrap:anywhere]">
               {requestedEmail}
             </span>{' '}
-            and your new password. Start in Calendar. You can explore it
-            before connecting a channel. To schedule your own post, you’ll
-            need a supported account you can manage.
+            {takesCard
+              ? 'and your new password. You’ll see the price and the date of your first payment, then add a card on Stripe’s secure page. You pay nothing today.'
+              : 'and your new password. Start in Calendar. You can explore it before connecting a channel. To schedule your own post, you’ll need a supported account you can manage.'}
           </p>
         </div>
 
         <Link
-          href={signInHref}
+          href={createdHref}
           onClick={clearPrivacyStorage}
           className={primaryButtonClass}
           style={{ backgroundColor: brand.colour }}
@@ -485,7 +489,7 @@ export function TrialRegistration() {
       >
         <div className="flex flex-col gap-2.5">
           <span className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-            14 days free. No card needed.
+            {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
           </span>
           <h1
             id="trial-complete-heading"
@@ -777,11 +781,11 @@ export function TrialRegistration() {
             data-testid="trial-consent"
           >
             <p>
-              When your trial ends, new scheduling and channel connections pause.
-              We’ll still try to publish scheduled posts, including repeats, unless
-              you cancel them. You won’t be charged automatically.
+              {takesCard
+                ? 'Next, you’ll add a card to start your 14-day free trial. You pay nothing during it. We show the price and the date of your first payment before you add your card. If you cancel before that date, you won’t be charged.'
+                : 'When your trial ends, new scheduling and channel connections pause. We’ll still try to publish scheduled posts, including repeats, unless you cancel them. You won’t be charged automatically.'}
             </p>
-            <p>By starting your free trial, you agree to the terms and privacy policy below.</p>
+            <p>By {takesCard ? 'creating your account' : 'starting your free trial'}, you agree to the terms and privacy policy below.</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a
                 href={legalPaths.terms}
@@ -811,7 +815,9 @@ export function TrialRegistration() {
             className={clsx('mt-1', primaryButtonClass)}
             style={{ backgroundColor: brand.colour }}
           >
-            {busy ? 'Creating your free trial…' : 'Start 14-day free trial'}
+            {takesCard
+              ? busy ? 'Creating your account…' : 'Create my account'
+              : busy ? 'Creating your free trial…' : 'Start 14-day free trial'}
           </button>
         </form>
       </section>
@@ -826,7 +832,7 @@ export function TrialRegistration() {
     >
       <div className="flex flex-col gap-2.5">
         <p className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-          14 days free. No card needed.
+          {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
         </p>
         <h1
           id="trial-signup-heading"

@@ -481,7 +481,7 @@ export class AuthService {
         this._track('register', user.email, tracking).catch((err) => {});
         await NewsletterService.register(user.email);
       }
-      return this.jwt(user as any);
+      return { jwt: await this.jwt(user as any), joined: !!getUserAgain.inviteId }; // OURS (2026-12-22): whether they signed up to join a team (newOwnerLanding)
     }
 
     return false;

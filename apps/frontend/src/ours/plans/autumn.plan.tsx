@@ -31,6 +31,9 @@ const monthly = (data: AutumnPlan) => {
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
+// The day the first payment is taken if the free trial starts today.
+const firstCharge = (days: number) => formatDate(newDayjs().add(days, 'day').format('YYYY-MM-DD'));
+
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
 
@@ -116,7 +119,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
         : action === 'start'
-          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith }) })
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null }) })
           : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
@@ -171,6 +174,7 @@ const CurrentPlan: FC<{
   const { busy, message, run, running } = useAction(data, onChanged, onRefused);
   const { status, card, trialEndsAt, periodEnd } = data;
   const can = data.canManage && data.current;
+  const canStart = can && data.salesOpen;
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
@@ -183,7 +187,7 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged again. ` +
+        `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
           'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
         'Cancel my plan',
         'Cancel Standard?',
@@ -219,7 +223,7 @@ const CurrentPlan: FC<{
 
       {status === 'setting-up' && (
         <p className="text-[14px]" data-testid="plan-setting-up">
-          We’re setting up your free trial. This usually takes a minute.
+          We’re setting up your account. This usually takes a minute.
         </p>
       )}
       {status === 'unavailable' && (
@@ -231,12 +235,10 @@ const CurrentPlan: FC<{
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
-          {pays
-            ? `Then Standard continues at ${price}, paid with ${pays}.`
-            : !data.canManage
-              ? `To keep Standard afterwards, an admin of your team adds a card.`
-              : 'Add a card to keep Standard afterwards. You won’t be charged before your trial ends. ' +
-                'Without a card, new scheduling and channel connections pause when it ends.'}
+          {data.trialCharges
+            ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
+              'Cancel before then and you won’t be charged.'
+            : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>
       )}
       {status === 'active' && periodEnd && (
@@ -248,7 +250,7 @@ const CurrentPlan: FC<{
       {status === 'canceling' && (
         <Notice testId="plan-canceling">
           Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
-          charged again. Changed your mind? Keep your plan.
+          charged{trialEndsAt ? '' : ' again'}. {data.trialCharges || !trialEndsAt ? 'Changed your mind? Keep your plan.' : ''}
         </Notice>
       )}
       {status === 'past_due' && (
@@ -256,7 +258,27 @@ const CurrentPlan: FC<{
           Your last payment didn’t go through. Update your card on your billing page to keep scheduling.
         </Notice>
       )}
-      {status === 'none' && (
+      {/* while it is confirmed, nothing that reads like it still has to be started */}
+      {status === 'none' && !confirming && data.trialOffer !== null && (
+        <div className="flex flex-col gap-[6px] text-[14px]" data-testid="plan-trial-offer">
+          <p>
+            Try Standard free for {data.trialOffer} days.{' '}
+            {canStart && (pays
+              ? `Your trial starts straight away with ${pays}, and you pay nothing today.`
+              : 'You’ll add a card on Stripe’s secure page and pay nothing today.')}
+          </p>
+          {canStart && <><p>
+            If you start today, your first payment of{' '}
+            <strong>{money(data.price.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''}</strong>{' '}
+            is taken automatically on <strong>{firstCharge(data.trialOffer)}</strong>
+            {pays ? ` from ${pays}` : ''}, then every month until you cancel.
+          </p>
+          <p>
+            To cancel, choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.
+          </p></>}
+        </div>
+      )}
+      {status === 'none' && !confirming && data.trialOffer === null && (
         <p className="text-[14px]" data-testid="plan-none">
           {data.trialUsed ? 'Your free trial has ended. ' : ''}
           New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
@@ -272,7 +294,7 @@ const CurrentPlan: FC<{
         <p className="text-[13px] text-textItemBlur">Only an admin of your team can change the plan or see invoices.</p>
       )}
 
-      {can && !data.salesOpen && (status === 'none' || (status === 'trialing' && !pays)) && (
+      {can && !data.salesOpen && status === 'none' && (
         <p className="text-[14px]" data-testid="plan-sales-closed">
           New plans aren’t available right now. We’ll let you know when they are.
         </p>
@@ -280,35 +302,37 @@ const CurrentPlan: FC<{
 
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && (
-            <Button primary disabled={!!busy || confirming} onClick={() => run('start')} testId="plan-start">
-              {busy === 'start' || confirming ? 'Opening…' : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
+          {status === 'none' && data.salesOpen && !confirming && (
+            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
+              {busy === 'start'
+                ? 'Opening…'
+                : data.trialOffer !== null
+                  ? `Start ${data.trialOffer}-day free trial${pays ? ` with ${pays}` : ''}`
+                  : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
-          {status === 'trialing' && !pays && data.salesOpen && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-add-card">
-              {busy === 'start' ? 'Opening…' : 'Add a card'}
-            </Button>
-          )}
-          {status === 'canceling' && (
+          {status === 'canceling' && (data.trialCharges || !trialEndsAt) && (
             <Button primary disabled={!!busy} onClick={() => run('resume')} testId="plan-resume">
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
             </Button>
           )}
-          {(status === 'active' || status === 'past_due' || status === 'canceling' || pays) && (
+          {(status === 'active' || status === 'past_due' || status === 'canceling' || (status === 'trialing' && data.trialCharges) || pays) && (
             <Button disabled={!!busy} onClick={() => run('billing')} testId="plan-manage-billing">
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
           )}
-          {(status === 'active' || (status === 'trialing' && pays)) && (
+          {(status === 'active' || (status === 'trialing' && data.trialCharges)) && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
               {busy === 'cancel' ? 'Saving…' : 'Cancel plan'}
             </Button>
           )}
         </div>
       )}
-      {status === 'none' && can && data.salesOpen && !pays && (
-        <p className="text-[13px] text-textItemBlur">You’ll pay on Stripe’s secure page. Cancel any time.</p>
+      {status === 'none' && !confirming && data.trialOffer === null && canStart && (
+        <p className="text-[13px] text-textItemBlur" data-testid="plan-pay-terms">
+          {pays ? 'You’ll be charged today' : 'You’ll pay today on Stripe’s secure page'}, then automatically every month until you
+          cancel. To cancel, choose “Cancel plan” on this page.
+        </p>
       )}
       {message && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">
@@ -405,13 +429,23 @@ export const AutumnPlanScreen: FC<{
               Stripe is in test mode. Use a test card. No real money is taken.
             </Notice>
           )}
-          {returned === 'success' && (data.status === 'none' || data.status === 'active') && (
+          {returned === 'success' && ['none', 'active', 'trialing'].includes(data.status) && (
             <Notice testId="plan-checkout-returned">
-              {data.status === 'active'
+              {data.status === 'trialing'
+                ? 'Thank you. Your free trial has started. Nothing has been charged.'
+                : data.status === 'active'
                 ? 'Thank you. Your payment is confirmed.'
                 : waitedEnough
                   ? 'We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before paying again.'
                   : 'Thank you. We’re setting up your plan, which takes a moment.'}
+              {data.status === 'trialing' && (
+                <>
+                  {' '}
+                  <a href="/launches?onboarding=true" className="underline" data-testid="plan-connect-channel">
+                    Connect your first channel
+                  </a>
+                </>
+              )}
             </Notice>
           )}
           {returned === 'updated' && (
