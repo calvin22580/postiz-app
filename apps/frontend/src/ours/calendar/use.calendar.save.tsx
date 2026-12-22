@@ -11,15 +11,21 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { holdUntilReloaded } from './calendar.hold';
+import { watchAnswer } from './calendar.answer';
 import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
-// How long a save waits for its answer before the editor unlocks. Long enough
-// for a slow connection; Delete waits 15 seconds (calendar.delete.ts).
+const notSaved = 'These changes weren’t saved. Your edits are still here.';
+// How long a save waits for the server's answer before the editor unlocks.
+// Long enough for a slow connection; Delete waits 15 seconds
+// (calendar.delete.ts). Time spent on a question about the answer, such as
+// signing in again or paying, doesn't count.
 const unanswered = 20_000;
+type Sent = Awaited<ReturnType<typeof sendChannels>>;
+type Batch = Parameters<typeof sendChannels>[2];
 // Only the controls the owner changes here count as edits. A setting that
 // finishes loading after a quick Update, like the shortlink preference after
 // a reload, is not one (QA R16-003). Text, media and settings come from
@@ -56,6 +62,8 @@ export function useCalendarSave(
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
     identity, active: false, busy: false, finished: false, invalid: false, stale: false,
+    // Writes sent from this editor, so a late answer knows if it is the latest.
+    sent: 0,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -221,29 +229,83 @@ export function useCalendarSave(
     }
   }
 
-  // Upstream's fetch never settles once its afterRequest has sent the owner
-  // on: to billing after a 402 ("Move to billing"), or after the 406 question
-  // about ending the trial. The editor then stayed locked until a reload
-  // (CodeRabbit, PR 224). Stop waiting after a while, as Delete does. The
-  // write counts as unconfirmed, so nothing is sent again until the owner
-  // checks, and a retry carries the same save ID and opened version, so the
-  // server refuses a second copy or one over a newer save. If the answer
-  // arrives later after all, Calendar reloads again to show it.
-  function answered(sending: ReturnType<typeof sendChannels>) {
+  // Upstream's fetch waits for the dashboard's afterRequest, which can hold
+  // a question open, and never settles once that has sent the owner on: to
+  // billing after a 402, or after the 406 question about ending the trial.
+  // The editor then stayed locked until a reload (CodeRabbit, PR 224).
+  // - The server's answer stops the clock, so time spent on a question never
+  //   counts as an unanswered write (calendar.answer.ts).
+  // - An answer the dashboard keeps to itself is one of its gates (signed
+  //   out, payment, trial), which refuse before the request reaches the
+  //   save. The editor unlocks at once, with nothing in doubt.
+  // - A request with no answer at all is given up on after a while, as Delete
+  //   does. It counts as unconfirmed: nothing is sent again until the owner
+  //   checks, and a retry carries the same save ID and opened version, so the
+  //   server refuses a second copy or one over a newer save.
+  function answered(send: (request: Parameters<typeof sendChannels>[0]) => Promise<Sent>, late: (result: Sent) => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let late = false;
-    const reload = () => {
-      if (!late || temporary) return;
-      holdOpened();
-      mutate();
-    };
-    sending.then(reload, reload);
-    return Promise.race([sending, new Promise<Awaited<typeof sending>>(resolve => {
+    let gaveUp = false;
+    let keep!: (response: Response) => void;
+    const declined = new Promise<Response>(resolve => { keep = resolve; }).then(async (response): Promise<Sent> => {
+      const body = await response.clone().json().catch(() => null);
+      const message = typeof body?.message === 'string' && body.message ? body.message : notSaved;
+      return { status: 'refused', message, signedOut: response.status === 401 };
+    });
+    const answer = Promise.race([declined, send((url, options) => {
+      watchAnswer(options, { answered: () => clearTimeout(timer), declined: keep });
+      return fetch(url, options);
+    })]);
+    answer.then(result => { if (gaveUp) late(result); }, () => undefined);
+    return Promise.race([answer, new Promise<Sent>(resolve => {
       timer = setTimeout(() => {
-        late = true;
+        gaveUp = true;
         resolve({ status: 'uncertain', message: '' });
       }, unanswered);
     })]).finally(() => clearTimeout(timer));
+  }
+
+  // An answer that came after the editor stopped waiting for it. A refusal
+  // came before any write, so its channels are no longer in doubt and nothing
+  // reloads: signed out, a reload would only ask the owner again. Any other
+  // answer may have saved something, so Calendar reloads to show it.
+  function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
+    if (result.status !== 'refused') {
+      if (!temporary) {
+        holdOpened();
+        mutate();
+      }
+      return;
+    }
+    if (!edit.active || edit.sent !== sent || !batch.every(({ id }) => edit.uncertain.has(id))) return;
+    for (const { id } of batch) edit.uncertain.delete(id);
+    conclude(result, batch, remaining);
+  }
+
+  // What an answer that saved nothing certain means for the editor.
+  function conclude(result: Exclude<Sent, { status: 'saved' }>, batch: Batch, remaining: Batch) {
+    const staleResult = 'stale' in result && result.stale;
+    // Stale for the whole editor only when nothing has been saved from it.
+    if (staleResult && result.status === 'refused') {
+      if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
+      else edit.stale = true;
+    }
+    const earlier = result.status === 'earlier' ? result.ids : [];
+    for (const id of earlier) edit.saved.set(id, null);
+    // The conflict may follow a partial write. Absence from its receipt
+    // is not a refusal, and a competing write could still be in flight.
+    if (result.status !== 'refused') {
+      for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
+    }
+    const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
+    // Signed out, a refresh would only fail again and ask the owner again.
+    const away = result.status === 'refused' && result.signedOut;
+    const message = result.status === 'earlier'
+      ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
+      : away ? signedOut : !staleResult ? result.message
+        : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
+    warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
+      .filter(Boolean).join(' '), earlier);
+    if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
   }
 
   async function write(data: Save, action: (id: string) => Action, writes: { sent: boolean }) {
@@ -295,32 +357,12 @@ export function useCalendarSave(
         return false;
       }
       writes.sent = true;
-      const result = await answered(sendChannels(fetch, data, batch, loaded, edit.saveIds));
+      const sent = ++edit.sent;
+      const result = await answered(request => sendChannels(request, data, batch, loaded, edit.saveIds),
+        answer => late(answer, batch, remaining, sent));
       if (!edit.active) return false;
       if (result.status !== 'saved') {
-        const staleResult = 'stale' in result && result.stale;
-        // Stale for the whole editor only when nothing has been saved from it.
-        if (staleResult && result.status === 'refused') {
-          if (edit.saved.size) for (const { id } of batch) edit.changed.add(id);
-          else edit.stale = true;
-        }
-        const earlier = result.status === 'earlier' ? result.ids : [];
-        for (const id of earlier) edit.saved.set(id, null);
-        // The conflict may follow a partial write. Absence from its receipt
-        // is not a refusal, and a competing write could still be in flight.
-        if (result.status !== 'refused') {
-          for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
-        }
-        const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
-        // Signed out, a refresh would only fail again and ask the owner again.
-        const away = result.status === 'refused' && result.signedOut;
-        const message = result.status === 'earlier'
-          ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : away ? signedOut : !staleResult ? result.message
-            : edit.stale ? stale : result.status === 'refused' ? staleSome : staleUnsure;
-        warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
-          .filter(Boolean).join(' '), earlier);
-        if ((edit.saved.size || edit.uncertain.size || edit.stale) && !away) refresh();
+        conclude(result, batch, remaining);
         return false;
       }
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
