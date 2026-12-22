@@ -431,9 +431,11 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
-const Steps: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week, onSaved }) => {
+const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => void }> = ({ week, problem, onSaved }) => {
   const { steps, plan } = week;
   const [another, setAnother] = useState(false);
+  // open again after the first channel too, while one still needs something
+  const connecting = steps.trial && (another || problem || week.channels.some((c) => c.state === 'unfinished'));
   const ready = week.channels.find((c: FirstWeekChannel) => c.state === 'ready');
   const next = !steps.trial ? 1 : !steps.channel ? 2 : !steps.post ? 3 : !steps.published ? 4 : 5;
   const out = week.post?.state === 'published' ? week.post : null;
@@ -453,9 +455,9 @@ const Steps: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week,
         <Link href="/plan" className={clsx(primaryButton, 'self-start')}>Open Plan and usage</Link>
       </Step>
       <Step
-        number={2} title="Connect your first channel" done={steps.channel} open={next === 2 || another}
+        number={2} title="Connect your first channel" done={steps.channel} open={next === 2 || connecting}
         summary={steps.channel && ready ? ready.name : undefined}
-        action={steps.trial && steps.channel && !another && (
+        action={steps.trial && steps.channel && !connecting && (
           <button
             type="button" className={clsx(textLink, '-mb-[8px] min-h-[44px] self-start text-[14px]')}
             onClick={() => {
@@ -558,7 +560,7 @@ export const FirstWeekPage: FC = () => {
         <div className="h-[160px] animate-pulse rounded-[18px] bg-newBgLineColor" aria-busy="true" />
       ) : (
         <>
-          {arrived?.problem && !week.steps.channel && !week.channels.some((c) => c.state === 'unfinished') && (
+          {arrived?.problem && !week.channels.some((c) => c.state === 'unfinished') && (
             <Notice tone="attention" testId="first-week-problem">
               Your channel wasn’t connected. Choose it below to see what it needs, then try again.{' '}
               <HelpLink href="/help.html">Help with connecting</HelpLink>
@@ -582,7 +584,7 @@ export const FirstWeekPage: FC = () => {
               </div>
             </div>
           )}
-          <Steps week={week} onSaved={saved} />
+          <Steps week={week} problem={!!arrived?.problem} onSaved={saved} />
           <Reminders week={week} />
           <div
             id="first-week-more" tabIndex={-1}

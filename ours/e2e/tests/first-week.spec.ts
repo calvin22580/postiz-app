@@ -250,6 +250,17 @@ test('says what to do when something is in the way', async ({ page }) => {
   await page.goto('/first-week');
   await step(page, 2).getByRole('button', { name: 'Connect another channel' }).click();
   await expect(step(page, 2).getByRole('button', { name: 'Facebook Page' })).toBeVisible();
+  // and one that was refused: the page says so and opens the choices again
+  await page.goto('/first-week?problem=1');
+  await expect(page.getByTestId('first-week-problem')).toContainText('Your channel wasn’t connected');
+  await expect(step(page, 2).getByRole('button', { name: 'Facebook Page' })).toBeVisible();
+  await expect(step(page, 2).getByRole('button', { name: 'Connect another channel' })).toHaveCount(0);
+  // or still needs a Page to be chosen
+  const second = await connectSandbox(orgId, { inBetweenSteps: true });
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-unfinished')).toBeVisible();
+  await query(`delete from "Integration" where id = $1`, [second]);
+  await page.goto('/first-week');
 
   // a waiting post whose channel was signed out
   await step(page, 3).getByRole('button', { name: 'Start with an empty post' }).click();

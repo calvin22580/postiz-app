@@ -160,6 +160,8 @@ describe('what counts as done', () => {
     expect(repository.update).toHaveBeenCalledTimes(1);
     expect(repository.update.mock.calls[0][1]).toEqual({
       startedAt: at(-2), trialEndsAt: at(12), channelAt: at(-1), scheduledAt: at(-1),
+      // the trial has just started: the sweep looks now, for a prompt welcome
+      checkAt: now,
     });
     await service.overview(org, true);
     expect(repository.update).toHaveBeenCalledTimes(1);
@@ -228,6 +230,9 @@ describe('the two questions', () => {
     expect(await question({ ...started(50, { paidAt: at(-31) }), plan: trial({ status: 'active' }) })).toBeUndefined();
     // nothing to stay after when there was no trial
     expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'active', trialEndsAt: null }) })).toBeUndefined();
+    // but leaving still says something
+    expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'canceling', trialEndsAt: null }) }))
+      .toBe('Why did you decide not to stay?');
   });
   it('is quiet when switched off, and takes only its own answers', async () => {
     const { service, repository } = setup(started(4));

@@ -117,8 +117,9 @@ export class FirstWeekService {
     const data = Object.fromEntries(
       Object.entries(seen).filter(([key, value]) => +(value ?? 0) !== +((row as OursFirstWeek)[key as keyof OursFirstWeek] ?? 0))
     ) as Prisma.OursFirstWeekUpdateManyMutationInput;
-    // a plan that starts (again) after the sweep had finished with this one
-    if (!row.checkAt && (data.startedAt || (row.leftAt && !seen.leftAt))) data.checkAt = now;
+    // a plan that starts is looked at now, for a prompt welcome, and so is one
+    // that carries on after the sweep had finished with it
+    if (data.startedAt || (!row.checkAt && row.leftAt && !seen.leftAt)) data.checkAt = now;
     if (Object.keys(data).length) await this._repository.update(orgId, data);
 
     const post = shownPost(posts, ready);
@@ -230,12 +231,12 @@ export class FirstWeekService {
 
   // The question to ask now, if any: one on day 3, one when they have paid
   // or cancelled. Each is asked for a while, not for ever. Without a free
-  // trial there was nothing to decide at the end of it.
+  // trial there was no staying to decide.
   private async question(row: OursFirstWeek, now: Date) {
     if (!questionsOn() || !row.startedAt) return null;
     const ended = row.leftAt ?? row.paidAt;
     const key = row.leftAt ? 'leave' as const : ended ? 'stay' as const : 'start' as const;
-    const asks = ended ? +now < +ended + 30 * DAY && !!row.trialEndsAt : +now >= +row.startedAt + 3 * DAY;
+    const asks = ended ? +now < +ended + 30 * DAY && !!(row.leftAt || row.trialEndsAt) : +now >= +row.startedAt + 3 * DAY;
     if (!asks) return null;
     const answered = await this._repository.answered(row.organizationId);
     if (answered.includes(key) || (ended && answered.some((a) => a !== 'start'))) return null;
