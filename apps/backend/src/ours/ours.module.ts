@@ -70,6 +70,9 @@ import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/log
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { HealthController } from '@gitroom/backend/ours/health.controller';
+import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
+import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -86,10 +89,11 @@ const authenticatedController = [
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks)
+// their webhooks), or are kept from visitors by our Worker (health)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
+  HealthController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -143,6 +147,8 @@ const publicController = [
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
     ConnectorService,
     ConnectorRepository,
+    HealthService,
+    HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
     // routes (global, so upstream's modules need no change)
     {
