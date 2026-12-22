@@ -867,7 +867,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
-      if (post?.creationMethod === 'MCP' || cardHeld(item.id) || droppedInOwnCell(props.getDate, display, post && postDates.get(post))) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving, nor back in its own cell (QA R19-004)
+      if (!post || post.creationMethod === 'MCP' || cardHeld(item.id) || droppedInOwnCell(props.getDate, display, item.date || postDates.get(post))) return; // OURS (2026-12-15): only the editor checks the opened version; (2026-12-22) not while its last move or deletion is saving, nor back in the dragged card's own cell, a repeating post's occurrence included (QA R19-004), nor once the card has left the calendar's posts (no unversioned move)
       const dropDate = () => calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
       let getDate = dropDate(); // OURS (2026-12-21)
       let action: 'schedule' | 'update' = 'schedule';

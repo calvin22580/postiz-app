@@ -31,14 +31,17 @@ export function calendarDropDate(cell: Dayjs, display: string, post?: Dayjs, now
 // (QA R19-004). "Its cell" is worked out as upstream's CalendarColumn picks
 // the posts it shows: the hour in Week, the minute's slot in Day, the day
 // in Month. A drop on any other cell is unchanged.
-export function droppedInOwnCell(cell: Dayjs, display: string, post?: Dayjs) {
-  if (!post?.isValid()) return false;
+// `card` is the dragged card's own date: the date of the cell it is shown in,
+// or the post's date. Every occurrence of a repeating post shares one id, so
+// the post's date alone would be its first occurrence's cell.
+export function droppedInOwnCell(cell: Dayjs, display: string, card?: Dayjs) {
+  if (typeof card?.isValid !== 'function' || !card.isValid()) return false;
   if (display === 'week') {
-    const time = post.valueOf();
+    const time = card.valueOf();
     return time >= cell.startOf('hour').valueOf() && time < cell.endOf('hour').valueOf();
   }
   const format = display === 'day' ? 'YYYY-MM-DD HH:mm' : 'DD/MM/YYYY';
-  return post.format(format) === cell.format(format);
+  return card.format(format) === cell.format(format);
 }
 
 type Translate = (key: string, fallback: string) => string;
