@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { factKey, groundFacts, needsOwnYes, RawFact, repeatsFact, similarFacts, withoutRepeats } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
 import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
@@ -124,21 +124,28 @@ describe('facts from a website', () => {
     expect(similarFacts(shop, { category: 'area', value: 'In the old town' })).toBe(false);
   });
 
-  it('leaves out facts that repeat another one, and never all of them', () => {
-    const text = 'Loaves cost £4. Loaves cost from £4. A loaf is four pounds.';
+  it('takes a second look: one of each stays, and facts their quote doesn’t show go', () => {
+    const lines = ['Loaves cost £4.', 'Loaves cost from £4.', 'A loaf is four pounds.'];
     const { facts } = groundFacts(
-      ['Loaves cost £4.', 'Loaves cost from £4.', 'A loaf is four pounds.'].map((quote, i) => raw({ category: ['price', 'product', 'service'][i], value: quote, quote })),
-      [page({ text })],
+      lines.map((quote, i) => raw({ category: ['price', 'product', 'service'][i], value: quote, quote })),
+      [page({ text: lines.join(' ') })],
       NOW
     );
     expect(facts).toHaveLength(3);
-    const left = (...repeats: [unknown, unknown][]) => withoutRepeats(facts, repeats.map(([fact, keep]) => ({ fact, keep }) as object)).map((f) => facts.indexOf(f) + 1);
-    expect(left()).toEqual([1, 2, 3]);
-    expect(left([1, 2])).toEqual([2, 3]);
-    expect(left([1, 2], [3, 1])).toEqual([2]);
-    expect(left([1, 2], [2, 1])).toEqual([2, 3]);
-    expect(left([1, 2], [2, 3], [3, 1])).toEqual([3]);
-    expect(left([1, 1], [2, 9], [0, 1], ['x', 1], [undefined, 2])).toEqual([1, 2, 3]);
+    const left = (repeats: [unknown, unknown, boolean?][], unproven: number[] = []) =>
+      lookedOver(facts, { repeats: repeats.map(([fact, keep, disagree]) => ({ fact, keep, disagree })) as never, unproven });
+    const which = (...args: Parameters<typeof left>) => left(...args).map((f) => lines.indexOf(f.value) + 1);
+    expect(lookedOver(facts, {})).toEqual(facts);
+    expect(which([[1, 2]])).toEqual([2, 3]);
+    expect(which([[1, 2], [3, 1]])).toEqual([2]);
+    expect(which([[1, 2], [2, 1]])).toEqual([2, 3]);
+    expect(which([[1, 2], [2, 3], [3, 1]])).toEqual([3]);
+    expect(which([[1, 1], [2, 9], [0, 1], ['x', 1], [undefined, 2]])).toEqual([1, 2, 3]);
+    // nothing goes in favour of a fact that goes itself
+    expect(which([[1, 2]], [2, 9])).toEqual([1, 3]);
+    expect(left([[1, 2]])[0]).toMatchObject({ value: lines[1], otherValue: null });
+    expect(left([[1, 2, true]])[0]).toMatchObject({ value: lines[1], otherValue: lines[0], otherUrl: 'https://a.example/classes', otherUntil: null });
+    expect(needsOwnYes({ category: 'service', value: 'Open to all', otherValue: 'Members only' })).toBe(true);
   });
 
   it('asks for a yes of its own for prices, offers, dates and credentials', () => {
@@ -244,21 +251,17 @@ describe('asking Claude', () => {
     await expect(none).rejects.toMatchObject({ usages: [expect.anything(), expect.anything()] });
   });
 
-  it('asks which facts repeat another one, by number', async () => {
-    const c = client([text({ repeats: [{ fact: 2, keep: 1 }] })]);
+  it('looks over the facts and their quotes, by number', async () => {
+    const answer = { repeats: [{ fact: 2, keep: 1, disagree: false }], unproven: [1] };
+    const c = client([text(answer)]);
     const learner = new AnthropicBusinessLearner(c, 's', 'b');
-    const { facts } = groundFacts(
-      [raw({ value: 'Classes cost from £45.', quote: 'Classes cost £45 each' }), raw({ category: 'service', value: 'Latte art classes', quote: 'Latte art classes' })],
-      [page({ text: 'Latte art classes. Classes cost £45 each.' })],
-      NOW
-    );
-    expect(facts).toHaveLength(2);
-    expect((await learner.findRepeats(facts)).repeats).toEqual([{ fact: 2, keep: 1 }]);
+    const { facts } = groundFacts([raw(), raw({ category: 'how-it-works', value: 'Beans are roasted twice a week', quote: 'Our beans are roasted twice a week' })], [page()], NOW);
+    expect((await learner.lookOver(facts)).found).toEqual(answer);
     expect(c.sent[0].model).toBe('b');
     const [result, ask] = c.sent[0].messages[2].content;
-    expect(JSON.parse(result.content)[1]).toMatchObject({ fact: 2, kind: 'service', value: 'Latte art classes' });
-    expect(ask.text).not.toContain('Latte');
-    expect((await learner.findRepeats(facts.slice(1))).repeats).toEqual([]);
+    expect(JSON.parse(result.content)[1]).toMatchObject({ fact: 2, value: 'Beans are roasted twice a week', quote: 'Our beans are roasted twice a week' });
+    expect(ask.text).not.toContain('Beans');
+    expect((await learner.lookOver([])).found).toEqual({});
     expect(c.sent).toHaveLength(1);
   });
 
@@ -385,11 +388,13 @@ describe('the facts bank', () => {
     const { service, repo } = bank([
       stored({ id: 'a', status: 'turned-down' }),
       stored({ id: 'b', status: 'replaced', category: 'price', value: 'Cuts from £20', quote: 'Cuts start at £20 for everyone' }),
+      stored({ id: 'c', status: 'confirmed', category: 'price', value: 'A room is £250 a night', otherValue: 'A room is £275 a night' }),
     ]);
     const found = (value: string, category = 'service', quote = 'something else entirely') => ({ category, value, quote }) as never;
     const count = await service.suggest('org', [
       found('Classes in latte art'),
       found('Haircuts: from £20 a head', 'price', 'Cuts start at £20 for everyone'),
+      found('A room is £275 a night', 'price'),
       found('Private tasting evenings'),
     ]);
     expect(count).toBe(1);
@@ -449,7 +454,7 @@ describe('a whole read', () => {
         name: 'demo',
         readFacts: (p) => demo.readFacts(p),
         readVoice: (i) => demo.readVoice(i),
-        findRepeats: () => demo.findRepeats(),
+        lookOver: (f) => demo.lookOver(f),
         ...learner,
       });
     return { run, service, readings, facts, profiles, memory, usage, plans, startedAt };
@@ -480,14 +485,15 @@ describe('a whole read', () => {
     expect(t.readings.finish).toHaveBeenCalled();
   });
 
-  it('suggests one of the facts that repeat each other, and all of them when that can’t be checked', async () => {
-    const all = setUp({ findRepeats: async () => { throw new LearnerError('busy', [{ provider: 'anthropic', model: 'm' } as never]); } });
+  it('asks which of two pages is right, and about every fact when the second look fails', async () => {
+    const all = setUp({ lookOver: async () => { throw new LearnerError('busy', [{ provider: 'anthropic', model: 'm' } as never]); } });
     await all.run();
     expect(all.usage.logCall).toHaveBeenCalledTimes(1);
-    const values = (t: typeof all) => (t.facts.suggest.mock.calls[0][1] as { value: string }[]).map((f) => f.value);
-    const once = setUp({ findRepeats: async () => ({ repeats: [{ fact: 1, keep: 2 }], usages: [] }) });
-    await once.run();
-    expect(values(once)).toEqual(values(all).slice(1));
+    const prices = (t: typeof all) => (t.facts.suggest.mock.calls[0][1] as { category: string }[]).filter((f) => f.category === 'price');
+    expect(prices(all)).toHaveLength(2);
+    const looked = setUp();
+    await looked.run();
+    expect(prices(looked)).toEqual([expect.objectContaining({ value: expect.stringContaining('£45'), otherValue: expect.stringContaining('£40') })]);
   });
 
   it('gives the allowance back and says why when it learned nothing', async () => {

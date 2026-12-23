@@ -279,10 +279,12 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const [until, setUntil] = useState(fact.trueUntil || '');
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
+  // the website says two things, and the owner knows which is right
+  const other = waiting && fact.otherUrl ? fact.otherValue : null;
 
-  const run = async (path: string, done: string, body?: object) => {
+  const run = async (path: string, done: string, body?: object, method: 'POST' | 'PUT' = 'POST') => {
     setBusy(true);
-    const problem = await act(path, 'POST', body);
+    const problem = await act(path, method, body);
     setBusy(false);
     toaster.show(problem || done, problem ? 'warning' : 'success');
   };
@@ -316,6 +318,15 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
             </span>
             <Source fact={fact} pages={pages} />
           </div>
+          {other && (
+            <p className="border-l-2 border-newBorder pl-[14px] text-[14px] leading-[1.5]" data-testid="learning-other">
+              Another page,{' '}
+              <a href={fact.otherUrl!} target="_blank" rel="noopener noreferrer" className="underline">
+                {pageLabel(fact.otherUrl!, pages)}
+              </a>
+              , says: “{other}” Which is right?
+            </p>
+          )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
             {fact.status !== 'confirmed' && (
               <button
@@ -323,7 +334,16 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 className={waiting ? outline : quiet}
                 onClick={() => run('/facts/confirm', 'We’ll use it in your posts', { ids: [fact.id] })}
               >
-                {waiting ? 'Yes, that’s right' : 'It is right, use it'}
+                {other ? 'The first one' : waiting ? 'Yes, that’s right' : 'It is right, use it'}
+              </button>
+            )}
+            {other && (
+              <button
+                type="button"
+                className={outline}
+                onClick={() => run(`/facts/${fact.id}`, 'We’ll use it in your posts', { value: other, trueUntil: fact.otherUntil }, 'PUT')}
+              >
+                The second one
               </button>
             )}
             <button type="button" className={quiet} onClick={() => setEditing(true)}>
@@ -335,7 +355,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 className={quiet}
                 onClick={() => run(`/facts/${fact.id}/turn-down`, waiting ? 'We won’t use it' : 'We’ve stopped using it')}
               >
-                {waiting ? 'Not right' : 'Stop using it'}
+                {other ? 'Neither' : waiting ? 'Not right' : 'Stop using it'}
               </button>
             )}
           </div>

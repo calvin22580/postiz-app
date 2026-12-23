@@ -65,10 +65,13 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await page.getByTestId('learning-group-do').getByRole('button', { name: 'All 3 are right' }).click();
     await expect(page.getByTestId('learning-group-do')).toHaveCount(0);
 
-    // a price needs its own yes, on the screen and on the server
+    // a price needs its own yes, on the screen and on the server. Two pages
+    // give a different one, so the owner says which is right
     await page.getByRole('button', { name: 'Prices, offers, dates and awards' }).click();
     const price = page.getByTestId('learning-group-one-by-one');
-    await expect(price.getByTestId('learning-fact')).toContainText('£45');
+    await expect(price.getByTestId('learning-fact')).toHaveCount(1);
+    await expect(price.getByTestId('learning-fact-text')).toContainText('£45');
+    await expect(price.getByTestId('learning-other')).toContainText('Another page, About Slow Corner, says: “Classes cost £40 each');
     await expect(price.getByRole('button', { name: /are right/ })).toHaveCount(0);
     const { facts } = await overview();
     const bulk = await page.request.post(`${BACKEND}/ours/learning/facts/confirm`, {
@@ -76,7 +79,7 @@ test('reads a whole website, then the owner says what is right', async ({ page }
       data: { ids: facts.suggested.map((f: { id: string }) => f.id) },
     });
     expect(bulk.status()).toBe(400);
-    await price.getByRole('button', { name: 'Yes, that’s right' }).click();
+    await price.getByRole('button', { name: 'The second one' }).click();
     await expect(price).toHaveCount(0);
 
     // in their own words
@@ -121,7 +124,7 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(page.getByTestId('learning-confirmed')).toContainText('We can use 7 facts in your posts');
     await expect(page.getByTestId('learning-turned-down')).toBeVisible();
     const after = await overview();
-    expect(after.facts.suggested.map((f: { value: string }) => f.value).join()).not.toMatch(/2021|twice a month|£45/);
+    expect(after.facts.suggested.map((f: { value: string }) => f.value).join()).not.toMatch(/2021|twice a month|£4/);
 
     // the same read filled in the business profile
     await page.goto('/business-profile');

@@ -17,6 +17,9 @@ const FACT_SELECT = {
   quote: true,
   statedOn: true,
   trueUntil: true,
+  otherValue: true,
+  otherUrl: true,
+  otherUntil: true,
   status: true,
 } as const;
 
@@ -92,7 +95,7 @@ export class BusinessFactRepository {
       const saved = await tx.oursBusinessFact.upsert({
         where: { organizationId_matchKey: { organizationId: orgId, matchKey } },
         create: { organizationId: orgId, value: fact.value, matchKey, ...data },
-        update: { ...data, sourceUrl: null, quote: null, statedOn: null, replacedById: null },
+        update: { ...data, sourceUrl: null, quote: null, statedOn: null, otherValue: null, otherUrl: null, otherUntil: null, replacedById: null },
         select: FACT_SELECT,
       });
       if (replaces && replaces !== saved.id) {

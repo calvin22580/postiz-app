@@ -20,8 +20,13 @@ export interface LearnedFact {
   // the date on the page, and the last day it is true (YYYY-MM-DD)
   statedOn: string | null;
   trueUntil: string | null;
+  // what another page says instead, when the two can't both be right
+  otherValue: string | null;
+  otherUrl: string | null;
+  otherUntil: string | null;
   status: FactStatus;
-  // prices, offers, dates and credentials are confirmed one by one
+  // prices, offers, dates, credentials and pages that disagree are confirmed
+  // one by one
   needsOwnYes: boolean;
   // its last day has passed, so posts no longer use it
   over: boolean;

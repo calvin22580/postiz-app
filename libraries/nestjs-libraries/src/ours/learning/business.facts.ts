@@ -72,6 +72,10 @@ export interface FoundFact {
   quote: string;
   statedOn: string | null;
   trueUntil: string | null;
+  // what another page says instead, when the two can't both be right
+  otherValue: string | null;
+  otherUrl: string | null;
+  otherUntil: string | null;
   matchKey: string;
 }
 
@@ -85,8 +89,8 @@ export const factKey = (value: string) =>
 // for ("free", "insured", "best"), and some more.
 const CLAIM = /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees)\b/i;
 const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
-export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null }) =>
-  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || makesClaim(f.value);
+export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null; otherValue?: string | null }) =>
+  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value);
 
 // These go out of date, so an old post is no source for them.
 const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
@@ -223,26 +227,39 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       quote: String(raw.quote).trim(),
       statedOn: page!.publishedOn || null,
       trueUntil: raw.until || null,
+      otherValue: null,
+      otherUrl: null,
+      otherUntil: null,
       matchKey: factKey(raw.value),
     });
   }
   return { facts, dropped };
 };
 
-// A fact to leave out and the one to keep instead, by their numbers in the list
-export interface RawRepeat {
-  fact?: number;
-  keep?: number;
+// A second look at the facts, by their numbers in the list: the ones another
+// fact makes unnecessary, and the ones whose quote doesn't show them.
+export interface LookOver {
+  repeats?: { fact?: number; keep?: number; disagree?: boolean }[];
+  unproven?: number[];
 }
 
-// Of facts that say the same, or disagree, one always stays.
-export const withoutRepeats = (facts: FoundFact[], repeats: RawRepeat[]) => {
+// It can only leave facts out. Of facts that say the same one always stays,
+// and when two can't both be right it carries what the other one says.
+export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver) => {
+  const proven = (n?: number) => !!facts[Number(n) - 1] && !unproven.includes(n!);
   const instead = new Map<number, number>();
   const kept = (n: number): number => (instead.has(n) ? kept(instead.get(n)!) : n);
-  for (const { fact, keep } of repeats) {
-    if (facts[Number(fact) - 1] && facts[Number(keep) - 1] && !instead.has(fact!) && kept(keep!) !== fact) instead.set(fact!, keep!);
+  const other = new Map<number, FoundFact>();
+  for (const { fact, keep, disagree } of repeats) {
+    if (!proven(fact) || !proven(keep) || instead.has(fact!) || kept(keep!) === fact) continue;
+    instead.set(fact!, keep!);
+    if (disagree) other.set(kept(keep!), facts[fact! - 1]);
   }
-  return facts.filter((_, i) => !instead.has(i + 1));
+  return facts.flatMap((f, i) => {
+    if (!proven(i + 1) || instead.has(i + 1)) return [];
+    const says = other.get(i + 1);
+    return [says ? { ...f, otherValue: says.value, otherUrl: says.sourceUrl, otherUntil: says.trueUntil } : f];
+  });
 };
 
 // YYYY-MM-DD within the next five years or in the past, otherwise nothing.

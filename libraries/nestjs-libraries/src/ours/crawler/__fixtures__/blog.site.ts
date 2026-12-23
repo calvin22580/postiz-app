@@ -32,7 +32,7 @@ export const BLOG_SITE: Record<string, string> = {
   '/about': page(
     'About Slow Corner',
     `<h1>Our story</h1><p>We opened in 2021 because we couldn't find a coffee shop in Exampleford that didn't rush us out of the door. Everything we do still comes back to that.</p>
-    <p>We buy beans from four small farms and we pay them directly. We also run <a href="/classes/latte-art">latte art classes</a> for beginners.</p>`
+    <p>We buy beans from four small farms and we pay them directly. We also run <a href="/classes/latte-art">latte art classes</a> for beginners. Classes cost £40 each and run on the first Sunday of the month.</p>`
   ),
   '/prices': page('Prices', '<div id="app"></div>').replace(/<footer>.*<\/footer>/, ''),
   '/classes/latte-art': page(

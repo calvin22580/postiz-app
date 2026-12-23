@@ -3,12 +3,13 @@
 // the page, so they pass the same checks. What it learns is labelled as a
 // demo in the app.
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { FactCategory, RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FactCategory, FoundFact, RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
+import { wordsOf } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import {
   BusinessLearner,
   FactsOutput,
-  RepeatsOutput,
+  LookOverOutput,
   VoiceInput,
   VoiceOutput,
 } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
@@ -58,7 +59,13 @@ export class DemoBusinessLearner implements BusinessLearner {
     };
   }
 
-  async findRepeats(): Promise<RepeatsOutput> {
-    return { repeats: [], usages: [] };
+  // The same words with another number in them
+  async lookOver(facts: FoundFact[]): Promise<LookOverOutput> {
+    const words = facts.map((f) => [...wordsOf(f.value)].sort().join(' '));
+    const repeats = words.flatMap((w, i) => {
+      const first = words.indexOf(w);
+      return first < i ? [{ fact: i + 1, keep: first + 1, disagree: true }] : [];
+    });
+    return { found: { repeats }, usages: [] };
   }
 }

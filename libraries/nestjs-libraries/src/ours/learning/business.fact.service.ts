@@ -44,7 +44,8 @@ export class BusinessFactService {
   }
 
   // What a read of the website found. A fact much like one the owner has
-  // already answered, or read from the same words, isn't asked again.
+  // already answered, or read from the same words, isn't asked again. Asked
+  // which of two pages is right, they answered for both.
   async suggest(orgId: string, found: FoundFact[]) {
     const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
     const fresh = found.filter(
@@ -52,6 +53,7 @@ export class BusinessFactService {
         !answered.some(
           (a) =>
             similarFacts(a, f) ||
+            (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
             (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote))
         )
     );
