@@ -292,6 +292,18 @@ describe('memory keepers', () => {
     expect(workspace.refusals).toHaveLength(1);
   });
 
+  it('the plain-call version learns nothing from an unfinished answer', async () => {
+    const changes = [{ action: 'save', path: '/memories/voice/calm.md', file: file('Keep it calm; no exclamation marks.') }];
+    const message = reply([{ type: 'text', text: JSON.stringify({ changes, summary: 'One lesson.' }) }], 'schema_enforcement_failed');
+    const client = { beta: { messages: { stream: vi.fn(() => ({ finalMessage: async () => message })) } } };
+    const workspace = new MemoryWorkspace([], [], known);
+    await expect(new PlainMemoryKeeper(client as never, 'claude-haiku-5-5').keep({ signals, workspace })).rejects.toMatchObject({
+      message: expect.stringContaining('schema_enforcement_failed'),
+      usages: [expect.objectContaining({ inputTokens: 1000 })],
+    });
+    expect(workspace.changes().saved).toEqual([]);
+  });
+
   it('the demo keeper learns by rule, labelled', async () => {
     const workspace = new MemoryWorkspace([], [], known);
     const out = await new DemoMemoryKeeper().keep({ signals, workspace });
