@@ -130,6 +130,13 @@ describe('Autumn plan screen', () => {
     }
   });
 
+  it('still offers the refund, and nothing else, when billing can’t be reached', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-02-03', refundUntil: '2027-01-17', current: false })));
+    mount();
+    expect(await screen.findByTestId('plan-refund-cancel')).toBeTruthy();
+    for (const gone of ['plan-manage-billing', 'plan-cancel', 'plan-start']) expect(screen.queryByTestId(gone)).toBeNull();
+  });
+
   it('uses the words the EU asks for, for customers there', async () => {
     request.mockResolvedValueOnce(reply(plan({ country: 'IE' })));
     confirm.mockResolvedValueOnce(false);
@@ -146,17 +153,34 @@ describe('Autumn plan screen', () => {
     const button = await screen.findByTestId('plan-start') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     const pick = screen.getByTestId('plan-country');
+    expect(text(document.getElementById(pick.getAttribute('aria-describedby')!)!)).toBe('Choose it to carry on.');
     fireEvent.change(pick, { target: { value: 'FR' } });
-    expect(text(screen.getByTestId('plan-country-closed'))).toContain('We can’t offer Standard in France yet, so please don’t give us your card details. We’re working on opening to the EU');
+    expect(text(screen.getByTestId('plan-country-closed'))).toContain('We can’t offer Standard in France at the moment. Would you like us to open there? Email support@kanosena.com and tell us your country.');
     expect(screen.queryByTestId('plan-start')).toBeNull();
     expect(screen.queryByTestId('plan-agreement')).toBeNull();
+    expect(screen.queryByTestId('plan-trial-offer')).toBeNull();
+    expect(text(document.getElementById(pick.getAttribute('aria-describedby')!)!)).toContain('France');
     fireEvent.change(pick, { target: { value: 'RU' } });
-    expect(text(screen.getByTestId('plan-country-closed'))).not.toContain('EU');
+    expect(text(screen.getByTestId('plan-country-closed'))).not.toContain('Email');
     fireEvent.change(pick, { target: { value: 'US' } });
     expect(screen.queryByTestId('plan-country-closed')).toBeNull();
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(screen.getByTestId('plan-start'));
     await waitFor(() => expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"US"}' }));
+  });
+
+  it('takes up the suggested country once the account is set up, unless one was chosen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      request.mockResolvedValueOnce(reply(plan({ ...none, status: 'setting-up', country: null, agreement: null })))
+        .mockImplementation(async () => reply(plan({ ...none, trialOffer: 14, country: 'FR' })));
+      mount();
+      await screen.findByTestId('plan-setting-up');
+      await act(() => vi.advanceTimersByTimeAsync(6000));
+      expect(text(await screen.findByTestId('plan-country-closed'))).toContain('France');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets an admin cancel during the trial, without a charge', async () => {

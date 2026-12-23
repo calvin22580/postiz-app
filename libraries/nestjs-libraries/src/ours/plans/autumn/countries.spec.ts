@@ -1,6 +1,6 @@
 // OURS (2026-12-23): where Standard is sold.
 import { describe, expect, it } from 'vitest';
-import { closedCountries, COUNTRIES, EEA, HOME } from './countries';
+import { closedCountries, COUNTRIES, EEA, EU_VAT, HOME } from './countries';
 
 describe('countries', () => {
   it('lists every country code once, each with a name', () => {
@@ -18,6 +18,12 @@ describe('countries', () => {
       expect(closedCountries({ OURS_SELL_IN_EEA: 'true' })).not.toContain(code);
     }
     for (const code of [...HOME, 'US', 'CH', 'AU']) expect(closedCountries({})).not.toContain(code);
-    expect(closedCountries({ OURS_SELL_IN_EEA: 'true' })).toContain('KP');
+    expect(closedCountries({ OURS_SELL_IN_EEA: 'true' })).toEqual(['BY', 'CU', 'IR', 'KP', 'RU', 'SY']);
+  });
+
+  it('counts only the 27 members for the EU’s VAT', () => {
+    expect(EU_VAT).toHaveLength(27);
+    expect(new Set(EEA).size).toBe(37);
+    for (const code of ['NO', 'IS', 'LI', 'RE', 'AX']) expect(EU_VAT).not.toContain(code);
   });
 });

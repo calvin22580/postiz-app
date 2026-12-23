@@ -118,7 +118,9 @@ Schedule 23). Everyone is told the same thing; nobody is asked which they are.
 - **The full details**, one click away in the same box.
 - **The button** says that starting means paying ("Start free trial, then pay
   £29 a month"). There is no button without the box.
-- **The email** sent when the plan starts carries both, word for word.
+- **The email** sent when the plan starts carries both, word for word, but for
+  “today”, which it gives as the date. It is sent once for each plan, told apart
+  by when Autumn says it started (`planStartedAt`).
 
 The server writes all of it from the real price, trial length and dates, so the
 screen and the email can't differ. Every line is a promise: the 14-day refund
@@ -140,7 +142,7 @@ again, and emails the owner: the payment, the last one, the next one, the least
 they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
 that is cancelled, unpaid or closing, or for a trial from before the move, which
 never charges. One that can't be sent is tried again every half hour until the
-payment; one that goes later than promised is logged. **If the price ever goes
+payment, and only one server can send it; one that goes later than promised is logged. **If the price ever goes
 up**, the reminder must say what the last payment was and the difference: change
 `paymentReminder` with it.
 
@@ -250,19 +252,26 @@ paid if that payment first failed). Until the end of the 14th day the plan scree
 offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 `subscription.ts`). Pressing it:
 
-- records when (`refundAskedAt`) and stops new work at once;
-- sets the plan not to renew. If Autumn can't be reached the request still counts;
 - adds a `refund-asked` entry to `ours_billing_review`, emailed to
-  `OURS_BILLING_REVIEW_EMAIL`;
+  `OURS_BILLING_REVIEW_EMAIL`. First, so a request is never lost;
+- records when (`refundAskedAt`) and stops new work at once;
+- sets the plan not to renew. If Autumn can't be reached the request still
+  counts, and the next read of the plan stops the renewal (`sync`);
 - answers the owner by email with the time and the day the money is due back.
 
 **Nothing is refunded by itself.** The person who gets the email, that day if
 they can and always within 14 days:
 
 1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
-   hasn't been taken yet, void the invoice instead.
+   hasn't been taken yet, void the invoice instead. With no invoice in the entry,
+   open the workspace in Autumn's dashboard (its id is in the email, "Organisation"),
+   go to its Stripe customer from there and take this plan's first paid invoice.
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
+
+It isn't offered for a payment that already has an open `refund` or `dispute`
+entry. The days and the request are kept until another plan starts, so a moment
+when Autumn lists no plan can't open a second 14 days.
 
 If a week goes by with no full refund recorded and the entry still open, support
 gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
@@ -483,8 +492,9 @@ a card (`countries.ts`), and the answer is kept in `country`.
 
 - **Closed for good:** Belarus, Cuba, Iran, North Korea, Russia and Syria
   (sanctions).
-- **The EU, Iceland, Liechtenstein and Norway** are closed until
-  `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
+- **The EU, Iceland, Liechtenstein and Norway** stay closed at launch (Calvin,
+  23/12/2026) and open once someone there asks: the screen says to email
+  support@kanosena.com. They open with `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
   appointed and named in the privacy policy (GDPR, Article 27), and the EU's
   "withdraw from contract" button exists. In a closed country the screen says so
   and there is no button; the server refuses too.
@@ -499,9 +509,16 @@ a card (`countries.ts`), and the answer is kept in `country`.
     kept for 10 years.
   - **EU business with a valid VAT number** (check it on the EU's VIES site):
     they account for the VAT themselves.
+  - **The EU's outlying parts** with their own code (Åland, Réunion, Martinique
+    and so on) are outside its VAT area: look up the local rule.
   - **Norway:** VAT once sales there pass NOK 50,000 in 12 months.
   - **Anywhere else:** look up that country's rule for foreign sellers of online
     services before the first payment.
+
+**Before setting `OURS_VAT_REGISTERED=true`:** anyone can buy now, so the price
+shown must include VAT. Change “£29 + VAT” on the plan screen, in
+`standardPrice` and on the plan page to the full amount, and settle with the
+price list what Stripe charges.
 
 The country is what the customer says. Stripe holds the billing address and the
 card's country, which back it up as evidence for tax.

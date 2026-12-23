@@ -11,7 +11,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
-import { AutumnRepository } from './autumn.repository';
+import { AutumnRepository, samePlan } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
 import { REFUND_CHASE_DAYS } from './agreement';
@@ -23,6 +23,7 @@ export type AutumnPlanState = {
   // cancelled, so it ends with its period: always when "canceling", and when
   // an unpaid plan was cancelled too, which "past_due" alone doesn't say
   ending: boolean;
+  startedAt: Date | null;
   trialEndsAt: Date | null;
   periodEnd: Date | null;
   currency: string | null;
@@ -62,7 +63,7 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
     : sub.trial_ends_at != null && sub.trial_ends_at > now ? 'trialing'
     : 'active';
   return {
-    planId: sub ? STANDARD_PLAN_ID : null, status, ending: sub?.canceled_at != null, trialEndsAt: date(sub?.trial_ends_at),
+    planId: sub ? STANDARD_PLAN_ID : null, status, ending: sub?.canceled_at != null, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
     periodEnd: date(sub?.current_period_end), currency: customer.currency ?? null, balances,
   };
 }
@@ -249,7 +250,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   async sync(organizationId: string) {
     const readAt = new Date();
     const read = planState(await autumn.getCustomer(organizationId), +readAt);
-    let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
+    const row = await this.repository.find(organizationId);
+    let plan = settledPlan(row, read, readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).
     // OURS (2026-12-22): a trial started that way would charge the card at
@@ -263,6 +265,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         plan = { ...plan, status: 'canceling', ending: true };
       }
     }
+    // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
+    // reached. A person ends the plan too, so a failure waits for the next read.
+    if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
+      try {
+        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+        plan = { ...plan, status: plan.status === 'past_due' ? 'past_due' : 'canceling', ending: true };
+      } catch {
+        this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
+      }
+    }
     await this.keep(organizationId, plan, readAt);
     return plan;
   }
@@ -271,6 +283,6 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // changes its status, tells the business (notices.ts).
   async keep(organizationId: string, plan: AutumnPlanState, readAt: Date) {
     const before = await this.repository.save(organizationId, plan, readAt);
-    if (before) await this.notices.changed(organizationId, before, plan);
+    if (before) await this.notices.changed(organizationId, before, plan, readAt);
   }
 }

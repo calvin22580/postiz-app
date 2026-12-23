@@ -56,22 +56,32 @@ export const reminderPayment = (
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
 const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
+const REMINDER_RETRY = 30 * MINUTE;
 // OURS (2026-12-23): the first payment of a plan, once it isn't in its trial
-// and isn't unpaid. The day the trial ended, unless that payment took longer.
-export const firstPaid = (plan: Pick<PlanMoment, 'status' | 'trialEndsAt' | 'periodEnd'>, readAt: Date) => {
-  if (!['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan)) return null;
-  return plan.trialEndsAt && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
-};
-const planDays = (
-  plan: AutumnPlanState, row: (Parameters<typeof reminderPayment>[1] & { paidFrom?: Date | null }) | null, readAt: Date
+// and isn't unpaid. The day the trial ended, unless that payment took longer:
+// one that first failed counts from when we saw it paid.
+export const firstPaid = (
+  plan: Pick<PlanMoment, 'status' | 'trialEndsAt' | 'periodEnd'>, readAt: Date, before?: { status: string } | null
 ) => {
-  const reminderFrom = plan.status === 'none' ? null
-    : row?.reminderFrom ?? (inTrialPeriod(plan) ? null : plan.trialEndsAt ?? readAt);
+  if (!['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan)) return null;
+  return plan.trialEndsAt && before?.status !== 'past_due' && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
+};
+type PlanRow = {
+  status: string; planStartedAt: Date | null; reminderFrom: Date | null; carriedTrialEndsAt: Date | null;
+  paidFrom: Date | null; refundAskedAt: Date | null;
+};
+// What the row holds about the plan it last had. Autumn can briefly list no
+// plan and then the same one again, so only another plan starts afresh.
+export const samePlan = <Row extends Pick<PlanRow, 'planStartedAt'>>(plan: AutumnPlanState, row: Row | null) =>
+  row && (!plan.startedAt || !row.planStartedAt || +plan.startedAt === +row.planStartedAt) ? row : null;
+const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
+  const same = samePlan(plan, row);
+  const reminderFrom = same?.reminderFrom ??
+    (plan.status === 'none' || inTrialPeriod(plan) ? null : plan.trialEndsAt ?? plan.startedAt ?? readAt);
   const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null });
   return {
-    reminderFrom, reminderAt: payment && new Date(+payment - REMINDER_LEAD),
-    // a plan that is gone starts afresh
-    ...(plan.status === 'none' ? { paidFrom: null, refundAskedAt: null } : { paidFrom: row?.paidFrom ?? firstPaid(plan, readAt) }),
+    reminderFrom, reminderAt: payment && payment > readAt ? new Date(+payment - REMINDER_LEAD) : null,
+    paidFrom: same?.paidFrom ?? firstPaid(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null,
   };
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -82,8 +92,14 @@ export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
 // paidFrom, refundAskedAt: only what the row said before
-export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'trialEndsAt' | 'periodEnd'> &
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'trialEndsAt' | 'periodEnd'> &
   { paidFrom?: Date | null; refundAskedAt?: Date | null };
+
+// OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
+// started, because Autumn can briefly list no plan and then the same one again.
+export const isNewPlan = (before: PlanMoment, plan: PlanMoment) =>
+  plan.status !== 'none' &&
+  (before.startedAt && plan.startedAt ? +plan.startedAt > +before.startedAt : before.status === 'none');
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
@@ -314,7 +330,7 @@ export class AutumnRepository {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
-      attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
+      attempts: 0, nextAttemptAt: nextCheck(plan, readAt), ...(plan.startedAt && { planStartedAt: plan.startedAt }),
     };
     for (let tries = 0; tries < 5; tries++) {
       const row = await this.find(organizationId);
@@ -331,20 +347,21 @@ export class AutumnRepository {
       }
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
+      const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
           organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
-          reminderFrom: row.reminderFrom,
+          reminderFrom: row.reminderFrom, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
         },
-        data: { ...data, ...planDays(plan, row, readAt) },
+        data: { ...data, ...days },
       });
       if (!count) continue;
       const before = {
-        status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan)) ||
-        (plan.status === 'active' && !row.paidFrom && !!firstPaid(plan, readAt));
+        isNewPlan(before, plan) || (!!days.paidFrom && +days.paidFrom !== +(row.paidFrom ?? 0));
       return row.state === 'ready' && moved ? before : null;
     }
     // Only if other saves got in first every time: theirs are as fresh, and
@@ -352,11 +369,11 @@ export class AutumnRepository {
     return null;
   }
 
-  // OURS (2026-12-23): the owner cancelled for a full refund. True for the one
-  // request that counts; undone (null) only if it couldn't be recorded.
-  async askRefund(organizationId: string, from: Date | null, to: Date | null) {
+  // OURS (2026-12-23): the owner cancelled for a full refund of the payment
+  // made then. True for the one request that counts.
+  async askRefund(organizationId: string, paidFrom: Date, askedAt: Date) {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', refundAskedAt: from }, data: { refundAskedAt: to },
+      where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null }, data: { refundAskedAt: askedAt },
     });
     return count === 1;
   }
@@ -369,19 +386,28 @@ export class AutumnRepository {
     return rows.map((row) => row.organizationId);
   }
 
-  // True for the one worker that may send the reminder for this payment. If
-  // the email then can't be queued, putting `from` back makes it due again.
-  async markReminded(organizationId: string, from: Date | null, payment: Date | null) {
+  // True for the one worker that may send the reminder for this payment, and
+  // only while the plan is still as it was read.
+  async markReminded(row: { organizationId: string; status: string; ending: boolean; reminderFrom: Date | null }, payment: Date) {
+    const { organizationId, status, ending, reminderFrom } = row;
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, reminderFrom: from }, data: { reminderFrom: payment, reminderAt: null },
+      where: { organizationId, state: 'ready', status, ending, reminderFrom }, data: { reminderFrom: payment, reminderAt: null },
     });
     return count === 1;
   }
 
+  // The email couldn't be queued: due again in half an hour.
+  async unmarkReminded(organizationId: string, payment: Date, reminderFrom: Date | null, now = new Date()) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, reminderFrom: payment }, data: { reminderFrom, reminderAt: new Date(+now + REMINDER_RETRY) },
+    });
+  }
+
   // One that couldn't be sent waits half an hour, so it never holds up others.
+  // Only while it is still due: another worker may have sent it.
   async retryReminder(organizationId: string, now = new Date()) {
     await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready' }, data: { reminderAt: new Date(+now + 30 * MINUTE) },
+      where: { organizationId, state: 'ready', reminderAt: { lte: now } }, data: { reminderAt: new Date(+now + REMINDER_RETRY) },
     });
   }
 
