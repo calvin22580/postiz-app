@@ -1229,6 +1229,10 @@ export class CaptionService {
     // the picture it had (the screen reloads it)
     if (photoId && !(await this._photoService.summary(orgId, photoId))) {
       await this.letGoOfPhoto(orgId, draftId, photoId, before !== photoId ? before : null);
+      // ...unless that one was deleted meanwhile too: then its graphic
+      if (before && before !== photoId && !(await this._photoService.summary(orgId, before))) {
+        await this.letGoOfPhoto(orgId, draftId, before);
+      }
       throw new HttpException('Photo not found', 404);
     }
     return this.getWeek(orgId);
