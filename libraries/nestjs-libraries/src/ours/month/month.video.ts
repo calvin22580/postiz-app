@@ -1,6 +1,7 @@
 // OURS: turns a video idea's scenes into a finished MP4 for the phone screen.
 // Nothing is filmed and no AI is paid: each scene is a drawn card
-// (month.card.ts) or the owner's own photo, its parts come in one after
+// (month.card.ts) or the owner's own photo, which moves in slowly or plays as
+// the short clip made from it. Its parts come in one after
 // another, and ffmpeg makes the scenes one at a time and joins them. There is
 // no sound yet, only a silent track, because some platforms refuse a video
 // without one.
@@ -8,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { CardLayer, drawCard, DrawnCard, flatten, MediaInput, mediaOf, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
+import { CardLayer, drawCard, DrawnCard, MediaInput, mediaOf, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
 
 const FPS = 30;
 // how long one scene takes to push the last one away
@@ -42,10 +43,17 @@ const arrivals = (layers: CardLayer[], first: boolean, seconds: number) => {
   });
 };
 
+interface Scene {
+  card: DrawnCard;
+  seconds: number;
+  // plays behind the words instead of the card's own background
+  clip?: Buffer | null;
+}
+
 // One scene as its own small file, starting with the last scene being pushed
 // away. Making them one at a time keeps a long video within a small server's
 // memory.
-const renderScene = async (dir: string, n: number, card: DrawnCard, seconds: number, last: DrawnCard | null) => {
+const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scene) => {
   const inputs: string[] = [];
   const filters: string[] = [];
   let index = 0;
@@ -55,24 +63,37 @@ const renderScene = async (dir: string, n: number, card: DrawnCard, seconds: num
     inputs.push('-threads', '1', '-loop', '1', '-framerate', String(FPS), '-t', length.toFixed(2), '-i', file);
     return index++;
   };
-  const background = await input(card.background);
-  const starts = arrivals(card.layers, !last, seconds);
-  filters.push(`[${background}:v]format=gbrp,setsar=1[s0]`);
+  const { width, height } = card;
+  let background: string;
+  if (clip) {
+    const file = path.join(dir, `${n}-clip.mp4`);
+    await writeFile(file, clip);
+    inputs.push('-threads', '1', '-i', file);
+    // a clip shorter than its scene holds its last frame
+    background = `[${index++}:v]scale=${width}:${height}:force_original_aspect_ratio=increase:in_color_matrix=bt709,crop=${width}:${height},fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds)}`;
+  } else {
+    background = `[${await input(card.background)}:v]null`;
+    if (card.photo) {
+      background += `,scale=w='2*trunc(${width / 2}*(1+0.06*t/${seconds.toFixed(2)}))':h=-2:eval=frame,crop=${width}:${height}`;
+    }
+  }
+  const starts = arrivals(card.layers, !n, seconds);
+  filters.push(`${background},format=gbrp,setsar=1[s0]`);
   for (const [i, layer] of card.layers.entries()) {
-    const at = starts[i] + (last ? CHANGE * 0.6 : 0);
+    const at = starts[i] + (n ? CHANGE * 0.6 : 0);
     const file = await input(layer.input);
     const still = layer.role === 'name' || at < 0;
     // each part rises a little as it appears, and a drawing keeps drifting
-    // until just before the scene ends
     const rise = `${layer.top}+54*pow(1-clip((t-${at.toFixed(2)})/0.5\\,0\\,1)\\,3)`;
-    const drift = `7*sin(t*1.6)*clip((${seconds.toFixed(2)}-t)/0.6-0.1\\,0\\,1)`;
-    const y = still ? String(layer.top) : layer.role === 'art' ? `${rise}+${drift}` : rise;
+    const y = still ? String(layer.top) : layer.role === 'art' ? `${rise}+7*sin(t*1.6)` : rise;
     filters.push(`[${file}:v]format=rgba${still ? '' : `,fade=t=in:st=${at.toFixed(2)}:d=0.3:alpha=1`}[l${i}]`);
     filters.push(`[s${i}][l${i}]overlay=x=${layer.left}:y='${y}':eval=frame:format=gbrp[s${i + 1}]`);
   }
   let end = `s${card.layers.length}`;
-  if (last) {
-    const before = await input(await flatten(last), CHANGE + 0.1);
+  if (n) {
+    const last = path.join(dir, `${n - 1}-last.png`);
+    await run(['-y', '-loglevel', 'error', '-sseof', '-0.2', '-i', path.join(dir, `${n - 1}.mp4`), '-update', '1', last]);
+    const before = await input(await readFile(last), CHANGE + 0.1);
     filters.push(`[${before}:v]format=gbrp,setsar=1[before]`);
     filters.push(`[before][${end}]xfade=transition=slideup:duration=${CHANGE}:offset=0[changed]`);
     end = 'changed';
@@ -90,13 +111,11 @@ const renderScene = async (dir: string, n: number, card: DrawnCard, seconds: num
   return name;
 };
 
-export const renderVideo = async (scenes: { card: DrawnCard; seconds: number }[]): Promise<Buffer> => {
+export const renderVideo = async (scenes: Scene[]): Promise<Buffer> => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ours-month-video-'));
   try {
     const files: string[] = [];
-    for (const [n, { card, seconds }] of scenes.entries()) {
-      files.push(await renderScene(dir, n, card, seconds, scenes[n - 1]?.card || null));
-    }
+    for (const [n, scene] of scenes.entries()) files.push(await renderScene(dir, n, scene));
     const list = path.join(dir, 'scenes.txt');
     await writeFile(list, files.map((f) => `file '${f}'`).join('\n'));
     const out = path.join(dir, 'video.mp4');
@@ -116,10 +135,10 @@ export const ideaVideo = async (input: MediaInput) => {
   const { idea, brand } = input;
   if (!idea.scenes.length) return null;
   const { width, height, top, bottom } = VIDEO_SIZE;
-  const scenes = [];
+  const scenes: Scene[] = [];
   for (const [i, scene] of idea.scenes.entries()) {
     const card = await drawCard({ card: scene, brand, width, height, top, bottom, look: i + 1, ...mediaOf(input, scene) });
-    scenes.push({ card, seconds: scene.seconds });
+    scenes.push({ card, seconds: scene.seconds, clip: card.photo ? input.clips?.get(scene.photoId) : null });
   }
   return renderVideo(scenes);
 };

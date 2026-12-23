@@ -32,6 +32,8 @@ export interface DrawnCard {
   height: number;
   background: Buffer;
   layers: CardLayer[];
+  // true when the background is the owner's photo
+  photo?: boolean;
 }
 
 // Room the video apps cover with their own buttons and captions.
@@ -193,7 +195,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
         { block: name, left: pad, top: 56 * s + words.height + 44 * s },
       ]), 0, panelTop);
     }
-    return { width: W, height: H, background, layers };
+    return { width: W, height: H, background, layers, photo: true };
   }
 
   const footTop = bottom - nameHeight;
@@ -281,6 +283,8 @@ export interface MediaInput {
   brand: CardBrand;
   // the owner's photos, by id
   photos?: Map<string, Buffer>;
+  // short clips made from those photos, by the same id
+  clips?: Map<string, Buffer>;
 }
 
 // The drawing and the photo a card asks for.

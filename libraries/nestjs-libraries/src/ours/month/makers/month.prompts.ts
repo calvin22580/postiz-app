@@ -95,7 +95,7 @@ A video is made of such cards, one a scene, with no filming and no sound, in the
 - the first scene stops the thumb: the problem, the surprise or the claim, in six words or fewer;
 - the words on screen tell the whole story, at three words a second or slower, points included;
 - each scene moves it on, and the last one leaves the viewer with something to do or to remember;
-- two or three drawings are enough for a whole video.`;
+- two or three drawings are enough for a whole video, and one of the owner's photos beats any of them: it fills the screen and moves gently behind its few words.`;
 
 // How a drawing is written, for whoever draws it.
 export const DRAWING = `Write each drawing as the inside of an SVG with viewBox="0 0 ${ART_SIZE} ${ART_SIZE}", without the <svg> tag itself.

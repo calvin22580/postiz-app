@@ -1,13 +1,15 @@
 // OURS: draws every picture and video of a month a run saved, and a page to
 // look through it the way its owner would. Free: no AI is called.
 //   ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marrow.json --colour "#6B3F2A"
-// --photos <folder>: the owner's photos, named <photo id>.jpg
+// --photos <folder>: the owner's photos, named <photo id>.jpg, or
+//   <photo id>.ai.jpg for one an AI has changed, which the page then says
+// --clips <folder>: short clips made from them, named <photo id>.mp4
 // --label <text>: the line under the name that says what the month is
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isCaptionPlatform, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES, textColourOn } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
-import { dateOfDay, monthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { cardsOf, dateOfDay, monthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { ideaPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
@@ -24,12 +26,11 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
   const month = readMonth(output.month, input);
   const name = input.facts.find((f: { field: string }) => f.field === 'businessName')?.value || path.basename(file, '.json');
   const brand = { name, colour: arg('colour', DEFAULT_BRAND_COLOUR) };
-  const photoDir = arg('photos');
-  const photos = new Map<string, Buffer>(
-    photoDir && existsSync(photoDir)
-      ? readdirSync(photoDir).map((f) => [path.parse(f).name, readFileSync(path.join(photoDir, f))])
-      : []
-  );
+  const filesIn = (folder: string) => (folder && existsSync(folder) ? readdirSync(folder).map((f) => path.join(folder, f)) : []);
+  const idOf = (f: string) => path.basename(f).split('.')[0];
+  const photos = new Map(filesIn(arg('photos')).map((f) => [idOf(f), readFileSync(f)]));
+  const clips = new Map(filesIn(arg('clips')).map((f) => [idOf(f), readFileSync(f)]));
+  const changed = new Set([...filesIn(arg('photos')).filter((f) => /\.ai\.\w+$/.test(f)).map(idOf), ...clips.keys()]);
   const dir = file.replace(/\.json$/, '-gallery');
   mkdirSync(dir, { recursive: true });
 
@@ -48,11 +49,12 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
       writeFileSync(path.join(dir, `${idea.id}-${key}.png`), picture);
       if (!media.length) media.push(`<img src="${idea.id}-${key}.png" alt="${html(idea.picture!.words)}">`);
     }
-    const video = await ideaVideo({ month, idea, brand, photos });
+    const video = await ideaVideo({ month, idea, brand, photos, clips });
     if (video) {
       writeFileSync(path.join(dir, `${idea.id}.mp4`), video);
       media.push(`<video src="${idea.id}.mp4#t=0.01" controls muted playsinline preload="metadata"></video>`);
     }
+    if (cardsOf(idea).some((c) => changed.has(c.photoId))) media.push('<small>Made with AI from the owner’s photo</small>');
     console.log(`${idea.id}: ${media.length ? (video ? 'video' : 'picture') : 'words only'}`);
     days.push(
       `<article><h3>${longDate(dateOfDay(input.from, idea.day))}</h3>${media.join('')}` +
@@ -73,7 +75,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
     path.join(dir, 'index.html'),
     `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${html(name)}: a month of posts</title>
 <meta name="claude:search" content="Four weeks of social media posts for ${html(name).replace(/"/g, '')}, with every picture and video, laid out by week and day to look through.">
-<style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#eceae4;color:#14181c;overflow-x:clip}header{background:${brand.colour};color:${textColourOn(brand.colour)};padding:40px 24px}header>*,section{max-width:1240px;margin:auto}header p{margin-top:8px}section{padding:32px 24px 0}section:last-of-type{padding-bottom:48px}section>div{columns:3 320px;column-gap:20px}article{break-inside:avoid;background:#fff;border-radius:14px;padding:18px;margin-bottom:20px}h1{margin:0 auto;font-size:clamp(28px,5vw,44px);line-height:1.1}h2{font-size:22px;margin:0 0 16px}h3{font-size:16px;margin:0 0 12px}h4{font-size:14px;color:#59636b;margin:16px 0 4px}p{margin:0;overflow-wrap:anywhere}img,video{width:100%;border-radius:8px;display:block}</style></head>
+<style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#eceae4;color:#14181c;overflow-x:clip}header{background:${brand.colour};color:${textColourOn(brand.colour)};padding:40px 24px}header>*,section{max-width:1240px;margin:auto}header p{margin-top:8px}section{padding:32px 24px 0}section:last-of-type{padding-bottom:48px}section>div{columns:3 320px;column-gap:20px}article{break-inside:avoid;background:#fff;border-radius:14px;padding:18px;margin-bottom:20px}h1{margin:0 auto;font-size:clamp(28px,5vw,44px);line-height:1.1}h2{font-size:22px;margin:0 0 16px}h3{font-size:16px;margin:0 0 12px}h4{font-size:14px;color:#59636b;margin:16px 0 4px}p{margin:0;overflow-wrap:anywhere}small{display:block;margin-top:6px;color:#59636b}img,video{width:100%;border-radius:8px;display:block}</style></head>
 <body><header><h1>${html(name)}</h1><p>${longDate(input.from)} to ${longDate(dateOfDay(input.from, 27))}: ${month.ideas.length} ideas, ${posts} posts, ${count('video')} videos and ${count('picture')} pictures.</p><p>${html(label)}</p></header>${weeks}</body></html>`
   );
   console.log(`Written to ${dir}`);
