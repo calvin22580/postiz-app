@@ -8,7 +8,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
-import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
 import { PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from './agreement';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
@@ -16,7 +16,6 @@ import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnNotices } from './notices';
-import { AUTUMN_PROVIDER } from './reversals';
 import { PlanService } from '../plan.service';
 
 dayjs.extend(utc);

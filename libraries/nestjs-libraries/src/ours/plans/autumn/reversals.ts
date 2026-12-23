@@ -18,14 +18,12 @@ import { autumnMode, stripeKeyUsable, stripeTestKey } from '../plans.config';
 import { PlanService } from '../plan.service';
 import { stripeClient, STRIPE_REVERSAL_EVENTS } from '../plan.stripe';
 import type { BillingReviewNote } from '../plan.payment';
-import { autumn, autumnKey, STANDARD_PLAN_ID } from './client';
+import { AUTUMN_PROVIDER, autumn, autumnKey, STANDARD_PLAN_ID } from './client';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers, planState } from './customers';
 
 const HOUR = 3_600_000;
 
-// Recorded as the provider of these review entries: Autumn billed them.
-export const AUTUMN_PROVIDER = 'autumn';
 
 const id = (value: string | { id: string } | null | undefined) => (typeof value === 'string' ? value : value?.id);
 const reason = (status: unknown) => (typeof status === 'string' && /^[a-z_]{1,40}$/.test(status) ? status : 'unknown');

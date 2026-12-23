@@ -76,6 +76,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
     'or refunding the payment in full, can stop it becoming one.',
   'refund-in-full': 'This customer cancelled within 14 days of their first payment. Refund it in full in Stripe and end their plan ' +
     'there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
+  'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
+    'from when they asked, so do it today: refund it in full in Stripe and end their plan there (ours/docs/autumn-billing.md, ' +
+    '“A full refund in the first 14 days”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
@@ -1038,6 +1041,18 @@ export class PlanService {
   async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
     const added = await this._planRepository.noteBillingReview(providerName, note, eventId);
     if (added) await this.announceReview(providerName, note);
+  }
+
+  // OURS (2026-12-23): a second email about a refund asked for and not sent.
+  // Each one adds its own entry, so it is emailed once.
+  async remindLateRefunds(providerName: string, askedBefore: Date) {
+    for (const { organizationId, externalId, reference, reason, invoiceId, amount, currency } of
+      await this._planRepository.lateRefunds(providerName, askedBefore)) {
+      await this.noteReview(providerName, {
+        orgId: organizationId, externalId, kind: 'refund-late', reference, reason,
+        invoiceId: invoiceId ?? undefined, amount: amount ?? undefined, currency: currency ?? undefined, advice: 'refund-late',
+      });
+    }
   }
 
   // Never throws: it runs inside payment webhooks, after the entry is saved.

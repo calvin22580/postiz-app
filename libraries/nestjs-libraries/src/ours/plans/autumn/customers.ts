@@ -10,10 +10,12 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
-import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
+import { REFUND_CHASE_DAYS } from './agreement';
+import { PlanService } from '../plan.service';
 
 export type AutumnPlanState = {
   planId: string | null;
@@ -74,7 +76,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices) {}
+  constructor(
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+  ) {}
 
   onApplicationBootstrap() {
     if (!autumnMode()) return;
@@ -123,6 +127,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     await this.outbox.flush();
     await this.recheck();
     await this.remind();
+    // OURS (2026-12-23): a person sends each refund, so support hears again
+    try {
+      await this.plans.remindLateRefunds(AUTUMN_PROVIDER, new Date(Date.now() - REFUND_CHASE_DAYS * 24 * 60 * 60_000));
+    } catch {
+      this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
+    }
   }
 
   // OURS (2026-12-23): emails a reminder before a payment, when one is due.

@@ -19,6 +19,9 @@ dayjs.extend(timezone);
 // Cancel within this many days of the first payment for a full refund
 // (Calvin, 23/12/2026). The law's own period is 14 days: never fewer.
 export const REFUND_DAYS = 14;
+// Support is emailed again when a refund still isn't recorded this many days
+// after it was asked for. The law allows 14 days to pay it.
+export const REFUND_CHASE_DAYS = 7;
 // A reminder is sent this many days before a payment, in this window.
 export const REMINDER_DAYS = { first: 8, last: 5 };
 

@@ -56,8 +56,10 @@ export interface BillingReviewNote {
   // unapplied: a paid decision or a reversal the plan row refused.
   // renewal-not-stopped: money went back and the subscription still renews.
   // refund-asked: the customer cancelled for a full refund (autumn/subscription.ts).
+  // refund-late: a week later, that refund still isn't recorded.
   kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
-    'unapplied' | 'renewal-not-stopped' | 'refund-asked';
+    'unapplied' | 'renewal-not-stopped' | 'refund-asked' |
+    'refund-late';
   reference: string;
   reason: string;
   invoiceId?: string;
@@ -68,7 +70,7 @@ export interface BillingReviewNote {
   // only (never stored): end access today after a dispute marked
   // fraudulent; reply or refund in full to head off a dispute after an
   // inquiry; refund in full someone who cancelled in time.
-  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full';
+  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late';
 }
 
 // OURS (2026-12-18): money for a paid period went back (a full refund) or is

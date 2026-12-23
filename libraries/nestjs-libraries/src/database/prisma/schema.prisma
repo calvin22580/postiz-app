@@ -2869,7 +2869,7 @@ model OursBillingReview {
   externalId      String
   // invoice | payment-unconfirmed | refund | partial-refund | dispute |
   // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped |
-  // refund-asked
+  // refund-asked | refund-late
   kind            String
   // the provider's id for the invoice, charge, dispute or event it is about
   reference       String
