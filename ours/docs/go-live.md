@@ -246,8 +246,8 @@ without asking.
    goes out at the same moment and has to. The same again for where sign-ups come
    from: `"signupSource": true` with `OURS_SIGNUP_SOURCE=true` (`signup-source.md`,
    "Switching it on"). Calvin approved its privacy lines (sections 2, 8 and 11)
-   on 23/12/2026. **Don't open until they have also accepted the one-page
-   legitimate interests assessment.** `lastUpdated` is the day it goes out. Deploy kanosena.com
+   and accepted its legitimate interests assessment on 23/12/2026. `lastUpdated`
+   is the day it goes out. Deploy kanosena.com
    just before, so both sites say it. Its reminders can follow later.
 7. One supervised sign-up (it uses a place for good): either a plain test, or a
    real "Kanosena" business we keep for our own posts and pay for (Calvin to
