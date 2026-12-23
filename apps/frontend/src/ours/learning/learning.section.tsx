@@ -340,20 +340,32 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
               </span>
             </p>
           )}
+          {waiting && fact.leavesOutVat && (
+            <p className="text-[14px] leading-[1.5]" data-testid="learning-vat">
+              {other ? 'The first price' : 'This price'} is before VAT, and a public post has to give the whole price. What
+              does it come to with VAT?
+            </p>
+          )}
           {waiting && fact.category === 'event' && !fact.trueUntil && (
             <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="learning-no-day">
               If this is on a set day, press Change and add the date.
             </p>
           )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
-            {fact.status !== 'confirmed' && (
-              <button
-                type="button"
-                className={waiting ? outline : quiet}
-                onClick={() => run('/facts/confirm', 'We’ll use it in your posts', { ids: [fact.id] })}
-              >
-                {other ? 'The first one' : waiting ? 'Yes, that’s right' : 'It is right, use it'}
+            {fact.leavesOutVat ? (
+              <button type="button" className={waiting ? outline : quiet} onClick={() => setEditing(true)}>
+                Give the whole price
               </button>
+            ) : (
+              fact.status !== 'confirmed' && (
+                <button
+                  type="button"
+                  className={waiting ? outline : quiet}
+                  onClick={() => run('/facts/confirm', 'We’ll use it in your posts', { ids: [fact.id] })}
+                >
+                  {other ? 'The first one' : waiting ? 'Yes, that’s right' : 'It is right, use it'}
+                </button>
+              )
             )}
             {other && (
               <button
@@ -371,9 +383,11 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 The second one
               </button>
             )}
-            <button type="button" className={quiet} onClick={() => setEditing(true)}>
-              Change
-            </button>
+            {(other || !fact.leavesOutVat) && (
+              <button type="button" className={quiet} onClick={() => setEditing(true)}>
+                Change
+              </button>
+            )}
             {fact.status !== 'turned-down' && !(other && !fact.otherUrl) && (
               <button
                 type="button"

@@ -29,6 +29,8 @@ export interface LearnedFact {
   // prices, offers, dates, credentials and pages that disagree are confirmed
   // one by one
   needsOwnYes: boolean;
+  // a price that doesn't have VAT in it: posts need the whole one
+  leavesOutVat: boolean;
   // its last day has passed, so posts no longer use it
   over: boolean;
 }

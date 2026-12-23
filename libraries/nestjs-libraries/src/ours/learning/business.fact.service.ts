@@ -10,6 +10,7 @@ import {
   FactStatus,
   FoundFact,
   isShut,
+  leavesOutVat,
   needsOwnYes,
   repeatsFact,
   saysLastDay,
@@ -42,7 +43,7 @@ export class BusinessFactService {
   async overview(orgId: string) {
     const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down']);
     const day = today();
-    const shape = (f: StoredFact) => ({ ...f, needsOwnYes: needsOwnYes(f), over: over(f, day) });
+    const shape = (f: StoredFact) => ({ ...f, needsOwnYes: needsOwnYes(f), leavesOutVat: leavesOutVat(f), over: over(f, day) });
     const only = (status: FactStatus) => facts.filter((f) => f.status === status).map(shape);
     return { suggested: only('suggested'), confirmed: only('confirmed'), turnedDown: only('turned-down') };
   }
@@ -77,6 +78,7 @@ export class BusinessFactService {
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
+    facts.forEach((f) => this.assertWholePrice(f));
     await this._businessFactRepository.confirm(orgId, ids);
   }
 
@@ -88,7 +90,9 @@ export class BusinessFactService {
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
     if (until !== current.trueUntil) this.assertNotOver(until);
-    if (normaliseForMatch(value) === normaliseForMatch(current.value)) {
+    const same = normaliseForMatch(value) === normaliseForMatch(current.value);
+    this.assertWholePrice({ value, quote: same ? current.quote : null });
+    if (same) {
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
       await this._businessFactRepository.confirm(orgId, [id]);
       return;
@@ -118,7 +122,9 @@ export class BusinessFactService {
   async add(orgId: string, category: FactCategory, text: string, trueUntil: string | null = null) {
     this.assertOn();
     this.assertNotOver(trueUntil);
-    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value: this.clean(text), trueUntil, sourceUrl: null });
+    const value = this.clean(text);
+    this.assertWholePrice({ value });
+    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value, trueUntil, sourceUrl: null });
     return { id };
   }
 
@@ -158,6 +164,12 @@ export class BusinessFactService {
 
   private clean(text: string) {
     return text.replace(/\s+/g, ' ').trim();
+  }
+
+  private assertWholePrice(fact: { value: string; quote?: string | null }) {
+    if (leavesOutVat(fact)) {
+      throw new HttpException('Posts have to give the whole price, with VAT in it. Please write it that way, for example “£120 including VAT”.', 400);
+    }
   }
 
   private assertNotOver(trueUntil: string | null) {

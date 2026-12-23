@@ -118,8 +118,11 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(voice.getByTestId('memory-examples').getByRole('link').first()).toHaveAttribute('href', new RegExp(site.url));
 
     // read again: what they answered stays answered, and a new price is asked
-    // about beside the one they said yes to
-    pages['/classes/latte-art'] = pages['/classes/latte-art'].replace('£45', '£48');
+    // about beside the one they said yes to. One without VAT needs the whole
+    // price before posts can use it
+    pages['/classes/latte-art'] = pages['/classes/latte-art']
+      .replace('£45', '£48')
+      .replace('just bring yourself.', 'just bring yourself. Hiring the whole room costs £80 + VAT an hour.');
     await page.getByRole('button', { name: 'Read my website again' }).click();
     await start.getByRole('checkbox').check();
     await start.getByRole('button', { name: 'Read it again' }).click();
@@ -130,13 +133,22 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     const after = await overview();
     expect(after.facts.suggested.map((f: { value: string }) => f.value).join()).not.toMatch(/2021|twice a month|£4[05]/);
     await page.getByRole('button', { name: 'Prices, offers, dates and awards' }).click();
-    await expect(price.getByTestId('learning-fact-text')).toContainText('£48');
-    await expect(price.getByTestId('learning-other')).toContainText('You told us before: Classes cost £40 each');
-    await expect(price.getByRole('button', { name: 'Neither' })).toHaveCount(0);
-    await price.getByRole('button', { name: 'The first one' }).click();
+    const newPrice = price.getByTestId('learning-fact').filter({ hasText: '£48' });
+    await expect(newPrice.getByTestId('learning-other')).toContainText('You told us before: Classes cost £40 each');
+    await expect(newPrice.getByRole('button', { name: 'Neither' })).toHaveCount(0);
+    await newPrice.getByRole('button', { name: 'The first one' }).click();
+    await expect(newPrice).toHaveCount(0);
+    await expect(price.getByTestId('learning-vat')).toContainText('This price is before VAT');
+    await expect(price.getByRole('button', { name: 'Yes, that’s right' })).toHaveCount(0);
+    await price.getByRole('button', { name: 'Give the whole price' }).click();
+    await price.getByRole('button', { name: 'Save' }).click();
+    await expect(price.getByRole('alert')).toContainText('Posts have to give the whole price');
+    await page.getByLabel('Put this right').fill('Hiring the whole room costs £96 an hour, including VAT');
+    await price.getByRole('button', { name: 'Save' }).click();
     await expect(price).toHaveCount(0);
     const used = (await overview()).facts.confirmed.map((f: { value: string }) => f.value).join();
     expect(used).toContain('£48');
+    expect(used).toContain('£96');
     expect(used).not.toContain('£40');
 
     // the same read filled in the business profile

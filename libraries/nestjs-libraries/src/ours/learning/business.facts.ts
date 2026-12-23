@@ -95,7 +95,7 @@ const CLAIM =
   /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees|intolerances?|coeliacs?|digestion|digestive health|immune|vitamins?|remed(?:y|ies)|health benefits?|finance|apr|interest[ -]free)\b/i;
 const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null; otherValue?: string | null }) =>
-  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value);
+  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value) || leavesOutVat(f);
 
 // These go out of date, so an old post is no source for them.
 const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
@@ -210,6 +210,19 @@ const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
 const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
+
+// A price to the public is the whole of what they pay (CAP Code 3.18,
+// https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html),
+// so "£120 + VAT" can't go in a post. "£120 + VAT (£144 including VAT)" can.
+const WITHOUT_VAT =
+  "(?:\\+|\\b(?:plus|before|without|net of|subject to|(?:not|do(?:es)?n['’]t) (?:includ(?:e|ing)|inclusive of)|ex(?:c|cl|cluding|clusive of|cludes?)?)\\b)\\.?[\\s-]*(?:(?:the|UK|\\d+%)\\s+)*VAT\\b|" +
+  '\\bVAT (?:is |will be )?(?:extra|excluded|exclusive|not included|on top|added)\\b';
+const LEAVES_OUT_VAT = new RegExp(WITHOUT_VAT, 'i');
+const PRICES_LEAVE_OUT_VAT = new RegExp(`\\b(?:prices?|rates|fees|costs|charges)\\b[^.\\n\\d]{0,60}?(?:${WITHOUT_VAT})`, 'i');
+const WITH_VAT = /(?<!\bnot |n['’]t )\b(?:inc(?:l(?:uding|usive of|udes?)?)?|with)\b\.?[\s-]*VAT\b|\bVAT (?:is )?included\b/i;
+export const leavesOutVat = ({ value, quote }: { value: string; quote?: string | null }) =>
+  !WITH_VAT.test(value) && ((/\d/.test(value) && LEAVES_OUT_VAT.test(value)) || (!!prices(value).length && LEAVES_OUT_VAT.test(quote || '')));
+
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 // Nearly the same fact in other words: most words in common, same numbers.
@@ -300,6 +313,10 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     if (reason) {
       dropped.push(reason);
       continue;
+    }
+    // the page says it once, for all of its prices
+    if (prices(raw.value).length && !/\bVAT\b/i.test(raw.value) && PRICES_LEAVE_OUT_VAT.test(page!.text)) {
+      raw.value = `${raw.value.replace(/\.$/, '')} (before VAT)`;
     }
     const matchKey = factKey(raw.value);
     if (facts.length >= MAX_TO_LOOK_OVER || [...facts, ...alike].some((k) => k.matchKey === matchKey)) {

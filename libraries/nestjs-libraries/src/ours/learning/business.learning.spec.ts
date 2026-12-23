@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { eachOnce, enough, factKey, groundFacts, isShut, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, factKey, groundFacts, isShut, leavesOutVat, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
@@ -128,6 +128,23 @@ describe('facts from a website', () => {
       'From 5 January we deliver to the old town',
       'Our winter blend is back in stock since Thursday 3 December',
     ].forEach((value) => expect([value, ends(value)]).toEqual([value, '2027-02-20']));
+  });
+
+  it('notices a price that leaves out VAT, in the fact, its quote or for the whole page', () => {
+    ['£120 + VAT', '£120+VAT', '£120 plus VAT', 'From £120 (ex VAT)', '£120 excl. VAT', '£120 excluding VAT', '£120 + 20% VAT', '£120, VAT is extra', '£120 not including VAT', '£120 (before VAT)', '£120. This doesn’t include VAT'].forEach(
+      (value) => expect([value, leavesOutVat({ value })]).toEqual([value, true])
+    );
+    ['£144 including VAT', '£144 inc. VAT', '£144, VAT included', '£120 + VAT (£144 including VAT)', '£120, and there is no VAT to pay', 'Our prices exclude VAT', 'Boiler service £120'].forEach((value) =>
+      expect([value, leavesOutVat({ value })]).toEqual([value, false])
+    );
+    expect(leavesOutVat({ value: 'Boiler service £120', quote: 'Boiler service £120 + VAT' })).toBe(true);
+    expect(leavesOutVat({ value: 'Boiler service £144 including VAT', quote: 'Boiler service £120 + VAT (£144 with VAT)' })).toBe(false);
+    const learned = (text: string) =>
+      groundFacts([raw({ value: 'Classes cost £45 each.', quote: 'Classes cost £45 each' })], [page({ text })], NOW).facts[0].value;
+    expect(learned('Classes cost £45 each. All prices are exclusive of VAT.')).toBe('Classes cost £45 each (before VAT)');
+    // that is one price, not all of them
+    expect(learned('Classes cost £45 each. Room hire: price £80 + VAT.')).toBe('Classes cost £45 each.');
+    expect(learned('Classes cost £45 each. All prices include VAT.')).toBe('Classes cost £45 each.');
   });
 
   it('puts first that the business is shut, wherever it is said', () => {
@@ -496,6 +513,22 @@ describe('the facts bank', () => {
     // a blog post stays up
     expect(await values(service, null)).not.toContain('Two for one');
     expect(await values(service, null)).toContain('Dogs are welcome');
+  });
+
+  it('asks for the whole price before one without VAT can be used', async () => {
+    const { service } = bank([
+      stored({ id: 'a', category: 'price', value: 'Boiler service £120', quote: 'Boiler service £120 + VAT' }),
+      stored({ id: 'b', category: 'price', value: 'Boiler repair £90 (before VAT)', quote: 'Boiler repair £90' }),
+    ]);
+    expect((await service.overview('org')).suggested.map((f) => [f.leavesOutVat, f.needsOwnYes])).toEqual([[true, true], [true, true]]);
+    await expect(service.confirm('org', ['a'])).rejects.toThrow('whole price');
+    // saving it as it is, or with VAT still left out, is no answer
+    await expect(service.change('org', 'a', 'Boiler service £120')).rejects.toThrow('whole price');
+    await expect(service.change('org', 'b', 'Boiler repair £90 + VAT')).rejects.toThrow('whole price');
+    await expect(service.add('org', 'price', 'Call-out £50 + VAT')).rejects.toThrow('whole price');
+    expect(await values(service, '2027-01-05')).toHaveLength(profile.length);
+    await service.change('org', 'a', 'Boiler service £144 including VAT');
+    expect(await values(service, '2027-01-05')).toContain('Boiler service £144 including VAT');
   });
 
   it('tells a week that the shop is shut for part of it, before anything else', async () => {
