@@ -40,7 +40,9 @@ import {
   PHOTO_BACKGROUNDS,
   PHOTO_EDIT_FEATURE,
   PHOTO_EDIT_KINDS,
+  PHOTO_LEFT_OUT,
   PHOTO_READ_FEATURE,
+  PHOTOS_READ_AT_ONCE,
   PhotoBackground,
   PhotoEditKind,
   photoEditModel,
@@ -88,6 +90,9 @@ const chosenVersion = (p: Pick<StoredPhoto, 'useEdited' | 'editedPath' | 'origin
   p.useEdited && p.editedPath
     ? { path: p.editedPath, madeWithAi: p.editProvider !== 'demo' }
     : { path: p.originalPath, madeWithAi: false };
+
+// whether what the photo shows was read from that version
+const isRead = (p: StoredPhoto) => p.showsPath === chosenVersion(p).path;
 
 const WHITE = '#FFFFFF';
 const BUSINESS_SWITCHED =
@@ -240,6 +245,8 @@ export class PhotoService {
       // what a post gets: the touch-up or the original
       useEdited: p.useEdited && !!p.editedPath,
       words,
+      // why a hands-off month doesn't use it, once it has been read
+      leftOut: (isRead(p) && PHOTO_LEFT_OUT.find((l) => l.key === p.leftOut)?.why) || null,
       // updatedAt changes with every touch-up, choice and change of words, so
       // previews redraw. With words on, the brand kit's changes count too
       // (one more than either time, so taking the words away counts as well).
@@ -270,7 +277,8 @@ export class PhotoService {
       throw new HttpException(`This photo is too big. Use one under ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`, 400);
     }
     if ((await this._photoRepository.latest(orgId, MAX_PHOTOS)).length >= MAX_PHOTOS) {
-      throw new HttpException(`You have ${MAX_PHOTOS} photos. Delete one you no longer need to add another.`, 400);
+      // not 400: the screen then sends no more of the photos chosen with it
+      throw new HttpException(`You have ${MAX_PHOTOS} photos. Delete one you no longer need to add another.`, 409);
     }
     let clean;
     try {
@@ -610,45 +618,39 @@ export class PhotoService {
 
   // For the writer of a hands-off month: the photos it may use and what each
   // one shows, with any an earlier month used last. Each version of a photo is
-  // read once. A month never waits on this: a photo that couldn't be read is
-  // left out.
-  async forMonth(orgId: string, usedBefore: string[] = [], reader?: PhotoReader) {
+  // read once. A photo that can't be read is left out this time, and never
+  // stops the month or the other photos.
+  async forMonth(orgId: string, usedBefore: string[] = [], reader: PhotoReader = createPhotoReader()) {
     if (!isPhotoEditingEnabled()) return [];
-    try {
-      const photos = await this._photoRepository.latest(orgId, MAX_PHOTOS);
-      const shows = new Map(photos.filter((p) => p.showsPath === chosenVersion(p).path).map((p) => [p.id, p.shows]));
-      const unread = photos.filter((p) => !shows.has(p.id));
-      if (unread.length) {
-        const read = await this.readPhotos(orgId, unread, reader ?? createPhotoReader());
-        read.forEach((text, i) => shows.set(unread[i].id, text));
-      }
-      return [...photos]
-        .sort((a, b) => Number(usedBefore.includes(a.id)) - Number(usedBefore.includes(b.id)))
-        .flatMap((p) => (shows.get(p.id) ? [{ id: p.id, shows: shows.get(p.id)! }] : []));
-    } catch (e) {
-      this._logger.error(`Could not read the photos for org=${orgId}: ${(e as Error)?.message}`);
-      return [];
+    const photos = await this._photoRepository.latest(orgId, MAX_PHOTOS);
+    const shows = new Map(photos.filter(isRead).map((p) => [p.id, p.shows]));
+    const unread = photos.filter((p) => !isRead(p));
+    for (let i = 0; i < unread.length; i += PHOTOS_READ_AT_ONCE) {
+      const some = unread.slice(i, i + PHOTOS_READ_AT_ONCE);
+      const read = await Promise.all(some.map((p) => this.readPhoto(orgId, p, reader)));
+      some.forEach((p, n) => shows.set(p.id, read[n]));
+      // none of them: the rest would fail the same way
+      if (read.every((text) => text === null)) break;
     }
+    return [...photos]
+      .sort((a, b) => Number(usedBefore.includes(a.id)) - Number(usedBefore.includes(b.id)))
+      .flatMap((p) => (shows.get(p.id) ? [{ id: p.id, shows: shows.get(p.id)! }] : []));
   }
 
-  private async readPhotos(orgId: string, photos: StoredPhoto[], reader: PhotoReader) {
-    let output;
+  // null when it couldn't be read, so the next month tries again
+  private async readPhoto(orgId: string, photo: StoredPhoto, reader: PhotoReader) {
     try {
-      output = await reader.read(
-        await Promise.all(photos.map(async (p) => forReading(await this._photoStorage.read(chosenVersion(p).path))))
-      );
+      const { path } = chosenVersion(photo);
+      const { shows, leftOut, usages } = await reader.read(await forReading(await this._photoStorage.read(path)));
+      await this.logUsages(orgId, usages, PHOTO_READ_FEATURE);
+      // what the demo reader says is forgotten, so Claude reads it later
+      if (reader.name !== 'demo') await this._photoRepository.setShows(orgId, photo, { shows, leftOut, showsPath: path });
+      return shows;
     } catch (e) {
+      this._logger.error(`Could not read photo ${photo.id} for org=${orgId}: ${(e as Error)?.message}`);
       if (e instanceof PhotoReaderError) await this.logUsages(orgId, e.usages, PHOTO_READ_FEATURE);
-      throw e;
+      return null;
     }
-    await this.logUsages(orgId, output.usages, PHOTO_READ_FEATURE);
-    // what the demo reader says is forgotten, so Claude reads them later
-    if (reader.name !== 'demo') {
-      for (const [i, shows] of output.shows.entries()) {
-        if (shows !== null) await this._photoRepository.setShows(orgId, photos[i], { shows, showsPath: chosenVersion(photos[i]).path });
-      }
-    }
-    return output.shows;
   }
 
   // For the pictures and videos of a hands-off month: these photos in the
@@ -659,7 +661,7 @@ export class PhotoService {
     const photos = await this._photoRepository.byIds(orgId, photoIds);
     return photos.map((p) => {
       const { path, madeWithAi } = chosenVersion(p);
-      return { id: p.id, version: p.updatedAt.getTime(), madeWithAi, read: () => this._photoStorage.read(path) };
+      return { id: p.id, version: path, madeWithAi, read: () => this._photoStorage.read(path) };
     });
   }
 

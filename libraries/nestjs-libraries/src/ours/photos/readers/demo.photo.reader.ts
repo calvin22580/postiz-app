@@ -5,7 +5,7 @@ import { PhotoReader, PhotoReaderOutput } from '@gitroom/nestjs-libraries/ours/p
 export class DemoPhotoReader implements PhotoReader {
   readonly name = 'demo' as const;
 
-  async read(photos: Buffer[]): Promise<PhotoReaderOutput> {
-    return { shows: photos.map(() => 'One of the owner’s own photos.'), usages: [] };
+  async read(): Promise<PhotoReaderOutput> {
+    return { shows: 'One of the owner’s own photos.', leftOut: null, usages: [] };
   }
 }

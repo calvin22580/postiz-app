@@ -46,6 +46,9 @@ export interface Photo {
   // the version posts get: the touch-up (true) or the original
   useEdited: boolean;
   words: PhotoWords | null;
+  // why a hands-off month doesn't use it; null when it does, or until it has
+  // been looked at
+  leftOut: string | null;
   // changes with every touch-up, choice and change of words
   version: number;
 }

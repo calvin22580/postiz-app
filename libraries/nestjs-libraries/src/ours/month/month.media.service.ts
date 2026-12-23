@@ -2,6 +2,7 @@
 // the cards in the month's plan with the business's own name, colour and logo.
 // Like the weekly graphics, it is made when it is asked for, so it always
 // matches the profile and brand kit as they are, and says which ones it used.
+import { createHash } from 'node:crypto';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -22,10 +23,15 @@ const VIDEOS_KEPT = 8;
 const WAIT_MS = 40_000;
 
 const photosIn = (ideas: MonthIdea[]) => [...new Set(ideas.flatMap(cardsOf).map((c) => c.photoId).filter(Boolean))];
-// which versions of the owner's photos an idea is made with ('-': one that is
-// gone); empty for an idea that uses none
-const photoStamp = (idea: MonthIdea, photos: { id: string; version: number }[]) =>
-  photosIn([idea]).map((id) => photos.find((p) => p.id === id)?.version ?? '-').join('.');
+// Which versions of the owner's photos an idea is made with, one that is gone
+// included; empty for an idea that uses none. Short, because it is part of the
+// post's version, which an approval sends back.
+const photoStamp = (idea: MonthIdea, photos: { id: string; version: string }[]) => {
+  const used = photosIn([idea]);
+  return used.length
+    ? createHash('sha256').update(used.map((id) => photos.find((p) => p.id === id)?.version ?? '-').join('\n')).digest('hex').slice(0, 10)
+    : '';
+};
 
 export class VideoNotReady extends HttpException {
   constructor() {

@@ -1077,6 +1077,20 @@ describe('CaptionService with a hands-off month', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 
+  it('approves nothing with the rest of the month while a photo in any of its posts has changed', async () => {
+    const { service, repo, monthMedia } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    monthMedia.photoStamps.mockResolvedValue(new Map([['i03', ''], ['i04', '9']]));
+    // read the way the real repository reads them
+    const findMany = vi.fn(async ({ select }: any) => [Object.fromEntries(Object.keys(select).map((key) => [key, (draft({ id: 'd2', monthIdea: 'i04' }) as any)[key] ?? null]))]);
+    const real = new CaptionRepository({} as never, { model: { oursCaptionDraft: { findMany } } } as never, {} as never);
+    repo.getVersions.mockImplementation((() => real.getVersions('org-1', ['d2'])) as never);
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN, [{ id: 'd2', version: `${SEEN}~8` }])).rejects.toMatchObject({ status: 409 });
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN, [{ id: 'd2', version: `${SEEN}~9` }]);
+    expect(repo.claimForApproval).toHaveBeenCalledOnce();
+  });
+
   it('leaves the post waiting when its video can’t be made', async () => {
     const { service, repo, monthMedia, posts } = makeService();
     repo.getDraft.mockResolvedValue(draft());

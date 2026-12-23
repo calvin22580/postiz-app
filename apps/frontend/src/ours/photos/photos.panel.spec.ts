@@ -20,7 +20,7 @@ import { PhotosPanel } from './photos.panel';
 const overview = (count: number) => ({
   on: true, organizationId: 'org-1', demo: true, kinds: [{ key: 'light', label: 'Better light', hint: '' }], allowance: { used: 0, limit: 5, resetsOn: null },
   brandColour: '#000000', maxPhotos: 4, maxBytes: 1024 * 1024, maxEditsPerPhoto: 5, removeNoteMax: 200, askNoteMax: 300, askExamples: [], words: null,
-  photos: Array.from({ length: count }, (_, i) => ({ id: `p${count - i}`, createdAt: '', width: 1, height: 1, originalPath: `/${i}.jpg`, edit: null, editsLeft: 5, useEdited: false, words: null, version: 1 })),
+  photos: Array.from({ length: count }, (_, i) => ({ id: `p${count - i}`, createdAt: '', width: 1, height: 1, originalPath: `/${i}.jpg`, edit: null, editsLeft: 5, useEdited: false, words: null, leftOut: null, version: 1 })),
 });
 const file = (name: string, size = 10) => new File([new Uint8Array(size)], name, { type: 'image/jpeg' });
 const choose = async (...files: File[]) => {
@@ -45,7 +45,7 @@ it('adds the good ones, names the ones it couldn’t, and stays open to say so',
     if (serverFetch.mock.calls.length === 2) return new Response(JSON.stringify({ message: 'Choose a JPEG, PNG or WebP photo.' }), { status: 400 });
     return new Response(JSON.stringify(overview(++added)));
   });
-  render(createElement(PhotosPanel, { forMonth: true }));
+  render(createElement(PhotosPanel, { forMonth: 'this' }));
   // touch-ups come later, once a photo is opened
   expect(screen.queryByTestId('photos-allowance')).toBeNull();
   await choose(file('door.jpg'), file('leaflet.jpg'), file('huge.jpg', 1024 * 1024 + 1), file('loaf.jpg'), file('one-too-many.jpg'));
@@ -70,5 +70,58 @@ it('opens a photo added on its own, ready for a touch-up', async () => {
   render(createElement(PhotosPanel));
   await choose(file('door.jpg'));
   expect(screen.getByTestId('photo-detail')).toBeTruthy();
-  expect(screen.queryByTestId('photo-add')).toBeNull();
+  expect(screen.getByTestId('photo-add').className).toContain('hidden');
+  expect(screen.getByRole('status').textContent).toBe('1 photo added.');
+});
+
+it('names the photos it never got to, after a problem that isn’t about one of them', async () => {
+  serverFetch.mockResolvedValueOnce(new Response(JSON.stringify(overview(1)))).mockResolvedValueOnce(new Response('', { status: 502 }));
+  render(createElement(PhotosPanel));
+  await choose(file('a.jpg'), file('b.jpg'), file('c.jpg'), file('d.jpg'));
+  expect(serverFetch).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('alert').textContent).toBe('b.jpg: We couldn’t add this photo. Please try again.We stopped there. Not added: c.jpg, d.jpg.');
+  cleanup();
+  serverFetch.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
+  render(createElement(PhotosPanel));
+  await choose(file('door.jpg'));
+  expect(screen.getByRole('alert').textContent).toBe('The connection dropped. Check it, then try again.');
+});
+
+it('goes on adding while another photo is open, and still says what went wrong', async () => {
+  mocks.data = overview(1);
+  let answer = (_: Response) => undefined as void;
+  serverFetch.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
+  const onAdding = vi.fn();
+  render(createElement(PhotosPanel, { forMonth: 'next', onAdding }));
+  fireEvent.click(screen.getByTestId('photo-add-tile'));
+  fireEvent.click(screen.getByTestId('photo-own-checkbox'));
+  await act(async () => { fireEvent.change(screen.getByTestId('photo-input'), { target: { files: [file('a.jpg'), file('b.jpg')] } }); });
+  await vi.waitFor(() => expect(serverFetch).toHaveBeenCalledTimes(1));
+  expect(onAdding.mock.lastCall).toEqual([true]);
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  expect(screen.getByTestId('photo-add').className).toContain('hidden');
+  expect(screen.getByTestId('photo-add-tile').textContent).toContain('Adding 1 of 2…');
+  // no second batch over the first
+  fireEvent.click(screen.getByTestId('photo-add-tile'));
+  expect((screen.getByTestId('photo-add-button') as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => answer(new Response(JSON.stringify(overview(2)))));
+  await vi.waitFor(() => expect(serverFetch).toHaveBeenCalledTimes(2));
+  await act(async () => answer(new Response(JSON.stringify({ message: 'Choose a JPEG, PNG or WebP photo.' }), { status: 400 })));
+  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toBe('b.jpg: Choose a JPEG, PNG or WebP photo.'));
+  expect(screen.getByRole('status').textContent).toBe('1 photo added.');
+  expect(onAdding.mock.lastCall).toEqual([false]);
+});
+
+it('says which photos a month leaves out, and why, but not on the weekly posts', () => {
+  mocks.data = overview(2);
+  mocks.data.photos[0].leftOut = 'it’s too dark or blurred to make out.';
+  render(createElement(PhotosPanel, { forMonth: 'next' }));
+  const [dark, fine] = screen.getAllByTestId('photo-tile');
+  expect([dark.textContent, fine.textContent]).toEqual(['Not used', '']);
+  expect(dark.getAttribute('aria-label')).toContain('not used in your months');
+  fireEvent.click(dark);
+  expect(screen.getByTestId('photo-left-out').textContent).toBe('We leave this photo out of your months, because it’s too dark or blurred to make out.');
+  cleanup();
+  render(createElement(PhotosPanel));
+  expect(screen.getAllByTestId('photo-tile')[0].textContent).toBe('');
 });

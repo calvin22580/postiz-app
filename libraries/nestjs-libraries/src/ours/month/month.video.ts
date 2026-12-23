@@ -12,6 +12,9 @@ import path from 'node:path';
 import { CardLayer, drawCard, DrawnCard, MediaInput, mediaOf, PHOTO_SIDES, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
 
 const FPS = 30;
+// The finished video's own colours: every part is turned into them once, not
+// frame by frame, which takes a small server twice as long.
+const COLOURS = 'out_color_matrix=bt709:out_range=tv';
 // how long one scene takes to push the last one away
 const CHANGE = 0.35;
 // for a whole video: a stuck one can't hold up the others for longer
@@ -58,14 +61,15 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
   const inputs: string[] = [];
   const filters: string[] = [];
   let index = 0;
-  const input = async (image: Buffer, length = seconds + 0.2) => {
+  // a still, opened once and held for as long as it is shown
+  const input = async (image: Buffer, format: string, length = seconds + 0.2) => {
     const file = path.join(dir, `${n}-${index}.png`);
     await writeFile(file, image);
-    inputs.push('-threads', '1', '-loop', '1', '-framerate', String(FPS), '-t', length.toFixed(2), '-i', file);
-    return index++;
+    inputs.push('-threads', '1', '-i', file);
+    return `[${index++}:v]scale=${COLOURS},format=${format},setsar=1,loop=-1:1,setpts=N/${FPS}/TB,fps=${FPS},trim=duration=${length.toFixed(2)}`;
   };
   const { width, photo } = card;
-  const ground = `[${await input(card.background)}:v]format=gbrp,setsar=1`;
+  const ground = await input(card.background, 'yuv420p');
   if (!photo) {
     filters.push(`${ground}[s0]`);
   } else if (clip) {
@@ -76,40 +80,40 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
     // cut to its room the way the photo is, whatever shape the clip has. One
     // shorter than its scene holds its last frame
     filters.push(
-      `[${index++}:v]scale=w='2*ceil(max(${width}\\,min(${room.height}*iw/ih\\,${width * PHOTO_SIDES}))/2)':h=-2:in_color_matrix=bt709,` +
-        `crop=${width}:'min(ih\\,${room.height})',fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds)},format=gbrp,setsar=1[moving]`
+      `[${index++}:v]scale=w='2*ceil(max(${width}\\,min(${room.height}*iw/ih\\,${width * PHOTO_SIDES}))/2)':h=-2:in_color_matrix=bt709:${COLOURS},` +
+        `crop=${width}:'min(ih\\,${room.height})',fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds)},format=yuv420p,setsar=1[moving]`
     );
-    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y='${room.top}+max(0\\,(${room.clear}-h)/2)':format=gbrp:shortest=0[s0]`);
+    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y='${room.top}+max(0\\,(${room.clear}-h)/2)':shortest=0[s0]`);
   } else {
-    // the photo comes slowly nearer, about its middle
+    // the photo comes slowly nearer, about its middle, in steps too small for
+    // the finished video's halved colours until it has been cut
     const nearer = `0.06*t/${seconds.toFixed(2)}`;
     filters.push(
-      `[${await input(photo.input)}:v]scale=w='2*trunc(${width / 2}*(1+${nearer}))':h='2*ceil(${photo.height / 2}*(1+${nearer}))':eval=frame,` +
-        `crop=${width}:${photo.height}:x='${width / 2}*${nearer}':y='${photo.height / 2}*${nearer}',format=gbrp,setsar=1[moving]`
+      `${await input(photo.input, 'yuv444p')},scale=w='2*trunc(${width / 2}*(1+${nearer}))':h='2*ceil(${photo.height / 2}*(1+${nearer}))':eval=frame:flags=bilinear,` +
+        `crop=${width}:${photo.height}:x='${width / 2}*${nearer}':y='${photo.height / 2}*${nearer}',format=yuv420p,setsar=1[moving]`
     );
-    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y=${photo.top}:format=gbrp[s0]`);
+    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y=${photo.top}[s0]`);
   }
   const starts = arrivals(card.layers, !n, seconds);
   for (const [i, layer] of card.layers.entries()) {
     const at = starts[i] + (n ? CHANGE * 0.6 : 0);
-    const file = await input(layer.input);
+    const part = await input(layer.input, 'yuva420p');
     const still = layer.role === 'name' || at < 0;
     // each part rises a little as it appears, and a drawing keeps drifting
     const rise = `${layer.top}+54*pow(1-clip((t-${at.toFixed(2)})/0.5\\,0\\,1)\\,3)`;
     const y = still ? String(layer.top) : layer.role === 'art' ? `${rise}+7*sin(t*1.6)` : rise;
-    filters.push(`[${file}:v]format=rgba${still ? '' : `,fade=t=in:st=${at.toFixed(2)}:d=0.3:alpha=1`}[l${i}]`);
-    filters.push(`[s${i}][l${i}]overlay=x=${layer.left}:y='${y}':eval=frame:format=gbrp[s${i + 1}]`);
+    filters.push(`${part}${still ? '' : `,fade=t=in:st=${at.toFixed(2)}:d=0.3:alpha=1`}[l${i}]`);
+    filters.push(`[s${i}][l${i}]overlay=x=${layer.left}:y='${y}':eval=frame[s${i + 1}]`);
   }
   let end = `s${card.layers.length}`;
   if (n) {
     const last = path.join(dir, `${n - 1}-last.png`);
     await run(['-y', '-loglevel', 'error', '-sseof', '-0.2', '-i', path.join(dir, `${n - 1}.mp4`), '-update', '1', last], signal);
-    const before = await input(await readFile(last), CHANGE + 0.1);
-    filters.push(`[${before}:v]format=gbrp,setsar=1[before]`);
+    filters.push(`${await input(await readFile(last), 'yuv420p', CHANGE + 0.1)}[before]`);
     filters.push(`[before][${end}]xfade=transition=slideup:duration=${CHANGE}:offset=0[changed]`);
     end = 'changed';
   }
-  filters.push(`[${end}]fps=${FPS},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[out]`);
+  filters.push(`[${end}]fps=${FPS}[out]`);
   const name = `${n}.mp4`;
   await run([
     '-y', '-loglevel', 'error', '-filter_complex_threads', '1', ...inputs,

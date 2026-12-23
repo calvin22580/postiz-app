@@ -196,7 +196,8 @@ const MonthPosts: FC<{
   onChanged: () => Promise<unknown>;
   typedOpen: { current: number };
   onBarHeight: (height: number) => void;
-}> = ({ month, availability, batch, onChanged, typedOpen, onBarHeight }) => {
+  onAddingPhotos: (adding: boolean) => void;
+}> = ({ month, availability, batch, onChanged, typedOpen, onBarHeight, onAddingPhotos }) => {
   const posts = month.ideas.flatMap((idea) => idea.posts);
   const review = useReview({ captions: posts, availability, batch, typedOpen });
   // posts we weren't sure about that the owner says are right, by the version
@@ -310,7 +311,7 @@ const MonthPosts: FC<{
         </section>
       )}
       {!channelsFirst && where}
-      <PhotosPanel forMonth onPostsChanged={onChanged} />
+      <PhotosPanel forMonth="next" onPostsChanged={onChanged} onAdding={onAddingPhotos} />
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
       <Bar onHeight={onBarHeight}>
         <span className="text-[15px] font-[600]">
@@ -451,6 +452,8 @@ export const MonthPage: FC = () => {
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
 
   const [barHeight, setBarHeight] = useState(0);
+  // the month is written with the photos that are there when it starts
+  const [addingPhotos, setAddingPhotos] = useState(false);
 
   // what the owner picked, while those channels are still connected
   const [pickedFor, setPickedFor] = useState<{ org: string; platforms: MonthChannels['chosen'] } | null>(null);
@@ -557,8 +560,8 @@ export const MonthPage: FC = () => {
   const canWrite = !!data.next?.canWrite && (!month || failed || (month.status === 'READY' && nextOpen));
   const goesUsed = !!data.next && !data.next.canWrite && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.';
   const button = canWrite && (
-    <PrimaryButton onClick={write} disabled={starting || !picked.length}>
-      {starting ? 'Starting…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
+    <PrimaryButton onClick={write} disabled={starting || addingPhotos || !picked.length}>
+      {starting ? 'Starting…' : addingPhotos ? 'Adding your photos…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
     </PrimaryButton>
   );
   const isFor = canWrite && channels && org && (
@@ -596,7 +599,7 @@ export const MonthPage: FC = () => {
         <>
           <StartMonth start={data.next.start} usesTemplates={data.usesTemplates} />
           {isFor}
-          {button && <PhotosPanel forMonth />}
+          {button && <PhotosPanel forMonth="this" onAdding={setAddingPhotos} />}
           {problem}
           {button && <div>{button}</div>}
           <UkDatesPanel />
@@ -629,6 +632,7 @@ export const MonthPage: FC = () => {
             onChanged={reloadForCard}
             typedOpen={typedOpen}
             onBarHeight={setBarHeight}
+            onAddingPhotos={setAddingPhotos}
           />
           {!nextOpen && data.next && (
             <p className="text-[14px] text-textItemBlur" data-testid="month-next-later">You can write your next month from {shortDay(data.next.from)}.</p>

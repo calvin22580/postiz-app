@@ -67,7 +67,7 @@ export const cleanResult = async (input: Buffer, background = '#FFFFFF'): Promis
   }
 };
 
-// Small enough to send several at once, and to see what each one shows.
+// Small enough to send cheaply, and big enough to see what it shows.
 export const forReading = (jpeg: Buffer) =>
   read(jpeg).resize({ width: READ_SIDE, height: READ_SIDE, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
 

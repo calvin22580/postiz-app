@@ -198,7 +198,8 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     if (words) {
       add('words', words, pad, top);
       add('name', name, pad, top + words.height + 24 * s);
-      y = Math.round(top + words.height + nameHeight + 60 * s);
+      // even, as a video needs, so the photo reaches the edge of the screen
+      y = 2 * Math.round((top + words.height + nameHeight + 60 * s) / 2);
     }
     const room = { top: y, height: H - y, clear: bottom - y };
     const { width = W, height = H } = await sharp(ownPhoto).metadata();

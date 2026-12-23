@@ -2508,8 +2508,10 @@ model OursPhoto {
   wordsLogo      Boolean              @default(false)
   // what can be seen in it, in a sentence or two, for the writer of a
   // hands-off month: null until it has been read, empty when it shouldn't be
-  // used. showsPath: the version (originalPath or editedPath) that was read
+  // used, and then why not in leftOut (PHOTO_LEFT_OUT in photo.config.ts).
+  // showsPath: the version (originalPath or editedPath) that was read
   shows          String?
+  leftOut        String?
   showsPath      String?
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt

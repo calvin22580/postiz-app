@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   month: vi.fn(),
   channels: vi.fn(),
+  adding: (_adding: boolean): void => undefined,
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
 
@@ -43,7 +44,12 @@ vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPane
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/photos/photos.panel', async () => {
   const { createElement } = await import('react');
-  return { PhotosPanel: () => createElement('p', { 'data-testid': 'photos-panel' }) };
+  return {
+    PhotosPanel: ({ forMonth, onAdding }: { forMonth: string; onAdding: (adding: boolean) => void }) => {
+      mocks.adding = onAdding;
+      return createElement('p', { 'data-testid': 'photos-panel', 'data-month': forMonth });
+    },
+  };
 });
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
@@ -178,6 +184,24 @@ describe('Before there is a month', () => {
     await act(async () => { fireEvent.click(button); fireEvent.click(button); });
     expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
     expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG, platforms: ['facebook', 'instagram'] }) });
+  });
+
+  it('waits for photos on their way, so the month is written with them', () => {
+    const written = makeMonth();
+    written.ideas = written.ideas.map((x) => ({ ...x, posts: x.posts.map((p) => ({ ...p, status: 'APPROVED' as const })) }));
+    [
+      { month: null, over: {}, name: 'Write my month', photosFor: 'this' },
+      { month: written, over: { next: next('2027-02-01', '2026-12-20') }, name: 'Write the next month', photosFor: 'next' },
+    ].forEach(({ month, over, name, photosFor }) => {
+      show(month, over);
+      expect(screen.getByTestId('photos-panel').getAttribute('data-month')).toBe(photosFor);
+      act(() => mocks.adding(true));
+      expect((screen.getByRole('button', { name: 'Adding your photos…' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole('button', { name })).toBeNull();
+      act(() => mocks.adding(false));
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false);
+      cleanup();
+    });
   });
 
   it('says which channels it is for, and lets the owner pick when there are more than a month covers', async () => {

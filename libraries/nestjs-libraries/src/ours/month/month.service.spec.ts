@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import sharp from 'sharp';
 
 // Upstream modules open database and Temporal connections when loaded.
@@ -9,14 +11,16 @@ vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () =>
 vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ GraphicService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', async (importOriginal) => {
-  const { captionWriterName, storedFact } = await importOriginal<typeof import('../captions/caption.service')>();
-  return { CaptionService: class {}, captionWriterName, storedFact };
+  const { captionVersion, captionWriterName, storedFact } = await importOriginal<typeof import('../captions/caption.service')>();
+  return { CaptionService: class {}, captionVersion, captionWriterName, storedFact };
 });
 // a finished video takes ffmpeg and half a minute; month.video.spec makes one
 const makeVideo = vi.hoisted(() => vi.fn(async (_: unknown): Promise<Buffer | null> => Buffer.from('mp4')));
 vi.mock('./month.video', () => ({ ideaVideo: makeVideo }));
 
 import { factsFromProfile } from '../captions/caption.plan';
+import { captionVersion } from '../captions/caption.service';
+import { ApproveCaptionDto } from '../captions/dtos/caption.dto';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
@@ -341,7 +345,7 @@ describe('a month’s pictures and videos', () => {
   const makeMedia = (ideas: MonthIdea[]) => {
     const repo = { getMonth: vi.fn(async (orgId: string) => (orgId === 'org-1' ? row({ plan: month({ ideas }) }) : null)) };
     const profile = { fields: FIELDS, updatedAt: NOW };
-    const photos = new Map<string, { version: number; madeWithAi: boolean; read: () => Promise<Buffer> }>();
+    const photos = new Map<string, { version: string; madeWithAi: boolean; read: () => Promise<Buffer> }>();
     const chosen = async (_org: string, ids: string[]) => ids.flatMap((id) => (photos.has(id) ? [{ id, ...photos.get(id)! }] : []));
     const media = new MonthMediaService(repo as never, { getProfile: async () => ({ profile }) } as never, { getKit: async () => null } as never, { chosen } as never);
     const render = (monthIdea: string, still = false, orgId = 'org-1', platform = 'facebook') => media.render(orgId, { weekId: 'm1', monthIdea, platform }, still);
@@ -362,25 +366,40 @@ describe('a month’s pictures and videos', () => {
     const withPhoto = (id: string, words: string) => idea({ id, picture: { words, points: [], ordered: false, art: '', photoId: 'p1' } });
     const { render, photos, media } = makeMedia([withPhoto('i01', ''), idea({ id: 'i02' }), { ...video('i03'), scenes: [{ ...scenes[0], photoId: 'p1' }] }]);
     const green = await sharp({ create: { width: 800, height: 1000, channels: 3, background: '#228833' } }).jpeg().toBuffer();
-    photos.set('p1', { version: 5, madeWithAi: true, read: async () => green });
+    photos.set('p1', { version: '/a.jpg', madeWithAi: true, read: async () => green });
+    // the version of the photos one idea is made with now
+    const stamps = async (id: string) => new Map([[id, (await media.photoStamps('org-1', 'm1')).get(id)]]);
     const middle = async (image: Buffer) => [...(await sharp(image).extract({ left: 500, top: 500, width: 1, height: 1 }).removeAlpha().raw().toBuffer())];
 
     const picture = (await render('i01'))!;
     expect((await middle(picture.image))[1]).toBeGreaterThan(120);
-    expect(picture).toMatchObject({ madeWithAi: true, drawnFrom: { photos: new Map([['i01', '5']]) } });
+    const before = picture.drawnFrom.photos.get('i01');
+    expect(picture).toMatchObject({ madeWithAi: true, drawnFrom: { photos: await stamps('i01') } });
     expect(await render('i02')).toMatchObject({ madeWithAi: false, drawnFrom: { photos: new Map([['i02', '']]) } });
     await render('i03');
     // a touch-up since is another version, and another video
-    photos.set('p1', { version: 6, madeWithAi: false, read: async () => green });
+    photos.set('p1', { version: '/b.jpg', madeWithAi: false, read: async () => green });
     expect(await render('i03')).toMatchObject({ madeWithAi: false });
     expect(makeVideo).toHaveBeenCalledTimes(2);
-    expect(await media.photoStamps('org-1', 'm1')).toEqual(new Map([['i01', '6'], ['i02', ''], ['i03', '6']]));
+    const now = await media.photoStamps('org-1', 'm1');
+    expect(now.get('i01')).not.toBe(before);
+    expect([now.get('i02'), now.get('i03')]).toEqual(['', now.get('i01')]);
 
     // still there, but it can't be read: never something else in its place
-    photos.set('p1', { version: 6, madeWithAi: false, read: async () => { throw new Error('storage down'); } });
+    photos.set('p1', { version: '/b.jpg', madeWithAi: false, read: async () => { throw new Error('storage down'); } });
     await expect(render('i01')).rejects.toThrow('storage down');
     photos.clear();
-    expect(await render('i01')).toMatchObject({ mime: 'image/png', madeWithAi: false, drawnFrom: { photos: new Map([['i01', '-']]) } });
+    expect(await render('i01')).toMatchObject({ mime: 'image/png', madeWithAi: false, drawnFrom: { photos: await stamps('i01') } });
+    expect((await stamps('i01')).get('i01')).not.toBe(now.get('i01'));
+  });
+
+  it('gives a post made with many photos a version an approval can send back', async () => {
+    const { media, photos } = makeMedia([{ ...video('i01'), scenes: Array.from({ length: 7 }, (_, i) => ({ ...scenes[0], photoId: `p${i}` })) }]);
+    for (let i = 0; i < 7; i++) photos.set(`p${i}`, { version: `https://app.example.com/uploads/2026/12/23/${'a'.repeat(32)}${i}.jpeg`, madeWithAi: false, read: async () => Buffer.alloc(0) });
+    const version = captionVersion({ updatedAt: NOW, monthIdea: 'i01' }, { profile: NOW, brandKit: NOW, photos: await media.photoStamps('org-1', 'm1') });
+    expect(version.split('~')).toHaveLength(4);
+    const seen = { id: 'd1', version };
+    expect(validateSync(plainToInstance(ApproveCaptionDto, { integrationId: 'c1', version, batch: [seen, seen] }))).toEqual([]);
   });
 
   it('makes a video once for all its channels, and again when the profile has changed', async () => {
