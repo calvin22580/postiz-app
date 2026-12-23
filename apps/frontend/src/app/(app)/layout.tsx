@@ -29,6 +29,7 @@ import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.
 import { BrandStyle } from '@gitroom/frontend/ours/brand/brand.style'; // OURS (2026-11-15): brand colour tokens
 import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { googleSignInHidden, publicTrialsEnabled, registrationClosed } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): what the sign-in screens may offer
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23): team invitations are switched off by default
 import { openAiHelpersOn } from '@gitroom/nestjs-libraries/ours/ai/openai.helpers'; // OURS (2026-12-21): hide upstream's OpenAI helpers without a key
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -94,6 +95,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           publicTrials={publicTrialsEnabled()}
           /* OURS (2026-12-21): yes/no only; without OPENAI_API_KEY upstream's chat assistant and AI image buttons are hidden */
           aiHelper={openAiHelpersOn()}
+          teamInvites={teamInvitesOn()} /* OURS (2026-12-23): yes/no only; off, Settings offers no invitations (ours/team/team.invites.tsx) */
           isSecured={!process.env.NOT_SECURED}
           disableImageCompression={!!process.env.DISABLE_IMAGE_COMPRESSION}
           disableXAnalytics={!!process.env.DISABLE_X_ANALYTICS}

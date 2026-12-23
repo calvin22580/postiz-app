@@ -226,6 +226,40 @@ It is on for every installation of this fork and needs Redis (`REDIS_URL`):
 without it every password sign-in is refused. Off Cloudflare a client can
 write `CF-Connecting-IP` itself, so only the account limits hold there.
 
+## When the database is away
+
+Upstream answers any error while reading a session as signed out, so a
+database restart of a second signs out everyone who is using the app.
+`ours/sign-in/unavailable.ts` (`libraries/nestjs-libraries/src`) changes that:
+
+- A signed-in request the database could not check gets an empty 503 and the
+  browser keeps its session, so the next request works again. A session that
+  is really over is signed out as before. The public API answers a key the
+  same way.
+- Signing in, registering and resending the activation email say "Sign-in is
+  not available right now. Please try again in a few minutes." when a
+  database or network error stops them. Refusals written in words, such as a
+  wrong password, read as before.
+
+## Team invitations (off by default)
+
+The Standard plan has no team members (`pricing.ts`), so inviting people into
+a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
+the frontend. While it is off:
+
+- Settings has no Teams tab, unless the business already has other people in
+  it and its plan level includes a team. Then the tab lists them, without the
+  invitation controls, so the owner can still change a role or remove someone
+  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
+- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
+  made or emailed.
+- An invitation link is ignored, including one sent before: it opens the app
+  like any other link, and whoever follows it signs in or up without joining.
+
+People already in a business stay in it, and the routes that list, change and
+remove them are unchanged. The plan itself is unchanged too. The switch lives
+in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
+
 ## Assistant registration limits
 
 AI assistants such as Claude and ChatGPT connect through upstream's public
@@ -428,6 +462,21 @@ The connector lives in
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
+
+## Keyboard, Back and failed posts
+
+- **A ring where the keyboard is.** Upstream hides every outline.
+  `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
+  links, tick boxes and lists, only when they are reached from the keyboard;
+  the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **Back doesn't lose a post.** While the post editor is open, the browser's or
+  phone's Back closes what is on top (a sheet, a picker), and for the editor
+  itself asks first, as its own close button does. Reloading or closing the tab
+  asks when a new post has words or media, or a saved one was changed
+  (`ours/editor/leave.guard.ts`).
+- **Why a post failed** is written in its editor
+  (`ours/calendar/failed.post.notice.tsx`), in the words of the calendar card's
+  hover text, which a phone can't show.
 
 ## Sending a post once
 
@@ -899,6 +948,15 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **Platforms**: a week of posts is written for as many platforms as the plan
   includes (`platforms`: Starter 1, Growth 2, Pro 3, trial 3), taking the ones
   the business has connected first, then Facebook, Instagram, LinkedIn.
+- **What a plan leaves out isn't offered.** `GET /ours/plan/features`
+  (`PlanService.features`, a read that starts nothing) says whether the
+  plan covers weekly posts and website reads. Where it doesn't (Standard),
+  the menu leaves out Weekly posts and What worked, the business profile asks
+  the owner's questions without offering to read a website, and an old link to
+  either page says what the plan covers, with a way to the calendar. The
+  plan's own rules are unchanged, and a plan that covers them shows
+  everything as before (the two menu entries once the plan is known, or
+  can't be read).
 - **Fair use**: AI cost logged in `ours_ai_usage` is capped per plan
   (`aiSpendUsd`). The owner sees a fair-use message, never the amount.
 - **Trial**: starts the first time an organisation is seen, `OURS_TRIAL_DAYS`
