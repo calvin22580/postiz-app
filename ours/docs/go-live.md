@@ -175,7 +175,7 @@ without asking.
    any that can't be tried.
 
    Tried on 23/12/2026 (see "Proved on the test side since the rehearsal"): 1, 3, 4
-   and 5, except the first payment that needs the bank's approval.
+   and 5.
 6. Stripe's test mode lists no Standard subscription from the old path. The live
    site uses the "Kanosena testing" account today (`acct_1UdC4S6ZU9zbVTzz`, checked
    23/12/2026: its one webhook goes to `app.kanosena.com/api/ours/stripe/webhook`).
@@ -373,15 +373,16 @@ parts of Autumn billing.
   kept it to its end date, as our screen and email say. This needs Autumn's setting
   `void_on_subscription_deletion` off, which `ours/autumn/catalogue.ts` states.
 - **Every way to pay** (23/12/2026): Apple Pay and Link each started a free trial,
-  and Google Pay took a first £29 payment. Not a payment that needs the bank's approval.
+  and Google Pay took a first £29 payment.
 - **The read-only Stripe key is enough** (23/12/2026): with a test key that has only
   the five read permissions of the live one, a refund of a plan already ended made
   one review entry and left the newer plan alone, and a dispute set the plan to end
   and emailed the owner. The notices were signed on the Mac around real test
   objects, so Stripe's own delivery is still to be seen in D5.
-- **The bank's approval when a free trial starts** (23/12/2026, `4000 0025 0000
-  3155`): refused, Stripe's page says so and nothing starts; approved, the trial
-  starts. A £29 first payment with that card hasn't been tried yet.
+- **The bank's approval, for a free trial and for a first £29 payment** (23/12/2026,
+  `4000 0025 0000 3155`): refused, Stripe's page says so and nothing starts;
+  approved, the trial or the paid plan starts, with the email and the 14-day refund.
+- **Our reminder email** (23/12/2026): sent by the app to the test inbox, once.
 - **Buying again after a full refund** (23/12/2026): once the payment was refunded
   and the plan ended in Stripe, the owner was offered £29 today with no second
   free trial, paid with the saved card, and Standard started at once. Done without
