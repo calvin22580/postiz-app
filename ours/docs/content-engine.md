@@ -23,7 +23,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Step | Status | Model | Reads | Writes | Cost feature |
 | --- | --- | --- | --- | --- | --- |
 | Profile reader | Live (M2) | `OURS_AI_MODEL` (Opus 5.5) | Website pages | Business profile, every claim with a source | `business_profile` |
-| Business learner: facts | Built, off (business learning) | `OURS_AI_LEARNING_FACTS_MODEL` (Haiku 5.5), in batches | The pages and posts of the owner's website | Suggested facts in `ours_business_fact`, after `groundFacts`. Used only once the owner says yes | `learning-facts` |
+| Business learner: facts | Built, off (business learning) | `OURS_AI_LEARNING_FACTS_MODEL` (Sonnet 5.6), in batches | The pages and posts of the owner's website | Suggested facts in `ours_business_fact`, after `groundFacts`. Used only once the owner says yes | `learning-facts` |
 | Business learner: voice | Built, off (business learning) | `OURS_AI_MODEL` (Opus 5.5), one call | A sample of those pages and posts, posts the owner pasted in, lessons already settled | Starting lessons in `ours_brand_memory` after `groundLessons`, and suggested facts about what the business stands for | `learning-voice` |
 | Week writer | Live (M3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, confirmed learned facts (when on), UK dates, results preferences, brand brief (E4, when on), the style and limits of the week's platforms | Draft captions | `captions` |
 | Rewriter | Live (M5) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, confirmed learned facts (when on), current caption, owner note, brand brief (E4, when on; the note wins), the platform's style and limits | One draft caption | `caption-rewrite` |

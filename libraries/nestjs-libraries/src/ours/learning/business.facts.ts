@@ -92,7 +92,7 @@ export const factKey = (value: string) =>
 // claim counts whatever kind of fact it came as: the words posts are checked
 // for ("free", "insured", "best"), and some more.
 const CLAIM =
-  /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees|intolerances?|coeliacs?|digestion|digestive health|immune|vitamins?|remed(?:y|ies)|health benefits?)\b/i;
+  /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees|intolerances?|coeliacs?|digestion|digestive health|immune|vitamins?|remed(?:y|ies)|health benefits?|finance|apr|interest[ -]free)\b/i;
 const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null; otherValue?: string | null }) =>
   ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value);
@@ -104,15 +104,16 @@ const STALE_MS = 365 * 24 * 60 * 60 * 1000;
 // Nothing stays news. Without a last day of its own, it stops being used this
 // long after the page was published, or after we read it.
 const NEWS_DAYS = 60;
-const newsEnds = (publishedOn: string | undefined, now: Date) =>
-  dayjs(publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
 
-// An event "on Thursday 11th February" is over after that day, even when the
-// page leaves the year out: it is the one nearest to when the page was written
-// or read.
+// "Closed for Christmas", "back in January", "not taking orders": a post
+// written without it sends people to a shut door.
+const SHUT = /\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|back (?:on|in|from)|offline|not taking (?:any |new )?orders)\b/i;
+
+// The last day a fact names: "on Thursday 11th February". When it leaves the
+// year out, it is the one nearest to when the page was written or read.
 const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
 const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
-const eventEnds = (value: string, publishedOn: string | undefined, now: Date) => {
+const namedDay = (value: string, publishedOn: string | undefined, now: Date) => {
   const named = [...value.matchAll(DAY_AND_MONTH)]
     .map((m) => (m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }))
     // "up to 6 may join"
@@ -128,6 +129,19 @@ const eventEnds = (value: string, publishedOn: string | undefined, now: Date) =>
   return near?.format('YYYY-MM-DD');
 };
 
+// The last day of an event or of news, when the page gives none. An event is
+// over after the day it names. So is news that the business is shut. Other news
+// ends on that day only if it is still to come: "we moved on 3 December" stays
+// news after it. What a post says is on, with no day, is as short-lived as news.
+const endsBy = (category: string | undefined, value: string, page: SitePage | undefined, now: Date) => {
+  if (category !== 'news' && category !== 'event') return undefined;
+  const day = namedDay(value, page?.publishedOn, now);
+  if (day && (category === 'event' || SHUT.test(value))) return day;
+  if (category === 'event' && page?.kind !== 'post') return undefined;
+  const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
+  return day && day >= today(now) && day < passes ? day : passes;
+};
+
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
 
@@ -135,21 +149,22 @@ const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s
 const NUMBER = /\d+(?:[.,]\d+)*/g;
 const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
+const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
+const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 // Nearly the same fact in other words: most words in common, same numbers.
-// Two kinds of fact have to be closer still.
+// Two kinds of fact have to be closer still. With a price in it, one says
+// nothing the other doesn't: a repair and a service can both be "from £120".
 export const similarFacts = (a: { category: string; value: string }, b: { category: string; value: string }) => {
   if (numbers(a.value).join(' ') !== numbers(b.value).join(' ')) return false;
   const wa = wordsOf(a.value);
   const wb = wordsOf(b.value);
   if (!wa.size || !wb.size) return false;
   const both = inBoth(wa, wb);
-  return a.category === b.category ? both / Math.min(wa.size, wb.size) >= 0.8 : both / Math.max(wa.size, wb.size) >= 0.8;
+  if (a.category !== b.category) return both / Math.max(wa.size, wb.size) >= 0.8;
+  return both / Math.min(wa.size, wb.size) >= (prices(a.value).length ? 1 : 0.8);
 };
-
-const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
-const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 
 // Whether a line repeats something the owner told us isn't right: all of its
 // numbers and most of its words. What it says besides that doesn't save it.
@@ -217,13 +232,7 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   for (const f of inTurns(found)) {
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
-    const until =
-      lastDay(f?.until, now) ||
-      (f?.category === 'news'
-        ? newsEnds(page?.publishedOn, now)
-        : f?.category === 'event'
-        ? eventEnds(String(f.value || ''), page?.publishedOn, now)
-        : undefined);
+    const until = lastDay(f?.until, now) || endsBy(f?.category, String(f?.value || ''), page, now);
     const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
@@ -254,9 +263,6 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   return { facts: [...facts, ...alike].slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
-// "Closed for Christmas", "back in January", "not taking orders": a post
-// written without it sends people to a shut door.
-const SHUT = /\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|back (?:on|in|from)|offline|not taking (?:any |new )?orders)\b/i;
 const isShut = (f: FoundFact) => (f.category === 'news' || !!f.trueUntil) && SHUT.test(f.value);
 
 // As many as an owner will check, and not all of one kind. What says the

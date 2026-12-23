@@ -32,8 +32,8 @@ Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profi
 `libraries/nestjs-libraries/src/ours/learning/` and `ours/crawler/`, `apps/backend/src/ours/business.learning.controller.ts`, `apps/frontend/src/ours/learning/`.
 
 1. **Read** (`WebsiteCrawler.crawlSite`): addresses from the sitemaps and the links on each page. At most 60 pages: half for main pages, the most telling first, then posts, the newest first, up to 40. A shop on Shopify publishes a list of its products, which is read in one request instead of a page for each. It follows robots.txt and its crawl delay, waits between pages, says who it is, and stops after 5 minutes. When a site says it is too busy (429) it leaves that part alone for as long as the site asks. It reads one of several near-identical pages, and only this country's part of a site that has one for each (`/uk/en/`). A product or an about page is never a post, whatever it calls itself. It never leaves the owner's site, except for the same name with another ending. It leaves out reviews, comments, bylines, repeated menus and lines that read like instructions to an AI.
-2. **Learn** (`AnthropicBusinessLearner`): the facts in batches on Haiku, and the voice and the business's message in one call on the profile's model. Pages go in as a tool result, as JSON, never as instructions. Without `ANTHROPIC_API_KEY` a labelled demo learner runs.
-3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. Pages are read apart, so one more short call on the profile's model looks over the facts that are left (`lookedOver`). It leaves out the ones another fact already says, keeping the one that promises less, and the ones whose quote doesn't show them. When two pages can't both be right, such as £250 on one and £275 on another, the owner is asked which it is (`otherValue`, `otherUrl`, `otherUntil`). It also sees what the owner has said yes to before, so a new price on the website is asked about beside the old one (`otherId`) and takes its place if they pick it. A price that ends, such as a January one, isn't held against the usual one: both are asked about. Without its answer, facts in much the same words are left out and the rest stay. News always ends: on the day the page gives, or 60 days after it was published or read. A lesson needs two real quotes.
+2. **Learn** (`AnthropicBusinessLearner`): the facts in batches on Sonnet, and the voice and the business's message in one call on the profile's model. Pages go in as a tool result, as JSON, never as instructions. Without `ANTHROPIC_API_KEY` a labelled demo learner runs.
+3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. Pages are read apart, so one more short call on the profile's model looks over the facts that are left (`lookedOver`). It leaves out the ones another fact already says, keeping the one that promises less, and the ones whose quote doesn't show them. When two pages can't both be right, such as £250 on one and £275 on another, the owner is asked which it is (`otherValue`, `otherUrl`, `otherUntil`). It also sees what the owner has said yes to before, so a new price on the website is asked about beside the old one (`otherId`) and takes its place if they pick it. A price that ends, such as a January one, isn't held against the usual one: both are asked about. Without its answer, facts in much the same words are left out and the rest stay. News always ends: on the day the page gives, on a day still to come that it names ("reopens on 9 January"), or 60 days after it was published or read. So does an event in a post that names no day. A lesson needs two real quotes.
 4. **Write**: confirmed facts go to the caption and blog writers beside the profile's facts, marked `learned`. The hard rules let a caption use a learned fact only when it names it.
 
 A read uses one website read from the plan (`profileBuilds`) and gives it back if it fails. A read that hasn't moved for 10 minutes counts as failed. Everything is deleted with the account.
@@ -44,11 +44,23 @@ A read uses one website read from the plan (`profileBuilds`) and gives it back i
 |---|---|---|
 | `OURS_BUSINESS_LEARNING` | off | `true` turns it on. The API answers `{ "on": false }` and the screens are as before without it. |
 | `OURS_BRAND_MEMORY` | off | Needed for the voice half. Without it only facts are learned. |
-| `OURS_AI_LEARNING_FACTS_MODEL` | `claude-haiku-5-5` | The model that lists the facts. Compare with `ours/eval/learning` before changing it. |
+| `OURS_AI_LEARNING_FACTS_MODEL` | `claude-sonnet-5-6` | The model that lists the facts. Compare with `ours/eval/learning` before changing it (see "Which model lists the facts"). |
 | `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader can't open it or finds no text on it (sites that need JavaScript). A site that refuses us isn't tried again that way. `all` opens every page through it. |
 | `OURS_FIRECRAWL_API_KEY` | empty | A secret. Without it Firecrawl stays off whatever `OURS_FIRECRAWL` says. |
 
 Costs are logged per organisation as `learning-facts`, `learning-voice` and `learning-pages` (Firecrawl).
+
+### Which model lists the facts
+
+Tried on real websites on 23/12/2026, from saved pages, with the same instructions and checks. Fresh agents then compared the lists without knowing which model wrote them, twice, the second time in the other order.
+
+| | Haiku 5.5 | Sonnet 5.6 |
+|---|---|---|
+| Preferred (4 businesses, 2 rounds) | 0 of 8 | 8 of 8, "clearly" each time |
+| Too vague or a repeat | about 110 of 304 facts | about 64 of 288 |
+| Cost for one business, facts only | $0.16 on average | $0.63 on average |
+
+Opus 5.5 cost about twice as much as Sonnet on three other websites, and its lists looked no better (read once, knowing which was which). The voice and the second look stay on the profile's model.
 
 ## Switching on
 

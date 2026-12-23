@@ -86,6 +86,17 @@ describe('facts from a website', () => {
     expect(news({}, { kind: 'post', publishedOn: '2026-09-01' }).dropped).toEqual(['over']);
     expect(news({}, { kind: 'post' }).dropped).toEqual(['too old to rely on']);
     expect(needsOwnYes({ category: 'news', value: 'Our winter blend is back' })).toBe(true);
+    // a day it names ends it sooner, when that is still to come
+    const ends = (value: string, p: Partial<SitePage> = {}) => {
+      const { facts, dropped } = news({ value, quote: value }, { text: value, ...p });
+      return facts[0]?.trueUntil || dropped[0];
+    };
+    expect(ends('Shop reopens Saturday 9th January')).toBe('2027-01-09');
+    expect(ends('Order your hamper by 31 December')).toBe('2026-12-31');
+    expect(ends('The summer fair is on 20 June')).toBe('2027-02-20');
+    expect(ends('We moved to Mill Lane on 3 December')).toBe('2027-02-20');
+    // but a shop that was shut until the 19th is open again
+    expect(ends('Closed from 14 to 19 December')).toBe('over');
   });
 
   it('takes facts from every page in turn, so the first ones do not use up the room', () => {
@@ -111,6 +122,10 @@ describe('facts from a website', () => {
     expect(event('Open day on 3 March', { kind: 'post', publishedOn: '2026-02-01' }).dropped).toEqual(['over']);
     expect(event('Craft fair on February 6th at 12 Marchmont Road').facts[0].trueUntil).toBe('2027-02-06');
     expect(event('Spring supper on the 1st of March').facts[0].trueUntil).toBe('2027-03-01');
+    // what a post says is on, with no day, doesn't stay on
+    const show = 'A new exhibition about hedges is open in the hall';
+    expect(event(show, { kind: 'post', publishedOn: '2026-12-01' }).facts[0].trueUntil).toBe('2027-01-30');
+    expect(event(show, { kind: 'post', publishedOn: '2026-02-13' }).dropped).toEqual(['over']);
     ['Toddler group every Friday at 10am', 'Book club: 12 novels a year', 'Up to 6 may join each class', '6 decorating classes'].forEach((text) =>
       expect([text, event(text).facts[0]?.trueUntil]).toEqual([text, null])
     );
@@ -134,6 +149,10 @@ describe('facts from a website', () => {
     expect(enough([...many(20, 'news'), shut])[0]).toBe(shut);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
+    // two services at one price are two facts
+    const boiler = (what: string) => ({ category: 'price', value: `Boiler ${what} from £120 + VAT.` });
+    expect(similarFacts(boiler('servicing'), boiler('repairs'))).toBe(false);
+    expect(similarFacts(boiler('servicing'), { category: 'price', value: 'Annual boiler servicing, from £120 + VAT' })).toBe(true);
     const shop = { category: 'message', value: 'An independent bookshop, both online and in the heart of the old town' };
     expect(similarFacts(shop, { category: 'area', value: 'An independent bookshop, online and in the heart of the old town' })).toBe(true);
     expect(similarFacts(shop, { category: 'area', value: 'In the old town' })).toBe(false);
@@ -208,6 +227,7 @@ describe('facts from a website', () => {
       expect([value, needsOwnYes({ category: 'service', value })]).toEqual([value, true])
     );
     expect(needsOwnYes({ category: 'advice', value: 'Barley bread is ideal for people with a wheat intolerance' })).toBe(true);
+    expect(needsOwnYes({ category: 'service', value: 'Finance is available for new boilers' })).toBe(true);
     expect(needsOwnYes({ category: 'service', value: 'Puncture repairs in 24 hours, 7 days a week' })).toBe(false);
     expect(needsOwnYes({ category: 'service', value: 'Classes', trueUntil: '2027-01-01' })).toBe(true);
     expect(needsOwnYes({ category: 'history', value: 'Opened in 2021' })).toBe(false);
@@ -291,6 +311,14 @@ describe('asking Claude', () => {
     expect(JSON.parse(result.content)[1]).toMatchObject({ page: 2, kind: 'blog post', published: '2026-01-02', text: nasty });
     expect(ask.text).not.toContain('Lovely');
     expect(request.system[0].text).toContain('untrusted_content_policy');
+    // a refusal goes to another model, where there is one for it
+    const asked = async (model: string) => {
+      const next = client([text({ facts: [] })]);
+      await new AnthropicBusinessLearner(next, model, 'big').readFacts([page()]);
+      return next.sent[0].fallbacks;
+    };
+    expect(await asked('claude-sonnet-5-6')).toBe('default');
+    expect(await asked('claude-haiku-5-5')).toBeUndefined();
   });
 
   it('keeps what it could read when one part fails, and logs what every call cost', async () => {
