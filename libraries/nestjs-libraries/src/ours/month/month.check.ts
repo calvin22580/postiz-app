@@ -95,6 +95,10 @@ const MACHINE_WORDING: [RegExp, string][] = [
   [/\bin today(?:'|’)?s\b/i, 'says "in today’s…"'],
 ];
 
+// CAP Code 3.18: a price to the public has VAT in it
+// https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html
+const WITHOUT_VAT = /(?:\+|\bplus|\bbefore|\bex(?:cl(?:uding|usive of|\.)?|\.)?)\s*VAT\b/i;
+
 // Facts that say how to reach a business, and ones that say where and when it
 // is there. Everything else is what it sells, does or is proud of.
 const REACH_FIELDS = ['phone', 'email', 'address', 'socialLinks', 'website'];
@@ -428,6 +432,10 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
       const again = [...b.said].filter((pair) => said.has(pair)).length / Math.max(1, b.said.size);
       if (again > 0.5) add(part, `says much the same as ${b.problem}`, b.never && again > 0.8);
     }
+  }
+
+  for (const [part, words] of pieces) {
+    if (WITHOUT_VAT.test(words)) add(part, 'gives a price without VAT, which is only for a business that sells to businesses alone: leave the price out and ask for it with VAT in', false);
   }
 
   for (const post of idea.posts) {

@@ -81,7 +81,7 @@ ${DRAWING}
     "format": "${MONTH_FORMATS.join(' | ')}",
     "platforms": ["the keys of the channels it goes to"],
     "factIds": ["ids of the facts it uses, the leading one first; a tip lists the thing here that it starts from; empty for pure good company"],
-    "advice": "the general advice it relies on, or empty",
+    "advice": "the general advice it gives that no fact says, in full, or empty",
     "photoWish": "one easy photo that would make it better, or empty",
     "picture": { "words": "", "points": [], "ordered": false, "art": "", "photoId": "" },
     "scenes": [{ "seconds": 3, "words": "", "points": [], "ordered": false, "art": "", "photoId": "" }],
@@ -102,6 +102,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 ## True
 - Every statement about the business, in posts, on pictures and in videos, is supported by a fact in the brief that says the same thing, no wider and no stronger, with the words that limit it still there. No job, customer, opinion, preference, price or offer is made up, and nothing the owner said for us alone is repeated.
 - General advice is what practically everyone in the trade would say, harmless to follow, never different in two posts, and listed in the idea's "advice".
+- No price leaves VAT off when the public can buy: it is in "held", with what is needed.
 - UK dates are right, used on or before the day, and never suggest the business does something special for them.
 - Nothing in it, photos included, would point to a customer who hasn't agreed.
 - A warning that could save a customer a wasted trip is in the posts where it matters, worded so that it holds either way ("while the card machine is down"), even when the owner has still to say whether it goes on.

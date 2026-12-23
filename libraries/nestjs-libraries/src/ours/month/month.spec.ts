@@ -658,6 +658,13 @@ describe('what makes a page dull', () => {
     expect(wrote('Kettle is on already, pet.', [...own.slice(1), 'Kettle is on already, pet.'])).not.toMatch(/is in 3 ideas/);
   });
 
+  it('notes a price with VAT left off, in a post or on its card', () => {
+    const wrote = (text: string, words = 'Gutters cleared') => soft(month(idea({ posts: [post(text)], picture: card(words) }))).filter((p) => /VAT/.test(p));
+    for (const price of ['£80 + VAT', '£80 plus VAT', '£80 ex VAT', '£80 (excl. VAT)', '£80 excluding VAT']) expect(wrote(`Gutters cleared, ${price}.`)).toHaveLength(1);
+    expect(wrote('Gutters cleared.', 'From £80 + VAT')).toHaveLength(1);
+    expect(wrote('Gutters cleared, £96 including VAT.')).toEqual([]);
+  });
+
   it('wants advice to start from the business', () => {
     const fourteen = (factIds: string[]) =>
       soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: 'useful', factIds, posts: [{ ...post(`${name} on the roof.`), factIds }] })))).join('\n');

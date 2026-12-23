@@ -82,7 +82,7 @@ export const planSchema = object({
     factIds: strings,
     angle: string,
     gives: { type: 'string', description: 'What the reader comes away with, or an empty string when it is only good company.' },
-    advice: { type: 'string', description: 'The general advice it relies on, or an empty string.' },
+    advice: { type: 'string', description: 'The general advice it gives that no fact says, in full, or an empty string.' },
     photoWish: { type: 'string', description: 'One easy photo that would make it better, or an empty string.' },
   }),
   held: listOf({ what: string, needs: string }),
