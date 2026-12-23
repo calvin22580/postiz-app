@@ -172,10 +172,13 @@ without asking.
    a real wallet, so Calvin does those two; test mode takes no money. For Link,
    check what Plan and usage calls the saved payment method. Switch off in A5
    any that can't be tried.
-6. Stripe's test mode lists no Standard subscription from the old path. Note which
-   Stripe test account the live site uses today: **going back needs that
-   account's key and webhook secret again, and Stripe shows a key only once**, so
-   Calvin has both in a password manager before C.
+6. Stripe's test mode lists no Standard subscription from the old path. The live
+   site uses the "Kanosena testing" account today (`acct_1UdC4S6ZU9zbVTzz`, checked
+   23/12/2026: its one webhook goes to `app.kanosena.com/api/ours/stripe/webhook`).
+   Nothing needs saving to go back: Stripe can show that webhook's secret again, and
+   a new key can be made. **Leave that webhook switched on, and don't delete it, until
+   the switch is settled.** After C the live site refuses its notices, and Stripe may
+   switch off a webhook that keeps failing, so check it is still on before going back.
 
 ## C. Switch to live, still selling nothing
 
@@ -319,9 +322,10 @@ Watch daily for the first week:
    published: `"paidPlans": false` if D1 was done, and the old site wording if
    D8 was, with the output of `node ours/site/build-pages.mjs`.
 5. In one window, back to back: delete `AUTUMN_SECRET_KEY`,
-   `OURS_AUTUMN_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`; store the Stripe
-   **test** key and webhook secret the site used before C (B6), and
-   `OURS_STANDARD_LOCK_TEST` (`swap-secrets.mjs back` does all of it). Then
+   `OURS_AUTUMN_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`; store a new **full**
+   test key from "Kanosena testing" (`sk_test_…`; the old path makes payments, so a
+   read-only or restricted key isn't enough), the secret of that account's webhook
+   (B6), and `OURS_STANDARD_LOCK_TEST` (`swap-secrets.mjs back` does all of it). Then
    `pnpm run deploy`. It prints `standard-recognise`. If the terms or
    the wording were published, deploy kanosena.com too.
 6. After the change-over, clear `ours_autumn_customer`, `ours_usage_outbox` and
@@ -348,6 +352,8 @@ parts of Autumn billing.
 - **Cancelling a plan whose last payment failed** (23/12/2026): Autumn and Stripe
   kept it to its end date, as our screen and email say. This needs Autumn's setting
   `void_on_subscription_deletion` off, which `ours/autumn/catalogue.ts` states.
+- **Every way to pay** (23/12/2026): Apple Pay and Link each started a free trial,
+  and Google Pay took a first £29 payment. Not a payment that needs the bank's approval.
 - **Buying again after a full refund** (23/12/2026): once the payment was refunded
   and the plan ended in Stripe, the owner was offered £29 today with no second
   free trial, paid with the saved card, and Standard started at once. Done without
