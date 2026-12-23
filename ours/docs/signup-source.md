@@ -20,7 +20,7 @@ The owner approved the exact privacy wording (sections 2, 8 and 11) on 23/12/202
 
 1. Set `signupSource` to `true` and the new `lastUpdated` date in `apps/frontend/src/ours/legal/legal.defaults.json`. This changes section 2 ("Sign-up source"), section 8 (how long we keep it) and section 11 ("Browser local storage") of the privacy policy. Rebuild the site copies: `node ours/site/build-pages.mjs`.
 2. In the same pull request, add `"OURS_SIGNUP_SOURCE": "true"` to `vars` in `ours/deploy/cloudflare/wrangler.jsonc`. A test fails if this comes before step 1.
-3. The owner accepts the legitimate interests assessment at the end of this page. The policy already lists "Understand which marketing brought you to us" under that basis.
+3. The legitimate interests assessment at the end of this page is done, and the owner accepted it on 23/12/2026. The policy already lists "Understand which marketing brought you to us" under that basis.
 4. Release the app and kanosena.com together, before or with the first public sign-ups. A label can't be added to an account afterwards.
 5. Create one test account through a labelled link and check it in the report before any advert runs.
 
@@ -51,7 +51,7 @@ Delete their row: period `signupSource` for their organisation. Nothing else dep
 
 ## Legitimate interests assessment
 
-Written 23/12/2026 by Claude for Steady Lamp Ltd, using the ICO's three tests ([How do we apply legitimate interests in practice?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/legitimate-interests/how-do-we-apply-legitimate-interests-in-practice/)). The ICO says that page is under review after the Data (Use and Access) Act 2025. This isn't legal advice. Accepted by the owner: not yet.
+Written 23/12/2026 by Claude for Steady Lamp Ltd, using the ICO's three tests ([How do we apply legitimate interests in practice?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/legitimate-interests/how-do-we-apply-legitimate-interests-in-practice/)). The ICO says that page is under review after the Data (Use and Access) Act 2025. This isn't legal advice. Accepted by the owner on 23/12/2026.
 
 **What we do.** Save one label with a new account, naming the page or advert whose button was pressed. It is personal data because it sits with the account.
 
