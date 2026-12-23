@@ -13,6 +13,7 @@ export interface MobileTopBarAction {
   label: string;
   variant: 'primary' | 'secondary' | 'tertiary';
   onClick: () => void;
+  blocked?: string; // OURS (2026-12-23): why this action is greyed out
 }
 
 const actionColors = {
@@ -74,18 +75,22 @@ export const MobileTopBar: FC<{
             {actions.map((action, index) => (
               <button
                 key={index}
+                disabled={!!action.blocked} // OURS (2026-12-23): greyed out, the reason stands under the actions
+                title={action.blocked} // OURS (2026-12-23)
                 onClick={() => {
                   setOpen(false);
                   action.onClick();
                 }}
                 className={clsx(
                   'h-[34px] rounded-[6px] text-[13px] font-[600]',
+                  action.blocked && 'opacity-50 cursor-not-allowed', // OURS (2026-12-23)
                   actionColors[action.variant]
                 )}
               >
                 {action.label}
               </button>
             ))}
+            {actions.find((p) => p.blocked) && <div className="text-[12px] text-textColor">{actions.find((p) => p.blocked)?.blocked}</div>} {/* OURS (2026-12-23): phones have no hover */}
           </div>
         )}
       </div>

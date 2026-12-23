@@ -21,6 +21,7 @@ import { Checkbox } from '@gitroom/react/form/checkbox';
 import { Input } from '@gitroom/react/form/input';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { useBlockPosting } from '@gitroom/frontend/ours/editor/posting.block';
 import {
   useTiktokCreatorInfo,
   useVideoDuration,
@@ -30,6 +31,7 @@ import {
   TIKTOK_BRANDED_NOT_PRIVATE,
   TIKTOK_CANNOT_POST_NOW,
   TIKTOK_PROMOTES_REQUIRED,
+  TIKTOK_VIDEO_TOO_LONG,
 } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.settings.dto';
 
 const MUSIC_USAGE_URL =
@@ -200,18 +202,35 @@ const TikTokSettings: FC<{ values?: any }> = () => {
     setValue('cannot_post_now', cannotPost, { shouldValidate: true });
   }, [cannotPost]);
 
+  // The post buttons stay grey until the post is one TikTok accepts.
+  const cannotPostNow = t('ours_tiktok_cannot_post', TIKTOK_CANNOT_POST_NOW);
+  const promotesRequired = t(
+    'ours_tiktok_promotes_required',
+    TIKTOK_PROMOTES_REQUIRED
+  );
+  useBlockPosting(
+    integration?.id,
+    cannotPost
+      ? cannotPostNow
+      : tooLong
+      ? t('ours_tiktok_too_long_short', TIKTOK_VIDEO_TOO_LONG)
+      : disclose && !yourBrand && !brandedContent
+      ? promotesRequired
+      : undefined
+  );
+
   const label = useMemo(() => {
     if (!disclose) return '';
     if (brandedContent) {
       return t(
         'ours_tiktok_label_paid_partnership',
-        'Your post will be labelled "Paid partnership".'
+        'Your photo/video will be labelled as "Paid partnership".'
       );
     }
     if (yourBrand) {
       return t(
         'ours_tiktok_label_promotional',
-        'Your post will be labelled "Promotional content".'
+        'Your photo/video will be labelled as "Promotional content".'
       );
     }
     return '';
@@ -251,7 +270,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       {!!failure && (
         <Note tone="warning">
           {failure === 'cannot_post'
-            ? t('ours_tiktok_cannot_post', TIKTOK_CANNOT_POST_NOW)
+            ? cannotPostNow
             : failure === 'reconnect'
             ? t(
                 'ours_tiktok_reconnect',
@@ -427,7 +446,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             <div className="text-[13px]">{label}</div>
           ) : (
             <div className="text-[13px] text-red-400">
-              {t('ours_tiktok_promotes_required', TIKTOK_PROMOTES_REQUIRED)}
+              {promotesRequired}
             </div>
           )}
         </div>
