@@ -54,18 +54,18 @@ const sixMonthsOver = (from: Date) =>
   });
 export const reminderPayment = (
   plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { status: string },
-  row?: { reminderFrom: Date | null; carriedTrialEndsAt: Date | null } | null
+  row?: { reminderFrom: Date | null; carriedTrialEndsAt: Date | null; planStartedAt: Date | null } | null
 ) => {
   // a plan set to end is "canceling" or "past_due", never one of these
   if (!['trialing', 'active'].includes(plan.status)) return null;
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
   if (!plan.periodEnd || !from) return null;
-  // a month on in UTC, as Stripe counts; after 30 June it can be 31 July
-  const end = dayjs.utc(plan.periodEnd);
-  const next = end.add(1, 'month');
-  const latest = end.date() === end.daysInMonth() ? next.date(next.daysInMonth()) : next;
-  return latest.toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
+  // a month on as Stripe counts: in UTC, on the day of the month of the first
+  // payment, or the last day of a shorter month
+  const next = dayjs.utc(plan.periodEnd).add(1, 'month');
+  const first = dayjs.utc(plan.trialEndsAt ?? row.planStartedAt ?? from).date();
+  return next.date(Math.min(first, next.daysInMonth())).toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
@@ -79,7 +79,7 @@ const samePlan = <Row extends PlanRow>(plan: AutumnPlanState, row: Row | null) =
 const nextReminder = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const reminderFrom = samePlan(plan, row)?.reminderFrom ??
     (plan.status === 'none' || inTrialPeriod(plan) ? null : plan.trialEndsAt ?? plan.startedAt ?? readAt);
-  const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null });
+  const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null, planStartedAt: plan.startedAt ?? row?.planStartedAt ?? null });
   if (!payment || payment <= readAt) return { reminderFrom, reminderAt: null };
   // one waiting to be tried again keeps its turn (claimReminder)
   const due = new Date(+payment - REMINDER_LEAD);

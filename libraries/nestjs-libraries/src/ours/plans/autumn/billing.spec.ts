@@ -670,7 +670,7 @@ describe('AutumnRepository', () => {
         await repository.save(org, saved(trial ? 'trialing' : 'active', {
           startedAt: new Date(start), trialEndsAt: trialDays ? new Date(first) : null, periodEnd: new Date(trial ? first : month(first, n)),
         }), new Date(t));
-        const row = held.row as { reminderAt: Date | null; reminderFrom: Date | null; status: string; carriedTrialEndsAt: Date | null; ending: boolean; trialEndsAt: Date | null; periodEnd: Date };
+        const row = held.row as { reminderAt: Date | null; reminderFrom: Date | null; planStartedAt: Date | null; status: string; carriedTrialEndsAt: Date | null; ending: boolean; trialEndsAt: Date | null; periodEnd: Date };
         if (!row.reminderAt || +row.reminderAt > t) continue;
         const payment = reminderPayment(row, row)!;
         const ahead = (+payment - t) / day;
@@ -692,6 +692,9 @@ describe('AutumnRepository', () => {
     expect((await run(Date.UTC(2027, 0, 1, 23, 30), 14)).slice(0, 2)).toEqual(['2027-01-15', '2027-06-15']);
     // the same on the last day of the month, though a month after 30 June looks like 30 July
     expect((await run(Date.UTC(2027, 0, 17, 23, 30), 14)).slice(0, 2)).toEqual(['2027-01-31', '2027-06-30']);
+    // paid on the 30th: the July payment is inside the six months, so not a month early
+    expect((await run(Date.UTC(2027, 0, 16, 12), 14)).slice(0, 3)).toEqual(['2027-01-30', '2027-07-30', '2028-01-30']);
+    expect((await run(Date.UTC(2027, 0, 30, 12), 0)).slice(0, 2)).toEqual(['2027-07-30', '2028-01-30']);
     // the six months from 29 August end on 28 February
     expect((await run(Date.UTC(2027, 7, 29, 12), 0))[0]).toBe('2028-02-29');
     expect((await run(Date.UTC(2026, 7, 29, 12), 0))[0]).toBe('2027-02-28');
