@@ -46,6 +46,14 @@ export interface Month {
   ideas: MonthIdea[];
 }
 
+// The channels a month can be written for, and the ones it is for unless the
+// owner picks others.
+export interface MonthChannels {
+  connected: Caption['platform'][];
+  chosen: Caption['platform'][];
+  atMost: number;
+}
+
 // The latest month the owner can use, and which business it belongs to (the
 // signed-in session's), as for the weekly posts.
 export interface MonthResponse {
@@ -53,8 +61,8 @@ export interface MonthResponse {
   organizationId: string;
   month: Month | null;
   // when the next month starts, the day it can be written from, whether
-  // there is a go left, and why the last one stopped
-  next: { start: string; from: string; canWrite: boolean; errorMessage: string | null } | null;
+  // there is a go left, why the last one stopped, and what it can be for
+  next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;
   usesTemplates: boolean;
 }
 

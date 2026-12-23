@@ -36,7 +36,7 @@ import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
-import { isMonthResponse, type Month, type MonthIdea, monthKey, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
+import { isMonthResponse, type Month, type MonthChannels, type MonthIdea, monthKey, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
 import { doubtsOf, IdeaCard, ideaAnchor, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -350,6 +350,57 @@ const MonthPosts: FC<{
   );
 };
 
+// Which channels the next month is for. Nothing to choose unless more are
+// connected than one month covers.
+const ForChannels: FC<{ channels: MonthChannels; picked: MonthChannels['chosen']; onPick: (picked: MonthChannels['chosen']) => void }> = ({
+  channels: { connected, chosen, atMost },
+  picked,
+  onPick,
+}) => {
+  if (connected.length <= atMost) {
+    return (
+      <p className="text-[15px] leading-[1.6]" data-testid="month-for">
+        It will be for {listOf(chosen.map((p) => PLATFORMS[p].label))}.
+        {!connected.length && (
+          <>
+            {' '}If yours are different, <Link href="/launches" className="underline">connect your channels</Link> first and we’ll write for those.
+          </>
+        )}
+      </p>
+    );
+  }
+  const full = picked.length >= atMost;
+  return (
+    <div role="group" aria-label="Which channels is it for?" className="flex flex-col gap-[8px]" data-testid="month-for">
+      <span className="text-[15px] font-[600]">Which channels is it for?</span>
+      <div className="flex flex-wrap gap-[8px]">
+        {connected.map((p) => {
+          const on = picked.includes(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={on}
+              disabled={!on && full}
+              onClick={() => onPick(connected.filter((x) => (x === p ? !on : picked.includes(x))))}
+              className={clsx(
+                'flex h-[38px] items-center gap-[8px] rounded-full border pe-[14px] ps-[8px] text-[14px] disabled:opacity-60',
+                on ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder enabled:hover:bg-newBgColorInner'
+              )}
+            >
+              <img src={`/icons/platforms/${p}.png`} alt="" className="h-[22px] w-[22px] rounded-full" />
+              {PLATFORMS[p].label}
+            </button>
+          );
+        })}
+      </div>
+      <span className="text-[13px] leading-[1.5] text-textItemBlur">
+        {picked.length ? `A month covers up to ${atMost}.${full ? ' Turn one off to pick another.' : ''}` : 'Pick at least one.'}
+      </span>
+    </div>
+  );
+};
+
 const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, usesTemplates }) => (
   <div className="flex flex-col gap-[16px]" data-testid="month-start">
     <p className="text-[16px] leading-[1.6]">
@@ -399,6 +450,11 @@ export const MonthPage: FC = () => {
 
   const [barHeight, setBarHeight] = useState(0);
 
+  // what the owner picked, while those channels are still connected
+  const [pickedFor, setPickedFor] = useState<{ org: string; platforms: MonthChannels['chosen'] } | null>(null);
+  const channels = data?.next?.channels;
+  const picked = (channels && pickedFor?.org === org && pickedFor?.platforms.filter((p) => channels.connected.includes(p))) || channels?.chosen || [];
+
   // one start at a time, even from a quick double click
   const writing = useRef(false);
   const [starting, setStarting] = useState(false);
@@ -409,7 +465,7 @@ export const MonthPage: FC = () => {
     setStarting(true);
     setStartError(null);
     try {
-      const res = await fetch('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: org }) });
+      const res = await fetch('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: org, ...(channels?.connected.length ? { platforms: picked } : {}) }) });
       if (!res.ok) {
         if (await isBusinessSwitchedRefusal(res)) return markSwitched(org);
         return setStartError({ org, text: (await readError(res)) || 'We couldn’t start writing your month. Please try again.' });
@@ -499,9 +555,12 @@ export const MonthPage: FC = () => {
   const canWrite = !!data.next?.canWrite && (!month || failed || (month.status === 'READY' && nextOpen));
   const goesUsed = !!data.next && !data.next.canWrite && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.';
   const button = canWrite && (
-    <PrimaryButton onClick={write} disabled={starting}>
+    <PrimaryButton onClick={write} disabled={starting || !picked.length}>
       {starting ? 'Starting…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
     </PrimaryButton>
+  );
+  const isFor = canWrite && channels && org && (
+    <ForChannels channels={channels} picked={picked} onPick={(platforms) => setPickedFor({ org, platforms })} />
   );
   const problem = startError?.org === org && (
     <div role="alert" data-testid="month-start-error">
@@ -534,6 +593,7 @@ export const MonthPage: FC = () => {
       {(!month || failed) && data.next && (
         <>
           <StartMonth start={data.next.start} usesTemplates={data.usesTemplates} />
+          {isFor}
           {problem}
           {button && <div>{button}</div>}
           <UkDatesPanel />
@@ -553,6 +613,7 @@ export const MonthPage: FC = () => {
                 Your next month starts on {longDay(data.next.start)}.
                 {month.ideas.some((idea) => idea.posts.some((p) => p.status === 'PENDING_APPROVAL')) && ' Approve what you still want from this one first, because it will take its place here.'}
               </span>
+              {isFor}
               {problem}
               {button}
             </div>

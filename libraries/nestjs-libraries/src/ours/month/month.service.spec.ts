@@ -117,7 +117,36 @@ describe('starting a month', () => {
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1', 'org-1');
     expect(repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-01-11', 'Europe/London', MONTH_ATTEMPTS);
-    expect(service.runWriting).toHaveBeenCalledWith('org-1', expect.objectContaining({ monthStart: '2027-01-11' }), expect.any(Array), expect.any(String), []);
+    expect(service.runWriting).toHaveBeenCalledWith('org-1', expect.objectContaining({ monthStart: '2027-01-11' }), expect.any(Array), expect.any(String), ['facebook', 'instagram'], []);
+  });
+
+  it('is for the channels the owner picks, else the ones their last month was for', async () => {
+    const connect = (channels: ReturnType<typeof makeService>['channels'], ...ids: string[]) =>
+      channels.getIntegrationsList.mockResolvedValue([
+        ...ids.map((providerIdentifier) => ({ providerIdentifier, disabled: false })),
+        { providerIdentifier: 'bluesky', disabled: true },
+        { providerIdentifier: 'sandbox', disabled: false },
+      ]);
+    const first = makeService();
+    connect(first.channels, 'gmb', 'instagram-standalone', 'linkedin', 'facebook');
+    const chosen = ['facebook', 'instagram', 'linkedin'];
+    expect((await first.service.getMonth('org-1')).next?.channels).toEqual({ connected: [...chosen, expect.any(String)], chosen, atMost: 3 });
+    const writtenFor = async ({ service }: typeof first, picked?: never) => {
+      const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+      await service.startWriting('org-1', 'org-1', picked);
+      return run.mock.lastCall![4];
+    };
+    expect(await writtenFor(first)).toEqual(chosen);
+    // one that isn't connected any more is left out, and a month is never for none
+    expect(await writtenFor(first, ['linkedin', 'bluesky'] as never)).toEqual(['linkedin']);
+    await expect(first.service.startWriting('org-1', 'org-1', ['bluesky'] as never)).rejects.toThrow('Pick at least one connected channel');
+
+    const second = makeService([row({ monthStart: '2026-12-14', plan: month({ ideas: [idea({ platforms: ['linkedin', 'bluesky'] as never })] }) })]);
+    connect(second.channels, 'facebook', 'instagram', 'linkedin', 'threads');
+    expect(await writtenFor(second)).toEqual(['linkedin']);
+    // a channel connected since is never left out when there is room for it
+    connect(second.channels, 'facebook', 'linkedin');
+    expect(await writtenFor(second)).toEqual(['facebook', 'linkedin']);
   });
 
   it('writes one month at a time, and the next one only when it is nearly due', async () => {
@@ -127,7 +156,9 @@ describe('starting a month', () => {
 
     const ready = makeService([row({ monthStart: '2027-01-04' })]);
     await expect(ready.service.startWriting('org-1', 'org-1')).rejects.toThrow('from 22/01/2027');
-    expect((await ready.service.getMonth('org-1')).next).toEqual({ start: '2027-02-01', from: '2027-01-22', canWrite: true, errorMessage: null });
+    expect((await ready.service.getMonth('org-1')).next).toEqual({
+      start: '2027-02-01', from: '2027-01-22', canWrite: true, errorMessage: null, channels: { connected: [], chosen: ['facebook', 'instagram'], atMost: 3 },
+    });
     vi.setSystemTime(new Date('2027-01-22T10:00:00Z'));
     vi.spyOn(ready.service, 'runWriting').mockResolvedValue(undefined);
     await ready.service.startWriting('org-1', 'org-1');
@@ -171,7 +202,7 @@ describe('starting a month', () => {
 describe('writing a month', () => {
   it('saves every post as a draft waiting for approval, at its own time', async () => {
     const { service, repo } = makeService();
-    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', [], new DemoMonthMaker());
+    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook', 'instagram'], [], new DemoMonthMaker());
     const [orgId, id, startedAt, body] = repo.finishMonth.mock.calls[0];
     expect([orgId, id, startedAt, body.writer]).toEqual(['org-1', 'm1', NOW, 'demo']);
     expect(body.plan.ideas.length).toBeGreaterThan(5);
@@ -181,11 +212,7 @@ describe('writing a month', () => {
   });
 
   it('gives the maker what we know, and keeps the facts, day and idea of each post', async () => {
-    const { service, repo, channels, memory, usages, seasonal } = makeService();
-    channels.getIntegrationsList.mockResolvedValue([
-      { providerIdentifier: 'facebook', disabled: false }, { providerIdentifier: 'instagram-standalone', disabled: false },
-      { providerIdentifier: 'linkedin', disabled: true }, { providerIdentifier: 'sandbox', disabled: false },
-    ]);
+    const { service, repo, memory, usages, seasonal } = makeService();
     memory.brief.mockResolvedValue('Keep it short.\n\nNo exclamation marks.');
     seasonal.factsForMonth.mockResolvedValue([{ id: 'seasonal.pancake-day', field: 'seasonal', label: 'Pancake Day', value: 'Pancake Day' }]);
     repo.rejectedPosts.mockResolvedValue([
@@ -195,7 +222,7 @@ describe('writing a month', () => {
       { weekId: 'w1', monthIdea: null, text: 'Another weekly post', rejectReason: null },
     ]);
     const make = vi.fn(async (_: MonthMakerInput) => made({ ideas: [idea(), idea({ id: 'i02', day: 27, format: 'text', time: 'evening' })] }));
-    await service.runWriting('org-1', claimed, FACTS, 'warm', [row({ plan: month({ ideas: [idea({ title: 'Last month’s loaf' })] }) }) as never], { name: 'anthropic', make });
+    await service.runWriting('org-1', claimed, FACTS, 'warm', ['facebook', 'instagram'], [row({ plan: month({ ideas: [idea({ title: 'Last month’s loaf' })] }) }) as never], { name: 'anthropic', make });
     const input = make.mock.calls[0][0];
     expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
     expect(input.facts.map((f) => f.id)).toEqual(['services.0', 'seasonal.pancake-day']);
@@ -216,13 +243,13 @@ describe('writing a month', () => {
   it('writes on when the UK dates can’t be read', async () => {
     const { service, repo, seasonal } = makeService();
     seasonal.factsForMonth.mockRejectedValue(new Error('no dates'));
-    await service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => made() });
+    await service.runWriting('org-1', claimed, FACTS, 'warm', ['facebook', 'instagram'], [], { name: 'anthropic', make: async () => made() });
     expect(repo.finishMonth).toHaveBeenCalledOnce();
   });
 
   it('says why in our own words when it fails, and logs what it cost', async () => {
     const { service, repo, usages } = makeService();
-    const failing = (error: Error) => service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => { throw error; } });
+    const failing = (error: Error) => service.runWriting('org-1', claimed, FACTS, 'warm', ['facebook', 'instagram'], [], { name: 'anthropic', make: async () => { throw error; } });
     await failing(new MonthMakerError('The AI service is busy. Please try again in a few minutes.', [usage], [], 0.12));
     expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, 'The AI service is busy. Please try again in a few minutes.');
     expect(usages.logCall).toHaveBeenCalledOnce();
@@ -230,7 +257,7 @@ describe('writing a month', () => {
     await failing(new Error('connect ECONNREFUSED db:5432'));
     expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, expect.stringMatching(/^Something went wrong/));
     // a month with no posts left in it is no month
-    await service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => made({ ideas: [] }) });
+    await service.runWriting('org-1', claimed, FACTS, 'warm', ['facebook', 'instagram'], [], { name: 'anthropic', make: async () => made({ ideas: [] }) });
     expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, expect.stringContaining('sure about'));
     expect(repo.finishMonth).not.toHaveBeenCalled();
   });

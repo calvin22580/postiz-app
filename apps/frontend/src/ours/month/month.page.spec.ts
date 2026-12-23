@@ -111,7 +111,8 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')],
   ...over,
 });
-const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, ...over });
+const TWO: MonthResponse['next']['channels'] = { connected: ['facebook', 'instagram'], chosen: ['facebook', 'instagram'], atMost: 3 };
+const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, channels: TWO, ...over });
 const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Record<string, unknown> = {}) => {
   const hooks = {
     data: { enabled: true, organizationId: ORG, month, next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
@@ -170,7 +171,28 @@ describe('Before there is a month', () => {
     const button = screen.getByRole('button', { name: 'Write my month' });
     await act(async () => { fireEvent.click(button); fireEvent.click(button); });
     expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
-    expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG }) });
+    expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG, platforms: ['facebook', 'instagram'] }) });
+  });
+
+  it('says which channels it is for, and lets the owner pick when there are more than a month covers', async () => {
+    show(null);
+    expect(screen.getByTestId('month-for').textContent).toBe('It will be for Facebook and Instagram.');
+    cleanup();
+    show(null, { next: next('2027-01-04', '2026-12-20', { channels: { ...TWO, connected: [] } }) });
+    expect(within(screen.getByTestId('month-for')).getByRole('link', { name: 'connect your channels' }).getAttribute('href')).toBe('/launches');
+    cleanup();
+
+    show(null, { next: next('2027-01-04', '2026-12-20', { channels: { connected: ['facebook', 'instagram', 'linkedin', 'bluesky'], chosen: ['facebook', 'instagram', 'linkedin'], atMost: 3 } }) });
+    const pill = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+    const press = (name: string) => fireEvent.click(pill(name));
+    expect(pill('Bluesky').disabled).toBe(true);
+    ['Facebook', 'Instagram', 'LinkedIn'].forEach(press);
+    expect(pill('Write my month').disabled).toBe(true);
+    expect(screen.getByTestId('month-for').textContent).toContain('Pick at least one.');
+    ['Bluesky', 'Facebook'].forEach(press);
+    expect(pill('Bluesky').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => press('Write my month'));
+    expect(mocks.serverFetch).toHaveBeenLastCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG, platforms: ['facebook', 'bluesky'] }) });
   });
 
   it('shows why a month was refused', async () => {

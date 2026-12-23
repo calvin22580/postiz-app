@@ -14,6 +14,8 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
 | Screen | `apps/frontend/src/ours/month/` | "Your month" (`/month`), on the parts the weekly posts' screen shares (`useReview`, `ApproveAll`, `CaptionCard`) |
 
+A month is for at most three channels. With more connected, the owner picks before it is written, starting from the ones their last month was for; with three or fewer it is for all of them, and the page says which.
+
 What the owner sees, in this order: the whole month at a glance; one list of the prices, dates and advice to run an eye over; the ideas the Checker wasn't sure about; every idea by week, one version of its words with each channel's own underneath; and what was held back and why. A bar at the bottom of the screen approves everything together.
 
 - Only a Checker doubt keeps an idea out of the one approval, until the owner presses "It looks right". Most ideas name a price, a date or some advice, so asking about each would put the work back on the owner. They go on the one list instead.

@@ -25,7 +25,7 @@ export class MonthController {
   // session has moved to another business since
   @Post('/write')
   write(@GetOrgFromRequest() org: Organization, @Body() body: WriteMonthDto) {
-    return this._monthService.startWriting(org.id, body.organizationId);
+    return this._monthService.startWriting(org.id, body.organizationId, body.platforms);
   }
 
   // a post's finished video; its still picture is /ours/captions/:id/graphic

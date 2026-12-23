@@ -138,6 +138,7 @@ export class MonthService {
         from: dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day').format('YYYY-MM-DD'),
         canWrite: !goesUsed(months),
         errorMessage: failed && failed !== shown ? failed.errorMessage : null,
+        channels: { ...(await this.channels(orgId, ready)), atMost: MONTH_MAX_PLATFORMS },
       },
       usesTemplates: captionWriterName() === 'demo',
     };
@@ -145,7 +146,7 @@ export class MonthService {
 
   // "Write my month", with the business the screen was showing: nothing starts
   // when the signed-in session has moved to another one since.
-  async startWriting(orgId: string, shownOrgId: string) {
+  async startWriting(orgId: string, shownOrgId: string, picked?: MonthPlatform[]) {
     if (!isMonthEnabled()) {
       throw new HttpException('Not found', 404);
     }
@@ -167,7 +168,8 @@ export class MonthService {
     if (months[0]?.status === OursMonthStatus.WRITING) {
       return this.getMonth(orgId);
     }
-    const start = nextMonthStart(tz, months.find((m) => m.status === OursMonthStatus.READY));
+    const ready = months.find((m) => m.status === OursMonthStatus.READY);
+    const start = nextMonthStart(tz, ready);
     const from = dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day');
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
@@ -175,12 +177,17 @@ export class MonthService {
     if (goesUsed(months)) {
       throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
     }
+    const { connected, chosen } = await this.channels(orgId, ready);
+    const platforms = picked ? connected.filter((p) => picked.includes(p)) : chosen;
+    if (!platforms.length) {
+      throw new HttpException('Pick at least one connected channel for your month.', 400);
+    }
     const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
     if (!month) {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), months).catch((e) =>
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months).catch((e) =>
       this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`)
     );
     return this.getMonth(orgId);
@@ -191,6 +198,7 @@ export class MonthService {
     month: Pick<StoredMonth, 'id' | 'monthStart' | 'timezone' | 'startedAt'>,
     profileFacts: MonthFact[],
     tone: string,
+    platforms: MonthPlatform[],
     earlier: StoredMonth[] = [],
     maker?: MonthMaker
   ) {
@@ -209,7 +217,7 @@ export class MonthService {
           refused: await this.refused(orgId),
           recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
           colour: kit.colour,
-          platforms: await this.platforms(orgId),
+          platforms,
           from: month.monthStart,
         });
       } catch (e) {
@@ -281,12 +289,20 @@ export class MonthService {
   }
 
   // The channels the business has connected that a post can be approved onto,
-  // or the first two we would suggest while there are none.
-  private async platforms(orgId: string): Promise<MonthPlatform[]> {
+  // and the ones a month is for unless the owner picks others: all of them, or
+  // with more than a month covers, those their last month was for, else the
+  // first few. With none connected it is for the first two we would suggest.
+  private async channels(orgId: string, last?: StoredMonth): Promise<{ connected: MonthPlatform[]; chosen: MonthPlatform[] }> {
     const channels = await this._integrationService.getIntegrationsList(orgId);
-    const connected = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
-    const platforms = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => connected.includes(key));
-    return platforms.length ? platforms.slice(0, MONTH_MAX_PLATFORMS) : weekPlatforms(2, []);
+    const providers = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
+    const connected = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => providers.includes(key));
+    if (!connected.length) {
+      return { connected, chosen: weekPlatforms(2, []) };
+    }
+    const before = connected.length > MONTH_MAX_PLATFORMS && last
+      ? connected.filter((key) => planOf(last)?.ideas.some((i) => i.platforms.includes(key)))
+      : [];
+    return { connected, chosen: before.length ? before : connected.slice(0, MONTH_MAX_PLATFORMS) };
   }
 
   // One entry for each idea, however many channels it went to.
