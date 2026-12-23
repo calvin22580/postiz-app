@@ -275,11 +275,21 @@ export class CaptionRepository {
   }
 
   // graphicPath: the image attached to the post (a graphic or the owner's
-  // photo); imageMadeWithAi: that image was touched up with AI
-  setPostId(orgId: string, id: string, postId: string, graphicPath: string | null = null, imageMadeWithAi = false) {
+  // photo); imageMadeWithAi: that image was touched up with AI; photoAttached:
+  // it was the owner's photo. A photo chosen but not attached (photo
+  // touch-ups switched off since) is let go of, so Results never counts the
+  // post as one with the owner's photo.
+  setPostId(
+    orgId: string,
+    id: string,
+    postId: string,
+    graphicPath: string | null = null,
+    imageMadeWithAi = false,
+    photoAttached = false
+  ) {
     return this._draft.model.oursCaptionDraft.updateMany({
       where: { organizationId: orgId, id },
-      data: { postId, graphicPath, imageMadeWithAi },
+      data: { postId, graphicPath, imageMadeWithAi, ...(photoAttached ? {} : { photoId: null }) },
     });
   }
 
@@ -297,16 +307,18 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  // Photo touch-ups: the owner's photo instead of a graphic (null = the
-  // graphic again). Only while the caption is still waiting for approval.
-  async setPhoto(orgId: string, id: string, photoId: string | null) {
+  // Photo touch-ups: a post still waiting for approval that has the photo
+  // `from` (null: its graphic) gets `to` instead (null: its graphic again).
+  // A post that has another picture by now keeps it.
+  async swapPhoto(orgId: string, id: string, from: string | null, to: string | null) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
         organizationId: orgId,
         id,
+        photoId: from,
         status: OursCaptionStatus.PENDING_APPROVAL,
       },
-      data: { photoId },
+      data: { photoId: to },
     });
     return count === 1;
   }

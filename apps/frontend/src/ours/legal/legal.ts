@@ -18,6 +18,10 @@ export type LegalFacts = {
   // Paid plans are on sale. While false, the terms say paid plans are not
   // available yet. Turn on together with live sales, never before.
   paidPlans: boolean;
+  // The guided first week is on: it notes how far a new owner gets, asks two
+  // questions and sends the reminders they ask for. While false, the pages
+  // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
+  firstWeek: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -40,6 +44,9 @@ export const legalFacts = (
     (env.NEXT_PUBLIC_LEGAL_IN_FORCE || String(defaults.inForce)) === 'true',
   paidPlans:
     (env.NEXT_PUBLIC_LEGAL_PAID_PLANS || String(defaults.paidPlans)) ===
+    'true',
+  firstWeek:
+    (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

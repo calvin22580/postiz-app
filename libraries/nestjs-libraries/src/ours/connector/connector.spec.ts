@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
@@ -18,6 +18,7 @@ import {
   resourceMetadataPath,
   upstreamMcpOn,
   issuerIfSet,
+  registeredRedirect,
   openAiChallenge,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import {
@@ -63,6 +64,21 @@ describe('connector settings', () => {
     expect(issuerIfSet(LIVE_ENV)).toBe('https://app.kanosena.com');
     expect(issuerIfSet({})).toBeUndefined();
     expect(issuerIfSet({ NEXT_PUBLIC_BACKEND_URL: '/api' })).toBeUndefined();
+  });
+
+  // OURS (2026-12-22)
+  it('lets an app on the owner’s own computer return to any port, and nothing else', () => {
+    const registered = ['http://localhost/callback', 'http://127.0.0.1:3118/callback', 'https://claude.ai/api/mcp/auth_callback'];
+    for (const uri of [...registered, 'http://localhost:4555/callback', 'http://127.0.0.1/callback']) {
+      expect(registeredRedirect(registered, uri), uri).toBe(true);
+    }
+    for (const uri of [
+      undefined, '', 'http://localhost:4555/other', 'http://localhost:4555/callback?x=1', 'https://localhost:4555/callback',
+      'http://[::1]:4555/callback', 'https://claude.ai:8443/api/mcp/auth_callback', 'http://localhost:4555@example.test/callback',
+      'http://localhost.example.test/callback', 'http://localhost:4555x/callback', 'http://localhost:99999/callback',
+    ]) {
+      expect(registeredRedirect(registered, uri), uri).toBe(false);
+    }
   });
 
   it('reads ChatGPT’s domain check text only when set', () => {
@@ -131,7 +147,7 @@ const upstreamTools = () => ({
     id: 'mediaStatusTool',
     description: 'using the media id returned by uploadFromUrlTool or the Postiz CLI (postiz upload)',
     inputSchema: z.object({}),
-    execute: async () => ({ error: 'Media status lookup failed: not found' }),
+    execute: async () => ({ error: 'Media status lookup failed: Media not found' }),
   }),
   groupList: fakeTool('groupList'),
   integrationConnectTool: fakeTool('integrationConnectTool'),
@@ -147,7 +163,7 @@ const upstreamTools = () => ({
       input.url.includes('private')
         ? {
             error:
-              'Failed to upload media from URL: blocked. Only public http(s) URLs work: upload local or private files with the Postiz CLI (postiz upload, https://docs.postiz.com/cli/introduction) or the public API',
+              'Failed to upload media from URL: Failed to fetch URL (fetch failed: connect ECONNREFUSED 10.1.2.3:80). Only public http(s) URLs work: upload local or private files with the Postiz CLI (postiz upload, https://docs.postiz.com/cli/introduction) or the public API',
           }
         : { id: 'm1', path: input.url, status: 'ready' },
   }),
@@ -182,6 +198,8 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
     channelAvailability: vi.fn(async () => ({ channels: {}, availableToConnect: [] })),
     savingAllowed: vi.fn(async () => ({ allowed: true as const })),
+    channelPlatforms: vi.fn(async () => new Map([['int-1', 'instagram'], ['int-2', 'facebook']])),
+    unknownSettings: vi.fn((_platform: string, _keys: string[]): string[] => []),
     savedCopy: vi.fn(async (_org: string, _draft: unknown): Promise<{ id: string; state: string; content: string; image: string | null } | null> => null),
     postDetails: vi.fn(async () => ({})),
   },
@@ -207,7 +225,7 @@ const ctx = () => ({ requestContext: new Map<string, string>() });
 const post = (type: string) => ({
   integrationId: 'int-1',
   isPremium: false,
-  date: '2026-12-20T10:00:00',
+  date: '2027-12-20T10:00:00',
   shortLink: false,
   type,
   settings: [] as const,
@@ -242,7 +260,7 @@ describe('connector tools', () => {
     expect(Object.keys(tools)).toEqual(Object.keys(connectorTools(toolDeps({ access: 'read' }))));
     const instructions = connectorInstructions(tools);
     expect(instructions).toContain('keep the draft in chat');
-    expect(instructions).toContain('Never use a scheduling tool');
+    expect(instructions).toContain('This connector has no scheduling tool.');
     expect(tools.mediaStatusTool.description).not.toContain('uploadFromUrlTool');
     expect(tools.mediaListTool.description).not.toContain('draft attachment');
   });
@@ -278,14 +296,14 @@ describe('connector tools', () => {
     expect(tools).not.toHaveProperty('triggerTool');
     const upload = await tools.uploadFromUrlTool.execute({ url: 'https://private.example/a.png' }, {});
     expect(upload.error).toBe(
-      'Failed to upload media from URL: blocked. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
+      'Failed to upload media from URL: Failed to fetch URL. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
     );
     expect(await tools.uploadFromUrlTool.execute({ url: 'https://example.com/a.png' }, {})).toEqual({
       id: 'm1',
       path: 'https://example.com/a.png',
       status: 'ready',
     });
-    expect(await tools.mediaStatusTool.execute({}, {})).toEqual({ error: 'Media status lookup failed: not found' });
+    expect(await tools.mediaStatusTool.execute({}, {})).toEqual({ error: 'Media status lookup failed: Media not found' });
   });
 
   it('does not offer a choice of post type', () => {
@@ -323,7 +341,7 @@ describe('connector tools', () => {
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
     expect((upstreamSchedule.mock.calls[0][0] as any).socialPost).toHaveLength(1);
     expect(deps.connectorService.savedCopy).toHaveBeenCalledWith('org-1', {
-      integrationId: 'int-1', date: new Date('2026-12-20T10:00:00Z'), content: '<p>Hello</p>', attachments: [], settings: {},
+      integrationId: 'int-1', date: new Date('2027-12-20T10:00:00Z'), content: '<p>Hello</p>', attachments: [], settings: {},
     });
     expect(result.output).toEqual([
       { postId: 'post-0', integration: 'int-1', status: 'waiting_for_review', reviewAt: expect.stringContaining('#draft=') },
@@ -400,6 +418,80 @@ describe('connector tools', () => {
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.output.errors).toMatch(/free trial ended/);
     expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-21): database and code errors never reach the assistant.
+  const leak = () => new Error('Invalid `prisma.post.findMany()` invocation: organizationId: "org-1"');
+
+  it('saves nothing, in plain words, when the check for an earlier copy fails', async () => {
+    const deps = toolDeps();
+    deps.connectorService.savedCopy.mockRejectedValue(leak());
+    const result = await asOrg(() => (connectorTools(deps).saveDraftsForReview as any).execute({ socialPost: [post('draft')] }, ctx()));
+    expect(result).toEqual({ output: { errors: 'Nothing was saved. Saving could not be checked just now. Try again shortly.' } });
+    expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
+  it('explains a plan check, a write or a draft check that fails without its internal text', async () => {
+    const deps = toolDeps();
+    const save = () => asOrg(() => (connectorTools(deps).saveDraftsForReview as any).execute({ socialPost: [post('draft')] }, ctx()));
+    deps.connectorService.assertCanSave.mockRejectedValueOnce(leak());
+    expect((await save()).output.errors).toMatch(/^Nothing was saved\. Saving could not be checked/);
+    upstreamSchedule.mockRejectedValueOnce(leak());
+    expect((await save()).output.errors).toMatch(/^Saving stopped before it finished.*Check the calendar/);
+    upstreamSchedule.mockRejectedValueOnce(new BadRequestException('Integration with id int-1 not found'));
+    expect((await save()).output.errors).toBe('Nothing was saved. Integration with id int-1 not found. Check the channel in integrationList.');
+    // a long made-up message is read in one pass
+    const started = Date.now();
+    upstreamSchedule.mockRejectedValueOnce(new HttpException('.'.repeat(80000) + 'x', 400));
+    expect((await save()).output.errors).toContain('Some drafts may already be in the calendar');
+    expect(Date.now() - started).toBeLessThan(2000);
+    upstreamSchedule.mockRejectedValueOnce(new HttpException('The plan has no posts left', 402));
+    expect((await save()).output.errors).toBe('The plan has no posts left. Some drafts may already be in the calendar. Check the calendar before trying again.');
+    deps.postsService.validatePosts = vi.fn(async () => { throw leak(); }) as any;
+    const saved = await save();
+    expect(saved.output).toMatchObject([{ postId: 'post-0', status: 'waiting_for_review' }]);
+    expect(saved.warnings).toEqual([expect.stringMatching(/^These posts could not be checked\./)]);
+    deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors: 'connect ECONNREFUSED 10.1.2.3' }]) as any;
+    expect((await save()).warnings).toEqual(['X: The media could not be checked. Check it in the calendar editor.']);
+    for (const errors of ['socket hang up', 'Request failed with status code 403', 'Input buffer contains unsupported image format']) {
+      deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors }]) as any;
+      expect((await save()).warnings).toEqual(['X: The media could not be checked. Check it in the calendar editor.']);
+    }
+    deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors: 'There can be maximum 4 pictures in a post.' }]) as any;
+    expect((await save()).warnings).toEqual(['X: There can be maximum 4 pictures in a post.']);
+  });
+
+  it('keeps internal text out of the reads, the import and the delete', async () => {
+    const log = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    const deps = toolDeps();
+    const run = (name: string, input = {}) => asOrg(() => (connectorTools(deps) as any)[name].execute(input, ctx()));
+    deps.upstream.mediaListTool.execute = async () => { throw leak(); };
+    await expect(run('mediaListTool')).rejects.toThrow('These details could not be read just now. Try again shortly.');
+    deps.upstream.mediaListTool.execute = async () => { throw new HttpException('Ask in Postiz.', 400); };
+    await expect(run('mediaListTool')).rejects.toThrow('Ask in Kanosena.');
+    for (const text of [leak().message, "Can't reach database server at db.internal:5432", "Cannot read properties of null (reading 'status')"]) {
+      deps.upstream.mediaStatusTool.execute = async () => ({ error: 'Media status lookup failed: ' + text });
+      expect(await run('mediaStatusTool')).toEqual({ error: 'These details could not be read just now. Try again shortly.' });
+      deps.upstream.uploadFromUrlTool.execute = async () => ({ error: `Failed to upload media from URL: ${text}. Only public http(s) URLs work` });
+      expect(await run('uploadFromUrlTool', { url: 'https://example.com/a.png' })).toEqual({
+        error: 'The media could not be imported just now. Check the media library before trying again.',
+      });
+    }
+    // a file that will never work says so
+    const failed = { id: 'm1', path: 'https://example.com/a.mov', status: 'failed', error: 'Processing failed and the original file cannot be used' };
+    deps.upstream.mediaStatusTool.execute = async () => failed;
+    expect(await run('mediaStatusTool')).toEqual(failed);
+    // the original goes to our log instead, without the words of a post
+    deps.connectorService.businessFacts.mockRejectedValueOnce(new Error('Invalid `prisma.post.create()` invocation:\n{ content: "Our words" }\nExpected a DateTime.'));
+    await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining('Expected a DateTime.'), 'Connector');
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('Our words'), 'Connector');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('db.internal'), 'Connector');
+    deps.connectorService.businessFacts.mockRejectedValueOnce(leak());
+    await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');
+    deps.connectorService.deleteWaiting.mockRejectedValueOnce(leak());
+    expect((await run('deleteWaitingAssistantDraft', { id: 'p1' })).output.errors).toMatch(/^The draft could not be deleted just now/);
+    log.mockRestore();
   });
 
   it('deletes only through the waiting check, by group', async () => {
@@ -592,7 +684,7 @@ describe('ConnectorService', () => {
       (integrations as any).needsPageSelection = vi.fn((row: { id: string }, provider: unknown) => row.id === 'e' && provider === pageProvider);
       trialChannels.available.mockResolvedValue({ social: [
         { identifier: 'facebook', name: 'Facebook Page' }, { identifier: 'tiktok', name: 'TikTok' },
-        { identifier: 'tumblr', name: 'Tumblr' },
+        { identifier: 'tumblr', name: 'Tumblr' }, { identifier: 'instagram', name: 'Instagram\n(Facebook Business)' },
       ] });
       const result = await service.channelAvailability('org-1');
       expect(trialChannels.available).toHaveBeenCalledWith('org-1');
@@ -608,10 +700,23 @@ describe('ConnectorService', () => {
         { platform: 'facebook', name: 'Facebook Page', alreadyConnected: true },
         { platform: 'tiktok', name: 'TikTok', alreadyConnected: false, restriction: expect.stringContaining('review') },
         { platform: 'tumblr', name: 'Tumblr', alreadyConnected: false },
+        { platform: 'instagram', name: 'Instagram (Facebook Business)', alreadyConnected: true },
       ]);
     } finally {
       delete process.env.OURS_RESTRICTED_PROVIDERS;
     }
+  });
+
+  // OURS (2026-12-22)
+  it('names the settings a platform doesn’t have', () => {
+    const { service } = setup();
+    const rules = vi.spyOn(service, 'channelRules');
+    rules.mockReturnValue({ rules: '', maxLength: 1, settings: { properties: { title: {}, url: {} } } } as never);
+    expect(service.unknownSettings('facebook', ['title', 'madeUp'])).toEqual(['madeUp']);
+    rules.mockReturnValue({ rules: '', maxLength: 1, settings: 'No additional settings required' } as never);
+    expect(service.unknownSettings('sandbox', ['madeUp'])).toEqual(['madeUp']);
+    rules.mockReturnValue(null);
+    expect(service.unknownSettings('gone', ['madeUp'])).toEqual(['madeUp']);
   });
 
   it('reports whether saving is allowed without throwing', async () => {
@@ -647,6 +752,14 @@ describe('ConnectorService', () => {
     expect(await service.savedCopy('org-1', {
       ...draft, content: '<p><strong>Roof checks</strong> this week.</p><p>Book: https://example.test/book</p>',
     })).toMatchObject({ id: 'match' });
+    // a long run of unfinished tags is read in one pass
+    const started = Date.now();
+    await service.savedCopy('org-1', { ...draft, content: '<p '.repeat(80000) });
+    expect(Date.now() - started).toBeLessThan(2000);
+    // paragraphs left unclosed are still separate words
+    expect(await service.savedCopy('org-1', {
+      ...draft, content: '<p>Roof checks this week.<p>Book: https://example.test/book',
+    })).toMatchObject({ id: 'match' });
     (repo as any).sameSlot.mockResolvedValueOnce([{
       id: 'plain', state: 'DRAFT', content: 'Roof checks this week. Book: &amp; more', image: '[]', settings: '{}',
     }]);
@@ -680,7 +793,7 @@ describe('ConnectorService', () => {
       { id: 'r1', parentPostId: 'r2', content: 'Loop', image: null },
     ]);
     const looped = await service.postDetails('org-1', ['g1']);
-    expect(looped.p1.replies.length).toBeLessThanOrEqual(4);
+    expect(looped.p1.replies.map((reply) => reply.content)).toEqual(['One', 'Two']);
   });
 
   it('gives the assistant only checked facts, never a demo profile', async () => {
