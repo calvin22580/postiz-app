@@ -399,6 +399,10 @@ describe('late refunds', () => {
     expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
       paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, createdAt: { lte: before },
     });
+    // a partial refund doesn't count as sent
+    expect(oursBillingReview.findMany.mock.calls[1][0].where).toEqual({
+      paymentProvider: 'autumn', kind: { in: ['refund', 'refund-late'] }, organizationId: { in: ['refunded', 'reminded', 'again', 'late'] },
+    });
     const none = setupReviews([], []);
     expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);
     expect(none.oursBillingReview.findMany).toHaveBeenCalledTimes(1);

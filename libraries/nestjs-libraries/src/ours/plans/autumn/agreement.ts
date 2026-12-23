@@ -41,7 +41,7 @@ export const planDate = (date: Date) =>
   }).format(date);
 // By the calendar in the configured time zone. Worked out without a time zone
 // and then read in it, because dayjs keeps the old clock when the clocks change.
-const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
+export const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
   const clock = 'YYYY-MM-DDTHH:mm:ss.SSS';
   return dayjs.tz(move(dayjs.utc(dayjs(date).tz(captionTimezone()).format(clock))).format(clock), captionTimezone()).toDate();
 };
@@ -100,7 +100,7 @@ export function refundAnswer({ askedAt, currency }: { askedAt: Date; currency: s
 // monthlyFrom: the first payment. One taken on the 31st goes back to the 31st
 // after a shorter month, in UTC, as Stripe does it.
 export function paymentReminder(
-  { payment, first, currency, monthlyFrom }: { payment: Date; first: boolean; currency: string; monthlyFrom: Date }
+  { payment, first, currency, monthlyFrom, now = new Date() }: { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date }
 ) {
   const price = standardPrice(currency);
   const on = planDate(payment);
@@ -115,9 +115,11 @@ export function paymentReminder(
       first ? 'You haven’t paid anything for this plan so far.' : `Your last payment was ${price} too, so the price hasn’t gone up.`,
       `After that, ${price} is taken every month until you cancel. The next payment after this one is on ${next}.`,
       first
-        ? `If you don’t cancel before ${on}, the least you’ll pay in total is ${price}.`
-        : `If you don’t cancel before ${on}, the least you’ll pay on top of what you’ve paid already is ${price}.`,
-      `To stop this payment, cancel by the end of ${planDate(daysAfter(payment, -1))}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
+        ? `If you don’t cancel in time, the least you’ll pay in total is ${price}.`
+        : `If you don’t cancel in time, the least you’ll pay on top of what you’ve paid already is ${price}.`,
+      // one sent very late still says something they can do
+      `To stop this payment, cancel ${
+        planDate(now) === on ? 'now, because it’s taken later today' : `by the end of ${planDate(daysAfter(payment, -1))}`}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
     ],
     action: 'See or cancel your plan on Plan and usage:',
   };

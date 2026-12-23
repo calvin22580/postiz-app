@@ -141,13 +141,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private async remind() {
     try {
       for (const organizationId of await this.repository.dueReminders(new Date())) {
+        if (!(await this.repository.claimReminder(organizationId, new Date()))) continue;
         try {
           await this.sync(organizationId);
-          if (await this.notices.remind(organizationId)) continue;
+          await this.notices.remind(organizationId);
         } catch {
           this.logger.warn(`Autumn customers: the payment reminder for ${organizationId} could not be sent yet; it will be tried again.`);
+          // as the daily check: an outage doesn't hold up the sweep
+          return;
         }
-        await this.repository.retryReminder(organizationId, new Date());
       }
     } catch {
       this.logger.warn('Autumn customers: the payment reminders stopped early; they carry on in a minute.');

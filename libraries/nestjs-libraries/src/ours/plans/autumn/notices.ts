@@ -10,7 +10,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT, HOME } from './countries';
-import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, reminderPayment } from './autumn.repository';
+import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
 
@@ -27,7 +27,8 @@ type PlanNow = PlanMoment & { currency?: string | null };
 export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
   if (isNewPlan(before, plan)) {
     // the contract in writing, as soon as there is one (agreement.ts)
-    const trial = inTrialPeriod(plan);
+    // a payment has been tried, so the trial is over whatever its dates say
+    const trial = plan.status !== 'past_due' && inTrialPeriod(plan);
     const { key, full } = planAgreement({
       starts: plan.startedAt ?? now, firstPayment: plan.trialEndsAt, currency: (plan.currency || 'gbp').toUpperCase(), emailed: true,
     });
@@ -99,7 +100,10 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
 // then. Once Stripe has moved it on to the first paid month, not at the
 // trial's end, or later when that payment first failed.
 export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
-  if (!plan.trialEndsAt || (!isNewPlan(before, plan) && (before.paidFrom || before.refundAskedAt))) return null;
+  const isNew = isNewPlan(before, plan);
+  if (!isNew && (before.paidFrom || before.refundAskedAt)) return null;
+  // Autumn may no longer list a trial that is over; the row remembers it
+  if (!plan.trialEndsAt && (isNew || !before.trialEndsAt)) return null;
   const paidFrom = firstPaid(plan, now, before);
   return paidFrom && {
     subject: 'Your Standard plan has started',
@@ -155,32 +159,26 @@ export class AutumnNotices {
   }
 
   // OURS (2026-12-23): the email before a payment, from the plan just saved.
-  // True when there's nothing left to do: it was sent, or isn't due any more.
-  // False when it can't go yet (the business is closing, or has no owner).
-  // Throws when it couldn't be queued; it is then due again.
+  // Only for the worker that claimed it, which tries again later when it can't
+  // go yet: the business is closing, has no owner, or it couldn't be queued
+  // (then this throws).
   async remind(organizationId: string) {
     const row = await this.repository.find(organizationId);
     const payment = row && reminderPayment(row, row);
     const left = payment ? +payment - Date.now() : 0;
-    if (!row?.reminderAt || +row.reminderAt > Date.now() || !payment || left <= 0) return true;
-    if (await this.repository.closure(organizationId)) return false;
+    if (!payment || left <= 0 || left > REMINDER_LEAD || (await this.repository.closure(organizationId))) return;
     const owner = await this.repository.owner(organizationId);
-    if (!owner) return false;
+    if (!owner) return;
     const notice = paymentReminder({
       payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
       monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
     });
-    if (!(await this.repository.markReminded(row, payment))) return true;
-    try {
-      await this.send(owner.email, notice.subject, emailBody(notice));
-    } catch (e) {
-      await this.repository.unmarkReminded(organizationId, payment, row.reminderFrom);
-      throw e;
-    }
+    await this.send(owner.email, notice.subject, emailBody(notice));
+    // after, not before: one that goes twice is better than one that never goes
+    await this.repository.markReminded(organizationId, payment, row.reminderFrom);
     if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
       this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} went out later than promised.`);
     }
-    return true;
   }
 
   // OURS (2026-12-23): tells us when a customer outside the UK starts, while
@@ -191,7 +189,7 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const country = (await this.repository.find(organizationId))?.country;
       if (!country || HOME.includes(country)) return;
-      const first = inTrialPeriod(plan) && plan.trialEndsAt ? planDate(plan.trialEndsAt) : planDate(plan.startedAt ?? new Date());
+      const first = planDate(plan.trialEndsAt ?? plan.startedAt ?? new Date());
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
       if (!to) return;

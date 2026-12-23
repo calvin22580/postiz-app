@@ -7,10 +7,12 @@
 // so a slow container can never cut short another container's claim.
 import { Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
+import dayjs from 'dayjs';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
 import { savedEnding } from './access';
+import { onCalendar } from './agreement';
 import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
@@ -39,10 +41,17 @@ export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
 
 // OURS (2026-12-23): the payment to send a reminder for next, or null: the
 // first one after a free trial, then the last one in each six months (ours/docs/
-// autumn-billing.md, "Reminders"). from: reminderFrom. Payments are a month
-// apart, so the one six months on is 181 to 184 days away and the one before
-// it at most 153. A trial carried over from before the move never charges.
-const SIX_MONTHS = 167 * 24 * 60 * MINUTE;
+// autumn-billing.md, "Reminders"). from: reminderFrom. The six months begin the
+// day after it, by the UK calendar, and the payment to remind about is the one
+// whose next comes after they end. A trial carried over from before the move
+// never charges.
+const sixMonthsOver = (from: Date) =>
+  onCalendar(from, (day) => {
+    const start = day.startOf('day').add(1, 'day');
+    const end = start.add(6, 'month');
+    // 30 August to the end of February, which has no 30th
+    return end.date() === start.date() ? end : end.add(1, 'day');
+  });
 export const reminderPayment = (
   plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { status: string },
   row?: { reminderFrom: Date | null; carriedTrialEndsAt: Date | null } | null
@@ -51,12 +60,14 @@ export const reminderPayment = (
   if (!['trialing', 'active'].includes(plan.status)) return null;
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
-  return plan.periodEnd && from && +plan.periodEnd - +from > SIX_MONTHS ? plan.periodEnd : null;
+  // a month on in UTC, as Stripe counts
+  return plan.periodEnd && from && dayjs.utc(plan.periodEnd).add(1, 'month').toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
-const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
+export const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
 const REMINDER_RETRY = 30 * MINUTE;
+const REFUND_RETRY = 5 * MINUTE;
 // OURS (2026-12-23): the first payment of a plan, once it isn't in its trial
 // and isn't unpaid. The day the trial ended, unless that payment took longer:
 // one that first failed counts from when we saw it paid.
@@ -67,7 +78,7 @@ export const firstPaid = (
   return plan.trialEndsAt && before?.status !== 'past_due' && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
 };
 type PlanRow = {
-  status: string; planStartedAt: Date | null; reminderFrom: Date | null; carriedTrialEndsAt: Date | null;
+  status: string; planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
   paidFrom: Date | null; refundAskedAt: Date | null;
 };
 // What the row holds about the plan it last had. Autumn can briefly list no
@@ -79,10 +90,11 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const reminderFrom = same?.reminderFrom ??
     (plan.status === 'none' || inTrialPeriod(plan) ? null : plan.trialEndsAt ?? plan.startedAt ?? readAt);
   const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null });
-  return {
-    reminderFrom, reminderAt: payment && payment > readAt ? new Date(+payment - REMINDER_LEAD) : null,
-    paidFrom: same?.paidFrom ?? firstPaid(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null,
-  };
+  const days = { reminderFrom, paidFrom: same?.paidFrom ?? firstPaid(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null };
+  if (!payment || payment <= readAt) return { ...days, reminderAt: null };
+  // one waiting to be tried again keeps its turn (claimReminder)
+  const due = new Date(+payment - REMINDER_LEAD);
+  return { ...days, reminderAt: row?.reminderAt && row.reminderAt > due && row.reminderAt < payment ? row.reminderAt : due };
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -150,11 +162,12 @@ export class AutumnRepository {
   // plan was set to end because of it, so it can't simply be kept
   // (autumn/reversals.ts). A won dispute closes its entry, so the plan can
   // be kept again.
-  async reversalHold(organizationId: string) {
+  // since: only what was noted after that, so an earlier plan's doesn't count.
+  async reversalHold(organizationId: string, since?: Date | null) {
     const count = await this.reviews.model.oursBillingReview.count({
       where: {
         organizationId, paymentProvider: 'autumn', resolvedAt: null,
-        kind: { in: ['refund', 'dispute'] },
+        kind: { in: ['refund', 'dispute'] }, ...(since && { createdAt: { gte: since } }),
       },
     });
     return count > 0;
@@ -297,13 +310,13 @@ export class AutumnRepository {
     return !holder || holder.organizationId === organizationId;
   }
 
-  // Marks this workspace as the one that has the free trial for this sign-up
-  // address. False when another workspace already has it.
   // OURS (2026-12-23): the country chosen when Standard is started
   async saveCountry(organizationId: string, country: string) {
     await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
   }
 
+  // Marks this workspace as the one that has the free trial for this sign-up
+  // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {
     const row = await this.find(organizationId);
     if (row?.trialFingerprint === fingerprint) return true;
@@ -350,10 +363,16 @@ export class AutumnRepository {
       const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
-          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
-          reminderFrom: row.reminderFrom, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt, planStartedAt: row.planStartedAt,
+          reminderFrom: row.reminderFrom, reminderAt: row.reminderAt, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
         },
-        data: { ...data, ...days },
+        data: {
+          ...data, ...days,
+          // when a trial ended isn't always listed once it is paid
+          trialEndsAt: plan.trialEndsAt ?? (plan.status === 'none' ? null : samePlan(plan, row)?.trialEndsAt ?? null),
+          // a renewal still to be stopped (customers.ts, sync), however often the plan is read
+          ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && { nextAttemptAt: new Date(+readAt + REFUND_RETRY) }),
+        },
       });
       if (!count) continue;
       const before = {
@@ -373,7 +392,9 @@ export class AutumnRepository {
   // made then. True for the one request that counts.
   async askRefund(organizationId: string, paidFrom: Date, askedAt: Date) {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null }, data: { refundAskedAt: askedAt },
+      where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null },
+      // checked again soon, in case the renewal can't be stopped now
+      data: { refundAskedAt: askedAt, nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
     });
     return count === 1;
   }
@@ -386,28 +407,26 @@ export class AutumnRepository {
     return rows.map((row) => row.organizationId);
   }
 
-  // True for the one worker that may send the reminder for this payment, and
-  // only while the plan is still as it was read.
-  async markReminded(row: { organizationId: string; status: string; ending: boolean; reminderFrom: Date | null }, payment: Date) {
-    const { organizationId, status, ending, reminderFrom } = row;
+  // True for the one worker that may send it now. It is due again in half an
+  // hour unless it is marked as sent, so one that fails is never lost and never
+  // holds up the others. Once the saved payment has passed, only a new read of
+  // the plan (save) can make one due.
+  async claimReminder(organizationId: string, now = new Date()) {
+    const row = await this.find(organizationId);
+    if (row?.state !== 'ready' || !row.reminderAt || row.reminderAt > now) return false;
+    const again = new Date(+now + REMINDER_RETRY);
+    const payment = reminderPayment(row, row);
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', status, ending, reminderFrom }, data: { reminderFrom: payment, reminderAt: null },
+      where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: payment && payment > again ? again : null },
     });
     return count === 1;
   }
 
-  // The email couldn't be queued: due again in half an hour.
-  async unmarkReminded(organizationId: string, payment: Date, reminderFrom: Date | null, now = new Date()) {
+  // Sent: the next one is counted from this payment. Not if another plan has
+  // started since the row was read.
+  async markReminded(organizationId: string, payment: Date, reminderFrom: Date | null) {
     await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, reminderFrom: payment }, data: { reminderFrom, reminderAt: new Date(+now + REMINDER_RETRY) },
-    });
-  }
-
-  // One that couldn't be sent waits half an hour, so it never holds up others.
-  // Only while it is still due: another worker may have sent it.
-  async retryReminder(organizationId: string, now = new Date()) {
-    await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', reminderAt: { lte: now } }, data: { reminderAt: new Date(+now + REMINDER_RETRY) },
+      where: { organizationId, reminderFrom }, data: { reminderFrom: payment, reminderAt: null },
     });
   }
 
