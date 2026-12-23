@@ -34,7 +34,11 @@ nginx
 export OURS_HOSTED_TRIAL_GUARD=true
 # The pinned schema push must succeed before any app starts. PM2 then restarts
 # an app that crashes, as upstream's `pnpm run pm2` did.
-bash ./ours/deploy/cloudflare/prisma-push.sh
+# OURS (2026-12-23): its output is kept beside pm2's log files, which the Worker
+# reads (src/app.logs.ts), and a failed push waits for it to be read.
+export PM2_HOME="${PM2_HOME:-/root/.pm2}"
+mkdir -p "$PM2_HOME/logs"
+bash ./ours/deploy/cloudflare/prisma-push.sh > >(tee "$PM2_HOME/logs/schema-push.log") 2>&1 || { status=$?; sleep 10; exit $status; }
 # OURS (2026-12-21): Prisma would open 3 database connections per app on 1 vCPU,
 # which made 50 people using the calendar at once queue for seconds. The database
 # takes 25 in all, and the assistant's store and the schema push need a few.
