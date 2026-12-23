@@ -957,6 +957,37 @@ describe('Ask for a change', () => {
     }
   });
 
+  it('builds on the touch-up the photo has when it starts, not one replaced a moment before', async () => {
+    const { service, repo, row, files, plans } = await started();
+    files.set('https://media.example/before.jpeg', await photo(800, 600, '#3B6EA5'));
+    Object.assign(row, { editStatus: 'READY', editKind: 'light', editedPath: 'https://media.example/before.jpeg', editProvider: 'demo' });
+    // as the photo was when the owner pressed it
+    repo.getPhoto.mockImplementationOnce(async () => ({ ...row }));
+    // another touch-up starts, finishes and replaces the file while this one claims its allowance
+    plans.claim.mockImplementationOnce(async (_org: string, metric: string) => {
+      files.delete('https://media.example/before.jpeg');
+      files.set('https://media.example/after.jpeg', await photo(800, 600, '#D9D2C0'));
+      Object.assign(row, { editedPath: 'https://media.example/after.jpeg', editProvider: 'gemini' });
+      return { metric, period: '2026-12' };
+    });
+    await service.startEdit('org-1', 'p1', { kind: 'light', from: 'edited' });
+    await vi.waitFor(() => expect(row.editStatus).not.toBe('EDITING'));
+    // the demo only lightens it, so the AI in the one it started from still counts
+    expect(row).toMatchObject({ editStatus: 'READY', editProvider: 'gemini' });
+    expect(files.has('https://media.example/after.jpeg')).toBe(false);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('stops before paying when the photo it builds on was deleted', async () => {
+    const { service, rows, row, files } = await started();
+    files.set('https://media.example/edited.jpeg', await photo(800, 600, '#D9D2C0'));
+    Object.assign(row, { editedPath: 'https://media.example/edited.jpeg' });
+    rows.delete('p1');
+    const edit = editor();
+    await service.runEdit('org-1', { ...row }, { kind: 'light', note: null, from: 'edited' }, TICKET, edit);
+    expect(edit.edit).not.toHaveBeenCalled();
+  });
+
   it('has a plain message for every reason, and the demo checker shows some of them', async () => {
     expect(Object.keys(REFUSAL_MESSAGES).sort()).toEqual([...REFUSAL_REASONS].sort());
     const demo = createPhotoRequestChecker();
@@ -1102,11 +1133,27 @@ describe('Words on your photo', () => {
     expect(((await service.overview('org-1')) as any).photos[0].version).toBe(withWords);
     brandKit.getKit.mockResolvedValue({ colour: '#C0392B', logo: null, updatedAt: new Date(Date.now() + 120_000) });
     const recoloured = (await service.summary('org-1', 'p1'))!.version;
-    expect(recoloured).toBeGreaterThan(withWords);
+    expect(recoloured).not.toBe(withWords);
     expect((await service.photoForPost('org-1', 'p1'))!.version).toBe(recoloured);
     await service.setWords('org-1', 'p1', { ...WORDS, text: '' });
     expect(row).toMatchObject({ wordsText: null, wordsPlace: null, wordsStyle: null, wordsLogo: false });
     expect((await service.summary('org-1', 'p1'))!.version).toBe(row.updatedAt.getTime());
+  });
+
+  it('never gives two states one version, even when a change of words and one to the brand kit overlap', async () => {
+    const { service, row, brandKit } = await uploaded();
+    await service.setWords('org-1', 'p1', WORDS);
+    const seen = new Set<number>();
+    // the later time, and the sum of the two, are the same for some of these
+    for (const [photoAt, kitAt] of [[100, 300], [200, 300], [250, 150], [300, 100], [300, 300]]) {
+      row.updatedAt = new Date(photoAt);
+      brandKit.getKit.mockResolvedValue({ colour: '#1F5F5B', logo: null, updatedAt: new Date(kitAt) });
+      const version = (await service.summary('org-1', 'p1'))!.version;
+      expect(Number.isSafeInteger(version)).toBe(true);
+      expect((await service.photoForPost('org-1', 'p1'))!.version).toBe(version);
+      seen.add(version);
+    }
+    expect(seen.size).toBe(5);
   });
 
   it('puts the logo on, alone or beside the words, and copes with one deleted since', async () => {
