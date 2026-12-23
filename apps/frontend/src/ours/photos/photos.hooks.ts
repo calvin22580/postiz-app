@@ -6,9 +6,17 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 export type PhotoEditStatus = 'EDITING' | 'READY' | 'FAILED';
 
 export interface PhotoEditKind {
-  key: 'light' | 'remove' | 'background' | 'sharper';
+  key: 'ask' | 'light' | 'remove' | 'background' | 'sharper';
   label: string;
   hint: string;
+}
+
+// words and the business's logo, drawn over a photo by us (no AI)
+export interface PhotoWords {
+  text: string;
+  place: 'top' | 'bottom';
+  style: 'band' | 'shade';
+  logo: boolean;
 }
 
 export interface Photo {
@@ -35,7 +43,8 @@ export interface Photo {
   editsLeft: number;
   // the version posts get: the touch-up (true) or the original
   useEdited: boolean;
-  // changes with every touch-up and choice
+  words: PhotoWords | null;
+  // changes with every touch-up, choice and change of words
   version: number;
 }
 
@@ -52,6 +61,15 @@ export type PhotosOverview =
       maxBytes: number;
       maxEditsPerPhoto: number;
       removeNoteMax: number;
+      askNoteMax: number;
+      askExamples: string[];
+      // null while "Words on your photo" is off
+      words: {
+        max: number;
+        places: { key: PhotoWords['place']; label: string }[];
+        styles: { key: PhotoWords['style']; label: string }[];
+        hasLogo: boolean;
+      } | null;
       // newest first
       photos: Photo[];
     };

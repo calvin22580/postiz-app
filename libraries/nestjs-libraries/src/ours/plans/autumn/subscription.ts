@@ -22,7 +22,7 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 
 // Autumn's default currency for this organisation, used until the customer has one.
-const DEFAULT_CURRENCY = 'gbp';
+export const DEFAULT_CURRENCY = 'gbp';
 
 export type AutumnPlanStatus = AutumnPlanState['status'] | 'setting-up' | 'unavailable';
 
