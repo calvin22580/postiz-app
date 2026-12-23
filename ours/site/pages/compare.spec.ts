@@ -69,6 +69,6 @@ it('gives our price and the automatic charge, and says what we can’t do', () =
   expect(html(FREE_PATH).querySelector('#not-free')!.textContent).toContain(TRIAL);
   expect(html(FREE_PATH).querySelector('#pay')!.textContent).toContain('aren’t open to new accounts yet');
   expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain(TRIAL);
-  expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain('can only connect Facebook Pages, Instagram, Tumblr and Discord');
+  expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain('can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk');
   expect(html(COST_PATH).querySelector('#kanosena')!.textContent).toContain('£29 a month');
 });

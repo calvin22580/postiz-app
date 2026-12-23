@@ -13,6 +13,9 @@ const channels = [
   ['instagram', 'business or creator account linked to a Facebook Page', 'attach your own picture'],
   ['discord', 'manage the server', 'channel permissions'],
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
+  ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
+  ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
+  ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ];
 
 it.each(channels)('shows an example and the requirements for %s before offering a trial', (slug, account, check) => {

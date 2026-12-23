@@ -131,7 +131,7 @@ function freePage(esc, { accountsPath, trialShort }) {
     <div class="wrap narrow prose">
       <h2>When it’s worth paying</h2>
       <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Tumblr and Discord. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Whichever you pick, the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
     </div>
   </section>
@@ -166,7 +166,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Tumblr and Discord only', `${price} (no VAT added)`, 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, 'No yearly plan'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
@@ -194,7 +194,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
         <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
         <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
-        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar at one price in pounds. New accounts can also connect Tumblr and Discord.</span></li>
+        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar at one price in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -202,7 +202,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
   <section id="kanosena">
     <div class="wrap narrow prose">
       <h2>When not to choose Kanosena</h2>
-      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Tumblr and Discord. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
       <p>If we do sound right, there’s one plan. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
     </div>
   </section>

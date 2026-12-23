@@ -105,8 +105,8 @@ export const platforms = [
   },
   {
     name: 'Bluesky',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect Bluesky. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'bluesky',
+    note: 'Use an app password, not your main Bluesky password.',
     status: 'now',
     sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
     does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
@@ -191,15 +191,17 @@ export const platforms = [
   },
   {
     name: 'WordPress',
+    icon: 'wordpress',
     note: 'Your own WordPress site.',
-    status: 'next',
-    sees: 'Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, and your site’s post types, categories and tags.',
-    does: 'Upload the pictures and publish the posts you approve on your site.',
+    status: 'now',
+    sees: 'Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, your user ID, name and picture on that site, and its post types, categories and tags.',
+    does: 'Upload your cover picture and publish the posts you approve on your site.',
   },
   {
     name: 'Listmonk',
+    icon: 'listmonk',
     note: 'Email campaigns from your own Listmonk server.',
-    status: 'next',
+    status: 'now',
     sees: 'Your server’s address and an API user and token you create for us, stored encrypted, and the names of your mailing lists and templates. We don’t read your subscribers’ details.',
     does: 'Create and send the email campaigns you approve, and show you how many were sent, viewed, clicked and bounced.',
   },
@@ -208,6 +210,20 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '23/12/2026',
+    iso: '2026-12-23',
+    title: 'Guides for 48 trades and professions',
+    bodyHtml:
+      'Our free <a href="/social-media-for/">social media guides</a> now cover 48 kinds of work, from pubs and garages to law firms and banks. Each one has posts to copy, the times of year to plan for and the advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for your line of work.',
+  },
+  {
+    date: '23/12/2026',
+    iso: '2026-12-23',
+    title: 'Bluesky, WordPress and Listmonk are open',
+    bodyHtml:
+      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
   {
     date: '12/12/2026',
     iso: '2026-12-12',

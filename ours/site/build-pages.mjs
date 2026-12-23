@@ -49,22 +49,22 @@ const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-21',
-  '/sample-week/': '2026-12-16',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-16'])),
-  [ACCOUNTS_PATH]: '2026-12-21',
-  [UPDATES_PATH]: '2026-12-21',
+  '/': '2026-12-23',
+  '/sample-week/': '2026-12-23',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
+  [ACCOUNTS_PATH]: '2026-12-23',
+  [UPDATES_PATH]: '2026-12-23',
   // A guide dates itself with `checked`. The first six were last changed on 22/12/2026.
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', (t.checked ?? '22/12/2026').split('/').reverse().join('-')])),
   [AI_PATH]: '2026-12-16',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
   [AI_PATH + 'chatgpt/']: '2026-12-20',
-  [HUB_PATH]: '2026-12-22',
+  [HUB_PATH]: '2026-12-23',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
   [SCHEDULE_PATH]: '2026-12-22',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-22'])),
-  [ROOFERS_PATH]: '2026-12-16',
-  [ABOUT_PATH]: '2026-12-16',
+  [ROOFERS_PATH]: '2026-12-23',
+  [ABOUT_PATH]: '2026-12-23',
   [PRIVACY_PATH]: '2026-12-20',
   [TERMS_PATH]: '2026-12-20',
   [DELETION_PATH]: '2026-12-20',
@@ -262,7 +262,8 @@ const dropdown = (id, label, url, content) => `<button class="nav-trigger" popov
       </div>`;
 // The legal pages' header, as the platforms reviewed it.
 const legalHeader = () => {
-  const channelLinks = available.map(p => channelLink(p)).join('\n        ');
+  const reviewed = ['facebook', 'instagram', 'discord', 'tumblr'];
+  const channelLinks = available.filter(p => reviewed.includes(p.icon)).map(p => channelLink(p)).join('\n        ');
   return `<a class="skip" href="#main">Skip to content</a>
 <header id="top">
   <div class="wrap bar">

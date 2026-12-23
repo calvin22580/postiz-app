@@ -312,7 +312,7 @@ export const trades = [
     faq: [
       ['Do you replace the property portals?', 'No. Use the calendar to plan social posts alongside your listings. Link back to the full particulars.'],
       ['What if a property goes under offer?', 'Look through the calendar for posts about that home. Mark them “under offer”, or cancel them and bring another property forward.'],
-      ['Can I plan for LinkedIn Pages?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Tumblr blogs and Discord servers.'],
+      ['Can I plan for LinkedIn Pages?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Bluesky and a few others.'],
     ],
   },
 
@@ -381,7 +381,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['Is LinkedIn included?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Tumblr blogs and Discord servers.'],
+      ['Is LinkedIn included?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Bluesky and a few others.'],
       ['How can I keep a reminder general?', 'State who the deadline applies to and where to check the details. Keep individual tax questions private.'],
       ['Can I add my own news?', 'Yes. Put a change to your office hours in the calendar alongside your deadline reminders.'],
     ],
@@ -451,7 +451,7 @@ export const trades = [
     faq: [
       ['How should I describe our team?', 'Use the names and titles you’ve checked against the register. Check again if the team changes.'],
       ['Do I need clinical photos?', 'A text update on a Facebook Page can cover practice hours or what to bring to a first appointment.'],
-      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Tumblr blogs and Discord servers.'],
+      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Bluesky, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server.'],
     ],
   },
   {
