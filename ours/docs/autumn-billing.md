@@ -96,7 +96,8 @@ the daily check or the plan screen), the business is told once:
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
-| A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
+| A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
+| A free trial became a paid plan | yes | no | receipt |
 
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again. Keeping
@@ -125,6 +126,26 @@ screen and the email can't differ. Every line is a promise: the 14-day refund
 (`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`),
 paying by card and the 5-working-day reply to complaints all have to be true
 before sales open.
+
+## Reminders
+
+23/12/2026. The same rules ask for a reminder before the first payment after a
+free trial, then before the last payment in each six months. `reminderPayment`
+(`autumn.repository.ts`) works out which payment is next; `reminderAt` holds when
+to send it (7 and a half days before) and `reminderFrom` the last payment
+reminded about, or the day a plan without a trial started. So a plan with a trial
+gets one before its first payment, then six months after that, and so on.
+
+Every minute the sweep takes the ones that are due, reads the plan from Autumn
+again, and emails the owner: the payment, the last one, the next one, the least
+they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
+that is cancelled, unpaid or closing, or for a trial from before the move, which
+never charges. One server takes each one (`claimReminder`), and it is due again
+half an hour later unless it was marked as sent, so a failure or a restart never
+loses one. In a rare case (the email was queued but the answer didn't come back)
+it goes twice. One that goes later than promised is logged. **If the price ever goes
+up**, the reminder must say what the last payment was and the difference: change
+`paymentReminder` with it.
 
 ## Autumn's webhooks
 
@@ -376,10 +397,11 @@ How a free trial turns into a paid plan (Calvin's decision, 22/12/2026; Postiz
 does the same): the owner gives a card to start it, Stripe holds a
 subscription in trial, and Standard is charged automatically when the 14 days
 end, unless they cancelled first (`card_required`, `on_end: bill`). The screen,
-the sign-up form and the terms all say so before a card is asked for. Stripe
-sends a reminder about 7 days before the first payment, with a link to cancel:
-a setting in Stripe's dashboard (Settings, Billing, Subscriptions and emails),
-not our code. Turn it on before sign-up opens (`go-live.md`). On the test side
+the sign-up form and the terms all say so before a card is asked for. We
+email a reminder before the first payment ("Reminders"). Stripe can send one too,
+about 7 days before, with a link to cancel: a setting in its dashboard (Settings,
+Billing, Subscriptions and emails). It stays off, so people get one email
+and not two; ours is watched on the first real trial (`go-live.md`, D9). On the test side
 Stripe only sends it to the address of one of the sandbox's own team members.
 
 A trial from before the move was promised no card and no charge. It is carried

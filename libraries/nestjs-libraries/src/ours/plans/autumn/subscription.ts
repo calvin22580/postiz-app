@@ -10,7 +10,7 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
-import { PlanAgreement, planAgreement } from './agreement';
+import { agreedDates, PlanAgreement, planAgreement } from './agreement';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
@@ -85,6 +85,9 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
 };
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
 const UNSURE = 'We didn’t get a clear answer from billing. Refresh this page in a minute and check your plan before you try again.';
+// as Stripe counts it: whole days of 24 hours
+const trialEnds = (from: Date) => new Date(+from + STANDARD_TRIAL_DAYS * 24 * 60 * 60_000);
+const DATES_CHANGED = 'The dates have changed since you opened this page. Check them below and try again.';
 const OFFER_CHANGED = 'What you can start has changed. Check the details below and try again.';
 
 @Injectable()
@@ -122,7 +125,11 @@ export class AutumnSubscription {
   // trial: whether the owner was shown the free trial or paying today, so
   // nobody shown one ever gets the other.
   // country: where they say they are. Kept, because tax depends on it.
-  async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false, country: string | null = null) {
+  // dates: the ones they were shown (agreement.ts), so a page left open
+  // overnight never starts a plan on other dates.
+  async start(
+    organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false, country: string | null = null, dates: string | null = null
+  ) {
     return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
       if (!country || !COUNTRIES.includes(country)) throw refused('Choose your country, then try again.');
@@ -136,6 +143,8 @@ export class AutumnSubscription {
       return this.fenced(organizationId, async () => {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
+          const now = new Date();
+          if (dates !== agreedDates(now, trial ? trialEnds(now) : null)) throw refused(DATES_CHANGED);
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
           // several saved and none the default: the screen named none, and
           // Autumn might charge one of them
@@ -292,7 +301,7 @@ export class AutumnSubscription {
     if (plan.status === 'none' && canManage && view.salesOpen) {
       view.agreement = planAgreement({
         starts: readAt, currency: view.price.currency,
-        firstPayment: view.trialOffer === null ? null : new Date(+readAt + view.trialOffer * 24 * 60 * 60_000),
+        firstPayment: view.trialOffer === null ? null : trialEnds(readAt),
       });
     }
     if (canManage && 'payment_methods' in customer) {

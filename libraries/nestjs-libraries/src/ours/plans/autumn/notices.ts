@@ -2,15 +2,15 @@
 // cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
 // plan starts (with everything agreed to), ends or is cancelled (on the plan screen, on Stripe's page or by us
-// after a refund or a dispute). Emails about payments and cards come from
-// Stripe, never from here.
+// after a refund or a dispute). The reminder before a payment comes from here
+// too (remind); other emails about payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, planDate, planAgreement, planPage, PlanSection } from './agreement';
-import { EU_VAT, HOME } from './countries';
-import { AutumnRepository, inTrialPeriod, isNewPlan, PlanMoment } from './autumn.repository';
+import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, REMINDER_DAYS } from './agreement';
+import { EU_VAT } from './countries';
+import { AutumnRepository, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
 
@@ -97,6 +97,13 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   return null;
 }
 
+const emailBody = (notice: Pick<PlanNotice, 'lines' | 'action' | 'sections'>) =>
+  notice.lines.map((line) => `<p>${line}</p>`).join('') +
+  `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
+  (notice.sections ?? []).map(({ heading, lines }) =>
+    `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
+      lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join('');
+
 @Injectable()
 export class AutumnNotices {
   private readonly logger = new Logger('AutumnNotices');
@@ -123,6 +130,29 @@ export class AutumnNotices {
     if (notice?.sections) await this.abroad(organizationId, plan);
   }
 
+  // OURS (2026-12-23): the email before a payment, from the plan just saved.
+  // Only for the worker that claimed it, which tries again later when it can't
+  // go yet: the business is closing, has no owner, or it couldn't be queued
+  // (then this throws).
+  async remind(organizationId: string) {
+    const row = await this.repository.find(organizationId);
+    const payment = row && reminderPayment(row, row);
+    const left = payment ? +payment - Date.now() : 0;
+    if (!payment || left <= 0 || left > REMINDER_LEAD || (await this.repository.closure(organizationId))) return;
+    const owner = await this.repository.owner(organizationId);
+    if (!owner) return;
+    const notice = paymentReminder({
+      payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
+      monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
+    });
+    await this.send(owner.email, notice.subject, emailBody(notice));
+    // after, not before: one that goes twice is better than one that never goes
+    await this.repository.markReminded(organizationId, payment, row.reminderFrom);
+    if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
+      this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} went out later than promised.`);
+    }
+  }
+
   // OURS (2026-12-23): tells us when a customer outside the UK starts, while
   // there's still time to sort out their country's tax before a trial's first
   // payment (ours/docs/autumn-billing.md, "Customers abroad").
@@ -130,7 +160,7 @@ export class AutumnNotices {
     try {
       if (await this.repository.closure(organizationId)) return;
       const country = (await this.repository.find(organizationId))?.country;
-      if (!country || HOME.includes(country)) return;
+      if (!country || country === 'GB') return;
       const first = planDate(plan.trialEndsAt ?? plan.startedAt ?? new Date());
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
@@ -151,14 +181,9 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
-      await this.send(owner.email, notice.subject,
-        notice.lines.map((line) => `<p>${line}</p>`).join('') +
-          `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
-          (notice.sections ?? []).map(({ heading, lines }) =>
-            `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
-              lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join(''));
+      await this.send(owner.email, notice.subject, emailBody(notice));
     } catch {
-      this.logger.warn('Autumn notices: one email could not be queued.');
+      this.logger.warn(`Autumn notices: one email could not be queued (${organizationId}: ${notice.subject}).`);
     }
   }
 
@@ -170,8 +195,7 @@ export class AutumnNotices {
         this.emails.sendEmail(to, subject, html, 'top'),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
       ]);
-      // the sender isn't connected
-      if (!queued) this.logger.warn('Autumn notices: one email could not be queued.');
+      if (!queued) throw new Error('The sender isn’t connected');
     } finally {
       clearTimeout(timer);
     }

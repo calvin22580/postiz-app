@@ -18,7 +18,7 @@ The live site bills through the old Stripe path in test mode
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
-| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | The box and its email are built. Reminders, the refund and the terms are still to come (23/12/2026) |
+| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | The box, its email and the reminders are built. The refund and the terms are still to come (23/12/2026) |
 | 2d | **The sign-up source label is switched on** (`signup-source.md`, "Switching it on"): the privacy wording with D1, the setting with D2. An account made before that can never be given a label | Built, off. Calvin approved the wording and the assessment on 23/12/2026 |
 | 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
@@ -115,14 +115,11 @@ afterwards, every charge failed with "No such product".
    (`…/api/ours/stripe/webhook`), because its first one was seen by an agent.
    Its extra events are ignored under Autumn and are needed to go back, so
    leave them.
-6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
-   email that reminds customers 7 days before a free trial ends, with its link
-   to cancel, and check on the same page that the link is on. The terms promise
-   it. On the test side Stripe sends it only to the confirmed address of a team
-   member of the sandbox, and we haven't tried that, so the first real trial (D7)
-   is the first proof of it.
+6. In live Stripe, Settings, Billing, "Subscriptions and emails": leave **off** the
+   email that reminds customers 7 days before a free trial ends. Our own reminder
+   does it (`autumn-billing.md`, "Reminders"), and both would be two emails.
    Turn on the emails about failed payments, payments that need the bank's
-   approval and cards about to expire too, and under "Customer emails" the one
+   approval and cards about to expire, and under "Customer emails" the one
    about successful payments: our app emails nobody about those. Note whether
    finalised invoices are sent as well: a trial starts with a £0 invoice, and a
    new customer shouldn't get a second email about it. One yes from Calvin covers
@@ -253,8 +250,8 @@ afterwards, every charge failed with "No such product".
    by invitation and leaves out the price), run `node ours/site/build-pages.mjs`,
    commit what changes, merge it, deploy kanosena.com from `main` and read the
    homepage.
-9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the
-   reminder about 7 days before the first payment. If it doesn't come, email
+9. Keep D7's trial for at least 8 days: it is the first live proof that our
+   reminder arrives, 7 to 8 days before the first payment. If it doesn't come, email
    everyone on a trial by hand before theirs charges (few, while places are
    capped), and don't raise the number of places until it is fixed. After that
    Calvin cancels it, or keeps it to see the first automatic £29.
@@ -262,6 +259,11 @@ afterwards, every charge failed with "No such product".
 Watch daily for the first week:
 
 - the billing review emails, and failed notices in Autumn and Stripe;
+- "Autumn notices: one email could not be queued" in the logs. It names the
+  organisation and the email, and nothing sends it again. If it is the one that
+  says a plan or a free trial has started, that owner hasn't had the terms in
+  writing: write them out from `autumn/agreement.ts` with that plan's own dates,
+  and send them from support@kanosena.com the same day, with Calvin's word;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
 - **no customer in Stripe has two subscriptions.** That is a double payment: end
   one and refund it, with Calvin's word. The app shows such a customer "We
@@ -340,9 +342,8 @@ proved:
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
   needed no card, and Part B checks it reaches the live site.
-- **Stripe's reminder email before a trial ends**: on the test side Stripe sends
-  it only to a team member's address, which we haven't tried. A6 turns it on, and
-  D7 is its first proof.
+- **Our reminder email before a trial's first payment**, on the live site: D7 is
+  its first proof there. Stripe's own stays off (A6).
 - **Two plans on one customer.** On 22/12/2026, with Stripe's test cards, paying
   from two tabs never took two payments or started two trials: both tabs got the
   same Stripe page, and pressing "Choose Standard" over and over while a payment

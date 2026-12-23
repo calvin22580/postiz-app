@@ -2940,6 +2940,11 @@ model OursAutumnCustomer {
   // while the plan screen starts or keeps a plan: account closure waits
   // until it is let go of or lapses (AutumnSubscription.fenced)
   changingUntil  DateTime?
+  // the last payment an email reminder was sent for, or the day a plan with
+  // no trial started: the next reminder is due about six months on
+  reminderFrom   DateTime?
+  // when to send the next one (nextReminder), or null for none due yet
+  reminderAt     DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)
@@ -2949,6 +2954,7 @@ model OursAutumnCustomer {
   updatedAt      DateTime  @updatedAt
 
   @@index([state, nextAttemptAt])
+  @@index([state, reminderAt])
   @@map("ours_autumn_customer")
 }
 

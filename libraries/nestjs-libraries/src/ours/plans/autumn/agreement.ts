@@ -24,6 +24,8 @@ export const REMINDER_DAYS = { first: 8, last: 5 };
 
 export type PlanSection = { heading: string; lines: string[] };
 export type PlanAgreement = {
+  // the dates its words count from, sent back when the plan is started
+  dates: string;
   // the key information, always in view next to the button that starts the plan
   key: string[];
   // everything else, one click away, then sent by email
@@ -38,11 +40,16 @@ export const planDate = (date: Date) =>
   }).format(date);
 // By the calendar in the configured time zone. Worked out without a time zone
 // and then read in it, because dayjs keeps the old clock when the clocks change.
-const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
+export const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
   const clock = 'YYYY-MM-DDTHH:mm:ss.SSS';
   return dayjs.tz(move(dayjs.utc(dayjs(date).tz(captionTimezone()).format(clock))).format(clock), captionTimezone()).toDate();
 };
 export const daysAfter = (date: Date, days: number) => onCalendar(date, (day) => day.add(days, 'day'));
+
+// Compared when the plan starts. The first payment as well as the day it
+// starts: near a clock change the two don't move on at the same midnight.
+export const agreedDates = (starts: Date, firstPayment: Date | null) =>
+  [starts, ...(firstPayment ? [firstPayment] : [])].map(planDate).join(' ');
 
 export const standardPrice = (currency: string) => {
   const { locale, vatRegistered } = pricingDisplay();
@@ -53,6 +60,38 @@ export const standardPrice = (currency: string) => {
 
 export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
 export const planPage = () => appPage('/plan');
+
+// OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
+// first: it is the first one, at the end of the free trial. The price has
+// never changed; when it does, a reminder must say what the last payment was
+// and how much more this one is.
+// monthlyFrom: the first payment. One taken on the 31st goes back to the 31st
+// after a shorter month, in UTC, as Stripe does it.
+export function paymentReminder(
+  { payment, first, currency, monthlyFrom, now = new Date() }: { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date }
+) {
+  const price = standardPrice(currency);
+  const on = planDate(payment);
+  const months = Math.round(dayjs.utc(payment).diff(dayjs.utc(monthlyFrom), 'month', true));
+  const next = planDate(dayjs.utc(monthlyFrom).add(months + 1, 'month').toDate());
+  return {
+    subject: `Reminder: ${price} will be taken on ${on} for ${brandName()} Standard`,
+    lines: [
+      first
+        ? `Your free trial ends on ${on}. Unless you cancel before then, your plan carries on and your first payment of ${price} is taken that day.`
+        : `Your plan renews on ${on}. Unless you cancel before then, ${price} is taken that day.`,
+      first ? 'You haven’t paid anything for this plan so far.' : `Your last payment was ${price} too, so the price hasn’t gone up.`,
+      `After that, ${price} is taken every month until you cancel. The next payment after this one is on ${next}.`,
+      first
+        ? `If you don’t cancel in time, the least you’ll pay in total is ${price}.`
+        : `If you don’t cancel in time, the least you’ll pay on top of what you’ve paid already is ${price}.`,
+      // one sent very late still says something they can do
+      `To stop this payment, cancel ${
+        planDate(now) === on ? 'now, because it’s taken later today' : `by the end of ${planDate(daysAfter(payment, -1))}`}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
+    ],
+    action: 'See or cancel your plan on Plan and usage:',
+  };
+}
 
 // starts: the day it starts. firstPayment: the end of the free trial, or null
 // when there is no trial and the first payment is taken the day it starts.
@@ -149,5 +188,5 @@ export function planAgreement(
       lines: [`${name} is a service of ${companyLine()}`, `Email: ${email}`],
     },
   ];
-  return { key, full };
+  return { dates: agreedDates(starts, firstPayment), key, full };
 }

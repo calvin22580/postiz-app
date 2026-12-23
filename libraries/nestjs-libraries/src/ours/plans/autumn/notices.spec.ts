@@ -1,6 +1,6 @@
 // OURS (2026-12-22): what a business is told when its plan changes by itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { daysAfter, planAgreement } from './agreement';
+import { daysAfter, paymentReminder, planAgreement } from './agreement';
 import { AutumnNotices, planNotice } from './notices';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -91,6 +91,8 @@ describe('planNotice', () => {
 
 // OURS (2026-12-23)
 describe('starting a plan', () => {
+  // whatever a local .env says
+  beforeEach(() => vi.stubEnv('FRONTEND_URL', ''));
   const words = (sections?: { heading: string; lines: string[] }[]) => sections?.map((s) => [s.heading, ...s.lines].join(' ')).join(' ') ?? '';
 
   it('emails what was agreed when a trial starts, with the same words as the plan screen but the date for “today”', () => {
@@ -213,6 +215,72 @@ describe('AutumnNotices', () => {
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
   });
 
+  it('reminds the owner before a payment, once, and has it due again when the email fails', async () => {
+    const { repository, sender, notices, warn } = setup();
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
+    const markReminded = vi.fn().mockResolvedValue(undefined);
+    Object.assign(repository, { markReminded });
+    const row = { ...before('trialing', trialEnd, trialEnd), currency: 'gbp', planStartedAt: start, reminderFrom: null, reminderAt: new Date(+trialEnd - 7.5 * day), carriedTrialEndsAt: null };
+    repository.find.mockResolvedValue(row as never);
+    await notices.remind('org-1');
+    const [to, subject, html] = sender.sendEmail.mock.calls[0];
+    expect(to).toBe('jo@bakery.test');
+    expect(subject).toBe('Reminder: £29 will be taken on 05/01/2027 for Kanosena Standard');
+    for (const words of ['your first payment of £29 is taken that day', 'You haven’t paid anything for this plan so far.',
+      'The next payment after this one is on 05/02/2027.', 'the least you’ll pay in total is £29.',
+      'cancel by the end of 04/01/2027', 'support@kanosena.com', 'href="https://app.example.test/plan"']) expect(html).toContain(words);
+    expect(markReminded.mock.calls).toEqual([['org-1', trialEnd, null]]);
+    expect(warn).not.toHaveBeenCalled();
+    // the sender isn't there: not marked as sent, so it is due again
+    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    await expect(notices.remind('org-1')).rejects.toThrow();
+    expect(markReminded).toHaveBeenCalledTimes(1);
+    // late is better than never, and we're told
+    vi.setSystemTime(+trialEnd - 2 * 86_400_000);
+    await notices.remind('org-1');
+    expect(markReminded).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('later than promised'));
+    // nothing to do: too late, already sent, cancelled, unpaid, or not due until later
+    sender.sendEmail.mockClear();
+    vi.setSystemTime(+trialEnd + 1);
+    await notices.remind('org-1');
+    vi.setSystemTime(+trialEnd - 7 * 86_400_000);
+    for (const now of [{ reminderFrom: trialEnd }, { status: 'canceling' }, { status: 'past_due' }, { trialEndsAt: later, periodEnd: later }]) {
+      repository.find.mockResolvedValueOnce({ ...row, ...now } as never);
+      await notices.remind('org-1');
+    }
+    // closing, or no owner: later
+    repository.closure.mockResolvedValueOnce('closing' as never);
+    await notices.remind('org-1');
+    repository.owner.mockResolvedValueOnce(null as never);
+    await notices.remind('org-1');
+    expect(markReminded).toHaveBeenCalledTimes(2);
+    expect(sender.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('compares a later payment with the last one', () => {
+    const { lines } = paymentReminder({ payment: new Date('2027-07-05T12:00:00Z'), first: false, currency: 'GBP', monthlyFrom: new Date('2027-01-05T12:00:00Z') });
+    expect(lines.join(' ')).toContain('Your plan renews on 05/07/2027. Unless you cancel before then, £29 is taken that day. Your last payment was £29 too');
+    expect(lines.join(' ')).not.toContain('trial');
+  });
+
+  it('never names a day that has gone', () => {
+    const said = (now: string) => paymentReminder({
+      payment: new Date('2027-01-05T16:00:00Z'), first: true, currency: 'GBP', monthlyFrom: new Date('2027-01-05T16:00:00Z'), now: new Date(now),
+    }).lines.join(' ');
+    expect(said('2027-01-04T09:00:00Z')).toContain('To stop this payment, cancel by the end of 04/01/2027.');
+    expect(said('2027-01-05T09:00:00Z')).toContain('To stop this payment, cancel now, because it’s taken later today.');
+  });
+
+  it('gives the day Stripe takes the next payment, after a short month too', () => {
+    const next = (from: string, payment: string) => paymentReminder({
+      payment: new Date(payment), first: false, currency: 'GBP', monthlyFrom: new Date(from),
+    }).lines.join(' ').match(/The next payment after this one is on (\S+)\./)?.[1];
+    expect(next('2027-08-31T12:00:00Z', '2028-02-29T12:00:00Z')).toBe('31/03/2028');
+    expect(next('2027-08-31T12:00:00Z', '2028-08-31T12:00:00Z')).toBe('30/09/2028');
+    expect(next('2027-01-05T12:00:00Z', '2027-01-05T12:00:00Z')).toBe('05/02/2027');
+  });
+
   it('tells us when a customer outside the UK starts, and only then', async () => {
     vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
     const { repository, sender, notices, warn } = setup();
@@ -268,6 +336,31 @@ describe('AutumnNotices', () => {
     await expect(notices.changed('org-1', before('active'), before('canceling', null, broken))).resolves.toBeUndefined();
     expect(sender.sendEmail).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts Guernsey, Jersey and the Isle of Man as outside the UK', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
+    const { repository, sender, notices } = setup();
+    for (const country of ['GG', 'JE', 'IM']) {
+      repository.find.mockResolvedValue({ country });
+      await notices.changed('org-1', none, before('trialing', trialEnd, trialEnd));
+      expect(sender.sendEmail.mock.lastCall!.slice(0, 2)).toEqual(['team@kanosena.test', `New customer outside the UK: ${country}`]);
+    }
+  });
+
+  // go-live.md tells us to look for this line
+  it('says which email couldn’t be queued, without the address', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
+    const { repository, sender, notices, warn } = setup();
+    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    await notices.changed('org-1', before('active'), none);
+    expect(warn.mock.calls).toEqual([['Autumn notices: one email could not be queued (org-1: Your Standard plan has ended).']]);
+    // the note to us can fail the same way
+    repository.find.mockResolvedValue({ country: 'US' });
+    sender.sendEmail.mockResolvedValue(undefined as never);
+    await expect(notices.changed('org-1', none, before('trialing', trialEnd, trialEnd))).resolves.toBeUndefined();
+    expect(warn).toHaveBeenLastCalledWith('Autumn notices: one about a customer abroad could not be sent.');
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/@/);
   });
 
   it('never throws or waits long, and one failing doesn’t stop the other', async () => {

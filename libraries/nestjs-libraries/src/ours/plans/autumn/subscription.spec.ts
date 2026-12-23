@@ -15,6 +15,8 @@ const calls = () => request.mock.calls.map(([url, options]) => ({
   method: String(url).slice(api.length), body: JSON.parse(String(options?.body)),
 }));
 const now = Date.UTC(2026, 11, 20, 12);
+const today = '20/12/2026';
+const withTrial = '20/12/2026 03/01/2027';
 const day = 86_400_000;
 const org = 'org-1';
 
@@ -232,7 +234,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer()))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
-    expect((await subscription.start(org, true, null, true, 'GB')).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect((await subscription.start(org, true, null, true, 'GB', withTrial)).redirect).toBe('https://checkout.stripe.com/c/1');
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
     expect(calls()[1].body.customize.free_trial).toEqual({
@@ -245,7 +247,7 @@ describe('AutumnSubscription changes', () => {
       const { subscription, repository } = service();
       change(repository);
       request.mockReset().mockResolvedValue(reply(customer([], extra)));
-      await expect(subscription.start(org, true, null, true, 'GB')).rejects.toMatchObject({
+      await expect(subscription.start(org, true, null, true, 'GB', withTrial)).rejects.toMatchObject({
         status: 409, message: expect.stringContaining('What you can start has changed'),
       });
       expect(calls().map((c) => c.method)).toEqual(['customers.get']);
@@ -258,7 +260,7 @@ describe('AutumnSubscription changes', () => {
 
     const { subscription, repository } = service();
     request.mockReset().mockResolvedValue(reply(customer()));
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
     expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     expect(repository.claimTrial).not.toHaveBeenCalled();
   });
@@ -279,26 +281,26 @@ describe('AutumnSubscription changes', () => {
   it('starts the trial on a saved card only when that card was shown, and again after leaving Stripe’s page', async () => {
     const { subscription, repository } = service();
     request.mockImplementation(async () => reply(customer([], { payment_methods: [visa] })));
-    await expect(subscription.start(org, true, null, true, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, true, 'GB', withTrial)).rejects.toMatchObject({ status: 409 });
     expect(repository.claimTrial).not.toHaveBeenCalled();
     request.mockReset()
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa] })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([standard()], { payment_methods: [visa], ...used })));
-    expect(await subscription.start(org, true, 'card:visa:4242', true, 'GB')).toMatchObject({ status: 'trialing', trialOffer: null });
+    expect(await subscription.start(org, true, 'card:visa:4242', true, 'GB', withTrial)).toMatchObject({ status: 'trialing', trialOffer: null });
     // already holding the address, as after leaving Stripe's page
     const again = service({ state: 'ready', trialFingerprint: trialFingerprint('jo@bakery.test') });
     request.mockReset()
       .mockResolvedValueOnce(reply(customer()))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/2' }));
-    expect((await again.subscription.start(org, true, null, true, 'GB')).redirect).toBe('https://checkout.stripe.com/c/2');
+    expect((await again.subscription.start(org, true, null, true, 'GB', withTrial)).redirect).toBe('https://checkout.stripe.com/c/2');
   });
 
   it('starts nothing when several payment methods are saved and none is the default', async () => {
     const { subscription } = service();
     const other = { ...visa, is_default: false };
     request.mockResolvedValue(reply(customer([], { payment_methods: [other, other] })));
-    await expect(subscription.start(org, true, null, true, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, true, 'GB', withTrial)).rejects.toMatchObject({ status: 409 });
     expect(calls().map((c) => c.method)).toEqual(['customers.get']);
   });
 
@@ -318,7 +320,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer([], used)))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
-    expect((await carried.subscription.start(org, true, null, false, 'GB')).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect((await carried.subscription.start(org, true, null, false, 'GB', today)).redirect).toBe('https://checkout.stripe.com/c/1');
     const bought = { trial_ends_at: null, current_period_end: now + 30 * day };
     request
       .mockResolvedValueOnce(reply(customer([standard(bought)], used)))
@@ -346,7 +348,7 @@ describe('AutumnSubscription changes', () => {
         vi.setSystemTime(now + 5_000);
         return reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' });
       });
-    const result = await subscription.start(org, true, null, false, 'GB');
+    const result = await subscription.start(org, true, null, false, 'GB', today);
     expect(result.redirect).toBe('https://checkout.stripe.com/c/1');
     // the copy is saved as of the read before checkout, not later
     expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
@@ -359,18 +361,18 @@ describe('AutumnSubscription changes', () => {
   it('charges a saved card only when it is the one the owner was shown', async () => {
     const { subscription } = service();
     request.mockImplementation(async () => reply(customer([], { payment_methods: [visa], ...used })));
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
-    await expect(subscription.start(org, true, 'card:visa:1111', false, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, 'card:visa:1111', false, 'GB', today)).rejects.toMatchObject({ status: 409 });
     const other = { type: 'sepa_debit', is_default: true, card: null };
     request.mockReset().mockResolvedValue(reply(customer([], { payment_methods: [other, { ...visa, is_default: false }], ...used })));
-    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({ status: 409 });
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
 
     request.mockReset()
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([paid()], { payment_methods: [visa], ...used })));
-    expect(await subscription.start(org, true, 'card:visa:4242', false, 'GB')).toMatchObject({ status: 'active', paysWith: 'card:visa:4242' });
+    expect(await subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).toMatchObject({ status: 'active', paysWith: 'card:visa:4242' });
   });
 
   // OURS (2026-12-22): the card may have been charged all the same
@@ -379,7 +381,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
       .mockRejectedValueOnce(new Error('timed out'));
-    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB')).rejects.toMatchObject({
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({
       status: 409, message: expect.stringContaining('check your plan before you try again'),
     });
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
@@ -390,7 +392,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null, required_action: { code: 'payment_processing', reason: 'x' } }));
-    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB')).rejects.toMatchObject({
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({
       status: 409, message: expect.stringContaining('don’t pay again'),
     });
   });
@@ -400,7 +402,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null, required_action: { code: 'payment_failed', reason: 'x' } }));
-    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB')).rejects.toMatchObject({
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({
       status: 409, message: expect.stringContaining('couldn’t be charged'),
     });
   });
@@ -410,7 +412,7 @@ describe('AutumnSubscription changes', () => {
     const { subscription } = service();
     for (const sub of [[], [standard()]]) {
       request.mockReset().mockResolvedValue(reply(customer(sub)));
-      await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
+      await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
       expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     }
     expect(await subscription.overview(org, true)).toMatchObject({ salesOpen: false });
@@ -429,7 +431,7 @@ describe('AutumnSubscription changes', () => {
     for (const methods of [[], [visa]]) {
       const { subscription } = service();
       request.mockReset().mockResolvedValue(reply(customer([standard()], { payment_methods: methods })));
-      await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
+      await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
       expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     }
   });
@@ -438,7 +440,7 @@ describe('AutumnSubscription changes', () => {
     for (const sub of [paid(), standard({ canceled_at: now }), standard({ past_due: true })]) {
       const { subscription } = service();
       request.mockReset().mockResolvedValue(reply(customer([sub])));
-      await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
+      await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
       expect(calls().map((c) => c.method)).toEqual(['customers.get']);
     }
   });
@@ -460,26 +462,58 @@ describe('AutumnSubscription changes', () => {
     expect(calls()[1].body.cancel_action).toBe('uncancel');
   });
 
+  // OURS (2026-12-23): a page left open past midnight
+  it('starts nothing when the dates shown are another day’s, and says to check them', async () => {
+    const { subscription, repository } = service();
+    request.mockImplementation(async (url) => reply(String(url).endsWith('billing.attach')
+      ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
+    const { agreement } = await subscription.overview(org, true);
+    expect(agreement!.dates).toBe(withTrial);
+    vi.setSystemTime(now + day);
+    for (const shown of [agreement!.dates, null]) {
+      await expect(subscription.start(org, true, null, true, 'GB', shown)).rejects.toMatchObject({
+        status: 409, response: expect.stringContaining('The dates have changed'),
+      });
+    }
+    expect(calls().every((c) => c.method !== 'billing.attach')).toBe(true);
+    expect(repository.claimTrial).not.toHaveBeenCalled();
+    const fresh = await subscription.overview(org, true);
+    expect((await subscription.start(org, true, null, true, 'GB', fresh.agreement!.dates)).redirect).toBe('https://checkout.stripe.com/c/1');
+  });
+
+  // the clocks go forward on 28/03/2027, so 14 days on is past midnight an hour early
+  it('also starts nothing when only the first payment’s date has moved', async () => {
+    const { subscription } = service();
+    request.mockImplementation(async (url) => reply(String(url).endsWith('billing.attach')
+      ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
+    vi.setSystemTime(Date.UTC(2027, 2, 20, 12));
+    const shown = (await subscription.overview(org, true)).agreement!.dates;
+    expect(shown).toBe('20/03/2027 03/04/2027');
+    vi.setSystemTime(Date.UTC(2027, 2, 20, 23, 30));
+    await expect(subscription.start(org, true, null, true, 'GB', shown)).rejects.toMatchObject({ status: 409 });
+    expect((await subscription.start(org, true, null, true, 'GB', '20/03/2027 04/04/2027')).redirect).toBe('https://checkout.stripe.com/c/1');
+  });
+
   // OURS (2026-12-23)
   it('starts nothing without a country or in a closed one, and keeps the one chosen', async () => {
     const { subscription, repository } = service();
     request.mockImplementation(async () => reply(customer()));
     await expect(subscription.start(org, true, null, true)).rejects.toMatchObject({ response: 'Choose your country, then try again.' });
     for (const country of ['FR', 'NO', 'RE', 'RU']) {
-      await expect(subscription.start(org, true, null, true, country)).rejects.toMatchObject({
+      await expect(subscription.start(org, true, null, true, country, withTrial)).rejects.toMatchObject({
         status: 409, response: 'We can’t offer Standard in your country at the moment.',
       });
     }
     for (const country of ['fr', 'XX', '']) {
-      await expect(subscription.start(org, true, null, true, country)).rejects.toMatchObject({ response: 'Choose your country, then try again.' });
+      await expect(subscription.start(org, true, null, true, country, withTrial)).rejects.toMatchObject({ response: 'Choose your country, then try again.' });
     }
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
     expect(repository.saveCountry).not.toHaveBeenCalled();
     vi.stubEnv('OURS_SELL_IN_EEA', 'true');
-    await expect(subscription.start(org, true, null, true, 'RU')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, true, 'RU', withTrial)).rejects.toMatchObject({ status: 409 });
     request.mockImplementation(async (url) => reply(String(url).endsWith('billing.attach')
       ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
-    expect(await subscription.start(org, true, null, true, 'FR')).toMatchObject({ redirect: 'https://checkout.stripe.com/c/1' });
+    expect(await subscription.start(org, true, null, true, 'FR', withTrial)).toMatchObject({ redirect: 'https://checkout.stripe.com/c/1' });
     expect(repository.saveCountry).toHaveBeenCalledWith(org, 'FR');
     // before Autumn starts it, so the email about a customer abroad can say where
     const attached = request.mock.calls.findIndex(([url]) => String(url).endsWith('billing.attach'));
@@ -562,7 +596,7 @@ describe('AutumnSubscription changes', () => {
 
   it('waits for a workspace that is still being set up', async () => {
     const { subscription } = service({ state: 'pending' });
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toMatchObject({ status: 409 });
     await expect(subscription.portal(org, true)).rejects.toMatchObject({ status: 409 });
     expect(request).not.toHaveBeenCalled();
   });
@@ -592,7 +626,7 @@ describe('AutumnSubscription while a business is being closed', () => {
       const { subscription, repository } = service();
       repository.closure.mockResolvedValue(closure);
       request.mockResolvedValue(reply(customer()));
-      await expect(subscription.start(org, true, null, false, 'GB')).rejects.toThrow(/being closed/);
+      await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toThrow(/being closed/);
       request.mockResolvedValue(reply(customer([standard({ canceled_at: now, trial_ends_at: null })])));
       await expect(subscription.resume(org, true)).rejects.toThrow(/being closed/);
       expect(calls().map((c) => c.method)).not.toContain('billing.attach');
@@ -609,18 +643,18 @@ describe('AutumnSubscription while a business is being closed', () => {
     repository.closure.mockImplementation(async () => { order.push('closure'); return order.length > 1 ? 'closing' : null; });
     repository.clearChange.mockImplementation(async () => { order.push('clear'); });
     request.mockImplementation(async () => reply(customer()));
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toThrow(/being closed/);
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toThrow(/being closed/);
     expect(order).toEqual(['closure', 'fence', 'closure', 'clear']);
     // a closure already under way: no fence written at all
     order.length = 0;
     repository.closure.mockImplementation(async () => { order.push('closure'); return 'closing'; });
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toThrow(/being closed/);
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toThrow(/being closed/);
     expect(order).toEqual(['closure']);
     expect(repository.clearChange).toHaveBeenCalledWith(org, new Date(now + 120_000));
     // another change already holds the fence
     repository.fenceChange.mockResolvedValueOnce(null);
     repository.closure.mockReset().mockResolvedValue(null);
-    await expect(subscription.start(org, true, null, false, 'GB')).rejects.toThrow(/already changing your plan/);
+    await expect(subscription.start(org, true, null, false, 'GB', today)).rejects.toThrow(/already changing your plan/);
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });
 
