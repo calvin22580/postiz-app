@@ -99,10 +99,14 @@ describe('facts from a website', () => {
     expect(ends('Closed from 14 to 19 December')).toBe('over');
     expect(ends('We reopen on 4 January after closing on 23 December')).toBe('2027-01-04');
     expect(ends('Not taking orders until 2 January 2027')).toBe('2027-01-02');
-    // when it only says when that starts, or not the day it ends, it is news like any other
+    // with only a month, it is until that month is over
+    ['Closed for Christmas from 24 December and back in January', 'Closed on 24 December and back in the new year', 'Fully booked for commissions until January 2027'].forEach((value) =>
+      expect([value, ends(value)]).toEqual([value, '2027-01-31'])
+    );
+    // when it only says when that starts, it is news like any other
     [
-      'Closed for Christmas from 24 December and back in January',
-      'Closed on 24 December and back in the new year',
+      'Fully booked for commissions',
+      'We closed our market stall in November',
       'From 5 January we are closed on Mondays',
       'From 5 January we deliver to the old town',
       'Our winter blend is back in stock since Thursday 3 December',

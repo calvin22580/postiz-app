@@ -108,7 +108,7 @@ const NEWS_DAYS = 60;
 // "Closed for Christmas", "back in January", "not taking orders": a post
 // written without it sends people to a shut door. "Back in stock" isn't that.
 const SHUT = new RegExp(
-  '\\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|away (?:until|till|from)|on holiday|offline|not taking (?:any |new )?orders|' +
+  '\\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|away (?:until|till|from)|on holiday|offline|fully booked|not taking (?:(?:any|new|on|more) )*(?:orders|bookings|commissions|work)|' +
     `back (?:on|in|from) (?:(?:the )?(?:\\d|new year)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|${MONTH}))\\b`,
   'i'
 );
@@ -140,10 +140,18 @@ const namedDay = (value: string, publishedOn: string | undefined, now: Date) => 
     .sort()
     .pop();
 };
-// "closed on 24 December and back in January" doesn't say on which day
+// "closed on 24 December and back in January" doesn't say on which day, so it
+// is true until that month is over. "Closed in November", read in December, is
+// about the last one.
 const LOOSE_MONTH = new RegExp(`\\b(?:new year|${MONTH})\\b`, 'gi');
-const namesLooseMonth = (value: string) =>
-  (value.replace(DAY_AND_MONTH, ' ').match(LOOSE_MONTH) || []).some((m) => /^[A-Z]|new year/.test(m));
+const looseMonthEnds = (value: string, publishedOn: string | undefined, now: Date) => {
+  const month = (value.replace(DAY_AND_MONTH, ' ').match(LOOSE_MONTH) || []).filter((m) => /^[A-Z]|new year/.test(m)).pop();
+  if (!month) return undefined;
+  const from = dayjs(publishedOn || today(now));
+  const start = from.startOf('year').month(/^new/i.test(month) ? 0 : monthNumber(month) - 1);
+  const ends = (start.endOf('month').isBefore(from) ? start.add(1, 'year') : start).endOf('month');
+  return ends.diff(from, 'month') < 6 ? ends.format('YYYY-MM-DD') : undefined;
+};
 
 // The last day of an event or of news, when the page gives none. An event is
 // over after the day it names. So is news that the business is shut, when it
@@ -155,7 +163,7 @@ const endsBy = (category: string | undefined, value: string, page: SitePage | un
   const day = namedDay(value, page?.publishedOn, now);
   const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
   if (category === 'event') return day || (page?.kind === 'post' ? passes : undefined);
-  if (isShut({ category, value })) return day && !namesLooseMonth(value) ? day : passes;
+  if (isShut({ category, value })) return looseMonthEnds(value, page?.publishedOn, now) || day || passes;
   return day && day >= today(now) && day < passes ? day : passes;
 };
 
