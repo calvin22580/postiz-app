@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { MonthIdea } from './month.plan';
 import { ideaPicture } from './month.card';
@@ -33,6 +34,13 @@ describe('a finished video', () => {
     expect(streams.map((s: any) => s.codec_name)).toEqual(['h264', 'aac']);
     expect([streams[0].width, streams[0].height]).toEqual([1080, 1920]);
     expect(Math.round(Number(format.duration))).toBe(6);
+  }, 60_000);
+
+  it.skipIf(!has('ffmpeg'))('shows the owner’s photo when the clip made from it can’t be played', async () => {
+    const photo = await sharp({ create: { width: 600, height: 400, channels: 3, background: '#808080' } }).jpeg().toBuffer();
+    const scenes = [scene('In the window', 1, { photoId: 'p1' })];
+    const media = { photos: new Map([['p1', photo]]), clips: new Map([['p1', Buffer.from('not a clip')]]) };
+    expect((await ideaVideo({ month, idea: { ...idea, scenes } as MonthIdea, brand, ...media }))!.length).toBeGreaterThan(1000);
   }, 60_000);
 
   it('is nothing for an idea without scenes, and a picture is nothing without a card', async () => {

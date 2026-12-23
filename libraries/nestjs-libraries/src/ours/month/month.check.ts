@@ -1,6 +1,7 @@
 // OURS: the checks our own code makes on a hands-off month, whoever wrote it.
 // The rules that keep a post honest and postable are the weekly captions' own
-// (groundCaptions); breaking one is "hard": the post is fixed or left out.
+// (groundCaptions), and stricter on details, but a post may be advice alone;
+// breaking one is "hard": the post is fixed or left out.
 // The rest look across the whole month for what makes a page dull or gives
 // away a machine: they are sent back to the editor, never used to drop a post.
 // This file has no server imports, because the Managed Agents version runs it
@@ -48,9 +49,10 @@ export interface MonthRules {
   facts: MonthFact[];
   platforms: MonthPlatform[];
   photos?: MonthPhoto[];
+  // the business's own earlier posts: what they do is never a fault
+  pastPosts?: string[];
   // the month's first Monday, YYYY-MM-DD
   from: string;
-  ideas?: number;
 }
 
 const VIDEO_MIN_SECONDS = 8;
@@ -87,13 +89,37 @@ const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
 
 const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
 
+const share = (posts: string[], has: (post: string) => boolean) => posts.filter(has).length / Math.max(1, posts.length);
+
+// How a business types, counted in its own earlier posts. Told only to "sound
+// like them", a writer tones down whatever isn't tidy.
+const HABITS: { what: string; has: (post: string) => boolean; tags?: boolean }[] = [
+  { what: 'have an emoji', has: (p) => /\p{Extended_Pictographic}/u.test(p) },
+  { what: 'have a hashtag', has: (p) => /(?:^|\s)#\w/.test(p), tags: true },
+  { what: 'have an exclamation mark', has: (p) => p.includes('!') },
+  { what: 'ask something in the first line', has: (p) => p.split('\n')[0].includes('?') },
+  { what: 'are one sentence and nothing more', has: (p) => sentences(withoutTags(p)).length === 1 },
+  { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(withoutTags(p)) },
+];
+// fewer than this say nothing about a habit
+const ENOUGH_POSTS = 6;
+
+export const habitsOf = (posts: string[] = []) => {
+  if (posts.length < ENOUGH_POSTS) return [];
+  const lengths = posts.map((p) => p.length).sort((a, b) => a - b);
+  return [
+    ...HABITS.map(({ what, has }) => `${posts.filter(has).length} of ${posts.length} ${what}`),
+    `half are shorter than ${lengths[Math.floor(lengths.length / 2)]} characters`,
+  ];
+};
+
 const factsOf = (ids: string[], rules: MonthRules) =>
   rules.facts.filter((f) => ids.includes(f.id));
 
 // The owner approves a month in one press, so its details are held to more
 // than a weekly caption's: a price is a currency and an amount together, and a
 // phone number, a link or a handle counts only whole.
-const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|p)\b/gi;
+const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|ps?)\b/gi;
 const PERCENT = /\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi;
 const MONEY_WORDS = /\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:five|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[- ](?:pounds?|quid|pence|per ?cent))\b/gi;
 const NUMBERS = /\d+(?:[.,:]\d+)*/g;
@@ -107,7 +133,7 @@ const EVERYDAY = /\bfeel free\b|\b(?:good|great) deal (?:of|more|less|better|eas
 
 // "£35" is "£35.00", and a fact about vouchers knows what a voucher is
 const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
-const alsoSingular = (s: string) => `${s} | ${s.replace(/\b(voucher|award|discount|deal|winner)s\b/gi, '$1')}`;
+const withVoucher = (s: string) => `${s} | ${s.replace(/\bvouchers\b/gi, 'voucher')}`;
 
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
@@ -119,6 +145,18 @@ const amounts = (s: string) =>
 const numberKey = (n: string) => n.replace(/,(?=\d{3})/g, '').replace(/[,:]/g, '.');
 const linkKey = (l: string) => l.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[.,;:!?)\]}'"/]+$/, '');
 const handleKey = (h: string) => h.replace(/^@/, '').replace(/\.+$/, '');
+const digitsIn = (n: string) => n.replace(/\D/g, '').length;
+// "2012. 2015" and "9.30 - 17.00" are long too, but they aren't phone numbers
+const PHONE_DIGITS = 9;
+// the numbers that stand on their own: "£25" says nothing about 25 years
+const bareNumbers = (s: string) =>
+  all(
+    [MONEY, PERCENT, EMAILS, LINKS].reduce(
+      (left, pattern) => left.replace(pattern, ' '),
+      s.replace(LONG_NUMBER, (n) => (digitsIn(n) < PHONE_DIGITS ? n : ' '))
+    ),
+    NUMBERS
+  );
 const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
 const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
 
@@ -136,7 +174,8 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
 
   let rest = plain(text);
   // whatever phone numbers the facts give are already taken out
-  for (const n of all(rest, LONG_NUMBER)) need(n, known.includes(n));
+  const long = all(known, LONG_NUMBER).map(localPhone);
+  for (const n of all(rest, LONG_NUMBER)) need(n, digitsIn(n) < PHONE_DIGITS || long.includes(localPhone(n)));
 
   const prices = new Set(amounts(known).map((a) => a.key));
   for (const { found, key } of amounts(rest)) need(found, prices.has(key));
@@ -152,9 +191,8 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
   const handles = new Set([...all(known, HANDLES).map(handleKey), ...links.map((l) => l.split('/').pop())]);
   for (const h of all(rest, HANDLES)) need(h, handles.has(handleKey(h)));
 
-  const numbers = new Set(all(known, NUMBERS).map(numberKey));
-  const left = rest.replace(LONG_NUMBER, ' ').replace(MONEY, ' ').replace(PERCENT, ' ').replace(LINKS, ' ');
-  for (const n of all(left, NUMBERS)) need(n, numbers.has(numberKey(n)));
+  const numbers = new Set(bareNumbers(known).map(numberKey));
+  for (const n of bareNumbers(rest)) need(n, numbers.has(numberKey(n)));
 
   const bare = (s: string) => ` ${plain(s).replace(/'/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   for (const name of occasionNames) need(name, !bare(text).includes(bare(name)) || bare(known).includes(bare(name)));
@@ -178,7 +216,7 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
   ];
   const words = roundPrices(withoutCitedDates(text, cited).replace(EVERYDAY, ' '));
   const details = (given: MonthFact[]) => {
-    const facts = given.map((f) => ({ ...f, value: alsoSingular(roundPrices(f.value)) }));
+    const facts = given.map((f) => ({ ...f, value: withVoucher(roundPrices(f.value)) }));
     const rest = withoutPhones(words, facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };
@@ -231,13 +269,15 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
       add(post.platform, problem, true);
     }
     for (const [ahead, word] of [[0, 'today'], [1, 'tomorrow']] as const) {
-      const day = longDate(dateOfDay(rules.from, idea.day + ahead)).split(' ')[0];
-      if (new RegExp(`\\b(?:on|this|is|come|by) ${day}\\b(?! (?:to|and|or)\\b)`, 'i').test(post.text)) {
+      const [day, number] = longDate(dateOfDay(rules.from, idea.day + ahead)).split(' ');
+      // "Friday to Sunday", "Friday week" and "Friday 15" are other days
+      const other = `(?:to|and|or|week|next|after)\\b|(?:the )?(?!${number}(?!\\d))\\d`;
+      if (new RegExp(`\\b(?:on|this|is|come|by) ${day}\\b(?! (?:${other}))`, 'i').test(post.text)) {
         add(post.platform, `says ${day}, which is ${word} when it goes out`, false);
       }
     }
     for (const [pattern, what] of MACHINE_WORDING) {
-      if (pattern.test(post.text)) add(post.platform, what, false);
+      if (pattern.test(post.text) && !rules.pastPosts?.some((p) => pattern.test(p))) add(post.platform, what, false);
     }
   }
 
@@ -247,6 +287,9 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
     }
     if (cards.some((c) => c.points.length > POINTS_MAX || c.points.some((p) => p.length > POINT_LENGTH_MAX))) {
       add(part, `a list on a card has at most ${POINTS_MAX} lines of ${POINT_LENGTH_MAX} characters`, true);
+    }
+    if (cards.some((c) => c.photoId && c.points.length)) {
+      add(part, 'has a card with a photo and a list, and the list is not shown', false);
     }
   };
 
@@ -298,8 +341,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const add = (key: string, problem: string) => problems.push({ key, problem, hard: false });
   const ideas = [...month.ideas].sort((a, b) => a.day - b.day);
 
-  const wanted = rules.ideas ?? MONTH_IDEAS;
-  if (ideas.length < wanted) add('month', `has ${ideas.length} ideas, not ${wanted}`);
+  if (ideas.length < MONTH_IDEAS) add('month', `has ${ideas.length} ideas, not ${MONTH_IDEAS}`);
   const videos = ideas.filter((i) => i.format === 'video').length;
   if (videos < videosFor(rules.platforms)) add('month', `has ${videos} videos, not ${videosFor(rules.platforms)}`);
 
@@ -326,11 +368,14 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const about = ideas.filter((i) =>
     factsOf([...i.factIds, ...i.posts.flatMap((p) => p.factIds)], rules).some((f) => ![...REACH_FIELDS, SEASONAL_FIELD].includes(f.field))
   );
-  if (about.length < wanted * 0.5) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
+  if (about.length < MONTH_IDEAS * 0.5) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
   const unused = points.filter((f) => !used.has(f.id));
-  if (unused.length && points.length <= wanted) {
+  if (unused.length && points.length <= MONTH_IDEAS) {
     add('month', `no post uses: ${unused.map((f) => f.id).join(', ')}`);
   }
+
+  const passed = rules.facts.filter((f) => f.field === SEASONAL_FIELD && !used.has(f.id));
+  if (passed.length) add('month', `no idea uses these UK dates, which is fine for any that don't suit its customers: ${passed.map((f) => f.label).join(', ')}`);
 
   // what the owner sent is the best thing in the month: told soon, and everywhere
   const news = rules.facts.filter((f) => f.trueFrom && f.trueFrom <= dateOfDay(rules.from, MONTH_DAYS - 1));
@@ -380,6 +425,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (by.length > 2) add('month', `${by.join(', ')} all use the same photo (${id})`);
   }
 
+  const past = (rules.pastPosts || []).length < ENOUGH_POSTS ? [] : rules.pastPosts!;
   for (const platform of rules.platforms) {
     const posts = ideas.flatMap((idea) =>
       idea.posts.filter((p) => p.platform === platform).map((p) => ({ key: pieceKey(idea, platform), text: p.text }))
@@ -395,13 +441,22 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       const copy = posts.slice(0, i).find((p) => shareOfWords(p.text, post.text) > 0.4);
       if (copy) add(post.key, `says much the same as ${copy.key}`);
     });
-    const asks = posts.filter((p) => /\?\s*(?:#\S+\s*)*$/.test(p.text));
-    if (posts.length >= 6 && asks.length > posts.length / 4) {
-      add('month', `${asks.length} of ${posts.length} posts on ${platform} end with a question`);
-    }
-    const alone = posts.filter((p) => /^[^\n]{1,90}\n\s*\n/.test(withoutTags(p.text)));
-    if (posts.length >= 6 && alone.length > posts.length / 3) {
-      add('month', `${alone.length} of ${posts.length} posts on ${platform} open with a line on its own and then a gap`);
+    // too much of one thing, unless the business does it as often itself
+    const often = (what: string, limit: number, has: (post: string) => boolean) => {
+      const by = posts.filter((p) => has(p.text));
+      if (posts.length >= 6 && by.length > posts.length * Math.max(limit, share(past, has))) {
+        add('month', `${by.length} of ${posts.length} posts on ${platform} ${what}`);
+      }
+    };
+    often('end with a question', 1 / 4, (p) => /\?\s*(?:#\S+\s*)*$/.test(p));
+    often('open with a line on its own and then a gap', 1 / 3, (p) => /^[^\n]{1,90}\n\s*\n/.test(withoutTags(p)));
+    const info = monthPlatform(platform)!;
+    for (const { what, has, tags } of past.length && posts.length >= 6 && !info.videoOnly ? HABITS : []) {
+      const [ours, theirs] = [posts.filter((p) => has(p.text)).length, past.filter(has).length];
+      if (tags && info.maxHashtags === 0) continue;
+      if (Math.abs(ours / posts.length - theirs / past.length) > 1 / 3) {
+        add('month', `${ours} of ${posts.length} posts on ${platform} ${what}; ${theirs} of ${past.length} of its own do`);
+      }
     }
     const endings = new Map<string, number>();
     for (const post of posts) {
@@ -411,19 +466,13 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     for (const [ending, count] of endings) {
       if (count > 2) add('month', `${count} of ${posts.length} posts on ${platform} finish with a sentence that starts "${ending}"`);
     }
-    const noes = posts.filter((p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(sentences(p.text)[0]));
-    if (posts.length >= 6 && noes.length > posts.length / 4) {
-      add('month', `${noes.length} of ${posts.length} posts on ${platform} start by saying what isn’t so`);
-    }
-    const reach = rules.facts.filter((f) => REACH_FIELDS.includes(f.field));
-    const told = posts.filter((p) => reach.some((f) => p.text.includes(f.value.split(',')[0])));
-    if (posts.length >= 10 && reach.length && told.length < 3) {
+    often('start by saying what isn’t so', 1 / 4, (p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(sentences(p)[0]));
+    const reach = rules.facts.filter((f) => REACH_FIELDS.includes(f.field)).map((f) => f.value.split(',')[0]);
+    const told = posts.filter((p) => reach.some((r) => p.text.includes(r)));
+    if (posts.length >= 10 && reach.length && told.length < 2) {
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
-    const prices = posts.filter((p) => /[£€$]\s?\d/.test(p.text));
-    if (posts.length >= 6 && prices.length > posts.length / 4) {
-      add('month', `${prices.length} of ${posts.length} posts on ${platform} give a price`);
-    }
+    often('give a price or a way to get in touch', 1 / 3, (p) => /[£€$]\s?\d/.test(p) || reach.some((r) => p.includes(r)));
   }
 
   for (const idea of ideas) {
@@ -536,7 +585,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
   });
   const taken = new Set<string>();
   const ownId = (id: string, n: number): string => {
-    const free = id && !taken.has(id) ? id : `i${String(n + 1).padStart(2, '0')}`;
+    const free = /^[\w-]+$/.test(id) && !taken.has(id) ? id : `i${String(n + 1).padStart(2, '0')}`;
     if (taken.has(free)) return ownId('', n + MONTH_DAYS);
     taken.add(free);
     return free;

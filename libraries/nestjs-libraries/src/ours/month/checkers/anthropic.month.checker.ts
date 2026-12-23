@@ -1,0 +1,223 @@
+// OURS: the Checker of a hands-off month reads it against the business's facts,
+// whoever wrote it, and says what it doubts. Every model call our own steps
+// make goes through askMonthModel() here too, so one limit covers what a month
+// costs, the check included.
+import Anthropic from '@anthropic-ai/sdk';
+import { Logger } from '@nestjs/common';
+import { supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { costUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
+import { Month, PICTURE_KEY, pieceKey, VIDEO_KEY } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthMakerError, MonthMakerInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { businessBlock, channelsBlock, CHECK_PROMPT, monthBlock } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
+import { timer } from '@gitroom/helpers/utils/timer';
+
+const logger = new Logger('MonthMaker');
+
+export const checkSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['problems'],
+  properties: {
+    problems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'words', 'kind', 'why'],
+        properties: {
+          key: { type: 'string' },
+          words: { type: 'string' },
+          kind: { type: 'string', enum: ['unsupported', 'doubtful-advice', 'wrong-time', 'embarrassing'] },
+          why: { type: 'string' },
+        },
+      },
+    },
+  },
+};
+
+export type MessagesClient = Pick<Anthropic, 'beta'>;
+export type MonthContent = string | Anthropic.Beta.BetaContentBlockParam[];
+
+// What one month has cost so far, shared by every call it makes.
+export interface MonthSpend {
+  usages: AiCallUsage[];
+  checkUsages: AiCallUsage[];
+  // the most the month may cost, in USD: a call never gets more room than is
+  // left, and isn't made when too little is
+  budgetUsd?: number;
+}
+
+const MAX_TOKENS = 64_000;
+// too little room for any step to finish in
+const MIN_TOKENS = 6_000;
+// how often a step waits for a busy service before it gives up
+const MAX_WAITS = 2;
+const WAIT_MS = 10_000;
+
+// a model we have no price for counts as the dearest one we know, never as free
+export const priced = (model: string, tokens: TokenUsage) => costUsd(model, tokens) ?? costUsd('claude-opus-5', tokens)!;
+
+// two characters a token is more than English takes, and so is this much for a
+// small picture
+const readTokens = (system: string, content: MonthContent) =>
+  Math.ceil(
+    (typeof content === 'string' ? [content] : content.map((b) => (b.type === 'text' ? b.text : ' '.repeat(2000)))).reduce(
+      (sum, text) => sum + text.length,
+      system.length
+    ) / 2
+  );
+
+const roomFor = (spend: MonthSpend, model: string, read: number) => {
+  if (spend.budgetUsd === undefined) return MAX_TOKENS;
+  const price = (inputTokens: number, outputTokens: number) =>
+    priced(model, { inputTokens, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+  const spent = [...spend.usages, ...spend.checkUsages].reduce((sum, u) => sum + priced(u.model, u), 0);
+  // the share kept back is for writing to the cache, and for a fallback model
+  // that costs more
+  const left = (spend.budgetUsd - spent - price(read, 0) * 1.25) * 0.8;
+  return Math.min(MAX_TOKENS, Math.floor(left / price(0, 1)));
+};
+
+// One model call: structured output, streamed, with its usage recorded even
+// when the answer can't be used.
+export const askMonthModel = async <Answer>(
+  client: MessagesClient,
+  spend: MonthSpend,
+  request: {
+    step: string;
+    model: string;
+    effort: 'low' | 'medium' | 'high';
+    system: string;
+    content: MonthContent;
+    schema: Record<string, unknown>;
+    // where its cost is counted: the writer's calls or the Checker's
+    bill: AiCallUsage[];
+  }
+): Promise<Answer | null> => {
+  const { step, model, effort, system, content, schema, bill } = request;
+  const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages);
+  const read = readTokens(system, content);
+  // Structured output can end without matching the schema. The same request
+  // again can succeed, so it is asked once more before giving up.
+  let waits = 0;
+  for (let attempt = 1; ; attempt++) {
+    const maxTokens = roomFor(spend, model, read);
+    if (maxTokens < MIN_TOKENS) {
+      throw failed(`There isn't enough of the month's budget left for this step (${step}).`);
+    }
+    let message: Anthropic.Beta.BetaMessage;
+    try {
+      message = await client.beta.messages
+        .stream(
+          {
+            model,
+            max_tokens: maxTokens,
+            ...(supportsFallback(model)
+              ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+              : {}),
+            output_config: { effort, format: { type: 'json_schema', schema } },
+            system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+            messages: [{ role: 'user', content }],
+          },
+          // the SDK's own retries would send a lost request again uncounted
+          { maxRetries: 0 }
+        )
+        .finalMessage();
+    } catch (e) {
+      // a request turned away because the service is busy costs nothing
+      if (e instanceof Anthropic.APIError && (e.status === 429 || e.status >= 500) && waits < MAX_WAITS) {
+        await timer(WAIT_MS * ++waits);
+        attempt--;
+        continue;
+      }
+      if (e instanceof Anthropic.AuthenticationError) {
+        throw failed('The AI key is not valid. Please tell support.');
+      }
+      if (e instanceof Anthropic.RateLimitError) {
+        throw failed('The AI service is busy. Please try again in a few minutes.');
+      }
+      // a connection lost in the middle of an answer isn't an APIError
+      if (e instanceof Anthropic.AnthropicError) {
+        const status = (e instanceof Anthropic.APIError && e.status) || 'network';
+        // an answer that broke off is still charged for, and nobody says how
+        // much, so it counts as all it could have been
+        if (status === 'network') {
+          bill.push({ provider: 'anthropic', model, inputTokens: read, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+        }
+        logger.error(`Month step "${step}" failed (${status}): ${e.message}`);
+        throw failed(`The AI service returned an error (${status}). Please try again.`);
+      }
+      throw e;
+    }
+    bill.push(...usagesFrom(message));
+    if (message.stop_reason === 'refusal') {
+      throw failed('The AI declined to write this month. Please try again.');
+    }
+    // the same request again would be cut off again
+    if (message.stop_reason === 'max_tokens') {
+      throw failed(`The answer was too long to write in one go (${step}). Please try again.`);
+    }
+    if (message.stop_reason === 'end_turn') {
+      try {
+        return JSON.parse(
+          message.content
+            .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+            .map((b) => b.text)
+            .join('')
+        );
+      } catch {
+        // not whole JSON: ask once more
+      }
+    }
+    if (attempt === 2) {
+      throw failed(`The AI returned something we could not read (${step}, ${message.stop_reason}). Please try again.`);
+    }
+  }
+};
+
+const pieceKeys = (month: Month) =>
+  new Set(
+    month.ideas.flatMap((idea) => [
+      ...idea.posts.map((p) => pieceKey(idea, p.platform)),
+      ...(idea.picture ? [pieceKey(idea, PICTURE_KEY)] : []),
+      ...(idea.scenes.length ? [pieceKey(idea, VIDEO_KEY)] : []),
+    ])
+  );
+
+// The Checker reads the month, or only the pieces that changed, against the
+// facts. What it finds is a doubt for the editor and the owner, never a
+// reason on its own to delete a post.
+export const checkMonth = async (
+  client: MessagesClient,
+  spend: MonthSpend,
+  model: string,
+  input: MonthMakerInput,
+  month: Month,
+  only?: Set<string>
+): Promise<MonthProblem[]> => {
+  const found = await askMonthModel<{ problems?: { key: string; words: string; kind: string; why: string }[] }>(client, spend, {
+    step: only ? 'check changes' : 'check',
+    model,
+    effort: 'medium',
+    system: CHECK_PROMPT,
+    content:
+      `${businessBlock(input)}${channelsBlock(input)}\n\n<untrusted_month>\n${monthBlock(month, input.from)}\n</untrusted_month>\n\n` +
+      (only ? `Only these pieces changed since the last check. Report only on them:\n${[...only].join('\n')}` : 'Check the whole month.'),
+    schema: checkSchema,
+    bill: spend.checkUsages,
+  });
+  const keys = [...pieceKeys(month)];
+  return (found?.problems || []).flatMap((p) => {
+    const named = String(p.key || '').trim().toLowerCase();
+    // a warning is never lost because its key is a little off
+    const key =
+      keys.find((k) => k.toLowerCase() === named) ||
+      month.ideas.find((i) => named.startsWith(i.id.toLowerCase()))?.id ||
+      'month';
+    if (only && keys.includes(key) && !only.has(key)) return [];
+    return [{ key, problem: `${p.kind}: "${p.words}". ${p.why}`, hard: true }];
+  });
+};

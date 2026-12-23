@@ -17,7 +17,7 @@ import dayjs from 'dayjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { CaptionFact, CaptionPlatform, isCaptionPlatform, longDate, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
-import { CaptionWriterError, CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
+import { CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
 import { momentsForMonth, momentToFact } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { UkNation } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
@@ -28,6 +28,7 @@ import {
   Month,
   MonthCard,
   MONTH_DAYS,
+  MONTH_MAX_PLATFORMS,
   MonthFact,
   monthPlatform,
   MonthPhoto,
@@ -39,6 +40,7 @@ import {
   MonthMakerInput,
   MonthMakerOutput,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AnthropicMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
 import { DemoMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/demo.month.maker';
 import {
@@ -102,8 +104,9 @@ for (const name of ['model', 'check-model']) {
   }
 }
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
+if (platforms.length > MONTH_MAX_PLATFORMS) throw new Error(`A month has at most ${MONTH_MAX_PLATFORMS} channels.`);
 
-const tokensUsd = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+const tokensUsd = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + priced(u.model, u), 0);
 
 // The app's makers, and two that only this test has.
 type Maker = {
@@ -142,7 +145,7 @@ class WeeklyFourTimes implements Maker {
         .catch((e) => {
           // the weeks already written are kept, and one that broke off counts
           // as much as the dearest of them
-          if (!(e instanceof CaptionWriterError)) extraCostUsd += dearest || eachUsd;
+          if (!(e instanceof CaptionWriterWithUsageError)) extraCostUsd += dearest || eachUsd;
           dropped.push({ key: `week ${week + 1}`, problem: `failed: ${e.message}`, hard: true });
           return { raw: {}, usages: e instanceof CaptionWriterWithUsageError ? e.usages : [] };
         });
@@ -196,7 +199,7 @@ const makerFor = async (): Promise<Maker> => {
   console.log(`Managed Agents: --agent ${agent} --environment ${environmentId}`);
   return new ManagedMonthMaker(
     {
-      agent: { id: agent },
+      agentId: agent,
       environmentId,
       checkScript: readFileSync(path.join(__dirname, 'check.cjs'), 'utf8'),
       budgetUsd: eachUsd,

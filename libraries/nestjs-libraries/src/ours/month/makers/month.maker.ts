@@ -48,12 +48,14 @@ export interface MonthMaker {
 }
 
 // A call that was billed but failed still carries its usage, so it is logged.
+// ownerMessage is what the owner may see, when the message itself is for us.
 export class MonthMakerError extends Error {
   constructor(
     message: string,
     public usages: AiCallUsage[] = [],
     public checkUsages: AiCallUsage[] = [],
-    public extraCostUsd = 0
+    public extraCostUsd = 0,
+    public readonly ownerMessage = message
   ) {
     super(message);
   }

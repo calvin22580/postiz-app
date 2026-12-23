@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
 import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
-import { monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
+import { habitsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
@@ -88,14 +88,20 @@ describe('hard rules', () => {
   });
 
   it('knows a fact said the way people say it', () => {
-    const more = ['Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide'].map(
+    const more = [
+      'Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide', 'Opened in 2012, and again in 2015',
+      'Open 9.30 - 17.00', 'We engrave trophies and awards', 'Ring 01743 555 0123',
+    ].map(
       (value, n) => ({ id: `extra.${n}`, field: 'services', label: 'Service', value }) as MonthFact
     );
     const said = (text: string) => hard(month(idea({ posts: [post(text)] })), { ...rules, facts: [...facts, ...more] });
-    for (const text of ['A gift voucher, any amount you like.', 'Three courses are £35 all week.', 'We are in the 2025-2026 trade guide.']) {
+    for (const text of ['A gift voucher, any amount you like.', 'Three courses are £35 all week.', 'We are in the 2025 - 2026 trade guide.', 'We opened in 2012. 2015 was busier.', 'Open 9.30-17.00 this week.']) {
       expect([text, said(text)]).toEqual([text, []]);
     }
-    expect(said('Three courses are £35.50 all week.').join()).toMatch(/£35\.50/);
+    // and never makes more of it than it says
+    for (const text of ['Three courses are £35.50 all week.', 'We have done this for 35 years now.', 'Ask us about our award for this.', 'Ring us on 01743 555 012 today.']) {
+      expect([text, said(text).length]).toEqual([text, 1]);
+    }
   });
 
   it('stops using a fact after the last day it is true', () => {
@@ -142,7 +148,9 @@ describe('hard rules', () => {
     const says = (text: string) => monthProblems(month(idea({ day: 0, posts: [post(text)] })), rules).map((p) => p.problem).join('\n');
     expect(says('We start again on Monday, up your street.')).toMatch(/says Monday, which is today/);
     expect(says('The ladders come on Tuesday.')).toMatch(/says Tuesday, which is tomorrow/);
-    expect(says('We work on Monday to Friday, in all weathers.')).not.toMatch(/which is/);
+    for (const other of ['We work on Monday to Friday, in all weathers.', 'We start on Monday 25 January.', 'We start on Monday week.']) {
+      expect(says(other)).not.toMatch(/which is (?:today|tomorrow)/);
+    }
   });
 
   it('takes a price, a number, a link and a handle whole', () => {
@@ -231,6 +239,18 @@ describe('what makes a page dull', () => {
     expect(found).toMatch(/month: has 2 ideas, not 14/);
   });
 
+  it('holds a month to how often the business does things in its own posts', () => {
+    const own = Array.from({ length: 8 }, (_, n) => `🔥 New boiler number ${n}! The result? Look no further #${n}boilers`);
+    const plain = Array.from({ length: 6 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`Job ${n} is done. ${n} more to go, so look no further.`)] }));
+    const found = (pastPosts?: string[]) => soft(month(...plain), { ...rules, pastPosts }).join('\n');
+    expect(habitsOf(own)).toContain('8 of 8 have an emoji');
+    expect(found(own)).toMatch(/0 of 6 posts on facebook have an emoji; 8 of 8 of its own do/);
+    // its own wording is never called a stock phrase
+    expect(found(own)).not.toMatch(/stock marketing phrase/);
+    expect(found()).toMatch(/stock marketing phrase/);
+    expect(found(own.slice(0, 3))).not.toMatch(/of its own do/);
+  });
+
   it('says when a scene has too many words to read', () => {
     const scenes = [1, 2, 3].map(() => ({ seconds: 3, ...card('one two three four five six', { points: ['seven eight', 'nine ten'] }) }));
     expect(soft(month(idea({ format: 'video', scenes }))).join()).toMatch(/scene 1 has 10 words to read in 3 seconds/);
@@ -246,6 +266,7 @@ describe('reading what a maker returns', () => {
           { day: 9, kind: 'nonsense', format: 'picture', picture: { words: 'z', ordered: 'yes' }, factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
           { day: 2, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
           { day: 40, posts: [post('Outside the month')] },
+          { id: '"><b>', day: 12, posts: [post('Not an id')] },
         ],
       },
       rules
@@ -255,6 +276,7 @@ describe('reading what a maker returns', () => {
     expect(read.ideas.map((i) => [i.id, i.day, i.kind, i.factIds, i.scenes.length, i.posts.map((p) => p.platform)])).toEqual([
       ['i01', 2, 'useful', [], 1, ['tiktok']],
       ['i02', 9, 'useful', ['services.0'], 0, ['facebook']],
+      ['i03', 12, 'useful', [], 0, ['facebook']],
     ]);
   });
 
@@ -394,6 +416,20 @@ describe('our own steps', () => {
     expect(spent).toBeLessThan(1);
   });
 
+  it('waits for a busy service, and never lets a lost request be sent again uncounted', async () => {
+    vi.useFakeTimers();
+    const busy = () => new Anthropic.InternalServerError(529, {}, 'overloaded', new Headers());
+    const { stream, client } = answers([busy(), plan, busy(), busy(), busy()]);
+    const making = new AnthropicMonthMaker(client).make(input).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const error = await making;
+    vi.useRealTimers();
+    expect(error.message).toMatch(/529/);
+    expect(stream).toHaveBeenCalledTimes(5);
+    expect(error.usages.length).toBe(1);
+    expect((stream.mock.calls as any[][]).every((c) => c[1].maxRetries === 0)).toBe(true);
+  });
+
   it('gives up at once on an answer that was cut off, and keeps what it cost', async () => {
     const stream = vi.fn((_: any) => ({ finalMessage: async () => ({ model: 'claude-opus-5-6', stop_reason: 'max_tokens', usage, content: [] }) }));
     const error = await new AnthropicMonthMaker({ beta: { messages: { stream } } } as any).make(input).catch((e) => e);
@@ -446,7 +482,7 @@ describe('the Managed Agents version', () => {
     return { client, deleted };
   };
   const maker = (client: any) =>
-    new ManagedMonthMaker({ agent: { id: 'agent_1' }, environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5 }, client);
+    new ManagedMonthMaker({ agentId: 'agent_1', environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5 }, client);
 
   it('caps what a session may spend, checks its month like any other, and deletes it', async () => {
     vi.useFakeTimers();
@@ -497,7 +533,7 @@ describe('the Managed Agents version', () => {
     const { client, deleted } = session();
     client.beta.files.download.mockImplementation(async () => ({ text: async () => '{"ideas": [,]}' }));
     const onResult = vi.fn();
-    const making = new ManagedMonthMaker({ agent: { id: 'agent_1' }, environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5, onResult }, client).make(input).catch((e: unknown) => e);
+    const making = new ManagedMonthMaker({ agentId: 'agent_1', environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5, onResult }, client).make(input).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(60_000);
     const error = (await making) as MonthMakerError;
     vi.useRealTimers();
@@ -512,13 +548,30 @@ describe('the Managed Agents version', () => {
     const error = await maker(client).make(input).catch((e: unknown) => e);
     expect(client.beta.sessions.create.mock.calls[0][1]).toEqual({ maxRetries: 0 });
     expect(error.message).toMatch(/Look for "Hands-off month" in the Claude Console/);
+    expect(error.ownerMessage).toBe('This month couldn’t be written. Please try again.');
     expect(error.extraCostUsd).toBe(2.5);
+  });
+
+  it('deletes a session that was only just being made when it is told to stop', async () => {
+    vi.useFakeTimers();
+    let made = (_: { id: string }) => {};
+    const { client, deleted } = session({ create: vi.fn(() => new Promise((resolve) => (made = resolve))) });
+    const managed = maker(client);
+    const making = managed.make(input).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    const stopping = managed.abandon();
+    made({ id: 'sesn_1' });
+    await stopping;
+    expect(deleted[0]).toBe('sesn_1');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await making;
+    vi.useRealTimers();
   });
 
   it('has no way to reach the internet, our app or other agents', () => {
     const agent = producerAgent();
     expect(agent.tools).toHaveLength(1);
-    expect(agent.tools[0].default_config).toEqual({ enabled: false });
+    expect(agent.tools[0].default_config).toEqual({ enabled: false, permission_policy: { type: 'always_allow' } });
     expect(agent.tools[0].configs.map((c) => c.name)).toEqual(['bash', 'read', 'write', 'edit']);
     expect(agent.multiagent.subagents.type).toBe('disabled');
     expect(agent.multiagent.workflows.type).toBe('disabled');

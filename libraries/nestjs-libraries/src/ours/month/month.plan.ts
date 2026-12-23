@@ -118,11 +118,6 @@ export interface MonthFact extends Omit<CaptionFact, 'field'> {
 // A drawing's canvas, and the colours it may name: the business's own colour
 // is only known when a card is drawn.
 export const ART_SIZE = 400;
-// One warm colour beside the brand's own; a cool one when the brand is warm.
-export const accentFor = (brand: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16));
-  return r > 170 && g > 110 && b < 120 ? '#2F7F86' : '#F2B544';
-};
 export const ART_COLOURS = ['ink', 'brand', 'soft', 'white', 'accent'] as const;
 
 // One drawn card: a post's picture, or a scene of a video.
@@ -195,14 +190,14 @@ export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatf
 export const videosFor = (platforms: readonly MonthPlatform[]) =>
   platforms.some((p) => monthPlatform(p)?.videoOnly) ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_VIDEOS;
 
-// "i03:facebook", "i03:picture" or "i03:video": one piece of wording, the way
-// the checks, the editor and the owner's screen all point at it.
-export const PICTURE_KEY = 'picture';
-export const VIDEO_KEY = 'video';
 // The cards of an idea, and every drawing the month's cards name.
 export const cardsOf = (idea: MonthIdea): MonthCard[] => [...(idea.picture ? [idea.picture] : []), ...idea.scenes];
 export const drawingsNamed = (month: Pick<Month, 'ideas'>) => [
   ...new Set(month.ideas.flatMap(cardsOf).filter((c) => c.art && !c.photoId).map((c) => c.art)),
 ];
 
+// "i03:facebook", "i03:picture" or "i03:video": one piece of wording, the way
+// the checks, the editor and the owner's screen all point at it.
+export const PICTURE_KEY = 'picture';
+export const VIDEO_KEY = 'video';
 export const pieceKey = (idea: Pick<MonthIdea, 'id'>, part: string) => `${idea.id}:${part}`;

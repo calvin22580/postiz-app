@@ -27,7 +27,7 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
+import { checkMonth, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -45,6 +45,8 @@ const STOP_MS = 2 * 60_000;
 // finishes, and then the Checker reads the month
 const KEPT_BACK_USD = 1;
 const TITLE = 'Hands-off month';
+// for the owner; the reason is for us
+const NOT_WRITTEN = 'This month couldn’t be written. Please try again.';
 
 export const PRODUCER_PROMPT = `You are the head of marketing for a small UK business, and you hand in a finished month of social media posts. The owner approves the whole month with one press, so it has to be ready to go out as it is. You work alone: nobody answers questions while you work.
 
@@ -106,9 +108,11 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
 - Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. No more than four ideas are advice, never two in a row. The rest is good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
-- The month is built round the owner's news when the brief has any (facts with a first-usable-on day): each piece is told soon after that day in nearly their own words, the best of it as videos, and again on the day something in it happens. No post contradicts it.
+- It could only be these four weeks. Each week has at least one post about what this business's customers are doing, buying or worrying about just then, and the biggest date coming up is there more than once if it touches them. Nothing is out of season.
+- When the brief has news from the owner (facts with a first-usable-on day), what happened is told soon after that day, as a post of its own with their detail in it, the best of it as videos, and again on the day something in it happens. What it only sells or announces gets one post. No "today" or "this week" from it has gone stale, and no post contradicts it.
+- Nothing is announced without the date, place or link people need.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
-- A post that sells says how to buy, book or visit. The others don't have it stuck on the end.
+- A post that sells says how to buy, book or visit. No more than one in three on a channel gives a price or a way to get in touch, unless the business's own posts do it more.
 - No post about the business could belong to a competitor just by changing the name.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
@@ -117,7 +121,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Posts stop when they have said it. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
-- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person wrote these. A habit those posts show, such as opening with a question, an emoji on every line or no hashtags, is right for this business, and doesn't count as a fault above.
+- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person typed these: about as many emoji, exclamation marks, hashtags and one-line posts as the counts in the brief say, not a tidier version of them. A habit those posts show doesn't count as a fault above.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.
 - Every drawing named on a card is there, and is recognisable as what it says it shows.
 
@@ -132,7 +136,8 @@ export const producerAgent = (model = monthModel()) =>
     tools: [
       {
         type: 'agent_toolset_20260401',
-        default_config: { enabled: false },
+        // nobody is there to answer when it asks before using one
+        default_config: { enabled: false, permission_policy: { type: 'always_allow' } },
         configs: [
           { name: 'bash', enabled: true },
           { name: 'read', enabled: true },
@@ -156,7 +161,7 @@ export const producerEnvironment = {
 
 export interface ManagedMonthOptions {
   // made once with producerAgent() and producerEnvironment, then reused
-  agent: { id: string; version?: number };
+  agentId: string;
   environmentId: string;
   // month.check.ts bundled as a program (ours/eval/month/check.ts)
   checkScript: string;
@@ -176,7 +181,7 @@ type SessionEvent = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
 export class ManagedMonthMaker implements MonthMaker {
   readonly name = 'managed' as const;
   private _logger = new Logger(ManagedMonthMaker.name);
-  private _open: { sessionId: string; uploads: string[] } | null = null;
+  private _open: { session?: Promise<{ id: string }>; uploads: string[] } | null = null;
 
   constructor(
     private _options: ManagedMonthOptions,
@@ -185,7 +190,7 @@ export class ManagedMonthMaker implements MonthMaker {
   ) {}
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
-    const { agent, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, onResult, keepSession } = this._options;
+    const { agentId, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, onResult, keepSession } = this._options;
     const started = Date.now();
     const spend: MonthSpend = { usages: [], checkUsages: [] };
     const uploads: string[] = [];
@@ -194,9 +199,9 @@ export class ManagedMonthMaker implements MonthMaker {
     let unread = false;
     let ended = '';
     let extraCostUsd = 0;
-    const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages, extraCostUsd);
+    const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages, extraCostUsd, NOT_WRITTEN);
     try {
-      this._open = { sessionId, uploads };
+      this._open = { uploads };
       const mount = async (name: string, content: string) => {
         const { id } = await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) });
         uploads.push(id);
@@ -206,12 +211,12 @@ export class ManagedMonthMaker implements MonthMaker {
         await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
         await mount(
           'rules.json',
-          JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour })
+          JSON.stringify({ facts: input.facts, photos: input.photos, pastPosts: input.pastPosts, platforms: input.platforms, from: input.from, colour: input.colour })
         ),
         await mount('check.cjs', checkScript),
       ];
-      const session = await this.create({
-        agent: agent.version ? { type: 'agent', id: agent.id, version: agent.version } : agent.id,
+      this._open.session = this.create({
+        agent: agentId,
         environment_id: environmentId,
         title: TITLE,
         budget: { type: 'limit', max_list_cost: { amount: String(Math.round(Math.max(0.01, budgetUsd - KEPT_BACK_USD) * 100)), currency: 'USD' } },
@@ -225,8 +230,7 @@ export class ManagedMonthMaker implements MonthMaker {
           },
         ],
       });
-      sessionId = session.id;
-      this._open = { sessionId, uploads };
+      sessionId = (await this._open.session).id;
       this._logger.log(`Session ${sessionId} started`);
       ended = (await this.finished(sessionId)) || 'it took too long and was stopped';
     } catch (e) {
@@ -288,10 +292,15 @@ export class ManagedMonthMaker implements MonthMaker {
   }
 
   // For whoever has to stop halfway: ends the session and deletes it, so that
-  // it doesn't go on spending or keep the business's facts.
+  // it doesn't go on spending or keep the business's facts. One that is only
+  // just being made is waited for, because it would start all the same.
   async abandon() {
     if (!this._open) return;
-    const { sessionId, uploads } = this._open;
+    const { session, uploads } = this._open;
+    const sessionId = await Promise.resolve(session).then((s) => s?.id || '', (e: Error) => {
+      this._logger.error(e.message);
+      return '';
+    });
     if (sessionId) await this.stop(sessionId);
     await this.forget(sessionId, uploads);
   }
@@ -307,7 +316,8 @@ export class ManagedMonthMaker implements MonthMaker {
         `We don't know whether a session started. Look for "${TITLE}" in the Claude Console, and stop and delete it there.`,
         [],
         [],
-        this._options.budgetUsd
+        this._options.budgetUsd,
+        NOT_WRITTEN
       );
     }
   }

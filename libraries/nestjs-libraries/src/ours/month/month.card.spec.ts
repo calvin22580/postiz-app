@@ -96,15 +96,17 @@ describe('cards', () => {
   });
 
   it('never breaks a long address in two', async () => {
-    const email = 'info@a-very-long-business-name.example';
-    const [words, point] = await Promise.all([
-      drawCard({ card: { ...card, words: email, art: '' }, brand, ...size }),
-      drawCard({ card: { ...card, points: [email], art: '' }, brand, ...size }),
-    ]);
-    const height = (drawn: typeof words, role: string) => drawn.layers.find((l) => l.role === role)!.height;
-    // one line of small letters, not two or three of large ones
-    expect(height(words, 'words')).toBeLessThan(70);
-    expect(height(point, 'point')).toBeLessThan(70);
+    // capitals and round letters are wider than the rest
+    for (const address of ['info@a-very-long-business-name.example', 'handmade@woolcompany.example', 'WWW.MEMORIALMARQUEES.EXAMPLE']) {
+      const [words, point] = await Promise.all([
+        drawCard({ card: { ...card, words: address, art: '' }, brand, ...size }),
+        drawCard({ card: { ...card, points: [address], art: '' }, brand, ...size }),
+      ]);
+      const height = (drawn: typeof words, role: string) => drawn.layers.find((l) => l.role === role)!.height;
+      // one line of small letters, not two or three of large ones
+      expect(height(words, 'words')).toBeLessThan(80);
+      expect(height(point, 'point')).toBeLessThan(80);
+    }
   });
 
   it('says whose it is when it has no words left', async () => {

@@ -121,11 +121,19 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
   return name;
 };
 
-export const renderVideo = async (scenes: Scene[]): Promise<Buffer> => {
+const renderVideo = async (scenes: Scene[]): Promise<Buffer> => {
   const dir = await mkdtemp(path.join(tmpdir(), 'ours-month-video-'));
   try {
     const files: string[] = [];
-    for (const [n, scene] of scenes.entries()) files.push(await renderScene(dir, n, scene));
+    for (const [n, scene] of scenes.entries()) {
+      try {
+        files.push(await renderScene(dir, n, scene));
+      } catch (e) {
+        // a clip that can't be played gives way to the photo it was made from
+        if (!scene.clip) throw e;
+        files.push(await renderScene(dir, n, { ...scene, clip: null }));
+      }
+    }
     const list = path.join(dir, 'scenes.txt');
     await writeFile(list, files.map((f) => `file '${f}'`).join('\n'));
     const out = path.join(dir, 'video.mp4');
