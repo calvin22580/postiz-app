@@ -119,7 +119,7 @@ const PLATFORM_LIST = [
     providers: ['gmb'],
     // Google may remove posts with contact details; people use the profile's
     // Call and Website buttons instead
-    style: 'a short local update for people who find the business on Google Search and Maps: two to four sentences about one service, product or detail, ending with a simple next step such as visiting during opening hours. No hashtags, no emoji, and no phone numbers, email addresses or web addresses.',
+    style: 'a short local update for people who find the business on Google Search and Maps: two to four sentences about one service, product or detail. No hashtags, no emoji, and no phone numbers, email addresses or web addresses.',
     maxHashtags: 0,
     noLinks: true,
     noContactDetails: true,
