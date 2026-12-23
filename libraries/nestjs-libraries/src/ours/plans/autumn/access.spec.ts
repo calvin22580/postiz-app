@@ -237,7 +237,7 @@ describe('CalendarService with Autumn', () => {
         each({ id: 'p1', state: 'ERROR', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB', integration: { disabled: false } }, vi.fn())),
     };
     const calendar = {
-      existing: vi.fn().mockResolvedValue(new Map()), assertUnsaved: vi.fn(), pages: vi.fn().mockResolvedValue(new Map()),
+      existing: vi.fn().mockResolvedValue(new Map()), assertNotSending: vi.fn(), assertUnsaved: vi.fn(), pages: vi.fn().mockResolvedValue(new Map()),
       member: vi.fn(), save: vi.fn().mockResolvedValue({ posts: [{ id: 'p1' }] }),
     };
     const plans = {

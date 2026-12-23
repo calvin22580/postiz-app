@@ -57,7 +57,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    dependencies back. `schema.prisma`: upstream's models stay above our
    `OURS` block, which stays last and unchanged. Never edit a Temporal
    workflow that is already on `main`: if upstream ships a new workflow
-   version, check our activities and callers against it.
+   version, check our activities and callers against it ("Sending a post
+   once" below).
 4. **Update the register.** Change the "Based on upstream release" line (tag,
    commit, dates), rewrite any row whose patch changed, and add a History
    line. `node ours/scripts/upstream-sync.mjs --check` must pass.
@@ -426,6 +427,52 @@ The connector lives in
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
 
+## Sending a post once
+
+A post must not go out twice, go out without the owner knowing, or stay
+missing without a word. Our code for this sits in
+`libraries/nestjs-libraries/src/ours/publishing/` and
+`apps/orchestrator/src/ours/`.
+
+- **A record per send** (`post.send.ts`, table `ours_post_send`). Every send
+  claims its record before the request that publishes. A run that finds a claim
+  it did not finish never sends again. If the platform gave a post ID, it is
+  used. If not, the post is marked as failed and the owner is asked to look at
+  the channel before trying again.
+- **Which requests publish** (`SendRules`, the optional `sending` member of a
+  provider). A lost answer or a server error on one of them is never retried. A
+  clear "too busy" is, by the workflow. Reads and uploads keep upstream's
+  retries. A provider without `sending` is claimed when it is called. Add
+  `sending` when switching on a platform. `starts` is for a platform where that
+  request only starts the post, so a refusal after it is believed. YouTube
+  needs its own rule before it is switched on: an upload that was cut off can
+  be resumed, but now ends with "it may already be live".
+- **Posts in several parts** (stories, albums, threads in one call). Once a
+  part is live, a failure of the rest says so, and never that the post didn't go
+  out. A provider without `sending` calls `partSent()` after each part.
+- **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
+  in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
+  saved from now on. Runs that started on an older version finish on it, and
+  their sends use the same record. A repeating post moves to ours when its
+  owner next saves it, or when the hourly search finds it without a run.
+  Saving a repeating post ends its old series. If the scheduler can't be
+  reached at that moment, that happens as soon as it is back (`post.run.ts`).
+- **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
+  example after a long outage) is not sent. It is marked as failed and the owner is told.
+  A repeating post skips that date and carries on with the next.
+- **Changes while sending.** Moving, editing or deleting a post in the seconds
+  it is being sent is refused, and the owner is asked to check it in a few
+  minutes. A change and a send that start together can't both go through: the
+  change writes the post in a RepeatableRead transaction, and the send touches
+  the same row before it publishes. Keep to that for any new way to change a
+  scheduled post: put the check and the write in `asOneStep` (tested in
+  `post.send.race.spec.ts`).
+
+Once our workflow is on `main` it is frozen, like upstream's: a change needs a
+new version, and `POST_WORKFLOW` pointed at it. When an upstream release
+brings a newer post workflow, keep ours running, read what theirs changed, and
+bring it into our next version if we want it.
+
 ## Sandbox channel
 
 A pretend channel for testing and demos without platform approvals.
@@ -750,14 +797,17 @@ photo of the business, its work, its premises or its people.
    AI and don't ask for it. Google also adds an
    invisible SynthID watermark to every image it edits.
 
-Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
-Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
-touch-up that fails is given back. The plans page lists them only while the
-feature is on. Each Gemini call's tokens and cost are logged under
-`photo-edit` (image output tokens at $30 per million, text and thinking at
-$7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
-photo puts waiting posts back on their graphic; approved posts keep their
-copy. Deleting the organisation's data removes photos and their files.
+Touch-ups count towards the plan's monthly photo touch-ups (Starter 10, Growth
+30, Pro 60, trial 5; placeholders until priced) when they start, and a touch-up
+that fails is given back. So is a light, "remove" or typed change that comes
+back just as it went in (`looksUnchanged` in `photo.image.ts`): the owner is
+told so and nothing is kept, though its cost is still logged. A faint change is
+kept, for the owner to judge. The plans page lists them only while the feature
+is on. Each Gemini call's tokens and cost are logged under `photo-edit` (image
+output tokens at $30 per million, text and thinking at $7.50, input at $1.50;
+about $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts
+back on their graphic; approved posts keep their copy. Deleting the
+organisation's data removes photos and their files.
 
 **Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
 they'd like done, up to 300 characters, from their photo or from the touch-up

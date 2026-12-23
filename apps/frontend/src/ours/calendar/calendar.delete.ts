@@ -3,12 +3,14 @@ import { holdCards, holdUntilReloaded } from './calendar.hold';
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
 type Translate = (key: string, fallback: string) => string;
-type Outcome = 'deleted' | 'changed' | 'unknown';
+type Outcome = 'deleted' | 'changed' | 'sending' | 'unknown';
 
 async function remove(fetch: Request, { group, id }: Target): Promise<Outcome> {
   if (!group || !id) return 'unknown';
   try {
     const response = await fetch('/posts/' + encodeURIComponent(group), { method: 'DELETE' });
+    // OURS (2026-12-22): it is going out at this moment (post.send.ts)
+    if (response.status === 400 && (await response.json())?.postSending === true) return 'sending';
     if (response.status !== 200 || response.redirected) return 'unknown';
     const result = await response.json();
     if (result?.id === id && !result.error) return 'deleted';
@@ -44,6 +46,10 @@ export async function deleteCalendarPosts(
   if (!confirmed) {
     warn(outcomes.includes('unknown')
       ? t('ours_delete_unconfirmed', 'We couldn’t confirm the deletion, so the post may still go out. Check it in Calendar before deleting it again.')
+      : outcomes.includes('sending') && outcomes.includes('deleted')
+        ? t('ours_delete_partly_sending', 'Some channels were deleted, but at least one is being sent right now, so it wasn’t deleted. Check it in Calendar in a few minutes.')
+      : outcomes.includes('sending')
+        ? t('ours_delete_sending', 'This post is being sent right now, so it wasn’t deleted. Check it in Calendar in a few minutes.')
       : outcomes.includes('deleted')
         ? t('ours_delete_partly_changed', 'Some channels were deleted, but at least one changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.')
         : t('ours_delete_changed', 'This post changed after you opened it, so it wasn’t deleted and may still be scheduled. Check it in Calendar before deleting it again.'));

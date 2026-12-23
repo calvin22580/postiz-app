@@ -123,11 +123,12 @@ export type PhotoBackground = (typeof PHOTO_BACKGROUNDS)[number];
 // what to remove, in the owner's words
 export const REMOVE_NOTE_MAX = 200;
 
-// "ask": the change, in the owner's words, and examples to start from
+// "ask": the change, in the owner's words, and examples to start from. They
+// are ones the model does well: a blur often hardly shows (22/12/2026).
 export const ASK_NOTE_MAX = 300;
 export const ASK_EXAMPLES = [
-  'Blur the background a little',
   'Make it look like early evening light',
+  'Put it on a plain pale pink background',
   'Clear the clutter behind the counter',
 ];
 

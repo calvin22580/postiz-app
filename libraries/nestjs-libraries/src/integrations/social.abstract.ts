@@ -17,6 +17,7 @@ import { createReadStream, readFileSync, statSync } from 'fs';
 import { resolve, sep } from 'path';
 import { Readable } from 'stream';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+import { sendingFetch, sendingUpload, type SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 // Media reads answer headers in well under a second and the chunk sizes the
 // providers ask for finish in under two, with the slowest healthy read we
@@ -172,6 +173,7 @@ function safeStringify(obj: any) {
 export abstract class SocialAbstract {
   abstract identifier: string;
   maxConcurrentJob = 1;
+  sending?: SendRules; // OURS (2026-12-22): which of its requests publish
 
   public handleErrors(
     body: string,
@@ -551,6 +553,7 @@ export abstract class SocialAbstract {
     identifier = '',
     totalRetries = 0
   ): Promise<T> {
+    func = sendingUpload(this, func); // OURS (2026-12-22): a post is never uploaded again after a lost answer
     try {
       return await func();
     } catch (err: any) {
@@ -679,6 +682,7 @@ export abstract class SocialAbstract {
     // first so the timeout failure names it. Query string is dropped - some
     // providers carry access_token there and details are stored by Temporal.
     setHeartbeatDetails(`fetch ${stripQuery(url)}`);
+    const fetch = sendingFetch(this); // OURS (2026-12-22): a post is never sent again after a lost answer
 
     const request = await fetch(url, {
       ...options,

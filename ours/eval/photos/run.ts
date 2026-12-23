@@ -15,8 +15,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { createPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
-import { cleanResult, cleanUpload } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { createPhotoEditor, UNCHANGED_MESSAGES } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { cleanResult, cleanUpload, looksUnchanged } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PHOTO_EDIT_KEYS, PhotoEditKind } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
@@ -76,7 +76,8 @@ const photos = async (): Promise<{ name: string; bytes: Buffer }[]> => {
 interface Row {
   photo: string;
   kind: PhotoEditKind;
-  status: 'ok' | 'error';
+  // 'unchanged': the app would tell the owner so, and not keep or count it
+  status: 'ok' | 'unchanged' | 'error';
   model: string;
   seconds: number;
   size?: string;
@@ -135,7 +136,8 @@ const priced = (usages: AiCallUsage[]) => {
         rows.push({
           photo: photo.name,
           kind,
-          status: 'ok',
+          status:
+            editor.name !== 'demo' && UNCHANGED_MESSAGES[kind] && (await looksUnchanged(clean.jpeg, result.jpeg)) ? 'unchanged' : 'ok',
           model: out.model,
           seconds: Math.round((Date.now() - started) / 100) / 10,
           size: `${result.width}x${result.height}`,

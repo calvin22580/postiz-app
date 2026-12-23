@@ -287,7 +287,7 @@ test('owners ask for a change in their own words, and put words and their logo o
     await expect(detail.getByTestId('photo-edit-kind')).toHaveValue('ask');
     await expect(detail.getByTestId('photo-edit-button')).toBeDisabled();
     await detail.getByTestId('photo-ask-example').first().click();
-    await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Blur the background a little');
+    await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Make it look like early evening light');
 
     // a change that would mislead customers is refused, and costs nothing
     await detail.getByTestId('photo-ask-note').fill('Add a crowd of happy customers');

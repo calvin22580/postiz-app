@@ -18,8 +18,8 @@ it('only adds research to a trade guide that exists', () => {
 it.each(slugs)('shows the research, dates and drafts on %s', (slug) => {
   const doc = page(slug);
   const { facts, dates, drafts } = industries[slug as keyof typeof industries];
-  const sources = [...doc.querySelectorAll('#customers a.src')].map((a) => a.getAttribute('href'));
-  expect(sources).toEqual(facts.map(([, , [, url]]) => url));
+  const sources = [...doc.querySelectorAll('#customers .src')].map((el) => [el.textContent, el.getAttribute('href')]);
+  expect(sources).toEqual(facts.map(([, , [label, url]]) => [label, url ?? null]));
   expect(doc.querySelectorAll('#start tbody tr')).toHaveLength(dates.length);
   expect(doc.querySelectorAll('#fill-in .drafts > li')).toHaveLength(drafts.length);
   for (const link of doc.querySelectorAll('.jump a')) expect(doc.querySelector(link.getAttribute('href')!)).toBeTruthy();
@@ -32,6 +32,12 @@ it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {
     expect(text.replace(/\[[^\]]+\]/g, ''), heading).not.toMatch(/\d|£|%/);
   }
   for (const draft of page(slug).querySelectorAll('#fill-in .example-post')) expect(draft.querySelector('mark')).toBeTruthy();
+});
+
+it.each(slugs)('has been rebuilt since the words for %s last changed', (slug) => {
+  const text = page(slug).querySelector('main')!.textContent;
+  const { lead, facts, plan, dates, drafts } = industries[slug as keyof typeof industries];
+  for (const words of [lead, ...facts.map(([h, p]) => [h, p]), ...plan, ...dates, ...drafts].flat()) expect(text).toContain(words);
 });
 
 it('asks for the energy rating in every advert for a home', () => {

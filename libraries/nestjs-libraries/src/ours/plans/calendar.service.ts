@@ -83,6 +83,7 @@ export class CalendarService {
     // A stale editor copy, before anything else reads the request. Nothing
     // is written yet; the write transaction checks again (calendar.version.ts).
     for (const post of body.posts) checkEditorVersion(post, existing, true);
+    await this._calendar.assertNotSending(orgId, [...existing.keys()]);
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
