@@ -134,14 +134,20 @@ const CLEAR = new RegExp(
     "\\bno VAT\\b(?! (?:is )?included)|\\bnot (?:subject to VAT|VAT[- ]registered)|(?:\\b(?:not|never)|n['’]t) charge (?:any )?VAT|\\bVAT[- ](?:free|exempt)|\\b(?:free|exempt) (?:of|from) VAT|\\bzero[- ]rated",
   'i'
 );
+// An accountant's "£60 a month for VAT returns" says what it is for, not that
+// VAT comes on top
+const VAT_WORK = /(?<!(?:\+|\bplus|\bex\w*\.?)\s?)\bVAT[- ](?:returns?|registrations?|advice|filings?|submissions?)\b/gi;
 // "£12", "95p", "50 pounds", and 50 in "50 + VAT"
 const PRICE_SAID = /[£$€]\s?\d[\d,.]*|\d[\d,.]*\s?(?:p|pence|pounds|euros?)\b|\d[\d,.]*(?=\s?(?:\+|plus|ex\w*\.?)\s?VAT\b)/gi;
 // Each price with the words after it
 export const pricesSaid = (text: string) =>
   [...text.matchAll(PRICE_SAID)].map((m, i, all) => text.slice(m.index, all[i + 1]?.index));
-export const saysVat = (text: string) => CLEAR.test(text) || pricesSaid(text).some((s) => VAT.test(s));
+export const saysVat = (text: string) => {
+  const words = text.replace(VAT_WORK, ' ');
+  return CLEAR.test(words) || pricesSaid(words).some((s) => VAT.test(s));
+};
 export const leavesOutVat = ({ value }: { value: string }) => {
-  const said = pricesSaid(value);
+  const said = pricesSaid(value.replace(VAT_WORK, ' '));
   // "£120 + VAT (£144)" and "£144 (£120 + VAT)" give the whole price beside it
   const amount = (s = '') => parseFloat(s.replace(/^[^\d]+|,(?=\d{3})/g, ''));
   const isWhole = (whole?: string, part?: string) => Math.abs(amount(whole) / amount(part) - 1.2) < 0.02;

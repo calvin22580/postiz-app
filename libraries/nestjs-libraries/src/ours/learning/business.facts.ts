@@ -219,6 +219,11 @@ export const repeatsFact = (line: string, wrong: string) => {
   return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.75;
 };
 
+// The numbers, prices and claims in a fact that its quote doesn't have. Next to
+// a quote's "04/01/2027", "4 January" adds nothing.
+const notInQuote = (value: string, quote: string) =>
+  unsupportedDetails(value, [quote, quote.replace(/(?<![\d.,:])0(?=[1-9]\b)/g, '')].map((v) => ({ value: v })));
+
 // Why a fact can't be suggested, or nothing when it can.
 const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   const value = String(raw.value || '');
@@ -229,7 +234,7 @@ const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   if (quote.length < MIN_QUOTE || quote.length > MAX_QUOTE || !normaliseForMatch(page.text).includes(quote)) {
     return 'quote not on the page';
   }
-  const details = unsupportedDetails(value, [{ value: String(raw.quote) }]);
+  const details = notInQuote(value, String(raw.quote));
   if (details.length) return `not in its quote: ${details.join(', ')}`;
   if (looksLikeInstruction(value) || looksLikeInstruction(String(raw.quote))) return 'reads like an instruction';
   if (raw.aboutPerson || TITLED_NAME.test(value) || EMAIL_OR_PHONE.test(value)) return 'about a person';
@@ -272,11 +277,11 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
     const told = lastDay(f?.until, now);
-    const raw = {
-      ...f,
-      value: String(f?.value || '').replace(/\s+/g, ' ').trim(),
-      until: told || endsBy(f?.category, String(f?.value || ''), page, now),
-    };
+    // "closed all January 2027", when the page doesn't say the year: that it is
+    // shut is too much to lose over that, so the page's own words stand
+    const [said, quote] = [f?.value, f?.quote].map((words) => String(words || '').replace(/\s+/g, ' ').trim());
+    const value = f?.category === 'closed' && notInQuote(said, quote).length ? quote : said;
+    const raw = { ...f, value, until: told || endsBy(f?.category, value, page, now) };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
     if (reason) {

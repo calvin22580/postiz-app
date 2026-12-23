@@ -128,14 +128,31 @@ describe('facts from a website', () => {
     expect(closed('Closed from 14 to 19 December')).toBe('over');
   });
 
+  it('never loses that the business is shut over how the AI puts it', () => {
+    const said = (category: string, quote: string, value: string, until = '2027-01-31') =>
+      groundFacts([raw({ category, value, quote, until })], [page({ text: quote })], NOW).facts.map((f) => f.value);
+    const dates = 'Office shut 24/12/2026 to 04/01/2027.';
+    const inWords = 'The office is shut from 24 December 2026 to 4 January 2027';
+    expect(said('closed', dates, inWords, '2027-01-04')).toEqual([inWords]);
+    // the page doesn't say the year, or that anything is free
+    const january = 'We are shut all January.';
+    expect(said('closed', january, 'Shut all January 2027')).toEqual([january]);
+    expect(said('closed', january, 'Shut all January, with free delivery after')).toEqual([january]);
+    expect(said('news', january, 'Shut all January 2027')).toEqual([]);
+    expect(why({ category: 'closed', value: 'Shut all January 2027', quote: 'Shut all January' })).toBe('quote not on the page');
+    expect(why({ value: 'Classes cost £1.5 each', quote: 'Classes cost £1.05 each' }, { text: 'Classes cost £1.05 each' })).toMatch(/not in its quote: 1.5/);
+  });
+
   it('marks a price that comes without VAT, and knows one the owner types', () => {
     [
       '£120 + VAT', '£120+VAT an hour', '£120 plus VAT', 'From £120 (ex VAT)', '£120 exVAT', '£120 excl. VAT', '£120 + 20% VAT', '£120 not including VAT', '£120 (before VAT)', '£120 plus parts and VAT', '£120. VAT is extra', '£120, VAT not included',
       '£120 net of VAT', '£120 with VAT on top', '£120 (V.A.T. to be added)', '£1.50 + VAT', '£50 to £80 + VAT', 'Adults £12, children £10 + VAT', 'Repairs £50 + VAT, MOT £45 including VAT', '£80 an hour (£450 a day + VAT)', '95p a mile plus VAT', '50 pounds + VAT', 'Call-out 50 + VAT',
+      '£60 a month for VAT returns, plus VAT', '£60 a month including VAT returns (+ VAT)', '£20 + VAT Returns within 14 days',
     ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, true]));
     [
       '£144 including VAT', '£144 inc. VAT', '£144 with VAT', '£144, VAT included', '£120 + VAT (£144 including VAT)', '£144 (£120 + VAT)', '£120 + VAT = £144', '£120, no VAT to pay', '£120. We are not VAT registered', '£45, zero rated',
       'Our prices exclude VAT', 'VAT returns from £60', 'Boiler service £120',
+      '£60 a month for VAT returns', 'Bookkeeping from £29 a month, including your VAT return', '£45 a quarter, VAT returns and payroll included', '£99 VAT registration',
     ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, false]));
     // what the owner answers, when the website said "£120 + VAT"
     ['£144', '£144 including VAT', '£120 including VAT', '£144 (£120 + VAT)', '£120, we don’t charge VAT'].forEach((value) =>
