@@ -61,9 +61,11 @@ const Outcome: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
         <p className="text-[14px] leading-[1.6]">
           {idea
             ? 'You turned down the post about it.'
-            : latest.needs
-              ? <>Before we can post about it, tell us one more thing: <strong>{latest.needs}</strong></>
-              : 'We didn’t write a post about this one, but we’ve checked it against everything still to come.'}
+            : latest.forUs
+              ? `This one stays between us, so there’s no post about it. ${latest.needs || 'We’ve checked it against everything still to come.'}`
+              : latest.needs
+                ? <>Before we can post about it, tell us one more thing: <strong>{latest.needs}</strong></>
+                : 'We didn’t write a post about this one, but we’ve checked it against everything still to come.'}
         </p>
       )}
       {changed.length > 0 ? (

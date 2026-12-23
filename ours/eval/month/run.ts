@@ -253,7 +253,15 @@ class NewsAfterwards implements Maker {
       // the last checks read these posts against every note
       input.facts = [...input.facts, news];
       const day = Math.max(0, dayjs(on).diff(dayjs(input.from), 'day') + 1);
-      const told = { ...input, facts: [...profile, news], id, news, month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) }, earliest: { day, time: MONTH_TIMES[0].key } };
+      const told = {
+        ...input,
+        facts: [...profile, news],
+        id,
+        news,
+        month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) },
+        recentTitles: month.ideas.filter((i) => i.day < day).map((i) => i.title),
+        earliest: { day, time: MONTH_TIMES[0].key },
+      };
       const started = Date.now();
       try {
         // all of a business's notes share --each

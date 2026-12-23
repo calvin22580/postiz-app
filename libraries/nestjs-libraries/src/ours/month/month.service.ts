@@ -706,7 +706,7 @@ export class MonthService {
       doubts: about('month'),
       // what they have told us since, newest first
       news: newsOf(month)
-        .map(({ id, text, at, status, errorMessage, needs }) => ({ id, text, at, status, errorMessage, needs }))
+        .map(({ id, text, at, status, errorMessage, needs, forUs }) => ({ id, text, at, status, errorMessage, needs, forUs: !!forUs }))
         // saved, but its posts are still being taken off the calendar
         .map((n, i, { length }) => (i === length - 1 && month.newsStartedAt ? { ...n, status: 'WRITING' as const } : n))
         .reverse(),

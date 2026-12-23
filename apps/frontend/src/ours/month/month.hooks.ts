@@ -39,6 +39,8 @@ export interface MonthNews {
   errorMessage: string | null;
   // what we have to ask before it can be a post
   needs: string;
+  // it was for us alone, so there is no post about it
+  forUs: boolean;
 }
 
 // An idea the last thing they told us makes wrong, in this month or the other

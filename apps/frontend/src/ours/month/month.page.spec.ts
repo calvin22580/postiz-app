@@ -568,6 +568,11 @@ describe('What the owner tells us since', () => {
     expect(latest().textContent).toContain('tell us one more thing: What is the offer?');
     reread(makeMonth({ news: [news()] }));
     expect(latest().textContent).toContain('We didn’t write a post about this one');
+    reread(makeMonth({ news: [news({ forUs: true })] }));
+    expect(latest().textContent).toContain('This one stays between us, so there’s no post about it.');
+    reread(makeMonth({ news: [news({ forUs: true, needs: 'Would you like nothing to go out for a few days?' })] }));
+    expect(latest().textContent).toContain('no post about it. Would you like nothing to go out for a few days?');
+    expect(latest().textContent).not.toContain('Before we can post about it');
   });
 
   it('says of every post it makes wrong whether it still goes out', () => {
