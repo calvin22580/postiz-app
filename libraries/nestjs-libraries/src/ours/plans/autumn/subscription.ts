@@ -21,7 +21,7 @@ dayjs.extend(timezone);
 // in each currency we sell in (catalogue.spec.ts checks they match).
 export const STANDARD_MONTHLY_MINOR = 2900;
 // Autumn's default currency for this organisation, used until the customer has one.
-const DEFAULT_CURRENCY = 'gbp';
+export const DEFAULT_CURRENCY = 'gbp';
 
 export type AutumnPlanStatus = AutumnPlanState['status'] | 'setting-up' | 'unavailable';
 

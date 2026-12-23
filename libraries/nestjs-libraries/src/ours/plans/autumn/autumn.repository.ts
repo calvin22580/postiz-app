@@ -333,7 +333,8 @@ export class AutumnRepository {
   }
 
   // The business name and the owner's email address: what the privacy
-  // policy says Autumn receives. Never a deleted or unactivated owner.
+  // policy says Autumn receives. Never a deleted or unactivated owner. The id
+  // is for our own use (ours/first-week) and stays here.
   async owner(organizationId: string) {
     const org = await this.organisations.model.organization.findFirst({
       where: { id: organizationId, deletedAt: null },
@@ -342,12 +343,12 @@ export class AutumnRepository {
         users: {
           where: { role: Role.SUPERADMIN, disabled: false, user: { deletedAt: null, activated: true } },
           orderBy: { createdAt: 'asc' }, take: 1,
-          select: { user: { select: { email: true } } },
+          select: { user: { select: { id: true, email: true } } },
         },
       },
     });
-    const email = org?.users[0]?.user.email;
-    return org && email ? { name: org.name, email } : null;
+    const user = org?.users[0]?.user;
+    return org && user?.email ? { id: user.id, name: org.name, email: user.email } : null;
   }
 
   // Usage is written with the work it counts, in the same transaction.
