@@ -84,22 +84,20 @@ describe('kanosena.com legal pages', () => {
     expect(readFileSync(join(site('invitation'), 'index.html'), 'utf8')).toContain('An invitation comes with a 14-day trial');
   });
 
-  it('terms section 8 matches the no-card trial launch without placeholder payment or plan-page claims', () => {
-    // The header offers early access. Check the terms themselves.
+  // OURS (2026-12-24): the paid plan's terms are published (go-live.md, D1)
+  it('terms section 8 says when the card is charged, how to cancel and what is refunded', () => {
     const terms = committed('terms').match(/<main[^>]*>[\s\S]*?<\/main>/)?.[0] ?? '';
     const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(fees).toContain('14-day free trial');
-    expect(fees).toContain('do not need a payment card');
-    expect(fees).toContain('will not charge you automatically or move you to a paid plan');
-    expect(fees).toContain('writing and scheduling new posts pause');
-    expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
-    expect(fees).toContain('Paid plans are not currently available to new customers');
-    expect(fees).toContain('Prices shown for new plans are provisional');
-    expect(fees).toContain('will not charge you for a new plan without first');
-    expect(fees).toContain('showing you the price and terms and getting your separate agreement');
+    expect(fees).toContain('You add a payment card to start it and pay nothing during it');
+    expect(fees).toContain('we charge your card automatically, then every month, unless you cancel before the trial ends');
+    expect(fees).toContain('You can cancel at any time on the Plan page');
+    expect(fees).toContain('Full refund in the first 14 days');
+    expect(fees).toContain('Any posts you have already scheduled still go out unless you cancel them');
+    // the price is on the Plan page, in the customer's own currency
     expect(fees).not.toMatch(/£\d+/);
     expect(terms).not.toMatch(
-      /payment screen|takes no real money|not taking payments yet|early access|test payment|contact you before you can pay|choose a paid plan|choose a plan|upgrade|upgrading|buy a plan|pay for a plan|Plan and usage|monthly prices are shown|plans and monthly prices/i,
+      /do not need a payment card|not currently available|provisional|takes no real money|not taking payments yet|early access|test payment/i,
     );
   });
 });
