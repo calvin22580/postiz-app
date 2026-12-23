@@ -10,6 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
+import { savedEnding } from './access';
 import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
@@ -43,10 +44,11 @@ export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
 // it at most 153. A trial carried over from before the move never charges.
 const SIX_MONTHS = 167 * 24 * 60 * MINUTE;
 export const reminderPayment = (
-  plan: Pick<PlanMoment, 'ending' | 'trialEndsAt' | 'periodEnd'> & { status: string },
+  plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { status: string },
   row?: { reminderFrom: Date | null; carriedTrialEndsAt: Date | null } | null
 ) => {
-  if (plan.ending || !['trialing', 'active'].includes(plan.status)) return null;
+  // a plan set to end is "canceling" or "past_due", never one of these
+  if (!['trialing', 'active'].includes(plan.status)) return null;
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
   return plan.periodEnd && from && +plan.periodEnd - +from > SIX_MONTHS ? plan.periodEnd : null;
@@ -316,13 +318,15 @@ export class AutumnRepository {
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-        where: { organizationId, state: row.state, status: row.status, syncedAt: row.syncedAt, reminderFrom: row.reminderFrom },
+        where: {
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
+          reminderFrom: row.reminderFrom,
+        },
         data: { ...data, ...nextReminder(plan, row, readAt) },
       });
       if (!count) continue;
       const before = {
-        // a row saved before "ending" was kept has only its status
-        status: row.status, ending: row.ending || row.status === 'canceling', trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan));
       return row.state === 'ready' && moved ? before : null;
