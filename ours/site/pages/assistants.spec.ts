@@ -97,7 +97,7 @@ it.each(paths)('explains both consent screens before connection actions on %s', 
   const disclosure = Array.from(card.querySelectorAll(':scope > p:not([role]), :scope > ul.permissions > li'));
   const words = disclosure.map(p => p.textContent).join(' ');
   for (const term of [
-    'Early access is by invitation', 'AI assistants enabled', 'active plan or trial', 'connected channel',
+    'AI assistants may not be switched on for your account', 'AI assistants enabled', 'active plan or trial', 'connected channel',
     'With Read-only access, new drafts stay in chat', 'app and its provider', 'unpublished work',
     'Draft, scheduled, published and failed posts and their settings', 'Channels, posting rules, media library links and upload status',
     'Shared profile facts, contact details, sources and writing preferences',
