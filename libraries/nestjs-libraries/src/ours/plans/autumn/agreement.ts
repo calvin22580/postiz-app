@@ -27,6 +27,8 @@ export const REMINDER_DAYS = { first: 8, last: 5 };
 
 export type PlanSection = { heading: string; lines: string[] };
 export type PlanAgreement = {
+  // the day all its dates count from, sent back when the plan is started
+  day: string;
   // the key information, always in view next to the button that starts the plan
   key: string[];
   // everything else, one click away, then sent by email
@@ -220,5 +222,5 @@ export function planAgreement(
       lines: [`${name} is a service of ${companyLine()}`, `Email: ${email}`],
     },
   ];
-  return { key, full };
+  return { day: planDate(starts), key, full };
 }
