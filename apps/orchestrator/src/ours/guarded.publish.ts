@@ -7,6 +7,7 @@ import type {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { pageHoldMessage } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { dispatching } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { publishPage } from './facebook.publish';
 import { keepsWithdrawnState } from './withdrawn.post';
 
@@ -16,6 +17,7 @@ export async function guardedPublish(
   posts: Post[],
   mapped: PostDetails[]
 ): Promise<PostResponse[] | undefined> {
+  await dispatching(); // OURS (2026-12-22): never publish twice
   if (integration.providerIdentifier === 'facebook') {
     return publishPage(db, integration, posts, mapped);
   }

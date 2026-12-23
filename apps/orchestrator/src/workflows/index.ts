@@ -24,3 +24,4 @@ export * from './clipping.workflow';
 export * from './encrypt.tokens.workflow';
 export * from './automation.workflow';
 export * from './automation.cleanup.workflow';
+export * from '../ours/post.workflow.v1'; // OURS (2026-12-22): new runs use our workflow

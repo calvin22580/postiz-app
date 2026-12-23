@@ -1,4 +1,5 @@
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 
 // OURS (2026-12-16): Meta's IG Container returns only id, status and
 // status_code. PUBLISHED confirms publication, but id identifies the container.
@@ -18,6 +19,15 @@ export const publishedWithoutMediaId = () => ({
 // On a publish mutation these errors can mean the container is already
 // live. Return control to the caller even on 429 or generic retry messages.
 export class UnconfirmedPublish extends BadBody {}
+
+// So does an answer that never arrived (ours/publishing/send.rules.ts).
+export const unconfirmedPublish = (err: unknown) =>
+  err instanceof UnconfirmedPublish || err instanceof LostAnswer;
+
+// What igContainerStatus throws for a container that failed or expired. Any
+// other error means that the container couldn't be read.
+export const containerVerdict = (err: unknown) =>
+  err instanceof BadBody && !!(err.details as { json?: string }[])?.[0]?.json?.includes('status_code');
 
 export function checkInstagramPublishError(url: string, body: string) {
   if (!url.split('?')[0].endsWith('/media_publish')) return;
