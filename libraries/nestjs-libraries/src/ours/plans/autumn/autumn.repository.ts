@@ -41,6 +41,15 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 // off account closure: well past the few Autumn calls it makes (8 s each).
 export const CHANGE_FENCE = 2 * 60_000;
 
+// OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'trialEndsAt' | 'periodEnd'>;
+
+// Still in its free trial's period: the first paid one ends weeks later. The
+// status alone can't say, because a trial past its end reads as "active"
+// before Stripe has moved it on.
+export const inTrialPeriod = (plan: PlanMoment) =>
+  !!plan.trialEndsAt && (!plan.periodEnd || +plan.periodEnd < +plan.trialEndsAt + RECHECK_AFTER);
+
 export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
 
 // OURS (2026-12-21): what a workspace from before the move brings to Autumn
@@ -251,31 +260,40 @@ export class AutumnRepository {
   // readAt: when Autumn was read. The plan screen, a webhook and the daily
   // check can read Autumn at the same moment, so an older read never
   // replaces a newer one, whichever is saved last.
-  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()) {
+  // OURS (2026-12-22): returns what a ready row said before when this save
+  // changed its status or took it past its trial's period, so the change is
+  // told once (notices.ts), else null. Each write replaces exactly the row
+  // just read: if another save got in first, it reads again.
+  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()): Promise<PlanMoment | null> {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
       attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
-    const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
+    for (let tries = 0; tries < 5; tries++) {
+      const row = await this.find(organizationId);
+      if (!row) {
+        try {
+          await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
+          return null;
+        } catch (e) {
+          if (!isUniqueClash(e)) throw e;
+          continue; // made a moment ago
+        }
+      }
       // a row set aside for a closed business stays aside
-      where: { organizationId, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
-    })).count;
-    if (await update()) return;
-    // Not updated: the row holds a newer read, or there was no row yet.
-    const row = await this.find(organizationId);
-    if (row) {
-      // made a moment ago: kept only if it holds an older read
-      if (!row.syncedAt || row.syncedAt <= readAt) await update();
-      return;
+      if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
+      const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+        where: { organizationId, state: row.state, status: row.status, syncedAt: row.syncedAt }, data,
+      });
+      if (!count) continue;
+      const before = { status: row.status, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd } as PlanMoment;
+      const moved = before.status !== plan.status || (inTrialPeriod(before) && !inTrialPeriod(plan));
+      return row.state === 'ready' && moved ? before : null;
     }
-    try {
-      await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
-    } catch (e) {
-      if (!isUniqueClash(e)) throw e;
-      // made a moment ago: kept only if it holds an older read
-      await update();
-    }
+    // Only if other saves got in first every time: theirs are as fresh, and
+    // the daily check reads the plan again.
+    return null;
   }
 
   // The daily check, which catches anything a webhook missed: ready

@@ -81,6 +81,19 @@ const Button: FC<{
   </button>
 );
 
+// The invoices say whether Standard was ever paid for: only admins get them,
+// and the saved copy (billing away) has none.
+const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
+  invoices.some((i) => i.status === 'paid' && i.minor > 0) ? 'Your Standard plan has ended. '
+    : !trialUsed || !current ? ''
+      : canManage ? 'Your free trial has ended. ' : 'Your free trial or plan has ended. ';
+
+// A new business with no free trial to offer: it has had no trial or payment of
+// its own, and wasn't carried over from before the move. The saved copy and
+// team members can't tell.
+const neverStarted = ({ canManage, current, trialUsed, trialCharges, invoices }: AutumnPlan) =>
+  canManage && current && trialCharges && !trialUsed && !invoices.length;
+
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
@@ -280,9 +293,13 @@ const CurrentPlan: FC<{
       )}
       {status === 'none' && !confirming && data.trialOffer === null && (
         <p className="text-[14px]" data-testid="plan-none">
-          {data.trialUsed ? 'Your free trial has ended. ' : ''}
-          New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
-          scheduled unless you cancel them. Choose Standard to carry on.
+          {neverStarted(data)
+            ? (data.trialElsewhere
+                ? 'There’s one free trial per owner, and the owner of this business has already used theirs on another account. '
+                : 'There’s no free trial for this business. ') +
+              `Standard costs ${price}.${canStart ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
+            : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
+              'you’ve already scheduled unless you cancel them. Choose Standard to carry on.'}
         </p>
       )}
       {!data.current && (

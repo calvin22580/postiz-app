@@ -40,6 +40,8 @@ export type AutumnPlanView = {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // another workspace with this sign-up address had the one free trial
+  trialElsewhere: boolean;
   // days of free trial this workspace can start now, or null. It takes a card
   // and Standard is charged when it ends, unless cancelled first
   trialOffer: number | null;
@@ -75,6 +77,7 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
   };
 };
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
+const UNSURE = 'We didn’t get a clear answer from billing. Refresh this page in a minute and check your plan before you try again.';
 const OFFER_CHANGED = 'What you can start has changed. Check the details below and try again.';
 
 @Injectable()
@@ -132,7 +135,10 @@ export class AutumnSubscription {
             throw refused(OFFER_CHANGED);
           }
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
-            organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+            organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success')).catch((e) => {
+            // Autumn may have charged a saved card before its answer was lost
+            throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
+          });
           if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
             throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
           }
@@ -258,9 +264,13 @@ export class AutumnSubscription {
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
     const plan = settledPlan(row, planState(customer, +readAt), readAt);
-    await this.repository.save(organizationId, plan, readAt);
+    await this.customers.keep(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
-    view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+    // this workspace's own trial: the list has others with the same sign-up address
+    view.trialUsed = customer.trials_used.some(
+      (t) => t.plan_id === STANDARD_PLAN_ID && (t.customer_id ?? organizationId) === organizationId);
+    view.trialElsewhere = customer.trials_used.some(
+      (t) => t.plan_id === STANDARD_PLAN_ID && !!t.customer_id && t.customer_id !== organizationId);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
     if (canManage && 'payment_methods' in customer) {
@@ -317,6 +327,7 @@ export class AutumnSubscription {
       trialEndsAt: day(plan?.trialEndsAt && (status === 'trialing' || +plan.trialEndsAt > Date.now()) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
+      trialElsewhere: false,
       trialOffer: null,
       trialCharges: true,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },

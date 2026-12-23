@@ -125,6 +125,8 @@ export interface AutumnPlan {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // the owner's one free trial went to another account
+  trialElsewhere: boolean;
   // days of free trial that can start now (with a card), or null
   trialOffer: number | null;
   // false: a trial from before the move, which ends without charging

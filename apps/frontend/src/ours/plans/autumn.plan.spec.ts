@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
   salesOpen: true, paysWith: null,
-  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialOffer: null, trialCharges: true,
+  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });
@@ -230,6 +230,53 @@ describe('Autumn plan screen', () => {
     fireEvent.click(screen.getByTestId('plan-manage-billing'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('We couldn’t open your billing page.');
     expect(location.href).toBe('');
+  });
+
+  // OURS (2026-12-22)
+  it('says whether a free trial or a paid plan has ended', async () => {
+    const invoice = (minor: number) => ({ id: 'in_1', date: '2026-12-19', minor, currency: 'GBP', status: 'paid', url: null });
+    for (const [overrides, words] of [
+      [{ invoices: [invoice(0)] }, 'Your free trial has ended.'],
+      [{ invoices: [invoice(0), invoice(2900)] }, 'Your Standard plan has ended.'],
+      [{ canManage: false }, 'Your free trial or plan has ended.'],
+      [{ current: false }, null],
+    ] as const) {
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', ...overrides } as Partial<AutumnPlan>)));
+      const { unmount } = mount();
+      const said = text(await screen.findByTestId('plan-none'));
+      if (words) expect(said).toContain(words);
+      else expect(said).not.toContain('has ended');
+      unmount();
+    }
+  });
+
+  // OURS (2026-12-22)
+  it('tells a new business why it has no free trial and what Standard costs, and only then', async () => {
+    const used = 'the owner of this business has already used theirs on another account.';
+    const fresh = { ...none, trialUsed: false, trialElsewhere: true } as const;
+    const paid = { id: 'in_1', date: '2026-12-19', minor: 2900, currency: 'GBP', status: 'paid', url: null };
+    for (const [overrides, said] of [
+      [{}, true],
+      [{ salesOpen: false }, true],
+      // held by an account that never finished starting it: no claim it was used
+      [{ trialElsewhere: false }, true],
+      [{ trialUsed: true }, false],
+      [{ trialCharges: false }, false],
+      [{ invoices: [paid] }, false],
+      [{ canManage: false }, false],
+      [{ current: false }, false],
+    ] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...fresh, ...overrides } as Partial<AutumnPlan>)));
+      const { unmount } = mount();
+      const words = text(await screen.findByTestId('plan-none'));
+      expect(words.includes(used)).toBe(said && !('trialElsewhere' in overrides));
+      expect(words.includes('already scheduled')).toBe(!said);
+      if (said) {
+        expect(words).toContain('Standard costs £29 a month.');
+        expect(words.includes('Choose Standard')).toBe(!('salesOpen' in overrides));
+      }
+      unmount();
+    }
   });
 
   it('keeps team members who are not admins to reading', async () => {

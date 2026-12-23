@@ -12,6 +12,7 @@ import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { AutumnRepository } from './autumn.repository';
+import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
 
 export type AutumnPlanState = {
@@ -70,7 +71,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private repository: AutumnRepository, private outbox: AutumnOutbox) {}
+  constructor(private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices) {}
 
   onApplicationBootstrap() {
     if (!autumnMode()) return;
@@ -230,7 +231,14 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         plan = { ...plan, status: 'canceling' };
       }
     }
-    await this.repository.save(organizationId, plan, readAt);
+    await this.keep(organizationId, plan, readAt);
     return plan;
+  }
+
+  // OURS (2026-12-22): saves the plan to the local copy and, when that
+  // changes its status, tells the business (notices.ts).
+  async keep(organizationId: string, plan: AutumnPlanState, readAt: Date) {
+    const before = await this.repository.save(organizationId, plan, readAt);
+    if (before) await this.notices.changed(organizationId, before, plan);
   }
 }

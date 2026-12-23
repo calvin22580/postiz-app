@@ -53,7 +53,10 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
   };
-  const customers = { create: vi.fn().mockResolvedValue(false) };
+  const customers = {
+    create: vi.fn().mockResolvedValue(false),
+    keep: vi.fn().mockResolvedValue(undefined),
+  };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
 }
 
@@ -133,7 +136,7 @@ describe('Autumn client: billing pages', () => {
 
 describe('AutumnSubscription.overview', () => {
   it('shows the trial, the card and Standard invoices only, newest first, for an admin', async () => {
-    const { subscription, repository } = service();
+    const { subscription, customers } = service();
     request.mockResolvedValue(reply(customer([standard()], {
       payment_methods: [visa],
       trials_used: [{ plan_id: 'standard' }],
@@ -153,7 +156,16 @@ describe('AutumnSubscription.overview', () => {
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+  });
+
+  // OURS (2026-12-22)
+  it('says a trial was used only for the workspace that had it', async () => {
+    const { subscription } = service();
+    request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: 'org-2' }] })));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: false, trialElsewhere: true, trialOffer: null });
+    request.mockResolvedValueOnce(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', trialUsed: true, trialElsewhere: false, trialOffer: null });
   });
 
   it('never shows the card or invoices to someone who is not an admin', async () => {
@@ -165,7 +177,7 @@ describe('AutumnSubscription.overview', () => {
   });
 
   it('shows the saved copy, marked out of date, when Autumn is away', async () => {
-    const { subscription, repository } = service({
+    const { subscription, customers } = service({
       state: 'ready', planId: 'standard', status: 'active', periodEnd: new Date(now + 30 * day), trialFingerprint: 'kt1_x',
       balances: { channels: { granted: 5, remaining: 4, resetsAt: null } },
     });
@@ -174,7 +186,7 @@ describe('AutumnSubscription.overview', () => {
     expect(view).toMatchObject({
       status: 'active', current: false, trialUsed: true, periodEnd: '2027-01-19', card: null, channels: 5,
     });
-    expect(repository.save).not.toHaveBeenCalled();
+    expect(customers.keep).not.toHaveBeenCalled();
   });
 
   it('sets up a pending workspace now, and says so while it is not done', async () => {
@@ -315,7 +327,7 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('sends a workspace that has used its free trial to Stripe checkout', async () => {
-    const { subscription, repository } = service();
+    const { subscription, repository, customers } = service();
     request
       .mockResolvedValueOnce(reply(customer([], used)))
       .mockImplementationOnce(async () => {
@@ -325,7 +337,7 @@ describe('AutumnSubscription changes', () => {
     const result = await subscription.start(org, true, null);
     expect(result.redirect).toBe('https://checkout.stripe.com/c/1');
     // the copy is saved as of the read before checkout, not later
-    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
     expect(calls()[1].body).toMatchObject({ success_url: 'https://app.example.test/plan?checkout=success', free_trial: null });
     expect(repository.claimTrial).not.toHaveBeenCalled();
     // off to Stripe: Autumn isn't read a second time
@@ -347,6 +359,18 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([paid()], { payment_methods: [visa], ...used })));
     expect(await subscription.start(org, true, 'card:visa:4242')).toMatchObject({ status: 'active', paysWith: 'card:visa:4242' });
+  });
+
+  // OURS (2026-12-22): the card may have been charged all the same
+  it('says to check the plan first when Autumn’s answer to a payment is lost', async () => {
+    const { subscription } = service();
+    request
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used })))
+      .mockRejectedValueOnce(new Error('timed out'));
+    await expect(subscription.start(org, true, 'card:visa:4242')).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('check your plan before you try again'),
+    });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
   });
 
   it('asks not to pay again while a payment is still processing', async () => {

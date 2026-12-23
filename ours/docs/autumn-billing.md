@@ -83,6 +83,22 @@ claims each one, so containers don't check the same one. A failed read waits 1, 
 at most an hour, and ends that minute's batch; a row that keeps failing
 goes behind the others.
 
+## Telling owners
+
+`notices.ts`. When a save changes the plan's status in the local copy, or takes it from
+its trial into its first paid month, whoever read Autumn first (a webhook, the check a minute after a trial or period ends,
+the daily check or the plan screen), the business is told once:
+
+| What happened | Bell | Our email | Stripe's email (go-live A6) |
+| --- | --- | --- | --- |
+| A free trial or plan ended | yes | yes, to the owner | not relied on |
+| A payment failed | yes | no | failed payment |
+| A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
+
+Nothing is sent about a business that is closing or closed. A note or email that
+fails is logged ("Autumn notices: …") and isn't tried again. Changes the owner
+makes on the plan screen send nothing.
+
 ## Autumn's webhooks
 
 Autumn sends `billing.updated`, `balances.limit_reached` and
@@ -594,8 +610,9 @@ and "Keep my plan" worked; trials ended early took £29; and closing an account
 set its trial to end without a charge.
 Not proven there:
 
-- A trial ending by itself. The trials were ended early instead; those left on the
-  test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
+- A trial with a card turning into a paid plan by itself while the app is
+  running and sending its notices. Without the app it worked on 23/12/2026
+  (`go-live.md`, "Not proven").
 - Autumn's webhook arriving when a trial that started with a card changes
   (step 5's last part). Part B's webhooks go through the same code.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
