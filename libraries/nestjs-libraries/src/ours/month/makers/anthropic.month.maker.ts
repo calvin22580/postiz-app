@@ -25,7 +25,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { doubtsLeft, MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -363,7 +363,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
 
     month = await this.withDrawings(month, input, begun);
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
-    return { month, doubts: [...unfinished, ...doubts], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+    return { month, doubts: [...unfinished, ...doubtsLeft(month, gone, doubts, outside)], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
   }
 
   // Something the owner told us once the month was written: the posts it makes
@@ -382,7 +382,8 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       try {
         const found = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
         // there is one post here, so whatever the check named is about it
-        return { ...found, doubts: found.doubts.map((d) => (d.key === 'month' ? { ...d, key: input.id } : d)) };
+        const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
+        return { doubts: here(found.doubts), outside: here(found.outside) };
       } catch (e) {
         logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
         return { doubts: [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: [] };
