@@ -173,6 +173,10 @@ export class AutumnReversals {
   // person. False: try again later (a person has been asked too).
   private async stopRenewal(reversal: AutumnReversal, eventId: string) {
     const { orgId, reference } = reversal;
+    // OURS (2026-12-23): with Standard twice, a person refunds the one they
+    // end. The other was paid for the same dates, so it can't be told apart
+    // here and must carry on.
+    if (reversal.kind === 'refund' && (await this.repository.twoPlans(orgId))) return true;
     const review = (kind: BillingReviewNote['kind'], why: string) => this.plans.noteReview(AUTUMN_PROVIDER, {
       orgId, externalId: reversal.externalId, kind, reference, reason: why,
       invoiceId: reversal.invoiceId, amount: reversal.amount, currency: reversal.currency,

@@ -79,8 +79,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
     'from when they asked, so do it today: refund it in full in Stripe and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
-  'two-plans': 'This customer has Standard twice, so they would pay twice, and Plan and usage can’t show their plan until it’s put right. ' +
-    'In Stripe, end the newer subscription and refund anything it took (ours/docs/autumn-billing.md, “Ending access by hand”).',
+  'two-plans': 'This customer has Standard twice, and both carry on until a person ends one. Until then they could pay twice, and ' +
+    'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
+    'end or refund anything.',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
@@ -1082,7 +1083,8 @@ export class PlanService {
         this._emailService.sendEmail(
           to,
           `Billing review needed: ${note.kind}`,
-          '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>' +
+          (note.kind === 'two-plans' ? '<p>A customer’s billing needs a person to look at it.</p>'
+            : '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>') +
             // OURS (2026-12-21): advice for Autumn's disputes (autumn/reversals.ts)
             (note.advice ? `<p><strong>${REVIEW_ADVICE[note.advice]}</strong></p>` : '') +
             `<table>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>` +

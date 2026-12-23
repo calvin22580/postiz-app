@@ -243,6 +243,8 @@ The other outcomes:
   A later try that works closes that entry (`stopped-on-retry`). Stripe
   sends a dispute's `created` and `funds_withdrawn` together, so one
   workspace's renewal stops run one at a time.
+- A full refund while a `two-plans` entry is open: recorded only, so the plan
+  the customer keeps carries on.
 - A partial refund, an inquiry and a won dispute are recorded only.
 
 ### A full refund in the first 14 days
@@ -287,6 +289,31 @@ For customers in the EU and EEA the buttons add "(withdraw from contract here)" 
 the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
 2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
 turned on: we couldn't open its text on 23/12/2026.
+
+### Two plans on one customer
+
+A customer should never have Standard twice, but Autumn doesn't promise it. When a
+read finds two, the app adds one `two-plans` entry and emails it: at Autumn's next
+notice, or within a day. The app doesn't guess which is right, so the plan screen
+says "We couldn’t reach billing" until a person ends one.
+
+1. In Autumn's dashboard, open the customer whose id is "Organisation" in the
+   email, and from there its Stripe customer. Look at both subscriptions: when
+   each started, what each has paid, and whether either is already ending or
+   unpaid.
+2. Choose the one to keep: the one that is paid, or in its trial, and still
+   renews. If both are, keep the older. If one is already ending and the other
+   isn't, the customer may have meant to leave: ask them first.
+3. In Stripe, end the other: Cancel subscription, **Immediately**, **No refund**.
+   If it is a trial carried over from before the move, it has none in Stripe: use
+   Autumn's cancel now.
+4. Check Autumn lists one Standard, and Plan and usage shows it.
+5. With Calvin's word, refund in full what the ended one took. **Leave the
+   `two-plans` entry open until the refund's own `refund` entry has appeared:**
+   while it's open, the app knows not to stop the plan the customer keeps.
+6. Check that plan still renews. Then close both entries. While the `refund` one is open
+   the customer can't use "Keep my plan" or "Cancel for a full refund".
+7. Tell the customer what happened, and what was refunded.
 
 ### Ending access by hand
 

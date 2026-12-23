@@ -209,6 +209,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // tested on 20/12/2026, so the one-trial rule is kept here: no Standard
       // trial in Autumn for this fingerprint, and this workspace holds the
       // fingerprint in our database (unique, so two at once can't both).
+      await this.tellTwoPlans(organizationId, customer);
       const hasPlan = planState(customer).planId !== null;
       const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
       // a carried trial only checks this workspace's own trial in Autumn
@@ -249,19 +250,23 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
+  // OURS (2026-12-23): Standard twice would be charged twice, and planState
+  // refuses to guess between them, so support hears, once for each new one.
+  private async tellTwoPlans(organizationId: string, customer: AutumnCustomer) {
+    const plans = standardPlans(customer);
+    if (plans.length < 2) return;
+    await this.plans.noteReview(AUTUMN_PROVIDER, {
+      orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'standard-twice',
+      reference: `two_${organizationId}_${Math.max(...plans.map((p) => p.started_at))}`,
+    });
+  }
+
   // Reads the plan from Autumn into the local copy (the plan screen, the
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
     const customer = await autumn.getCustomer(organizationId);
-    // OURS (2026-12-23): two would be charged twice, so support hears, once
-    const [first, second] = standardPlans(customer);
-    if (second) {
-      await this.plans.noteReview(AUTUMN_PROVIDER, {
-        orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'charged-twice',
-        reference: `two_${organizationId}_${Math.max(first.started_at, second.started_at)}`,
-      });
-    }
+    await this.tellTwoPlans(organizationId, customer);
     const read = planState(customer, +readAt);
     const row = await this.repository.find(organizationId);
     let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);

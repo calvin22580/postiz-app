@@ -63,7 +63,7 @@ function setup(row: unknown = { state: 'ready' }) {
     noteReview: vi.fn().mockResolvedValue(true),
     resolveReview: vi.fn().mockResolvedValue(undefined),
   };
-  const repository = { find: vi.fn().mockResolvedValue(row) };
+  const repository = { find: vi.fn().mockResolvedValue(row), twoPlans: vi.fn().mockResolvedValue(false) };
   const customers = { sync: vi.fn().mockResolvedValue({}) };
   const reversals = new AutumnReversals(plans as never, repository as never, customers as never);
   const deliver = (type: string, object: unknown, livemode = false) => {
@@ -93,6 +93,20 @@ afterEach(() => {
 });
 
 describe('AutumnReversals', () => {
+  // OURS (2026-12-23)
+  it('after a refund of a second Standard a person ended, leaves the one the customer keeps alone', async () => {
+    const { deliver, plans, customers, repository } = setup();
+    repository.twoPlans.mockResolvedValue(true);
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'refund', reference: 'ch_1' }), 'evt_1');
+    expect(calls()).toEqual([]);
+    expect(customers.sync).not.toHaveBeenCalled();
+    // can't tell: Stripe sends it again rather than the plan being stopped
+    repository.twoPlans.mockRejectedValueOnce(new Error('database away'));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    expect(calls()).toEqual([]);
+  });
+
   it('after a full refund of this period’s Standard payment, records it and stops Standard renewing, moving no money', async () => {
     const { deliver, plans, customers } = setup();
     request.mockResolvedValueOnce(reply(billingCustomer())).mockResolvedValueOnce(reply({ customer_id: org }));
@@ -406,6 +420,21 @@ describe('late refunds', () => {
     const none = setupReviews([], []);
     expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);
     expect(none.oursBillingReview.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('emails support once about Standard twice, with the steps, and doesn’t say nothing more happens', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const repo = { noteBillingReview: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false) };
+    const emails = { sendEmail: vi.fn().mockResolvedValue(true) };
+    const service = new PlanService(repo as never, {} as never, emails as never);
+    vi.spyOn((service as unknown as { _logger: { error: () => void } })._logger, 'error').mockImplementation(() => undefined);
+    const note = { orgId: org, externalId: org, kind: 'two-plans', reference: `two_${org}_1`, reason: 'standard-twice', advice: 'two-plans' } as const;
+    await service.noteReview('autumn', note);
+    await service.noteReview('autumn', note);
+    expect(emails.sendEmail).toHaveBeenCalledTimes(1);
+    const html = emails.sendEmail.mock.calls[0][2];
+    expect(html).toContain('“Two plans on one customer”');
+    expect(html).not.toContain('Nothing more happens');
   });
 
   it('emails support once for each, with what to do', async () => {

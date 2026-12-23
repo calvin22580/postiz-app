@@ -271,7 +271,8 @@ Watch daily for the first week:
 - the billing review emails, and failed notices in Autumn and Stripe;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
 - **no customer in Stripe has two subscriptions** (a `two-plans` email says so
-  too). That is a double payment: end one and refund it, with Calvin's word. The app shows such a customer "We
+  too). That is a double payment: follow `autumn-billing.md`,
+  "Two plans on one customer". The app shows such a customer "We
   couldn’t reach billing" and offers no changes until it is put right.
 
 ## Going back
@@ -354,9 +355,8 @@ proved:
   same Stripe page, and pressing "Choose Standard" over and over while a payment
   went through was refused once it landed. That relies on Autumn sharing the page,
   which it doesn't promise. If it ever happens, a billing review email
-  (`two-plans`) comes the next time that plan is read: at Autumn's webhook, or
-  within a day. The plan can't be read until a person ends one subscription and
-  refunds anything it took.
+  (`two-plans`) comes at Autumn's next notice, or within a day. A person then
+  ends one (`autumn-billing.md`, "Two plans on one customer").
 - **Bringing a workspace from before the move into Autumn** with the trial days it
   had left, on the live site. On 23/12/2026 a workspace with an old trial was
   brought into Autumn's test side: it kept its end date and offered no charge. C3
