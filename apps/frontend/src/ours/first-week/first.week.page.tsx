@@ -98,9 +98,12 @@ const useConnect = () => {
   const modal = useModals();
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
-  const attempts = useRef(0);
+  // a slow answer never gets in the way of what they went on to
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const connect = async (channel: OfferedChannel) => {
-    const attempt = ++attempts.current;
+    pending.current?.abort();
+    const { signal } = (pending.current = new AbortController());
     if (channel.customFields) {
       modal.openModal({
         title: `Connect ${channel.name}`,
@@ -133,10 +136,9 @@ const useConnect = () => {
     // useFetch opens its own message for a refusal (a limit, say) and then
     // never answers, so the button comes back by itself
     const again = setTimeout(() => setBusy(false), 10_000);
-    const response = await fetch(`/integrations/social/${channel.identifier}?onboarding=true`).catch(() => null);
+    const response = await fetch(`/integrations/social/${channel.identifier}?onboarding=true`, { signal }).catch(() => null);
     const url = response && (await connectionLink(response));
-    // a slow answer, after they went on to connect another channel
-    if (attempt !== attempts.current) return;
+    if (signal.aborted) return;
     if (url) {
       rememberConnect(true);
       window.location.href = url;

@@ -247,12 +247,11 @@ test('says what to do when something is in the way', async ({ page }) => {
   await expect(page.getByTestId('first-week-prompt')).toBeVisible();
   await expect(page).toHaveURL(/\/launches/);
 
-  // a sign-in page that is still loading when they go on to another channel
-  let answer = () => {};
-  const late = new Promise<void>((resolve) => (answer = resolve));
-  await page.route('**/integrations/social/tumblr*', async (route) => {
-    await late;
-    await route.fulfill({ json: { url: new URL('/plan', page.url()).href } });
+  // a sign-in page that is still loading when they go on to another channel is
+  // given up, so its late answer can't take them there or open a message
+  await page.route('**/integrations/social/tumblr*', () => {});
+  const givenUp = page.waitForEvent('requestfailed', {
+    predicate: (request) => request.url().includes('/integrations/social/tumblr'), timeout: 60_000,
   });
   await page.goto('/first-week');
   await step(page, 2).getByRole('button', { name: 'Tumblr' }).click();
@@ -265,12 +264,8 @@ test('says what to do when something is in the way', async ({ page }) => {
   await expect(page.getByTestId('first-week-needs')).toContainText('A short form opens.');
   await page.getByRole('button', { name: 'Connect Bluesky' }).click();
   await expect(page.getByLabel('App password')).toBeVisible();
-  const answered = page.waitForResponse('**/integrations/social/tumblr*');
-  answer();
-  await answered;
-  await page.waitForTimeout(1000);
-  await expect(page).toHaveURL(/\/first-week/);
-  await expect(page.getByLabel('App password')).toBeVisible();
+  await givenUp;
+  await expect(page.getByText('We couldn’t open the Tumblr sign-in')).toHaveCount(0);
   await shoot(page, '10a-form');
 
   // a second channel, once there is one
