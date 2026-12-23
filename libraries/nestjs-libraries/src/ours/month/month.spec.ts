@@ -119,6 +119,21 @@ describe('hard rules', () => {
     expect(said('Something is coming on Tuesday 12 January.', ['services.0']).join()).toMatch(/not in the facts: .*12/);
   });
 
+  it('notes the owner’s news told late or missing from a channel, advice in a row, and today by its name', () => {
+    const news = { id: 'news.0', field: 'news', label: 'News', value: 'new ladders at last', trueFrom: '2027-01-05' } as MonthFact;
+    const at = { ...rules, facts: [...facts, news] };
+    const told = (day: number) => monthProblems(month(idea({ day, factIds: ['news.0'] })), at).map((p) => p.problem).join('\n');
+    expect(told(10)).toMatch(/news\.0 is the owner's news from 2027-01-05, and is first told on 2027-01-14/);
+    expect(told(2)).not.toMatch(/first told/);
+    expect(told(2)).toMatch(/none of the owner's news is on tiktok/);
+    const tips = [0, 2].map((day, i) => idea({ id: `i0${i + 1}`, day, kind: 'useful' }));
+    expect(monthProblems(month(...tips), rules).map((p) => p.problem)).toContain('i01 and i02 are advice one after the other');
+    const says = (text: string) => monthProblems(month(idea({ day: 0, posts: [post(text)] })), rules).map((p) => p.problem).join('\n');
+    expect(says('We start again on Monday, up your street.')).toMatch(/says Monday, which is today/);
+    expect(says('The ladders come on Tuesday.')).toMatch(/says Tuesday, which is tomorrow/);
+    expect(says('We work on Monday to Friday, in all weathers.')).not.toMatch(/which is/);
+  });
+
   it('takes a price, a number, a link and a handle whole', () => {
     const more = { ...rules, facts: [...facts,
       { ...facts[1], id: 'price.0', value: 'Small windows £1.50 each, 80p for a skylight. Book at rounds.example.co.uk or rounds@example.test' },

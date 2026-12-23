@@ -49,7 +49,7 @@ import {
 
 // For the test only: ownYes marks something found on the website that the app
 // would first ask the owner about. The judges mark months with and without the
-// posts that use one.
+// posts that use one. News the owner sent (trueFrom) is marked for them too.
 type TestFact = MonthFact & { ownYes?: boolean };
 
 interface Business {
@@ -223,7 +223,7 @@ const described = (c: MonthCard) =>
 const kindOf = (format: string) => (format === 'picture' ? 'photo' : format);
 
 // The shape the judges mark (project files, brand-test/scoring-sheet.md).
-const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>) => ({
+const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>, news: Set<string>) => ({
   company: slug,
   version: arg('version', makerName),
   costUsd: cost,
@@ -238,6 +238,7 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>)
       kind: kindOf(idea.format),
       text: post.text,
       ...([...idea.factIds, ...post.factIds].some((id) => ownYes.has(id)) ? { ownYes: true } : {}),
+      ...([...idea.factIds, ...post.factIds].some((id) => news.has(id)) ? { answer: true } : {}),
       ...(idea.picture ? { picture: described(idea.picture) } : {}),
       ...(idea.format === 'video'
         ? {
@@ -344,7 +345,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
         ...undrawn(out.month).map((shows) => `Not drawn: ${shows}`),
       ];
       writeFileSync(path.join(outDir, `${slug}.md`), readable(business, out.month, notes));
-      writeFileSync(path.join(outDir, 'judge', `${slug}.json`), JSON.stringify(judgeSet(slug, out.month, Number(cost.toFixed(3)), new Set(business.facts.filter((f) => f.ownYes).map((f) => f.id))), null, 2));
+      writeFileSync(path.join(outDir, 'judge', `${slug}.json`), JSON.stringify(judgeSet(slug, out.month, Number(cost.toFixed(3)), new Set(business.facts.filter((f) => f.ownYes).map((f) => f.id)), new Set(business.facts.filter((f) => f.trueFrom).map((f) => f.id))), null, 2));
       rows.push(`| ${slug} | ${out.month.ideas.length} | ${posts} | ${videos} | ${out.dropped.length} | ${out.doubts.length} | ${left.length} | ${seconds} | ${cost.toFixed(3)} |`);
       note = `${posts} posts, ${out.dropped.length} left out, ${out.doubts.length} doubts, ${seconds}s, $${cost.toFixed(3)}`;
     } catch (e) {

@@ -83,7 +83,7 @@ export const MONTH_SHAPES = [
   { key: 'list', hint: 'a short list with no wrapping round it' },
   { key: 'steps', hint: 'how something is done, in order' },
   { key: 'notice', hint: 'news or a date, like a note in the window' },
-  { key: 'opinion', hint: 'a view on something small in the trade or in daily life that people like to argue about' },
+  { key: 'opinion', hint: 'something small in the trade or in daily life that people like to argue about, with both sides; the business takes one only when the facts say which' },
   { key: 'question', hint: 'a question people really want to answer, with little else' },
   { key: 'closer', hint: 'a close look at one thing: an object, a word, a place, a part of the job' },
 ] as const;

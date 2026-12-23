@@ -94,8 +94,8 @@ export const PRODUCER_RUBRIC = `# A month of posts the owner approves without ch
 Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## True
-- Every statement about the business, in posts, on pictures and in videos, is supported by a fact in the brief that says the same thing, no wider and no stronger. No job, customer, opinion, price or offer is made up.
-- General advice is sound, ordinary trade advice and harmless to follow, and is listed in the idea's "advice".
+- Every statement about the business, in posts, on pictures and in videos, is supported by a fact in the brief that says the same thing, no wider and no stronger. No job, customer, opinion, preference, price or offer is made up, and nothing the owner said for us alone is repeated.
+- General advice is what practically everyone in the trade would say, harmless to follow, never different in two posts, and listed in the idea's "advice".
 - UK dates are right, used on or before the day, and never suggest the business does something special for them.
 - Nothing in it, photos included, would point to a customer who hasn't agreed.
 
@@ -105,8 +105,8 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
-- Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. The month is also good company: about a third of it is advice people can use, and about four ideas are talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
-- Any news in the brief is told soon after its first usable day, as the owner told it, and no post contradicts it.
+- Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. No more than four ideas are advice, never two in a row. The rest is good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
+- The month is built round the owner's news when the brief has any (facts with a first-usable-on day): each piece is told soon after that day in nearly their own words, the best of it as videos, and again on the day something in it happens. No post contradicts it.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
 - A post that sells says how to buy, book or visit. The others don't have it stuck on the end.
 - No post about the business could belong to a competitor just by changing the name.
@@ -115,6 +115,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - First lines start on something concrete. Each post names its subject, makes sense without its picture or video, and adds to it instead of retelling it.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
+- Posts stop when they have said it. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
 - The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person wrote these.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.

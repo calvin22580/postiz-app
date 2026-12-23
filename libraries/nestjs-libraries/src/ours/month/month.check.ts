@@ -224,6 +224,12 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
     for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
       add(post.platform, problem, true);
     }
+    for (const [ahead, word] of [[0, 'today'], [1, 'tomorrow']] as const) {
+      const day = longDate(dateOfDay(rules.from, idea.day + ahead)).split(' ')[0];
+      if (new RegExp(`\\b(?:on|this|is|come|by) ${day}\\b(?! (?:to|and|or)\\b)`, 'i').test(post.text)) {
+        add(post.platform, `says ${day}, which is ${word} when it goes out`, false);
+      }
+    }
     for (const [pattern, what] of MACHINE_WORDING) {
       if (pattern.test(post.text)) add(post.platform, what, false);
     }
@@ -320,11 +326,32 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     add('month', `no post uses: ${unused.map((f) => f.id).join(', ')}`);
   }
 
-  // the same few words for a service, post after post
+  // what the owner sent is the best thing in the month: told soon, and everywhere
+  const news = rules.facts.filter((f) => f.trueFrom && f.trueFrom <= dateOfDay(rules.from, MONTH_DAYS - 1));
+  const tells = (i: MonthIdea, f: MonthFact) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)].includes(f.id);
+  for (const f of news) {
+    const first = ideas.find((i) => tells(i, f));
+    if (first && dateOfDay(rules.from, first.day) > dateOfDay(f.trueFrom!, 3)) {
+      add('month', `${f.id} is the owner's news from ${f.trueFrom}, and is first told on ${dateOfDay(rules.from, first.day)}`);
+    }
+  }
+  for (const platform of news.length ? rules.platforms : []) {
+    if (!ideas.some((i) => i.posts.some((p) => p.platform === platform) && news.some((f) => tells(i, f)))) {
+      add('month', `none of the owner's news is on ${platform}`);
+    }
+  }
+
+  const tips = ideas.filter((i) => i.kind === 'useful' || i.kind === 'answer');
+  if (tips.length > 4) add('month', `${tips.length} ideas are advice; four are enough`);
+  for (const [i, idea] of ideas.slice(1).entries()) {
+    if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
+  }
+
+  // the same few words for a service or a place, post after post
   const everyPost = ideas.flatMap((i) => i.posts.map((p) => wordsOf(p.text).join(' ')));
   const trade: string[] = wordsOf(rules.facts.filter((f) => ['businessName', 'whatTheyDo'].includes(f.field)).map((f) => f.value).join(' '));
   const phrases = new Set(
-    points.filter((f) => f.field !== 'whatTheyDo').flatMap((f) => {
+    rules.facts.filter((f) => ![...REACH_FIELDS, SEASONAL_FIELD, 'businessName', 'whatTheyDo'].includes(f.field)).flatMap((f) => {
       const w = wordsOf(f.value);
       return w.slice(2).map((x, i) => [w[i], w[i + 1], x]).filter((three) => three.some((y) => !trade.includes(y))).map((three) => three.join(' '));
     })
