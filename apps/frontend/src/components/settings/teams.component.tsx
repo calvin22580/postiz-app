@@ -19,6 +19,7 @@ import copy from 'copy-to-clipboard';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { teamRemoveQuestion, teamRoleLabel, teamRoleQuestion } from '@gitroom/frontend/ours/a11y/team.member'; // OURS (2026-12-21): name the member in the role select and confirmations
 import { TeamMemberName } from '@gitroom/frontend/ours/a11y/team.member.name'; // OURS (2026-12-21): the row shows the address where two names match (QA R08-002)
+import { OursIfTeamInvites } from '@gitroom/frontend/ours/team/team.invites'; // OURS (2026-12-23): no invitation controls while invitations are off
 
 const roles = [
   {
@@ -243,12 +244,14 @@ export const TeamsComponent = () => {
   return (
     <div className="flex flex-col">
       <h3 className="text-[20px]">{t('team_members', 'Team Members')}</h3>
+      <OursIfTeamInvites>{/* OURS (2026-12-23): nothing about inviting while invitations are off */}
       <div className="text-customColor18 mt-[4px]">
         {t(
           'invite_your_assistant_or_team_member_to_manage_your_account',
           'Invite your assistant or team member to manage your account'
         )}
       </div>
+      </OursIfTeamInvites>
       <div className="my-[16px] mt-[16px] bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[24px]">
         <div className="flex flex-col gap-[16px]">
           {(data || []).map((p) => (
@@ -310,11 +313,13 @@ export const TeamsComponent = () => {
             </div>
           ))}
         </div>
+        <OursIfTeamInvites>{/* OURS (2026-12-23): nothing about inviting while invitations are off */}
         <div>
           <Button onClick={addMember}>
             {t('add_another_member', 'Add another member')}
           </Button>
         </div>
+        </OursIfTeamInvites>
       </div>
     </div>
   );
