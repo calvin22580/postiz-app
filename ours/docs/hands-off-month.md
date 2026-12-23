@@ -116,6 +116,13 @@ This took several rounds to find, all written for free and marked blind by other
 
     So the writer is told to use whole sentences, above all where there is least room, and to give a post one purpose. Our own code now looks for a limit that a post lost (`limitProblems`): on the 425 posts of the last three rounds it finds five, and four of them are real. The voice stays as it is from here. The next gain is news from the owner.
 
+15. The same three once more with that in (23/12/2026): about $1.90 a month, nothing left out and no doubts. Marked blind by 24 fresh readers, it drew with the round before, 36 votes to 36, and beat the businesses' own posts 23 to 1. 78% were fit to go out, up from 72%, and Bluesky rose from 62% to 71%. No claim was found that the facts don't support, and every limit and VAT price was kept.
+    - All eight votes on one business's TikTok went the other way, because two of its six videos were about the same drink. The plan now keeps a subject to one video.
+    - Whole sentences often came out as one long one. The writer is told that two short ones are better.
+    - The two versions win different halves of a month: readers choose the ideas, not the wording.
+
+    So the wording is finished. The three small rules that came out of this round (those two, and that nothing sounds as if a big job could be done by a date that is nearly here) haven't been tried on a paid month.
+
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
 
 The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. What the checks find goes to the editing step as notes. They never remove a post.
