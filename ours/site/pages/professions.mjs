@@ -61,6 +61,19 @@ const atolTerms = ['ATOL terms from April 2026 (Civil Aviation Authority)', 'htt
 const savingsClaims = ['Promotional savings claims (ASA)', 'https://www.asa.org.uk/advice-online/promotional-savings-claims.html'];
 const bedBuying = ['Bed-buying survey 2026 (National Bed Federation)', 'https://www.bedfed.org.uk/latest-nbf-research-confirms-squeeze-on-consumer-spending/'];
 const youngDrivers = ['Young people and driving careers (Opinion Matters for Samsara)', 'https://www.samsara.com/uk/blog/driving-careers-appeal-to-gen-z-but-recruitment-hurdles-persists'];
+const parentVoice = ['Parent Voice Project report 1 (Public First)', 'https://theparentvoiceproject.org.uk/wp-content/uploads/Parent%20Voice%20Project%20Report%201.pdf'];
+const schoolPhotos = ['Photos, videos and CCTV in schools (DfE)', 'https://www.gov.uk/guidance/data-protection-in-schools/taking-and-using-photos-and-videos-and-using-cctv-in-schools'];
+const bestClaims = ['Claims to be the “best” (ASA)', 'https://www.asa.org.uk/advice-online/types-of-claims-best.html'];
+const physioViews = ['How many Britons is physiotherapy helping? (YouGov)', 'https://yougov.com/en-gb/articles/49154-how-many-britons-is-physiotherapy-helping'];
+const hotelFactors = ['What decides a UK hotel booking (YouGov)', 'https://yougov.com/en-gb/articles/52566-top-booking-factors-for-uk-travellers-and-the-dealbreakers-that-end-a-stay'];
+const artistIncome = ['UK Artists’ Livelihoods report 2025', 'https://visualartists.ie/wp-content/uploads/2026/01/2025.11.27-Artists-Livelihoods-Report_Final.pdf'];
+const whoOwnsCopyright = ['Ownership of copyright works (GOV.UK)', 'https://www.gov.uk/guidance/ownership-of-copyright-works'];
+const acceptingReturns = ['Accepting returns and giving refunds (GOV.UK)', 'https://www.gov.uk/accepting-returns-and-giving-refunds'];
+const brandEndorsements = ['Social media endorsements: guidance for brands (CMA)', 'https://www.gov.uk/government/publications/reviews-and-social-media-endorsements-guidance-for-businesses-and-brands/social-media-endorsements-guidance-for-brands'];
+const fakeReviews = ['Fake reviews: short guide for businesses (CMA)', 'https://www.gov.uk/government/publications/fake-reviews-cma208/short-guide-for-businesses-publishing-consumer-reviews-and-complying-with-consumer-protection-law'];
+const ticketPrices = ['Ticket pricing (ASA)', 'https://www.asa.org.uk/advice-online/ticket-pricing-1.html'];
+const weddingReport = ['UK Wedding Report 2026 (Bridebook)', 'https://partners.bridebook.com/uk/wedding-report-2026'];
+const doctorsOnline = ['Using social media as a medical professional (GMC)', 'https://www.gmc-uk.org/professional-standards/the-professional-standards/using-social-media-as-a-medical-professional/using-social-media-as-a-medical-professional'];
 
 // OURS (2026-12-22): visitors see every guide, but Google is offered these
 // twelve at a time. To open the next step, raise `released` and rebuild. Do it
@@ -71,6 +84,8 @@ const steps = [
   ['law-firms', 'aesthetic-clinics', 'architects', 'charities', 'banks', 'mortgage-brokers', 'pubs', 'travel-agents', 'opticians', 'therapists-and-counsellors', 'builders', 'osteopaths-and-chiropractors'],
   ['visitor-attractions', 'financial-advisers', 'car-dealers', 'nurseries-and-childminders', 'insurance-brokers', 'letting-agents', 'vets', 'tutors', 'garages', 'care-homes', 'funeral-directors', 'driving-instructors'],
   ['recruiters', 'it-support', 'hauliers-and-couriers', 'manufacturers', 'surveyors', 'audiologists', 'pharmacies', 'solar-and-heat-pump-installers', 'childrens-classes', 'butchers-and-farm-shops', 'kitchen-and-bathroom-showrooms', 'bed-and-furniture-shops'],
+  // Written 23/12/2026.
+  ['schools', 'artists-and-makers', 'physiotherapists', 'hotels', 'musicians-and-bands', 'authors', 'private-clinics', 'theatres', 'clothing-brands', 'wedding-venues'],
 ];
 export const unreleased = steps.slice(released).flat();
 
@@ -2778,6 +2793,868 @@ export const professions = [
       ['We only deal with businesses. Is it worth it?', 'Yes, but keep it small: one post a week showing the kind of load you want more of, so there’s something recent when a buyer looks you up.'],
     ],
   },
+  {
+    slug: 'schools',
+    group: 'Childcare, education and charities',
+    one: 'a school',
+    also: ['primary school', 'secondary school', 'academy', 'private school', 'independent school', 'sixth form'],
+    related: ['nurseries-and-childminders', 'childrens-classes'],
+    checked: '23/12/2026',
+    name: 'Schools',
+    short: 'Open days, admissions dates and pupils’ photos.',
+    title: 'Social media for schools: what to post | Kanosena',
+    description:
+      'What a UK school can post without putting pupils at risk, when parents search for places in 2027, and the photo consent rules to follow first.',
+    h1Html: '<span class="hl">Social media</span> for schools',
+    lede:
+      'Your page has two readers: the parent who needs to know about Tuesday, and the parent choosing where to send a child next year. Help the first one well and the second one notices.',
+    ideasIntro: 'Useful to families now, and to families looking round.',
+    ideas: [
+      ['Come and look round', 'The date, who’ll show them about and whether children can come too.'],
+      ['How this topic works', 'What Year 4 are doing in fractions, and one thing to try at home.'],
+      ['The work, not the pupil', 'A wall of paintings or a science model, with no names on it.'],
+      ['A job at school', 'The cook, the site manager or the librarian, if they’re happy to be shown.'],
+      ['Dates for the fridge', 'Term dates, training days and the trip money deadline.'],
+      ['Clubs with room', 'What’s on after school, who it’s for and how to join.'],
+    ],
+    yearIntro: 'Admissions dates here are for state schools in England. Results dates are for A-levels and GCSEs, and Scotland’s exams have their own.',
+    year: [
+      ['January', '15 January is the last day to apply for a primary place.'],
+      ['March and April', 'Offer days: 1 March for secondary, 16 April for primary.'],
+      ['June and July', 'Welcome new families, and share next year’s term dates.'],
+      ['August', 'A-level results on 12 August, GCSEs on 19 August.'],
+      ['September', 'Applications open, and parents’ searches jump. Fill your open days.'],
+      ['October', '31 October is the last day to apply for a secondary place.'],
+    ],
+    yearSrc: [
+      ['School admissions (GOV.UK)', 'https://www.gov.uk/schools-admissions/how-to-apply'],
+      ['Guide to results 2026 to 2027 (Eduqas)', 'https://www.eduqas.co.uk/media/j2iixpov/guide-to-results-2026-2027.pdf'],
+    ],
+    rules: [
+      {
+        h: 'Get a clear yes for social media',
+        p: 'The DfE’s guidance for schools in England says many collect consent for social media on its own, because posts spread further. From about 13, it’s good practice to ask pupils themselves too.',
+        src: schoolPhotos,
+      },
+      {
+        h: 'Know who must never appear',
+        p: 'Some pupils can’t be identified in public, because of a court order or a safeguarding worry. Check the list before each photo goes up. If you’re not sure, ask your safeguarding lead.',
+        src: schoolPhotos,
+      },
+      {
+        h: 'Take it down when they change their mind',
+        p: 'If your only reason for using a photo was consent and that’s withdrawn, stop using it and delete it. Keep a note of where each picture went so you can.',
+        src: schoolPhotos,
+      },
+      {
+        h: 'Sharing your Ofsted report',
+        p: 'You can promote your results how you like. If you share printed parts of your report card, Ofsted says to show them with your official QR code badge.',
+        src: ['New QR code badges (Ofsted)', 'https://www.gov.uk/government/news/ofsted-launches-new-qr-code-badges-for-promoting-inspection-findings'],
+      },
+      {
+        h: 'Take care with “best”',
+        p: 'If people would read it as something you can measure, “the best school in town” needs evidence that covers the other schools too. An award isn’t enough by itself. Say what you do instead.',
+        src: bestClaims,
+      },
+    ],
+    example: {
+      label: 'Example primary school',
+      cards: [
+        {
+          day: 0, time: '07:45', channel: 'facebook',
+          cp: 'Lost a coat? The pegs by the hall are full again. Pop in after pick-up and have a look. Anything with a name in it goes back to class.',
+          photo: 'nurseries-and-childminders-3', alt: 'Small coats and a bag on a row of black pegs',
+        },
+        {
+          day: 2, time: '16:00', channel: 'facebook',
+          cp: 'Homework stuck? Ask your child to teach it to you. If they can explain it, they’ve got it. If they can’t, send us a note and we’ll go over it again.',
+          photo: 'tutors-2', alt: 'An open squared exercise book with pencils and glasses',
+        },
+        {
+          day: 4, time: '12:00', channel: 'instagram',
+          cp: 'Pasta day. If your child has an allergy, or develops a new one, tell the office and we’ll sit down with our cook.',
+          photo: 'nurseries-and-childminders-2', alt: 'A bowl of pasta bows beside a small pot of grated cheese',
+        },
+      ],
+    },
+    faq: [
+      ['Can parents take photos at the school play?', 'Data protection law doesn’t usually stop them taking pictures for themselves. You can still set your own rule for the hall. Ask people not to share pictures of other people’s children.'],
+      ['Who should run the account?', 'Trained staff who know your safeguarding and data rules, and more than one of them, so it doesn’t stop when someone’s off sick.'],
+      ['A parent has complained in the comments. What now?', 'Thank them, don’t mention the child, and ask them to ring or email the office. Then deal with it through your complaints process.'],
+    ],
+  },
+  {
+    slug: 'physiotherapists',
+    group: 'Health, care and pets',
+    one: 'a physiotherapist',
+    also: ['physio', 'physiotherapy', 'sports physio', 'physical therapist', 'rehab'],
+    related: ['osteopaths-and-chiropractors', 'gyms-and-studios'],
+    checked: '23/12/2026',
+    name: 'Physiotherapists',
+    short: 'Exercises, first appointments and claims you can back up.',
+    title: 'Social media for physiotherapists: what to post | Kanosena',
+    description:
+      'Four in ten British adults have seen a physio. What to post for the rest, month by month, and the HCPC and ASA rules on claims and patient stories.',
+    h1Html: '<span class="hl">Social media</span> for physiotherapists',
+    lede:
+      'Most people who’ve had physio say it helped. The ones who haven’t don’t know if they need you, or what you’d do. Show them an ordinary session and let them decide.',
+    ideasIntro: 'Say it the way you would in the treatment room.',
+    ideas: [
+      ['Do I need a physio?', 'Three questions you’d ask a friend, and when to see a GP first.'],
+      ['One exercise, done slowly', 'Who it’s for, how it should feel and when to stop.'],
+      ['Getting back to it', 'What the weeks after a sprained ankle can look like, without promising a date.'],
+      ['No referral needed', 'How to book, and what a health insurer may ask for first.'],
+      ['Between appointments', 'Why the exercises at home matter, and how to remember them.'],
+      ['Who’s in the team', 'What each of you sees most, and your HCPC registration.'],
+    ],
+    year: [
+      ['January', 'New runners and gym joiners. Post about starting small.'],
+      ['April', 'Spring races. Talk about the week after, not just the day.'],
+      ['June', 'Tennis, bowls and cricket are back. Shoulders and elbows.'],
+      ['August and September', 'Pre-season for football, rugby, hockey and netball.'],
+      ['8 September', 'World Physical Therapy Day.'],
+      ['December', 'Often a quieter month. Post your holiday hours.'],
+    ],
+    yearSrc: [['World PT Day (World Physiotherapy)', 'https://world.physio/wptday']],
+    rules: [
+      {
+        h: 'Claims the ASA already accepts',
+        p: 'You can say physiotherapy treats general aches, back pain, joint pain, arthritic pain, cramp, muscle spasms and minor sports injuries, among others. Anything off the list needs proof, most likely from clinical trials.',
+        src: ['Physiotherapy (ASA)', 'https://www.asa.org.uk/advice-online/health-physiotherapy.html'],
+      },
+      {
+        h: 'Check it, and correct it',
+        p: 'The HCPC expects you to make reasonable checks that what you post is accurate, and to put mistakes right. Anything that promotes your work mustn’t be likely to mislead.',
+        src: ['Guidance on social media (HCPC)', 'https://www.hcpc-uk.org/globalassets/standards/standard-of-conduct-performance-and-ethics/revised-standards-2023/revised-guidance-on-social-media.pdf'],
+      },
+      {
+        h: 'Leave patients out unless they’ve agreed',
+        p: 'Don’t share anything that could identify someone without their permission. An injury, a sports club and a week can be enough for people to guess.',
+        src: ['Guidance on social media (HCPC)', 'https://www.hcpc-uk.org/globalassets/standards/standard-of-conduct-performance-and-ethics/revised-standards-2023/revised-guidance-on-social-media.pdf'],
+      },
+      {
+        h: 'Two titles are protected',
+        p: 'Only people on the HCPC register can be called a “physiotherapist” or “physical therapist”. Be exact about students, assistants and sports massage colleagues.',
+        src: ['Professions and protected titles (HCPC)', 'https://www.hcpc-uk.org/about-us/who-we-regulate/the-professions/'],
+      },
+      {
+        h: 'A kind review is still a claim',
+        p: 'Quoting a patient who says you cured something counts as you saying it. Use the parts about being listened to, or make sure you hold the evidence.',
+        src: testimonials,
+      },
+    ],
+    example: {
+      label: 'Example physio clinic',
+      cards: [
+        {
+          day: 1, time: '07:15', channel: 'facebook',
+          cp: 'Been given exercises and forgotten them by the car park? You’re not alone. Ask us to write them down, or film us doing them on your own phone.',
+          photo: 'aesthetic-clinics-1', alt: 'A tidy treatment room with a couch and a desk',
+        },
+        {
+          day: 3, time: '19:30', channel: 'instagram',
+          cp: 'Do your exercises in the ad break. It’s easier to stick to something when it’s tied to a thing you already do.',
+          photo: 'audiologists-1', alt: 'A television remote on a grey sofa',
+        },
+        {
+          day: 5, time: '09:00', channel: 'instagram',
+          cp: 'Back in the gym after time off? Start lighter than you want to. You can always add more next week.',
+          photo: 'gym', alt: 'A rack of dumbbells in a gym',
+        },
+      ],
+    },
+    faq: [
+      ['Can I post exercise videos for anyone to follow?', 'Yes, as general advice. Say who it’s for, who should skip it and when to stop. Don’t suggest it replaces being seen.'],
+      ['A patient wants to be my friend on Facebook. Should I accept?', 'The HCPC suggests saying no. If you need to reply, use a work channel such as your work email.'],
+      ['Can I say I treat sciatica or a frozen shoulder?', 'Neither is named on the ASA’s page for physiotherapy, so hold strong evidence before you make the claim, or ask its free Copy Advice team first.'],
+    ],
+  },
+  {
+    slug: 'hotels',
+    group: 'Leisure and events',
+    one: 'a hotel',
+    also: ['spa hotel', 'boutique hotel', 'inn', 'country house hotel', 'serviced apartments'],
+    related: ['bnbs-and-holiday-lets', 'wedding-venues'],
+    checked: '23/12/2026',
+    name: 'Hotels',
+    short: 'Rooms, dinner, gift vouchers and honest “from” prices.',
+    title: 'Social media for hotels: what to post | Kanosena',
+    description:
+      'Six in ten UK adults won’t book a hotel that looks dirty or dated online. What to post through 2027, and the rules on “from” prices and visitor levies.',
+    h1Html: '<span class="hl">Social media</span> for hotels',
+    lede:
+      'People look you up before they book, even when they found you somewhere else. Recent, honest pictures answer the question they won’t ask out loud: is it clean, and does it still look like that?',
+    ideasIntro: 'What a guest would text home about.',
+    ideas: [
+      ['The room you’ll really get', 'Your most booked room type, photographed this month in daylight.'],
+      ['Freshly done', 'New carpets, new mattresses or a repainted landing.'],
+      ['An evening here', 'What’s for dinner, where to sit and when the kitchen closes.'],
+      ['Without a car', 'The nearest station, the taxi firm and the walk with a suitcase.'],
+      ['Come for the afternoon', 'Tea, a treatment or a swim, for people who live nearby.'],
+      ['A night you still have', 'A room that’s free, on which date, at what full price.'],
+    ],
+    year: [
+      ['January', 'The best month for “spa hotels”. Quiet weeks need filling too.'],
+      ['March', 'Mothering Sunday is the 7th, and Easter Sunday the 28th.'],
+      ['May and June', 'Weddings, walkers and half term, from 31 May to 4 June in most of England.'],
+      ['August', 'Last-minute searches peak. Post the rooms you have left.'],
+      ['September', 'People start looking for Christmas breaks.'],
+      ['November and December', 'Gift vouchers. December searches are over three times the usual.'],
+    ],
+    rules: [
+      {
+        h: '“From” means plenty of rooms',
+        p: 'In November 2025 the ASA told Travelodge that ads saying “From £25” were misleading, because the price could only be booked for one night. If a price is for certain dates, say which.',
+        src: ['Travelodge ruling, November 2025 (ASA)', 'https://www.asa.org.uk/rulings/travelodge-hotels-ltd-a25-1296970-travelodge-hotels-ltd.html'],
+      },
+      {
+        h: 'Show the whole price',
+        p: 'Include VAT and any charge guests can’t avoid, such as a resort or cleaning fee. Adding it at the last step isn’t enough.',
+        src: fullPrices,
+      },
+      {
+        h: 'Scotland’s visitor levies',
+        p: 'Edinburgh charges 5% of the room cost before VAT, for up to five nights in a row. Glasgow’s 5% starts with stays from 25 January 2027. Aberdeen, Stirling and West Dunbartonshire follow later in the year. Count it in the prices you post.',
+        src: ['Visitor levy summary (City of Edinburgh Council)', 'https://www.edinburgh.gov.uk/visitor-levy-summary'],
+        src2: ['Visitor levies in Scotland (VisitScotland)', 'https://visitscotland.org/tourism-events-industry/visitor-levy'],
+        src3: fullPrices,
+      },
+      {
+        h: 'Wales: register, then check your council',
+        p: 'Places to stay in Wales have to register by 31 March 2027, whether or not their council charges a levy. Cardiff’s starts with stays from 1 April. If you pass it on, it belongs in the total price.',
+        src: ['Steps for accommodation providers (Welsh Government)', 'https://www.gov.wales/visitor-levy-accommodation-providers-steps'],
+        src2: ['Visitor levy in Wales (Welsh Government)', 'https://www.gov.wales/visitor-levy-wales'],
+        src3: fullPrices,
+      },
+      {
+        h: 'Only the stars you hold now',
+        p: 'Don’t show a rating or a quality mark that’s out of date or was never yours. In 2019 the ASA ruled against a hotel that showed four AA stars with no proof it had them.',
+        src: ['Unfair trading practices (VisitBritain)', 'https://www.visitbritain.org/business-advice/unfair-trading-practices'],
+        src2: ['The Snooty Fox ruling, January 2019 (ASA)', 'https://www.asa.org.uk/rulings/the-snooty-fox-a18-464459.html'],
+      },
+    ],
+    example: {
+      label: 'Example country hotel',
+      cards: [
+        {
+          day: 1, time: '10:00', channel: 'instagram',
+          cp: 'Room 6 has a new mattress, and the lamp is finally on the side you can reach from bed. Ask for it by number when you book.',
+          photo: 'bed-and-furniture-shops-2', alt: 'A made-up wooden bed beside a chair and a lamp',
+        },
+        {
+          day: 3, time: '14:00', channel: 'facebook',
+          cp: 'You don’t have to stay the night to come for scones. We serve them every afternoon in the lounge. Ring first if there are more than six of you.',
+          photo: 'care-homes-3', alt: 'Three scones on a wooden board',
+        },
+        {
+          day: 6, time: '17:30', channel: 'facebook',
+          cp: 'Arriving late? Tell us roughly when and there’ll be someone at the desk. We can keep a sandwich back too.',
+          photo: 'branch', alt: 'A wooden reception desk with two pot plants',
+        },
+      ],
+    },
+    faq: [
+      ['Should I say how many rooms are left?', 'Only if it’s true at that moment, and take it down when it stops being true. Don’t hint that rooms are running out when they aren’t.'],
+      ['Can I repost a guest’s photo?', 'Ask first and credit them. They own the picture, even if your hotel is in it.'],
+      ['How should I answer a bad review?', 'Thank them, say what you’ve changed and stop there. The next guest is reading your tone more than the complaint.'],
+    ],
+  },
+  {
+    slug: 'artists-and-makers',
+    group: 'Food, shops and beauty',
+    one: 'an artist or maker',
+    also: ['artist', 'illustrator', 'watercolour', 'potter', 'jeweller', 'jewellery maker', 'craft business', 'printmaker', 'handmade'],
+    related: ['independent-shops', 'photographers-and-weddings'],
+    checked: '23/12/2026',
+    name: 'Artists and makers',
+    short: 'Commissions, fairs and the work on your bench.',
+    title: 'Social media for artists and makers | Kanosena',
+    description:
+      'About half of UK artists in a 2025 survey sold through their own social media. What to post, how to take commissions, and the rules on hallmarks and toys.',
+    h1Html: '<span class="hl">Social media</span> for artists and makers',
+    lede:
+      'You’d rather be making. So let the making do the talking: one photo of the bench, one line about the piece, and a clear way to buy it or ask for one like it.',
+    ideasIntro: 'Everything here is already in the studio.',
+    ideas: [
+      ['On the bench', 'The piece halfway through, and what you’ll do to it next.'],
+      ['How big is it, really?', 'Next to a mug, a hand or a door frame.'],
+      ['For sale today', 'The size, the materials, the price with postage, and how to buy.'],
+      ['How a commission works', 'What you need to know, how long it takes and when you’re paid.'],
+      ['Where to find me', 'The fair, the stand number and whether you take cards.'],
+      ['The one that went wrong', 'A cracked glaze or a crooked print, and what you learned.'],
+    ],
+    year: [
+      ['January', 'People look for original art. Open your commission list.'],
+      ['March', 'Mothering Sunday is the 7th. Post last orders early.'],
+      ['May to August', 'Open studios and outdoor fairs.'],
+      ['September', 'Book your winter stalls, and photograph your stock.'],
+      ['November', 'The busiest month for “craft fairs near me”.'],
+      ['December', 'Last posting dates, then what’s ready to collect.'],
+    ],
+    rules: [
+      {
+        h: 'The copyright stays yours',
+        p: 'When someone commissions a piece, you keep the copyright unless you agree in writing to hand it over. Tell customers what they’re buying, and ask before you post a piece with their family or home in it.',
+        src: whoOwnsCopyright,
+      },
+      {
+        h: 'Gold, silver, platinum and palladium',
+        p: 'It’s an offence to describe a piece as one of these if it should be hallmarked and isn’t. Very light pieces are exempt: under 7.78g for silver, 1g for gold or palladium, and 0.5g for platinum. Show the dealer’s notice on your website.',
+        src: ['Selling precious metal online (British Hallmarking Council)', 'https://assets.publishing.service.gov.uk/media/5a75a95f40f0b67f59fcea09/BHC-guidance-selling-articles-of-precious-metal-on-the-internet.pdf'],
+      },
+      {
+        h: 'If a child might play with it',
+        p: 'Something made for under-14s to play with is a toy, even if you sew it at home. It has to meet the safety rules and carry the right mark, your name and your address.',
+        src: ['Toys (Business Companion)', 'https://www.businesscompanion.info/en/quick-guides/product-safety/toys'],
+      },
+      {
+        h: 'Orders from a distance can come back',
+        p: 'Someone who buys online, by post or by phone has 14 days after it arrives to change their mind. Pieces that are personalised or made to their own design are different, unless they’re faulty. Making your usual design to order doesn’t count.',
+        src: acceptingReturns,
+      },
+      {
+        h: 'Show the thing itself',
+        p: 'A picture is a claim about what you’re selling. If software or AI has made the piece look better than it is, a small note won’t put that right.',
+        src: ['Generative AI in ads (ASA)', 'https://www.asa.org.uk/advice-online/use-of-generative-artificial-intelligence-ai.html'],
+      },
+    ],
+    example: {
+      label: 'Example pottery studio',
+      cards: [
+        {
+          day: 1, time: '12:15', channel: 'instagram',
+          cp: 'A whole shelf from the same bag of clay, and no two mugs the same height. If you’d like a matching pair, tell me and I’ll throw them together.',
+          photo: 'mugs', alt: 'Stoneware mugs on a shelf',
+        },
+        {
+          day: 3, time: '18:45', channel: 'instagram',
+          cp: 'Tidied the workshop wall instead of answering emails. Yours is next, I promise.',
+          photo: 'insurance-brokers-3', alt: 'Rows of hand tools on a workshop wall',
+        },
+        {
+          day: 5, time: '10:00', channel: 'facebook',
+          cp: 'I wrap every order myself. Send me the name for the tag and I’ll write it by hand.',
+          photo: 'wrap', alt: 'Hands tying a black ribbon round a wrapped present',
+        },
+      ],
+    },
+    faq: [
+      ['Should I put prices in my posts?', 'Yes, if it’s for sale. Give the full price with any charge people can’t avoid. For commissions, say what changes the cost and how to ask for a quote.'],
+      ['What if someone copies my work?', 'Keep dated photos of your sketches and stages. They help show it’s yours. The Intellectual Property Office explains your options.'],
+      ['Do I need to be on every channel?', 'No. Pick the one you’ll keep up. A website and an email list also give buyers somewhere to find you that isn’t up to an algorithm.'],
+    ],
+  },
+  {
+    slug: 'authors',
+    group: 'Leisure and events',
+    one: 'an author',
+    also: ['writer', 'self-published author', 'novelist', 'children’s author', 'book marketing', 'poet'],
+    related: ['artists-and-makers', 'tutors'],
+    checked: '23/12/2026',
+    name: 'Authors',
+    short: 'Launches, signings, free copies and honest reviews.',
+    title: 'Social media for authors: what to post | Kanosena',
+    description:
+      'Nearly a third of UK book buys are on impulse. What an author can post between launches, when readers look for books, and the rules on free copies and reviews.',
+    h1Html: '<span class="hl">Social media</span> for authors',
+    lede:
+      'A launch lasts a week. The book is for sale for years. Post like someone who loves books, and mention your own often enough that people know you wrote one.',
+    ideasIntro: 'For the months when nothing’s being published.',
+    ideas: [
+      ['The first line', 'Just the line, and where it came from.'],
+      ['If you liked this', 'Another author’s book, and the thing it has in common with yours.'],
+      ['A question I get asked', 'From a reader, a school visit or your mum.'],
+      ['What I looked up', 'The oddest fact you checked this week for chapter nine.'],
+      ['Signed copies', 'Which bookshop has them, and how to order one.'],
+      ['Cut from the book', 'A paragraph you loved and took out.'],
+    ],
+    year: [
+      ['February', 'Families prepare for World Book Day on 4 March.'],
+      ['March', 'World Book Day, then a quieter month to plan visits.'],
+      ['June and July', 'Summer reading. Searches for it peak in July.'],
+      ['September', 'New books crowd the shops. Tell people where to find yours.'],
+      ['November', 'The top month for “new books”. Offer signed copies.'],
+      ['December', 'Books as presents, then books for the quiet week after.'],
+    ],
+    yearSrc: [['World Book Day 2027 (National Literacy Trust)', 'https://literacytrust.org.uk/news/celebrating-world-book-day/']],
+    rules: [
+      {
+        h: 'Never buy or swap reviews in secret',
+        p: 'Fake reviews are banned, and so are reviews that hide a reward. That covers paying for stars, and reviews by people who haven’t read the book. If a friend or relative reviews it, they should say how they know you.',
+        src: fakeReviews,
+      },
+      {
+        h: 'A free copy counts as payment',
+        p: 'If you send books to people who post about them, their posts need a clear label such as “Ad”, even if you didn’t ask for a kind word. You share the job of making sure it’s there.',
+        src: brandEndorsements,
+      },
+      {
+        h: 'Quote reviewers fairly',
+        p: 'Get permission to use a reader’s words, keep proof they’re real, and don’t cut them so they say something else. Published reviews can normally be quoted, if you quote them accurately.',
+        src: ['Guide to testimonials and endorsements (ASA)', 'https://www.asa.org.uk/news/avoiding-fake-views-a-guide-to-testimonials-and-endorsements.html'],
+      },
+      {
+        h: 'Say which list',
+        p: 'You need proof for any claim readers would take as fact. If you call the book a bestseller, name the chart, the category and the date.',
+        src: ['Misleading advertising (ASA)', 'https://www.asa.org.uk/advice-online/misleading-advertising.html'],
+      },
+      {
+        h: 'The cover may not be yours to change',
+        p: 'The illustrator or designer usually owns their work unless a contract says otherwise. Check before you crop it, animate it or print it on a mug.',
+        src: whoOwnsCopyright,
+      },
+    ],
+    example: {
+      label: 'Example crime writer',
+      cards: [
+        {
+          day: 0, time: '08:30', channel: 'instagram',
+          cp: 'Chapter nine. I’ve worked out who did it. Now I have to go back and hide it.',
+          photo: 'therapists-and-counsellors-3', alt: 'An open notebook and a mug beside a laptop',
+        },
+        {
+          day: 3, time: '13:00', channel: 'facebook',
+          cp: 'Ask for my books at your library. If they don’t have one, ask if they can get it. Borrowing is free, and authors who’ve registered get a small payment each time.',
+          photo: 'library', alt: 'Inside a library reading room',
+        },
+        {
+          day: 5, time: '17:00', channel: 'instagram',
+          cp: 'Page or audiobook? I read with my ears when I’m cooking and with my eyes when I’m not. Tell me what you’re on now.',
+          photo: 'audiologists-2', alt: 'Pink headphones on a stack of books',
+        },
+      ],
+    },
+    faq: [
+      ['How often should I mention my own book?', 'There’s no proven number. Try one post in four and see how people respond. The rest can be about reading, writing and other people’s books.'],
+      ['Do I need to be on TikTok?', 'Only if you enjoy it. In a 2022 UK survey of people aged 14 to 25, friends and bookshops came ahead of any app. We’re still working on TikTok, so you’d post there yourself.'],
+      ['Can I post pages from my own book?', 'Check your contract first if you have a publisher. They may control how much can be shared. If you publish yourself, it’s up to you.'],
+    ],
+  },
+  {
+    slug: 'theatres',
+    group: 'Leisure and events',
+    one: 'a theatre',
+    also: ['theatre', 'arts centre', 'arts venue', 'drama group', 'amateur dramatics', 'panto', 'touring company', 'comedy club'],
+    related: ['visitor-attractions', 'musicians-and-bands'],
+    checked: '23/12/2026',
+    name: 'Theatres and arts venues',
+    short: 'Tickets, panto season and who can film the show.',
+    title: 'Social media for theatres and arts venues | Kanosena',
+    description:
+      'What a UK theatre or arts centre can post to help seats fill, when panto searches begin in 2027, and the rules on ticket prices, filming and quotes.',
+    h1Html: '<span class="hl">Social media</span> for theatres and arts venues',
+    lede:
+      'Someone’s wondering what to do on Friday. Tell them what the show’s like, what it costs, when it ends and how to get home. The poster can’t do all that.',
+    ideasIntro: 'For people who’ve never been, as well as the regulars.',
+    ideas: [
+      ['What’s it like?', 'Two plain sentences, the length and who might not enjoy it.'],
+      ['Still seats for tonight', 'How many, where and the full price.'],
+      ['Before the doors open', 'The set going up, the prop table or the lighting desk.'],
+      ['Your first visit', 'What to wear (anything), when to clap and where the loos are.'],
+      ['Access, properly explained', 'Captioned and relaxed dates, step-free seats and how to book them.'],
+      ['The last bus', 'When the show ends and how people get home.'],
+    ],
+    year: [
+      ['January', 'Announce the spring season while people have empty diaries.'],
+      ['May', 'Searches for “what’s on near me” climb for half term.'],
+      ['August', 'The top month for “what’s on near me”. Edinburgh’s Fringe is planned for 6 to 30 August.'],
+      ['September', 'Panto searches start to rise. Get your dates out.'],
+      ['November', 'Panto searches run at about three times the yearly average.'],
+      ['December', 'The peak for panto and for theatre tickets. Post what’s left each day.'],
+    ],
+    yearSrc: [['2027 Fringe dates (Chortle)', 'https://www.chortle.co.uk/news/2026/09/02/61543/edinburgh_fringe_rejects_calls_to_bring_2027_event_earlier']],
+    rules: [
+      {
+        h: 'Put the booking fee in the price',
+        p: 'If everyone has to pay it, it goes in the price you post. If it can’t be worked out in advance, say there’s a fee and how it’s calculated. You can’t add a charge for paying by card.',
+        src: ticketPrices,
+      },
+      {
+        h: 'Tickets “from”',
+        p: 'A good share of the seats has to be on sale at that price, fees included. Two seats behind a pillar don’t count.',
+        src: ticketPrices,
+      },
+      {
+        h: 'Ask before you film the show',
+        p: 'The licence to perform a play may not let you record it. Concord, for one, wants written permission for any recording, whatever it’s for. Check with your own licence holder before you post a clip.',
+        src: ['Can I videotape my production? (Concord Theatricals)', 'https://help.concordtheatricals.co.uk/knowledge-base/can-i-videotape-my-production/'],
+      },
+      {
+        h: 'Quote the critic fairly',
+        p: '“A triumph” isn’t fair if the review said “a triumph of hope over talent”. Keep the full review, and don’t change its meaning.',
+        src: ['Guide to testimonials and endorsements (ASA)', 'https://www.asa.org.uk/news/avoiding-fake-views-a-guide-to-testimonials-and-endorsements.html'],
+      },
+      {
+        h: 'Children on stage',
+        p: 'Children in a show with a paying audience may need a licence from their council. A licence to perform isn’t permission to post, so ask families about photos separately.',
+        src: ['Performance licences for children (GOV.UK)', 'https://www.gov.uk/child-employment/performance-licences-for-children'],
+        src2: childPhotos,
+      },
+    ],
+    example: {
+      label: 'Example town theatre',
+      cards: [
+        {
+          day: 1, time: '11:00', channel: 'instagram',
+          cp: 'Our stage manager’s toolbox is older than most of the cast. It’s been to every show we’ve put on, and it’s never missed a cue.',
+          photo: 'visitor-attractions-1', alt: 'A battered green metal toolbox with a sagging lid',
+        },
+        {
+          day: 3, time: '12:30', channel: 'facebook',
+          cp: 'Never been? Come in through the arches and turn left for the box office. Wear what you like. If you’re late, we’ll let you in at a quiet moment.',
+          photo: 'visitor-attractions-2', alt: 'A red brick building with arched stone doorways',
+        },
+        {
+          day: 5, time: '10:15', channel: 'facebook',
+          cp: 'Stuck for a present? Our vouchers work for any show, and they fit in a card. Ask at the box office.',
+          photo: 'voucher', alt: 'A blank card and envelope beside two white roses',
+        },
+      ],
+    },
+    faq: [
+      ['Can the audience film the curtain call?', 'It’s up to you and your licence. If you’re allowed to say yes, tell people when and ask them to tag you. If not, say so kindly before the start.'],
+      ['Should we post when a show isn’t selling?', 'Yes, with facts. Say what it’s about, who it’s for and which nights have room. Don’t say it’s nearly full if it isn’t.'],
+      ['Who should be in rehearsal photos?', 'Only people who’ve agreed. Ask the cast and crew at the start, and check with the director before you give away a costume or a twist.'],
+    ],
+  },
+  {
+    slug: 'musicians-and-bands',
+    group: 'Leisure and events',
+    one: 'a musician or band',
+    also: ['musician', 'band', 'singer', 'wedding band', 'wedding singer', 'DJ', 'music promotion', 'music venue', 'choir'],
+    related: ['theatres', 'photographers-and-weddings'],
+    checked: '23/12/2026',
+    name: 'Musicians and bands',
+    short: 'Gigs, new songs and what you’re allowed to post.',
+    title: 'Social media for musicians and bands | Kanosena',
+    description:
+      'Four in five fans in a 2025 survey find gigs through artist or venue pages. What to post, when to start in 2027, and the rules on tickets, clips and photos.',
+    h1Html: '<span class="hl">Social media</span> for musicians and bands',
+    lede:
+      'The people who like you want to know two things: when you’re next playing, and whether there’s anything new. Keep those two up to date and the rest is a bonus.',
+    ideasIntro: 'You don’t need a big release to have something to say.',
+    ideas: [
+      ['Next gig, all the details', 'The town, the door time, your stage time and the price.'],
+      ['Thirty seconds from the room', 'A song played live, close up, with decent sound.'],
+      ['Where that lyric came from', 'The bus, the row or the phone note.'],
+      ['Who else is on', 'Tag the support, the venue and the sound engineer.'],
+      ['Hire us', 'What you play, how long for, how far you’ll drive and what you need.'],
+      ['Thank you, town', 'One good moment from last night, posted the next morning.'],
+    ],
+    year: [
+      ['January', 'Couples search for wedding bands and singers. Independent Venue Week is 25 to 31 January.'],
+      ['March and April', 'Announce summer dates, and send your festival clips.'],
+      ['June', 'The top month for “music festivals”, and “gigs near me” climbs.'],
+      ['July and August', 'Searches for “live music near me” are at their highest. Post where you’re playing.'],
+      ['September', 'Autumn tours, and students in new towns.'],
+      ['November and December', 'Parties and carol concerts. Say which dates you still have.'],
+    ],
+    yearSrc: [['Independent Venue Week 2027 (Music Week)', 'https://www.musicweek.com/live/read/independent-venue-week-2027-extends-sign-up-deadline/095666']],
+    rules: [
+      {
+        h: 'Fees go in the ticket price',
+        p: 'When you post a price for your own gig, include any booking fee that everyone pays. If tickets start “from” a price, plenty of them have to be on sale at it.',
+        src: ticketPrices,
+      },
+      {
+        h: 'Live clips are safer than full tracks',
+        p: 'Instagram’s guidance, from 2020, allows filming a band playing live. The more full-length recorded songs in a video, the more likely it is to be limited. It suggests shorter clips, with something to watch.',
+        src: ['Music in video: guidelines (Instagram)', 'https://about.instagram.com/blog/announcements/updates-and-guidelines-for-including-music-in-video'],
+      },
+      {
+        h: 'The photographer owns the photo',
+        p: 'Paying for pictures of your gig doesn’t give you the copyright, unless your agreement says so in writing. Settle where you can use them before the night, and credit the person.',
+        src: whoOwnsCopyright,
+      },
+      {
+        h: 'Don’t pay for praise',
+        p: 'Reviews that hide a reward are banned. If you give someone free tickets or money to post about you, the post has to be labelled as an ad.',
+        src: fakeReviews,
+        src2: brandEndorsements,
+      },
+      {
+        h: 'Tell people about age limits',
+        p: 'If it’s 18 and over, or children need an adult with them, say so in the post. It saves a sad family at the door.',
+      },
+    ],
+    example: {
+      label: 'Example folk duo',
+      cards: [
+        {
+          day: 1, time: '20:00', channel: 'instagram',
+          cp: 'Second verse, third attempt. If you’ve got a good rhyme for “harbour”, we’re listening.',
+          photo: 'notebook', alt: 'An open notebook and a fountain pen',
+        },
+        {
+          day: 4, time: '17:15', channel: 'facebook',
+          cp: 'We’re playing in the café tonight. Doors at seven, first song at half past. It’s free, and there’s a hat at the end.',
+          photo: 'evening', alt: 'Café windows glowing at night, with tables outside',
+        },
+        {
+          day: 6, time: '11:30', channel: 'instagram',
+          cp: 'Two guitars, one amp, a bag of cables and somebody’s packed lunch. It all goes on the back seat if you load it in the right order.',
+          photo: 'car-dealers-2', alt: 'The back seat of a car, seen through the open door',
+        },
+      ],
+    },
+    faq: [
+      ['Can we post a cover version?', 'The song belongs to its writers, even when the playing is yours. The big apps have their own licences for a lot of music, but not everything. Check the app’s music rules, and PRS for Music if it’s going on your own website.'],
+      ['Should we post every gig separately?', 'Yes, at least once each. People look for their own town. A poster with twenty dates is hard to read on a phone.'],
+      ['Is there a legal cap on resale prices yet?', 'Not when we checked in December 2026. A bill to limit them has started in the House of Lords. For now, tell fans where the official tickets are.'],
+    ],
+  },
+  {
+    slug: 'private-clinics',
+    group: 'Health, care and pets',
+    one: 'a private clinic',
+    also: ['private GP', 'doctor', 'consultant', 'health clinic', 'private hospital', 'medical centre', 'health screening', 'healthcare'],
+    related: ['aesthetic-clinics', 'physiotherapists'],
+    checked: '23/12/2026',
+    name: 'Private clinics and GPs',
+    short: 'Prices, waiting times and what you can’t advertise.',
+    title: 'Social media for private clinics and GPs | Kanosena',
+    description:
+      'Only 41% of people say they’re familiar with what private care costs. What a UK clinic can post, and the GMC, CQC and ASA rules on medicines and patients.',
+    h1Html: '<span class="hl">Social media</span> for private clinics and GPs',
+    lede:
+      'People come to you worried, and often new to paying. Tell them who they’ll see, what it costs and what happens next, as calmly as you would in the room.',
+    ideasIntro: 'Everything here is safe to say in a waiting room.',
+    ideas: [
+      ['What it costs', 'The consultation, the usual tests and what’s extra.'],
+      ['How soon can I be seen?', 'This week’s real answer, and what to do if it’s urgent.'],
+      ['Meet the doctor', 'Their name, their specialty and where they trained.'],
+      ['Before you come', 'What to bring, whether to eat and how long to allow.'],
+      ['Back to your NHS GP', 'What you’ll send them, and what they may or may not take on.'],
+      ['When not to book', 'The symptoms that need 999, 111 or A&E.'],
+    ],
+    year: [
+      ['January', 'The strongest month for “health check”. Say who a check suits, and who it doesn’t.'],
+      ['March', 'Before holidays: travel health appointments, and how early to come.'],
+      ['June', 'Skin and sun. Say what a mole check includes.'],
+      ['September', 'Autumn appointments, and how to book.'],
+      ['November', 'Winter hours, and where to go when you’re shut.'],
+      ['December', 'Fewer people look for scans. Get your January posts ready.'],
+    ],
+    rules: [
+      {
+        h: 'No prescription medicines, even by hint',
+        p: 'You can’t advertise them to the public. On social media the ASA counts pictures, hashtags and nicknames. You can offer a consultation for a condition, if the medicine isn’t named or suggested.',
+        src: ['Prescription-only medicines (ASA)', 'https://www.asa.org.uk/advice-online/healthcare-prescription-only-medicine.html'],
+        src2: ['Weight control and prescription medicines (ASA)', 'https://www.asa.org.uk/advice-online/weight-control-prescription-only-medicines.html'],
+      },
+      {
+        h: 'Doctors: say who you are, and what you gain',
+        p: 'If you write about health as a doctor, the GMC says you should usually give your name. Be open about any interest that could affect what you recommend.',
+        src: doctorsOnline,
+      },
+      {
+        h: 'Small details can identify a patient',
+        p: 'The GMC says you mustn’t share anything that identifies a patient without their explicit consent. Harmless details can add up, so an unnamed “interesting case” can still give someone away.',
+        src: doctorsOnline,
+      },
+      {
+        h: 'In England, link to your CQC rating',
+        p: 'If the CQC has rated you, your website must show the latest rating and a link to it. The rule is about websites, but it makes sense for your posts to match.',
+        src: ['Regulation 20A: display of assessments (CQC)', 'https://www.cqc.org.uk/guidance-regulation/providers/regulations-service-providers-and-managers/health-social-care-act/regulation-20a'],
+      },
+      {
+        h: 'Give the full price',
+        p: 'If every new patient pays a registration fee, add it in. If the cost depends on tests, explain how people can work it out.',
+        src: fullPrices,
+      },
+    ],
+    example: {
+      label: 'Example private GP clinic',
+      cards: [
+        {
+          day: 0, time: '08:00', channel: 'facebook',
+          cp: 'You don’t need to know what’s wrong before you book. Tell reception what’s worrying you and how long it’s been going on. That’s enough.',
+          photo: 'reception', alt: 'A bright reception with blue chairs',
+        },
+        {
+          day: 2, time: '12:45', channel: 'instagram',
+          cp: 'Bring a list. Your medicines, your questions and anyone you’d like us to write to. It makes a short appointment feel longer.',
+          photo: 'pharmacies-2', alt: 'A small consulting room with a desk and two chairs',
+        },
+        {
+          day: 4, time: '16:30', channel: 'facebook',
+          cp: 'Chest pain, a drooping face or trouble breathing? Don’t message us. Call 999.',
+          photo: 'it-support-1', alt: 'A black desk phone in an office',
+        },
+      ],
+    },
+    faq: [
+      ['A patient has messaged us about their symptoms. What do we do?', 'Don’t advise in the messages. Point them to the right place: your booking line, their GP, 111, or 999 if it’s an emergency. In Northern Ireland it’s the GP out-of-hours service instead of 111.'],
+      ['Can we mention weight-loss injections?', 'No. The ASA has ruled that the words “weight loss injections” and “skinny jab” promote a prescription medicine, with no brand named. A consultation for weight loss may be fine, if nothing in the post or the page it links to points to a medicine.'],
+      ['Can we compare ourselves with NHS waiting times?', 'Only with current figures for your area and the same treatment, and a link to where they came from. Don’t use fear to sell.'],
+    ],
+  },
+  {
+    slug: 'wedding-venues',
+    group: 'Leisure and events',
+    one: 'a wedding venue',
+    also: ['wedding venue', 'barn wedding', 'function room', 'party venue', 'country house', 'event venue'],
+    related: ['hotels', 'photographers-and-weddings'],
+    checked: '23/12/2026',
+    name: 'Wedding venues',
+    short: 'Free dates, full prices and fair deposits.',
+    title: 'Social media for wedding venues | Kanosena',
+    description:
+      'Most couples book within four weeks of first contact. What a UK wedding venue can post, when to start in 2027, and the rules on prices and deposits.',
+    h1Html: '<span class="hl">Social media</span> for wedding venues',
+    lede:
+      'Couples decide quickly once they’ve found you, and many want a price before they’ll write. Put your dates and your full costs where they can see them, then show the place on an ordinary day.',
+    ideasIntro: 'Answers couples want before they fill in a form.',
+    ideas: [
+      ['What it costs for sixty', 'A real example, with the VAT, the staff and the chairs in it.'],
+      ['Dates still free', 'Next year’s Fridays, Sundays and winter Saturdays.'],
+      ['When it rains', 'Where the ceremony goes, where people stand and who has umbrellas.'],
+      ['Sat at the back', 'The view from the worst seat in the room.'],
+      ['Who you can bring', 'Your own caterer, your own band, the dog.'],
+      ['The hour before', 'Tables laid, nobody there yet.'],
+    ],
+    year: [
+      ['January', 'The first big month for “wedding venues near me”. Have your prices ready.'],
+      ['February', 'Follow up wedding fairs, and show the place in winter.'],
+      ['May', 'Weddings pick up. Ask each couple about photos before the day.'],
+      ['August', 'The most popular month to marry, and a second rise in searches.'],
+      ['September', 'Autumn wedding fairs. Searches for barns are up too.'],
+      ['December', 'Quiet for searches. Get January’s posts and open day ready.'],
+    ],
+    yearSrc: [weddingReport],
+    rules: [
+      {
+        h: 'A price that’s the whole price',
+        p: 'Include VAT and anything a couple can’t say no to, such as a service charge or a set cleaning fee. If it depends on numbers, show how to work it out, right beside the price.',
+        src: fullPrices,
+      },
+      {
+        h: 'Keep the deposit small',
+        p: 'The CMA’s advice, from 2016, is that a deposit should be no more than a small part of the total. Charges for cancelling should go up in steps and cover what you’re likely to lose. Don’t post “non-refundable” as if that settles it.',
+        src: ['Wedding venues advised to play fair (CMA)', 'https://www.gov.uk/government/news/wedding-venues-advised-to-play-fair'],
+      },
+      {
+        h: 'Say “legal ceremony” only if you’re approved',
+        p: 'In England and Wales, a civil wedding has to be at a register office or a venue the council has approved, and can’t include anything religious. If yours is symbolic, say couples need to do the legal part elsewhere. Scotland and Northern Ireland have their own rules.',
+        src: ['Plan your ceremony (GOV.UK)', 'https://www.gov.uk/marriages-civil-partnerships/plan-your-ceremony'],
+      },
+      {
+        h: 'Two people to ask about a photo',
+        p: 'The photographer usually owns the picture, even though the couple paid for it. Get a yes from the photographer to use it, and a yes from the couple to be in it.',
+        src: whoOwnsCopyright,
+      },
+    ],
+    example: {
+      label: 'Example barn venue',
+      cards: [
+        {
+          day: 0, time: '19:00', channel: 'instagram',
+          cp: 'One long table instead of ten round ones. It seats fewer people, and everybody ends up talking to someone new.',
+          photo: 'table', alt: 'A long wedding table under strings of lights',
+        },
+        {
+          day: 2, time: '12:00', channel: 'facebook',
+          cp: 'If it’s wet, you’ll marry in the house and have your photos by the borders when it stops. We’ll make that call with you on the morning.',
+          photo: 'lawn', alt: 'A lawn and flower borders in front of a brick house',
+        },
+        {
+          day: 6, time: '10:30', channel: 'instagram',
+          cp: 'Confetti’s fine here, as long as it’s real petals. The birds and our gardener both thank you.',
+          photo: 'guests', alt: 'A wedding couple under confetti, seen from behind',
+        },
+      ],
+    },
+    faq: [
+      ['Should we put prices online?', 'We would. In Bridebook’s 2026 report, 88% of younger couples expected to find prices without having to get in touch.'],
+      ['How soon should we reply to an enquiry?', 'The same day if you can. Four in five couples in that report had booked within four weeks of first contact.'],
+      ['Can we show a styled shoot?', 'Yes, but say it’s a styled shoot, credit everyone and don’t let it look like a real couple’s day.'],
+    ],
+  },
+  {
+    slug: 'clothing-brands',
+    group: 'Food, shops and beauty',
+    one: 'a clothing brand or boutique',
+    also: ['fashion', 'boutique', 'clothes shop', 'fashion brand', 'childrenswear', 'vintage shop', 'shoe shop'],
+    related: ['independent-shops', 'artists-and-makers'],
+    checked: '23/12/2026',
+    name: 'Clothing brands and boutiques',
+    short: 'Fit, fabric, returns and what “sustainable” means.',
+    title: 'Social media for clothing brands and boutiques | Kanosena',
+    description:
+      'Over half of UK adults say social media sways the clothes they buy. What to post about fit and fabric, and the rules on green claims, gifts and returns.',
+    h1Html: '<span class="hl">Social media</span> for clothing brands and boutiques',
+    lede:
+      'A photo makes someone want it. The size, the length and the feel of the cloth decide whether they keep it. Post both, so people know what they’re ordering.',
+    ideasIntro: 'What a customer would ask in the changing room.',
+    ideas: [
+      ['How it really fits', 'The same dress on three people, with their height and size.'],
+      ['Feel this', 'What it’s made of, how heavy it is and whether it creases.'],
+      ['Three ways to wear it', 'With things people already own.'],
+      ['Wash it like this', 'How to keep a jumper going for years.'],
+      ['Back in your size', 'Which one, which sizes and how many.'],
+      ['Who made it', 'The workshop, the town and what you know for certain.'],
+    ],
+    year: [
+      ['January', 'Clear what’s left at honest reductions.'],
+      ['March', 'Wedding guests start to look. Show lengths and shoes.'],
+      ['May and June', 'Peak for linen and summer dresses.'],
+      ['August', 'The best month for “boutiques near me”. Say when you’re open.'],
+      ['September', 'Coats come early. Post them before it’s cold.'],
+      ['November', 'Party dresses, every year. Say your last order date.'],
+    ],
+    rules: [
+      {
+        h: 'Drop “sustainable” and “eco-friendly”',
+        p: 'The CMA’s guidance for fashion says words like these are likely to mislead, because nobody can tell what they mean. Say what’s true of the garment instead, and keep the proof.',
+        src: ['Green claims in fashion (CMA)', 'https://www.gov.uk/government/publications/complying-with-consumer-law-when-making-environmental-claims-in-the-fashion-retail-sector/complying-with-consumer-law-when-making-environmental-claims-in-the-fashion-retail-sector'],
+      },
+      {
+        h: 'Give the percentage',
+        p: 'Don’t call a shirt “recycled” or “organic” if only some of the cloth is. Write the figure, such as “60% recycled polyester”. Buttons, zips and thread don’t usually count.',
+        src: ['Green claims in fashion (CMA)', 'https://www.gov.uk/government/publications/complying-with-consumer-law-when-making-environmental-claims-in-the-fashion-retail-sector/complying-with-consumer-law-when-making-environmental-claims-in-the-fashion-retail-sector'],
+      },
+      {
+        h: 'Gifted clothes need an “Ad” label',
+        p: 'A free jacket is payment, even if you didn’t ask for a post. When someone you’ve gifted shows it off, the label has to be clear and easy to see. If you spot one without it, act.',
+        src: brandEndorsements,
+      },
+      {
+        h: 'Was it ever that price?',
+        p: 'A crossed-out price has to be what you really sold it for. Don’t start at a high price only so you can cut it.',
+        src: savingsClaims,
+      },
+      {
+        h: 'Fourteen days to change their mind',
+        p: 'That’s the law for things bought online, by phone or by post, and people don’t have to give a reason. There are exceptions, such as underwear with the seal broken. In your shop it’s your own policy, unless the item’s faulty. Say which applies.',
+        src: acceptingReturns,
+      },
+    ],
+    example: {
+      label: 'Example boutique',
+      cards: [
+        {
+          day: 1, time: '08:15', channel: 'instagram',
+          cp: 'Roll, don’t fold. These came out of a suitcase after a long weekend and went straight on.',
+          photo: 'travel-agents-1', alt: 'Rolled clothes in bright colours in an open suitcase',
+        },
+        {
+          day: 3, time: '19:15', channel: 'instagram',
+          cp: 'Not sure of your size? Measure something you love that already fits, and send us the numbers. We’ll check them against ours.',
+          photo: 'kitchen-and-bathroom-showrooms-2', alt: 'A tape measure beside a notebook and pencil',
+        },
+        {
+          day: 5, time: '09:30', channel: 'facebook',
+          cp: 'We can put something by for you until closing time tomorrow. Message us the item and your size, and it’ll be in a bag with your name on.',
+          photo: 'pharmacies-3', alt: 'A plain brown paper bag on a marble counter',
+        },
+      ],
+    },
+    faq: [
+      ['Can I use my supplier’s photos?', 'Check they’ve said you can. Your own pictures, on people your customers recognise as ordinary, also answer the question about fit.'],
+      ['Can I share a customer’s outfit photo?', 'Ask first, and keep the reply. If you gave them the clothes or a discount for posting, it needs an ad label as well.'],
+      ['Should I edit photos of models?', 'Fix the light, not the body or the garment. If the picture makes it look longer, brighter or better fitting than it is, it could mislead people.'],
+    ],
+  },
 ];
 
 export const professionResearch = {
@@ -3779,6 +4656,273 @@ export const professionResearch = {
       ['Meet the driver', '[First name] has driven for us for [length of time], mostly to [places]. Best stop: [café]. Always in the cab: [item].', 'Them beside the cab, parked', 'Monthly', 'Ask them, and let them read it first.'],
       ['Road closed', 'The [road] is shut at [place] until [date]. Deliveries to [areas] may be [length of time] late. We’ll ring you if yours is one of them.', 'A map or the sign', 'As soon as you know', 'Link to the official notice.'],
       ['Last collections', 'Our last collection before [holiday] is [day] at [time]. We’re back on [day]. For anything urgent, ring [number] before [time].', 'The yard gate', 'Four weeks before, then one', 'Tell regular customers yourself first.'],
+    ],
+  },
+  schools: {
+    lead: 'Few parents say social media swayed their choice of school. They go on where it is and what people say, so use your posts to get families through the door.',
+    facts: [
+      ['Where it is, then what people say', 'Public First asked 6,199 parents in England, in June 2025, what had influenced their choice of school. They could pick several. Location came first (55%), then local reputation (44%), an easy journey (41%), what the child wanted (28%) and visits or open days (26%). Social media or online reviews came to 10%.', parentVoice],
+      ['Parents want to help at home', 'In May 2026, 77% of primary parents and 66% of secondary parents in England told the DfE their school gave them enough information to support their child’s learning, to a great extent or to some extent. There were 874 primary parents and 1,032 secondary.', ['Parent, pupil and learner voice, May 2026 (DfE)', 'https://www.gov.uk/government/publications/parent-pupil-and-learner-voice-omnibus-surveys-for-2025-to-2026/parent-pupil-and-learner-voice-may-2026']],
+      ['September is when they look', '“Secondary schools near me” peaked in September four years running, at more than twice its average month. “School admissions” has a second rise in March and April, around offer days.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for parents and grandparents. Instagram suits sixth forms. Keep anything urgent on your own text or email system.'],
+      ['How often', 'Two or three a week in term time. Leave results day and any hard news to one named person.'],
+    ],
+    dates: [
+      ['Open days', 'September and October', 'Late June', 'The date, who’ll show you round and how to book'],
+      ['Primary applications', 'By 15/01/2028', 'Early November', 'How to apply, and who to ask'],
+      ['Offer days', '01/03/2027 and 16/04/2027', 'Two weeks before', 'What happens next, and when families can visit'],
+      ['Results', '12/08/2027 and 19/08/2027', 'Early July', 'When to come in and who’ll be there to help'],
+      ['Secondary applications', 'By 31/10/2027', 'Early September', 'The deadline, the form and your last open evening'],
+    ],
+    drafts: [
+      ['Come and see us', 'Choosing a school for [year]? Look round on [date] between [times]. [Name and role] will show you [places]. [Whether to book, and where].', 'The front gate or an empty hall', 'June and September', 'Say if younger brothers and sisters can come.'],
+      ['What we’re learning', '[Year group] are working on [topic]. If you’d like to help, ask them [question]. It doesn’t matter if you don’t know the answer.', 'A display with no names', 'The start of a topic', 'Look for names in the background.'],
+      ['The person who [job]', 'This is [name]. They’ve [what they do] here since [year], and the thing they’d like you to know is [their words].', 'Them at work, if they’re happy with it', 'Any week', 'Show them the post first.'],
+      ['Dates to write down', '[Event] is on [date] at [time]. Children need [item]. If the cost is a problem, speak to [name]. [How you can help].', 'The kit laid out on a table', 'Two weeks before', 'Match the letter you sent home.'],
+      ['Applying for a place', 'If your child starts [stage] in [month and year], you need to apply through [council] by [date]. Stuck? Ring [name] on [number].', 'Plain words on a plain background', 'Six weeks before', 'Check the date on your council’s site.'],
+      ['Room in the club', '[Club] has [number] places on [day] after school. It’s for [year groups], it finishes at [time] and it costs [price or “nothing”].', 'The equipment, with no pupils', 'The first week of term', 'Take it down when it’s full.'],
+    ],
+  },
+  physiotherapists: {
+    lead: 'Most of the people who’ve tried physio rate it. So your job isn’t to boast. It’s to help someone with a sore knee work out whether you’re the right call.',
+    facts: [
+      ['Four in ten have been', 'YouGov asked 2,199 adults in Great Britain in 2024. 39% had had physiotherapy, and 83% of those said it had helped.', physioViews],
+      ['Younger adults mostly haven’t', 'In the same poll, 18% of 18 to 24-year-olds had seen a physio, against 47% of people aged 55 and over. Don’t assume they know what happens.', physioViews],
+      ['Steady, then a drop', 'We only have clean figures for “private physio” in 2022. It stayed much the same from January to November, then fell by about a third in December.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for short exercise videos. Facebook for older patients and local clubs.'],
+      ['How often', 'Twice a week is plenty. Film five exercises in one go and spread them out.'],
+    ],
+    dates: [
+      ['New year runners', 'January', 'Mid December', 'How to build up in the first four weeks'],
+      ['Spring races', 'April', 'Late February', 'What to do in the week after'],
+      ['Pre-season', 'July and August', 'Late June', 'A warm-up a whole team can do'],
+      ['World Physical Therapy Day', '08/09/2027', 'Mid August', 'One myth, put right'],
+      ['Holiday closing', 'Late December', 'Early December', 'Your hours, and who to call'],
+    ],
+    drafts: [
+      ['Is it worth seeing a physio?', 'If your [body part] has hurt for [length of time] and [everyday task] is getting harder, it’s worth a chat. If you have [warning sign], see [who] first.', 'Your treatment room', 'Any week', 'Get the warning signs from the NHS website.'],
+      ['This week’s exercise', '[Exercise name], for people who [who it’s for]. Do [number] on each side, [how often]. You should feel [feeling]. Stop if [warning].', 'You, doing it slowly', 'Every other week', 'Say it’s general advice.'],
+      ['What a first session is like', 'We’ll talk about [topics], look at how you [movement], and agree a plan. It lasts [length] and costs [price]. Bring [items].', 'The couch and two chairs', 'January and September', 'Use the full price.'],
+      ['Do I need a referral?', '[Yes or no, and why]. Book at [link]. If you’re using [insurer or scheme], ask them [question] first.', 'A phone and a diary', 'Once a season', 'Check what each insurer asks for.'],
+      ['For the coaches', 'If you run a [sport] team near [place], we’ll come and show you a [length] warm-up. Email [address]. It costs [price or “nothing”].', 'Cones on an empty pitch', 'June', 'Ask the club before you name it.'],
+      ['Meet [name]', '[Name] joined us in [month]. They’re a physiotherapist registered with the HCPC, they see a lot of [accepted condition], and at weekends they [hobby].', 'A plain portrait, with their agreement', 'When someone joins', 'Check they’re on the register first.'],
+    ],
+  },
+  hotels: {
+    lead: 'Price and place decide most bookings, and you can’t post your way out of either. What you can do is take away the doubts: old photos, thin reviews and costs that turn up late.',
+    facts: [
+      ['Price and place, then reviews', 'YouGov asked 2,108 UK adults in July 2025 for the most important thing when they book somewhere to stay. Price and location got 26% each, reviews 18% and cleanliness 12%.', hotelFactors],
+      ['Tired photos lose people', 'In the same poll, 62% said they wouldn’t book a place that looked dirty or outdated in photos or reviews. Poor or missing reviews would stop 56%, and hidden fees 44%.', hotelFactors],
+      ['Three peaks a year', '“Spa hotels” is highest in January. “Last minute hotels” peaked every August from 2022 to 2025. “Hotel gift voucher” peaked every December, at more than three times its average month.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for rooms and food. Facebook for the people nearby who come for lunch, a treatment or a party.'],
+      ['How often', 'Three a week, with at least one new photo. Swap out any picture older than the last redecoration.'],
+    ],
+    dates: [
+      ['Mothering Sunday', '07/03/2027', 'Late January', 'Lunch, tea and how to book'],
+      ['Easter', '26 to 29/03/2027', 'Early February', 'Which rooms suit families'],
+      ['Summer', 'July and August', 'Late April', 'What you can walk to'],
+      ['Late rooms', 'August', 'The week before', 'The date, the room and the full price'],
+      ['Christmas and vouchers', 'November and December', 'Early September', 'Party nights first, then vouchers'],
+    ],
+    drafts: [
+      ['Room [number]', 'This is [room type], taken on [date]. The bed is [size], the window looks over [view], and there’s [feature]. From [price] a night on [dates], with everything you have to pay included.', 'The room as a guest finds it', 'Once a month', 'Make sure plenty of rooms are on sale at that price.'],
+      ['We’ve just done the [room]', 'New [item], new [item] and no more [old thing]. [Who or what made you do it].', 'Before and after, from the same spot', 'When the work’s done', 'Update your booking sites the same day.'],
+      ['Not staying? Come anyway', 'We serve [meal or treatment] from [time] to [time] on [days]. It’s [price] a person. Park at [place], or it’s [minutes] on foot from [station].', 'A laid table', 'Midweek', 'Say if you need to book.'],
+      ['A room for [date]', '[Why it’s come up], so [room type] is free on [date]. It’s [full price] for [number] people, with [breakfast or not]. Ring [number].', 'That room, not a better one', 'The same week', 'Delete it once it’s booked.'],
+      ['Getting here without a car', 'Take the train to [station]. From there it’s [minutes] by [bus or taxi], and [firm] knows us. Tell us your train and we’ll [what you offer].', 'The view from the station', 'Spring', 'Try the route yourself.'],
+      ['A voucher that’s easy to use', 'Our vouchers last [length of time] and can be spent on [things]. Order by [date] for the post, or [another way to get one].', 'The voucher in an envelope', 'November', 'Put any limits in the post.'],
+    ],
+  },
+  'artists-and-makers': {
+    lead: 'Social media is where many UK artists sell, and it isn’t enough by itself. Use it to send people to your shop, your next fair or your commission list.',
+    facts: [
+      ['It’s where artists sell most often', 'A 2025 survey of 271 visual artists in the UK asked how they sell. About half used their own social media, more than any other way. Galleries and their own websites came next.', artistIncome],
+      ['More than one way to sell', 'In that survey, artists with five or more ways to sell were more likely to earn more. Selling through social media wasn’t strongly linked with a higher income. It can’t tell us what caused what.', artistIncome],
+      ['November, every year', '“Craft fairs near me” was busiest in November in all four years. “Handmade gifts” runs at about twice its average in November and December.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for finished pieces and work in progress. Facebook for fairs and local commissions. Pinterest suits makers, and we’re still adding it.'],
+      ['How often', 'Two or three a week. Take ten photos on a bright day and you’ve got a month.'],
+    ],
+    dates: [
+      ['Commissions', 'January', 'Late December', 'How many you’ll take, and by when'],
+      ['Mothering Sunday', '07/03/2027', 'Late January', 'Small pieces and the last order date'],
+      ['Open studios', 'May to September', 'Six weeks before', 'The address, the hours and where to park'],
+      ['Winter fairs', 'November', 'Early October', 'Your stand number, and one new piece at a time'],
+      ['Gifts by post', 'December', 'Early November', 'Your own cut-off, earlier than the post’s'],
+    ],
+    drafts: [
+      ['On the bench today', 'This will be a [object] when it’s finished. I’ve just [step], and next comes [step], which is the bit I [feeling].', 'The half-made piece', 'Every week', 'Leave customers’ names out of shot.'],
+      ['[Title or name of piece]', '[Size], in [materials]. I made it in [place]. It’s [price] with postage, and there’s only [number]. Buy it at [link].', 'The piece in daylight, with something for scale', 'When it’s ready', 'Hallmark or toy? Check the rules first.'],
+      ['How to commission me', 'Tell me [detail], [detail] and your budget. I’ll send [what they get] within [time]. It takes about [weeks], with [deposit] to start.', 'Sketches for an earlier piece', 'January and September', 'Agree who holds the copyright.'],
+      ['Find me at [fair]', 'I’ll be at [fair] in [town] on [date], stand [number], with [new work]. Doors open at [time] and it’s [price] to get in.', 'Your stall, set up', 'Two weeks before', 'Check whether you can take cards there.'],
+      ['It didn’t work', 'I tried [idea] and got [result]. I think it was the [reason]. Trying again on [day].', 'The broken one', 'When it happens', 'Only if you’re happy to share it.'],
+      ['Last orders', 'For [occasion], please order by [date]. Pieces with a name on take [days] longer, and I can’t take those back unless something’s wrong.', 'A parcel, ready to go', 'Five weeks before', 'Leave yourself a spare week.'],
+    ],
+  },
+  authors: {
+    lead: 'People buy books when they’re reminded of one at the right moment, in a shop, by a friend or on a phone. You can help with all three.',
+    facts: [
+      ['Three in ten are impulse buys', 'NielsenIQ says 30% of UK book purchases in the year to July 2026 weren’t planned at all. Another 28% were planned down to the book and the time.', ['Impulse vs planning (NielsenIQ)', 'https://nielseniq.com/global/en/insights/commentary/2026/impulse-vs-planning-how-do-uk-consumers-shop-for-books/']],
+      ['Friends and bookshops came first', 'In November 2022, Nielsen asked 1,293 people in the UK aged 14 to 25 how they find books. 41% said friends and 36% bookshops. Online, it was YouTube (34%), then TikTok (32%).', ['Young adults discovering books (The Bookseller)', 'https://thebookseller.com/news/youtube-narrowly-beats-tiktok-for-young-adults-discovering-books-online-according-to-nielsen-report']],
+      ['Two seasons', '“Summer reading books” peaked in July in all four years. “New books” is at its highest in November.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Go where you already chat about books. Instagram and Facebook groups suit most writers, and Bluesky is worth a look too.'],
+      ['How often', 'Twice a week between books, and daily for the week you launch. Then stop and write.'],
+    ],
+    dates: [
+      ['World Book Day', '04/03/2027', 'Early January', 'School visits, and what you charge'],
+      ['Summer reading', 'June and July', 'Mid May', 'Which of your books suits a beach, and why'],
+      ['Autumn releases', 'September and October', 'Late July', 'How to order early from a bookshop'],
+      ['Signed copies', 'November and December', 'Mid October', 'Where to get one, and by when'],
+    ],
+    drafts: [
+      ['It starts like this', '“[First line].” I wrote that [when and where], and it’s the only line that [what happened to it].', 'The page, or your notebook', 'Any week', 'Check your contract if you have a publisher.'],
+      ['Read this next', 'If you liked [your book], try [another book] by [author]. They both have [thing in common], but [difference].', 'The two books side by side', 'Once a month', 'Label it if you were sent the book free.'],
+      ['I’ll be in [town]', 'I’m signing at [bookshop] on [date] from [time]. Bring an old copy or buy one there. If you can’t come, ring them on [number] and I’ll sign one for you.', 'The shop front', 'Three weeks before', 'Ask the shop before you give out its number.'],
+      ['What I had to look up', 'For [book], I needed to know [question]. It turns out [answer], according to [source].', 'Your notes', 'While you’re drafting', 'Check the fact twice.'],
+      ['It’s out', '[Title] is out today. It’s about [one sentence], for people who like [type of book]. You can get it from [shops], or ask your library.', 'The real book in your hand', 'Launch day', 'Leave out any claim you can’t prove.'],
+      ['Early readers wanted', 'I have [number] early copies of [title]. If you’d like one, tell me [detail] by [date]. Say what you honestly think. If you post about it, start with “Ad” and say the book was free.', 'A stack of proofs', 'Two months before', 'Never ask for a good review.'],
+    ],
+  },
+  theatres: {
+    lead: 'Most people like the idea of going. Price puts them off, and some aren’t sure it’s for them. Both are things a plain post can help with.',
+    facts: [
+      ['Willing, but put off by price', 'YouGov found in 2024 that 77% of Britons would be willing to see a show, not counting panto, and 31% had been to one in the past year. Of those who hadn’t been or wouldn’t go, 57% named ticket prices among their top three reasons.', ['Why people don’t go to the theatre (YouGov)', 'https://yougov.com/en-gb/articles/48829-the-cost-of-theatre-tickets-is-the-main-reason-people-dont-go']],
+      ['Cheaper seats would help', 'In May 2024, a survey of 2,016 adults in Great Britain for Norwich Theatre found that 55% said lower prices would encourage them to go more often. If you have cheaper seats, say so every time.', ['Cultural experiences research (Norwich Theatre)', 'https://norwichtheatre.org/britons-missing-vital-cultural-experiences-finds-new-research-by-norwich-theatre']],
+      ['Panto starts early', '“Pantomime near me” begins to climb in September and peaked every December from 2022 to 2025, at more than five times its average month.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for families and groups who book together. Instagram for rehearsals, sets and cast.'],
+      ['How often', 'Three or four a week in a run, one or two between shows.'],
+    ],
+    dates: [
+      ['Spring season', 'February to April', 'Early January', 'One post per show, with the full price'],
+      ['May half term, most of England', '31/05 to 04/06/2027', 'Late April', 'What suits which age, and how long it lasts'],
+      ['Summer', 'July and August', 'Early June', 'Workshops, and where you’re touring'],
+      ['Panto', 'November to January', 'Early September', 'Dates, relaxed shows and school bookings'],
+    ],
+    drafts: [
+      ['[Show] in two sentences', 'It’s about [plot, without the ending]. It lasts [length] with [interval or not], and it’s right for [ages] because [reason].', 'A rehearsal photo everyone’s agreed to', 'When tickets go on sale', 'Mention strobes, loud bangs and strong language.'],
+      ['Room tonight', 'There are [number] seats left for [show] at [time], from [price] with fees included. Book at [link], or pay at the door until [time].', 'The view from one of those seats', 'By lunchtime', 'Take it down when they’ve gone.'],
+      ['Our cheapest seats', 'You can see [show] for [price] if you [condition]. They’re [where they are], and you can [see or not see] the whole stage.', 'The stage from that seat', 'The first week of sales', 'Be honest about pillars.'],
+      ['How relaxed shows work', 'On [date] the lights stay [level], the doors [open or closed] and you can [what’s different]. Bring [items]. Questions? Ask [name] on [number].', 'The quiet space, empty', 'Six weeks before', 'Have your access team read it.'],
+      ['A job you don’t see', '[Name] is our [job]. By the time you sit down, they’ve already [task] and [task].', 'Their hands or their desk', 'In rehearsals', 'Leave codes, keys and alarm panels out of shot.'],
+      ['Home by [time]', '[Show] finishes at [time]. The last [bus or train] to [place] is at [time], from [stop]. That’s [minutes] on foot.', 'The front of the building at night', 'The week it opens', 'Check the timetable that week.'],
+    ],
+  },
+  'musicians-and-bands': {
+    lead: 'Fans find gigs on your page and through their friends. So make the page right first, then make each gig easy to pass on.',
+    facts: [
+      ['They look at your page', 'In early 2025 the Music Fans’ Voice survey heard from more than 8,000 people in the UK. 82% found events through an artist’s or venue’s profile. They chose to take part, so expect keen fans.', ['Music Fans’ Voice report (Promotion Centre)', 'https://promotioncentre.co.uk/blog/music-fans-voice-report-highlights-strong-support-for-live-music-sector/']],
+      ['Then they tell a friend', 'In the same survey, 68% relied on recommendations from friends and family. A post with one date and one town is easier to forward than a tour poster.', ['Music Fans’ Voice report (Promotion Centre)', 'https://promotioncentre.co.uk/blog/music-fans-voice-report-highlights-strong-support-for-live-music-sector/']],
+      ['Weddings in January, gigs in summer', '“Wedding band” peaked in January in all four years. “Gigs near me” is highest in June and July, and “music festivals” in June.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for clips. Facebook for gig dates and private bookings. Use Discord if your fans like to talk to each other.'],
+      ['How often', 'Each gig at least twice: when it’s announced and on the day. Add one clip a week if you can.'],
+    ],
+    dates: [
+      ['Wedding bookings', 'January', 'Late December', 'A clip of the first dance, and your free dates'],
+      ['Independent Venue Week', '25 to 31/01/2027', 'Early January', 'The small venue you love, and when you’re there'],
+      ['Festivals', 'June to August', 'Late March', 'Your day, your stage and your time'],
+      ['Autumn dates', 'September to November', 'Early July', 'One post for each town'],
+      ['Parties', 'December', 'Early September', 'What you play and which nights are left'],
+    ],
+    drafts: [
+      ['[Town], [date]', 'We’re at [venue] in [town] on [date]. Doors [time], us at [time]. Tickets are [price] with fees, from [link]. [Support act] are on first, so come early.', 'You, playing', 'When it’s announced', 'Add the age limit.'],
+      ['New song', 'It’s called [title]. We wrote it about [subject] in [place], and it took [length of time]. Hear it at [link].', 'Where you wrote it', 'Release day', 'Agree who’s credited first.'],
+      ['Book us', 'We play [style] for [events]. You get [number] of us for [length], we need [space and power], and it’s [price] within [distance].', 'You at an event, with permission', 'January', 'Say if travel costs extra.'],
+      ['Last night', '[Town], you sang [song] louder than we did. Thank you to [venue] and to [name] on sound. Next stop is [town] on [date].', 'The room, from the stage', 'The morning after', 'Pick a wide shot over close-ups of the crowd.'],
+      ['How this one goes', 'The [part] in [song] is played on [instrument]. It’s just [simple explanation]. Here’s [length] of it, slowly.', 'Hands on the instrument', 'Between gigs', 'Film it yourself so you own the clip.'],
+      ['Tickets have moved', '[Gig] on [date] is now at [new venue]. Your ticket [still works or not]. If you can’t make it, ask [seller] for a refund by [date].', 'Plain words, large', 'The day you know', 'Pin it until the gig’s over.'],
+    ],
+  },
+  'private-clinics': {
+    lead: 'A lot more people are open to private care than know how it works or what it costs. If you explain those two things clearly, you’ll be more use than most.',
+    facts: [
+      ['Most would consider it', 'Public First asked 2,086 people for the private hospitals’ trade body in 2026. 71% would consider private healthcare if they needed treatment, and 40% said they were likely to use it in the next year.', ['Going Private 2026 (IHPN)', 'https://www.ihpn.org.uk/going-private-2026-headline-findings/']],
+      ['Fewer know the cost', 'In the same research, 41% said they were familiar with what it costs, and 49% would know where to go for more information.', ['How much do people know? (IHPN)', 'https://www.ihpn.org.uk/going-private-2026-how-much-do-people-know-about-private-healthcare/']],
+      ['One in six used it last year', 'Healthwatch England’s poll of 2,593 adults, in autumn 2025, found that 16% had used private health services in the past year. It was 9% in 2023.', ['Two-tier healthcare (Healthwatch England)', 'https://www.healthwatch.co.uk/news/2026-03-16/two-tier-healthcare-increases-confidence-timely-access-remains-low']],
+      ['January for health checks', 'Searches for “health check” are highest in January, about a quarter above the average month.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Facebook for local patients and families. Instagram for meeting the team. LinkedIn, which we’re still adding, for employers.'],
+      ['How often', 'Once a week, checked by a clinician. It’s better to post less than to correct something later.'],
+    ],
+    dates: [
+      ['Health checks', 'January', 'Early December', 'Who a check helps, what it finds and what it can’t'],
+      ['Travel health', 'May to July', 'Early March', 'How many weeks ahead to come'],
+      ['Sun and skin', 'June to August', 'Mid May', 'What to look for, and when to be seen'],
+      ['Winter hours', 'December', 'Late November', 'When you’re shut and who to call'],
+    ],
+    drafts: [
+      ['What you’ll pay', 'A first appointment is [price] for [length]. That includes [items]. Tests cost extra: [test] is [price]. [How you agree each test with the patient first].', 'The price list, easy to read', 'Every quarter', 'Match it to your website.'],
+      ['Meet Dr [name]', 'Dr [name] is a [job title] who trained in [place]. They’re here on [days], and people often ask them about [topic].', 'A plain portrait', 'When someone joins', 'Check their entry on the GMC register.'],
+      ['How long is the wait?', 'This week, the next [type of appointment] is on [day]. If your symptoms are [warning signs], don’t wait for us. [What to do].', 'The empty waiting room', 'Mondays', 'Change it as soon as it’s wrong.'],
+      ['Should I have a health check?', 'It might help if [who it suits]. It probably won’t if [who it doesn’t]. The NHS offers [service] free to [group], so look at that first.', 'A blood pressure monitor', 'January', 'Ask a clinician to approve it.'],
+      ['After your appointment', 'We’ll send [what] to you within [time]. [What you send to their GP, and how they agree to it]. If you need [next step], we’ll explain [options and costs].', 'A letter with nothing on it', 'Any week', 'No real letters, even blurred.'],
+      ['We’re closed on [dates]', 'We’ll be back on [date]. Until then, call [number] for advice, or [emergency number] if it can’t wait. For repeat [items], ask by [date].', 'Your front door', 'Two weeks before', 'Give the right numbers for your nation.'],
+    ],
+  },
+  'wedding-venues': {
+    lead: 'Once a couple gets in touch, it often moves fast. The work your posts do comes before that, when they’re deciding which three places to write to.',
+    facts: [
+      ['Four weeks to decide', 'Bridebook’s 2026 report uses data from more than 7,000 UK couples. 79% booked their venue within four weeks of first contact. The report doesn’t say how the couples were chosen, and Bridebook sells to venues.', weddingReport],
+      ['Money runs over', 'Hitched asked 2,020 newlyweds about weddings in 2025. The average came to £21,990, and 56% had gone over budget. A clear total from you is a kindness.', ['Average cost of a wedding (Hitched)', 'https://www.theknotww.com/press-releases/the-average-cost-of-a-wedding-in-2026-around-21990-according-to-hitched']],
+      ['January, then August', '“Wedding venues near me” is highest in January, about 30% above average, with another rise in July and August. “Wedding fairs near me” peaks in January too, and climbs again in September.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for the look of the place. Facebook for parents, open days and local suppliers. Pinterest is popular for weddings, and we’re still adding it.'],
+      ['How often', 'Three a week from January to March, then one or two. Pin your prices and free dates to the top.'],
+    ],
+    dates: [
+      ['New year enquiries', 'January', 'Early December', 'Prices, free dates and your next open day'],
+      ['Spring open day', 'March', 'Late January', 'When to come, and who you’ll meet'],
+      ['Summer weddings', 'May to September', 'Early April', 'Real days, with everyone’s permission'],
+      ['Autumn fairs', 'September and October', 'Mid August', 'Your stand, and one thing to see there'],
+    ],
+    drafts: [
+      ['The full cost for [number] guests', 'A [day] in [month] for [number] people is [total]. That covers [list]. It doesn’t cover [list]. The deposit is [amount], and here’s what happens if you cancel: [link].', 'The room set for that number', 'January', 'Include every charge they can’t avoid.'],
+      ['Dates we still have', 'In [year], we’re free on [dates]. [Cheapest day] costs [price] less than a Saturday.', 'A calendar page', 'Once a month', 'Take off dates as they go.'],
+      ['Plan B', 'If it rains, you’ll marry in [place] and have photos at [place]. We decide by [time] on the day, with [who].', 'The indoor space, honestly lit', 'Spring', 'Don’t hide a marquee charge.'],
+      ['[Names] in [month]', '[Names] chose [detail] and [detail]. Their favourite moment was [their words]. Photo by [photographer].', 'One picture they’ve both approved', 'Four weeks after', 'Ask the photographer as well as the couple.'],
+      ['Come and look round', 'We’re open on [date] from [time] to [time]. You’ll meet [people], and [how you follow up]. Tell us if you need [access].', 'The door, open', 'Five weeks before', 'Say how you’ll follow up, and stick to it.'],
+      ['Who we work with', 'You can bring your own [suppliers]. For [service], you need to use [name], because [reason]. They charge [price].', 'The kitchen or the stage', 'Any month', 'Say if you earn a commission.'],
+    ],
+  },
+  'clothing-brands': {
+    lead: 'Over half of UK adults say social media influences the clothes they buy. Whether they keep them is about fit and cloth, so give people the facts before they order.',
+    facts: [
+      ['Many say it sways what they buy', 'Oxfam’s survey of 3,037 UK adults, in July 2026, found that 57% say social media influences the clothes they buy.', ['State of Style (Censuswide for Oxfam)', 'https://www.oxfam.org.uk/documents/1141/Oxfam_SHS_State_of_Style_Report.pdf']],
+      ['Even when they weren’t looking', 'In the same survey, 64% had bought clothes they weren’t looking for after seeing them on social media, an app or a shopping site. Help people choose well before they order.', ['State of Style (Censuswide for Oxfam)', 'https://www.oxfam.org.uk/documents/1141/Oxfam_SHS_State_of_Style_Report.pdf']],
+      ['Sizes don’t match', 'Popsy, a clothing brand, asked 1,813 of its own customers in June 2026. 73% had returned something they bought online in the past year because it didn’t fit as they expected, and only 1% said their size was the same from brand to brand.', ['Fit report 2026 (Popsy Clothing)', 'https://www.popsyclothing.co.uk/blogs/news/popsy-fit-fix-report-2026-online-clothing-sizing-uk']],
+      ['Coats in September', '“Winter coats” reaches two and a half times its average in September. “Summer dresses” peaks between May and July, and “party dresses” peaked every November.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Instagram for outfits and fabric. Facebook for your shop’s regulars. TikTok and Pinterest matter in fashion, and we’re still working on both.'],
+      ['How often', 'Three or four a week. One new thing, one way to wear it, one honest answer about fit.'],
+    ],
+    dates: [
+      ['Wedding guests', 'April to July', 'Early March', 'Lengths, sleeves and what to do about shoes'],
+      ['Summer', 'May to July', 'Mid April', 'Linen, cotton and how to wash them'],
+      ['Coats and knits', 'September to November', 'Late August', 'Weight, lining and room for a jumper'],
+      ['Party clothes', 'November and December', 'Mid October', 'The last day to order, and to swap a size'],
+    ],
+    drafts: [
+      ['How the [item] fits', '[Name] is [height] and wears a [size]. [Name] is [height] and wears a [size]. It’s [snug or loose] on the [part], so if you’re between sizes, go [up or down].', 'Two or three real people', 'With each new style', 'Get their agreement, and don’t retouch.'],
+      ['What it’s made of', 'The [item] is [percentage] [fibre] and [percentage] [fibre]. It feels [description], it [creases or doesn’t], and you wash it at [temperature].', 'The cloth, very close', 'Every week', 'Copy the figures from the label.'],
+      ['Three ways with one [item]', 'With [item] for [place]. With [item] for [place]. With [item] when it’s cold. I’d start with [choice].', 'The three outfits, laid flat', 'Midweek', 'Tag any brand you were given things by.'],
+      ['Back in stock', 'The [item] is back in [sizes]. We have [number] of each. It’s [price], and postage is [price] or free if you collect.', 'It on a hanger', 'The day it lands', 'Update it when a size goes.'],
+      ['Where it comes from', 'This [item] was [made or finished] in [place] by [maker]. We know that because [proof]. We don’t yet know [gap], and [what you’re doing about it].', 'The label or the workshop', 'Once a month', 'Don’t use “sustainable” or “ethical” to sum it up.'],
+      ['Sending it back', 'Bought it online? You have [number] days to tell us, then [number] to send it. Postage is [who pays]. In the shop, we [your policy].', 'A parcel and a label', 'December and January', 'Don’t offer less than the law does.'],
     ],
   },
 };

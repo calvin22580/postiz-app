@@ -70,7 +70,7 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
         <ul class="findings">
           ${page.facts.map(([h, p, from]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p>${source(esc, from)}</li>`).join('\n          ')}
         </ul>
-        <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
+        <p class="fine">Sources checked on ${t.checked ?? INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
       </section>
 
       <section id="ideas">
