@@ -183,6 +183,8 @@ describe('facts from a website', () => {
     const ending = (...days: (string | null)[]) => lookedOver(facts.map((f, i) => ({ ...f, trueUntil: days[i] ?? null })), { repeats: [{ fact: 2, keep: 1, disagree: true }] });
     expect(ending('2027-01-31', '2027-02-28')[0]).toMatchObject({ trueUntil: '2027-01-31', otherUntil: '2027-02-28' });
     expect(ending(null, '2027-01-31').map((f) => f.otherValue)).toEqual([null, null, null, null]);
+    const news = facts.map((f, i) => (i === 1 ? { ...f, category: 'news' as const, trueUntil: '2027-02-20' } : f));
+    expect(lookedOver(news, { repeats: [{ fact: 2, keep: 1, disagree: true }] })[0].otherValue).toBe(lines[1]);
 
     // what the owner said yes to is number 5 here
     expect(left([[1, 5], [5, 4]], settled)).toEqual([[2, null, null], [3, null, null]]);
@@ -413,7 +415,9 @@ describe('the facts bank', () => {
     ['Boiler service £1275', 'Boiler service: £1,275.00 inc VAT', 'Annual boiler service costs £1,275'].forEach((line) =>
       expect([line, repeatsFact(line, service275)]).toEqual([line, true])
     );
-    ['Boiler service £1250', 'Boiler service', 'New radiators £1,275 a pair'].forEach((line) =>
+    // another price, another service, or the same length of another thing
+    expect(repeatsFact('60 minute massage', 'A 60 minute massage costs £50')).toBe(false);
+    ['Boiler service £1250', 'Boiler service', 'New radiators £1,275 a pair', 'Annual gas fire service £1,275'].forEach((line) =>
       expect([line, repeatsFact(line, service275)]).toEqual([line, false])
     );
   });
@@ -439,21 +443,18 @@ describe('the facts bank', () => {
     expect(await used({ ...before, status: 'replaced' }, stored({ ...now, status: 'confirmed' }))).toEqual(['highlights £250', 'highlights £300', 'learned £250']);
   });
 
-  it('gives the usual price back once the one that took its place has ended', async () => {
-    vi.useFakeTimers({ now: NOW });
+  it("doesn't let the profile repeat what has ended", async () => {
     const { service } = bank([
-      stored({ id: 'jan', category: 'price', value: 'A cut costs £20', otherValue: 'A cut costs £35', status: 'confirmed', trueUntil: '2027-01-31' }),
-      stored({ id: 'usual', category: 'price', value: 'A cut costs £35', status: 'replaced', replacedById: 'jan' }),
+      stored({ id: 'a', category: 'offer', value: 'Free delivery on all orders', status: 'confirmed', trueUntil: '2027-01-31' }),
+      stored({ id: 'b', category: 'price', value: 'A cut costs £35', status: 'replaced' }),
+      stored({ id: 'c', category: 'price', value: 'A cut costs £20 in January', status: 'confirmed', trueUntil: '2027-01-31' }),
     ]);
-    const lines: CaptionFact[] = [{ id: 'highlights.0', field: 'highlights', value: 'A cut costs £35' }];
-    const used = async (day: string | null) => (await service.forPosts('org', lines, day)).map((f) => f.value);
-    expect(await used('2027-01-31')).toEqual(['A cut costs £20']);
-    expect(await used('2027-02-01')).toEqual(['A cut costs £35']);
-    expect(await used(null)).toEqual(['A cut costs £35']);
-    const found = [{ category: 'price', value: 'A cut costs £35', quote: 'Cuts: £35' }] as never[];
-    expect((await service.unanswered('org', found)).unanswered).toHaveLength(0);
-    vi.setSystemTime(new Date('2027-02-01T12:00:00Z'));
-    expect((await service.unanswered('org', found)).unanswered).toHaveLength(1);
+    const lines = ['Free delivery on all orders over the bank holiday', 'Cut £35', 'Walk in any day'];
+    const used = async (day: string | null) =>
+      (await service.forPosts('org', lines.map((value, i) => ({ id: `highlights.${i}`, field: 'highlights', value })), day)).map((f) => f.value);
+    expect(await used('2027-01-31')).toEqual([lines[0], lines[2], 'Free delivery on all orders', 'A cut costs £20 in January']);
+    expect(await used('2027-02-01')).toEqual([lines[2]]);
+    expect(await used(null)).toEqual([lines[2]]);
   });
 
   it('refuses to confirm prices and dates together with others', async () => {

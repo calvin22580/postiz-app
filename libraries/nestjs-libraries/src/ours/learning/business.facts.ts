@@ -147,16 +147,22 @@ export const similarFacts = (a: { category: string; value: string }, b: { catego
   return a.category === b.category ? both / Math.min(wa.size, wb.size) >= 0.8 : both / Math.max(wa.size, wb.size) >= 0.8;
 };
 
-// Whether a line repeats something the owner told us isn't right: most of its
-// words. What it says besides that doesn't save it. With the same number in
-// both, such as a price, the shorter one decides, because a profile says it in
-// fewer words.
+const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
+const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
+
+// Whether a line repeats something the owner told us isn't right: all of its
+// numbers and most of its words. What it says besides that doesn't save it.
+// With the same price in both the shorter one decides, because a profile says
+// it in fewer words.
 export const repeatsFact = (line: string, wrong: string) => {
   const [said, have] = [wrong, line].map((s) => wordsOf(s.replace(NUMBER, ' ')));
   if (!said.size) return false;
-  if (!numbers(wrong).length) return inBoth(said, have) / said.size >= 0.8;
-  const [few, many] = [numbers(wrong), numbers(line)].sort((a, b) => a.length - b.length);
-  return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.6;
+  if (!prices(wrong).length) {
+    const inLine = numbers(line);
+    return numbers(wrong).every((n) => inLine.includes(n)) && inBoth(said, have) / said.size >= 0.8;
+  }
+  const [few, many] = [prices(wrong), prices(line)].sort((a, b) => a.length - b.length);
+  return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.75;
 };
 
 // Why a fact can't be suggested, or nothing when it can.
@@ -272,7 +278,9 @@ export type SettledFact = { id: string; category: string; value: string; trueUnt
 // The second look can only leave facts out. When two can't both be right, the
 // one that stays carries what the other says, so that the owner is asked. It
 // asks about one other at most: a third stays a fact of its own. What holds for
-// a while, such as a January price, doesn't take the place of what always does.
+// a while, such as a January price, doesn't go against what always does. News
+// does: only we gave it a last day.
+const forAWhile = (f: { category: string; trueUntil: string | null }) => !!f.trueUntil && f.category !== 'news';
 export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
   const all = [...facts, ...settled];
   const isNew = (n: number) => n <= facts.length;
@@ -294,7 +302,7 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
   for (const pair of pairs.filter((p) => p.disagree)) {
     const [fact, keep] = [kept(pair.fact), kept(pair.keep)].sort((a, b) => Number(isNew(b)) - Number(isNew(a)));
     if (fact === keep || !isNew(fact) || other.has(fact) || other.has(keep)) continue;
-    if (!all[fact - 1].trueUntil !== !all[keep - 1].trueUntil) continue;
+    if (forAWhile(all[fact - 1]) !== forAWhile(all[keep - 1])) continue;
     if (isNew(keep)) {
       instead.set(fact, keep);
       other.set(keep, fact);

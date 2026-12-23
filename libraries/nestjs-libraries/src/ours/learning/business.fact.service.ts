@@ -22,15 +22,6 @@ type StoredFact = Awaited<ReturnType<BusinessFactRepository['list']>>[number];
 
 const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil && f.trueUntil < day;
 
-// When a January price ends, the usual one it took the place of isn't wrong
-// any more. It can be asked about again, and the profile can say it.
-const withoutEnded = (facts: StoredFact[], ended: (f: StoredFact) => boolean) => {
-  const gone = facts.filter((f) => f.status === 'confirmed' && ended(f)).map((f) => f.id);
-  return facts
-    .filter((f) => f.status !== 'replaced' || !!f.trueUntil || !gone.includes(f.replacedById!))
-    .map((f) => (gone.includes(f.id) && !f.otherUntil ? { ...f, otherValue: null } : f));
-};
-
 @Injectable()
 export class BusinessFactService {
   private _logger = new Logger(BusinessFactService.name);
@@ -59,10 +50,7 @@ export class BusinessFactService {
   // answered for both.
   async unanswered(orgId: string, found: FoundFact[]) {
     const day = today();
-    const answered = withoutEnded(
-      await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']),
-      (f) => over(f, day)
-    );
+    const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
     const unanswered = found.filter(
       (f) =>
         !answered.some(
@@ -141,11 +129,11 @@ export class BusinessFactService {
     if (!businessLearningOn()) return profileFacts;
     try {
       const ended = (f: StoredFact) => (goodUntil ? over(f, goodUntil) : !!f.trueUntil);
-      const facts = withoutEnded(await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']), ended);
+      const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
-      // turned down or changed, and what they didn't pick of two
+      // turned down, changed or ended, and what they didn't pick of two
       const wrong = [
-        ...facts.filter((f) => f.status !== 'confirmed').map((f) => f.value),
+        ...facts.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => f.value),
         ...facts.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
       ];
       return [
