@@ -181,6 +181,13 @@ noscript .cap{padding:0 24px 20px}
   #later h4 span,#later p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #later h4 img{width:22px;height:22px}
 }
+/* a post opens when tapped, which needs the script: without it, show the words */
+@media (max-width:920px) and (scripting:none){
+  #later>div{display:block;min-height:0;background:none}
+  #later article{display:block;place-items:normal;margin:12px}
+  #later article>div{padding:12px 14px}
+  #later h4 span,#later p{position:static;width:auto;height:auto;clip-path:none}
+}
 @media (max-width:640px){
   .outcome{font-size:clamp(26px,8.4vw,44px);text-wrap:balance}
   .outcome>span:nth-child(n+2){display:inline}

@@ -17,6 +17,7 @@
   let posts;
   let editing;
   let edited = false;
+  let moved = false;
 
   function render(message, selected) {
     calendar.replaceChildren();
@@ -120,9 +121,10 @@
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
   get('reset').onclick = () => reset('Example month restored.');
-  // trade.js shows another trade's week. Edits are only replaced when the visitor picked it.
+  // trade.js shows another trade's week. An open post or an edit is only replaced when the visitor picked it.
   addEventListener('trade', ({ detail }) => {
-    if (edited && !detail.picked) return;
+    if ((edited || dialog.open) && !detail.picked) return;
+    moved = true;
     sample = weeks[detail.slug];
     reset('');
   });
@@ -131,7 +133,7 @@
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
-      if (edited || dialog.open || !Object.hasOwn(months, key)) return;
+      if (moved || edited || dialog.open || !Object.hasOwn(months, key)) return;
       sample = months[key];
       reset('');
     }).catch(() => {});

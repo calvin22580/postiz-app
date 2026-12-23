@@ -3,14 +3,15 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll } from 'vitest';
 
 export const PUBLIC = join(__dirname, '..', 'public');
 
 export function site(signUp?: 'open' | 'invitation') {
   const out = mkdtempSync(join(tmpdir(), 'kanosena-site-'));
-  cpSync(PUBLIC, out, { recursive: true });
+  // Leave out the built pages, so a page the build no longer writes is missed.
+  cpSync(PUBLIC, out, { recursive: true, filter: (file) => basename(file) !== 'index.html' });
   execFileSync(process.execPath, [join(__dirname, '..', 'build-pages.mjs'), ...(signUp ? ['--sign-up', signUp] : []), '--out', out]);
   afterAll(() => rmSync(out, { recursive: true, force: true }));
   return out;

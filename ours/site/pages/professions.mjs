@@ -1164,7 +1164,7 @@ export const professions = [
       label: 'Example funeral director',
       cards: [
         { day: 1, time: '10:00', channel: 'facebook', cp: 'You don’t have to wear black, and you don’t have to have hymns. Tell us what they were like and we’ll start there.', photo: 'funeral-directors-1', alt: 'Daffodils in a glass jar on a wooden table' },
-        { day: 3, time: '14:00', channel: 'facebook', cp: 'When someone dies at home and it was expected, ring their GP surgery first, or 111 if it’s closed. There’s no need to rush. If it wasn’t expected, ring 999. We’re here at any hour after that.', photo: 'funeral-directors-2', alt: 'A yellow dial telephone on a small wooden cabinet' },
+        { day: 3, time: '14:00', channel: 'facebook', cp: 'When someone dies at home and it was expected, ring their GP surgery first. If it’s closed, ring 111, or the out-of-hours GP in Northern Ireland. There’s no need to rush. If it wasn’t expected, ring 999. We’re here at any hour after that.', photo: 'funeral-directors-2', alt: 'A yellow dial telephone on a small wooden cabinet' },
         { day: 5, time: '10:30', channel: 'instagram', cp: 'The garden behind our chapel is open to anyone who’d like to sit for a while. You don’t need to ask.', photo: 'funeral-directors-3', alt: 'A wooden bench by an old garden wall' },
       ],
     },
@@ -1765,7 +1765,7 @@ export const professions = [
       'The person who sees your post may not be the one who can’t hear. Write for the daughter who’s tired of repeating herself, and the husband who says he’s fine.',
     ideasIntro: 'Small, familiar moments work better than equipment.',
     ideas: [
-      ['The signs', 'The television, the restaurant, the phone passed to someone else. If hearing goes suddenly, say to call a GP or 111 that day.'],
+      ['The signs', 'The television, the restaurant, the phone passed to someone else. If hearing goes suddenly, say to call a GP or 111 that day. In Northern Ireland it’s the GP out-of-hours number instead of 111.'],
       ['What the test is like', 'The booth, the beeps and how long it takes. It doesn’t hurt.'],
       ['NHS or private', 'What each one offers near you, told fairly.'],
       ['Looking after them', 'Changing a filter, drying them out, what to do if one goes quiet.'],
@@ -1847,7 +1847,7 @@ export const professions = [
       ['Ordering in time', 'How many days you need, and what bank holidays do to it.'],
       ['Old medicines', 'Bring them back. What you can take and what to do with the box.'],
       ['Who’s behind the counter', 'What the pharmacist does, and what the rest of the team can help with.'],
-      ['When it’s not for us', 'The signs that need a GP, 111 or 999.'],
+      ['When it’s not for us', 'The signs that need a GP, 111 (in Northern Ireland, the GP out-of-hours number) or 999.'],
     ],
     yearIntro: 'Written for England, where Pharmacy First covers seven conditions, and more at pharmacies with a prescriber. Each has age limits. Scotland, Wales and Northern Ireland run their own services, so change the details.',
     year: [
@@ -2318,7 +2318,7 @@ export const professions = [
     rules: [
       {
         h: 'Get a yes for every photo',
-        p: 'For under-16s, ask a parent or carer before you take it, and ask the child too. At 16 and 17 they can usually say yes for themselves if they understand, but tell their parents too. Write it down, and never leave out a child whose parents said no.',
+        p: 'For under-16s, ask a parent or carer before you take it, and ask the child too. At 16 and 17 they can usually say yes for themselves if they understand, but tell their parents too. Write it down. A child whose parents said no still joins in, but stays out of the picture.',
         src: sportPhotos,
       },
       {
@@ -3409,7 +3409,7 @@ export const professionResearch = {
       ['A familiar moment', 'If [everyday situation] has become hard work, it may be your hearing. We can test it in [time]. It costs [price or nothing]. Ring or email [details].', 'The everyday situation, without people', 'Any week', 'Say “may”, not “is”.'],
       ['Your test', 'You’ll see [name]. First we [step], then we [step]. You’ll get [result] before you leave. If you don’t need anything, we’ll say so.', 'The test room', 'January', 'Keep to what really happens.'],
       ['NHS and us', 'On the NHS near here, you can get [what’s offered] by [route]. With us, you get [difference] for [price]. Both are good choices for [who].', 'Your front door', 'Once a quarter', 'Be fair, and check the local NHS route.'],
-      ['Clean and dry', 'If yours has gone quiet, check [part] first. Clean it with [item], never [wrong item]. Still quiet? Bring it in on [day].', 'A hearing aid on a cloth', 'Once a month', 'Match the maker’s instructions. If it’s their hearing that’s suddenly dropped, not the aid, it’s a GP or 111 that day.'],
+      ['Clean and dry', 'If yours has gone quiet, check [part] first. Clean it with [item], never [wrong item]. Still quiet? Bring it in on [day].', 'A hearing aid on a cloth', 'Once a month', 'Match the maker’s instructions. If it’s their hearing that’s suddenly dropped, not the aid, it’s a GP or 111 that day, or the GP out-of-hours number in Northern Ireland.'],
       ['For the family', 'Before you say something important, [tip]. In a noisy place, [tip]. If they don’t catch it, [say it another way] instead of louder.', 'Two people at a table, from behind', 'A Sunday', 'Ask someone with hearing loss to read it.'],
       ['The first week', 'New hearing aids can make [sound] seem [effect]. That’s usual in the first [length of time]. Wear them for [advice]. If [problem], ring us.', 'A kettle or a gravel path', 'Any week', 'Have a dispenser check it.'],
     ],

@@ -18,7 +18,7 @@ aside .facts{padding:12px 26px 26px;font-size:16px;font-weight:400}
 #days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:8px 0 28px}
 #days button{padding:9px 0;border-radius:12px;background:#F1EFF6;font-weight:600;line-height:1.4;transition:background .15s}
 #days button span{display:block;font-size:14px;font-weight:500;color:var(--muted)}
-#days button:hover:enabled{background:#E4E0EE}
+#days button:hover:enabled:not([aria-pressed=true]){background:#E4E0EE}
 #days button[aria-pressed=true]{background:var(--k-ink);color:#fff}
 #days button[aria-pressed=true] span{color:var(--on-dark)}
 article h2 span{display:block;margin-bottom:4px;font-size:15px;font-weight:500;letter-spacing:0;color:var(--muted)}

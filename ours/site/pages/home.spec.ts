@@ -123,6 +123,8 @@ describe('calendar preview', () => {
     field.dispatchEvent(new Event('change'));
   };
 
+  let trade: (event: { detail: { slug: string; picked: boolean } }) => void;
+
   async function start(query = '') {
     history.replaceState(null, '', '/' + query);
     document.body.replaceChildren(...Array.from(page().body.children));
@@ -130,6 +132,8 @@ describe('calendar preview', () => {
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; };
     vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
+    // only this copy of the script may answer, not the ones from earlier tests
+    vi.stubGlobal('addEventListener', (_: 'trade', answer: typeof trade) => { trade = answer; });
     vi.resetModules();
     const modulePath = '../public/demo.js';
     await import(modulePath);
@@ -213,6 +217,31 @@ describe('calendar preview', () => {
     select('channel', 'tumblr');
     click('schedule');
     expect(edit().getAttribute('aria-label')).toBe('Edit Sunday 09:00 Tumblr post');
+  });
+
+  it('leaves the month alone while a post is open, then follows the example again', async () => {
+    await start();
+    edit().click();
+    trade({ detail: { slug: 'law-firms', picked: false } });
+    expect(get('business').textContent).toBe('Example café');
+    editor().value = 'Still the café';
+    click('cancel');
+    trade({ detail: { slug: 'law-firms', picked: false } });
+    expect(get('business').textContent).toBe('Example law firm');
+  });
+
+  it('doesn’t replace a business picked while a guide’s example is still loading', async () => {
+    await start('?example=garages');
+    expect(get('business').textContent).toBe('Example village garage');
+    let arrive = (_: unknown) => {};
+    vi.stubGlobal('fetch', () => new Promise(done => { arrive = done; }));
+    vi.resetModules();
+    const modulePath = '../public/demo.js';
+    await import(modulePath);
+    trade({ detail: { slug: 'law-firms', picked: true } });
+    arrive({ json: async () => JSON.parse(read('examples.json')) });
+    await new Promise(done => setTimeout(done));
+    expect(get('business').textContent).toBe('Example law firm');
   });
 
   it('only selects built-in examples and falls back to the café', async () => {
