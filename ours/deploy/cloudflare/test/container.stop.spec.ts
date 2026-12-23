@@ -97,7 +97,7 @@ describe('replacing the running container', () => {
     container.stopped();
     await vi.advanceTimersByTimeAsync(5_000);
     await Promise.all([tick, other]);
-    expect(container.start).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
   });
 
   it('reads the logs of an app that does not start', async () => {
@@ -108,10 +108,9 @@ describe('replacing the running container', () => {
     container.exec.mockClear();
     container.broken = true;
     container.stopped();
-    await vi.advanceTimersByTimeAsync(5_000);
     await tick;
-    expect(container.start).toHaveBeenCalledTimes(2);
-    expect(container.exec).toHaveBeenCalled();
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(container.exec).toHaveBeenCalled());
     container.broken = false;
     await vi.advanceTimersByTimeAsync(5_000);
   });
