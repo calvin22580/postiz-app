@@ -1,7 +1,9 @@
 'use client';
 // OURS: data for the hands-off month screen.
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { type Caption, usePostsToReview } from '@gitroom/frontend/ours/captions/captions.hooks';
-import { useImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { toDataUrl } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 
 export type MonthPost = Caption & {
   // what our fact check wasn't sure about in this wording
@@ -17,7 +19,7 @@ export interface MonthIdea {
   format: 'text' | 'picture' | 'video';
   // what goes out of date, or speaks for the owner
   prices: string[];
-  notice: boolean;
+  dates: string[];
   advice: string;
   // what our fact check wasn't sure about in its picture or video
   doubts: string[];
@@ -32,7 +34,6 @@ export interface Month {
   timezone: string;
   status: 'WRITING' | 'READY' | 'FAILED';
   errorMessage: string | null;
-  canRetry: boolean;
   demo: boolean;
   droppedCount: number;
   // posts closer than this to their time can't be approved any more
@@ -45,14 +46,15 @@ export interface Month {
   ideas: MonthIdea[];
 }
 
-// The latest month, and which business it belongs to (the signed-in
-// session's), as for the weekly posts.
+// The latest month the owner can use, and which business it belongs to (the
+// signed-in session's), as for the weekly posts.
 export interface MonthResponse {
   enabled: boolean;
   organizationId: string;
   month: Month | null;
-  // when the next month starts, and the day it can be written from
-  next: { start: string; from: string } | null;
+  // when the next month starts, the day it can be written from, whether
+  // there is a go left, and why the last one stopped
+  next: { start: string; from: string; canWrite: boolean; errorMessage: string | null } | null;
   usesTemplates: boolean;
 }
 
@@ -75,6 +77,18 @@ const pollMonth = (data: MonthResponse) => (data.month?.status === 'WRITING' ? 5
 export const useMonth = (enabled = true) =>
   usePostsToReview({ enabled, key: monthKey, path: '/ours/month', valid: isMonthResponse, pollEvery: pollMonth });
 
-// a post's finished video, which is made when it is first asked for
-export const useMonthVideo = (postId: string, version: string | null) =>
-  useImage(version === null ? null : `ours-month-video-${postId}-${version}`, `/ours/month/posts/${postId}/video`);
+// A post's finished video, which is made when it is first asked for: null
+// while that goes on, so it is asked for again. One that couldn't be made
+// isn't tried again until the owner says so.
+export const useMonthVideo = (postId: string, version: string | null) => {
+  const fetch = useFetch();
+  return useSWR<string | null>(
+    version === null ? null : `ours-month-video-${postId}-${version}`,
+    async () => {
+      const res = await fetch(`/ours/month/posts/${postId}/video`);
+      if (!res.ok) throw new Error('load failed');
+      return res.status === 202 ? null : toDataUrl(await res.blob());
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false, refreshInterval: (film) => (film === null ? 3000 : 0) }
+  );
+};

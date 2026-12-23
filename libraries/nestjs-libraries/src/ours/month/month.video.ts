@@ -14,13 +14,14 @@ import { CardLayer, drawCard, DrawnCard, MediaInput, mediaOf, PHOTO_SIDES, VIDEO
 const FPS = 30;
 // how long one scene takes to push the last one away
 const CHANGE = 0.35;
+// for a whole video: a stuck one can't hold up the others for longer
 const MAX_RENDER_MS = 3 * 60_000;
 
 const ffmpegPath = () => process.env.OURS_FFMPEG_PATH || 'ffmpeg';
 
-const run = (args: string[]) =>
+const run = (args: string[], signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'], timeout: MAX_RENDER_MS });
+    const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'], signal });
     let errors = '';
     child.stderr.on('data', (d) => (errors = (errors + d).slice(-2000)));
     child.on('error', reject);
@@ -53,7 +54,7 @@ interface Scene {
 // One scene as its own small file, starting with the last scene being pushed
 // away. Making them one at a time keeps a long video within a small server's
 // memory.
-const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scene) => {
+const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scene, signal: AbortSignal) => {
   const inputs: string[] = [];
   const filters: string[] = [];
   let index = 0;
@@ -102,7 +103,7 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
   let end = `s${card.layers.length}`;
   if (n) {
     const last = path.join(dir, `${n - 1}-last.png`);
-    await run(['-y', '-loglevel', 'error', '-sseof', '-0.2', '-i', path.join(dir, `${n - 1}.mp4`), '-update', '1', last]);
+    await run(['-y', '-loglevel', 'error', '-sseof', '-0.2', '-i', path.join(dir, `${n - 1}.mp4`), '-update', '1', last], signal);
     const before = await input(await readFile(last), CHANGE + 0.1);
     filters.push(`[${before}:v]format=gbrp,setsar=1[before]`);
     filters.push(`[before][${end}]xfade=transition=slideup:duration=${CHANGE}:offset=0[changed]`);
@@ -117,21 +118,22 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-threads', '2',
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     path.join(dir, name),
-  ]);
+  ], signal);
   return name;
 };
 
 const renderVideo = async (scenes: Scene[]): Promise<Buffer> => {
+  const signal = AbortSignal.timeout(MAX_RENDER_MS);
   const dir = await mkdtemp(path.join(tmpdir(), 'ours-month-video-'));
   try {
     const files: string[] = [];
     for (const [n, scene] of scenes.entries()) {
       try {
-        files.push(await renderScene(dir, n, scene));
+        files.push(await renderScene(dir, n, scene, signal));
       } catch (e) {
         // a clip that can't be played gives way to the photo it was made from
         if (!scene.clip) throw e;
-        files.push(await renderScene(dir, n, { ...scene, clip: null }));
+        files.push(await renderScene(dir, n, { ...scene, clip: null }, signal));
       }
     }
     const list = path.join(dir, 'scenes.txt');
@@ -141,7 +143,7 @@ const renderVideo = async (scenes: Scene[]): Promise<Buffer> => {
       '-y', '-loglevel', 'error', '-f', 'concat', '-i', list,
       '-f', 'lavfi', '-t', scenes.reduce((sum, s) => sum + s.seconds, 0).toFixed(2), '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
       '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', out,
-    ]);
+    ], signal);
     return await readFile(out);
   } finally {
     await rm(dir, { recursive: true, force: true });

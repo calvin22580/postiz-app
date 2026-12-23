@@ -18,7 +18,7 @@ vi.mock('./month.video', () => ({ ideaVideo: makeVideo }));
 import { factsFromProfile } from '../captions/caption.plan';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
-import { MonthMediaService } from './month.media.service';
+import { MonthMediaService, VideoNotReady } from './month.media.service';
 import { Month, MonthIdea } from './month.plan';
 import { MonthRepository } from './month.repository';
 import { MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
@@ -65,7 +65,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const usages = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
   const channels = { getIntegrationsList: vi.fn(async (): Promise<any[]> => []) };
   const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
-  const plans = { assertActive: vi.fn(async () => undefined) };
+  const plans = { assertCanWriteMonth: vi.fn(async () => undefined) };
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
@@ -102,7 +102,7 @@ describe('starting a month', () => {
     await expect(service.startWriting('org-1', 'org-2')).rejects.toMatchObject({ status: 409 });
     await expect(makeService([], null).service.startWriting('org-1', 'org-1')).rejects.toThrow('Set up your business profile');
     await expect(makeService([], { status: 'READY', fields: { location: claims('Exampletown') } }).service.startWriting('org-1', 'org-1')).rejects.toThrow('Add your business name');
-    plans.assertActive.mockRejectedValueOnce(new Error('Your plan has ended'));
+    plans.assertCanWriteMonth.mockRejectedValueOnce(new Error('Your plan has ended'));
     await expect(service.startWriting('org-1', 'org-1')).rejects.toThrow('Your plan has ended');
     expect(repo.claimMonth).not.toHaveBeenCalled();
   });
@@ -127,7 +127,7 @@ describe('starting a month', () => {
 
     const ready = makeService([row({ monthStart: '2027-01-04' })]);
     await expect(ready.service.startWriting('org-1', 'org-1')).rejects.toThrow('from 22/01/2027');
-    expect((await ready.service.getMonth('org-1')).next).toEqual({ start: '2027-02-01', from: '2027-01-22' });
+    expect((await ready.service.getMonth('org-1')).next).toEqual({ start: '2027-02-01', from: '2027-01-22', canWrite: true, errorMessage: null });
     vi.setSystemTime(new Date('2027-01-22T10:00:00Z'));
     vi.spyOn(ready.service, 'runWriting').mockResolvedValue(undefined);
     await ready.service.startWriting('org-1', 'org-1');
@@ -137,9 +137,25 @@ describe('starting a month', () => {
   it('stops paying for a month that keeps failing', async () => {
     const failed = row({ status: 'FAILED', attempts: MONTH_ATTEMPTS, plan: null, errorMessage: 'It broke.' });
     const { service, repo } = makeService([failed]);
-    repo.claimMonth.mockResolvedValue(null);
     await expect(service.startWriting('org-1', 'org-1')).rejects.toThrow('get in touch');
-    expect((await service.getMonth('org-1')).month).toMatchObject({ canRetry: false, errorMessage: 'It broke.' });
+    expect(repo.claimMonth).not.toHaveBeenCalled();
+    expect(await service.getMonth('org-1')).toMatchObject({ month: { errorMessage: 'It broke.' }, next: { canWrite: false, errorMessage: null } });
+    // a new start date on Monday doesn't bring three more goes at once
+    vi.setSystemTime(new Date('2027-01-11T10:00:00Z'));
+    expect((await service.getMonth('org-1')).next).toMatchObject({ start: '2027-01-18', canWrite: false });
+    vi.setSystemTime(new Date('2027-01-13T10:00:00Z'));
+    expect((await service.getMonth('org-1')).next).toMatchObject({ start: '2027-01-18', canWrite: true });
+  });
+
+  it('keeps showing the month the owner has when the next one fails', async () => {
+    vi.setSystemTime(new Date('2027-01-25T10:00:00Z'));
+    const { service } = makeService([
+      row({ id: 'm2', monthStart: '2027-02-01', status: 'FAILED', plan: null, errorMessage: 'It broke.', startedAt: new Date() }),
+      row({ monthStart: '2027-01-04' }),
+    ]);
+    expect(await service.getMonth('org-1')).toMatchObject({
+      month: { id: 'm1', status: 'READY' }, next: { start: '2027-02-01', canWrite: true, errorMessage: 'It broke.' },
+    });
   });
 
   it('gives up on one that a restart left half written', async () => {
@@ -236,20 +252,44 @@ describe('showing a month', () => {
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
     const { month: shown } = await service.getMonth('org-1');
-    expect(shown).toMatchObject({ lastDay: '2027-02-07', held: plan.held, questions: plan.questions, doubts: ['Nobody checked it'], canRetry: true });
-    expect(shown?.ideas.map((i) => [i.id, i.date, i.prices, i.notice, i.advice, i.doubts, i.posts.map((p: any) => [p.id, p.doubts])])).toEqual([
-      ['i01', '2027-01-12', [], false, 'How to keep bread', ['Is that right?'], [['d1', ['We couldn’t find this in your profile: "free delivery". The facts only name collection.']]]],
+    expect(shown).toMatchObject({ lastDay: '2027-02-07', held: plan.held, questions: plan.questions, doubts: ['Nobody checked it'] });
+    expect(shown?.ideas.map((i) => [i.id, i.date, i.prices, i.dates, i.advice, i.doubts, i.posts.map((p: any) => [p.id, p.doubts])])).toEqual([
+      ['i01', '2027-01-12', [], [], 'How to keep bread', ['Is that right?'], [['d1', ['We couldn’t find this in your profile: "free delivery". The facts only name collection.']]]],
       // the owner has written that one again since
-      ['i02', '2027-01-14', ['A loaf is £4.50.', 'Six for £24.'], true, '', [], [['d2', []]]],
+      ['i02', '2027-01-14', ['A loaf is £4.50.', 'Six for £24.'], ['Keep a loaf'], '', [], [['d2', []]]],
     ]);
+  });
+
+  it('lists every line with a price or a date once, whichever channel says it', async () => {
+    const plan = month({ ideas: [idea({ platforms: ['facebook', 'instagram'] as never })] });
+    const { service, captions } = makeService([row({ plan })]);
+    captions.show.mockResolvedValue({
+      captions: [
+        { id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'A bun is 50p.\nHalf price after 4pm, until 14 January. We may be busy.' },
+        { id: 'd2', monthIdea: 'i01', platform: 'instagram', editedAt: null, text: 'Buns: 50p each. 10% off for students.\nOrder by the 9th.' },
+      ],
+      status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
+    });
+    const { month: shown } = await service.getMonth('org-1');
+    expect(shown?.ideas[0].prices).toEqual(['A bun is 50p.', 'Half price after 4pm, until 14 January.', '10% off for students.']);
+    expect(shown?.ideas[0].dates).toEqual(['Half price after 4pm, until 14 January.', 'Order by the 9th.']);
   });
 
   it('shows a video, and only a video, where one is asked for', async () => {
     const { service, captions } = makeService();
-    expect((await service.getVideo('org-1', 'd1')).mime).toBe('video/mp4');
+    expect((await service.getVideo('org-1', 'd1'))?.mime).toBe('video/mp4');
     expect(captions.getGraphic).toHaveBeenCalledWith('org-1', 'd1', false);
     captions.getGraphic.mockResolvedValueOnce({ image: Buffer.from('png'), mime: 'image/png' });
     await expect(service.getVideo('org-1', 'd1')).rejects.toMatchObject({ status: 404 });
+    // still being made: the screen asks again
+    captions.getGraphic.mockRejectedValueOnce(new VideoNotReady());
+    expect(await service.getVideo('org-1', 'd1')).toBeNull();
+    captions.getGraphic.mockRejectedValueOnce(new Error('no ffmpeg'));
+    await expect(service.getVideo('org-1', 'd1')).rejects.toThrow('no ffmpeg');
+    captions.getGraphic.mockClear();
+    vi.stubEnv('OURS_MONTH', undefined);
+    await expect(service.getVideo('org-1', 'd1')).rejects.toMatchObject({ status: 404 });
+    expect(captions.getGraphic).not.toHaveBeenCalled();
   });
 });
 
@@ -283,6 +323,22 @@ describe('a month’s pictures and videos', () => {
     profile.updatedAt = new Date('2027-01-07');
     await render('i01');
     expect(makeVideo).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops waiting for a slow video before the request would end, and keeps it for the next one', async () => {
+    const { render } = makeMedia([video('i01')]);
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    let finish: (video: Buffer) => void = () => undefined;
+    makeVideo.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const late = expect(render('i01')).rejects.toBeInstanceOf(VideoNotReady);
+    await vi.advanceTimersByTimeAsync(41_000);
+    await late;
+    const next = render('i01');
+    await vi.advanceTimersByTimeAsync(1);
+    finish(Buffer.from('slow'));
+    expect((await next)!.image.toString()).toBe('slow');
+    expect(makeVideo).toHaveBeenCalledOnce();
   });
 
   it('never makes two at once, and tries again after a failure', async () => {

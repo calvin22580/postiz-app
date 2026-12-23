@@ -198,6 +198,12 @@ describe('the summary', () => {
     expect(layouts.find((g) => g.key === 'photo')).toMatchObject({ label: 'Your photo', posts: 4 });
     expect(layouts.reduce((n, g) => n + g.posts, 0)).toBe(30);
   });
+
+  it('leaves a hands-off month’s own pictures out of the layouts', () => {
+    const list = posts(30).map((p, i) => (i < 4 ? { ...p, monthIdea: 'i01' } : p));
+    const layouts = summarise(list, 'Europe/London').dimensions.find((d) => d.key === 'layout')!.groups;
+    expect(layouts.reduce((n, g) => n + g.posts, 0)).toBe(26);
+  });
 });
 
 describe('PerformanceService', () => {

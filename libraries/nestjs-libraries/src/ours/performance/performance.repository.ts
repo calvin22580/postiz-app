@@ -46,6 +46,7 @@ export class PerformanceRepository {
         graphicLayout: true,
         graphicPath: true,
         photoId: true,
+        monthIdea: true,
       },
     });
   }

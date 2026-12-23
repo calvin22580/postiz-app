@@ -9,19 +9,24 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | Part | File | What it does |
 | --- | --- | --- |
 | Tables | `OursMonth`, and `monthIdea` on `OursCaptionDraft` | One row for each month: its status, its plan (ideas, cards, scenes, drawings, what is held back) and what the Checker still doubts. Its posts are ordinary caption drafts, so editing, turning down, limits, approval and erasure are the ones the weekly posts already have |
-| Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends |
-| Pictures and videos | `ours/month/month.media.service.ts` | Draws a post's card when it is looked at. A video is made the first time it is played or approved, one at a time, and kept for the idea's other channels |
+| Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends. One that fails leaves this month on the screen, and three failed goes in a week stop there. A plan with a fair-use AI limit stops at that limit |
+| Pictures and videos | `ours/month/month.media.service.ts` | Draws a post's card when it is looked at. A video is made the first time it is played or approved, one at a time, and kept for the idea's other channels. A request waits 40 seconds at most: the video goes on being made, and the screen asks again |
 | Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
 | Screen | `apps/frontend/src/ours/month/` | "Your month" (`/month`), on the parts the weekly posts' screen shares (`useReview`, `ApproveAll`, `CaptionCard`) |
 
 What the owner sees, in this order: the whole month at a glance; one list of the prices, dates and advice to run an eye over; the ideas the Checker wasn't sure about; every idea by week, one version of its words with each channel's own underneath; and what was held back and why. A bar at the bottom of the screen approves everything together.
 
 - Only a Checker doubt keeps an idea out of the one approval, until the owner presses "It looks right". Most ideas name a price, a date or some advice, so asking about each would put the work back on the owner. They go on the one list instead.
-- "It looks right" is about the words the owner saw. If they change, it asks again.
-- "Approve the month" confirms the channels first, then approves one post at a time, each at the version on the screen. The page has to stay open meanwhile. A post with a video that nobody has played yet takes 15 to 20 seconds.
+- "It looks right" is about the words the owner saw: the card shows the channel's own wording that was in doubt. If they change, it asks again. The idea stays where it is until the page is next opened, so nothing moves while somebody reads or types.
+- "Approve the month" confirms the channels first, then approves one post at a time, each at the version on the screen. A post's picture or video is made before the post counts as approved, so a restart meanwhile leaves it waiting. The page has to stay open meanwhile. A post with a video that nobody has played yet takes 15 to 20 seconds.
 - A plan's limit on scheduled posts still counts. A free trial with fewer posts than the month has gets as far as it can, and the bar says how many are left and why.
 
-Still to come: the owner's own photos, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
+- Turning an idea down, and saying why, counts once towards what the brand memory learns, however many channels it was for.
+- "What worked" leaves a month's own pictures out of the comparison of graphic layouts.
+
+The app doesn't yet give the maker the business's earlier posts (`pastPosts`) or the ones that did well (`liked`). Only the test runner does. What it does pass on is what the owner turned down.
+
+Still to come: those two lists, the owner's own photos, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
 
 ## How a month is made
 

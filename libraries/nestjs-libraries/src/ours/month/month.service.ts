@@ -49,6 +49,7 @@ import {
   timeOfPost,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { VideoNotReady } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { doubtForOwner } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { MonthMaker, MonthMakerError, MonthMakerOutput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
@@ -64,6 +65,12 @@ export const MONTH_CHECK_FEATURE = 'month-check';
 const STALE_AFTER_MS = 45 * 60 * 1000;
 // Each go at a month is paid for, so one that keeps failing stops here.
 export const MONTH_ATTEMPTS = 3;
+// Goes that failed count for a week, so a new start date on Monday doesn't
+// bring three more at once.
+const goesUsed = (months: StoredMonth[]) =>
+  months
+    .filter((m) => m.status === OursMonthStatus.FAILED && dayjs().diff(m.startedAt, 'day') < 7)
+    .reduce((sum, m) => sum + m.attempts, 0) >= MONTH_ATTEMPTS;
 // The next month can be written this long before it starts: early enough to
 // look through, late enough to know what is going on by then.
 export const MONTH_WRITE_AHEAD_DAYS = 10;
@@ -117,12 +124,21 @@ export class MonthService {
       return { enabled: false, organizationId: orgId, month: null, next: null, usesTemplates: false };
     }
     const months = await this.months(orgId);
-    const start = nextMonthStart(captionTimezone(), months.find((m) => m.status === OursMonthStatus.READY));
+    const ready = months.find((m) => m.status === OursMonthStatus.READY);
+    const start = nextMonthStart(captionTimezone(), ready);
+    // a next month that couldn't be written doesn't hide the one the owner has
+    const failed = months[0]?.status === OursMonthStatus.FAILED ? months[0] : null;
+    const shown = (failed && ready) || months[0];
     return {
       enabled: true,
       organizationId: orgId,
-      month: months.length ? await this.present(orgId, months[0]) : null,
-      next: { start, from: dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day').format('YYYY-MM-DD') },
+      month: shown ? await this.present(orgId, shown) : null,
+      next: {
+        start,
+        from: dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day').format('YYYY-MM-DD'),
+        canWrite: !goesUsed(months),
+        errorMessage: failed && failed !== shown ? failed.errorMessage : null,
+      },
       usesTemplates: captionWriterName() === 'demo',
     };
   }
@@ -144,7 +160,7 @@ export class MonthService {
     if (!hasEnoughToWrite(facts)) {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
-    await this._planService.assertActive(orgId);
+    await this._planService.assertCanWriteMonth(orgId);
 
     const tz = captionTimezone();
     const months = await this.months(orgId);
@@ -156,11 +172,11 @@ export class MonthService {
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
     }
+    if (goesUsed(months)) {
+      throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
+    }
     const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
     if (!month) {
-      if (months.some((m) => m.monthStart === start && m.status === OursMonthStatus.FAILED && m.attempts >= MONTH_ATTEMPTS)) {
-        throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
-      }
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
@@ -235,12 +251,21 @@ export class MonthService {
   }
 
   // The finished video of one of the month's posts, made when it is asked for.
+  // Null while it is still being made: the screen asks again.
   async getVideo(orgId: string, draftId: string) {
-    const { image, mime } = await this._captionService.getGraphic(orgId, draftId, false);
-    if (!mime.startsWith('video/')) {
-      throw new HttpException('This post has no video', 404);
+    if (!isMonthEnabled()) {
+      throw new HttpException('Not found', 404);
     }
-    return { image, mime };
+    try {
+      const { image, mime } = await this._captionService.getGraphic(orgId, draftId, false);
+      if (!mime.startsWith('video/')) {
+        throw new HttpException('This post has no video', 404);
+      }
+      return { image, mime };
+    } catch (e) {
+      if (e instanceof VideoNotReady) return null;
+      throw e;
+    }
   }
 
   // The latest months. One stuck for too long (a restart, for example) counts
@@ -266,9 +291,10 @@ export class MonthService {
 
   // One entry for each idea, however many channels it went to.
   private async refused(orgId: string) {
-    const posts = await this._monthRepository.rejectedPosts(orgId, REFUSED_SHOWN);
+    const posts = await this._monthRepository.rejectedPosts(orgId, REFUSED_SHOWN * MONTH_MAX_PLATFORMS);
     return posts
       .filter((p, i) => !p.monthIdea || posts.findIndex((x) => x.weekId === p.weekId && x.monthIdea === p.monthIdea) === i)
+      .slice(0, REFUSED_SHOWN)
       .map((p) => ({
         text: p.text,
         why: REJECT_REASONS.find((r) => r.key === p.rejectReason)?.label || 'they didn’t say why',
@@ -310,7 +336,6 @@ export class MonthService {
       timezone: month.timezone,
       status,
       errorMessage,
-      canRetry: month.attempts < MONTH_ATTEMPTS,
       demo,
       droppedCount: month.droppedCount,
       minLeadMs,
@@ -323,6 +348,7 @@ export class MonthService {
           .filter((c) => c.monthIdea === idea.id)
           // the owner's own words need no second opinion from us
           .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)) }));
+        const texts = [...posts.map((p) => p.text), ...cardsOf(idea).map((c) => [c.words, ...c.points].join('\n'))];
         return {
           id: idea.id,
           date: dateOfDay(month.monthStart, idea.day),
@@ -331,8 +357,8 @@ export class MonthService {
           format: idea.format,
           // what the owner checks before saying yes to the month: prices,
           // news and dates, and advice given in their name
-          prices: priceLines([...posts.map((p) => p.text), ...cardsOf(idea).flatMap((c) => [c.words, ...c.points])]),
-          notice: idea.shape === 'notice',
+          prices: linesNaming(PRICE, texts),
+          dates: idea.shape === 'notice' ? [idea.title] : linesNaming(DATE, texts),
           advice: idea.advice,
           // the Checker's, which it wants a yes to before that idea goes out
           doubts: about(idea.id, pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
@@ -343,14 +369,26 @@ export class MonthService {
   }
 }
 
-// Every line that names a price not named in an earlier one.
-const priceLines = (texts: string[]) => {
+const PRICE = /£\s?\d+(?:[.,]\d+)*|\b\d+p\b|\b\d+\s?%|\bhalf[- ]price\b|\b\d+ for \d+\b|\bfor free\b|\bfree (?:delivery|entry|parking|quotes?|with)\b/gi;
+const DATE = new RegExp(
+  `\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:${'January February March April May June July August September October November December'
+    .split(' ')
+    .flatMap((month) => [month, month.slice(0, 3)])
+    .join('|')})\\b|\\bthe \\d{1,2}(?:st|nd|rd|th)\\b`,
+  'g'
+);
+
+// Every line that names a price or a date, from an idea's posts and then its
+// picture. Each channel says much the same, so a line that only repeats what
+// an earlier text named is left out.
+const linesNaming = (what: RegExp, texts: string[]) => {
   const named = new Set<string>();
-  return texts
-    .flatMap((text) => text.split(/(?<=[.!?])\s+|\n+/))
-    .filter((line) => {
-      const prices = (line.match(/£\s?\d+(?:[.,]\d+)*/g) || []).filter((price) => !named.has(price));
-      prices.forEach((price) => named.add(price));
-      return prices.length > 0;
-    });
+  return texts.flatMap((text) => {
+    const lines = text
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((line) => ({ line, found: line.match(what) || [] }))
+      .filter(({ found }) => found.some((x) => !named.has(x)));
+    lines.forEach(({ found }) => found.forEach((x) => named.add(x)));
+    return [...new Set(lines.map(({ line }) => line))];
+  });
 };

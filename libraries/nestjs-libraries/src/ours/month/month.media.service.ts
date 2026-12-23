@@ -2,7 +2,7 @@
 // the cards in the month's plan with the business's own name, colour and logo.
 // Like the weekly graphics, it is made when it is asked for, so it always
 // matches the profile and brand kit as they are, and says which ones it used.
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { CaptionPlatform } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -16,11 +16,22 @@ import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
 // Finished videos kept for the next channel the same idea goes to. One is
 // about a megabyte, and takes as many seconds to make as it runs.
 const VIDEOS_KEPT = 8;
+// A request gives up waiting before the servers in front of it would. The
+// video goes on being made, and is kept for whoever asks next.
+const WAIT_MS = 40_000;
+
+export class VideoNotReady extends HttpException {
+  constructor() {
+    super('We’re still making this post’s video. Approve it again in a minute.', 400);
+  }
+}
 
 @Injectable()
 export class MonthMediaService {
   private _logger = new Logger(MonthMediaService.name);
   private _videos = new Map<string, Promise<Buffer | null>>();
+  // the ones no longer being made, oldest first
+  private _finished: string[] = [];
   private _last: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -63,7 +74,7 @@ export class MonthMediaService {
       return { image, mime: 'image/png', drawnFrom };
     }
     const made = [orgId, draft.weekId, idea.id, ...Object.values(drawnFrom).map((at) => (at ? new Date(at).getTime() : '-'))].join(':');
-    const image = await this.video(made, input);
+    const image = await this.inTime(this.video(made, input));
     return image && { image, mime: 'video/mp4', drawnFrom };
   }
 
@@ -74,14 +85,24 @@ export class MonthMediaService {
     const video = this._last.then(() => ideaVideo(input));
     this._last = video.catch(() => undefined);
     this._videos.set(key, video);
-    video.catch((e) => {
-      this._videos.delete(key);
-      this._logger.error(`A month’s video could not be made (${key}): ${(e as Error)?.message}`);
-    });
-    for (const old of this._videos.keys()) {
-      if (this._videos.size <= VIDEOS_KEPT) break;
-      this._videos.delete(old);
-    }
+    video.then(
+      () => {
+        this._finished.push(key);
+        if (this._finished.length > VIDEOS_KEPT) this._videos.delete(this._finished.shift()!);
+      },
+      (e) => {
+        this._videos.delete(key);
+        this._logger.error(`A month’s video could not be made (${key}): ${(e as Error)?.message}`);
+      }
+    );
     return video;
+  }
+
+  private async inTime(video: Promise<Buffer | null>) {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new VideoNotReady()), WAIT_MS);
+    });
+    return Promise.race([video, late]).finally(() => clearTimeout(timer));
   }
 }

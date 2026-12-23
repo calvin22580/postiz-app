@@ -395,6 +395,7 @@ const makeService = () => {
     reject: vi.fn(async () => true),
     restore: vi.fn(async () => true),
     setRejectReason: vi.fn(async (): Promise<'changed' | 'unchanged' | null> => 'changed'),
+    sameIdea: vi.fn(async (): Promise<{ status: string; rejectReason: string | null }[]> => []),
     claimRewrite: vi.fn(async () => true),
     saveRewrite: vi.fn(async () => true),
     keepPrevious: vi.fn(async () => true),
@@ -1045,7 +1046,11 @@ describe('CaptionService with a hands-off month', () => {
     repo.getDraft.mockResolvedValue(draft());
     expect((await service.getGraphic('org-1', 'd1')).mime).toBe('image/png');
     expect((await service.getGraphic('org-1', 'd1', false)).mime).toBe('video/mp4');
+    monthMedia.render.mockClear();
     await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    // made before the post counts as approved, so a restart meanwhile can't
+    // leave it approved and never sent
+    expect(monthMedia.render.mock.invocationCallOrder[0]).toBeLessThan(repo.claimForApproval.mock.invocationCallOrder[0]);
     expect(monthMedia.render).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ monthIdea: 'i03' }), false);
     expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('mp4'), 'video/mp4');
     // never one of the week's graphics as well
@@ -1057,8 +1062,10 @@ describe('CaptionService with a hands-off month', () => {
     const { service, repo, monthMedia, posts } = makeService();
     repo.getDraft.mockResolvedValue(draft());
     monthMedia.render.mockRejectedValue(new Error('no ffmpeg'));
-    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toBeTruthy();
-    expect(repo.releaseApproval).toHaveBeenCalledOnce();
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({
+      status: 400, message: 'We couldn’t make this post’s picture or video. Please try again.',
+    });
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 });
@@ -1672,6 +1679,20 @@ describe('owner signals (content engine E1)', () => {
 
     await service.restore('org-1', 'd1');
     expect(signals.record).toHaveBeenLastCalledWith('org-1', { kind: 'restored', ...target });
+  });
+
+  it('keeps one tap on a month’s idea as one signal, however many channels it goes to', async () => {
+    const { service, repo, signals } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ monthIdea: 'i03' }));
+    repo.sameIdea.mockResolvedValue([{ status: 'PENDING_APPROVAL', rejectReason: null }]);
+    await service.reject('org-1', 'd1');
+    expect(signals.record).toHaveBeenCalledOnce();
+    repo.sameIdea.mockResolvedValue([{ status: 'REJECTED', rejectReason: 'tone' }]);
+    await service.reject('org-1', 'd1');
+    await service.setRejectReason('org-1', 'd1', 'tone');
+    expect(signals.record).toHaveBeenCalledOnce();
+    await service.setRejectReason('org-1', 'd1', 'salesy');
+    expect(signals.record).toHaveBeenLastCalledWith('org-1', { kind: 'reject-reason', ...target, reason: 'salesy' });
   });
 
   it('takes a reason only for a rejected post of this organisation', async () => {

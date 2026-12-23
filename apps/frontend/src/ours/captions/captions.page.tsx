@@ -982,7 +982,7 @@ export const useReview = ({ captions, availability, batch, typedOpen }: {
   return {
     channels, sandbox, setSelectedSandbox, realMode, manualOnly, platforms, picked, setPicked, report,
     checkingChannels: availability.isValidating,
-    destinationFor, brandVersion, activity, saving, typed, setKitSaving,
+    destinationFor, brandVersion, activity, reportActivity, saving, typed, setKitSaving,
     // QA R15-004: the kit changes every post's version, so it waits for
     // approvals and changes to posts on their way
     kitLocked: batch.busy || batch.reloadFailed || active.some(([, a]) => a.saving),

@@ -121,6 +121,8 @@ export interface MeasuredPost {
   // whether a graphic was attached when it was approved
   graphicLayout: string | null;
   hadGraphic: boolean;
+  // a hands-off month draws its own pictures, in none of these layouts
+  monthIdea?: string | null;
   // the attached image was one of the owner's own photos (photo touch-ups)
   hadPhoto?: boolean;
   reach: number | null;
@@ -167,9 +169,11 @@ const weekdayIndex = (date: Date, tz: string) => (dayjs(date).tz(tz).day() + 6) 
 const layoutKey = (p: MeasuredPost, tz: string) =>
   p.hadPhoto
     ? 'photo'
-    : p.hadGraphic
-      ? layoutForDay(p.graphicLayout, weekdayIndex(p.scheduledFor, tz)) || 'none'
-      : 'none';
+    : p.hadGraphic && p.monthIdea
+      ? 'month'
+      : p.hadGraphic
+        ? layoutForDay(p.graphicLayout, weekdayIndex(p.scheduledFor, tz)) || 'none'
+        : 'none';
 
 // How a group compares with the rest of the business's posts. Each post is
 // first compared with the typical post on its own platform (platforms differ

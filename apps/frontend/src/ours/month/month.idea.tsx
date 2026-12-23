@@ -21,7 +21,13 @@ import { type MonthIdea, type MonthPost, useMonthVideo } from '@gitroom/frontend
 
 export const ideaAnchor = (idea: MonthIdea) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
-export const doubtsOf = (idea: MonthIdea) => [...new Set([...idea.doubts, ...waitingPosts(idea).flatMap((p) => p.doubts)])];
+// one about a channel's own wording says which channel
+export const doubtsOf = (idea: MonthIdea) => [
+  ...new Set([
+    ...idea.doubts,
+    ...waitingPosts(idea).flatMap((p) => p.doubts.map((d) => (idea.posts.length > 1 ? `${PLATFORMS[p.platform].label}: ${d}` : d))),
+  ]),
+];
 // the post that stands for its idea: the first one still going out
 export const leadOf = (idea: MonthIdea) => idea.posts.find((p) => p.status !== 'REJECTED') || idea.posts[0];
 
@@ -86,9 +92,11 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
   // once approved, what was attached to the post
   const attached = post.status === 'APPROVED' ? post.graphic.path : null;
   const { data: still, error } = useCaptionGraphic(post.id, (attached && !video) || idea.format === 'text' ? null : version);
-  const { data: film, error: filmError } = useMonthVideo(post.id, playing && !attached ? version : null);
+  const { data: film, error: filmError, isValidating, mutate: tryAgain } = useMonthVideo(post.id, playing && !attached ? version : null);
   if (idea.format === 'text') return null;
   const src = attached || film;
+  const failed = !!filmError && !isValidating;
+  const making = playing && !src && !failed;
   const picture = video ? 'video' : 'picture';
   const name = `${picture} for “${idea.title}”`;
   return (
@@ -121,12 +129,13 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
             onClick={() => {
               setPlaying(true);
               setBig(true);
+              if (failed) void tryAgain();
             }}
-            disabled={playing && !src && !filmError}
+            disabled={making}
             aria-label={`Play the ${name}`}
             className="absolute inset-0 flex items-end justify-end p-[8px]"
           >
-            <span className={clsx('flex h-[36px] w-[36px] items-center justify-center rounded-full bg-black/70 text-white', playing && !src && !filmError && 'animate-pulse')}>
+            <span className={clsx('flex h-[36px] w-[36px] items-center justify-center rounded-full bg-black/70 text-white', making && 'animate-pulse')}>
               <PlayIcon />
             </span>
           </button>
@@ -137,7 +146,7 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
       </div>
       {video && big && !src && (
         <span role="status" className="text-[12px] leading-[1.4] text-textItemBlur">
-          {filmError ? 'We couldn’t make the video. Press play to try again.' : playing ? 'Making your video. This can take half a minute.' : 'Short video, no sound'}
+          {failed ? 'We couldn’t make the video. Press play to try again.' : making ? 'Making your video. This can take half a minute.' : 'Short video, no sound'}
         </span>
       )}
       {small && big && (
@@ -152,13 +161,15 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
 type Review = ReturnType<typeof useReview>;
 
 // Turning an idea down, or bringing it back, is the same for all its channels.
-const useForAllPosts = (posts: MonthPost[], onChanged: () => Promise<unknown>) => {
+// Until it's done, none of them can be approved with the rest.
+const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Promise<unknown>) => {
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (path: string, init: RequestInit) => {
     setBusy(true);
     setError(null);
+    for (const post of posts) review.reportActivity(post.id, { saving: true, typed: false });
     try {
       for (const post of posts) {
         const res = await fetch(`/ours/captions/${post.id}/${path}`, init);
@@ -171,6 +182,7 @@ const useForAllPosts = (posts: MonthPost[], onChanged: () => Promise<unknown>) =
     } catch {
       setError('We couldn’t confirm the change. Reload this page to check.');
     } finally {
+      for (const post of posts) review.reportActivity(post.id, null);
       setBusy(false);
     }
   };
@@ -181,18 +193,24 @@ export const IdeaCard: FC<{
   idea: MonthIdea;
   week: Pick<CaptionWeek, 'demo' | 'demoRewrites'>;
   review: Review;
+  // the posts whose time hasn't passed
+  inTime: (post: MonthPost) => boolean;
   // the owner looked at what we weren't sure about, and said yes
   checked: boolean;
   onChecked: (yes: boolean) => void;
   onChanged: () => Promise<unknown>;
-}> = ({ idea, week, review, checked, onChecked, onChanged }) => {
+}> = ({ idea, week, review, inTime, checked, onChecked, onChanged }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
   const approved = idea.posts.filter((p) => p.status === 'APPROVED').length;
   const going = waiting.length + approved;
   const doubts = waiting.length ? doubtsOf(idea) : [];
-  const turnDown = useForAllPosts(waiting, onChanged);
+  // the words shown are the ones we weren't sure about, when that's the doubt
+  const doubted = waiting.filter((p) => p.doubts.length);
+  const wordings = doubted.length ? doubted : [lead];
+  const canTurnDown = waiting.filter(inTime);
+  const turnDown = useForAllPosts(canTurnDown, review, onChanged);
   const cards = idea.posts.map((post) => ({ post, props: review.cardProps(post) }));
   const frozen = cards.some(({ props }) => props.approvingAll || props.locked);
   const inUse = idea.posts.some((p) => review.activity[p.id]);
@@ -232,13 +250,14 @@ export const IdeaCard: FC<{
             {shown.map((p) => (
               <img key={p.id} src={`/icons/platforms/${p.platform}.png`} alt={PLATFORMS[p.platform].label} className="h-[20px] w-[20px] rounded-full" />
             ))}
-            {!open && shown.length > 1 && `${PLATFORMS[lead.platform].label}’s version`}
+            {!open && shown.length > 1 && wordings.length === 1 && `${PLATFORMS[wordings[0].platform].label}’s version`}
           </span>
-          {!open && (
-            <p className="whitespace-pre-wrap text-[15px] leading-[1.6] [overflow-wrap:anywhere]" data-testid="month-idea-text">
-              {approvedWording(lead).text}
+          {!open && wordings.map((post) => (
+            <p key={post.id} className="whitespace-pre-wrap text-[15px] leading-[1.6] [overflow-wrap:anywhere]" data-testid="month-idea-text">
+              {wordings.length > 1 && <span className="block text-[13px] text-textItemBlur">{PLATFORMS[post.platform].label}’s version</span>}
+              {approvedWording(post).text}
             </p>
-          )}
+          ))}
           {doubts.length > 0 && (
             <div
               data-testid="month-idea-doubts"
@@ -274,7 +293,7 @@ export const IdeaCard: FC<{
         >
           {open ? 'Close' : waiting.length ? (going > 1 ? `See or edit ${going === 2 ? 'both' : `all ${going}`}` : 'Edit') : 'See the details'}
         </button>
-        {waiting.length > 0 && (
+        {canTurnDown.length > 0 && (
           <SecondaryButton
             testId="month-idea-no"
             disabled={turnDown.busy || frozen || inUse}
@@ -290,6 +309,7 @@ export const IdeaCard: FC<{
           key={post.id}
           week={week}
           {...props}
+          locked={props.locked || turnDown.busy}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
           onChanged={onChanged}
         />
@@ -300,8 +320,13 @@ export const IdeaCard: FC<{
 
 // An idea the owner turned down on every channel: why, if they want to say so
 // (the next month learns from it), and the way back.
-export const TurnedDownIdea: FC<{ idea: MonthIdea; frozen: boolean; onChanged: () => Promise<unknown> }> = ({ idea, frozen, onChanged }) => {
-  const { busy, error, run } = useForAllPosts(idea.posts, onChanged);
+export const TurnedDownIdea: FC<{
+  idea: MonthIdea;
+  review: Review;
+  frozen: boolean;
+  onChanged: () => Promise<unknown>;
+}> = ({ idea, review, frozen, onChanged }) => {
+  const { busy, error, run } = useForAllPosts(idea.posts, review, onChanged);
   return (
     <article
       id={ideaAnchor(idea)}

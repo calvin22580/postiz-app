@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   month: vi.fn(),
   channels: vi.fn(),
-  film: vi.fn((_id: string, _version: string | null): { data?: string; error?: Error } => ({})),
+  film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.serverFetch }));
@@ -89,7 +89,7 @@ const makeIdea = (id: string, date: string, over: Partial<MonthIdea> = {}): Mont
   title: `Idea ${id}`,
   format: 'picture',
   prices: [],
-  notice: false,
+  dates: [],
   advice: '',
   doubts: [],
   posts: [makePost(`${id}-li`, 'linkedin', date, { monthIdea: id }), makePost(`${id}-ig`, 'instagram', date, { monthIdea: id })],
@@ -102,7 +102,6 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   timezone: 'Europe/London',
   status: 'READY',
   errorMessage: null,
-  canRetry: true,
   demo: false,
   droppedCount: 0,
   minLeadMs: 300_000,
@@ -112,9 +111,10 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')],
   ...over,
 });
+const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, ...over });
 const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Record<string, unknown> = {}) => {
   const hooks = {
-    data: { enabled: true, organizationId: ORG, month, next: { start: '2027-01-04', from: '2026-12-20' }, usesTemplates: false, ...over },
+    data: { enabled: true, organizationId: ORG, month, next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
     error: undefined, isLoading: false, isValidating: false, loaded: 1, nextRead: () => 0,
     mutate: vi.fn(async (): Promise<void> => undefined),
     loadLatest: vi.fn(async (): Promise<void> => undefined),
@@ -123,17 +123,18 @@ const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Reco
   };
   mocks.month.mockReturnValue(hooks);
   const { rerender } = render(createElement(MonthPage));
-  return { ...hooks, reread: (next: Month) => {
-    mocks.month.mockReturnValue({ ...hooks, data: { ...hooks.data, month: next } });
+  return { ...hooks, reread: (changed: Month) => {
+    mocks.month.mockReturnValue({ ...hooks, data: { ...hooks.data, month: changed } });
     rerender(createElement(MonthPage));
   } };
 };
-const later = { next: { start: '2027-02-01', from: '2027-01-22' } };
+const later = { next: next('2027-02-01', '2027-01-22') };
 const bar = () => screen.getByTestId('month-bar').textContent;
 const idea = (id: string) => document.querySelector<HTMLElement>(`[data-idea=${id}]`)!;
 const ok = () => ({ ok: true, status: 201, json: async () => ({}), text: async () => '' });
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
   setUserTimezone('Europe/London');
@@ -145,6 +146,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   setUserTimezone(null);
 });
 
@@ -164,7 +166,7 @@ describe('Before there is a month', () => {
 
   it('says when the month would start and writes it once, even from a double click', async () => {
     show(null);
-    expect(screen.getByTestId('month-start').textContent).toContain('Your first month would start on Monday 04/01/2027.');
+    expect(screen.getByTestId('month-start').textContent).toContain('It would start on Monday 04/01/2027.');
     const button = screen.getByRole('button', { name: 'Write my month' });
     await act(async () => { fireEvent.click(button); fireEvent.click(button); });
     expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
@@ -193,7 +195,7 @@ describe('Before there is a month', () => {
     expect(screen.getByTestId('month-failed').textContent).toBe('It stopped halfway.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     cleanup();
-    show({ ...failed, canRetry: false });
+    show(failed, { next: next('2027-01-04', '2026-12-20', { canWrite: false }) });
     expect(screen.getByTestId('month-failed').textContent).toContain('please get in touch');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
@@ -213,7 +215,7 @@ describe('Looking through a month', () => {
       questions: ['When is a cake ready to cut?'],
       ideas: [
         makeIdea('i01', '2027-01-05', { prices: ['Tart, £3.90.'], advice: 'Keep it in the fridge.' }),
-        makeIdea('i02', '2027-01-14', { notice: true, format: 'video' }),
+        makeIdea('i02', '2027-01-14', { dates: ['Idea i02'], format: 'video' }),
       ],
     }), later);
     expect(screen.getByTestId('month-summary').textContent).toBe(
@@ -240,6 +242,23 @@ describe('Looking through a month', () => {
     expect(idea('i01').querySelector('video')!.getAttribute('src')).toBe('blob:film');
     fireEvent.click(screen.getByRole('button', { name: 'Make it smaller' }));
     expect(idea('i01').querySelector('video')).toBeNull();
+  });
+
+  it('makes a video again when asked, after it couldn’t be made', async () => {
+    const again = vi.fn();
+    mocks.film.mockImplementation((_id, version) => (version ? { error: new Error('load failed'), mutate: again } : {}));
+    show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05', { format: 'video' })] }), later);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Play the video/ })); });
+    expect(idea('i01').textContent).toContain('Press play to try again.');
+    expect(again).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Play the video/ })); });
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows two ideas that share a day', () => {
+    show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-05')] }), later);
+    const glance = within(screen.getByTestId('month-at-a-glance'));
+    expect(glance.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#month-i01', '#month-i02']);
   });
 
   it('opens each channel’s own version, without a rewrite button', () => {
@@ -276,6 +295,57 @@ describe('Looking through a month', () => {
 });
 
 describe('One approval', () => {
+  it('waits while an idea is being turned down', async () => {
+    let answer: (res: unknown) => void = () => undefined;
+    mocks.serverFetch.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    show(makeMonth(), later);
+    const approve = () => screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+    expect(approve().disabled).toBe(false);
+    await act(async () => { fireEvent.click(within(idea('i02')).getByTestId('month-idea-no')); });
+    expect(approve().disabled).toBe(true);
+    await act(async () => { answer(ok()); });
+    expect(approve().disabled).toBe(true);
+    await act(async () => { answer(ok()); });
+    expect(approve().disabled).toBe(false);
+  });
+
+  it('shows the words it wasn’t sure about, and whose they are', () => {
+    const month = makeMonth({ ideas: [makeIdea('i01', '2027-01-05')] });
+    month.ideas[0].posts[1].doubts = ['We couldn’t find this: "12 mugs".'];
+    show(month, later);
+    expect(within(idea('i01')).getByTestId('month-idea-text').textContent).toBe('Words for i01-ig');
+    expect(idea('i01').textContent).toContain('Instagram’s version');
+    expect(screen.getByTestId('month-idea-doubts').textContent).toContain('Instagram: We couldn’t find this');
+  });
+
+  it('keeps typed words where they are when the idea no longer needs a yes', async () => {
+    const { reread } = show(unsure(), later);
+    const card = () => within(idea('i02'));
+    fireEvent.click(card().getByRole('button', { name: 'See or edit both' }));
+    fireEvent.click(card().getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(card().getByRole('textbox'), { target: { value: 'My own words' } });
+    const saved = unsure();
+    saved.ideas[1].doubts = [];
+    saved.ideas[1].posts[1].version = 'i02-ig@2';
+    reread(saved);
+    expect((card().getByRole('textbox') as HTMLTextAreaElement).value).toBe('My own words');
+  });
+
+  it('says when it can’t check the channels, instead of asking to connect them', () => {
+    const mutate = vi.fn();
+    mocks.channels.mockReturnValue({ error: new Error('load failed'), mutate });
+    show(makeMonth(), later);
+    expect(screen.queryByRole('link', { name: /^Connect your channels/ })).toBeNull();
+    expect(screen.queryByTestId('captions-channel-note')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('month-channels-error')).getByRole('button', { name: 'Retry channels' }));
+    expect(mutate).toHaveBeenCalled();
+    cleanup();
+    // nor while they are still being read
+    mocks.channels.mockReturnValue({ isLoading: true });
+    show(makeMonth(), later);
+    expect(screen.queryByRole('link', { name: /^Connect your channels/ })).toBeNull();
+  });
+
   const unsure = () => makeMonth({
     ideas: [
       makeIdea('i01', '2027-01-05'),
@@ -290,7 +360,8 @@ describe('One approval', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Approve 2 posts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByTestId('month-idea-right'));
-    expect(screen.queryByTestId('month-unsure')).toBeNull();
+    // it stays where it is, so nothing moves under the owner
+    expect(within(screen.getByTestId('month-unsure')).getByText('You’ve looked at these')).toBeTruthy();
     expect(bar()).toContain('4 ready');
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve the month' }));
@@ -311,11 +382,11 @@ describe('One approval', () => {
     fireEvent.click(screen.getByTestId('month-idea-right'));
     // the same words read again keep the owner's yes
     reread(unsure());
-    expect(screen.queryByTestId('month-unsure')).toBeNull();
+    expect(bar()).toBe('4 readyApprove the month');
     const changed = unsure();
     changed.ideas[1].posts[0].version = 'i02-li@2';
     reread(changed);
-    expect(screen.getByTestId('month-unsure')).toBeTruthy();
+    expect(bar()).toContain('2 ready · 1 needs a yes from you');
   });
 
   it('says once that a channel refused its posts', async () => {
@@ -343,12 +414,26 @@ describe('One approval', () => {
     show(makeMonth(), later);
     expect(screen.getByTestId('month-late').textContent).toBe('2 posts have passed their time without a yes, so they won’t go out.');
     expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
+    expect(within(idea('i01')).queryByTestId('month-idea-no')).toBeNull();
+    expect(within(idea('i02')).getByTestId('month-idea-no')).toBeTruthy();
+  });
+
+  it('keeps this month on screen when the next one couldn’t be written', () => {
+    const failed = (canWrite: boolean) => ({ next: next('2027-02-01', '2026-12-20', { canWrite, errorMessage: 'It stopped halfway.' }) });
+    show(makeMonth(), failed(true));
+    expect(screen.getByTestId('month-next-failed').textContent).toBe('Your next month stopped partway. It stopped halfway.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(bar()).toContain('4 ready');
+    cleanup();
+    show(makeMonth(), failed(false));
+    expect(screen.getByTestId('month-next-failed').textContent).toContain('please get in touch');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('ends with the calendar, and offers the next month once it is open', () => {
     const month = makeMonth();
     month.ideas = month.ideas.map((x) => ({ ...x, posts: x.posts.map((p) => ({ ...p, status: 'APPROVED' as const })) }));
-    show(month, { next: { start: '2027-02-01', from: '2026-12-20' } });
+    show(month, { next: next('2027-02-01', '2026-12-20') });
     expect(bar()).toContain('That’s your month. 4 posts approved.');
     expect(screen.getByRole('link', { name: 'See them in your calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.getByRole('button', { name: 'Write the next month' })).toBeTruthy();

@@ -31,9 +31,14 @@ export class MonthController {
   // a post's finished video; its still picture is /ours/captions/:id/graphic
   @Get('/posts/:id/video')
   async getVideo(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Res() res: Response) {
-    const { image, mime } = await this._monthService.getVideo(org.id, id);
-    res.setHeader('Content-Type', mime);
+    const video = await this._monthService.getVideo(org.id, id);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.send(image);
+    if (!video) {
+      // still being made: ask again
+      res.status(202).end();
+      return;
+    }
+    res.setHeader('Content-Type', video.mime);
+    res.send(video.image);
   }
 }

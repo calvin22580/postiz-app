@@ -99,6 +99,8 @@ it.each(SCHEDULER_PLANS)('applies $name only in the test catalogue and survives 
   await expect(plans.changePlan('org', 'starter', true)).rejects.toMatchObject({ status: 403 });
   for (const metric of AI_METRICS) await expect(plans.claim('org', metric)).rejects.toMatchObject({ status: 403 });
   await expect(plans.assertCanSpendOnSearchData('org')).rejects.toMatchObject({ status: 403 });
+  // a hands-off month is part of Standard, which has no AI limit to reach
+  await expect(plans.assertCanWriteMonth('org')).resolves.toBeUndefined();
 });
 
 it.each(SCHEDULER_PLANS)('opens only the matching $name USD monthly price and verifies its invoice', async plan => {

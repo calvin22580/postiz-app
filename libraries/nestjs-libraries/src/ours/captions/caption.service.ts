@@ -682,6 +682,18 @@ export class CaptionService {
     // photo touch-ups: the photo as the owner saw it, before anything is
     // claimed (it is read again, and checked again, when it is attached)
     await this.checkPhotoSeen(orgId, draft, photoVersion ?? null);
+    // A month's video takes a while, so it is made (and kept for the post)
+    // before anything is claimed: a restart meanwhile leaves the post waiting,
+    // not approved and never sent.
+    if (draft.monthIdea) {
+      try {
+        await this.draftImage(orgId, draft, photoVersion ?? null);
+      } catch (e) {
+        if (e instanceof HttpException) throw e;
+        this._logger.error(`Media for org=${orgId} draft=${draftId} failed: ${(e as Error)?.message}`);
+        throw new HttpException('We couldn’t make this post’s picture or video. Please try again.', 400);
+      }
+    }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
@@ -880,13 +892,25 @@ export class CaptionService {
     if (!(await this._captionRepository.reject(orgId, draftId))) {
       throw new HttpException('This post can only be rejected while it is waiting for your approval.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'rejected',
-      ...signalTarget(draft),
-      before: draft.text,
-      edited: !!draft.editedAt,
-    });
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status === OursCaptionStatus.REJECTED)) {
+      await this._brandSignalService.record(orgId, {
+        kind: 'rejected',
+        ...signalTarget(draft),
+        before: draft.text,
+        edited: !!draft.editedAt,
+      });
+    }
     return this.getWeek(orgId);
+  }
+
+  // One tap turns a month's idea down, or says why, on every channel it goes
+  // to. It is kept as a signal once, so it can't count as more evidence.
+  private async firstOfIdea(
+    orgId: string,
+    draft: StoredCaptionDraft,
+    said: (other: { status: OursCaptionStatus; rejectReason: string | null }) => boolean
+  ) {
+    return !draft.monthIdea || !(await this._captionRepository.sameIdea(orgId, draft)).some(said);
   }
 
   // Content engine E1: the owner's optional one-tap reason, given after
@@ -902,7 +926,7 @@ export class CaptionService {
     if (!saved) {
       throw new HttpException('You can only say why for a post you rejected.', 400);
     }
-    if (saved === 'changed') {
+    if (saved === 'changed' && (await this.firstOfIdea(orgId, draft, (d) => d.rejectReason === reason))) {
       await this._brandSignalService.record(orgId, {
         kind: 'reject-reason',
         ...signalTarget(draft),

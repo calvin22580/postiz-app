@@ -40,8 +40,6 @@ import { isMonthResponse, type Month, type MonthIdea, monthKey, useMonth } from 
 import { doubtsOf, IdeaCard, ideaAnchor, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-// room for the approval bar, which stays at the bottom of the screen
-const BAR_HEIGHT = 100;
 
 // calendar dates (YYYY-MM-DD), not instants
 const shortDay = (date: string) => newDayjs(date).format('DD/MM/YYYY');
@@ -64,22 +62,25 @@ const MonthAtAGlance: FC<{ month: Month; brandVersion: string | null }> = ({ mon
         <span key={day} className="text-[12px] text-textItemBlur" aria-hidden="true">{day}</span>
       ))}
       {days.map((day, i) => {
-        const idea = month.ideas.find((x) => x.date === day.format('YYYY-MM-DD') && x.posts.some((p) => p.status !== 'REJECTED'));
+        const ideas = month.ideas.filter((x) => x.date === day.format('YYYY-MM-DD') && x.posts.some((p) => p.status !== 'REJECTED'));
         const label = <span className="text-[12px] tabular-nums text-textItemBlur">{day.format(i === 0 || day.date() === 1 ? 'DD/MM' : 'D')}</span>;
-        if (!idea) {
-          return <span key={i} className="flex flex-col gap-[4px]" aria-hidden="true">{label}</span>;
-        }
-        const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL');
         return (
-          <a
-            key={i}
-            href={`#${ideaAnchor(idea)}`}
-            aria-label={`${longDay(idea.date)}: ${idea.title}${approved ? ', approved' : ''}`}
-            className={clsx('flex flex-col gap-[4px] rounded-[8px]', approved && 'opacity-60')}
-          >
+          <span key={i} className="flex min-w-0 flex-col gap-[4px]" aria-hidden={!ideas.length}>
             {label}
-            <MonthThumb idea={idea} brandVersion={brandVersion} />
-          </a>
+            {ideas.map((idea) => {
+              const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL');
+              return (
+                <a
+                  key={idea.id}
+                  href={`#${ideaAnchor(idea)}`}
+                  aria-label={`${longDay(idea.date)}: ${idea.title}${approved ? ', approved' : ''}`}
+                  className={clsx('rounded-[8px]', approved && 'opacity-60')}
+                >
+                  <MonthThumb idea={idea} brandVersion={brandVersion} />
+                </a>
+              );
+            })}
+          </span>
         );
       })}
     </div>
@@ -89,9 +90,9 @@ const MonthAtAGlance: FC<{ month: Month; brandVersion: string | null }> = ({ mon
 // What the owner is asked to run an eye over: it may have changed since they
 // told us, or it is us speaking in their name.
 const CHECKS: { title: string; of: (idea: MonthIdea) => string[]; named?: boolean }[] = [
-  // a price is a line from a post, so it also says which one
+  // a price or a date is a line from a post, so it also says which one
   { title: 'Prices', of: (idea) => idea.prices, named: true },
-  { title: 'News and dates', of: (idea) => (idea.notice ? [idea.title] : []) },
+  { title: 'News and dates', of: (idea) => idea.dates, named: true },
   { title: 'Advice in your name', of: (idea) => (idea.advice ? [idea.advice] : []) },
 ];
 
@@ -105,7 +106,7 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
   return (
     <Card title="Run your eye over these" testId="month-quick-check">
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        They could have changed since you told us, or they’re advice we give in your name. Everything else can wait for your one yes at the end.
+        These are the likeliest to be out of date, or they’re advice we give in your name. One yes at the end covers them and everything else.
       </p>
       {lists.map(({ title, named, lines }) => (
         <div key={title} className="flex flex-col gap-[6px]">
@@ -116,7 +117,7 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
                 <a href={`#${ideaAnchor(idea)}`} className="flex gap-[12px] py-[8px] text-[14px] leading-[1.5] hover:underline">
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {line}
-                    {named && <span className="block text-[13px] text-textItemBlur">{idea.title}</span>}
+                    {named && line !== idea.title && <span className="block text-[13px] text-textItemBlur">{idea.title}</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-textItemBlur">{newDayjs(idea.date).format('ddd DD/MM')}</span>
                 </a>
@@ -131,16 +132,27 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
 
 // The page scrolls with the window, so the bar is fixed to it, in line with
 // the posts: past the menu on a computer, the whole width on a phone.
-const Bar: FC<{ children: ReactNode }> = ({ children }) => (
-  <div className="pointer-events-none fixed bottom-0 end-[12px] start-[100px] z-[10] px-[40px] pb-[12px] mobile:end-[8px] mobile:start-[8px] mobile:px-[8px] mobile:pb-[8px]">
-    <div
-      className="pointer-events-auto mx-auto flex max-h-[60vh] max-w-[820px] flex-wrap items-center justify-between gap-[10px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner px-[20px] py-[14px] shadow-menu mobile:px-[16px]"
-      data-testid="month-bar"
-    >
-      {children}
+// It grows with what it has to say, so the page keeps that much room below.
+const Bar: FC<{ onHeight: (height: number) => void; children: ReactNode }> = ({ onHeight, children }) => {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!bar.current) return;
+    const measure = () => onHeight(bar.current?.offsetHeight || 0);
+    const resizeObserver = new ResizeObserver(measure);
+    resizeObserver.observe(bar.current);
+    return () => resizeObserver.disconnect();
+  }, [onHeight]);
+  return (
+    <div ref={bar} className="pointer-events-none fixed bottom-0 end-[12px] start-[100px] z-[10] px-[40px] pb-[12px] mobile:end-[8px] mobile:start-[8px] mobile:px-[8px] mobile:pb-[8px]">
+      <div
+        className="pointer-events-auto mx-auto flex max-h-[60vh] max-w-[820px] flex-wrap items-center justify-between gap-[10px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner px-[20px] py-[14px] shadow-menu mobile:px-[16px]"
+        data-testid="month-bar"
+      >
+        {children}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const HeldBack: FC<{ month: Month }> = ({ month }) => {
   if (!month.held.length && !month.questions.length && !month.droppedCount) return null;
@@ -182,7 +194,8 @@ const MonthPosts: FC<{
   batch: ReturnType<typeof useBatch>;
   onChanged: () => Promise<unknown>;
   typedOpen: { current: number };
-}> = ({ month, availability, batch, onChanged, typedOpen }) => {
+  onBarHeight: (height: number) => void;
+}> = ({ month, availability, batch, onChanged, typedOpen, onBarHeight }) => {
   const posts = month.ideas.flatMap((idea) => idea.posts);
   const review = useReview({ captions: posts, availability, batch, typedOpen });
   // posts we weren't sure about that the owner says are right, by the version
@@ -202,11 +215,17 @@ const MonthPosts: FC<{
   const late = posts.filter((p) => p.status === 'PENDING_APPROVAL' && !inTime(p)).length;
   const videos = kept.filter((idea) => idea.format === 'video').length;
   const platforms = Array.from(new Set(posts.map((p) => p.platform)));
+  // An idea that needed a yes stays where it was until the page is next
+  // opened, so nothing moves away while the owner reads or types.
+  const [asked, setAsked] = useState<string[]>([]);
+  const newlyAsked = unsure.filter((idea) => !asked.includes(idea.id));
+  if (newlyAsked.length) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
+  const askedAbout = kept.filter((idea) => asked.includes(idea.id));
   const weeks = [0, 1, 2, 3]
     .map((w) => {
       const from = newDayjs(month.monthStart).add(w * 7, 'day').format('YYYY-MM-DD');
       const to = newDayjs(from).add(6, 'day').format('YYYY-MM-DD');
-      return { from, to, ideas: kept.filter((idea) => idea.date >= from && idea.date <= to && !unsure.includes(idea)) };
+      return { from, to, ideas: kept.filter((idea) => idea.date >= from && idea.date <= to && !askedAbout.includes(idea)) };
     })
     .filter(({ ideas }) => ideas.length);
   // only asked about before the posts when a channel is missing or not picked,
@@ -214,7 +233,8 @@ const MonthPosts: FC<{
   const [channelsFirst, setChannelsFirst] = useState(false);
   const goes = posts.map(review.destinationFor);
   if (!channelsFirst && review.channels && goes.some((to) => !to || (to.chooseLabel && !to.choice))) setChannelsFirst(true);
-  const where = (
+  // until the channels are known, there is nothing true to say about them
+  const where = review.channels && (
     <WherePostsGo review={review} waiting={posts.filter((p) => p.status === 'PENDING_APPROVAL').length} approvedCount={approved} />
   );
   const card = (idea: MonthIdea) => (
@@ -223,6 +243,7 @@ const MonthPosts: FC<{
       idea={idea}
       week={{ demo: month.demo, demoRewrites: false }}
       review={review}
+      inTime={inTime}
       checked={saidRight(idea)}
       onChecked={(yes) =>
         setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? p.version : null])) }))}
@@ -233,7 +254,7 @@ const MonthPosts: FC<{
   return (
     <>
       <p className="text-[16px] leading-[1.6]" data-testid="month-summary">
-        {count(kept.length, 'idea')} for {listOf(platforms.map((p) => PLATFORMS[p].label))}, {count(posts.length, 'post')} in all
+        {count(kept.length, 'idea')} for {listOf(platforms.map((p) => PLATFORMS[p].label))}, {count(posts.filter((p) => p.status !== 'REJECTED').length, 'post')} in all
         {videos > 0 && `, ${videos} with a short video`}. Nothing goes out until you approve it.
       </p>
       {month.demo && (
@@ -247,12 +268,22 @@ const MonthPosts: FC<{
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
+      {availability.error && (
+        <Notice testId="month-channels-error">
+          We couldn’t check your channels. You can still look through and edit your month.{' '}
+          <button type="button" className="underline" onClick={() => void availability.mutate()}>
+            Retry channels
+          </button>
+        </Notice>
+      )}
       {channelsFirst && where}
       <QuickCheck ideas={waiting} />
-      {unsure.length > 0 && (
+      {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
-          <h2 className="text-[18px] font-[600]">{unsure.length === 1 ? 'One needs a yes from you' : `${unsure.length} need a yes from you`}</h2>
-          {unsure.map(card)}
+          <h2 className="text-[18px] font-[600]">
+            {!unsure.length ? 'You’ve looked at these' : unsure.length === 1 ? 'One needs a yes from you' : `${unsure.length} need a yes from you`}
+          </h2>
+          {askedAbout.map(card)}
         </section>
       )}
       {weeks.map(({ from, to, ideas }, i) => (
@@ -273,13 +304,13 @@ const MonthPosts: FC<{
         <section className="flex flex-col gap-[12px]" data-testid="month-turned-down-list">
           <h2 className="text-[18px] font-[600]">Turned down</h2>
           {turnedDown.map((idea) => (
-            <TurnedDownIdea key={idea.id} idea={idea} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} />
+            <TurnedDownIdea key={idea.id} idea={idea} review={review} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} />
           ))}
         </section>
       )}
       {!channelsFirst && where}
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
-      <Bar>
+      <Bar onHeight={onBarHeight}>
         <span className="text-[15px] font-[600]">
           {waiting.length
             ? [approved > 0 && `${approved} approved`, ready.length > 0 && `${ready.length} ready`].filter(Boolean).join(' · ')
@@ -294,7 +325,7 @@ const MonthPosts: FC<{
           )}
         </span>
         {batch.progress && <span className="text-[14px]">Keep this page open until it’s done. A post with a video takes a little longer.</span>}
-        {review.manualOnly && ready.length > 0 ? (
+        {review.channels && review.manualOnly && ready.length > 0 ? (
           <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
             Connect your channels to schedule them
           </Link>
@@ -322,7 +353,7 @@ const MonthPosts: FC<{
 const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, usesTemplates }) => (
   <div className="flex flex-col gap-[16px]" data-testid="month-start">
     <p className="text-[16px] leading-[1.6]">
-      Four weeks of posts from your business profile, each with its picture or a short video, worded for every channel you’ve connected.
+      Four weeks of posts from your business profile, most with a picture or a short video, worded for each channel they go to.
     </p>
     <ol className="flex flex-col gap-[10px] text-[15px] leading-[1.5]">
       <li><strong>We write it.</strong> It takes a few minutes, and you don’t need to stay.</li>
@@ -330,7 +361,7 @@ const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, uses
       <li><strong>You say yes, once.</strong> Then every post goes out at its own time. Nothing does before that.</li>
     </ol>
     <p className="text-[14px] leading-[1.6] text-textItemBlur">
-      Your first month would start on {longDay(start)}. The more your{' '}
+      It would start on {longDay(start)}. The more your{' '}
       <Link href="/business-profile" className="text-newTextColor underline">business profile</Link> says, the more it sounds like you.
       {usesTemplates && ' For now it’s made from templates, without AI.'}
     </p>
@@ -365,6 +396,8 @@ export const MonthPage: FC = () => {
   }, [mutateAll, loadLatest]);
   const canReload = !switched && (isValidating || !error);
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
+
+  const [barHeight, setBarHeight] = useState(0);
 
   // one start at a time, even from a quick double click
   const writing = useRef(false);
@@ -462,10 +495,12 @@ export const MonthPage: FC = () => {
 
   const nextOpen = !!data.next && newDayjs().format('YYYY-MM-DD') >= data.next.from;
   const failed = month?.status === 'FAILED';
-  const canWrite = !month || (failed && month.canRetry) || (month.status === 'READY' && nextOpen);
+  const nextFailed = data.next?.errorMessage;
+  const canWrite = !!data.next?.canWrite && (!month || failed || (month.status === 'READY' && nextOpen));
+  const goesUsed = !!data.next && !data.next.canWrite && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.';
   const button = canWrite && (
     <PrimaryButton onClick={write} disabled={starting}>
-      {starting ? 'Starting…' : failed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
+      {starting ? 'Starting…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
     </PrimaryButton>
   );
   const problem = startError?.org === org && (
@@ -475,7 +510,7 @@ export const MonthPage: FC = () => {
   );
 
   return (
-    <Shell foot={month?.status === 'READY' ? BAR_HEIGHT : 0}>
+    <Shell foot={month?.status === 'READY' ? barHeight : 0}>
       {heading}
       {month?.status === 'WRITING' && (
         <div className="flex items-center gap-[14px] rounded-[18px] border border-newBorder p-[28px]" data-testid="month-writing" aria-live="polite">
@@ -492,7 +527,7 @@ export const MonthPage: FC = () => {
         <div role="alert" data-testid="month-failed">
           <Notice>
             {month.errorMessage || 'Something went wrong while writing your month.'}
-            {!month.canRetry && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.'}
+            {goesUsed}
           </Notice>
         </div>
       )}
@@ -508,6 +543,12 @@ export const MonthPage: FC = () => {
         <>
           {nextOpen && data.next && (
             <div className="flex flex-col items-start gap-[10px] rounded-[18px] border border-newBorder p-[20px]" data-testid="month-next">
+              {nextFailed && (
+                <div role="alert" className="text-[15px] leading-[1.6]" data-testid="month-next-failed">
+                  Your next month stopped partway. {nextFailed}
+                  {goesUsed}
+                </div>
+              )}
               <span className="text-[15px] leading-[1.6]">
                 Your next month starts on {longDay(data.next.start)}.
                 {month.ideas.some((idea) => idea.posts.some((p) => p.status === 'PENDING_APPROVAL')) && ' Approve what you still want from this one first, because it will take its place here.'}
@@ -523,6 +564,7 @@ export const MonthPage: FC = () => {
             batch={batch}
             onChanged={reloadForCard}
             typedOpen={typedOpen}
+            onBarHeight={setBarHeight}
           />
           {!nextOpen && data.next && (
             <p className="text-[14px] text-textItemBlur" data-testid="month-next-later">You can write your next month from {shortDay(data.next.from)}.</p>

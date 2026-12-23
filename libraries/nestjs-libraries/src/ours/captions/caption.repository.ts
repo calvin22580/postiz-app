@@ -401,6 +401,14 @@ export class CaptionRepository {
     });
   }
 
+  // the posts a hands-off month's idea has on its other channels
+  sameIdea(orgId: string, draft: Pick<StoredCaptionDraft, 'id' | 'weekId' | 'monthIdea'>) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, weekId: draft.weekId, monthIdea: draft.monthIdea, id: { not: draft.id } },
+      select: { status: true, rejectReason: true },
+    });
+  }
+
   restore(orgId: string, id: string) {
     return this.whileStatus(orgId, id, OursCaptionStatus.REJECTED, {
       status: OursCaptionStatus.PENDING_APPROVAL,
