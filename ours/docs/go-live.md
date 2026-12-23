@@ -154,7 +154,7 @@ without asking.
    names the card, and it is charged with no payment page.
 3. **A dispute.** Pay with `4000 0000 0000 0259`. The review email arrives with the
    right reason: it proves the key can read disputes.
-4. **A full refund**, which proves the key can read subscriptions. Refund in full
+4. **A full refund**, and buying again afterwards with the saved card. It proves the key can read subscriptions. Refund in full
    the payment of a plan that is still running: it is then set not to renew. End
    another plan by hand first and refund it after: a `refund` entry and no
    `renewal-not-stopped` one.
@@ -212,8 +212,8 @@ without asking.
    `OURS_TRIAL_ONLY=false`, `AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`.
    Only existing workspaces, all ours, can buy. Check `/terms.html` in the app
    shows the paid-plan section too.
-3. Calvin buys Standard with his own card, on a workspace whose trial is over
-   (ours ends on 28/12/2026; to go sooner, end it in Autumn's live side first:
+3. Calvin buys Standard with their own card, on Kanosena's own workspace, once
+   its trial is over (it ends on 28/12/2026; to go sooner, end it in Autumn's live side first:
    cancel immediately, "No refund"). During a trial the screen offers no
    payment. Stripe's page must show £29.00, the
    chosen ways to pay and no other currency. Check: the plan is active, one
@@ -233,7 +233,9 @@ without asking.
 5. Refund it in full in Stripe. Check: Stripe's notice answered 200, the review
    email, and the plan set to end. Then end that subscription in Stripe
    (Immediately, No refund), see Standard gone in Autumn, and close the review
-   entry.
+   entry. **Then Calvin buys Standard again** for the same workspace, which we
+   keep: Plan and usage offers it with no trial, names the saved card and
+   charges £29.00 at once. Check one live subscription, renewing.
 6. **Open sign-up**, only once step 4 has worked or that hold is live: `OURS_PUBLIC_TRIALS=true`,
    `OURS_PUBLIC_TRIAL_CAP=25` (question 1; six is the lowest the app and the gate
    accept), `OURS_TRIAL_CODE_CAP`, then
@@ -249,9 +251,9 @@ without asking.
    and accepted its legitimate interests assessment on 23/12/2026. `lastUpdated`
    is the day it goes out. Deploy kanosena.com
    just before, so both sites say it. Its reminders can follow later.
-7. One supervised sign-up (it uses a place for good): either a plain test, or a
-   real "Kanosena" business we keep for our own posts and pay for (Calvin to
-   say). A workspace made by signing up can't connect TikTok, X or Threads. When
+7. One supervised test sign-up (it uses a place for good), cancelled once its
+   payment reminder has arrived. A workspace made by signing up can't connect
+   TikTok, X or Threads. When
    connecting Facebook or Instagram, leave every tick already in Facebook's window
    as it is, or Meta's review account loses its access. Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
