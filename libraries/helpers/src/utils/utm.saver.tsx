@@ -4,6 +4,7 @@ import { FC, useCallback, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLocalStorage } from '@mantine/hooks';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
+import { forgetMarketing } from '@gitroom/helpers/ours/marketing.storage'; // OURS (2026-12-22): keep no marketing data in the browser
 
 const UtmSaver: FC = () => {
   const query = useSearchParams();
@@ -20,6 +21,7 @@ const UtmSaver: FC = () => {
   }, []);
 
   useEffect(() => {
+    if (forgetMarketing()) return; // OURS (2026-12-22): never save the first page or the referrer
     const landingUrl = localStorage.getItem('landingUrl');
     if (landingUrl) {
       return;
@@ -30,6 +32,7 @@ const UtmSaver: FC = () => {
   }, []);
 
   useEffect(() => {
+    if (forgetMarketing()) return; // OURS (2026-12-22): never save the campaign tag
     const utm = query.get('utm_source') || query.get('utm') || query.get('ref');
     if (utm && !value) {
       setValue(utm);
