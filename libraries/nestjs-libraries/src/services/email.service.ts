@@ -154,7 +154,7 @@ export class EmailService {
           headers
         );
         if (!privateDelivery) console.log(sends); // OURS (2026-12-12): keep private recipients out of logs
-        return;
+        return true; // OURS (2026-12-23): accepted, so a caller can tell it from a failure
       } catch (err) {
         lastErr = err;
         if (!privateDelivery) console.log(`Email attempt ${attempt + 1}/3 failed:`, err); // OURS (2026-12-12): provider errors can contain addresses
