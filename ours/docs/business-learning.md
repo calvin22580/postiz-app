@@ -23,9 +23,9 @@ The business profile links here. If there is no profile yet, the same read fills
 | Used in posts | Only after the owner's yes, and only when still true on the day the post is for (`trueUntil`) | Straight away, as a preference for wording |
 | Who has the last word | The owner. A changed fact is a new row and the old one is `replaced` | The owner. One of their actions against a lesson puts it on hold, two retire it |
 
-A fact's id always means the same words. A fact the owner has answered is never asked again, also when a later read finds it in slightly different words.
+A fact's id always means the same words. A fact the owner has answered is never asked again, also when a later read finds it in slightly different words. A price can be, when the website now puts both the fact and the sentence it came from differently: two services at one price are easily taken for one.
 
-Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profileFacts, goodUntil)`: the profile's facts and the confirmed ones, without anything the owner turned down, changed or didn't pick of two, also when the profile still says it. The same goes for a fact that has ended, so the owner adds a new one when it still holds. `goodUntil` is the last day the post is for: the week's last posting day, or `null` for a blog post, which stays up and so uses nothing that ends.
+Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profileFacts, goodUntil)`: the profile's facts and the confirmed ones, without anything the owner turned down, changed or didn't pick of two, also when the profile still says it. The same goes for a fact that has ended, so the owner adds a new one when it still holds. `goodUntil` is the last day the post is for: the week's last posting day, or `null` for a blog post, which stays up and so uses nothing that ends. That the business is shut is the exception: it comes first, and also goes to a week it ends in, with its last day.
 
 ## How it works
 
@@ -45,7 +45,7 @@ A read uses one website read from the plan (`profileBuilds`) and gives it back i
 | `OURS_BUSINESS_LEARNING` | off | `true` turns it on. The API answers `{ "on": false }` and the screens are as before without it. |
 | `OURS_BRAND_MEMORY` | off | Needed for the voice half. Without it only facts are learned. |
 | `OURS_AI_LEARNING_FACTS_MODEL` | `claude-sonnet-5-6` | The model that lists the facts. Compare with `ours/eval/learning` before changing it (see "Which model lists the facts"). |
-| `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader can't open it or finds no text on it (sites that need JavaScript). A site that refuses us isn't tried again that way. `all` opens every page through it. |
+| `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader can't make sense of the site's answer or finds no text on it (sites that need JavaScript). A site that refuses us, drops the connection or is too slow isn't tried again that way. `all` opens every page through it. |
 | `OURS_FIRECRAWL_API_KEY` | empty | A secret. Without it Firecrawl stays off whatever `OURS_FIRECRAWL` says. |
 
 Costs are logged per organisation as `learning-facts`, `learning-voice` and `learning-pages` (Firecrawl).

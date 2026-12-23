@@ -707,6 +707,8 @@ describe('reading a whole site', () => {
     const { pages, skipped } = await go(through(theirs));
     expect(paths(pages)).toEqual(['/', '/repairs']);
     expect(skipped).toEqual([{ url: 'https://a.example/secret/x', reason: 'robots.txt' }]);
+    const moved = { ...through(theirs), open: vi.fn(async (url: URL) => ({ finalUrl: url.pathname === '/' ? 'https://a.example/secret/home' : url.toString(), html: theirs[url.pathname] })) };
+    await expect(go(moved)).rejects.toThrow(/robots\.txt/);
     // a robots.txt that breaks means "do not read", whoever asks
     await expect(go(through({ '/': theirs['/'] }, 'HTTP 503'))).rejects.toThrow(/robots\.txt/);
 

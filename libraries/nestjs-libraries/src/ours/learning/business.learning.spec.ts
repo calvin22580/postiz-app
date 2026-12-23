@@ -97,6 +97,28 @@ describe('facts from a website', () => {
     expect(ends('We moved to Mill Lane on 3 December')).toBe('2027-02-20');
     // but a shop that was shut until the 19th is open again
     expect(ends('Closed from 14 to 19 December')).toBe('over');
+    expect(ends('We reopen on 4 January after closing on 23 December')).toBe('2027-01-04');
+    expect(ends('Not taking orders until 2 January 2027')).toBe('2027-01-02');
+    // when it only says when that starts, or not the day it ends, it is news like any other
+    [
+      'Closed for Christmas from 24 December and back in January',
+      'Closed on 24 December and back in the new year',
+      'From 5 January we are closed on Mondays',
+      'From 5 January we deliver to the old town',
+      'Our winter blend is back in stock since Thursday 3 December',
+    ].forEach((value) => expect([value, ends(value)]).toEqual([value, '2027-02-20']));
+  });
+
+  it('puts first that the business is shut, wherever it is said', () => {
+    const lines = Array.from({ length: 170 }, (_, i) => `Blend ${i} is back in stock.`);
+    const shut = 'We are away until 4 January.';
+    const at = (text: string, n: number) => ({ url: `https://a.example/${n}`, text });
+    const pages = [...lines, shut].map((text, i) => page(at(text, i)));
+    const found = pages.map((p, i) => raw({ category: i % 2 ? 'news' : 'product', value: p.text, quote: p.text, url: p.url }));
+    found[170].category = 'news';
+    const facts = enough(groundFacts(found, pages, NOW).facts);
+    expect(facts[0]).toMatchObject({ value: shut, trueUntil: '2027-01-04' });
+    expect(facts.filter((f) => f.category === 'news')).toHaveLength(12);
   });
 
   it('takes facts from every page in turn, so the first ones do not use up the room', () => {
@@ -144,14 +166,13 @@ describe('facts from a website', () => {
     const many = (n: number, category: string) => Array.from({ length: n }, () => ({ ...facts[0], category }) as never);
     expect(enough(many(20, 'price'))).toHaveLength(12);
     expect(enough(Array.from({ length: 100 }, (_, i) => many(1, `kind ${i}`)).flat())).toHaveLength(80);
-    // but always that the shop is shut, and before the rest
-    const shut = { ...facts[0], category: 'news' as const, value: 'Closed for Christmas, reopens on 4 January 2027' };
-    expect(enough([...many(20, 'news'), shut])[0]).toBe(shut);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
     // two services at one price are two facts
     const boiler = (what: string) => ({ category: 'price', value: `Boiler ${what} from £120 + VAT.` });
     expect(similarFacts(boiler('servicing'), boiler('repairs'))).toBe(false);
+    expect(similarFacts(boiler('servicing'), { ...boiler('repairs'), category: 'service' })).toBe(false);
+    expect(similarFacts(boiler('servicing'), { ...boiler('servicing'), category: 'service' })).toBe(true);
     expect(similarFacts(boiler('servicing'), { category: 'price', value: 'Annual boiler servicing, from £120 + VAT' })).toBe(true);
     const shop = { category: 'message', value: 'An independent bookshop, both online and in the heart of the old town' };
     expect(similarFacts(shop, { category: 'area', value: 'An independent bookshop, online and in the heart of the old town' })).toBe(true);
@@ -450,6 +471,20 @@ describe('the facts bank', () => {
     // a blog post stays up
     expect(await values(service, null)).not.toContain('Two for one');
     expect(await values(service, null)).toContain('Dogs are welcome');
+  });
+
+  it('tells a week that the shop is shut for part of it, before anything else', async () => {
+    const shut = 'Closed for Christmas, reopening on Thursday 7 January';
+    const { service } = bank([
+      stored({ id: 'a', status: 'confirmed', category: 'policy', value: 'Dogs are welcome' }),
+      stored({ id: 'b', status: 'confirmed', category: 'news', value: shut, trueUntil: '2027-01-07' }),
+    ]);
+    const learned = async (goodUntil: string | null) => (await values(service, goodUntil)).slice(profile.length);
+    expect(await learned('2027-01-01')).toEqual([shut, 'Dogs are welcome']);
+    expect(await learned('2027-01-08')).toEqual([`${shut} (only until 7 January 2027)`, 'Dogs are welcome']);
+    expect(await learned(null)).toEqual(['Dogs are welcome']);
+    vi.setSystemTime(new Date('2027-01-08T09:00:00Z'));
+    expect(await learned('2027-01-15')).toEqual(['Dogs are welcome']);
   });
 
   it("leaves out what the profile says when the owner has told us it isn't right", async () => {

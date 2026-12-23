@@ -2,12 +2,14 @@
 // changed or turned down. Posts only ever use facts the owner confirmed, and
 // only while they are still true.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import dayjs from 'dayjs';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import {
   FactCategory,
   factKey,
   FactStatus,
   FoundFact,
+  isShut,
   needsOwnYes,
   repeatsFact,
   similarFacts,
@@ -122,13 +124,16 @@ export class BusinessFactService {
   // What posts are written from: the profile's facts, without any the owner
   // has since told us are wrong, and the learned ones they said yes to.
   // goodUntil is the last day the post is for, so an offer that ends before
-  // it isn't used. Null is for writing that stays up, such as a blog post: it
-  // gets nothing that ends. While learning is off, or if this fails, posts
-  // are written from the profile alone.
+  // it isn't used. That the business is shut is, first of all and with its last
+  // day: posts for the days before it need to know. Null is for writing that
+  // stays up, such as a blog post: it gets nothing that ends. While learning is
+  // off, or if this fails, posts are written from the profile alone.
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
-      const ended = (f: StoredFact) => (goodUntil ? over(f, goodUntil) : !!f.trueUntil);
+      const ended = (f: StoredFact) => (goodUntil ? over(f, isShut(f) ? today() : goodUntil) : !!f.trueUntil);
+      const said = (f: StoredFact) =>
+        goodUntil && over(f, goodUntil) ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
       const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
       // turned down, changed or ended, and what they didn't pick of two
@@ -140,7 +145,8 @@ export class BusinessFactService {
         ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
         ...confirmed
           .filter((f) => !ended(f))
-          .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: f.value }) as const),
+          .sort((a, b) => Number(isShut(b)) - Number(isShut(a)))
+          .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: said(f) }) as const),
       ];
     } catch (e) {
       this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);

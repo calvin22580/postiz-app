@@ -128,7 +128,7 @@ export interface SiteOptions extends CrawlOptions {
   maxPages?: number;
   source?: PageSource | null;
   // "all": every page goes through the source; "empty": only the pages our
-  // own reader couldn't open or found nothing on
+  // own reader couldn't make sense of or found nothing on
   sourceFor?: 'all' | 'empty';
   pauseMs?: number;
 }
@@ -340,8 +340,8 @@ export class WebsiteCrawler {
       }
       robots = await this.robots(homeUrl, fetchImpl, allowPrivate, options.source);
       site = homeUrl;
-      if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
     }
+    if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
     const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links));

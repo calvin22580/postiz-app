@@ -244,10 +244,11 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     private _voiceModel = profileModel()
   ) {}
 
-  // A batch that stops early is asked for again in halves, so that one page
-  // can't take the others down with it (a small model ran out of room on half
-  // a restaurant's website, menu included). What still fails is left out: the
-  // owner gets the rest. Only when nothing could be read is it an error.
+  // A batch that stops early is asked for again in halves, twice at most, so
+  // that one page takes few others down with it (a small model ran out of room
+  // on half a restaurant's website, menu included). What still fails is left
+  // out: the owner gets the rest. Only when nothing could be read is it an
+  // error.
   async readFacts(pages: SitePage[]): Promise<FactsOutput> {
     const batches = factBatches(pages).map((batch) => ({ batch, halved: 0 }));
     const read: { from: number; facts: RawFact[] }[] = [];
