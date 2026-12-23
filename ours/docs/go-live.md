@@ -234,7 +234,9 @@ afterwards, every charge failed with "No such product".
    It must print `first-five+autumn-live-sales`.
    For the guided first week, the same pull request also publishes its privacy
    wording (`"firstWeek": true`, approved by Calvin 22/12/2026) and sets its
-   first settings: `guided-first-week.md`, "Switching on". Deploy kanosena.com
+   first settings: `guided-first-week.md`, "Switching on". **Leave
+   `OURS_FIRST_WEEK_WELCOME` unset**: the billing email about what they agreed to
+   goes out at the same moment and has to. Deploy kanosena.com
    just before, so both sites say it. Its reminders can follow later.
 7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those

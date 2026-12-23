@@ -51,7 +51,8 @@ export const standardPrice = (currency: string) => {
   }).format(STANDARD_MONTHLY_MINOR / 100) + (vatRegistered ? ' + VAT' : '');
 };
 
-export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
+export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
+export const planPage = () => appPage('/plan');
 
 // starts: the day it starts. firstPayment: the end of the free trial, or null
 // when there is no trial and the first payment is taken the day it starts.

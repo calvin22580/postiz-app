@@ -96,7 +96,7 @@ describe('starting a plan', () => {
   it('emails what was agreed when a trial starts, with the same words as the plan screen but the date for “today”', () => {
     const notice = planNotice(none, before('trialing', trialEnd, trialEnd));
     expect(notice).toMatchObject({ subject: 'Your Standard free trial has started', email: true });
-    expect(notice?.lines).toEqual(['Your free trial of Standard has started. Your first payment is on 05/01/2027 unless you cancel before then.']);
+    expect(notice?.lines).toEqual(['Your free trial of Standard has started. Your first payment is on 05/01/2027 unless you cancel before then.', 'Connect your channels and schedule posts here: /launches']);
     const agreed = planAgreement({ starts: start, firstPayment: trialEnd, currency: 'GBP', emailed: true });
     const shown = planAgreement({ starts: start, firstPayment: trialEnd, currency: 'GBP' });
     expect(agreed.key[0]).toBe('Your free trial lasts 14 days. You pay nothing on 22/12/2026.');
@@ -114,7 +114,7 @@ describe('starting a plan', () => {
   it('still emails it when the plan was cancelled, or its payment failed, before we first read it', () => {
     const cancelled = planNotice(none, before('canceling', trialEnd, trialEnd));
     expect(cancelled).toMatchObject({ subject: 'Your Standard free trial has started', email: true });
-    expect(cancelled?.lines).toEqual(['Your free trial of Standard has started.', 'It has also been cancelled, so it ends on 05/01/2027 and won’t renew.']);
+    expect(cancelled?.lines).toEqual(['Your free trial of Standard has started.', 'It has also been cancelled, so it ends on 05/01/2027 and won’t renew.', 'Connect your channels and schedule posts here: /launches']);
     const unpaid = planNotice(none, before('past_due'));
     expect(unpaid?.lines.join(' ')).toContain('Your payment for it didn’t go through');
     for (const notice of [cancelled, unpaid]) expect(words(notice?.sections)).toContain('Consumer Rights Act 2015');
