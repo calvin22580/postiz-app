@@ -59,6 +59,17 @@ This took several rounds to find, all written for free and marked blind by other
 7. The seventh won all 72 votes against the businesses' own posts, beat the sixth by 38 votes to 10 and was ahead of the fifth by 28 to 20, which isn't proven. Of its 196 posts, 83% were fit to go out as they were, nothing was invented and no refused post came back. Two pieces of our own advice were wrong, both in the sums: a present ordered on the last day can't be wrapped and posted on in time, and ten guests and the person booking are eleven. Trades and restaurants had turned into price lists, one firm's habit of typing headlines made ten of its posts look like broken links, and dates mentioned twice cost variety. Now free help is counted apart from prices, headlines aren't copied, and a subject needs something new to come back.
 8. The eighth, written for four of the businesses, beat the seventh by 23 votes to 9 and the fifth by 25 to 7. 86% of its posts were fit to go out as they were, nothing was invented, one piece of advice was loose, and one refused post came back in other words. Judges marked variety and balance highest, then timing. The words with videos were weakest (75% fit), because they made little sense to people who hadn't played them. Tips could have been any firm's, holiday hours and last order days were tucked inside other posts, and one dry voice was starting to show in every business. Now there is a list of posts to do more like, a list of what is held back and why, a floor under people and local posts, and a check for the writer's own habits. The next months are written by the app's own code, not by practice sessions.
 
+9. The first paid month (23/12/2026) was for a made-up greengrocer, three ways from the same facts. None of it has been marked blind yet.
+
+   | | Our own steps | Managed Agents | Today's weekly writer, four times |
+   |---|---|---|---|
+   | Cost | about $1.45, drawings included | $3.06 | $0.20 |
+   | Time | about 9 minutes | about 14 minutes | 88 seconds |
+   | Ideas, posts, videos | 14, 33, 6 | 14, 33, 6 | 20, 40, 0 |
+   | Still flagged by the checks | 4 | 3 | 82 |
+
+   Read side by side, the first two are close: specific, local, with nothing made up. Each found things the other missed. Ours lost its drawings (one answer held them all and ran out of room) and never said the veg comes from local growers. The session's first try had seven ideas of advice and told people to ring a closed shop; its grader sent it back once, and the $3 budget ran out before it could be graded again, so a session needs about $4. Today's writer repeated the opening hours in 12 posts out of 20.
+
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
 
 The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. What the checks find goes to the editing step as notes. They never remove a post.
