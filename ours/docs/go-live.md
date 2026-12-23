@@ -385,6 +385,10 @@ proved:
   tries the same card for a first payment.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe: B3 does.
+- **Cancelling a plan whose last payment failed.** Autumn ends such a plan at once
+  only if its setting `void_on_subscription_deletion` is on. It was off on both
+  sides on 23/12/2026, and `ours/autumn/catalogue.ts` keeps it off. Try it once in
+  B: the plan must keep its end date, as our screen and email say.
 - **Anything on the live site**: its secrets, and notices reaching it. C3, D3 and D5.
 - **Real money**: the live keys and notices, until D3 and D5. Those prove a
   card payment and a refund only, not Apple Pay, Google Pay, Link or a live

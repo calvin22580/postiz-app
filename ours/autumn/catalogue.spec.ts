@@ -62,9 +62,9 @@ describe('Autumn pricing', () => {
     expect(gbp.plans).toEqual([standard]);
     expect(gbp.features).toEqual(features);
     // left out, so a push never turns Autumn's setting off
-    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true });
+    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     const multi = pushContents(false, ['eur', 'usd']);
-    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true });
+    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     expect(multi.plans).toEqual([standardPlan(['eur', 'usd'])]);
     const test = pushContents(true, []);
     expect(test.plans).toEqual([standard, ...legacyPlans]);
