@@ -368,7 +368,10 @@ const CurrentPlan: FC<{
       {status === 'canceling' && !refundBy && (
         <Notice testId="plan-canceling">
           Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
-          charged{trialEndsAt ? '' : ' again'}. {data.trialCharges || !trialEndsAt ? 'Changed your mind? Keep your plan.' : ''}
+          charged{trialEndsAt ? '' : ' again'}.{' '}
+          {/* what "Keep my plan" turns back on, before it is pressed */}
+          {(data.trialCharges || !trialEndsAt) &&
+            `Changed your mind? If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${ends ? ` from ${formatDate(ends)}` : ''}, until you cancel.`}
         </Notice>
       )}
       {status === 'past_due' && !refundBy && (

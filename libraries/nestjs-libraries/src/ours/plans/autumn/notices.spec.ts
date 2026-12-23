@@ -120,9 +120,19 @@ describe('planNotice', () => {
     expect(planNotice({ ...before('canceling'), refundAskedAt: trialEnd }, none)).toBeNull();
   });
 
-  it('says nothing about keeping a plan, or a payment put right', () => {
-    for (const [was, now] of [['canceling', 'canceling'],
-      ['canceling', 'active'], ['canceling', 'trialing'], ['past_due', 'active'], ['none', 'none']] as const) {
+  // OURS (2026-12-24): the email before it said they won't be charged
+  it('says when payments start again once a cancelled plan is kept', () => {
+    const trial = planNotice(before('canceling', trialEnd, trialEnd), before('trialing', trialEnd, trialEnd));
+    expect(trial).toMatchObject({ subject: 'Your Standard plan is no longer cancelled', email: true });
+    expect(trial?.lines).toEqual(['You’ve kept your Standard plan, so it’s no longer cancelled. Your free trial ends on 05/01/2027. Then £29 is taken every month until you cancel.']);
+    const paid = planNotice(before('canceling', trialEnd, new Date('2027-02-05T10:00:00Z')), before('active', trialEnd, new Date('2027-02-05T10:00:00Z')));
+    expect(paid?.lines[0]).toContain('It renews on 05/02/2027. From then £29 is taken every month until you cancel.');
+    // still unpaid: Stripe asks for that payment
+    expect(planNotice(before('past_due', null, later, true), before('past_due', null, later))).toBeNull();
+  });
+
+  it('says nothing about a payment put right', () => {
+    for (const [was, now] of [['canceling', 'canceling'], ['past_due', 'active'], ['none', 'none']] as const) {
       expect(planNotice(before(was), before(now))).toBeNull();
     }
   });
