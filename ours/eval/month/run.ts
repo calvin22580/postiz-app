@@ -131,6 +131,20 @@ type Maker = {
 const costOf = (o: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) =>
   tokensUsd([...o.usages, ...o.checkUsages]) + o.extraCostUsd;
 
+// The API, keeping every answer as it came (answers.jsonl in the run's folder),
+// so one we couldn't use can be looked into without paying for it again.
+const recordedClient = () => {
+  const client = new Anthropic();
+  const { messages } = client.beta;
+  const stream = messages.stream.bind(messages);
+  messages.stream = ((...asked: Parameters<typeof stream>) =>
+    stream(...asked).on('finalMessage', ({ model, stop_reason, usage, content }: Anthropic.Beta.BetaMessage) => {
+      const text = content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+      appendFileSync(path.join(outDir, 'answers.jsonl'), `${JSON.stringify({ model, stop_reason, usage, text })}\n`);
+    })) as typeof messages.stream;
+  return client;
+};
+
 // Today's product, four weeks in a row: the baseline every month is measured
 // against. It writes five posts a week for text and picture channels only.
 class WeeklyFourTimes implements Maker {
@@ -210,7 +224,7 @@ class WrittenAlready implements Maker {
 // words aren't paid for twice.
 class DrawnAgain implements Maker {
   readonly name = 'draw';
-  private _maker = new AnthropicMonthMaker(new Anthropic(), arg('model'), undefined, eachUsd, drawing);
+  private _maker = new AnthropicMonthMaker(recordedClient(), arg('model'), undefined, eachUsd, drawing);
 
   make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
     return this._maker.draw(savedMonth(input, slug), input);
@@ -222,7 +236,7 @@ const makerFor = async (): Promise<Maker> => {
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
   if (makerName === 'draw') return new DrawnAgain();
-  if (makerName === 'code') return new AnthropicMonthMaker(new Anthropic(), arg('model'), arg('check-model'), eachUsd, drawing);
+  if (makerName === 'code') return new AnthropicMonthMaker(recordedClient(), arg('model'), arg('check-model'), eachUsd, drawing);
   if (makerName !== 'managed') throw new Error(`Unknown maker: ${makerName}`);
   const client = new Anthropic();
   // made once and reused: pass the ids a first run prints

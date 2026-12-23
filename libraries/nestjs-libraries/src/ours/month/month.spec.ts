@@ -818,6 +818,9 @@ describe('our own steps', () => {
     expect(out.month.drawings.map((d) => d.shows)).toEqual(ids.slice(0, 9).map((id) => `gutter ${id}`));
     expect(undrawn(out.month)).toEqual(['gutter i10', 'gutter i11']);
     expect(out.doubts.map((d) => d.problem)).toEqual(['some of its cards have words and no drawing']);
+    // so are ones that came back with nothing in them we can draw
+    const empty = answers([many, posts, { problems: [] }, { changes: [] }, ...Array.from({ length: 4 }, () => ({ drawings: [{ number: 1, svg: '<text>gutter</text>' }] }))]);
+    expect((await new AnthropicMonthMaker(empty.client).make(input)).doubts).toEqual(out.doubts);
     // the second lot is numbered from one again, and sees how the set looks
     const second = stream.mock.calls[6][0].messages[0].content;
     expect(second).toMatch(/Already drawn for this set[^]*gutter i01\n<circle r="1" fill="ink"\/>[^]*1\. gutter i10\n2\. gutter i11$/);
@@ -861,6 +864,21 @@ describe('our own steps', () => {
     const room = stream.mock.calls.map((c) => c[0].max_tokens);
     expect(Math.max(...room.slice(0, 2))).toBeLessThan(40_000);
     expect(Math.min(...room)).toBeGreaterThanOrEqual(6_000);
+  });
+
+  it('asks again after a dropped connection when the budget allows, with the lost answer counted in full', async () => {
+    vi.useFakeTimers();
+    const gone = () => new Anthropic.APIConnectionError({ message: 'gone' });
+    const make = async (budgetUsd: number, ...then: unknown[]) => {
+      const { client } = answers([plan, written('Green streaks mean it is full.'), gone(), { problems: [] }, ...then]);
+      const making = new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', budgetUsd).make(input);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      return making;
+    };
+    const out = await make(2, { changes: [] }, { drawings: [{ number: 1, svg: '<circle r="9"/>' }] }, { drawings: [] });
+    vi.useRealTimers();
+    expect(out.doubts).toEqual([]);
+    expect(out.checkUsages.map((u) => u.outputTokens)).toEqual([40_000, 10]);
   });
 
   it('counts an answer that broke off as all it could have been', async () => {

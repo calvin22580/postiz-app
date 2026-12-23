@@ -189,7 +189,7 @@ ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marr
 
 The gallery takes the owner's photos with `--photos <folder>` (`<photo id>.jpg`, or `<photo id>.ai.jpg` for one an AI has changed) and short clips made from them with `--clips <folder>` (`<photo id>.mp4`). The page says which pictures and videos were made with AI.
 
-For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month is added to the tally in full before it starts and put right afterwards. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given or the month couldn't be read. What a session handed in is saved as `<session>.month.json` before anything reads it.
+For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Our own steps also keep every answer as it came, in `answers.jsonl`. Each paid month is added to the tally in full before it starts and put right afterwards. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given or the month couldn't be read. What a session handed in is saved as `<session>.month.json` before anything reads it.
 
 ## Photo touch-ups
 

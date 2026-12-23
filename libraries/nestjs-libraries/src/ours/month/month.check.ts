@@ -771,15 +771,14 @@ const own = (known: object, name: string) => Object.prototype.hasOwnProperty.cal
 export const artShapes = (raw: string, colours: Record<string, string>) => {
   const open: string[] = [];
   let body = '';
-  for (const [, close, tag, attributes, self] of raw
-    .slice(0, ART_MAX_LENGTH)
-    .matchAll(/<(\/?)([a-z]+)((?:\s+[a-z0-9-]+\s*=\s*"[^"<>]*")*)\s*(\/?)>/gi)) {
+  for (const [, close, tag, attributes, self] of raw.slice(0, ART_MAX_LENGTH).matchAll(/<(\/?)([a-z]+)([^<>]*?)(\/?)>/gi)) {
     if (!ART_TAGS.includes(tag)) continue;
     if (close) {
       if (open[open.length - 1] === tag) body += `</${open.pop()}>`;
       continue;
     }
-    const kept = [...attributes.matchAll(/([a-z0-9-]+)\s*=\s*"([^"]*)"/gi)].flatMap(([, name, value]) => {
+    // in either kind of quotes: some models write the single ones
+    const kept = [...attributes.matchAll(/([a-z0-9-]+)\s*=\s*(["'])([^]*?)\2/gi)].flatMap(([, name, , value]) => {
       if (name === 'fill' || name === 'stroke') {
         const colour = value === 'none' ? 'none' : own(colours, value) && colours[value];
         return colour ? [`${name}="${colour}"`] : [];

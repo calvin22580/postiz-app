@@ -50,10 +50,12 @@ export interface MonthSpend {
   budgetUsd?: number;
 }
 
-const MAX_TOKENS = 64_000;
+// more than twice what any step has needed, so that an answer lost halfway,
+// which counts as all it could have been, leaves room to ask again
+const MAX_TOKENS = 40_000;
 // too little room for any step to finish in
 const MIN_TOKENS = 6_000;
-// how often a step waits for a busy service before it gives up
+// how often a step waits for a busy service, or one it lost, before it gives up
 const MAX_WAITS = 2;
 const WAIT_MS = 10_000;
 
@@ -70,15 +72,15 @@ const readTokens = (system: string, content: MonthContent) =>
     ) / 2
   );
 
-const roomFor = (spend: MonthSpend, model: string, read: number) => {
-  if (spend.budgetUsd === undefined) return MAX_TOKENS;
+const roomFor = (spend: MonthSpend, model: string, read: number, atMost: number) => {
+  if (spend.budgetUsd === undefined) return atMost;
   const price = (inputTokens: number, outputTokens: number) =>
     priced(model, { inputTokens, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
   const spent = [...spend.usages, ...spend.checkUsages].reduce((sum, u) => sum + priced(u.model, u), 0);
   // the share kept back is for writing to the cache, and for a fallback model
   // that costs more
   const left = (spend.budgetUsd - spent - price(read, 0) * 1.25) * 0.8;
-  return Math.min(MAX_TOKENS, Math.floor(left / price(0, 1)));
+  return Math.min(atMost, Math.floor(left / price(0, 1)));
 };
 
 // One model call: structured output, streamed, with its usage recorded even
@@ -93,18 +95,20 @@ export const askMonthModel = async <Answer>(
     system: string;
     content: MonthContent;
     schema: Record<string, unknown>;
+    // the most it may write, for a step that needs less than the others
+    atMost?: number;
     // where its cost is counted: the writer's calls or the Checker's
     bill: AiCallUsage[];
   }
 ): Promise<Answer | null> => {
-  const { step, model, effort, system, content, schema, bill } = request;
+  const { step, model, effort, system, content, schema, atMost = MAX_TOKENS, bill } = request;
   const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages);
   const read = readTokens(system, content);
   // Structured output can end without matching the schema. The same request
   // again can succeed, so it is asked once more before giving up.
   let waits = 0;
   for (let attempt = 1; ; attempt++) {
-    const maxTokens = roomFor(spend, model, read);
+    const maxTokens = roomFor(spend, model, read, atMost);
     if (maxTokens < MIN_TOKENS) {
       throw failed(`There isn't enough of the month's budget left for this step (${step}).`);
     }
@@ -148,6 +152,13 @@ export const askMonthModel = async <Answer>(
           bill.push({ provider: 'anthropic', model, inputTokens: read, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
         }
         logger.error(`Month step "${step}" failed (${status}): ${e.message}`);
+        // a dropped connection is worth another try, when what's left of the
+        // budget can pay for one
+        if (status === 'network' && waits < MAX_WAITS && roomFor(spend, model, read, atMost) >= MIN_TOKENS) {
+          await timer(WAIT_MS * ++waits);
+          attempt--;
+          continue;
+        }
         throw failed(`The AI service returned an error (${status}). Please try again.`);
       }
       throw e;

@@ -14,6 +14,11 @@ describe('drawings', () => {
     expect(out).toMatch(/<g ><rect [^>]*\/><circle [^>]*\/><\/g>/);
   });
 
+  it('reads either kind of quotes, and a shape with something odd on it', () => {
+    expect(artSvg(art.replace(/"/g, "'"), brand.colour)).toBe(artSvg(art, brand.colour));
+    expect(artSvg('<circle r="9" fill="ink" xlink:href="#a" data-n=1 />', brand.colour)).toMatch(/<circle r="9" fill="#\w+"\/>/);
+  });
+
   it('leaves out anything that isn’t a plain shape', () => {
     const nasty =
       '<script>alert(1)</script><image href="https://example.test/x.png"/><rect width="9" height="9" fill="url(#a)" style="x" onload="y" transform="rotate(3)"/>' +
