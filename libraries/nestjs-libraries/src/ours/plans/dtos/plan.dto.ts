@@ -41,8 +41,8 @@ export class StartSubscriptionDto {
   @IsIn(COUNTRIES)
   country: string;
 
-  // OURS (2026-12-23): the day the dates they were shown count from
-  // (agreement.day). Refused on any other day.
+  // OURS (2026-12-23): the dates they were shown (agreement.dates).
+  // Refused when they would now be others.
   @IsString()
-  day: string;
+  dates: string;
 }
