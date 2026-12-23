@@ -2,7 +2,7 @@
 // OURS (2026-12-21): short labels in the 64px menu rail, full page names in the header.
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TopMenu } from '@gitroom/frontend/components/layout/top.menu';
 import { Title } from '@gitroom/frontend/components/layout/title';
 
@@ -22,6 +22,15 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: true } }),
 }));
 
+const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean } | undefined, error: undefined as Error | undefined }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
+  usePlanFeatures: () => ({ data: features.value, error: features.error }),
+}));
+
+beforeEach(() => {
+  features.value = { weeklyPosts: true };
+  features.error = undefined;
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
@@ -53,4 +62,33 @@ it.each([
   state.path = path;
   render(createElement(Title));
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
+});
+
+// OURS (2026-12-23): Standard covers scheduling the owner's own posts
+it.each([
+  ['a plan without them', { weeklyPosts: false }],
+  ['a plan not known yet', undefined],
+])('leaves weekly posts and their results out of the menu on %s, but still names the pages', (_name, value) => {
+  features.value = value;
+  render(createElement(TopMenu));
+  const paths = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  expect(paths).toContain('/plan');
+  expect(paths).not.toContain('/captions');
+  expect(paths).not.toContain('/results');
+  cleanup();
+  for (const [path, title] of [['/captions', 'Weekly posts'], ['/results', 'What worked']]) {
+    state.path = path;
+    render(createElement(Title));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
+    cleanup();
+  }
+});
+
+it('keeps them in the menu when the plan could not be read', () => {
+  features.value = undefined;
+  features.error = new Error('load failed');
+  render(createElement(TopMenu));
+  const paths = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  expect(paths).toContain('/captions');
+  expect(paths).toContain('/results');
 });

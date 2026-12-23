@@ -7,6 +7,7 @@ import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.d
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
+import { asOneStep, refuseWhileSending } from './post.send'; // OURS (2026-12-22): the owner's changes wait for a send in progress
 import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
 
 type Store = PageStore;
@@ -22,16 +23,20 @@ export function checkSubmissionExpiry(post: Edit) {
 export const pageHoldMessage =
   'Publishing is on hold. Check the Facebook Page and contact support before posting again.';
 
-export async function ordinaryDeliveryAllowed(db: PrismaClient, integration: Integration) {
+// OURS (2026-12-22): fails only when that can't be read, so a post can wait for it.
+export async function unheldPage(db: PrismaClient, integration: Integration) {
   const { providerIdentifier, organizationId, id, internalId } = integration;
   if (providerIdentifier !== 'facebook') return true;
   if (!internalId) return false;
-  try {
-    return !(await pageChecks(db, organizationId, [id], undefined, internalId)).size;
-  } catch {
-    return false;
-  }
+  return pageChecks(db, organizationId, [id], undefined, internalId).then(checks => !checks.size, err => {
+    // not the Page this channel is stored with
+    if (err instanceof ConflictException) return false;
+    throw err;
+  });
 }
+
+export const ordinaryDeliveryAllowed = (db: PrismaClient, integration: Integration) =>
+  unheldPage(db, integration).catch(() => false);
 
 export function occurrence(message: string, date: Date, image: string) {
   const [photo] = JSON.parse(image);
@@ -105,12 +110,24 @@ export async function assertEditable(db: Store, organizationId: string, postId: 
   if (row && (await pageChecks(db, organizationId, [row.integrationId])).size) conflict();
 }
 
+// OURS (2026-12-22): a new date or state. Not for the media the run itself
+// refreshes while it sends (assertEditable alone).
+export async function assertChangeable(db: Store, organizationId: string, postId: string) {
+  await assertEditable(db, organizationId, postId);
+  await refuseWhileSending(db, organizationId, { id: postId });
+}
+
 // Cancellation, edit and dispatch all compete on the same QUEUED revision.
 // Nothing, including an operator turning off activation, unlocks a claim.
 export async function cancelIntent(db: IntentStore, organizationId: string, postGroup: string) {
   if (!organizationId || !postGroup) conflict();
   const intent = await db.oursFacebookIntent.findFirst({ where: { organizationId, postGroup } });
-  if (!intent) return;
+  // OURS (2026-12-22): upstream's own deletion, but never of a post being sent
+  if (!intent) return asOneStep(db, async tx => {
+    await refuseWhileSending(tx, organizationId, { group: postGroup });
+    await tx.post.updateMany({ where: { organizationId, group: postGroup }, data: { deletedAt: new Date() } });
+    return tx.post.findFirst({ where: { organizationId, group: postGroup, parentPostId: null }, select: { id: true } });
+  });
   const { postId: id, integrationId } = intent;
   return db.$transaction(async tx => {
     const cancelled = await tx.oursFacebookIntent.updateMany({
@@ -135,6 +152,7 @@ export async function prepareCalendarWrite(
   const integrationId = body.integration.id;
   const ids = body.value.map(v => v.id).filter(Boolean);
   const group = body.group;
+  await refuseWhileSending(db, organizationId, { OR: [{ id: { in: ids } }, { group: { in: group ? [group] : [] } }] }, false);
   const targets = await db.post.findMany({
     where: { organizationId, OR: [{ id: { in: ids } }, { group: { in: group ? [group] : [] }, deletedAt: null }] },
     select: { integrationId: true },

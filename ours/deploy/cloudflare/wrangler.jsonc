@@ -26,7 +26,10 @@
           "dockerfile": "./Dockerfile",
           "build_context": "../../.."
         }
-      }
+      },
+      // With this scheduling policy the setting at the top of the file doesn't
+      // reach the container, so its own logs are asked for here.
+      "observability": { "enabled": true }
     }
   ],
   "durable_objects": {

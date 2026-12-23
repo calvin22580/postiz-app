@@ -13,6 +13,7 @@ import { Integration } from '@prisma/client';
 import { DiscordDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/discord.dto';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import FormDataUpload from 'form-data';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 export class DiscordProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 5; // Discord has generous rate limits for webhook posting
@@ -25,6 +26,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
     return 1980;
   }
   dto = DiscordDto;
+  override sending: SendRules = { uploads: true, publishes: () => false }; // OURS (2026-12-22): never publish twice (messages go through runStreamedUpload)
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
     const { access_token, expires_in, refresh_token } = await (

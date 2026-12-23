@@ -78,6 +78,30 @@ Older code only knows `app-2`: it would start the app in the US again, while
 The gate refuses a rollback deploy whose `vars` don't match the lock, which is
 the intended stop.
 
+<!-- OURS (2026-12-22): posts now run on our own workflow. -->
+**Once posts run on our own workflow** (`oursPostWorkflowV1`), fix forward
+instead of going back past the commit that added it. Older code doesn't know
+that workflow, so every post saved since stays unsent until newer code is
+live again, and its hourly search doesn't help while the run exists. Posts
+then more than two hours late are held back, and their owners are told.
+
+If going back can't be avoided, hand the posts over once the old code is live
+(tried on a test copy on 22/12/2026, each post went out once):
+
+1. List the posts whose sending had begun:
+   `select p.id, s.state from ours_post_send s join "Post" p on p.id = s."postId" where p.state = 'QUEUE' and s.state <> 'PREPARING'`.
+   Look for each on its channel. Move it to draft if it is there, because the
+   old code would send it again.
+2. End the runs the old code can't read:
+   `temporal workflow terminate --query 'WorkflowType="oursPostWorkflowV1" AND ExecutionStatus="Running"' --reason "rolled back" --yes`.
+3. The old hourly search then sends each post up to an hour after its time.
+   One that is moved or saved again in the calendar goes out on time. The
+   search only reaches back two days, so list the posts it can't see:
+   `select id, "publishDate" from "Post" where state = 'QUEUE' and "deletedAt" is null and "parentPostId" is null and "publishDate" < now() - interval '2 days'`.
+   Those stay unsent until they are saved with a new time.
+4. A repeating post that has already gone out once stops. It starts again when
+   it is next saved.
+
 `<PREVIOUS>` is the commit production ran before (6872fc14 for this release).
 `<RELEASE>` is the commit being backed out (84f61255, or the merge that put it
 on `main`).
