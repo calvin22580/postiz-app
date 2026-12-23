@@ -1,15 +1,17 @@
 // OURS: photo touch-up endpoints, under /ours/photos. The organisation
 // always comes from the signed-in session. Everything answers 404 unless
 // OURS_PHOTO_EDITS=true, except the overview, which says it is off.
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
+import { Response } from 'express';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import {
   PhotoEditDto,
   PhotoUploadDto,
   PhotoVersionDto,
+  PhotoWordsDto,
 } from '@gitroom/nestjs-libraries/ours/photos/dtos/photo.dto';
 
 @ApiTags('Photos')
@@ -37,6 +39,21 @@ export class PhotosController {
   @Put('/:id/version')
   choose(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoVersionDto) {
     return this._photoService.choose(org.id, id, body.version);
+  }
+
+  // the owner's words and logo over the photo, drawn by us (no AI)
+  @Put('/:id/words')
+  setWords(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoWordsDto) {
+    return this._photoService.setWords(org.id, id, body);
+  }
+
+  // the photo as posts would show it: the chosen version, words and all
+  @Get('/:id/image')
+  async image(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Res() res: Response) {
+    const jpeg = await this._photoService.postImage(org.id, id);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(jpeg);
   }
 
   @Delete('/:id')

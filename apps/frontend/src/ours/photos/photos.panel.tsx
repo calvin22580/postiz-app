@@ -1,19 +1,18 @@
 'use client';
 // OURS: "Your photos" on the weekly posts screen (photo touch-ups). The owner
-// adds their own photos, can ask for one fixed touch-up at a time, sees it
-// next to the original and chooses which version their posts get. Each post
-// below can then use one of these photos instead of its graphic. Hidden
-// unless photo touch-ups are switched on.
+// adds their own photos, can ask for one touch-up at a time (from a list, or
+// in their own words), sees it next to the original and chooses which version
+// their posts get, with words and a logo on it if they like. Each post below
+// can then use one of these photos instead of its graphic. Hidden unless
+// photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
-import { captionWeekKey } from '@gitroom/frontend/ours/captions/captions.hooks';
-import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
 import {
   editedLabel,
   Photo,
@@ -194,13 +193,18 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   onChanged,
 }) => {
   const fetch = useFetch();
-  const [kind, setKind] = useState<string>(photo.edit?.kind || 'light');
+  const [kind, setKind] = useState<string>(photo.edit?.kind || data.kinds[0].key);
   const [note, setNote] = useState('');
+  // what an asked-for change starts from: the version posts get, until the
+  // owner says otherwise
+  const [from, setFrom] = useState<'original' | 'edited' | null>(null);
+  const startFrom = photo.edit?.path ? from || (photo.useEdited ? 'edited' : 'original') : 'original';
   const [background, setBackground] = useState<'white' | 'brand'>('white');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editing = photo.edit?.status === 'EDITING';
+  // "Ask for a change" may have been switched off since it was last used
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
 
@@ -221,15 +225,17 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
     return true;
   };
 
+  const takesNote = chosen.key === 'remove' || chosen.key === 'ask';
   const touchUp = () =>
     send(
       `/ours/photos/${photo.id}/edit`,
       {
         method: 'POST',
         body: JSON.stringify({
-          kind,
-          ...(kind === 'remove' ? { note } : {}),
-          ...(kind === 'background' ? { background } : {}),
+          kind: chosen.key,
+          ...(takesNote ? { note } : {}),
+          ...(chosen.key === 'ask' ? { from: startFrom } : {}),
+          ...(chosen.key === 'background' ? { background } : {}),
         }),
       },
       'We couldn’t start the touch-up. Please try again.'
@@ -291,9 +297,12 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
           <label className="flex flex-col gap-[6px]">
             <span className="text-[13px] text-textItemBlur">Touch-up</span>
             <select
-              value={kind}
+              value={chosen.key}
               disabled={editing || busy}
-              onChange={(e) => setKind(e.target.value)}
+              onChange={(e) => {
+                setKind(e.target.value);
+                setNote('');
+              }}
               data-testid="photo-edit-kind"
               className="h-[38px] min-w-[220px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
             >
@@ -304,7 +313,53 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
               ))}
             </select>
           </label>
-          {kind === 'remove' && (
+          {chosen.key === 'ask' && photo.edit?.path && (
+            <label className="flex flex-col gap-[6px]">
+              <span className="text-[13px] text-textItemBlur">Start from</span>
+              <select
+                value={startFrom}
+                disabled={editing || busy}
+                onChange={(e) => setFrom(e.target.value as 'original' | 'edited')}
+                data-testid="photo-edit-from"
+                className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
+              >
+                <option value="edited">The touched-up photo</option>
+                <option value="original">Your photo</option>
+              </select>
+            </label>
+          )}
+          {chosen.key === 'ask' && (
+            <div className="flex basis-full flex-col gap-[8px]">
+              <label className="flex flex-col gap-[6px]">
+                <span className="text-[13px] text-textItemBlur">What would you like changed?</span>
+                <textarea
+                  rows={2}
+                  value={note}
+                  maxLength={data.askNoteMax}
+                  disabled={editing || busy}
+                  onChange={(e) => setNote(e.target.value)}
+                  data-testid="photo-ask-note"
+                  className="rounded-[8px] border border-newBorder bg-newBgColor px-[10px] py-[8px] text-[14px] leading-[1.5]"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-[6px]">
+                <span className="text-[13px] text-textItemBlur">For example:</span>
+                {data.askExamples.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    disabled={editing || busy}
+                    onClick={() => setNote(example)}
+                    data-testid="photo-ask-example"
+                    className="rounded-full border border-newBorder bg-newBgColor px-[10px] py-[3px] text-[13px] disabled:opacity-60"
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {chosen.key === 'remove' && (
             <label className="flex min-w-[220px] flex-1 flex-col gap-[6px]">
               <span className="text-[13px] text-textItemBlur">What should we remove?</span>
               <input
@@ -318,7 +373,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
               />
             </label>
           )}
-          {kind === 'background' && (
+          {chosen.key === 'background' && (
             <fieldset className="flex flex-col gap-[6px]">
               <legend className="text-[13px] text-textItemBlur">Background</legend>
               <div className="flex h-[38px] items-center gap-[16px] text-[14px]">
@@ -350,7 +405,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
           )}
           <PrimarySmallButton
             onClick={touchUp}
-            disabled={editing || busy || photo.editsLeft === 0 || allowanceUsed || (kind === 'remove' && !note.trim())}
+            disabled={editing || busy || photo.editsLeft === 0 || allowanceUsed || (takesNote && !note.trim())}
             testId="photo-edit-button"
           >
             {editing ? 'Touching up…' : photo.edit ? 'Touch up again' : 'Touch up'}
@@ -369,6 +424,10 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
           Nothing is posted until you approve the post.
         </p>
       </div>
+
+      {data.words && (
+        <PhotoWordsForm photo={photo} options={data.words} brandColour={data.brandColour} busy={busy} send={send} />
+      )}
 
       {error && (
         <div role="alert" className="text-[14px]" data-testid="photo-error">
@@ -397,20 +456,20 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   );
 };
 
-export const PhotosPanel: FC = () => {
+// onChanged: the weekly posts reload, as after a change on one post
+export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChanged }) => {
   const { data, error, mutate } = usePhotos();
-  const { mutate: mutateGlobal } = useSWRConfig();
-  const user = useUser();
-  const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const previous = useRef<string>('');
 
-  // posts using a photo redraw their preview when it changes
+  // posts using a photo redraw their preview when it changes. If they can't be
+  // read just now they stay as they are, with any words the owner is typing:
+  // approving one whose photo changed is refused, and reads them again.
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
-    if (previous.current && previous.current !== fingerprint && orgId) {
-      mutateGlobal(captionWeekKey(orgId));
+    if (previous.current && previous.current !== fingerprint) {
+      onChanged().catch((): undefined => undefined);
     }
     previous.current = fingerprint;
   }, [fingerprint]);
@@ -455,8 +514,10 @@ export const PhotosPanel: FC = () => {
 
       {data.demo && (
         <Notice tone="demo" testId="photos-demo-notice">
-          Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and
-          “Remove something” can’t remove anything yet.
+          Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and{' '}
+          {data.kinds.some((k) => k.key === 'ask')
+            ? '“Remove something” and “Ask for a change” can’t follow your words yet.'
+            : '“Remove something” can’t remove anything yet.'}
         </Notice>
       )}
 
