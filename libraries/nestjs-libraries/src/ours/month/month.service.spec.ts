@@ -232,7 +232,7 @@ describe('writing a month', () => {
     const input = make.mock.calls[0][0];
     expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
     expect(input.facts.map((f) => f.id)).toEqual(['services.0', 'seasonal.pancake-day']);
-    expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07');
+    expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07', expect.arrayContaining([expect.objectContaining({ value: expect.any(String) })]));
     // one entry for each idea, however many channels it went to
     expect(input.refused?.map((r) => r.text)).toEqual(['Freeze it twice', 'A weekly post', 'Another weekly post']);
     expect(input.refused?.[0].why).toBe('they didn’t say why');

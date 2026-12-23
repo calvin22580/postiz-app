@@ -207,13 +207,14 @@ export class MonthService {
     try {
       maker ??= createMonthMaker();
       await this._brandMemoryService.learn(orgId);
-      const facts = [...profileFacts, ...(await this.seasonalFacts(orgId, month.monthStart))];
+      const facts = [...profileFacts, ...(await this.seasonalFacts(orgId, month.monthStart, profileFacts))];
       const brief = await this._brandMemoryService.brief(orgId);
       const kit = await this._graphicService.getBrandKit(orgId);
       const photos = await this._photoService.forMonth(orgId, earlier.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []));
       let output: MonthMakerOutput;
       try {
         output = await maker.make({
+          business: orgId,
           facts,
           tone,
           voice: brief ? brief.split('\n\n') : [],
@@ -233,7 +234,7 @@ export class MonthService {
         idea.posts.map((post) => ({
           platform: post.platform,
           scheduledFor: dayjs
-            .tz(`${dateOfDay(month.monthStart, idea.day)} ${timeOfPost(idea, post.platform)}`, 'YYYY-MM-DD HH:mm', month.timezone)
+            .tz(`${dateOfDay(month.monthStart, idea.day)} ${timeOfPost(idea, post.platform, orgId)}`, 'YYYY-MM-DD HH:mm', month.timezone)
             .toDate(),
           theme: idea.title,
           text: post.text,
@@ -323,9 +324,9 @@ export class MonthService {
 
   // UK dates never stop a month being written: if they can't be read, it is
   // written from the profile alone.
-  private async seasonalFacts(orgId: string, monthStart: string) {
+  private async seasonalFacts(orgId: string, monthStart: string, facts: MonthFact[]) {
     try {
-      return await this._seasonalService.factsForMonth(orgId, monthStart, dateOfDay(monthStart, MONTH_DAYS - 1));
+      return await this._seasonalService.factsForMonth(orgId, monthStart, dateOfDay(monthStart, MONTH_DAYS - 1), facts);
     } catch (e) {
       this._logger.error(`Could not read UK dates for org=${orgId}: ${(e as Error)?.message}`);
       return [];

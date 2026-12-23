@@ -9,6 +9,9 @@ import { Month, MonthFact, MonthPastPost, MonthPhoto, MonthPlatform, MonthRefusa
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface MonthMakerInput {
+  // whose month it is: its id, never sent to a model. Its times of day, and
+  // which dates and everyday ideas it gets, are picked by it
+  business: string;
   // everything the business has said about itself that the owner confirmed,
   // and the UK dates that fall in the month
   facts: MonthFact[];
