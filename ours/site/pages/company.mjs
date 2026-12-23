@@ -213,13 +213,14 @@ export const updates = [
   {
     date: '23/12/2026',
     iso: '2026-12-23',
-    title: 'Guides for 48 trades and professions',
+    title: 'Guides for 49 trades and professions',
     bodyHtml:
-      'Our free <a href="/social-media-for/">social media guides</a> now cover 48 kinds of work, from pubs and garages to law firms and banks. Each one has posts to copy, the times of year to plan for and the advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for your line of work.',
+      'Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.',
   },
   {
     date: '23/12/2026',
     iso: '2026-12-23',
+    anchor: 'channels',
     title: 'Bluesky, WordPress and Listmonk are open',
     bodyHtml:
       'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.',

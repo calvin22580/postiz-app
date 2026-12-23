@@ -8,14 +8,14 @@
 // HTML that is committed under public/, so deploying needs no build step.
 //
 //   node ours/site/build-pages.mjs                  what goes live before sign-up opens
-//   node ours/site/build-pages.mjs --sign-up open   what goes live when it does
+//   node ours/site/build-pages.mjs --sign-up open --out <a copy of public>   what goes live when it does
 //
 // Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
 // Update lastModified() when a page changes (sitemap + dateModified).
 // Details: ours/site/README.md
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { unreleased } from './pages/professions.mjs';
@@ -54,15 +54,15 @@ const lastModified = (path) => ({
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
   [ACCOUNTS_PATH]: '2026-12-23',
   [UPDATES_PATH]: '2026-12-23',
-  // A guide dates itself with `checked`. The first six were last changed on 22/12/2026.
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', (t.checked ?? '22/12/2026').split('/').reverse().join('-')])),
+  // Every guide gained its list of accounts on 23/12/2026.
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-23'])),
   [AI_PATH]: '2026-12-16',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
   [AI_PATH + 'chatgpt/']: '2026-12-20',
   [HUB_PATH]: '2026-12-23',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
   [SCHEDULE_PATH]: '2026-12-22',
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-22'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-23'])),
   [ROOFERS_PATH]: '2026-12-23',
   [ABOUT_PATH]: '2026-12-23',
   [PRIVACY_PATH]: '2026-12-20',
@@ -94,7 +94,7 @@ const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   out: { type: 'string', default: PUBLIC },
 } });
-if (options['sign-up'] !== LIVE && options.out === PUBLIC) {
+if (options['sign-up'] !== LIVE && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';

@@ -116,7 +116,7 @@ export const examples = {
     steps: [
       ['Add an API user', 'In Listmonk, go to Admin, Users, and add a user of type API. Its role needs to read lists and templates, and to read, manage and send campaigns. Connect Listmonk in Kanosena with that username and token.'],
       ['Write the email', 'Choose Create Post and select your server. Open its own tab to add a Subject and a short Preview, and to pick a list and a template. Choose Edit content there to place pictures among the words. Attached pictures aren’t sent.'],
-      ['Try it on yourself first', 'You can’t take an email back. Send one to a list with only you on it. Then check that everyone on your real list agreed to hear from you, check the local time and choose Schedule.'],
+      ['Try it on yourself first', 'You can’t take an email back. Send one to a list with only you on it, and see that it has an unsubscribe link. Then check that everyone on your real list agreed to hear from you, check the local time and choose Schedule.'],
     ],
   },
 };
