@@ -101,7 +101,9 @@ few hours before C, and take a new backup before each.
 
 ## A. Live accounts (nothing on the live site changes)
 
-Can be done alongside step 0.
+Can be done alongside step 0. **1 to 4, the ways to pay in 5 and all of 6 were
+done with Calvin on 23/12/2026.** The keys and the rolled signing secret in 5 are
+Calvin's to do and save.
 
 The order of 1 to 3 matters. When the test side was pushed first and connected
 afterwards, every charge failed with "No such product".
@@ -125,8 +127,8 @@ afterwards, every charge failed with "No such product".
    site refuses these, which is harmless.
 5. In live Stripe, Settings, Payments, Payment methods: switch the ways to pay to
    the ones chosen **in the configuration of type "Autumn account"**, which is the
-   one Autumn's payment pages use, not "Your account". On 23/12/2026 it started
-   with Klarna, Bancontact, BLIK and EPS on, and Google Pay off. Make a new
+   one Autumn's payment pages use, not "Your account". Set on 23/12/2026 to cards,
+   Apple Pay, Google Pay and Link, which Stripe now lists as "Onelink". Make a new
    restricted key with **read** access to Charges, Customers, Disputes,
    Invoices and Subscriptions (the key made on 20/12/2026 was for the old path and can do more
    than is needed). Roll the signing secret of the existing webhook
@@ -140,8 +142,11 @@ afterwards, every charge failed with "No such product".
    approval and cards about to expire, and under "Customer emails" the one
    about successful payments: our app emails nobody about those. Note whether
    finalised invoices are sent as well: a trial starts with a £0 invoice, and a
-   new customer shouldn't get a second email about it. One yes from Calvin covers
-   all of this step.
+   new customer shouldn't get a second email about it. "Payment method updates"
+   links to Stripe's own page (Stripe says that can't be reversed): before, the
+   emails about cards linked to kanosena.com, where nobody can change a card. The
+   one-time "trial over" wording on bank statements is on, because the card
+   networks ask for it. One yes from Calvin covers all of this step.
 7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 
