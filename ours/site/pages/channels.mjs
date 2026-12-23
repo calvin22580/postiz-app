@@ -1,4 +1,4 @@
-// OURS (2026-12-16): first posts for the current public channels. All examples are fictional.
+// OURS (2026-12-23): first posts for the current public channels. All examples are fictional.
 import { SCHEDULE_PATH } from './basics.mjs';
 
 export const CHANNELS_PATH = '/channels/';
@@ -13,7 +13,6 @@ export const examples = {
     heading: 'Schedule a post for a <span class="hl">Facebook Page</span>',
     intro: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
     business: 'Towpath Cycles',
-    art: 'A city bike beside the canal and the shop’s blue door',
     post: 'Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.',
     guide: 'Help customers find the right door',
     steps: [
@@ -26,17 +25,33 @@ export const examples = {
     name: 'Instagram',
     title: 'Schedule your first Instagram feed post',
     metaTools: true,
-    description: 'Pair a florist’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
+    description: 'Pair a potter’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
     heading: 'Schedule a post on <span class="hl">Instagram</span>',
     intro: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
-    business: 'Stem & Spool',
-    art: 'Coral tulips tied with a blue ribbon',
-    post: 'Coral tulips, a twist of blue ribbon and a knot you can undo with one hand. Which colour would you pair with coral?',
+    business: 'Kiln Lane Pottery',
+    photo: 'mugs',
+    alt: 'Stoneware mugs on a shelf',
+    post: 'All thrown on the same wheel and glazed on the same day. Which one would you reach for first?',
     guide: 'Start with the picture',
     steps: [
       ['Check the link', 'Connect Instagram through Facebook in Kanosena. Choose the professional account. If it’s missing, check the Page link and your access to that Page.'],
-      ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the knot gives people a reason to look closer.'],
-      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
+      ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the question gives people a reason to look closer.'],
+      ['Read the pair together', 'Do the mugs in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
+    ],
+  },
+  bluesky: {
+    name: 'Bluesky',
+    title: 'Schedule your first Bluesky post',
+    description: 'Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.',
+    heading: 'Schedule a post for <span class="hl">Bluesky</span>',
+    intro: 'You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.',
+    business: 'Saltmarsh Books',
+    post: 'A reader asked for a book with weather in it. We pulled three off the shelf: one storm, one fog and one very long summer. What would you add to the pile?',
+    guide: 'Start a conversation',
+    steps: [
+      ['Make an app password', 'In Bluesky, go to Settings, Privacy and security, App passwords, and add one. Connect Bluesky in Kanosena with your handle and that password. You can delete it in Bluesky at any time.'],
+      ['Keep it short', 'Choose Create Post and select your Bluesky account. A post can hold up to 300 characters. If you add a picture, describe it for people who can’t see it.'],
+      ['Be there for the replies', 'A question works best when someone can answer. Pick a local time when you can look in on Bluesky. Check the account, then choose Schedule.'],
     ],
   },
   discord: {
@@ -46,7 +61,6 @@ export const examples = {
     heading: 'Schedule a post for <span class="hl">Discord</span>',
     intro: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
     business: 'Dice Cup Café',
-    art: 'A playing card, a pawn and yellow dice on a café table',
     subject: '#games-night',
     post: 'Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.',
     guide: 'Invite the right players',
@@ -63,7 +77,6 @@ export const examples = {
     heading: 'Schedule a <span class="hl">Tumblr</span> post',
     intro: 'Use a Tumblr account that can publish on your chosen blog. You can start with text alone. The title is optional.',
     business: 'Orchard Press',
-    art: 'A blackbird print with white cuts in the wing',
     subject: 'A lighter wing',
     post: 'In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.',
     tags: 'linocut, printmaking',
@@ -74,13 +87,45 @@ export const examples = {
       ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you choose Schedule.'],
     ],
   },
+  wordpress: {
+    name: 'WordPress',
+    title: 'Schedule your first WordPress article',
+    description: 'Plan a helpful article for your own WordPress site. See a blind maker’s example, connect safely and choose a publishing time in Kanosena.',
+    heading: 'Schedule an article for <span class="hl">WordPress</span>',
+    intro: 'You’ll need your own WordPress site with an https:// address, and a WordPress username that can publish posts.',
+    business: 'Latch & Sill Blinds',
+    subject: 'Measure this before you order a blind',
+    post: 'For a blind that sits inside the window recess, measure the width at the top, the middle and the bottom. Write down the smallest. Older walls are rarely straight.',
+    guide: 'Answer a question customers ask',
+    steps: [
+      ['Make an application password', 'In WordPress, go to Users, Profile, Application Passwords, and add one. Connect WordPress in Kanosena with your site’s address, your username and that password, not the one you sign in with.'],
+      ['Write the article', 'Choose Create Post and select your site. Open the site’s own tab to add a Title and a type, usually Posts. Choose Edit content there to place pictures among the words. Attached pictures aren’t published.'],
+      ['Check what goes live', 'The Status setting starts on Publish. Choose Draft if you’d like to finish the article in WordPress. Check the site and local time before you choose Schedule.'],
+    ],
+  },
+  listmonk: {
+    name: 'Listmonk',
+    title: 'Schedule your first Listmonk email',
+    description: 'Plan an email campaign for your own Listmonk server. See a potter’s example, set up a limited API user and choose a sending time in Kanosena.',
+    heading: 'Schedule an email with <span class="hl">Listmonk</span>',
+    intro: 'This one is for businesses that already run their own Listmonk newsletter server. You’ll need its https:// address and an API user.',
+    business: 'Fen Street Pottery',
+    subject: 'The green mugs are ready',
+    post: 'Our winter glaze came out greener than we planned, and we like it. The new mugs go on the shelf on Saturday morning. Come early if you’d like first pick.',
+    guide: 'Send news people asked for',
+    steps: [
+      ['Add an API user', 'In Listmonk, go to Admin, Users, and add a user of type API. Its role needs to read lists and templates, and to read, manage and send campaigns. Connect Listmonk in Kanosena with that username and token.'],
+      ['Write the email', 'Choose Create Post and select your server. Open its own tab to add a Subject and a short Preview, and to pick a list and a template. Choose Edit content there to place pictures among the words. Attached pictures aren’t sent.'],
+      ['Try it on yourself first', 'You can’t take an email back. Send one to a list with only you on it, and see that it has an unsubscribe link. Then check that everyone on your real list agreed to hear from you, check the local time and choose Schedule.'],
+    ],
+  },
 };
 
-export function channelPage(platform, esc, accountsPath, accessUrl) {
+export function channelPage(platform, esc, accountsPath, more) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, art, subject, post, tags, guide, steps, metaTools } = example;
+  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools } = example;
   return {
     path: channelPath(platform),
     name,
@@ -93,8 +138,8 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
           <p class="lede">${esc(intro)}</p>
         </div>
         <figure class="post-example">
-          <figcaption><img src="/platforms/${icon}.png" width="32" height="32" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>
-          <img class="post-art" src="/channels/${icon}/example.svg" width="480" height="180" alt="${esc(art)}">
+          <figcaption><img src="/platforms/${icon}.png" width="32" height="32" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
+          <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
           <blockquote>${subject ? `
             <strong>${esc(subject)}</strong>` : ''}
             <p>${esc(post)}</p>${tags ? `
@@ -109,7 +154,7 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
     body: `<section id="steps" class="wrap">
     <div class="section-head">
       <h2>${esc(guide)}</h2>
-      <p>Access is by invitation and varies by workspace. Already invited? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b> in your workspace. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+      <p>New to Kanosena? <a href="/#pricing">${more}</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
     </div>
     <ol class="ideas" role="list">
       ${steps.map(([label, text]) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p></li>`).join('\n      ')}
@@ -120,17 +165,7 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
     <h2>Before you schedule</h2>
     <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
     <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-    <p>Not invited yet? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
-  </section>`,
-    pageClosing: `<section class="closing">
-    <div class="wrap">
-      <h2>Plan your own week</h2>
-      <p>For an invitation, email support@kanosena.com. Check which accounts your workspace supports before you schedule.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="${accessUrl}">Request early access</a>
-        <a class="btn btn-ghost" href="/#pricing">How early access works</a>
-      </div>
-    </div>
+    <p>Only need Facebook and Instagram? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
   </section>`,
   };
 }
