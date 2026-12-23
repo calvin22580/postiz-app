@@ -145,8 +145,9 @@ that is cancelled, unpaid or closing, or for a trial from before the move, which
 never charges. One server takes each one (`claimReminder`), and it is due again
 half an hour later unless it was marked as sent, which happens only once the email
 provider has accepted it. So a failure or a restart doesn't lose one while there is
-still time before the payment; after that the tries stop and it is logged. In a rare
-case (it was accepted but the answer didn't come back) it goes twice. One that goes
+still time before the payment. After that the tries stop, and it is logged once
+Autumn shows the payment was taken. In a rare case (it was accepted but the answer
+didn't come back in time) it goes twice. One that goes
 later than promised is logged too. **If the price ever goes
 up**, the reminder must say what the last payment was and the difference: change
 `paymentReminder` with it.

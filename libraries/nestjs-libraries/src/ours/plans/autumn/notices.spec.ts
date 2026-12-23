@@ -320,6 +320,14 @@ describe('AutumnNotices', () => {
     await expect(notices.remind('org-1')).rejects.toThrow();
     sender.hasProvider.mockReturnValueOnce(false);
     await expect(notices.remind('org-1')).rejects.toThrow();
+    expect(sender.sendEmailSync).toHaveBeenCalledTimes(2);
+    // or no answer in time
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000 });
+    sender.sendEmailSync.mockReturnValueOnce(new Promise(() => undefined));
+    const slow = expect(notices.remind('org-1')).rejects.toThrow('It took too long');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await slow;
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
     expect(markReminded).toHaveBeenCalledTimes(1);
     // late is better than never, and we're told
     vi.setSystemTime(+trialEnd - 2 * 86_400_000);
