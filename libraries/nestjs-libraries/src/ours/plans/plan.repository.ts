@@ -1089,10 +1089,11 @@ export class PlanRepository {
       if (!asked.length) return [];
       const since = await oursBillingReview.findMany({
         where: { paymentProvider, kind: { in: ['refund', 'refund-late'] }, organizationId: { in: asked.map((a) => a.organizationId) } },
-        select: { organizationId: true, kind: true, reference: true, createdAt: true },
+        select: { organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true },
       });
+      // a refund of another payment isn't this one, when both name theirs
       return asked.filter((a) => !since.some((s) => s.organizationId === a.organizationId &&
-        (s.kind === 'refund' ? s.createdAt >= a.createdAt : s.reference === a.reference)));
+        (s.kind === 'refund' ? s.createdAt >= a.createdAt && (!s.invoiceId || !a.invoiceId || s.invoiceId === a.invoiceId) : s.reference === a.reference)));
     });
   }
 
