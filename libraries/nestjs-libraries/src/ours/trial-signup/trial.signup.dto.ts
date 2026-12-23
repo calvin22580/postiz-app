@@ -1,7 +1,7 @@
 // OURS: the second step of the public trial sign-up. The first step takes
 // only an address (OwnerEmailDto). Everything else arrives with the emailed
 // code, so nothing is stored before the address is proved.
-import { IsByteLength, IsString, Length, Matches } from 'class-validator';
+import { IsByteLength, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { LocalOwnerDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 
 export class TrialCompleteDto extends LocalOwnerDto {
@@ -20,4 +20,12 @@ export class TrialCompleteDto extends LocalOwnerDto {
   @Length(12, 64)
   @IsByteLength(12, 72)
   declare password: string;
+
+  // OURS (2026-12-22): the label from the link that brought them, only while
+  // OURS_SIGNUP_SOURCE is on. One we don't know never stops a sign-up: it is
+  // saved as unknown (helpers/ours/signup.source.ts).
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  from?: string;
 }

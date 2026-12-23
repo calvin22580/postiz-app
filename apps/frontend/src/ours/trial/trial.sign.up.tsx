@@ -1,9 +1,17 @@
 // OURS (2026-12-22): the trial sign-up form, told by the server whether the
 // free trial starts with a card. It does when Autumn does the billing: the
 // card is taken on the plan page after signing in, never on this form.
+import { signupSource, signupSourceOn } from '@gitroom/helpers/ours/signup.source';
 import { TrialRegistration as Form } from './trial.registration';
 
 export const trialTakesCard = (env: Record<string, string | undefined> = process.env) =>
   env.OURS_BILLING_MODE === 'autumn';
 
-export const TrialRegistration = () => <Form takesCard={trialTakesCard()} />;
+// OURS (2026-12-22): the label from the link they followed (from=), read here
+// on the server. A label on our list, or 'unknown'; undefined while off.
+export const trialSource = (from: unknown, env: Record<string, string | undefined> = process.env) =>
+  signupSourceOn(env) ? signupSource(from) : undefined;
+
+export const TrialRegistration = ({ from }: { from?: unknown }) => (
+  <Form takesCard={trialTakesCard()} source={trialSource(from)} />
+);

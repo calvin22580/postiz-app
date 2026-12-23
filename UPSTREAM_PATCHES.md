@@ -28,7 +28,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 |------|-------|--------------|---------------------|
 | `CLAUDE.md` | 15/11/2026 | 15/11/2026 | `@FORK_RULES.md` as the last line, with a dated OURS comment above it, so our rules load in every session. Upstream's own text is untouched. |
 | `README.md` | 19/12/2026 | 19/12/2026 | A marked notice at the top: Kanosena is a modified version of Postiz by Gitroom under AGPL-3.0, modified by us since 15/11/2026, with pointers to this register and the `ours/` directories (AGPL section 5(a), see `AGPL_COMPLIANCE.md`). Upstream's text below it is untouched. On a conflict, keep upstream's README and put the block back at the top. |
-| `.coderabbit.yaml` | 19/12/2026 | 19/12/2026 | Five marked lines plus a two-line header: automatic reviews on (upstream had them off, so CodeRabbit skipped every PR), `review_status: true` (it says when a review is skipped), `language: en-GB`, `poem: false`, and `FORK_RULES.md` added to the code guidelines. Our review rules live in our own `REVIEW.md`, which CodeRabbit reads by default. On a conflict, take upstream's file and reapply the five marked values. |
+| `.coderabbit.yaml` | 19/12/2026 | 23/12/2026 | Six marked lines plus a two-line header: automatic reviews on (upstream had them off, so CodeRabbit skipped every PR), `review_status: true` (it says when a review is skipped), `language: en-GB`, `poem: false`, `path_filters` leaving out `.webp` photos (they count towards the 150 files CodeRabbit reviews, and it skips the other image types itself), and `FORK_RULES.md` added to the code guidelines. Our review rules live in our own `REVIEW.md`, which CodeRabbit reads by default. On a conflict, take upstream's file and reapply the six marked values. |
 | `.gitignore` | 09/12/2026 | 09/12/2026 | One marked line: `node-compile-cache/` (Node's compile cache, which the dev tools write in the repo root). |
 | `package.json` | 15/11/2026 | 22/12/2026 | Adds `@anthropic-ai/sdk` 1.8.0 for our AI calls, `@google/genai` 3.8.0 for photo touch-ups (Gemini API), and `@fal-ai/client` 1.11.0 for photo adverts (fal.ai). |
 | `pnpm-lock.yaml` | 15/11/2026 | 22/12/2026 | Follows `package.json`. Side effect: upstream's `@copilotkit/runtime` has an optional peer on `@anthropic-ai/sdk`, which resolves to 1.8.0 instead of 0.57.0. No upstream code imports the Anthropic SDK. On a conflict, take upstream's lockfile and run `pnpm install` rather than hand-merging. |
@@ -97,6 +97,12 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `libraries/nestjs-libraries/src/integrations/social/wordpress.provider.ts` | 11/12/2026 | 22/12/2026 | `WORDPRESS_USER_AGENT` is our `appUserAgent()`, not "Postiz/1.0". `sending` names the request that publishes. |
 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | 11/12/2026 | 22/12/2026 | `like.read` is asked for only when `DISABLE_X_ANALYTICS` is unset (only the like-count plugs use it, and our deploy turns them off). `sending` names the requests that publish. |
 | `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 12/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. |
+
+### Shared helpers (`libraries/helpers`)
+
+| File | Since | Last changed | What our patch does |
+|------|-------|--------------|---------------------|
+| `libraries/helpers/src/utils/utm.saver.tsx` | 22/12/2026 | 22/12/2026 | Import plus one line at the top of the two effects that saved the first page, the referrer and the campaign tag in the browser: `if (forgetMarketing()) return;` (`libraries/helpers/src/ours/marketing.storage.ts`), which clears old values and saves nothing. |
 
 ### Shared UI (`libraries/react-shared-libraries`)
 

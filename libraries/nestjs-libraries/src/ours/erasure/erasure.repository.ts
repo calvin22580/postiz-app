@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { SIGNUP_SOURCE_PERIOD } from '@gitroom/helpers/ours/signup.source';
 
 export type ErasureKind = 'organisation' | 'channel';
 
@@ -93,6 +94,7 @@ export class ErasureRepository {
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
       | 'oursCreditHold'
+      | 'oursUsageCounter'
     >
   ) {}
 
@@ -324,8 +326,9 @@ export class ErasureRepository {
 
   // A deleted organisation: everything the business wrote or uploaded, every
   // credential it stored, and all of our own rows about it. Kept: our AI cost
-  // log, plan and usage counters (billing records, no customer content), and
-  // the empty shells of upstream rows that others point at.
+  // log, plan and usage counters except the sign-up source (billing records,
+  // no customer content), and the empty shells of upstream rows that others
+  // point at.
   async isDeletedOrganisation(orgId: string) {
     const deleted = await this._upstream.model.organization.findFirst({
       where: { id: orgId, deletedAt: { not: null } },
@@ -357,6 +360,8 @@ export class ErasureRepository {
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
     await this._ours.model.oursCreditHold.deleteMany({ where: org });
+    // which page or advert they came from. The other counters are kept.
+    await this._ours.model.oursUsageCounter.deleteMany({ where: { ...org, period: SIGNUP_SOURCE_PERIOD } });
 
     // upstream rows nothing points at
     await this._upstream.model.errors.deleteMany({ where: org });
