@@ -68,8 +68,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             Nothing in these terms takes them away.
           </li>
           <li>
-            We cannot offer paid plans in every country. The Plan page tells
-            you before you give a card. You must not use {name} where
+            We cannot offer paid plans in every country. For now that
+            includes the EU, Iceland, Liechtenstein and Norway. The Plan page
+            tells you before you give a card, and you can email {email} to ask
+            us to open in yours. You must not use {name} where
             sanctions or other laws forbid us to provide it to you.
           </li>
           <li>
@@ -303,8 +305,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 <strong>Full refund in the first 14 days:</strong> if you
                 cancel within 14 days of your first payment, we refund it in
                 full. Choose &quot;Cancel for a full refund&quot; on the Plan
-                page (in some countries it also says &quot;withdraw from
-                contract here&quot;), or email {email} and tell us you are cancelling.
+                page, or email {email} and tell us you are cancelling.
                 Your plan ends straight away and the money goes back to the
                 card you paid with, within 14 days. We take nothing off for
                 the days you used. This is for everyone, and for the first payment
