@@ -61,7 +61,7 @@ const showcase = {
         copy: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.' },
       { photo: 'library', alt: 'Inside a library reading room',
         copy: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.' },
-      { photo: 'branch', alt: 'A bright waiting area with blue chairs',
+      { photo: 'branch', alt: 'A wooden reception desk with two pot plants',
         copy: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.' },
     ],
   },

@@ -427,7 +427,7 @@ export const professions = [
       label: 'Example building firm',
       cards: [
         { day: 0, time: '07:15', channel: 'facebook', cp: 'Week three of a kitchen extension. The trenches are dug, the inspector has been, and the concrete goes in tomorrow.', photo: 'builders-1', alt: 'Foundation trenches with timber shuttering beside a house' },
-        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', photo: 'builders-2', alt: 'An old clay pipe with plants growing round it' },
+        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', photo: 'builders-2', alt: 'A new drainpipe laid in gravel along a trench' },
         { day: 5, time: '10:00', channel: 'facebook', cp: 'Planning an extension? Ask any builder three things: who’ll be on site each day, when payments are due, and what isn’t in the price.', photo: 'builders-3', alt: 'A floor plan with a tape measure and a pen on it' },
       ],
     },
@@ -1249,7 +1249,7 @@ export const professions = [
       label: 'Example tutor',
       cards: [
         { day: 0, time: '17:00', channel: 'facebook', cp: 'Factorising, the bit everyone forgets: take out whatever every term shares first. Then look for one square minus another.', photo: 'tutors-1', alt: 'A page of handwritten algebra with a pencil across it' },
-        { day: 2, time: '19:30', channel: 'instagram', cp: 'What happens in a first lesson? We do five questions together, and I watch how you get there. No marks and no test.', photo: 'tutors-2', alt: 'An open notebook on a desk by a window' },
+        { day: 2, time: '19:30', channel: 'instagram', cp: 'What happens in a first lesson? We do five questions together, and I watch how you get there. No marks and no test.', photo: 'tutors-2', alt: 'An open squared exercise book with pencils and glasses' },
         { day: 6, time: '18:00', channel: 'facebook', cp: 'I have a space for Year 10 maths on Thursdays at 5pm, online or at your kitchen table. Message me with the exam board.', photo: 'tutors-3', alt: 'An open laptop and a lamp on a wooden desk' },
       ],
     },
@@ -1423,7 +1423,7 @@ export const professions = [
       cards: [
         { day: 1, time: '08:00', channel: 'facebook', cp: 'A mortgage valuation is for your lender. It’s a limited check, and may not mention faults that are costly to fix. A survey is for you.', photo: 'surveyors-1', alt: 'A clipboard and pencil beside a tape measure' },
         { day: 3, time: '12:30', channel: 'instagram', cp: 'We carry binoculars so we can look at the chimney from the pavement. Slipped flashing is easy to miss and lets the rain in.', photo: 'surveyors-2', alt: 'A brick chimney with four pots against a blue sky' },
-        { day: 4, time: '16:00', channel: 'facebook', cp: 'Got your report and it runs to fifty pages? Start with anything marked 3, then ring the surveyor. Talking it through is part of the job.', photo: 'surveyors-3', alt: 'Glasses and a pen on a printed floor plan' },
+        { day: 4, time: '16:00', channel: 'facebook', cp: 'Got your report and it runs to fifty pages? Start with anything marked 3, then ring the surveyor. Talking it through is part of the job.', photo: 'surveyors-3', alt: 'A tall stack of clipped papers beside a pair of glasses' },
       ],
     },
     faq: [
@@ -2485,7 +2485,7 @@ export const professions = [
     example: {
       label: 'Example pub',
       cards: [
-        { day: 1, time: '16:00', channel: 'facebook', cp: 'Quiz tonight at 8. Teams of up to six, and the picture round is all famous bridges. Come at 7 if you want to eat first.', photo: 'pubs-1', alt: 'A pencil on two blank sheets of paper' },
+        { day: 1, time: '16:00', channel: 'facebook', cp: 'Quiz tonight at 8. Teams of up to six, and the picture round is all famous bridges. Come at 7 if you want to eat first.', photo: 'pubs-1', alt: 'A pint on a round table by a pub window' },
         { day: 3, time: '11:30', channel: 'instagram', cp: 'Pie of the day is chicken and leek, with chips and roast vegetables. We made fourteen.', photo: 'pubs-2', alt: 'A slice of chicken pie with chips and vegetables' },
         { day: 5, time: '10:00', channel: 'facebook', cp: 'Bringing the dog on Saturday? Use the back bar. It has bare floorboards, there’s a water bowl by the door and nobody minds mud.', photo: 'pubs-3', alt: 'A white dog asleep on wooden floorboards under a chair' },
       ],
@@ -2624,7 +2624,7 @@ export const professions = [
       label: 'Example kitchen showroom',
       cards: [
         { day: 1, time: '12:00', channel: 'instagram', cp: 'Plates in a drawer, not a cupboard. One pull and you can see the lot, right to the back. Come and try one with your own plates.', photo: 'kitchen-and-bathroom-showrooms-1', alt: 'An open kitchen drawer with plates and mugs in dividers' },
-        { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', photo: 'kitchen-and-bathroom-showrooms-2', alt: 'Blank paper and a pen on a kitchen worktop' },
+        { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', photo: 'kitchen-and-bathroom-showrooms-2', alt: 'A tape measure beside a notebook and pencil' },
         { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', photo: 'kitchen-and-bathroom-showrooms-3', alt: 'A worktop made of strips of wood, close up' },
       ],
     },
@@ -2695,7 +2695,7 @@ export const professions = [
       cards: [
         { day: 1, time: '10:00', channel: 'facebook', cp: 'Before you buy a sofa, measure the narrowest door it has to go through, then the turn at the bottom of the stairs. Bring both numbers and we’ll check them with you.', photo: 'bed-and-furniture-shops-1', alt: 'Two hands holding a tape measure against a wall' },
         { day: 3, time: '12:30', channel: 'instagram', cp: 'Lie on a mattress for ten minutes, on the side you sleep on. Shoes off. Nobody here will hurry you.', photo: 'bed-and-furniture-shops-2', alt: 'A made-up wooden bed beside a chair and a lamp' },
-        { day: 5, time: '09:00', channel: 'facebook', cp: 'One left: the green armchair from the window. It has a small scuff on the back leg, so it’s going for less. Come and sit in it.', photo: 'bed-and-furniture-shops-3', alt: 'Green armchairs round a stove in a sitting room' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'One left: the green armchair from the window. It has a small scuff on the back leg, so it’s going for less. Come and sit in it.', photo: 'bed-and-furniture-shops-3', alt: 'A green velvet armchair in front of wooden doors' },
       ],
     },
     faq: [
@@ -2767,9 +2767,9 @@ export const professions = [
     example: {
       label: 'Example haulage firm',
       cards: [
-        { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', photo: 'hauliers-and-couriers-1', alt: 'Pallets and crates by an open trailer' },
+        { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', photo: 'hauliers-and-couriers-1', alt: 'Pallets in the back of a van in a yard' },
         { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', photo: 'hauliers-and-couriers-2', alt: 'A plain white refrigerated trailer behind a lorry' },
-        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps, two boards and a lot of blanket. This stone fireplace got there without a chip, and yes, the customer said we could show you.', photo: 'hauliers-and-couriers-3', alt: 'Boxes strapped in the back of a van' },
+        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps and a second look at every buckle. This timber got there without a mark, and yes, the customer said we could show you.', photo: 'hauliers-and-couriers-3', alt: 'Timber strapped down on the bed of a lorry' },
       ],
     },
     faq: [
