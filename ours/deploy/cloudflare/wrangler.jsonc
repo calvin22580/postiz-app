@@ -63,8 +63,21 @@
     // OURS (2026-12-24): "false" opens payments (Standard, through Autumn). To
     // close them at once, set "true" and deploy: plans already bought carry on.
     "OURS_TRIAL_ONLY": "false",
-    "OURS_PUBLIC_TRIALS": "false",
-    "OURS_PUBLIC_TRIAL_CAP": "0",
+    // OURS (2026-12-24): anyone outside the EU can sign up for the 14-day free
+    // trial. 25 places in all, those already used included. The second number is
+    // how many code emails sign-up may ever send (1 used before opening). To close
+    // sign-up set "false" and "0" and remove OURS_TRIAL_CODE_CAP.
+    "OURS_PUBLIC_TRIALS": "true",
+    "OURS_PUBLIC_TRIAL_CAP": "25",
+    "OURS_TRIAL_CODE_CAP": "100",
+    // OURS (2026-12-24): the guided first week for businesses that sign up from
+    // this day (ours/docs/guided-first-week.md). OURS_FIRST_WEEK_WELCOME stays
+    // unset: the email that confirms the trial goes out at the same moment.
+    "OURS_FIRST_WEEK_FROM": "2026-12-26",
+    "OURS_FIRST_WEEK_QUESTIONS": "true",
+    // OURS (2026-12-24): keeps which campaign a sign-up came from
+    // (ours/docs/signup-source.md).
+    "OURS_SIGNUP_SOURCE": "true",
     // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
     // USD, from the Stripe price's currency options). Roll forward only: to
     // stop offering GBP or EUR set "usd", never remove this line once anyone
