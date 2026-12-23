@@ -434,7 +434,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
   }
 
   for (const [part, words] of pieces) {
-    if (WITHOUT_VAT.test(words)) add(part, 'gives a price without VAT, which is only for a business that sells to businesses alone, with the rate or the amount beside it: leave the price out and ask for it with VAT in', false);
+    if (WITHOUT_VAT.test(words)) add(part, 'gives a price without VAT: leave the price out and ask for it with VAT in', false);
   }
 
   for (const post of idea.posts) {
