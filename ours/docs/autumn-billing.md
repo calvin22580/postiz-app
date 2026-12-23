@@ -778,8 +778,10 @@ Tips for running it again:
   subscription's `trial_end` a minute ahead, then finalise and pay the draft
   renewal invoice. Paying it with a good card brings the plan back.
 
-**Part B, on the live site's test side.** This checks what a local copy
-can't: the deployed Worker, its secrets, and webhooks reaching
+**Part B, on the live site's test side: not used.** Since 23/12/2026 the live
+site goes straight to live billing with nothing on sale, and `go-live.md` (B to D)
+says where each of these checks went. Kept for a later move that needs it. It
+would check what a local copy can't: the deployed Worker, its secrets, and webhooks reaching
 app.kanosena.com.
 
 1. On `autumn-test`: the start-up import line. On 21/12/2026 the live
