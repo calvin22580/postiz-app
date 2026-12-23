@@ -574,9 +574,28 @@ esac
                 for value in ["false", "1", "", "TRUE", " true"]:
                     self.check({**CONFIG, "vars": {**CONFIG["vars"], name: value}}, CLOSED, "")
 
-    # OURS (2026-12-19): the committed file is what production runs:
-    # standard-recognise in test mode, sign-up and sales closed.
+    # OURS (2026-12-19): the committed file is what production runs.
     def test_committed_config(self):
+        # OURS (2026-12-24): billing through Autumn's live side, as go-live.md
+        # opens it: recognised (C3), sold (D2), then with sign-up open (D6).
+        committed = COMMITTED["vars"]
+        if committed["OURS_BILLING_MODE"] == "autumn":
+            env, expected, name = CLOSED, AUTUMN_LIVE, "autumn-live"
+            if committed["OURS_TRIAL_ONLY"] == "false":
+                env, expected, name = AUTUMN_LIVE_OK, AUTUMN_LIVE_SALES, "autumn-live-sales"
+            if committed["OURS_PUBLIC_TRIALS"] == "true":
+                cap = committed["OURS_PUBLIC_TRIAL_CAP"]
+                expected = first_five(expected, OURS_PUBLIC_TRIAL_CAP=cap, OURS_TRIAL_CODE_CAP=committed["OURS_TRIAL_CODE_CAP"])
+                env, name = {**env, "FIRST_FIVE_CONFIRMED": "true"}, "first-five+" + name
+                if cap != "6":
+                    env["TRIAL_PLACES_CONFIRMED"] = cap
+            self.assertEqual(committed, expected["vars"])
+            self.check(COMMITTED_SOURCE, env, autumn_stored("live"), name)
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("live"))
+            # the locks and keys of the test side, or of the old path
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("test"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, stored("live"), "does not match the lock")
+            return
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
         if COMMITTED["vars"].get("OURS_PUBLIC_TRIALS") == "true":
