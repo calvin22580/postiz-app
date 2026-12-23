@@ -202,6 +202,12 @@ export const topLayer = (root: HTMLElement): HTMLElement => {
   return sheets[sheets.length - 1] ?? root;
 };
 
+// The modal on top, for a press that isn't aimed at anything (the browser's
+// Back, ours/editor/leave.guard.ts). A sheet left open on the page behind a
+// modal comes after it in the document, so the page can't just be searched.
+let onTop: () => HTMLElement | undefined = () => undefined;
+export const topModal = () => onTop();
+
 const focusOn = (el: HTMLElement | null | undefined) => {
   if (!el?.isConnected) return false;
   el.focus({ preventScroll: true });
@@ -429,6 +435,7 @@ export const OursModalFocus = ({ count }: { count: number }) => {
 
   // Track the open modals after every render of the list.
   useLayoutEffect(() => {
+    onTop = top;
     if (!marker.current) return;
     const doc = marker.current.ownerDocument;
     const roots = modalRoots(marker.current, count);

@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { Button } from '@gitroom/react/form/button';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+import { keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-23): pages can be chosen from the keyboard
 
 const SWR_OPTIONS = {
   refreshWhenHidden: false,
@@ -256,6 +257,7 @@ export function withContinueProvider<TItem, TSelection>(
                       ),
                     }
                   : {})}
+                {...(isMultiple ? keyboardChoice : keyboardPressed)(selected, { disabled: !!disabled || full })} // OURS (2026-12-23): Tab, Space and Enter choose the page
               >
                 {renderItem(item, selected)}
                 {!!disabled && (
