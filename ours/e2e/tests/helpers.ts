@@ -20,14 +20,15 @@ export const query = async <T = any>(sql: string, params: unknown[]) => {
 };
 
 // Fresh test account per run (local dev only, never a real person).
-export const signUp = async (page: Page) => {
+// `landing` is where the app goes afterwards: the plan screen with OURS_BILLING_MODE=autumn.
+export const signUp = async (page: Page, landing = /\/launches/) => {
   const email = `e2e-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.test`;
   await page.goto('/auth');
   await page.fill('input[placeholder="Email Address"]', email);
   await page.fill('input[placeholder="Password"]', `E2e-${Date.now()}!`);
   await page.fill('input[placeholder="Company"]', 'E2E Test Cafe');
   await page.getByText('Create Account').click();
-  await page.waitForURL(/\/launches/, { timeout: 120_000 });
+  await page.waitForURL(landing, { timeout: 120_000 });
   return email;
 };
 

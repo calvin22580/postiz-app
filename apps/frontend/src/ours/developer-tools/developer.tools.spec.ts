@@ -26,11 +26,10 @@ describe('developer tools flag', () => {
     delete process.env.NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS;
   });
 
-  it('hides Agents / Dev and Webhooks from customers by default, keeping Apps (Approved Apps)', () => {
+  it('hides Agents / Dev, Webhooks and Teams from customers by default, keeping Apps (Approved Apps)', () => {
     expect(showDeveloperTools()).toBe(false);
     expect(customerSettingsTabs(upstreamTabs).map((t) => t.tab)).toEqual([
       'global_settings',
-      'teams',
       'autopost',
       'sets',
       'signatures',
@@ -43,10 +42,18 @@ describe('developer tools flag', () => {
   it('shows them again with NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true', () => {
     process.env.NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS = 'true';
     expect(showDeveloperTools()).toBe(true);
-    expect(customerSettingsTabs(upstreamTabs)).toEqual(upstreamTabs);
+    expect(customerSettingsTabs(upstreamTabs, true)).toEqual(upstreamTabs);
     expect(customerMenu(upstreamMenu)).toEqual(upstreamMenu);
     expect(hiddenScreenRedirect('/agents/new')).toBeNull();
     expect(hiddenScreenRedirect('/analytics')).toBeNull();
+  });
+
+  it('shows Teams only when the settings screen asks for it, whatever the developer tools do', () => {
+    const teams = (shown?: boolean) =>
+      customerSettingsTabs(upstreamTabs, shown).some((t) => t.tab === 'teams');
+    expect([teams(), teams(false), teams(true)]).toEqual([false, false, true]);
+    process.env.NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS = 'true';
+    expect([teams(), teams(false), teams(true)]).toEqual([false, false, true]);
   });
 
   it('treats anything other than "true" as off', () => {

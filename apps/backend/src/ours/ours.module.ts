@@ -31,6 +31,7 @@ import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
+import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -45,6 +46,10 @@ import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
+import { FirstWeekController, StopRemindersController } from '@gitroom/backend/ours/first.week.controller';
+import { FirstWeekEmails } from '@gitroom/nestjs-libraries/ours/first-week/first.week.emails';
+import { FirstWeekRepository } from '@gitroom/nestjs-libraries/ours/first-week/first.week.repository';
+import { FirstWeekService } from '@gitroom/nestjs-libraries/ours/first-week/first.week.service';
 import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
@@ -89,16 +94,19 @@ const authenticatedController = [
   BlogPostsController,
   SearchController,
   ConnectorController,
+  FirstWeekController,
   PhotosController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks), or are kept from visitors by our Worker (health)
+// their webhooks, a reminder's stop link carries our own signature), or are
+// kept from visitors by our Worker (health)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
+  StopRemindersController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -141,6 +149,10 @@ const publicController = [
     AutumnSubscription,
     AutumnWebhooks,
     AutumnReversals,
+    // The guided first week of a new sign-up. Off without OURS_FIRST_WEEK_FROM.
+    FirstWeekService,
+    FirstWeekEmails,
+    FirstWeekRepository,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,
@@ -184,6 +196,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: OpenAiHelpersGuard,
+    },
+    // Team invitations are off unless OURS_TEAM_INVITES=true
+    {
+      provide: APP_GUARD,
+      useClass: TeamInvitesGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

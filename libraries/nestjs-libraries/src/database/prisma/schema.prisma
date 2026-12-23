@@ -2958,6 +2958,62 @@ model OursUsageOutbox {
   @@map("ours_usage_outbox")
 }
 
+// OURS (2026-12-22): the guided first week of a new sign-up
+// (ours/first-week, OURS_FIRST_WEEK_FROM). One row per workspace. Each
+// milestone is saved the first time it is seen and stays, so a disconnected
+// channel or a lapsed trial never takes a step back.
+model OursFirstWeek {
+  id             String    @id @default(uuid())
+  organizationId String    @unique
+  // the free trial (or a plan) started, and when that trial ends
+  startedAt      DateTime?
+  trialEndsAt    DateTime?
+  channelAt      DateTime?
+  scheduledAt    DateTime?
+  publishedAt    DateTime?
+  // three posts on three different days
+  weekAt         DateTime?
+  // the plan carried on after the trial
+  paidAt         DateTime?
+  // the plan was cancelled or ended: cleared if the owner carries on after all
+  leftAt         DateTime?
+  // the owner put the first week away
+  dismissedAt    DateTime?
+  welcomeSentAt  DateTime?
+  // reminder emails are sent only to the person who said yes: who answered,
+  // when, and the exact words they saw
+  reminders          Boolean?
+  remindersUserId    String?
+  remindersAt        DateTime?
+  remindersWording   String?
+  remindersStoppedAt DateTime?
+  remindersSent      Int       @default(0)
+  lastReminderAt     DateTime?
+  // when the sweep looks at this workspace again; null: nothing left to do
+  checkAt        DateTime? @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([checkAt])
+  @@map("ours_first_week")
+}
+
+// OURS (2026-12-22): the owner's answers to the two short questions of the
+// trial (OURS_FIRST_WEEK_QUESTIONS). A skipped question has a row too, with
+// no choice, so it is never asked again.
+model OursFirstWeekAnswer {
+  id             String   @id @default(uuid())
+  organizationId String
+  // "start" (from day 3), then "stay" or "leave" (once they pay or cancel)
+  question       String
+  choice         String?
+  note           String?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, question])
+  @@map("ours_first_week_answer")
+}
+
 // OURS (2026-12-22): what became of each post or comment a run set out to
 // send (ours/publishing/post.send.ts). Kept from before the platform is asked
 // to publish, so a crash, a lost answer or a second run never sends it again.
