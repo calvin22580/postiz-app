@@ -76,6 +76,10 @@ describe('Autumn pricing', () => {
     // asked for by name: the CLI's process that reads it never sees -p
     expect(config).toContain("process.env.OURS_AUTUMN_OLD_PLANS === 'true' && (process.env.AUTUMN_SECRET_KEY ?? '').startsWith('am_sk_test_')");
     expect(config).not.toContain('process.argv');
+    // the test side's commands ask for them, and drop anything added, like -p
+    const { scripts } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+    expect(scripts.preview).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push #');
+    expect(scripts.push).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push --yes #');
   });
 
   it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {

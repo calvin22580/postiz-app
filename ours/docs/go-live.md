@@ -18,12 +18,12 @@ The live site bills through the old Stripe path in test mode
 | | Item | State on 21/12/2026 |
 |---|---|---|
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
-| 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2** (which pushes it to Autumn) and deployed in step 0 |
+| 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. The price list was pushed to Autumn's live side on 23/12/2026 (A2). The code must be merged and deployed in step 0 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
-| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | All built and off, the terms included (23/12/2026). They promise things to each other, so all of it goes out in step 0, before D2 |
+| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, the only ways to pay on Stripe's page are a card or a wallet that pays with one (Apple Pay, Google Pay, Link), and the terms say the same | All built and off, the terms included (23/12/2026). They promise things to each other, so all of it goes out in step 0, before D2 |
 | 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
-| 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
+| 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026 and question 3 on 23/12/2026; 1 and 4 have the coordinating agent's answers unless Calvin says otherwise |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
 
@@ -57,10 +57,8 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    connect only Facebook, Instagram, Tumblr, Discord, Bluesky, WordPress and
    Listmonk, before and after paying, so none can use X, which costs us per post
    (`trial.channel.service.ts`, checked 23/12/2026).
-3. **Which ways to pay?** The live Stripe account has about 18 switched on,
-   including Klarna, Clearpay and Bancontact. Cards, Apple Pay, Google Pay and
-   Link, unless Calvin says otherwise (chosen by the coordinating agent,
-   23/12/2026). Only cards were rehearsed: the others are tried in B4.
+3. **Which ways to pay?** Answered on 23/12/2026: cards, Apple Pay, Google Pay
+   and Link, set in A5. Only cards were rehearsed: the others are tried in B5.
 4. **Will Calvin make the first purchase himself** (£29, refunded after)? It is
    the only way to prove the live keys and notices before a customer pays.
    Stripe keeps its fee.
@@ -73,7 +71,7 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
 - Sign in to Stripe and Autumn, and press Allow when a browser asks.
 - Paste the secret values. `wrangler secret put` asks for each one; nobody
   else should see them.
-- Approve items 2 and 2a, and answer questions 1, 3 and 4.
+- Approve items 2 and 2a, and answer questions 1 and 4.
 
 Everything else (pull requests, backups, deploys, checks) an agent does.
 
@@ -101,9 +99,11 @@ few hours before C, and take a new backup before each.
 
 ## A. Live accounts (nothing on the live site changes)
 
-Can be done alongside step 0. **1 to 4, the ways to pay in 5 and all of 6 were
-done with Calvin on 23/12/2026.** The keys and the rolled signing secret in 5 are
-Calvin's to do and save.
+Can be done alongside step 0. **1 to 6 were done with Calvin on 23/12/2026**,
+except the check on finalised invoices in 6, which is still open. Calvin has four live
+values in a password manager, and C2 needs all four: Autumn's live key
+(`am_sk_live_…`), the signing secret of Autumn's webhook (4), Stripe's read-only
+key and the new signing secret of Stripe's webhook (5). Nobody else has seen them.
 
 The order of 1 to 3 matters. When the test side was pushed first and connected
 afterwards, every charge failed with "No such product".
@@ -139,7 +139,7 @@ afterwards, every charge failed with "No such product".
    email that reminds customers 7 days before a free trial ends. Our own reminder
    does it (`autumn-billing.md`, "Reminders"), and both would be two emails.
    Turn on the emails about failed payments, payments that need the bank's
-   approval and cards about to expire, and under "Customer emails" the one
+   approval (with its reminders after 3, 5 and 7 days) and cards about to expire, and under "Customer emails" the one
    about successful payments: our app emails nobody about those. Note whether
    finalised invoices are sent as well: a trial starts with a £0 invoice, and a
    new customer shouldn't get a second email about it. "Payment method updates"
@@ -381,7 +381,7 @@ proved:
   is the first real one.
 - **A renewal on a card that asks for the bank's approval** (3D Secure), usual
   in the UK. On 22/12/2026 a free trial started with one, and its £29 test
-  charge went through when collected as Stripe does with the customer away. B4
+  charge went through when collected as Stripe does with the customer away. B5
   tries the same card for a first payment.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe: B3 does.
