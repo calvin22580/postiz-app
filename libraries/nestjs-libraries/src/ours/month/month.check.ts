@@ -51,6 +51,13 @@ export interface MonthProblem {
   hard: boolean;
 }
 
+// Something a piece says that came from neither the business nor its plan: a
+// public fact the writer knew. True or not, the owner is told it is there.
+export interface MonthOutside {
+  key: string;
+  says: string;
+}
+
 export interface MonthRules {
   facts: MonthFact[];
   platforms: MonthPlatform[];
@@ -758,6 +765,19 @@ export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
       posts: idea.posts.filter((p) => !keys.has(pieceKey(idea, p.platform))),
     }))
     .filter((idea) => idea.posts.length),
+});
+
+// What the posts say that the business never told us goes with the idea's
+// advice, which the owner reads before they approve, and is said there once.
+export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
+  ...month,
+  ideas: month.ideas.map((idea) => ({
+    ...idea,
+    advice: outside
+      .filter((o) => o.key === idea.id || o.key.startsWith(`${idea.id}:`))
+      .map((o) => o.says.trim())
+      .reduce((said, says) => (!says || (said && shareOfWords(says, said) > 0.6) ? said : `${said} ${says}`.trim()), idea.advice),
+  })),
 });
 
 const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];

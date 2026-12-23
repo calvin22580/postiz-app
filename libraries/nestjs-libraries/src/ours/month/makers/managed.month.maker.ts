@@ -9,7 +9,7 @@
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { MONTH_DAYS, MONTH_FOLLOWED, MONTH_FORMATS, MONTH_HELD, MONTH_KINDS, MONTH_QUESTIONS, MONTH_SHAPES, MONTH_TIMES } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { monthProblems, readMonth, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   monthCheckModel,
   MonthMaker,
@@ -27,7 +27,7 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
+import { checkMonth, MonthChecked, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -276,22 +276,23 @@ export class ManagedMonthMaker implements MonthMaker {
 
     let month = readMonth(raw, input);
     const writing = Math.round((Date.now() - started) / 1000);
-    let doubts: MonthProblem[];
+    let found: MonthChecked;
     // the Checker gets what is left; if that is too little, the month says so
     spend.budgetUsd = Math.max(0, budgetUsd - extraCostUsd);
     try {
-      doubts = await checkMonth(this._client, spend, this.checkModel, input, month);
+      found = await checkMonth(this._client, spend, this.checkModel, input, month);
     } catch (e) {
       if (!(e instanceof MonthMakerError)) throw e;
-      doubts = [{ key: 'month', problem: 'nobody has checked this month against the facts', hard: false }];
+      found = { doubts: [{ key: 'month', problem: 'nobody has checked this month against the facts', hard: false }], outside: [] };
     }
     const dropped = monthProblems(month, input).filter((p) => p.hard);
-    month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
+    const gone = new Set(dropped.map((p) => p.key));
+    month = withOutside(withoutPieces(month, gone), found.outside.filter((o) => !gone.has(o.key)));
     if (!month.ideas.length) throw failed('Nothing in this month could be used. Please try again.');
     this._logger.log(`Session ${sessionId}: ${ended}`);
     return {
       month,
-      doubts,
+      doubts: found.doubts,
       dropped,
       usages: spend.usages,
       checkUsages: spend.checkUsages,

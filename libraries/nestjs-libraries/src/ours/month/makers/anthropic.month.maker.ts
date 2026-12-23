@@ -23,7 +23,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -38,6 +38,7 @@ import {
   askMonthModel,
   checkMonth,
   MessagesClient,
+  MonthChecked,
   MonthContent,
   MonthSpend,
 } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
@@ -249,12 +250,11 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     // From here on there is a written month that has been paid for, so no step
     // that fails may lose it.
-    let doubts: MonthProblem[] = [];
     const check = (only?: Set<string>) =>
       attempt(
         only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        [] as MonthProblem[]
+        { doubts: [], outside: [] } as MonthChecked
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
       attempt(
@@ -274,22 +274,23 @@ export class AnthropicMonthMaker implements MonthMaker {
         new Set<string>()
       );
 
-    const asked = await check();
-    const changed = await edit('edit', [...monthProblems(month, input), ...asked], 'Do all four steps.');
+    let { doubts, outside } = await check();
     // a doubt the editor was told about and left alone is still a doubt
-    doubts = [
-      ...asked.filter((p) => !changed.has(p.key)),
-      ...(changed.size ? await check(changed) : []),
-    ];
+    const recheck = async (changed: Set<string>) => {
+      const now = changed.size ? await check(changed) : { doubts: [], outside: [] };
+      doubts = [...doubts.filter((p) => !changed.has(p.key)), ...now.doubts];
+      outside = [...outside.filter((o) => !changed.has(o.key)), ...now.outside];
+    };
+    await recheck(await edit('edit', [...monthProblems(month, input), ...doubts], 'Do all four steps.'));
 
     const broken = [...monthProblems(month, input).filter((p) => p.hard), ...doubts];
     if (broken.length) {
-      const again = await edit('put right', broken, 'Do step 1 only: put these right and change nothing else.');
-      doubts = [...doubts.filter((p) => !again.has(p.key)), ...(again.size ? await check(again) : [])];
+      await recheck(await edit('put right', broken, 'Do step 1 only: put these right and change nothing else.'));
     }
 
     const dropped = monthProblems(month, input).filter((p) => p.hard);
-    month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
+    const gone = new Set(dropped.map((p) => p.key));
+    month = withOutside(withoutPieces(month, gone), outside.filter((o) => !gone.has(o.key)));
     if (!month.ideas.length) {
       throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
     }

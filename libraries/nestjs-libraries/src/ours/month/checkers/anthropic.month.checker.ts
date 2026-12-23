@@ -9,7 +9,7 @@ import { costUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricin
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import { Month, PICTURE_KEY, pieceKey, VIDEO_KEY } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthOutside, MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { MonthMakerError, MonthMakerInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { businessBlock, channelsBlock, CHECK_PROMPT, monthBlock } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -19,7 +19,7 @@ const logger = new Logger('MonthMaker');
 export const checkSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['problems'],
+  required: ['problems', 'outside'],
   properties: {
     problems: {
       type: 'array',
@@ -35,8 +35,24 @@ export const checkSchema = {
         },
       },
     },
+    outside: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'says'],
+        properties: { key: { type: 'string' }, says: { type: 'string' } },
+      },
+    },
   },
 };
+
+// What one check found: its doubts, and what the posts say that came from
+// neither the business nor the plan.
+export interface MonthChecked {
+  doubts: MonthProblem[];
+  outside: MonthOutside[];
+}
 
 export type MessagesClient = Pick<Anthropic, 'beta'>;
 export type MonthContent = string | Anthropic.Beta.BetaContentBlockParam[];
@@ -208,8 +224,11 @@ export const checkMonth = async (
   input: MonthMakerInput,
   month: Month,
   only?: Set<string>
-): Promise<MonthProblem[]> => {
-  const found = await askMonthModel<{ problems?: { key: string; words: string; kind: string; why: string }[] }>(client, spend, {
+): Promise<MonthChecked> => {
+  const found = await askMonthModel<{
+    problems?: { key: string; words: string; kind: string; why: string }[];
+    outside?: MonthOutside[];
+  }>(client, spend, {
     step: only ? 'check changes' : 'check',
     model,
     effort: 'medium',
@@ -221,14 +240,18 @@ export const checkMonth = async (
     bill: spend.checkUsages,
   });
   const keys = [...pieceKeys(month)];
-  return (found?.problems || []).flatMap((p) => {
-    const named = String(p.key || '').trim().toLowerCase();
-    // a warning is never lost because its key is a little off
-    const key =
-      keys.find((k) => k.toLowerCase() === named) ||
-      month.ideas.find((i) => named.startsWith(i.id.toLowerCase()))?.id ||
-      'month';
-    if (only && keys.includes(key) && !only.has(key)) return [];
-    return [{ key, problem: `${p.kind}: "${p.words}". ${p.why}`, hard: true }];
-  });
+  const about = <T extends { key: string }>(list?: T[]) =>
+    (list || []).flatMap((p) => {
+      const named = String(p.key || '').trim().toLowerCase();
+      // a warning is never lost because its key is a little off
+      const key =
+        keys.find((k) => k.toLowerCase() === named) ||
+        month.ideas.find((i) => named.startsWith(i.id.toLowerCase()))?.id ||
+        'month';
+      return only && keys.includes(key) && !only.has(key) ? [] : [{ ...p, key }];
+    });
+  return {
+    doubts: about(found?.problems).map((p) => ({ key: p.key, problem: `${p.kind}: "${p.words}". ${p.why}`, hard: true })),
+    outside: about(found?.outside),
+  };
 };

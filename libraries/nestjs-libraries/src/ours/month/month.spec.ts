@@ -907,6 +907,33 @@ describe('our own steps', () => {
     expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook', 'i01', 'month']);
   });
 
+  it('shows the owner, once, what the posts say that came from neither them nor the plan', async () => {
+    const outside = [
+      { key: 'i01:facebook', says: 'Green streaks on a wall are algae.' },
+      { key: 'i01:picture', says: 'The green streaks on a wall are algae.' },
+      { key: 'i01', says: 'Cast iron gutters were common before 1950.' },
+    ];
+    const steps = (changes: object[], again: object[] = []) => [
+      { ...plan, ideas: [{ ...plan.ideas[0], advice: 'Look up when it rains.' }] },
+      written('Green streaks mean it is full.'), { problems: [], outside }, { changes },
+      ...(changes.length ? [{ problems: [], outside: again }] : []), { drawings: [] }, { drawings: [] },
+    ];
+    const made = async (list: unknown[]) => {
+      const { stream, client } = answers(list);
+      const out = await new AnthropicMonthMaker(client).make(input);
+      // it isn't something for the editor to put right, or a doubt
+      expect(stream.mock.calls[3][0].messages[0].content).not.toContain('algae');
+      expect(out.doubts.filter((d) => d.hard)).toEqual([]);
+      return out.month.ideas[0].advice;
+    };
+    expect(await made(steps([]))).toBe('Look up when it rains. Green streaks on a wall are algae. Cast iron gutters were common before 1950.');
+    // what a changed post no longer says goes, and what it now says is added
+    const change = { key: 'i01:facebook', text: 'Look up at your gutters tonight.', cards: [] };
+    expect(await made(steps([change], [{ key: 'i01:facebook', says: 'Rain is heaviest in January.' }]))).toBe(
+      'Look up when it rains. The green streaks on a wall are algae. Cast iron gutters were common before 1950. Rain is heaviest in January.'
+    );
+  });
+
   it('never starts a call its budget can’t pay for', async () => {
     const { stream, client } = answers([plan, written('Green streaks mean it is full.')]);
     const make = (budgetUsd: number) => new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', budgetUsd).make(input);
