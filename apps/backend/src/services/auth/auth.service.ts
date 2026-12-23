@@ -18,6 +18,7 @@ import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import { isFakeDomain } from 'fakefilter';
 import { connectorOn } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-15): distinguish connector logins
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23): team invitations are switched off by default
 import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
 import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
@@ -72,7 +73,7 @@ export class AuthService {
       }
       const user = await this._userService.getUserByEmail(body.email);
       if (body instanceof CreateOrgUserDto) {
-        if (user) {
+        if (user && (await this.canRegister(provider))) { // OURS (2026-12-23): while registration is closed, that is the answer
           throw new Error('Email already exists');
         }
 
@@ -163,7 +164,7 @@ export class AuthService {
   }
 
   public getOrgFromCookie(cookie?: string) {
-    if (!cookie) {
+    if (!cookie || !teamInvitesOn()) { // OURS (2026-12-23): off, a link joins nobody, whenever it was sent
       return false;
     }
 

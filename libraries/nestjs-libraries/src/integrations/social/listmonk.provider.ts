@@ -14,6 +14,7 @@ import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import slugify from 'slugify';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 @Rules(
   'ListMonk sends the content as an email: pictures go inside the content as <img src="..."> where they should appear, the src must be a picture from the media library (upload it with uploadFromUrlTool first), attachments are not sent'
@@ -26,6 +27,7 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
   scopes = [] as string[];
   editor = 'html' as const;
   dto = ListmonkDto;
+  override sending: SendRules = { publishes: (url, { method }) => method === 'PUT' && url.endsWith('/status') }; // OURS (2026-12-22): never send a campaign twice
 
   maxLength() {
     return 100000000;

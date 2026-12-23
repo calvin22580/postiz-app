@@ -312,6 +312,7 @@ beforeEach(() => {
   redis.del.mockImplementation(async (key: string) => Number(firstLogins.delete(key)));
   for (const [key, value] of Object.entries({
     OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'true', DISABLE_REGISTRATION: 'true',
+    OURS_TEAM_INVITES: 'true', // how a team invitation is read while they are on
     OURS_OWNER_INVITE: '', OURS_TRIAL_SOURCE_LIMIT: '', OURS_TRIAL_EMAIL_LIMIT: '', OURS_TRIAL_HOURLY_LIMIT: '',
     REDIS_URL: 'mock', FRONTEND_URL: origin, EMAIL_FROM_NAME: 'Test', NEXT_PUBLIC_BRAND_NAME: '', OURS_EMAIL_LAYOUT: '',
     EMAIL_FROM_ADDRESS: address(), EMAIL_HOST: 'example.invalid',
@@ -906,6 +907,21 @@ describe('public trial sign-up', () => {
       { cookies: { org: 'expired-invite' } }, { headers: { origin, showorg: 'org-left-behind' } },
     ]) expect(() => checkSignedOut(req({}, extra))).toThrow(BadRequestException);
     expect(() => checkSignedOut(req({}))).not.toThrow();
+  });
+
+  it('ignores even a live team invitation while invitations are off, and joins nobody', async () => {
+    quiet();
+    vi.stubEnv('OURS_TEAM_INVITES', '');
+    const f = setup();
+    const link = { cookies: { org: 'live-invite' } };
+    await expect(f.send({}, link)).resolves.toEqual({ sent: true });
+    await expect(f.complete({}, link)).resolves.toEqual({ created: true });
+    const first = await f.signIn(f.email, 'live-invite');
+    expect(first.json).toHaveBeenCalledWith({ login: true });
+    expect(first.headers.get('onboarding')).toBe('business-profile');
+    expect(first.cookie).not.toHaveBeenCalledWith('showorg', expect.anything(), expect.anything());
+    for (const join of f.joins) expect(join).not.toHaveBeenCalled();
+    expect(AuthChecker.verifyJWT).not.toHaveBeenCalled();
   });
 
   it('limits sends per source, per address and for the whole service', async () => {

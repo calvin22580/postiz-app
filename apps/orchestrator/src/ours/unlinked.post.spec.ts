@@ -24,6 +24,15 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.serv
 vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service', () => ({ WebhooksService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
+// OURS (2026-12-22): the activities read and settle this run's record of sends (post.send.ts)
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(),
+  Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_parent', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
+}));
+const sends = {
+  post: { findUnique: async () => ({ organizationId: 'org' }) },
+  oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) },
+};
 
 const parent = {
   id: 'parent', organizationId: 'org', integrationId: 'channel', group: 'thread',
@@ -39,6 +48,7 @@ const webhooks = { getWebhooks: vi.fn() };
 const activity = new PostActivity(
   repository as any, null!, null!, null!, null!, webhooks as any, null!, null!
 );
+Object.assign(activity, { publishDb: sends });
 const publish = vi.fn();
 const comment = vi.fn();
 const run = () => postWorkflowV112({ taskQueue: 'provider', organizationId: 'org', postId: 'parent' });

@@ -311,7 +311,7 @@ function features() {
     validatePosts: async () => [{ valid: true, errors: true }],
     createPost: vi.fn(), changeDate: vi.fn(),
   };
-  const calendar = { existing: async () => new Map(), pages: async () => new Map(), save: vi.fn() };
+  const calendar = { existing: async () => new Map(), assertNotSending: vi.fn(), pages: async () => new Map(), save: vi.fn() };
   const captions = new CaptionService(
     store as never, profiles as never, null, channels as never, posts as never,
     { render: vi.fn(), brandKitUpdatedAt: async () => null } as never,
@@ -450,7 +450,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
     await captions.approve(org, 'draft', 'sbx', undefined, seen);
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
-    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null, false);
+    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null, false, false);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);
   });
 

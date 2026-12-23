@@ -31,6 +31,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
@@ -57,7 +58,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    dependencies back. `schema.prisma`: upstream's models stay above our
    `OURS` block, which stays last and unchanged. Never edit a Temporal
    workflow that is already on `main`: if upstream ships a new workflow
-   version, check our activities and callers against it.
+   version, check our activities and callers against it ("Sending a post
+   once" below).
 4. **Update the register.** Change the "Based on upstream release" line (tag,
    commit, dates), rewrite any row whose patch changed, and add a History
    line. `node ours/scripts/upstream-sync.mjs --check` must pass.
@@ -172,6 +174,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
+| `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -223,6 +226,40 @@ unlock button: each count ends 15 minutes after its first attempt.
 It is on for every installation of this fork and needs Redis (`REDIS_URL`):
 without it every password sign-in is refused. Off Cloudflare a client can
 write `CF-Connecting-IP` itself, so only the account limits hold there.
+
+## When the database is away
+
+Upstream answers any error while reading a session as signed out, so a
+database restart of a second signs out everyone who is using the app.
+`ours/sign-in/unavailable.ts` (`libraries/nestjs-libraries/src`) changes that:
+
+- A signed-in request the database could not check gets an empty 503 and the
+  browser keeps its session, so the next request works again. A session that
+  is really over is signed out as before. The public API answers a key the
+  same way.
+- Signing in, registering and resending the activation email say "Sign-in is
+  not available right now. Please try again in a few minutes." when a
+  database or network error stops them. Refusals written in words, such as a
+  wrong password, read as before.
+
+## Team invitations (off by default)
+
+The Standard plan has no team members (`pricing.ts`), so inviting people into
+a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
+the frontend. While it is off:
+
+- Settings has no Teams tab, unless the business already has other people in
+  it and its plan level includes a team. Then the tab lists them, without the
+  invitation controls, so the owner can still change a role or remove someone
+  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
+- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
+  made or emailed.
+- An invitation link is ignored, including one sent before: it opens the app
+  like any other link, and whoever follows it signs in or up without joining.
+
+People already in a business stay in it, and the routes that list, change and
+remove them are unchanged. The plan itself is unchanged too. The switch lives
+in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
 
 ## Assistant registration limits
 
@@ -366,7 +403,8 @@ The connector lives in
   returns the signed-in `business` (ID and workspace name only), `saving`
   (whether this connection can save drafts right now: read-only grants and
   lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
-  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  `reconnect_needed`, `setup_incomplete`). Only when asked with
+  `includeAvailable: true`, it adds `availableToConnect`, the same list
   as Add channel for this business, with `alreadyConnected` where it has a
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
@@ -426,6 +464,67 @@ The connector lives in
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
+
+## Keyboard, Back and failed posts
+
+- **A ring where the keyboard is.** Upstream hides every outline.
+  `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
+  links, tick boxes and lists, only when they are reached from the keyboard;
+  the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **Back doesn't lose a post.** While the post editor is open, the browser's or
+  phone's Back closes what is on top (a sheet, a picker), and for the editor
+  itself asks first, as its own close button does. Reloading or closing the tab
+  asks when a new post has words or media, or a saved one was changed
+  (`ours/editor/leave.guard.ts`).
+- **Why a post failed** is written in its editor
+  (`ours/calendar/failed.post.notice.tsx`), in the words of the calendar card's
+  hover text, which a phone can't show.
+
+## Sending a post once
+
+A post must not go out twice, go out without the owner knowing, or stay
+missing without a word. Our code for this sits in
+`libraries/nestjs-libraries/src/ours/publishing/` and
+`apps/orchestrator/src/ours/`.
+
+- **A record per send** (`post.send.ts`, table `ours_post_send`). Every send
+  claims its record before the request that publishes. A run that finds a claim
+  it did not finish never sends again. If the platform gave a post ID, it is
+  used. If not, the post is marked as failed and the owner is asked to look at
+  the channel before trying again.
+- **Which requests publish** (`SendRules`, the optional `sending` member of a
+  provider). A lost answer or a server error on one of them is never retried. A
+  clear "too busy" is, by the workflow. Reads and uploads keep upstream's
+  retries. A provider without `sending` is claimed when it is called. Add
+  `sending` when switching on a platform. `starts` is for a platform where that
+  request only starts the post, so a refusal after it is believed. YouTube
+  needs its own rule before it is switched on: an upload that was cut off can
+  be resumed, but now ends with "it may already be live".
+- **Posts in several parts** (stories, albums, threads in one call). Once a
+  part is live, a failure of the rest says so, and never that the post didn't go
+  out. A provider without `sending` calls `partSent()` after each part.
+- **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
+  in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
+  saved from now on. Runs that started on an older version finish on it, and
+  their sends use the same record. A repeating post moves to ours when its
+  owner next saves it, or when the hourly search finds it without a run.
+  Saving a repeating post ends its old series. If the scheduler can't be
+  reached at that moment, that happens as soon as it is back (`post.run.ts`).
+- **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
+  example after a long outage) is not sent. It is marked as failed and the owner is told.
+  A repeating post skips that date and carries on with the next.
+- **Changes while sending.** Moving, editing or deleting a post in the seconds
+  it is being sent is refused, and the owner is asked to check it in a few
+  minutes. A change and a send that start together can't both go through: the
+  change writes the post in a RepeatableRead transaction, and the send touches
+  the same row before it publishes. Keep to that for any new way to change a
+  scheduled post: put the check and the write in `asOneStep` (tested in
+  `post.send.race.spec.ts`).
+
+Once our workflow is on `main` it is frozen, like upstream's: a change needs a
+new version, and `POST_WORKFLOW` pointed at it. When an upstream release
+brings a newer post workflow, keep ours running, read what theirs changed, and
+bring it into our next version if we want it.
 
 ## Sandbox channel
 
@@ -733,7 +832,8 @@ photo of the business, its work, its premises or its people.
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain
-   background (white or the brand colour), sharper and bigger. Each comes
+   background (white or the brand colour), sharper and bigger, or a change
+   in the owner's own words (see "Ask for a change" below). Each comes
    with fixed instructions that forbid adding anything or changing what is
    for sale. Google's Nano Banana 3 (`gemini-nano-banana-3`, Gemini API,
    official `@google/genai` SDK) does it when `OURS_GEMINI_API_KEY` is set.
@@ -750,30 +850,74 @@ photo of the business, its work, its premises or its people.
    AI and don't ask for it. Google also adds an
    invisible SynthID watermark to every image it edits.
 
-Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
-Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
-touch-up that fails is given back. The plans page lists them only while the
-feature is on. Each Gemini call's tokens and cost are logged under
-`photo-edit` (image output tokens at $30 per million, text and thinking at
-$7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
-photo puts waiting posts back on their graphic; approved posts keep their
-copy. Deleting the organisation's data removes photos and their files.
+Touch-ups count towards the plan's monthly photo touch-ups (Starter 10, Growth
+30, Pro 60, trial 5; placeholders until priced) when they start, and a touch-up
+that fails is given back. So is a light, "remove" or typed change that comes
+back just as it went in (`looksUnchanged` in `photo.image.ts`): the owner is
+told so and nothing is kept, though its cost is still logged. A faint change is
+kept, for the owner to judge. The plans page lists them only while the feature
+is on. Each Gemini call's tokens and cost are logged under `photo-edit` (image
+output tokens at $30 per million, text and thinking at $7.50, input at $1.50;
+about $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts
+back on their graphic; approved posts keep their copy. Deleting the
+organisation's data removes photos and their files.
 
-API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
-`POST /ours/photos/:id/edit` (`{ kind, note?, background? }`),
+**Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
+they'd like done, up to 300 characters, from their photo or from the touch-up
+they have. The words are checked before the photo editor sees them: Claude
+reads the words (not the photo) and either lets the change go ahead or gives
+one of eight reasons, each with our own plain message. How a photo looks may
+change; people, what the business sells, its work, its premises and any damage
+may not, and nothing real may be added. A refused change, or one that couldn't
+be checked (it has 45 seconds), never reaches the editor and goes back to the
+plan's allowance; as with any touch-up, one whose photo is deleted meanwhile
+doesn't. The check's cost is logged under `photo-request-check` (about $0.003).
+The editor's own instructions allow the same changes and forbid the same ones,
+and pass the words as data: change both together. With no
+`ANTHROPIC_API_KEY` a few plain word rules stand in, but only beside the demo
+editor: with a Gemini key and no Claude key the typing box stays off. Code:
+`photos/checkers/`. Test set: `ours/eval/photo-requests/`.
+
+**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters
+and, if the owner likes, their logo, at the top or bottom, on a band in the
+brand colour or in white on a soft shadow. We draw them ourselves
+(`renderOnPhoto` in `graphics/graphic.renderer.ts`), in the bundled font, on
+the version posts get, each time a post's picture is made: no AI, no cost, no
+touch-up used and no AI label of their own. The stored photo never changes. A
+new brand colour or logo counts as a new version of the photo, so a post the
+owner approves always carries the picture they saw. A long web address or
+handle is made smaller, never split over two lines. Characters the font can't
+draw, such as emoji, are refused with a message.
+
+API: `GET /ours/photos` (with the `organizationId` it is for), `POST /ours/photos`
+(`{ dataUrl, ownPhoto: true, organizationId }`, refused with 409 for another business),
+`POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
+`PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no
+logo takes them off), `GET /ours/photos/:id/image` (the photo as posts show it),
 `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
 for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
+| `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
-Before switching it on for customers: the privacy policy needs to name
-Google as a processor of uploaded photos.
+Before switching it on for customers: the privacy policy names Google as a
+processor of uploaded photos, but also says we never use Google APIs to create
+or edit images, so that sentence has to change first.
+
+Before "Ask for a change" goes on as well:
+
+- the privacy policy must say that the change an owner types is sent to
+  Anthropic and Google (section 4, photo touch-ups, and the Anthropic and Google
+  rows in section 6). It only mentions "your description of what to remove";
+- run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
+  change may be let through.
 
 ## UK dates in posts (Milestone 6)
 
@@ -851,6 +995,15 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **Platforms**: a week of posts is written for as many platforms as the plan
   includes (`platforms`: Starter 1, Growth 2, Pro 3, trial 3), taking the ones
   the business has connected first, then Facebook, Instagram, LinkedIn.
+- **What a plan leaves out isn't offered.** `GET /ours/plan/features`
+  (`PlanService.features`, a read that starts nothing) says whether the
+  plan covers weekly posts and website reads. Where it doesn't (Standard),
+  the menu leaves out Weekly posts and What worked, the business profile asks
+  the owner's questions without offering to read a website, and an old link to
+  either page says what the plan covers, with a way to the calendar. The
+  plan's own rules are unchanged, and a plan that covers them shows
+  everything as before (the two menu entries once the plan is known, or
+  can't be read).
 - **Fair use**: AI cost logged in `ours_ai_usage` is capped per plan
   (`aiSpendUsd`). The owner sees a fair-use message, never the amount.
 - **Trial**: starts the first time an organisation is seen, `OURS_TRIAL_DAYS`
@@ -1385,6 +1538,14 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Guided first week (off by default)
+
+Takes a new owner from sign-up to a first published post: five steps at
+`/first-week`, a welcome email, reminders they can ask for, help pages and two
+short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
+`ours/docs/guided-first-week.md`. Who gets how far:
+`DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
 ## Deleting data (pre-launch)
 
 Upstream only marks a deleted account's organisation and a disconnected
@@ -1392,7 +1553,7 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
   business profile, captions, weeks, brand kit, UK date choices, post
-  results and owner signals are deleted; upstream's post text, comments, signatures, sets,
+  results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is

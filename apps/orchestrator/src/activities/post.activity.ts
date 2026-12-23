@@ -2,9 +2,14 @@ import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishin
 import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 // OURS (2026-12-17): opt-in durable publishing guard.
 import { requireOrdinaryDelivery } from '../ours/facebook.publish';
-import { deliveryNotice } from '../ours/delivery.notice';
+import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
-import { withdrawn } from '../ours/withdrawn.post'; // OURS (2026-12-22): draft or stopped repeat
+import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
+import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
+import { canEndRuns, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
+import { endRepeats } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): one series per repeating post
+import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -125,17 +130,23 @@ export class PostActivity {
 
   @ActivityMethod()
   async searchForMissingThreeHoursPosts() {
-    const list = await this._postService.searchForMissingThreeHoursPosts();
+    return keepSearching(async () => { // OURS (2026-12-22): the search itself never ends
+    await holdBackForgotten(this.publishDb, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
+    const list = [...await this._postService.searchForMissingThreeHoursPosts(), ...await waitingRepeats(this.publishDb)]; // OURS (2026-12-22): repeats older than the search
+    let failed: unknown; // OURS (2026-12-22)
     for (const post of list) {
+      try { // OURS (2026-12-22): one bad post never stops the others
       // the list can be long, the post may have been published since it was loaded
       const current = await this._postService.getPostState(post.id);
       if (current?.state !== 'QUEUE') {
         continue;
       }
 
+      if (post.intervalInDays && !await canEndRuns(this.publishDb, post.organizationId, post.id)) continue; // OURS (2026-12-22): its old series is sending it, or just did
+      if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
         .getRawClient()
-        .workflow.signalWithStart('postWorkflowV113', {
+        .workflow.signalWithStart(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'
           workflowId: `post_${post.id}`,
           taskQueue: 'main',
           signal: 'poke',
@@ -161,7 +172,10 @@ export class PostActivity {
             },
           ]),
         });
+      } catch (err) { skipBadPost(post.id, err); failed = err; } // OURS (2026-12-22)
     }
+    if (failed) throw failed; // OURS (2026-12-22): tried again in two minutes
+    }); // OURS (2026-12-22)
   }
 
   // true when it is the first post of its channel with a note
@@ -184,6 +198,7 @@ export class PostActivity {
       return;
     }
     await this._postService.updatePost(id, postId, releaseURL);
+    await recordSent(this.publishDb, id, postId, releaseURL); // OURS (2026-12-22): also when a status check found it
   }
 
   @ActivityMethod()
@@ -223,7 +238,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (withdrawn(getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, or whose repeat was turned off, while its run slept
+    if (await leaveUnsent(this.publishDb, this._notificationService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
@@ -256,7 +271,7 @@ export class PostActivity {
     // them. Under V109+ (no heartbeatTimeout) this is a no-op and can be
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
-      this.handleDisconnect(integration, async () => {
+      this.handleDisconnect(integration, () => sendOnce(this.publishDb, this._integrationManager.getSocialIntegration(integration.providerIdentifier), integration.organizationId, 'comment', posts[0], async () => { // OURS (2026-12-22): never publish twice
         const getIntegration = this._integrationManager.getSocialIntegration(
           integration.providerIdentifier
         );
@@ -294,7 +309,7 @@ export class PostActivity {
           ),
           integration
         );
-      })
+      })) // OURS (2026-12-22)
     );
   }
 
@@ -400,12 +415,7 @@ export class PostActivity {
           /**empty**/
         }
 
-        throw new BadBody(
-          integration.providerIdentifier,
-          JSON.stringify({}),
-          Buffer.from('{}'),
-          err.message
-        );
+        throw new LiveWithError(integration.providerIdentifier, err.message); // OURS (2026-12-22): it is live, was a BadBody
       }
 
       throw err;
@@ -447,7 +457,9 @@ export class PostActivity {
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
+        sendOnce(this.publishDb, getIntegration, integration.organizationId, allowPending && getIntegration.postPending ? 'prepare' : 'post', posts[0], () => // OURS (2026-12-22): never publish twice
         this.postSocialBody(integration, posts, allowPending)
+        ) // OURS (2026-12-22)
       )
     );
   }
@@ -557,7 +569,9 @@ export class PostActivity {
     );
 
     return this.handleDisconnect(integration, () =>
+      whileProcessing(this.publishDb, getIntegration, integration.organizationId, () => // OURS (2026-12-22): never publish twice
       getIntegration.checkPostStatus(integration.token, pendingData, integration)
+      ) // OURS (2026-12-22)
     );
   }
 
@@ -570,10 +584,12 @@ export class PostActivity {
 
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
+        sendOnce(this.publishDb, getIntegration, integration.organizationId, 'finish', undefined, () => // OURS (2026-12-22): never publish twice
         this.refreshAndRepeat(integration, async (current) => {
           await requireOrdinaryDelivery(this.publishDb, current); // OURS (2026-12-17): pending stories and retries
           return getIntegration.finalizePost(current.token, pendingData, current);
         })
+        ) // OURS (2026-12-22)
       )
     );
   }
@@ -587,7 +603,7 @@ export class PostActivity {
     digest = false,
     type: NotificationType = 'success'
   ) {
-    ({ subject, message } = deliveryNotice(subject, message, type)); // OURS (2026-12-17): neutral timeout notice
+    ({ subject, message } = await runNotice(this.publishDb, orgId, subject, message, type)); // OURS (2026-12-17, 2026-12-22): neutral timeout notice, and which post it is about
     await this._notificationService.inAppNotification(
       orgId,
       subject,
@@ -610,6 +626,7 @@ export class PostActivity {
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
     if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body, err)) return; // OURS (2026-12-22): protect newer revisions, receipts and posts no longer queued
+    if (state === 'ERROR' && await recordRunFailure(this.publishDb, this._postService, id, err, body)) return; // OURS (2026-12-22): only the comment failed
     await this._postService.changeState(id, state, err, body);
   }
 
@@ -678,7 +695,7 @@ export class PostActivity {
     totalRuns: number;
     currentRun: number;
   }) {
-    return this._integrationService.processPlugs(data);
+    return sendUnrecorded(() => this._integrationService.processPlugs(data)); // OURS (2026-12-22): never publish twice
   }
 
   @ActivityMethod()
@@ -691,7 +708,7 @@ export class PostActivity {
     delay: number;
     information: any;
   }) {
-    await this._integrationService.processInternalPlug(data);
+    await sendUnrecorded(() => this._integrationService.processInternalPlug(data)); // OURS (2026-12-22): never publish twice
   }
 
   @ActivityMethod()

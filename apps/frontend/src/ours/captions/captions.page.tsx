@@ -37,6 +37,8 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
+import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -878,13 +880,15 @@ const WeekList: FC<{
   week: CaptionWeek;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: Batch;
-  // a change on one post (QA R13-001), or the brand kit (review P1 #3):
+  // a change on one post (QA R13-001), the brand kit (review P1 #3) or a photo:
   // never swaps the posts for an error, so no typed words are lost
   onCardChanged: () => Promise<unknown>;
   // review P1 #2: how many posts hold words the owner typed, for the page's
   // reloads to keep them on screen
   typedOpen: { current: number };
-}> = ({ week, availability, batch, onCardChanged, typedOpen }) => {
+  // OURS (2026-12-23): the plan covers weekly posts, so also new versions
+  covered: boolean;
+}> = ({ week, availability, batch, onCardChanged, typedOpen, covered }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -1063,7 +1067,7 @@ const WeekList: FC<{
           </button>
         </Notice>
       )}
-      {hasDrafts && <PhotosPanel />}
+      {hasDrafts && <PhotosPanel onChanged={onCardChanged} />}
       {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}
@@ -1125,6 +1129,7 @@ const WeekList: FC<{
               approvingAll={batch.busy}
               locked={batch.sent.includes(c.id) || (batchReloading && !activity[c.id]?.typed)}
               held={kitSaving}
+              covered={covered}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
               onChanged={onCardChanged}
@@ -1156,16 +1161,26 @@ export const CaptionsPage: FC = () => {
   // open, a failed read rejects and leaves the posts on screen (as after a
   // change on one post), so they're kept; no new words can be started while
   // it runs (WeekList).
-  const reloadWeek = useCallback(() => {
+  // Words on a photo are drawn with the brand kit, so the photos reload too:
+  // once the posts are read, as a photo that changed reads them again.
+  const reloadWeek = useCallback(async () => {
     void mutateWeek(BRAND_KIT_KEY);
-    return typedOpen.current > 0 ? loadLatest() : mutate();
+    try {
+      return await (typedOpen.current > 0 ? loadLatest() : mutate());
+    } finally {
+      void mutateWeek(PHOTOS_KEY);
+    }
   }, [mutate, mutateWeek, loadLatest]);
-  // QA R13-001: after a change on one post, or the brand kit. A failed read rejects and keeps
+  // QA R13-001: after a change on one post, the brand kit or a photo. A failed read rejects and keeps
   // the posts on screen, so the card can say what happened and an editor
   // keeps the owner's words.
-  const reloadForCard = useCallback(() => {
+  const reloadForCard = useCallback(async () => {
     void mutateWeek(BRAND_KIT_KEY);
-    return loadLatest();
+    try {
+      return await loadLatest();
+    } finally {
+      void mutateWeek(PHOTOS_KEY);
+    }
   }, [loadLatest, mutateWeek]);
   // one start at a time, even from a quick double click
   const writing = useRef(false);
@@ -1175,6 +1190,13 @@ export const CaptionsPage: FC = () => {
     { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
   >(null);
   const viewedOrg = data?.organizationId;
+  // OURS (2026-12-23): Standard covers scheduling the owner's own posts, so
+  // nothing here offers to write any. Drafts written before still show.
+  // Waits for the answer first, so that nothing is offered and then taken away;
+  // a failed read hides nothing.
+  const { data: features, error: featuresError } = usePlanFeatures(viewedOrg);
+  const covered = features?.weeklyPosts !== false;
+  const planPending = !!viewedOrg && !features && !featuresError;
   // The week may recover before the profile. Only a change of business or
   // a failed week read with no retry in flight should prevent this check.
   const canRefreshWeek = !switchedBusiness && (isValidating || !error);
@@ -1270,7 +1292,7 @@ export const CaptionsPage: FC = () => {
     );
   }
 
-  if (isLoading || profile.isLoading) {
+  if (isLoading || profile.isLoading || planPending) {
     return (
       <Shell>
         <LoadingState />
@@ -1303,6 +1325,26 @@ export const CaptionsPage: FC = () => {
 
   const { week, nextWeekStart } = data;
 
+  if (!covered && (!week || week.status === 'FAILED')) {
+    return (
+      <Shell>
+        <div className="flex flex-col gap-[10px]" data-testid="captions-not-covered">
+          <h1 className="k-display text-[28px] leading-[1.15]">Weekly posts</h1>
+          <p className="text-[16px] leading-[1.6] text-textItemBlur">
+            Your plan covers scheduling your own posts, so we don’t write any
+            for you. You can write and schedule them in Calendar.
+          </p>
+        </div>
+        <Link
+          href="/launches"
+          className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
+        >
+          Open Calendar
+        </Link>
+      </Shell>
+    );
+  }
+
   if (profile.data?.profile?.status !== 'READY' && !week) {
     return (
       <Shell>
@@ -1332,6 +1374,7 @@ export const CaptionsPage: FC = () => {
   }
 
   const canWrite =
+    covered &&
     week?.status !== 'WRITING' &&
     !(week?.status === 'READY' && week.weekStart === nextWeekStart);
   const showStartError = startError && startError.org === viewedOrg && (
@@ -1459,6 +1502,7 @@ export const CaptionsPage: FC = () => {
           batch={batch}
           onCardChanged={reloadForCard}
           typedOpen={typedOpen}
+          covered={covered}
         />
       )}
 

@@ -13,6 +13,8 @@ import React, {
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
+import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
+import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
@@ -148,6 +150,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }))
   );
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
+  useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
@@ -1059,6 +1062,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
+        <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
         <div className="flex-1 flex mobile:contents">
           <div
             className={clsx(

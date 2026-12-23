@@ -105,8 +105,8 @@ export const platforms = [
   },
   {
     name: 'Bluesky',
-    limitedAccess: true,
-    note: 'Access to Bluesky depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    icon: 'bluesky',
+    note: 'Use an app password, not your main Bluesky password.',
     status: 'now',
     sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
     does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
@@ -114,7 +114,7 @@ export const platforms = [
   {
     name: 'X',
     limitedAccess: true,
-    note: 'Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    note: 'New Kanosena accounts can’t connect X. If your account is older, check Add Channel in your calendar to see whether you can.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
@@ -122,7 +122,7 @@ export const platforms = [
   {
     name: 'Telegram channels and groups',
     limitedAccess: true,
-    note: 'Access to Telegram depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    note: 'New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.',
     status: 'now',
     sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
@@ -191,15 +191,17 @@ export const platforms = [
   },
   {
     name: 'WordPress',
+    icon: 'wordpress',
     note: 'Your own WordPress site.',
-    status: 'next',
-    sees: 'Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, and your site’s post types, categories and tags.',
-    does: 'Upload the pictures and publish the posts you approve on your site.',
+    status: 'now',
+    sees: 'Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, your user ID, name and picture on that site, and its post types, categories and tags.',
+    does: 'Upload your cover picture and publish the posts you approve on your site.',
   },
   {
     name: 'Listmonk',
+    icon: 'listmonk',
     note: 'Email campaigns from your own Listmonk server.',
-    status: 'next',
+    status: 'now',
     sees: 'Your server’s address and an API user and token you create for us, stored encrypted, and the names of your mailing lists and templates. We don’t read your subscribers’ details.',
     does: 'Create and send the email campaigns you approve, and show you how many were sent, viewed, clicked and bounced.',
   },
@@ -209,11 +211,26 @@ export const platforms = [
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
+    date: '23/12/2026',
+    iso: '2026-12-23',
+    title: 'Guides for 49 trades and professions',
+    bodyHtml:
+      'Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.',
+  },
+  {
+    date: '23/12/2026',
+    iso: '2026-12-23',
+    anchor: 'channels',
+    title: 'Bluesky, WordPress and Listmonk are open',
+    bodyHtml:
+      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
+  {
     date: '12/12/2026',
     iso: '2026-12-12',
     title: 'Weekly drafts for X, Tumblr and Discord',
     bodyHtml:
-      'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them.',
+      'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them. New accounts don’t include weekly drafts.',
   },
   {
     date: '11/12/2026',
@@ -236,7 +253,7 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '10/12/2026',

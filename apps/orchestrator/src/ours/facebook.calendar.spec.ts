@@ -23,7 +23,7 @@ import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.s
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PostActivity } from '../activities/post.activity';
-import { client, enrol, pg } from './facebook.test.store';
+import { client, enrol, pg, withoutRecord } from './facebook.test.store';
 import { sendPageRequest } from './facebook.feed';
 
 vi.mock('./facebook.feed', () => ({ sendPageRequest: vi.fn() }));
@@ -129,6 +129,18 @@ function writer(model: PrismaClient, org: Organization, date: Date, ownerId: str
     null
   );
   Object.assign(worker, { publishDb: model });
+  withoutRecord(worker, model);
+  // OURS (2026-12-22): a run reads its post once it is due, never before (late.post.ts)
+  const list = worker.getPostsList.bind(worker);
+  worker.getPostsList = async (...args) => {
+    const { now } = Date;
+    Date.now = () => Math.max(now(), +date + 1000);
+    try {
+      return await list(...args);
+    } finally {
+      Date.now = now;
+    }
+  };
   const session = { ...request, user: { ...request.user, id: ownerId } } as CalendarRequest;
   const save = (
     id: string,
@@ -987,6 +999,7 @@ pg('a public reviewer stays ordinary until even a malformed scheduler marker app
   expect(await ordinaryDeliveryAllowed(f.db, await f.channel())).toBe(true);
   const [{ postId }] = await f.create();
   const [p] = await f.a.worker.getPostsList(f.org.id, postId);
+  due(postId); // OURS (2026-12-22): sent by a run, as in production
   await f.a.worker.postSocialPending(p.integration, [p]);
   expect(f.a.fallback).toHaveBeenCalledOnce();
   await f.db.oursUsageCounter.create({ data: { ...marker, metric: 'schedulerTrialSignups', used: 0 } });

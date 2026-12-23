@@ -64,9 +64,9 @@ test('sandbox post is scheduled, sent by the scheduler and shown as a sandbox po
   const day = londonNow().day;
   const dayButtons = page.getByRole('button', { name: String(day), exact: true });
   await (day <= 15 ? dayButtons.first() : dayButtons.last()).click();
-  const hours = page.getByRole('textbox', { name: 'Pick time' });
+  const hours = page.getByRole('textbox', { name: 'Hour', exact: true });
   await hours.fill(String(hour).padStart(2, '0'));
-  const minutes = page.getByRole('textbox', { name: '--' }).last();
+  const minutes = page.getByRole('textbox', { name: 'Minutes', exact: true });
   await minutes.fill(String(minute).padStart(2, '0'));
   await minutes.blur();
   const expected = new RegExp(`\\d{2}/\\d{2}/\\d{4} ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
@@ -74,7 +74,7 @@ test('sandbox post is scheduled, sent by the scheduler and shown as a sandbox po
   await expect(page.getByText(expected).filter({ visible: true }).first()).toBeVisible();
 
   const saved = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/posts'
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/posts')
   );
   await scheduleButton.click({ position: { x: 40, y: 22 } });
   const saveResponse = await saved;

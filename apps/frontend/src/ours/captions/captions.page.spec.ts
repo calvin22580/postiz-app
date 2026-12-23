@@ -2,8 +2,9 @@
 // OURS (2026-12-16): Check Calendar access with and without a profile.
 // OURS: first-week promise, short-week notice and no-destination draft UI on the weekly posts screen.
 // Offline render checks only; no running app, AI calls or network requests.
-import { createElement, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement, Fragment, type ReactNode } from 'react';
+import useSWR from 'swr';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import type { Caption, CaptionChannel, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -14,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   week: vi.fn(),
   channels: vi.fn(),
   memory: vi.fn(),
+  features: vi.fn(),
+  featuresError: vi.fn(),
   brandKit: vi.fn(() => ({})),
   graphic: vi.fn((_props: { brandVersion: string | null }): null => null),
 }));
@@ -46,6 +49,7 @@ vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
 }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mocks.features(), error: mocks.featuresError() }) }));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
@@ -62,6 +66,7 @@ vi.mock('next/link', async () => {
 });
 
 import { CaptionsPage } from '@gitroom/frontend/ours/captions/captions.page';
+import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 const NEXT_WEEK_START = '2026-12-14';
 const SANDBOX_CHANNEL: CaptionChannel = { id: 'sandbox-1', name: 'Sandbox · Bakery', identifier: 'sandbox', platform: null, choose: null };
@@ -114,6 +119,8 @@ beforeEach(() => {
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset();
   mocks.brandKit.mockReset().mockReturnValue({});
+  mocks.features.mockReset().mockReturnValue({ weeklyPosts: true });
+  mocks.featuresError.mockReset();
   mocks.graphic.mockClear();
   mocks.profile.mockReturnValue({
     data: { profile: { status: 'READY' } },
@@ -677,6 +684,28 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('reloads the photos after "Approve all" too, once the posts are read, so words on one follow the brand kit', async () => {
+    let postsRead!: () => void;
+    const read = new Promise<void>((resolve) => { postsRead = resolve; });
+    const readPhotos = vi.fn(async () => ({ on: false }));
+    const Photos = (): null => {
+      useSWR(PHOTOS_KEY, readPhotos, { dedupingInterval: 0 });
+      return null;
+    };
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14'), makeCaption('c-2', 'instagram', '2026-12-15')];
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, mutate: () => read });
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch.mockResolvedValue({ ok: true });
+    render(createElement(Fragment, null, createElement(Photos), createElement(CaptionsPage)));
+    await waitFor(() => expect(readPhotos).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    expect(readPhotos).toHaveBeenCalledTimes(1);
+    postsRead();
+    await waitFor(() => expect(readPhotos).toHaveBeenCalledTimes(2));
+  });
+
   it('retains linked Sandbox and real-channel approval workflows', () => {
     const captions = [
       makeCaption('c-1', 'facebook', '2026-12-14', { notInProfile: ['20% off'], previousText: 'Earlier draft.' }),
@@ -818,5 +847,45 @@ describe('graphic previews', () => {
     render(createElement(CaptionsPage));
     expect(shown().length).toBeGreaterThan(0);
     expect(new Set(shown())).toEqual(new Set(['default']));
+  });
+});
+
+// OURS (2026-12-23): Standard covers scheduling the owner's own posts
+describe('on a plan without weekly posts', () => {
+  const show = (week: CaptionWeek | null, features: { weeklyPosts: boolean } | null = { weeklyPosts: false }) => {
+    mocks.features.mockReturnValue(features ?? undefined);
+    mocks.week.mockReturnValue({
+      data: { organizationId: 'org-1', week, nextWeekStart: '2026-12-21' },
+      error: undefined, isLoading: false, isValidating: false, mutate: vi.fn(),
+    });
+    return render(createElement(CaptionsPage));
+  };
+
+  it.each([
+    ['no week yet', null],
+    ['a week that failed', makeWeek([], { status: 'FAILED', errorMessage: 'This plan covers scheduling your own posts only.' })],
+  ])('says so and points to Calendar, offering nothing to press (%s)', (_name, week) => {
+    show(week);
+    expect(screen.getByTestId('captions-not-covered').textContent).toContain('Your plan covers scheduling your own posts');
+    expect(screen.getByRole('link', { name: 'Open Calendar' }).getAttribute('href')).toBe('/launches');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('still shows a week written before, without offering the next one or a new version', () => {
+    show(makeWeek([makeCaption('c1', 'facebook', '2026-12-14')]));
+    expect(screen.getByTestId('captions-heading').textContent).toContain('14/12/2026');
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(screen.getByTestId('caption-edit')).toBeTruthy();
+    expect(screen.queryByTestId('caption-rewrite')).toBeNull();
+  });
+
+  it('waits for the plan before offering anything, and hides nothing when that fails', () => {
+    const week = makeWeek([makeCaption('c1', 'facebook', '2026-12-07')], { weekStart: '2026-12-07' });
+    const view = show(week, null);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    mocks.featuresError.mockReturnValue(new Error('load failed'));
+    view.rerender(createElement(CaptionsPage));
+    expect(screen.getByRole('button', { name: 'Write next week’s posts' })).toBeTruthy();
+    expect(screen.getByTestId('caption-rewrite')).toBeTruthy();
   });
 });

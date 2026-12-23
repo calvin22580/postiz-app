@@ -50,9 +50,9 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    test has worked. `stripe-rollout.md` ("The first-customer journey") says Page
    posting stays off for every new business: true of the old path only. A
    workspace that already carries the hold keeps it (one does). New sign-ups can
-   connect only Facebook, Instagram, Tumblr and Discord, before and after
-   paying, so none can use X, which costs us per post
-   (`trial.channel.service.ts`, checked 22/12/2026).
+   connect only Facebook, Instagram, Tumblr, Discord, Bluesky, WordPress and
+   Listmonk, before and after paying, so none can use X, which costs us per post
+   (`trial.channel.service.ts`, checked 23/12/2026).
 3. **Which ways to pay?** The live Stripe account has about 18 switched on,
    including Klarna, Clearpay and Bancontact. Only cards were rehearsed.
    Recommended for launch: cards, Apple Pay, Google Pay and Link.
@@ -227,6 +227,10 @@ afterwards, every charge failed with "No such product".
    `OURS_TRIAL_CODE_CAP`, then
    `FIRST_FIVE_CONFIRMED=true AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`.
    It must print `first-five+autumn-live-sales`.
+   For the guided first week, the same pull request also publishes its privacy
+   wording (`"firstWeek": true`, approved by Calvin 22/12/2026) and sets its
+   first settings: `guided-first-week.md`, "Switching on". Deploy kanosena.com
+   just before, so both sites say it. Its reminders can follow later.
 7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
    count as the same address and get no trial. Start the trial with a real card:
@@ -236,7 +240,9 @@ afterwards, every charge failed with "No such product".
    anything is wrong, close sign-up again. If all is well, do D8 straight away:
    until then the public site still says access is by invitation, with no card.
 8. Publish item 2a's wording, without waiting for D9: bring its branch up to date
-   with `main` (which now has D1's terms), run `node ours/site/build-pages.mjs`,
+   with `main` (which now has D1's terms), change `LIVE` in
+   `ours/site/build-pages.mjs` to `'open'` (until then the site says accounts are
+   by invitation and leaves out the price), run `node ours/site/build-pages.mjs`,
    commit what changes, merge it, deploy kanosena.com from `main` and read the
    homepage.
 9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the

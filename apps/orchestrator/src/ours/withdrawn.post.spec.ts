@@ -2,6 +2,8 @@
 // is still asleep because stopping it failed. Run the frozen workflow against
 // the real activities: nothing may be sent and the draft must stay a draft.
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ActivityFailure, ApplicationFailure, RetryState } from '@temporalio/common';
+import { PostWithdrawn } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { PostActivity } from '../activities/post.activity';
 import { postWorkflowV113 } from '../workflows/post-workflows/post.workflow.v1.1.3';
 
@@ -21,10 +23,19 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.serv
 vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service', () => ({ WebhooksService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
+// OURS (2026-12-22): the activities read and settle this run's record of sends (post.send.ts)
+vi.mock('@temporalio/activity', async (original) => ({
+  ...await original<typeof import('@temporalio/activity')>(),
+  Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_post', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
+}));
+const sends = {
+  post: { findUnique: async () => ({ organizationId: 'org' }) },
+  oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) },
+};
 
 const post = {
   id: 'post', organizationId: 'org', integrationId: 'channel', group: 'group', settings: '{}',
-  publishDate: new Date('2098-07-12T14:05:00.000Z'), state: 'QUEUE',
+  publishDate: new Date(), state: 'QUEUE',
   integration: { id: 'channel', providerIdentifier: 'example', organizationId: 'org' },
 };
 let row = { ...post };
@@ -46,6 +57,7 @@ beforeEach(() => {
   posts.updatePost.mockImplementation(async () => { row.state = 'PUBLISHED'; });
   publish.mockResolvedValue([{ postId: 'live', releaseURL: 'https://example.invalid/live', status: 'success' }]);
   const activity = new PostActivity(posts as any, null!, null!, null!, null!, null!, null!, null!);
+  Object.assign(activity, { publishDb: sends });
   queues.main = {
     getPost: activity.getPost.bind(activity),
     getPostsList: activity.getPostsList.bind(activity),
@@ -90,5 +102,23 @@ it('still marks a scheduled post that cannot be loaded as failed', async () => {
   queues.main = { ...queues.main, getPostsList: () => [] };
   await run();
   expect(publish).not.toHaveBeenCalled();
+  expect(row.state).toBe('ERROR');
+});
+
+it('leaves a post saved again as an old run was about to send it to its new run', async () => {
+  const fails = (details: unknown[]) => publish.mockImplementation(async () => {
+    const { message } = new PostWithdrawn('example');
+    throw new ActivityFailure('failed', 'postSocialPending', '1', RetryState.NON_RETRYABLE_FAILURE, 'worker',
+      ApplicationFailure.create({ message, type: 'bad_body', nonRetryable: true, details }));
+  });
+  // as Temporal hands it to the activity
+  const { changeState } = queues.main as any;
+  Object.assign(queues.main, { changeState: (id: string, state: string, err: any, body: any) =>
+    changeState(id, state, JSON.parse(JSON.stringify(err)), body) });
+  fails(new PostWithdrawn('example').details!);
+  await run();
+  expect(row.state).toBe('QUEUE');
+  fails([]);
+  await run();
   expect(row.state).toBe('ERROR');
 });

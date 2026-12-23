@@ -21,6 +21,10 @@ export type LegalFacts = {
   // The new wording for the sign-up source label (section 2 and section 11 of
   // the privacy policy). Turn on before OURS_SIGNUP_SOURCE, never after.
   signupSource: boolean;
+  // The guided first week is on: it notes how far a new owner gets, asks two
+  // questions and sends the reminders they ask for. While false, the pages
+  // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
+  firstWeek: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -46,6 +50,9 @@ export const legalFacts = (
     'true',
   signupSource:
     (env.NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE || String(defaults.signupSource)) ===
+    'true',
+  firstWeek:
+    (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

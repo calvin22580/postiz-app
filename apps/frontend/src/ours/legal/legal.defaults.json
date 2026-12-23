@@ -10,5 +10,6 @@
   "inForce": true,
   "paidPlans": false,
   "signupSource": false,
+  "firstWeek": false,
   "reviewed": false
 }
