@@ -114,6 +114,41 @@ export const unsupportedDetails = (text: string, facts: Pick<CaptionFact, 'value
   return problems;
 };
 
+// A price to the public is the whole of what they pay (CAP Code 3.18,
+// https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html),
+// so "£120 + VAT" can't go in a post. A price that mentions VAT leaves it out
+// unless it is clear that it doesn't. What we add ourselves is BEFORE_VAT.
+export const BEFORE_VAT = '(before VAT)';
+const VAT = /(?:\b|ex)VAT\b|\bV\.A\.T/i;
+const CLEAR = new RegExp(
+  "(?<!not |n['’]t )\\b(?:inc(?:l|ludes?|luding|lusive of)?|with)\\.? ?(?:the |\\d+% )?VAT\\b(?! (?:added|on top|extra))|(?<!no )\\bVAT (?:is )?inclu(?:ded|sive)|" +
+    "\\bno VAT\\b(?! (?:is )?included)|\\bnot (?:subject to VAT|VAT[- ]registered)|(?:\\b(?:not|never)|n['’]t) charge (?:any )?VAT|\\bVAT[- ](?:free|exempt)|\\b(?:free|exempt) (?:of|from) VAT|\\bzero[- ]rated",
+  'i'
+);
+// "£12", "95p", "50 pounds", and 50 in "50 + VAT"
+const PRICE_SAID = /[£$€]\s?\d[\d,.]*|\d[\d,.]*\s?(?:p|pence|pounds|euros?)\b|\d[\d,.]*(?=\s?(?:\+|plus|ex\w*\.?)\s?VAT\b)/gi;
+// Each price with the words after it
+export const pricesSaid = (text: string) =>
+  [...text.matchAll(PRICE_SAID)].map((m, i, all) => text.slice(m.index, all[i + 1]?.index));
+export const saysVat = (text: string) => CLEAR.test(text) || pricesSaid(text).some((s) => VAT.test(s));
+export const leavesOutVat = ({ value }: { value: string }) => {
+  const said = pricesSaid(value);
+  // "£120 + VAT (£144)" and "£144 (£120 + VAT)" give the whole price beside it
+  const amount = (s = '') => parseFloat(s.replace(/^[^\d]+|,(?=\d{3})/g, ''));
+  const isWhole = (whole?: string, part?: string) => Math.abs(amount(whole) / amount(part) - 1.2) < 0.02;
+  const joined = (s = '') => /[(=]\s*$/.test(s);
+  return (
+    value.includes(BEFORE_VAT) ||
+    said.some(
+      (s, i) =>
+        VAT.test(s) &&
+        !CLEAR.test(s) &&
+        !(joined(s) && isWhole(said[i + 1], s)) &&
+        !(joined(said[i - 1]) && isWhole(said[i - 1], s))
+    )
+  );
+};
+
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Milestone 6: the text with the names and dates of the UK dates it cites

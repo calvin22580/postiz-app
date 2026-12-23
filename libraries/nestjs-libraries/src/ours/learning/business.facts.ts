@@ -9,7 +9,13 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { looksLikeInstruction, MONTH, monthNumber, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import {
+  BEFORE_VAT,
+  leavesOutVat,
+  pricesSaid,
+  saysVat,
+  unsupportedDetails,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { wordsOf } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
@@ -148,11 +154,18 @@ const endsBy = (category: string | undefined, value: string, page: SitePage | un
   return day && day >= today(now) && day < passes ? day : passes;
 };
 
-// Whether the quote names the last day, or the one after it: "reopens on 4
+// Whether the words name the last day, or the one after it: "reopens on 4
 // January" can be true until the 3rd. Without it the day is our own estimate,
 // so a post may not name it.
-const namesLastDay = (quote: string, until: string) =>
-  [0, 1].some((n) => new RegExp(`\\b0?${dayjs(until).add(n, 'day').date()}(?:st|nd|rd|th)?\\b`, 'i').test(quote));
+export const namesLastDay = (words: string, until: string) =>
+  [0, 1].some((n) => {
+    const last = dayjs(until).add(n, 'day');
+    const [day, month] = [last.date(), last.month() + 1];
+    return (
+      [...words.matchAll(DAY_AND_MONTH)].some((m) => Number(m[1] || m[5]) === day && monthNumber(m[2] || m[4]) === month) ||
+      new RegExp(`(?<![\\d/.-])0?${day}[/.-]0?${month}\\b`).test(words)
+    );
+  });
 
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
@@ -163,24 +176,17 @@ const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
 const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
-export const samePrices = (a: string, b: string) => prices(a).join(' ') === prices(b).join(' ');
 
-// A price to the public is the whole of what they pay (CAP Code 3.18,
-// https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html),
-// so "£120 + VAT" can't go in a post. "£120 + VAT (£144 including VAT)" can.
-// Whoever reads the page tells us (beforeVat), and then the fact says so in
-// words that are recognised here. This also reads what the owner types.
-const WITH_VAT = /(?<!\bnot |n['’]t )\binc(?:l(?:uding|usive of|udes?)?)?\b\.?\s*VAT\b/i;
-const PLUS_VAT = /(?:\+|\b(?:plus|before|without|not including|ex(?:c|cl|cluding|clusive of)?))\.?\s*(?:\d+% )?VAT\b/i;
-export const leavesOutVat = ({ value }: { value: string }) => {
-  const all = prices(value).map(Number);
-  // each price with the words after it. Another one can be the whole of it.
-  const said = value.match(/[£$€]\s?\d[^£$€]*/g) || [];
-  return (
-    !WITH_VAT.test(value) &&
-    said.some((s) => PLUS_VAT.test(s) && !all.some((whole) => Math.abs(whole / Number(prices(s)[0]) - 1.2) < 0.02))
-  );
-};
+// Whether the owner's words answer a price that left VAT out: with another
+// price, or by saying that VAT is in it or isn't charged.
+export const givesWholePrice = (value: string, was: string) =>
+  !leavesOutVat({ value }) &&
+  (!leavesOutVat({ value: was }) || saysVat(value) || !pricesSaid(was).some((s) => numbers(value).includes(numbers(s.match(NUMBER)![0])[0])));
+
+// The same price, once without VAT and once with nothing said about it. Only
+// the first is safe to ask about.
+const vatUnsaid = (f: { value: string }, other: { value: string }) =>
+  !saysVat(f.value) && !leavesOutVat(f) && leavesOutVat(other) && !!prices(f.value).length && prices(f.value).join(' ') === prices(other.value).join(' ');
 
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
@@ -277,8 +283,9 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       dropped.push(reason);
       continue;
     }
-    if ((f.beforeVat || leavesOutVat({ value: String(raw.quote) })) && prices(raw.value).length && !WITH_VAT.test(raw.value) && !leavesOutVat(raw)) {
-      raw.value = `${raw.value.replace(/\.$/, '')} (before VAT)`;
+    const before = f.beforeVat ? /\d/.test(raw.value) : !!pricesSaid(raw.value).length && leavesOutVat({ value: String(raw.quote) });
+    if (before && !saysVat(raw.value)) {
+      raw.value = `${raw.value.replace(/\.$/, '')} ${BEFORE_VAT}`;
     }
     const matchKey = factKey(raw.value);
     if (facts.length >= MAX_TO_LOOK_OVER || [...facts, ...alike].some((k) => k.matchKey === matchKey)) {
@@ -302,7 +309,8 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     });
   }
   // "£120" on one page is no whole price when another says "£120 + VAT"
-  const all = [...facts, ...alike].filter((f, _, k) => leavesOutVat(f) || !k.some((o) => leavesOutVat(o) && similarFacts(o, f)));
+  const bare = (f: FoundFact) => ({ ...f, value: f.value.replace(/\(?(?:\+|\w+)\s*VAT\)?/gi, ' ') });
+  const all = [...facts, ...alike].filter((f, _, k) => !k.some((o) => vatUnsaid(f, o) && similarFacts(bare(o), f)));
   return { facts: all.slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
@@ -344,6 +352,13 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
       stands(fact) && stands(keep) ? [isNew(fact) ? { fact, keep, disagree } : { fact: keep, keep: fact, disagree }] : []
     )
     .filter((p) => isNew(p.fact))
+    // a price that leaves out VAT is never dropped for one that doesn't say so
+    .map((p) => {
+      const [fact, keep] = [all[p.fact - 1], all[p.keep - 1]];
+      if (vatUnsaid(fact, keep)) return { ...p, disagree: false };
+      if (!vatUnsaid(keep, fact)) return p;
+      return isNew(p.keep) ? { fact: p.keep, keep: p.fact, disagree: false } : { ...p, disagree: true };
+    })
     .sort((a, b) => Number(isNew(a.keep)) - Number(isNew(b.keep)));
 
   const instead = new Map<number, number>();

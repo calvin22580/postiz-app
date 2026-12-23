@@ -9,13 +9,14 @@ import {
   factKey,
   FactStatus,
   FoundFact,
-  leavesOutVat,
+  givesWholePrice,
+  namesLastDay,
   needsOwnYes,
   repeatsFact,
-  samePrices,
   similarFacts,
   today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { leavesOutVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact, LEARNED_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 
@@ -50,7 +51,8 @@ export class BusinessFactService {
   // What a read of the website found that the owner hasn't answered yet, and
   // what they have said yes to. A fact much like an answered one, or read from
   // the same words, isn't asked again. Asked which of two is right, they
-  // answered for both.
+  // answered for both. A price they gave with nothing about VAT is asked about
+  // again once the website says that VAT comes on top.
   async unanswered(orgId: string, found: FoundFact[]) {
     const day = today();
     const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
@@ -58,9 +60,10 @@ export class BusinessFactService {
       (f) =>
         !answered.some(
           (a) =>
-            similarFacts(a, f) ||
-            (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
-            (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote))
+            (!leavesOutVat(f) || leavesOutVat(a) || (!!a.otherValue && leavesOutVat({ value: a.otherValue }))) &&
+            (similarFacts(a, f) ||
+              (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
+              (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote)))
         )
     );
     return { unanswered, settled: answered.filter((a) => a.status === 'confirmed' && !over(a, day)) };
@@ -77,7 +80,7 @@ export class BusinessFactService {
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    facts.forEach((f) => this.assertWholePrice(f.value));
+    facts.forEach((f) => this.assertWholePrice(f.value, f.otherValue || ''));
     await this._businessFactRepository.confirm(orgId, ids);
   }
 
@@ -109,7 +112,7 @@ export class BusinessFactService {
         category: current.category,
         value,
         trueUntil: until,
-        untilGiven: picked ? until !== current.otherUntil : current.untilGiven || until !== current.trueUntil,
+        untilGiven: picked ? until !== current.otherUntil || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil,
         sourceUrl: picked ? current.otherUrl : null,
       },
       id
@@ -146,12 +149,14 @@ export class BusinessFactService {
       const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? today() : goodUntil) : !!f.trueUntil);
       const said = (f: StoredFact) =>
         goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
-      const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
+      const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
-      // turned down, changed or ended, and what they didn't pick of two
+      // turned down, changed or ended, a price still waiting for its VAT, and
+      // what they didn't pick of two
+      const answered = facts.filter((f) => f.status !== 'suggested');
       const wrong = [
-        ...facts.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => f.value),
-        ...facts.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
+        ...facts.filter((f) => (f.status === 'suggested' ? leavesOutVat(f) : f.status !== 'confirmed' || ended(f))).map((f) => f.value),
+        ...answered.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
       ];
       return [
         ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
@@ -170,10 +175,12 @@ export class BusinessFactService {
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  // The same price again, with nothing about VAT, isn't the whole one yet.
   private assertWholePrice(value: string, was = '') {
-    if (leavesOutVat({ value }) || (leavesOutVat({ value: was }) && !/\bVAT\b/i.test(value) && samePrices(value, was))) {
-      throw new HttpException('Posts have to give the whole price, with VAT in it. Please write it that way, for example “£120 including VAT”.', 400);
+    if (!givesWholePrice(value, was)) {
+      throw new HttpException(
+        'Posts have to give the whole price, so please say it with VAT, for example “£144 including VAT”. If you don’t charge VAT, say that: “£120, no VAT to pay”.',
+        400
+      );
     }
   }
 

@@ -345,7 +345,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           {waiting && fact.leavesOutVat && (
             <p className="text-[14px] leading-[1.5]" data-testid="learning-vat">
               {other ? 'The first price' : 'This price'} is before VAT, and a public post has to give the whole price. What
-              does it come to with VAT?
+              does it come to with VAT? If you don’t charge VAT, say that instead.
             </p>
           )}
           {waiting && fact.category === 'event' && !fact.trueUntil && (

@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { eachOnce, enough, factKey, groundFacts, leavesOutVat, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, factKey, givesWholePrice, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
@@ -13,7 +13,7 @@ import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-librar
 import { AnthropicBusinessLearner, factBatches } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
-import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { groundCaptions, leavesOutVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
 const NOW = new Date('2026-12-22T12:00:00Z');
@@ -117,6 +117,8 @@ describe('facts from a website', () => {
     expect(closed('Closed from 24 December to 3 January', '2027-01-03')).toEqual(['2027-01-03', true]);
     expect(closed('We reopen on Monday 4th January', '2027-01-03')).toEqual(['2027-01-03', true]);
     expect(closed('Shut from 24/12/26 to 04/01/27', '2027-01-04')).toEqual(['2027-01-04', true]);
+    expect(closed('Closed from 1 January, back in February', '2027-01-31')).toEqual(['2027-01-31', false]);
+    expect(closed('1-2-1 sessions are fully booked until spring', '2027-02-28')).toEqual(['2027-02-28', false]);
     // one that was worked out from less can't
     expect(closed('Fully booked until spring 2027', '2027-02-28')).toEqual(['2027-02-28', false]);
     expect(closed('Fully booked for weddings in 2027', '2027-12-31')).toEqual(['2027-12-31', false]);
@@ -127,12 +129,22 @@ describe('facts from a website', () => {
   });
 
   it('marks a price that comes without VAT, and knows one the owner types', () => {
-    ['£120 + VAT', '£120+VAT an hour', '£120 plus VAT', 'From £120 (ex VAT)', '£120 exVAT', '£120 excl. VAT', '£120 excluding VAT', '£120 + 20% VAT', '£120 not including VAT', '£120 (before VAT)', '£1.50 + VAT', '£50 to £80 + VAT'].forEach(
-      (value) => expect([value, leavesOutVat({ value })]).toEqual([value, true])
+    [
+      '£120 + VAT', '£120+VAT an hour', '£120 plus VAT', 'From £120 (ex VAT)', '£120 exVAT', '£120 excl. VAT', '£120 + 20% VAT', '£120 not including VAT', '£120 (before VAT)', '£120 plus parts and VAT', '£120. VAT is extra', '£120, VAT not included',
+      '£120 net of VAT', '£120 with VAT on top', '£120 (V.A.T. to be added)', '£1.50 + VAT', '£50 to £80 + VAT', 'Adults £12, children £10 + VAT', 'Repairs £50 + VAT, MOT £45 including VAT', '£80 an hour (£450 a day + VAT)', '95p a mile plus VAT', '50 pounds + VAT', 'Call-out 50 + VAT',
+    ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, true]));
+    [
+      '£144 including VAT', '£144 inc. VAT', '£144 with VAT', '£144, VAT included', '£120 + VAT (£144 including VAT)', '£144 (£120 + VAT)', '£120 + VAT = £144', '£120, no VAT to pay', '£120. We are not VAT registered', '£45, zero rated',
+      'Our prices exclude VAT', 'VAT returns from £60', 'Boiler service £120',
+    ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, false]));
+    // what the owner answers, when the website said "£120 + VAT"
+    ['£144', '£144 including VAT', '£120 including VAT', '£144 (£120 + VAT)', '£120, we don’t charge VAT'].forEach((value) =>
+      expect([value, givesWholePrice(value, 'Boiler service £120 (before VAT)')]).toEqual([value, true])
     );
-    ['£144 including VAT', '£144 inc. VAT', '£120 + VAT (£144 including VAT)', '£144 (£120 + VAT)', '£120 + VAT = £144', '£120, and there is no VAT to pay', 'Our prices exclude VAT', 'Boiler service £120'].forEach((value) =>
-      expect([value, leavesOutVat({ value })]).toEqual([value, false])
+    ['£120', '£120.00 for a service', 'Boiler service 120', '£120 excludes VAT', '£130 + VAT'].forEach((value) =>
+      expect([value, givesWholePrice(value, 'Boiler service £120 (before VAT)')]).toEqual([value, false])
     );
+    expect(givesWholePrice('Room hire £80 an hour', 'Room hire for 12, £80 an hour or £450 a day (before VAT)')).toBe(false);
     const learned = (...found: Partial<RawFact>[]) => {
       const text = 'Classes cost £45 each. Room hire £80 + VAT. Classes: £54 including VAT. Dogs are welcome here.';
       return groundFacts(found.map((f) => raw(f)), [page({ text })], NOW).facts.map((f) => f.value);
@@ -145,6 +157,20 @@ describe('facts from a website', () => {
     expect(learned({ category: 'policy', value: 'Dogs are welcome', quote: 'Dogs are welcome here', beforeVat: true })).toEqual(['Dogs are welcome']);
     // and the same price without that note isn't the whole one either
     expect(learned({}, { value: 'Classes cost £45 each per person', quote: 'Classes cost £45 each', beforeVat: true })).toEqual(['Classes cost £45 each per person (before VAT)']);
+  });
+
+  it('never drops a price without VAT for one that says nothing about it', () => {
+    const text = 'Boiler service £120 + VAT. Boiler servicing from £120.';
+    const lines = ['Boiler servicing from £120', 'Boiler service £120 + VAT'];
+    const { facts } = groundFacts(lines.map((value) => raw({ value, quote: value })), [page({ text })], NOW);
+    [[1, 2], [2, 1]].forEach(([fact, keep]) =>
+      [true, false].forEach((disagree) =>
+        expect(lookedOver(facts, { repeats: [{ fact, keep, disagree }] })).toMatchObject([{ value: lines[1], otherValue: null }])
+      )
+    );
+    // against one the owner said yes to, they are asked
+    const settled = [{ id: 'old', category: 'price', value: lines[0], trueUntil: null }];
+    expect(lookedOver([facts[1]], { repeats: [{ fact: 1, keep: 2, disagree: false }] }, settled)).toMatchObject([{ value: lines[1], otherValue: lines[0], otherId: 'old' }]);
   });
 
   it('takes facts from every page in turn, so the first ones do not use up the room', () => {
@@ -515,8 +541,22 @@ describe('the facts bank', () => {
     await service.change('org', 'a', 'Boiler service £144 including VAT');
     expect(await values(service, '2027-01-05')).toContain('Boiler service £144 including VAT');
     // or they don't charge it after all
-    await service.change('org', 'b', 'Boiler repair £90, with no VAT to pay');
-    expect(await values(service, '2027-01-05')).toContain('Boiler repair £90, with no VAT to pay');
+    await service.change('org', 'b', 'Boiler repair £90, no VAT to pay');
+    expect(await values(service, '2027-01-05')).toContain('Boiler repair £90, no VAT to pay');
+  });
+
+  it('asks again about a price they gave when the website adds VAT to it, and keeps it out of the profile’s facts', async () => {
+    const { service } = bank([stored({ id: 'a', status: 'confirmed', category: 'price', value: 'Boiler service £120', quote: 'Boiler service £120' })]);
+    const found = (value: string) => [{ ...stored({ category: 'price', value, quote: 'Boiler service £120' }) }] as never;
+    expect((await service.unanswered('org', found('Boiler service: £120'))).unanswered).toHaveLength(0);
+    expect((await service.unanswered('org', found('Boiler service £120 (before VAT)'))).unanswered).toHaveLength(1);
+    const asked = bank([
+      stored({ id: 'a', status: 'replaced', category: 'price', value: 'Boiler service £120 (before VAT)' }),
+      stored({ id: 'b', category: 'price', value: 'Boiler repair £90 + VAT' }),
+    ]);
+    expect((await asked.service.unanswered('org', found('Boiler service £120 (before VAT)'))).unanswered).toHaveLength(0);
+    const inProfile: CaptionFact[] = [{ id: 'services.0', field: 'services', value: 'Boiler repair £90' }, { id: 'services.1', field: 'services', value: 'Boiler installation' }];
+    expect((await asked.service.forPosts('org', inProfile)).map((f) => f.value)).toEqual(['Boiler installation']);
   });
 
   it('tells a week that the shop is shut for part of it, before anything else', async () => {
