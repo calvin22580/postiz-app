@@ -307,24 +307,10 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  // Photo touch-ups: the owner's photo instead of a graphic (null = the
-  // graphic again). Only while the caption is still waiting for approval.
-  async setPhoto(orgId: string, id: string, photoId: string | null) {
-    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
-      where: {
-        organizationId: orgId,
-        id,
-        status: OursCaptionStatus.PENDING_APPROVAL,
-      },
-      data: { photoId },
-    });
-    return count === 1;
-  }
-
   // Photo touch-ups: a post still waiting for approval that has the photo
-  // `from` gets `to` instead (null: its graphic). A post that has another
-  // photo by now keeps it.
-  async swapPhoto(orgId: string, id: string, from: string, to: string | null) {
+  // `from` (null: its graphic) gets `to` instead (null: its graphic again).
+  // A post that has another picture by now keeps it.
+  async swapPhoto(orgId: string, id: string, from: string | null, to: string | null) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
         organizationId: orgId,

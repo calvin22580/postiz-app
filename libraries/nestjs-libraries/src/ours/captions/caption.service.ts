@@ -154,6 +154,9 @@ const CHANGED_SINCE_SEEN =
 // QA R13-001: an edit over words changed elsewhere since the editor opened
 const CHANGED_WHILE_EDITING =
   'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Check the latest version first.';
+// photo touch-ups: another picture was chosen for the post meanwhile
+const PICTURE_CHANGED =
+  'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
 const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
@@ -1216,8 +1219,11 @@ export class CaptionService {
       throw new HttpException('Photo not found', 404);
     }
     const before = (await this.waitingDraft(orgId, draftId)).photoId;
-    if (!(await this._captionRepository.setPhoto(orgId, draftId, photoId))) {
-      throw new HttpException('The picture can only be changed before the post is approved.', 400);
+    // only over the picture read just now: one chosen meanwhile (in another
+    // tab or window) stays, and the screen reloads to show it
+    if (!(await this._captionRepository.swapPhoto(orgId, draftId, before, photoId))) {
+      await this.waitingDraft(orgId, draftId);
+      throw changedSinceSeen(PICTURE_CHANGED);
     }
     // deleted while it was being chosen: never left on the post, which keeps
     // the picture it had (the screen reloads it)
