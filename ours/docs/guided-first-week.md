@@ -34,7 +34,7 @@ On the live site they are plain vars in `ours/deploy/cloudflare/wrangler.jsonc`,
 
 1. The card-first trial is live and sign-up is open.
 2. Publish the privacy wording (below). Everything here waits for it, because the guide notes how far each new owner gets.
-3. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, with `OURS_FIRST_WEEK_WELCOME=true` and `OURS_FIRST_WEEK_QUESTIONS=true`.
+3. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, with `OURS_FIRST_WEEK_QUESTIONS=true`. Leave `OURS_FIRST_WEEK_WELCOME` unset at launch: under Autumn billing the owner already gets an email when the trial starts, with what they agreed to and a link to start (`autumn-billing.md`, "Telling owners"), so they would get two at once.
 4. Once Amazon SES is ready (below), set `OURS_FIRST_WEEK_REMINDERS=ses`. This can follow later.
 
 To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everything and stops the emails. Saved progress stays. The stop link in old emails keeps working, unless `JWT_SECRET` changes: then the page asks them to use a newer email or write to us.

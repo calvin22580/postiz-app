@@ -4,7 +4,7 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autumn, autumnKey, AutumnUnavailable } from './client';
-import { AutumnCustomers, planState, trialFingerprint } from './customers';
+import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnOutbox } from './outbox';
 import { AutumnRepository, nextCheck, retryDelay, USAGE_WINDOW } from './autumn.repository';
 import { Prisma } from '@prisma/client';
@@ -202,6 +202,13 @@ describe('trialFingerprint', () => {
 });
 
 describe('planState', () => {
+  it('reads a currency that isn’t a code as none', async () => {
+    for (const [currency, expected] of [['gbp', 'gbp'], ['pounds', null], [null, null]] as const) {
+      request.mockResolvedValueOnce(reply({ ...customer(), currency }));
+      expect((await autumn.getCustomer(org)).currency).toBe(expected);
+    }
+  });
+
   it('reads trial, paid, unpaid, cancelling and no plan', () => {
     const parse = (sub?: Record<string, unknown>) => planState(customer(sub ? [standard(sub)] : []) as never, now);
     expect(parse({})).toMatchObject({
@@ -254,7 +261,8 @@ describe('AutumnCustomers', () => {
   const setup = () => {
     const repository = fakeRepository();
     const outbox = new AutumnOutbox(repository as never);
-    return { repository, customers: new AutumnCustomers(repository as never, outbox) };
+    const notices = { changed: vi.fn().mockResolvedValue(undefined) };
+    return { repository, notices, customers: new AutumnCustomers(repository as never, outbox, notices as never) };
   };
 
   it('creates the customer with no plan, and neither starts nor claims the free trial', async () => {
@@ -500,43 +508,129 @@ describe('AutumnRepository', () => {
     expect(await repository.reversalHold('org-1')).toBe(true);
   });
 
+  // a stand-in for the row: find reads it, and updateMany writes only where
+  // the row still says what was read
+  const table = (customers: ReturnType<typeof setup>['customers'], first: Record<string, unknown> | null) => {
+    const held = { row: first, before: undefined as undefined | (() => void) };
+    customers.findUnique.mockImplementation(async () => held.row && { ...held.row });
+    customers.updateMany.mockImplementation(async ({ where, data }: { where: Record<string, unknown>; data: object }) => {
+      held.before?.();
+      held.before = undefined;
+      const same = (v: unknown) => (v instanceof Date ? +v : v ?? null);
+      if (!held.row || Object.entries(where).some(([k, v]) => same(held.row![k]) !== same(v))) return { count: 0 };
+      held.row = { ...held.row, ...data };
+      return { count: 1 };
+    });
+    customers.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      held.before?.();
+      held.before = undefined;
+      if (held.row) throw new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'test' });
+      held.row = data;
+    });
+    return held;
+  };
+  const ready = (extra: Record<string, unknown> = {}) =>
+    ({ organizationId: org, state: 'ready', status: 'trialing', ending: false, trialEndsAt: null, periodEnd: null, syncedAt: null, ...extra });
+  const saved = (status: AutumnPlanState['status'], extra: Partial<AutumnPlanState> = {}): AutumnPlanState =>
+    ({ planId: status === 'none' ? null : 'standard', status, ending: status === 'canceling', startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {}, ...extra });
+
   it('never lets an older read of Autumn replace a newer one', async () => {
     const { repository, customers } = setup();
-    const plan = { planId: 'standard', status: 'active', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
-    await repository.save(org, plan, at);
-    expect(customers.updateMany.mock.calls[0][0].where).toEqual({
-      organizationId: org, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
-    });
-    expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
-    expect(customers.create).not.toHaveBeenCalled();
-    // not updated, and the row is there: it holds a newer read
-    customers.updateMany.mockClear();
-    customers.updateMany.mockResolvedValueOnce({ count: 0 });
-    customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt: new Date(now + 1) });
-    await repository.save(org, plan, at);
-    expect(customers.create).not.toHaveBeenCalled();
-    expect(customers.updateMany).toHaveBeenCalledTimes(1);
-    // made a moment ago, with no read or an older one: updated
-    for (const syncedAt of [null, new Date(now - 1)]) {
-      customers.updateMany.mockClear();
-      customers.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-      customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt });
-      await repository.save(org, plan, at);
-      expect(customers.updateMany).toHaveBeenCalledTimes(2);
-    }
-    expect(customers.create).not.toHaveBeenCalled();
-    // no row yet: a new one
-    customers.updateMany.mockResolvedValueOnce({ count: 0 });
-    customers.findUnique.mockResolvedValueOnce(null);
-    await repository.save(org, plan, at);
-    expect(customers.create).toHaveBeenCalledWith({ data: expect.objectContaining({ organizationId: org, syncedAt: at }), select: { id: true } });
-    // made by someone else a moment ago: updated if it holds an older read
-    customers.updateMany.mockClear();
-    customers.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-    customers.findUnique.mockResolvedValueOnce(null);
-    customers.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'test' }));
-    await expect(repository.save(org, plan, at)).resolves.toBeUndefined();
-    expect(customers.updateMany).toHaveBeenCalledTimes(2);
+    // no row yet: a new one, read again a day on
+    const held = table(customers, null);
+    expect(await repository.save(org, saved('active'), at)).toBeNull();
+    expect(held.row).toMatchObject({ organizationId: org, state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
+    expect(customers.create.mock.calls[0][0].select).toEqual({ id: true });
+    // an older read changes nothing and tells nothing; a newer one is saved
+    expect(await repository.save(org, saved('none'), new Date(now - 1))).toBeNull();
+    expect(held.row).toMatchObject({ status: 'active', syncedAt: at });
+    expect(await repository.save(org, saved('past_due'), new Date(now + 1))).toMatchObject({ status: 'active' });
+    expect(held.row).toMatchObject({ status: 'past_due', syncedAt: new Date(now + 1) });
+    // made by someone else a moment ago, from an older read
+    held.row = null;
+    held.before = () => { held.row = ready({ syncedAt: new Date(now - 1) }); };
+    await repository.save(org, saved('active'), at);
+    expect(held.row).toMatchObject({ status: 'active', syncedAt: at });
+  });
+
+  // OURS (2026-12-22): so a change is told once, whoever reads Autumn first
+  it('says what the plan was before only to the save that changed it', async () => {
+    const { repository, customers } = setup();
+    const ends = new Date(now - 1000);
+    const dates = { trialEndsAt: ends, periodEnd: ends };
+    const held = table(customers, ready(dates));
+    expect(await repository.save(org, saved('none'), at)).toEqual({ status: 'trialing', ending: false, ...dates });
+    expect(await repository.save(org, saved('none'), at)).toBeNull();
+    // another save told the same change first
+    held.row = ready(dates);
+    held.before = () => { held.row = ready({ status: 'none' }); };
+    expect(await repository.save(org, saved('none'), at)).toBeNull();
+    // another save moved it somewhere else first: this one tells the rest
+    held.row = ready(dates);
+    held.before = () => { held.row = ready({ ...dates, status: 'canceling', syncedAt: new Date(now - 1) }); };
+    expect(await repository.save(org, saved('none'), at)).toEqual({ status: 'canceling', ending: true, ...dates });
+    expect(held.row).toMatchObject({ status: 'none' });
+    // a workspace only now being set up
+    held.row = ready({ state: 'pending', status: 'none' });
+    expect(await repository.save(org, saved('trialing'), at)).toBeNull();
+    expect(held.row).toMatchObject({ state: 'ready', status: 'trialing' });
+  });
+
+  it('also says when a plan leaves its trial for its first paid month, once', async () => {
+    const { repository, customers } = setup();
+    const trial = { trialEndsAt: new Date(now - 1000), periodEnd: new Date(now - 1000) };
+    const paid = { ...trial, periodEnd: new Date(now + 30 * day) };
+    const held = table(customers, ready({ status: 'active', ...trial }));
+    expect(await repository.save(org, saved('active', trial), at)).toBeNull();
+    expect(await repository.save(org, saved('active', paid), at)).toEqual({ status: 'active', ending: false, ...trial });
+    expect(await repository.save(org, saved('active', { ...paid, periodEnd: new Date(now + 60 * day) }), at)).toBeNull();
+    // two saves that read the same row at the same moment: only one tells
+    held.row = ready({ status: 'active', ...trial, syncedAt: at });
+    expect(await repository.save(org, saved('active', paid), at)).toMatchObject(trial);
+    const first = held.row;
+    held.row = ready({ status: 'active', ...trial, syncedAt: at });
+    held.before = () => { held.row = first; };
+    expect(await repository.save(org, saved('active', paid), at)).toBeNull();
+  });
+
+  // OURS (2026-12-23)
+  it('remembers when the latest plan started, also once it is gone', async () => {
+    const { repository, customers } = setup();
+    const held = table(customers, ready({ status: 'none' }));
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none' });
+    expect(await repository.save(org, saved('none'), at)).toMatchObject({ status: 'active', startedAt: at });
+    expect(held.row).toMatchObject({ status: 'none', planStartedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none', startedAt: at });
+    // a second plan straight after the first
+    const next = new Date(now + day);
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toMatchObject({ status: 'active', startedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toBeNull();
+    // two saves of the same read: only one tells
+    const third = new Date(now + 2 * day);
+    held.row = ready({ status: 'active', planStartedAt: next, syncedAt: third });
+    held.before = () => { held.row = { ...held.row!, planStartedAt: third }; };
+    expect(await repository.save(org, saved('active', { startedAt: third }), third)).toBeNull();
+  });
+
+  it('also says when an unpaid plan is cancelled, though its status stays the same', async () => {
+    const { repository, customers } = setup();
+    const dates = { trialEndsAt: null, periodEnd: new Date(now + 20 * day) };
+    const held = table(customers, ready({ status: 'past_due', ...dates }));
+    const ending = saved('past_due', { ...dates, ending: true });
+    expect(await repository.save(org, ending, at)).toEqual({ status: 'past_due', ending: false, ...dates });
+    expect(held.row).toMatchObject({ status: 'past_due', ending: true });
+    expect(await repository.save(org, ending, at)).toBeNull();
+    // two saves that read the same row: only one tells
+    held.row = ready({ status: 'past_due', ...dates, syncedAt: at });
+    held.before = () => { held.row = ready({ status: 'past_due', ...dates, ending: true, syncedAt: at }); };
+    expect(await repository.save(org, ending, at)).toBeNull();
+    // left over from before an older version of the app ran: the status wins
+    held.row = ready({ status: 'active', ...dates, ending: true });
+    expect(await repository.save(org, saved('canceling', dates), at)).toMatchObject({ status: 'active', ending: false });
+    // cancelled before the row kept "ending": nothing new to say
+    held.row = ready({ status: 'canceling', ...dates });
+    expect(await repository.save(org, saved('canceling', dates), at)).toBeNull();
+    expect(held.row).toMatchObject({ ending: true });
   });
 
   it('fences a plan change on a ready row only, lets go of its own fence, and sets aside a pending row', async () => {
@@ -557,18 +651,18 @@ describe('AutumnRepository', () => {
 
   it('never brings back a row set aside for a closed business', async () => {
     const { repository, customers } = setup();
-    const plan = { planId: 'standard', status: 'trialing', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
-    customers.updateMany.mockResolvedValue({ count: 0 });
-    customers.findUnique.mockResolvedValue({ organizationId: org, state: 'closed', syncedAt: null });
-    await repository.save(org, plan, at);
-    // tried twice, both times only where the row isn't closed, and never made afresh
-    expect(customers.updateMany).toHaveBeenCalledTimes(2);
-    for (const [args] of customers.updateMany.mock.calls) expect(args.where.state).toEqual({ not: 'closed' });
+    const held = table(customers, ready({ state: 'closed', status: 'none' }));
+    expect(await repository.save(org, saved('trialing'), at)).toBeNull();
+    // set aside just as it was being saved
+    held.row = ready({ state: 'pending', status: 'none' });
+    held.before = () => { held.row = ready({ state: 'closed', status: 'none' }); };
+    expect(await repository.save(org, saved('trialing'), at)).toBeNull();
+    expect(held.row).toMatchObject({ state: 'closed', status: 'none' });
     expect(customers.create).not.toHaveBeenCalled();
   });
 
   it('reads a plan again a day on, or a minute after its trial or period ends if sooner', () => {
-    const plan = { planId: 'standard', status: 'trialing', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    const plan = { planId: 'standard', status: 'trialing', ending: false, startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     const hour = 60 * 60_000;
     expect(nextCheck(plan, at)).toEqual(new Date(now + day));
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now + hour) }, at)).toEqual(new Date(now + hour + 60_000));
@@ -696,9 +790,10 @@ describe('AutumnRepository', () => {
 describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never));
+    const notices = { changed: vi.fn().mockResolvedValue(undefined) };
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
-    return { repository, customers, warn };
+    return { repository, notices, customers, warn };
   };
 
   it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
@@ -742,7 +837,7 @@ describe('AutumnCustomers and a closed business', () => {
     await customers.sync(org);
     expect(calls()[1]).toEqual({ method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling' }), expect.any(Date));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling', ending: true }), expect.any(Date));
     // Not done: nothing is saved and it throws, so it is tried again soon
     repository.save.mockClear();
     request.mockResolvedValueOnce(reply(customer([standard()]))).mockRejectedValueOnce(new Error('offline'));
@@ -757,6 +852,18 @@ describe('AutumnCustomers and a closed business', () => {
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000 })])));
     await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null });
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+  });
+
+  it('tells the business when a read changes its plan, and not otherwise', async () => {
+    const { repository, customers, notices } = setup();
+    const before = { status: 'active', ending: false, trialEndsAt: null, periodEnd: null };
+    request.mockImplementation(async () => reply(customer([])));
+    await customers.sync(org);
+    expect(notices.changed).not.toHaveBeenCalled();
+    repository.save.mockResolvedValueOnce(before);
+    await customers.sync(org);
+    expect(notices.changed).toHaveBeenCalledTimes(1);
+    expect(notices.changed).toHaveBeenCalledWith(org, before, expect.objectContaining({ status: 'none' }));
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {

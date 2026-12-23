@@ -117,6 +117,8 @@ export interface AutumnPlan {
   canManage: boolean;
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // cancelled, so it ends with its period (also when a payment has failed)
+  ending: boolean;
   // false: new plans are switched off for now
   salesOpen: boolean;
   // false: billing couldn't be reached, so this is the last saved copy
@@ -125,10 +127,19 @@ export interface AutumnPlan {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // the owner's one free trial went to another account
+  trialElsewhere: boolean;
   // days of free trial that can start now (with a card), or null
   trialOffer: number | null;
   // false: a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // what must be read before starting, in the server's words (the email that
+  // follows says the same), or null when this person can't start now
+  agreement: { key: string[]; full: { heading: string; lines: string[] }[] } | null;
+  // the country chosen before, or where the visitor seems to be (a suggestion)
+  country: string | null;
+  // where Standard can't be started
+  closedCountries: string[];
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
@@ -152,11 +163,12 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
   if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
   if (
-    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
+    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' || typeof data.ending !== 'boolean' ||
     typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
     !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
-    typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
+    typeof data.price?.currency !== 'string' || !Array.isArray(data.closedCountries) ||
+    !(data.agreement === null || (data.agreement?.key?.length && data.agreement?.full?.length)) || !data.pricing || !Array.isArray(data.invoices)
   ) throw new Error('Invalid plan');
   return data as AutumnPlan;
 };

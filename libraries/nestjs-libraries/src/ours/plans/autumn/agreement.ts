@@ -1,0 +1,153 @@
+// OURS (2026-12-23): what someone must be told before Standard starts, and by
+// email once it has (ours/docs/autumn-billing.md, "What people are told").
+// The words cover the UK's subscription contract rules from 01/01/2027:
+// Schedule 23 to the Digital Markets, Competition and Consumers Act 2024.
+// The plan screen and the email use these same words, so they can't differ.
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { COMPANY, companyLine } from '@gitroom/nestjs-libraries/ours/email/email.layout';
+import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { pricingDisplay } from '../plans.config';
+import { STANDARD_MONTHLY_MINOR, STANDARD_TRIAL_DAYS } from './client';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+// Cancel within this many days of the first payment for a full refund
+// (Calvin, 23/12/2026). The law's own period is 14 days: never fewer.
+export const REFUND_DAYS = 14;
+// A reminder is sent this many days before a payment, in this window.
+export const REMINDER_DAYS = { first: 8, last: 5 };
+
+export type PlanSection = { heading: string; lines: string[] };
+export type PlanAgreement = {
+  // the key information, always in view next to the button that starts the plan
+  key: string[];
+  // everything else, one click away, then sent by email
+  full: PlanSection[];
+};
+
+// A date in the configured locale and time zone (DD/MM/YYYY for en-GB), as
+// formatDay in plan.service.ts, which can't be imported from here.
+export const planDate = (date: Date) =>
+  new Intl.DateTimeFormat(pricingDisplay().locale, {
+    timeZone: captionTimezone(), day: '2-digit', month: '2-digit', year: 'numeric',
+  }).format(date);
+// By the calendar in the configured time zone. Worked out without a time zone
+// and then read in it, because dayjs keeps the old clock when the clocks change.
+const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
+  const clock = 'YYYY-MM-DDTHH:mm:ss.SSS';
+  return dayjs.tz(move(dayjs.utc(dayjs(date).tz(captionTimezone()).format(clock))).format(clock), captionTimezone()).toDate();
+};
+export const daysAfter = (date: Date, days: number) => onCalendar(date, (day) => day.add(days, 'day'));
+
+export const standardPrice = (currency: string) => {
+  const { locale, vatRegistered } = pricingDisplay();
+  return new Intl.NumberFormat(locale, {
+    style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: STANDARD_MONTHLY_MINOR % 100 === 0 ? 0 : 2,
+  }).format(STANDARD_MONTHLY_MINOR / 100) + (vatRegistered ? ' + VAT' : '');
+};
+
+export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
+export const planPage = () => appPage('/plan');
+
+// starts: the day it starts. firstPayment: the end of the free trial, or null
+// when there is no trial and the first payment is taken the day it starts.
+// emailed: for the email, which may be read on another day than "today".
+export function planAgreement(
+  { starts, firstPayment, currency, emailed = false }: { starts: Date; firstPayment: Date | null; currency: string; emailed?: boolean }
+): PlanAgreement {
+  const price = standardPrice(currency);
+  const name = brandName();
+  const email = COMPANY.contactEmail;
+  const paid = firstPayment ?? starts;
+  const refundUntil = planDate(daysAfter(paid, REFUND_DAYS));
+  const { channels } = SCHEDULER_STANDARD.limits;
+  const today = emailed ? `on ${planDate(starts)}` : `today (${planDate(starts)})`;
+
+  const key = [
+    ...(firstPayment
+      ? [
+        `Your free trial lasts ${STANDARD_TRIAL_DAYS} days. You pay nothing ${today}.`,
+        `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${planDate(firstPayment)}.`,
+        `After that, ${price} is taken every month. The plan carries on, and so do the payments, until you cancel.`,
+        `If you don’t cancel during the trial, the least you’ll pay in total is ${price}.`,
+      ]
+      : [
+        `Your first payment of ${price} is taken ${today}.`,
+        `After that, ${price} is taken every month. The plan carries on, and so do the payments, until you cancel.`,
+        `The least you’ll pay in total is ${price}.`,
+      ]),
+    `To cancel, choose “Cancel plan” on the Plan and usage page (${planPage()}) or email ${email}. You don’t need to give any notice.`,
+    `Changed your mind? Cancel within ${REFUND_DAYS} days of starting${
+      firstPayment ? ', or within ' + REFUND_DAYS + ' days of your first payment,' : ''} and we’ll refund anything you’ve paid in full. The full details say more.`,
+    `We’ll email you a reminder ${firstPayment ? 'before your first payment, and then ' : ''}before a payment about every six months. ` +
+      `Each one comes ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the payment.`,
+    'We can change the price. We’d email you at least 30 days before a new price applies to you, so you can cancel first.',
+    'Stripe takes the payments for us, securely.',
+  ];
+
+  const full: PlanSection[] = [
+    {
+      heading: 'What you get',
+      lines: [
+        `${name} Standard: schedule your own posts and publish them to the channels you connect. It includes up to ${channels} connected channels.`,
+        'It’s an online service you use in a web browser, with an internet connection and your own accounts on the channels you connect. ' +
+          'Each channel sets its own rules, and what it allows can change.',
+        'It starts as soon as your payment method is accepted, and carries on until your plan ends.',
+      ],
+    },
+    {
+      heading: 'Paying',
+      lines: [
+        `Payments are taken automatically with the payment method you save, in ${currency.toUpperCase()}. We don’t add any other charges. ` +
+          'If yours is in another currency, your bank may charge you for converting it.',
+        'Stripe handles your card details. We never see the full number.',
+      ],
+    },
+    {
+      heading: `Cancelling in the first ${REFUND_DAYS} days`,
+      lines: [
+        `You can cancel for any reason from the day you start until the end of ${planDate(daysAfter(starts, REFUND_DAYS))}.`,
+        firstPayment
+          ? 'You pay nothing during the free trial, so cancelling in it costs nothing.'
+          : `We’ll refund your ${price} in full.`,
+      ],
+    },
+    ...(firstPayment ? [{
+      heading: `Cancelling in the ${REFUND_DAYS} days after your first payment`,
+      lines: [
+        `If your first payment is taken on ${planDate(firstPayment)}, you can cancel for any reason until the end of ${refundUntil} and we’ll refund your ${price} in full.`,
+        'This applies after your first payment only, not after later ones.',
+      ],
+    }] : []),
+    {
+      heading: 'How a refund works',
+      lines: [
+        `Cancel on the Plan and usage page, or email ${email} and tell us you’re cancelling. You don’t need to give a reason or use a form.`,
+        'Your plan ends straight away and the money goes back to the card you paid with, within 14 days. We take nothing off for the days you used, and there’s nothing you can do that loses you this right.',
+      ],
+    },
+    {
+      heading: 'Cancelling at any other time',
+      lines: ['Your plan carries on until the end of the month you’ve paid for, then ends. You won’t be charged again.'],
+    },
+    {
+      heading: 'Help and complaints',
+      lines: [
+        `Email ${email} for help, or if something has gone wrong. We’ll reply to a complaint within 5 working days.`,
+        'If you’re a private customer, the Consumer Rights Act 2015 says a service must be carried out with reasonable care and skill, ' +
+          'and digital content must be as described, fit for purpose and of satisfactory quality. If it isn’t, you may be entitled to have it put right, or to some or all of your money back. ' +
+          'Citizens Advice can tell you more: www.citizensadvice.org.uk.',
+      ],
+    },
+    {
+      heading: 'Who we are',
+      lines: [`${name} is a service of ${companyLine()}`, `Email: ${email}`],
+    },
+  ];
+  return { key, full };
+}
