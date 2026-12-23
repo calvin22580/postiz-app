@@ -13,7 +13,7 @@ import {
   SiteAddresses,
   usefulSitemaps,
 } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
-import { CrawlProgress, PageSource, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { CrawlError, CrawlProgress, PageSource, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { FirecrawlPageSource, firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
 import {
   BLOG_ORIGIN,
@@ -682,6 +682,37 @@ describe('reading a whole site', () => {
     const { pages } = await read({ source, sourceFor: 'empty' });
     expect(open.mock.calls.map(([u]) => u.pathname)).toEqual(['/prices']);
     expect(pages.find((p) => p.url.endsWith('/prices'))?.text).toContain('Flat white £3.40.');
+  });
+
+  it('opens a site our own connection fails on through the other source, by its robots.txt', async () => {
+    const lost = vi.fn(async (): Promise<Response> => {
+      throw new TypeError('fetch failed');
+    });
+    const theirs: Record<string, string> = {
+      '/robots.txt': 'User-agent: *\nDisallow: /secret',
+      '/': `${text('home')}<a href="/repairs">Repairs</a><a href="/secret/x">x</a>`,
+      '/repairs': text('repairs'),
+    };
+    const through = (pages: Record<string, string>, no = 'HTTP 404') => ({
+      name: 'test',
+      open: vi.fn(async (url: URL) => {
+        if (!(url.pathname in pages)) throw new CrawlError(no);
+        return { finalUrl: url.toString(), html: pages[url.pathname] };
+      }),
+    });
+    const go = (source: PageSource, fetchImpl: () => Promise<Response> = lost) =>
+      crawler.crawlSite(new URL('https://a.example/'), { fetchImpl, allowPrivate: true, pauseMs: 0, source, sourceFor: 'empty' });
+
+    const { pages, skipped } = await go(through(theirs));
+    expect(paths(pages)).toEqual(['/', '/repairs']);
+    expect(skipped).toEqual([{ url: 'https://a.example/secret/x', reason: 'robots.txt' }]);
+    // a robots.txt that breaks means "do not read", whoever asks
+    await expect(go(through({ '/': theirs['/'] }, 'HTTP 503'))).rejects.toThrow(/robots\.txt/);
+
+    // a site that turns us away isn't tried another way
+    const refused = through(theirs);
+    await expect(go(refused, async () => new Response('', { status: 403 }))).rejects.toThrow(/turned our reader away/);
+    expect(refused.open).not.toHaveBeenCalled();
   });
 
   it("doesn't hand the other source a page on someone else's site", async () => {

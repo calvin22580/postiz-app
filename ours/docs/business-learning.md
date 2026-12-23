@@ -45,7 +45,7 @@ A read uses one website read from the plan (`profileBuilds`) and gives it back i
 | `OURS_BUSINESS_LEARNING` | off | `true` turns it on. The API answers `{ "on": false }` and the screens are as before without it. |
 | `OURS_BRAND_MEMORY` | off | Needed for the voice half. Without it only facts are learned. |
 | `OURS_AI_LEARNING_FACTS_MODEL` | `claude-haiku-5-5` | The model that lists the facts. Compare with `ours/eval/learning` before changing it. |
-| `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader finds no text on it (sites that need JavaScript). `all` opens every page through it. |
+| `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader can't open it or finds no text on it (sites that need JavaScript). A site that refuses us isn't tried again that way. `all` opens every page through it. |
 | `OURS_FIRECRAWL_API_KEY` | empty | A secret. Without it Firecrawl stays off whatever `OURS_FIRECRAWL` says. |
 
 Costs are logged per organisation as `learning-facts`, `learning-voice` and `learning-pages` (Firecrawl).

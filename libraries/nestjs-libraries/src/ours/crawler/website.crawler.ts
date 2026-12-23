@@ -123,8 +123,8 @@ export interface PageSource {
 export interface SiteOptions extends CrawlOptions {
   maxPages?: number;
   source?: PageSource | null;
-  // "all": every page goes through the source; "empty": only the pages we
-  // couldn't read ourselves
+  // "all": every page goes through the source; "empty": only the pages our
+  // own reader couldn't open or found nothing on
   sourceFor?: 'all' | 'empty';
   pauseMs?: number;
 }
@@ -178,7 +178,7 @@ export class WebsiteCrawler {
   private _logger = new Logger(WebsiteCrawler.name);
 
   // What every read starts with: how to fetch, and the site's own say in it.
-  private async begin(start: URL, options: CrawlOptions) {
+  private async begin(start: URL, options: SiteOptions) {
     const allowPrivate = options.allowPrivate ?? crawlerAllowsPrivate();
     // Upstream's dispatcher checks the address each connection really uses,
     // so a DNS answer that changes after assertPublicUrl can't reach a
@@ -189,7 +189,7 @@ export class WebsiteCrawler {
 
     await options.onProgress?.({ stage: 'checking', done: 0, total: 1 });
     await assertPublicUrl(start, allowPrivate);
-    const robots = await this.robots(start, fetchImpl, allowPrivate);
+    const robots = await this.robots(start, fetchImpl, allowPrivate, options.source);
     if (!robots.isAllowed(start.pathname + start.search)) throw new CrawlError(NOT_ALLOWED);
     return { allowPrivate, fetchImpl, robots };
   }
@@ -291,12 +291,20 @@ export class WebsiteCrawler {
       };
       const product = products.get(address.pathname.toLowerCase());
       if (product) return clean({ finalUrl: url.toString(), html: product });
-      if (options.source && options.sourceFor !== 'empty') {
-        return clean(await options.source.open(url));
+      const ours = () => this.fetchPage(url, fetchImpl, allowPrivate, SITE_TIMEOUT_MS, mayRead);
+      const { source } = options;
+      if (!source) return clean(await ours());
+      if (options.sourceFor === 'empty') {
+        // The site's own no is final. An answer our connection can't make
+        // sense of is not a no, and a real browser may manage it.
+        const page = await ours().catch((e) => {
+          if (e instanceof CrawlError || e instanceof UnsafeUrlError) throw e;
+          return null;
+        });
+        const own = page && clean(page);
+        if (own && (own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url))) return own;
       }
-      const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate, SITE_TIMEOUT_MS, mayRead));
-      if (!options.source || own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url)) return own;
-      return clean(await options.source.open(url));
+      return clean(await source.open(url));
     };
 
     let first = await open(start).catch((e) => {
@@ -328,7 +336,7 @@ export class WebsiteCrawler {
       if (name(homeUrl) !== name(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
         throw new CrawlError(`That address takes visitors to ${siteKey(homeUrl.hostname)}. If that’s your website too, give us that address instead.`);
       }
-      robots = await this.robots(homeUrl, fetchImpl, allowPrivate);
+      robots = await this.robots(homeUrl, fetchImpl, allowPrivate, options.source);
       site = homeUrl;
       if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
     }
@@ -507,7 +515,8 @@ export class WebsiteCrawler {
   private async robots(
     start: URL,
     fetchImpl: FetchLike,
-    allowPrivate: boolean
+    allowPrivate: boolean,
+    source?: PageSource | null
   ): Promise<Robots> {
     try {
       const res = await this.request(
@@ -524,8 +533,14 @@ export class WebsiteCrawler {
         return parseRobots('User-agent: *\nDisallow: /', crawlerUserAgent());
       }
       return parseRobots(await this.readBody(res), crawlerUserAgent());
-    } catch {
-      return parseRobots('', crawlerUserAgent());
+    } catch (e) {
+      if (!source || e instanceof UnsafeUrlError) return parseRobots('', crawlerUserAgent());
+      // the source may still open the site, so it has to ask first too
+      const said = await source.open(new URL('/robots.txt', start)).then(
+        (r) => r.html,
+        (no: Error) => (/^HTTP 5/.test(no.message) ? 'User-agent: *\nDisallow: /' : '')
+      );
+      return parseRobots(said, crawlerUserAgent());
     }
   }
 

@@ -88,8 +88,9 @@ export class FirecrawlPageSource implements PageSource {
   }
 }
 
-// Which pages go through Firecrawl: none (the default), the ones we couldn't
-// read ourselves ("when-empty"), or all of them ("all"). Needs its own key.
+// Which pages go through Firecrawl: none (the default), the ones our own
+// reader couldn't open or found nothing on ("when-empty"), or all of them
+// ("all"). Needs its own key.
 export const firecrawlSource = (env: NodeJS.ProcessEnv = process.env) => {
   const mode = env.OURS_FIRECRAWL;
   const key = (env.OURS_FIRECRAWL_API_KEY || '').trim();
