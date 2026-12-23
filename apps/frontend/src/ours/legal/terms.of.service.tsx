@@ -303,12 +303,12 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 <strong>Full refund in the first 14 days:</strong> if you
                 cancel within 14 days of your first payment, we refund it in
                 full. Choose &quot;Cancel for a full refund&quot; on the Plan
-                page (in some countries it says &quot;Withdraw from contract
-                here&quot;), or email {email} and tell us you are cancelling.
+                page (in some countries it also says &quot;withdraw from
+                contract here&quot;), or email {email} and tell us you are cancelling.
                 Your plan ends straight away and the money goes back to the
                 card you paid with, within 14 days. We take nothing off for
-                the days you used. This is for everyone, and for your first
-                payment only.
+                the days you used. This is for everyone, and for the first payment
+                of a plan only, not later ones.
               </li>
               <li>
                 If a payment fails, is refunded or is disputed, you cannot
@@ -322,8 +322,11 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 not refund the month you are in.
               </li>
               <li>
-                Other refunds: if you ask within 120 days of your last payment,
-                we will refund at most one month&apos;s fee, once per account. A
+                <strong>Refunds after those 14 days:</strong> if you ask within
+                120 days of your last payment, we will refund at most one
+                month&apos;s fee, once per account. You get one or the other,
+                not both: if we have already given you the full refund for
+                the first 14 days, this one is not available. A
                 refund ends your plan. Ask by emailing {email} from the email
                 address on your account. We may give other refunds at our
                 discretion, and nothing here affects your rights in law, such as a
@@ -458,6 +461,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="liability" title="12. Our responsibility to you">
+        <p className="font-[600]">For everyone</p>
         <List>
           <li>
             Nothing in these terms limits our liability for death or personal
@@ -481,7 +485,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             expected, or for business losses.
           </li>
           <li>
-            The limits below do not apply to you.
+            The limits below do not apply to you. Nothing here limits our
+            responsibility where the law does not allow it, such as for death
+            or injury caused by our negligence, or for fraud.
           </li>
         </List>
         <p className="font-[600]">

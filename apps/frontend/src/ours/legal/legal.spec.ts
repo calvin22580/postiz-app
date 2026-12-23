@@ -477,6 +477,7 @@ describe('launch wording', () => {
     // 14 days, in the words of the plan screen (autumn/agreement.ts)
     expect(on).toContain('Full refund in the first 14 days');
     expect(on).toContain('Cancel for a full refund');
+    expect(on.replace(/\s+/g, ' ')).toContain('one or the other, not both');
     expect(on).toContain('If your trial started without a card, it');
     expect(on).toContain('cancel at any time on the Plan page');
     expect(on).toContain('at least 30 days before a new price applies');
@@ -495,6 +496,7 @@ describe('launch wording', () => {
     // the limits come after the heading for business customers only
     const [privately, business] = html.split('id="liability"')[1].split('for a business or organisation</p>');
     expect(privately).toContain('The limits below do not apply to you.');
+    expect(privately.match(/negligence, or for fraud|negligence, for fraud/g)).toHaveLength(2);
     expect(privately).not.toContain('£100');
     expect(business).toContain('£100');
     expect(html).toContain('courts of the country you live in');
