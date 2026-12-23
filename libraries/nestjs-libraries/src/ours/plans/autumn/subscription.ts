@@ -11,7 +11,7 @@ import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
 import { PlanAgreement, planAgreement } from './agreement';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { carriedTrialOver, settledPlan } from './access';
+import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
@@ -309,7 +309,7 @@ export class AutumnSubscription {
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     const plan = settledPlan(row, {
       planId: row.planId, status: row.status as AutumnPlanState['status'],
-      ending: row.ending || row.status === 'canceling', trialEndsAt: row.trialEndsAt,
+      ending: savedEnding(row), trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     }, new Date());
