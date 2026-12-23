@@ -10,6 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
+import { savedEnding } from './access';
 import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
@@ -289,12 +290,11 @@ export class AutumnRepository {
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-        where: { organizationId, state: row.state, status: row.status, syncedAt: row.syncedAt }, data,
+        where: { organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt }, data,
       });
       if (!count) continue;
       const before = {
-        // a row saved before "ending" was kept has only its status
-        status: row.status, ending: row.ending || row.status === 'canceling', trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan));
       return row.state === 'ready' && moved ? before : null;

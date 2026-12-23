@@ -8,7 +8,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { britishDate, planAgreement, planPage, PlanSection } from './agreement';
+import { planDate, planAgreement, planPage, PlanSection } from './agreement';
 import { EEA, HOME } from './countries';
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
 import { STANDARD_TRIAL_DAYS } from './client';
@@ -32,7 +32,7 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
     return {
       subject: firstPayment ? 'Your Standard free trial has started' : 'Your Standard plan has started',
       lines: [firstPayment
-        ? `Your free trial of Standard has started. Your first payment is on ${britishDate(firstPayment)} unless you cancel before then.`
+        ? `Your free trial of Standard has started. Your first payment is on ${planDate(firstPayment)} unless you cancel before then.`
         : 'Your Standard plan has started.'],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,
@@ -52,10 +52,11 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
     };
   }
   if (plan.ending && !before.ending) {
-    const trial = inTrialPeriod(plan);
-    const end = plan.periodEnd ?? plan.trialEndsAt;
-    const when = end ? `on ${britishDate(end)}` : 'at the end of this period';
     const unpaid = plan.status === 'past_due';
+    // a payment has been tried, so the trial is over whatever its dates say
+    const trial = !unpaid && inTrialPeriod(plan);
+    const end = plan.periodEnd ?? plan.trialEndsAt;
+    const when = end ? `on ${planDate(end)}` : 'at the end of this period';
     return {
       subject: 'Your Standard plan has been cancelled',
       lines: [
@@ -100,18 +101,19 @@ export class AutumnNotices {
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
   async changed(organizationId: string, before: PlanMoment, plan: PlanNow) {
-    const notice = planNotice(before, plan);
-    if (!notice) return;
+    let notice: PlanNotice | null = null;
     try {
+      notice = planNotice(before, plan);
+      if (!notice) return;
       if (await this.repository.closure(organizationId)) return;
       await this.notifications.inAppNotification(
         organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '));
     } catch {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }
-    if (notice.email) await this.email(organizationId, notice);
+    if (notice?.email) await this.email(organizationId, notice);
     // only a plan that starts has sections
-    if (notice.sections) await this.abroad(organizationId, plan);
+    if (notice?.sections) await this.abroad(organizationId, plan);
   }
 
   // OURS (2026-12-23): tells us when a customer outside the UK starts, while
@@ -121,7 +123,7 @@ export class AutumnNotices {
     try {
       const country = (await this.repository.find(organizationId))?.country;
       if (!country || HOME.includes(country)) return;
-      const first = inTrialPeriod(plan) && plan.trialEndsAt ? britishDate(plan.trialEndsAt) : 'today';
+      const first = inTrialPeriod(plan) && plan.trialEndsAt ? planDate(plan.trialEndsAt) : 'today';
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
       if (!to) return;

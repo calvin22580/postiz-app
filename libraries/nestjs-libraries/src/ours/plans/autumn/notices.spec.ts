@@ -64,6 +64,9 @@ describe('planNotice', () => {
     // cancelled and unpaid by the time anyone looked: one email, for the cancellation
     expect(planNotice(before('active'), cancelled)).toEqual(notice);
     expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through' });
+    // the first payment failed, and the period hasn't moved on from the trial's
+    expect(planNotice(before('trialing', trialEnd, trialEnd), before('past_due', trialEnd, trialEnd, true))?.lines[0])
+      .toBe('Your Standard plan has been cancelled. It ends on 05/01/2027 and won’t renew.');
     // then paid, or kept
     expect(planNotice(cancelled, before('canceling'))).toBeNull();
     expect(planNotice(cancelled, unpaid)).toBeNull();
@@ -206,6 +209,14 @@ describe('AutumnNotices', () => {
       expect(sender.inAppNotification).not.toHaveBeenCalled();
       expect(sender.sendEmail).not.toHaveBeenCalled();
     }
+  });
+
+  it('never throws when the words can’t be made, here a date that isn’t one', async () => {
+    const { sender, notices, warn } = setup();
+    const broken = new Date(NaN);
+    await expect(notices.changed('org-1', before('active'), before('canceling', null, broken))).resolves.toBeUndefined();
+    expect(sender.sendEmail).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('never throws or waits long, and one failing doesn’t stop the other', async () => {

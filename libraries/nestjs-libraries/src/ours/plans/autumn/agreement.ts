@@ -30,7 +30,12 @@ export type PlanAgreement = {
   full: PlanSection[];
 };
 
-export const britishDate = (date: Date) => dayjs(date).tz(captionTimezone()).format('DD/MM/YYYY');
+// A date in the configured locale and time zone (DD/MM/YYYY for en-GB), as
+// formatDay in plan.service.ts, which can't be imported from here.
+export const planDate = (date: Date) =>
+  new Intl.DateTimeFormat(pricingDisplay().locale, {
+    timeZone: captionTimezone(), day: '2-digit', month: '2-digit', year: 'numeric',
+  }).format(date);
 const daysAfter = (date: Date, days: number) => dayjs(date).tz(captionTimezone()).add(days, 'day').toDate();
 
 export const standardPrice = (currency: string) => {
@@ -51,15 +56,15 @@ export function planAgreement(
   const name = brandName();
   const email = COMPANY.contactEmail;
   const paid = firstPayment ?? starts;
-  const refundUntil = britishDate(daysAfter(paid, REFUND_DAYS));
+  const refundUntil = planDate(daysAfter(paid, REFUND_DAYS));
   const { channels } = SCHEDULER_STANDARD.limits;
-  const today = `today (${britishDate(starts)})`;
+  const today = `today (${planDate(starts)})`;
 
   const key = [
     ...(firstPayment
       ? [
         `Your free trial lasts ${STANDARD_TRIAL_DAYS} days. You pay nothing ${today}.`,
-        `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${britishDate(firstPayment)}.`,
+        `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${planDate(firstPayment)}.`,
         `After that, ${price} is taken every month. The plan carries on, and so do the payments, until you cancel.`,
         `If you don’t cancel during the trial, the least you’ll pay in total is ${price}.`,
       ]
@@ -98,7 +103,7 @@ export function planAgreement(
     {
       heading: `Cancelling in the first ${REFUND_DAYS} days`,
       lines: [
-        `You can cancel for any reason from the day you start until the end of ${britishDate(daysAfter(starts, REFUND_DAYS))}.`,
+        `You can cancel for any reason from the day you start until the end of ${planDate(daysAfter(starts, REFUND_DAYS))}.`,
         firstPayment
           ? 'You pay nothing during the free trial, so cancelling in it costs nothing.'
           : `We’ll refund your ${price} in full.`,
@@ -107,7 +112,7 @@ export function planAgreement(
     ...(firstPayment ? [{
       heading: `Cancelling in the ${REFUND_DAYS} days after your first payment`,
       lines: [
-        `If your first payment is taken on ${britishDate(firstPayment)}, you can cancel for any reason until the end of ${refundUntil} and we’ll refund your ${price} in full.`,
+        `If your first payment is taken on ${planDate(firstPayment)}, you can cancel for any reason until the end of ${refundUntil} and we’ll refund your ${price} in full.`,
         'This applies after your first payment only, not after later ones.',
       ],
     }] : []),

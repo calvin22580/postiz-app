@@ -588,6 +588,13 @@ describe('AutumnRepository', () => {
     expect(await repository.save(org, ending, at)).toEqual({ status: 'past_due', ending: false, ...dates });
     expect(held.row).toMatchObject({ status: 'past_due', ending: true });
     expect(await repository.save(org, ending, at)).toBeNull();
+    // two saves that read the same row: only one tells
+    held.row = ready({ status: 'past_due', ...dates, syncedAt: at });
+    held.before = () => { held.row = ready({ status: 'past_due', ...dates, ending: true, syncedAt: at }); };
+    expect(await repository.save(org, ending, at)).toBeNull();
+    // left over from before an older version of the app ran: the status wins
+    held.row = ready({ status: 'active', ...dates, ending: true });
+    expect(await repository.save(org, saved('canceling', dates), at)).toMatchObject({ status: 'active', ending: false });
     // cancelled before the row kept "ending": nothing new to say
     held.row = ready({ status: 'canceling', ...dates });
     expect(await repository.save(org, saved('canceling', dates), at)).toBeNull();
@@ -798,7 +805,7 @@ describe('AutumnCustomers and a closed business', () => {
     await customers.sync(org);
     expect(calls()[1]).toEqual({ method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling' }), expect.any(Date));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'canceling', ending: true }), expect.any(Date));
     // Not done: nothing is saved and it throws, so it is tried again soon
     repository.save.mockClear();
     request.mockResolvedValueOnce(reply(customer([standard()]))).mockRejectedValueOnce(new Error('offline'));
