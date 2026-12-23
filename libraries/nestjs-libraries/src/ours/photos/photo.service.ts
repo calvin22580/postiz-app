@@ -15,6 +15,7 @@
 // refused before the editor sees it. "Words on your photo" (OURS_PHOTO_WORDS)
 // are drawn by us over the version posts get, each time, with the brand kit.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { OursPhotoEditStatus } from '@prisma/client';
 import { parseDataUrl } from '@gitroom/nestjs-libraries/upload/data.url';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
@@ -90,6 +91,12 @@ export const cleanAskNote = (note: string | null | undefined) => oneLine(note).s
 const editKinds = () => PHOTO_EDIT_KINDS.filter((k) => k.key !== 'ask' || isPhotoAskEnabled());
 
 const labelOf = (kind: string | null) => PHOTO_EDIT_KINDS.find((k) => k.key === kind)?.label || null;
+
+// Made from both times, so an approval can tell every pair apart, even when a
+// change of words and one to the brand kit overlap. 48 bits, so it stays a
+// safe integer.
+const wordsVersion = (photo: Date, brandKit?: Date | null) =>
+  createHash('sha256').update(`${photo.getTime()}:${brandKit?.getTime() ?? ''}`).digest().readUIntBE(0, 6);
 
 // what the owner is told when a touch-up comes back as it was: it fails, so it
 // isn't kept, labelled as AI or counted. The other touch-ups are left out: a
@@ -222,11 +229,8 @@ export class PhotoService {
       useEdited: p.useEdited && !!p.editedPath,
       words,
       // updatedAt changes with every touch-up, choice and change of words, so
-      // previews redraw. With words on, the brand kit's changes count too
-      // (one more than either time, so taking the words away counts as well).
-      version: words
-        ? Math.max(p.updatedAt.getTime(), brandKitUpdatedAt?.getTime() || 0) + 1
-        : p.updatedAt.getTime(),
+      // previews redraw. With words on, the brand kit's changes count too.
+      version: words ? wordsVersion(p.updatedAt, brandKitUpdatedAt) : p.updatedAt.getTime(),
     };
   }
 
@@ -343,7 +347,7 @@ export class PhotoService {
   async runEdit(
     orgId: string,
     // editStartedAt names this attempt: a late one never touches a newer one
-    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'editedPath' | 'editProvider' | 'width' | 'height'> & { editStartedAt: Date },
+    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'> & { editStartedAt: Date },
     request: { kind: PhotoEditKind; note: string | null; background?: string; from?: PhotoVersion },
     ticket?: UsageTicket,
     given?: PhotoEditor,
@@ -360,11 +364,14 @@ export class PhotoService {
         // deleted, or given up on, while it was checked: nothing to pay for
         if (!(await this._photoRepository.isEditing(orgId, photo.id, photo.editStartedAt))) return;
       }
+      // the touch-up on the photo now: another may have finished, and replaced
+      // its file, just before this one started
+      const touchedUp = request.from === 'edited' ? await this._photoRepository.getPhoto(orgId, photo.id) : null;
+      if (request.from === 'edited' && !touchedUp?.editedPath) return; // deleted since
       // a touch-up can be bigger than we send for editing: made to fit again
-      const source =
-        request.from === 'edited' && photo.editedPath
-          ? await cleanUpload(await this._photoStorage.read(photo.editedPath))
-          : { jpeg: await this._photoStorage.read(photo.originalPath), width: photo.width, height: photo.height };
+      const source = touchedUp?.editedPath
+        ? await cleanUpload(await this._photoStorage.read(touchedUp.editedPath))
+        : { jpeg: await this._photoStorage.read(photo.originalPath), width: photo.width, height: photo.height };
       let output;
       try {
         output = await editor.edit({
@@ -390,11 +397,11 @@ export class PhotoService {
       unsaved = editedPath;
       // a demo change to a photo AI has touched up still has AI in it, and
       // keeps its label
-      const onAi = request.from === 'edited' && !!photo.editProvider && photo.editProvider !== 'demo';
+      const earlier = touchedUp?.editProvider;
       const done = await this._photoRepository.finishEdit(orgId, photo.id, photo.editStartedAt, {
         editedPath,
         kind: request.kind,
-        provider: onAi ? photo.editProvider! : editor.name,
+        provider: earlier && earlier !== 'demo' ? earlier : editor.name,
         model: output.model,
       });
       if (!done) {

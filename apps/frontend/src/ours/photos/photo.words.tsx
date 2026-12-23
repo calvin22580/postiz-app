@@ -38,8 +38,9 @@ export const PhotoWordsForm: FC<{
 
   const takeOff = async () => {
     if (await save({ text: '', place, style, logo: false })) {
-      setText('');
-      setLogo(false);
+      // anything changed while it was being taken off stays
+      setText((now) => (now === text ? '' : now));
+      setLogo((now) => (now === logo ? false : now));
     }
   };
 

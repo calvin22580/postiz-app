@@ -7,13 +7,10 @@
 // photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
-import { captionWeekKey } from '@gitroom/frontend/ours/captions/captions.hooks';
-import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
 import {
@@ -459,20 +456,20 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   );
 };
 
-export const PhotosPanel: FC = () => {
+// onChanged: the weekly posts reload, as after a change on one post
+export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChanged }) => {
   const { data, error, mutate } = usePhotos();
-  const { mutate: mutateGlobal } = useSWRConfig();
-  const user = useUser();
-  const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const previous = useRef<string>('');
 
-  // posts using a photo redraw their preview when it changes
+  // posts using a photo redraw their preview when it changes. If they can't be
+  // read just now they stay as they are, with any words the owner is typing:
+  // approving one whose photo changed is refused, and reads them again.
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
-    if (previous.current && previous.current !== fingerprint && orgId) {
-      mutateGlobal(captionWeekKey(orgId));
+    if (previous.current && previous.current !== fingerprint) {
+      onChanged().catch((): undefined => undefined);
     }
     previous.current = fingerprint;
   }, [fingerprint]);
