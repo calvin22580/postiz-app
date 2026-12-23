@@ -265,7 +265,7 @@ export class ManagedMonthMaker implements MonthMaker {
         const cost = await this.cost(sessionId, stopped, onEvents);
         spend.usages.push(...cost.usages);
         extraCostUsd = cost.extraCostUsd;
-        ended = [ended, cost.grades && `graded: ${cost.grades}`].filter(Boolean).join('; ');
+        ended = [ended, `graded: ${cost.grades || 'no'}`].filter(Boolean).join('; ');
       }
       if (!keepSession && !unread) await this.forget(sessionId, uploads);
       this._open = null;
@@ -381,7 +381,7 @@ export class ManagedMonthMaker implements MonthMaker {
   private async cost(sessionId: string, stopped: boolean, onEvents?: ManagedMonthOptions['onEvents']) {
     const usages: AiCallUsage[] = [];
     try {
-      const { usage, agent, outcome_evaluations } = await this._client.beta.sessions.retrieve(sessionId);
+      const { usage, agent } = await this._client.beta.sessions.retrieve(sessionId);
       const events = await this.events(sessionId);
       onEvents?.(sessionId, events);
       for (const event of events) {
@@ -402,7 +402,9 @@ export class ManagedMonthMaker implements MonthMaker {
       return {
         usages,
         extraCostUsd: Math.max(0, total - tokens),
-        grades: outcome_evaluations.map((o) => o.result).join(', '),
+        // every verdict in turn. The session itself keeps only the latest, which
+        // is still "pending" when the budget ran out before the next one
+        grades: events.flatMap((e) => (e.type === 'span.outcome_evaluation_end' ? [e.result] : [])).join(', '),
       };
     } catch (e) {
       // about the most it can have cost
