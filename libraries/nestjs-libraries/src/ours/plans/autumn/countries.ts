@@ -13,9 +13,6 @@ export const COUNTRIES = (
   'UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
 ).split(' ');
 
-// The UK and the Crown Dependencies: nothing extra to do.
-export const HOME = ['GB', 'GG', 'IM', 'JE'];
-
 // The 27 members of the EU, where its VAT is due.
 export const EU_VAT = 'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' ');
 

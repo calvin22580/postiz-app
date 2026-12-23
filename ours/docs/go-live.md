@@ -290,6 +290,11 @@ without asking.
 Watch daily for the first week:
 
 - the billing review emails, and failed notices in Autumn and Stripe;
+- "Autumn notices: one email could not be queued" in the logs. It names the
+  organisation and the email, and nothing sends it again. If it is the one that
+  says a plan or a free trial has started, that owner hasn't had the terms in
+  writing: write them out from `autumn/agreement.ts` with that plan's own dates,
+  and send them from support@kanosena.com the same day, with Calvin's word;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
 - **no customer in Stripe has two subscriptions** (a `two-plans` email says so
   too). That is a double payment: follow `autumn-billing.md`,

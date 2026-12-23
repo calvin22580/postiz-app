@@ -674,6 +674,9 @@ describe('AutumnRepository', () => {
     held.row = ready({ status: 'active', planStartedAt: next, syncedAt: third, paidFrom: third });
     held.before = () => { held.row = { ...held.row!, planStartedAt: third }; };
     expect(await repository.save(org, saved('active', { startedAt: third }), third)).toBeNull();
+    // read at the same moment as the save before it, but from before the third plan
+    expect(await repository.save(org, saved('active', { startedAt: next }), third)).toBeNull();
+    expect(held.row).toMatchObject({ planStartedAt: third });
   });
 
   it('also says when an unpaid plan is cancelled, though its status stays the same', async () => {
