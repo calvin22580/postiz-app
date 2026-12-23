@@ -20,6 +20,7 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { ThreadsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/threads.dto';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { threadsSending } from '@gitroom/nestjs-libraries/ours/publishing/graph.sending'; // OURS (2026-12-22): never publish twice
 
 @Rules(
   'If the content of the post (text, pictures or video) was made with AI, ask the user if they want to mark it as AI, and set made_with_ai to true only when they say yes.'
@@ -42,6 +43,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   editor = 'normal' as const;
   dto = ThreadsDto;
+  override sending = threadsSending; // OURS (2026-12-22): never publish twice
   maxLength() {
     return 500;
   }

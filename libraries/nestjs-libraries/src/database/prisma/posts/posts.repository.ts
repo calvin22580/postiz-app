@@ -1,4 +1,6 @@
-import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { asOneStep, canEndRuns, clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
@@ -76,7 +78,7 @@ export class PostsRepository {
         },
         publishDate: {
           gte: dayjs.utc().subtract(2, 'day').toDate(),
-          lt: dayjs.utc().toDate(),
+          lt: dayjs.utc().add(65, 'minute').toDate(), // OURS (2026-12-22): was now; also a post due before the next search whose run never started
         },
         state: 'QUEUE',
         deletedAt: null,
@@ -91,9 +93,16 @@ export class PostsRepository {
           },
         },
         publishDate: true,
+        intervalInDays: true, // OURS (2026-12-22): to end the runs of its later dates
       },
     });
   }
+
+  // OURS (2026-12-22): the owner chose to send it again (ours/publishing/post.send.ts)
+  clearSends(orgId: string, id: string) {
+    return clearSends(this._post.model, orgId, id);
+  }
+  canEndRuns(orgId: string, id: string) { return canEndRuns(this._post.model, orgId, id); } // OURS (2026-12-22): never cut off a send
 
   getPostState(id: string) {
     return this._post.model.post.findUnique({
@@ -107,6 +116,7 @@ export class PostsRepository {
         integration: { select: { providerIdentifier: true } },
         state: true,
         intervalInDays: true, // OURS (2026-12-22): a stopped repeat is read without the channel's credentials
+        publishDate: true, // OURS (2026-12-22): a post moved later
       },
     });
   }
@@ -192,6 +202,7 @@ export class PostsRepository {
     }
     // OURS (2026-12-17): allow only our fixed hold guidance through this filter.
     if (error === pageHoldMessage) return pageHoldMessage;
+    if (error === missedMessage || error === notSentMessage) return error; // OURS (2026-12-22): written for the owner
     // the post may be live, but the platform never gave a final status
     if (
       error === 'Could not confirm the post status' ||
@@ -227,7 +238,7 @@ export class PostsRepository {
       if (type === 'refresh_token') {
         return reconnect;
       }
-      return type === 'bad_body' && message && message !== 'Unknown Error'
+      return (type === 'bad_body' || type === 'platform_busy') && message && message !== 'Unknown Error' // OURS (2026-12-22): platform_busy
         ? message
         : null;
     } catch (err) {
@@ -839,7 +850,9 @@ export class PostsRepository {
       if (published) return published;
     }
     // OURS (2026-12-17): public draft promotion also schedules a post.
-    const write = (tx?: Prisma.TransactionClient) => (tx ?? this._post.model).post.update({
+    const write = async (tx?: Prisma.TransactionClient) => {
+      if (orgId) await assertChangeable(tx ?? this._post.model, orgId, id); // OURS (2026-12-22): not while it is being sent
+      return (tx ?? this._post.model).post.update({
       where: { id, organizationId: orgId },
       data: {
         state,
@@ -855,9 +868,11 @@ export class PostsRepository {
         },
       },
     });
+    }; // OURS (2026-12-22)
 
     const update = orgId && state === 'QUEUE'
       ? await standardSchedule(this._post.model, undefined, orgId, { id }, write)
+      : orgId ? await asOneStep(this._post.model, write) // OURS (2026-12-22): with its check
       : await write();
 
     if (state === 'ERROR' && err && body) {
@@ -894,8 +909,9 @@ export class PostsRepository {
     action: 'schedule' | 'update' = 'schedule',
     tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    await assertEditable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17): retry only via an approved edit
-    const write = (client?: Prisma.TransactionClient) => (client ?? this._post.model).post.update({ // OURS (2026-12-17): retry in the calendar transaction
+    const write = async (client?: Prisma.TransactionClient) => { // OURS (2026-12-17): retry in the calendar transaction
+      await assertChangeable(client ?? this._post.model, orgId, id); // OURS (2026-12-17, 2026-12-22): retry only via an approved edit, and not while it is being sent
+      return (client ?? this._post.model).post.update({
       where: {
         organizationId: orgId,
         id,
@@ -914,9 +930,10 @@ export class PostsRepository {
           : {}),
       },
     });
+    }; // OURS (2026-12-22)
     return action === 'schedule' && !isDraft
       ? standardSchedule(this._post.model, tx, orgId, { id }, write)
-      : write(tx);
+      : tx ? write(tx) : asOneStep(this._post.model, write); // OURS (2026-12-22): with its check
   }
 
   countPostsFromDay(orgId: string, date: Date) {
@@ -1169,7 +1186,7 @@ export class PostsRepository {
     await bind?.(posts[0]); // OURS (2026-12-17): commit approval before dispatch
     return { previousPost, posts };
     };
-    return state === 'draft' ? save(tx)
+    return state === 'draft' ? (tx ? save(tx) : asOneStep(this._post.model, save)) // OURS (2026-12-22): with its check
       : standardSchedule(this._post.model, tx, orgId, { state, body, inter }, save);
   }
 

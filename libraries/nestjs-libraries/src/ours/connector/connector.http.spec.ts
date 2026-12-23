@@ -93,7 +93,7 @@ vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ Encryp
 vi.mock('@prisma/client', async importOriginal => {
   const prisma = process.env.OURS_CONNECTOR_TEST_SOCKET
     ? await importOriginal<typeof import('@prisma/client')>()
-    : { APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' } };
+    : { APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' }, Prisma: { PrismaClientKnownRequestError: class {} } };
   return { ...prisma, User: Object, Organization: Object };
 });
 vi.mock('@gitroom/nestjs-libraries/sentry/initialize.sentry', () => ({ setSentryUserContext: vi.fn() }));
@@ -219,7 +219,10 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     findMany: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows : [],
     count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
   };
-  const db = { model: model ?? { post,
+  const store = { post,
+    // OURS (2026-12-22): a draft is saved in one step with its check
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(store),
+    oursPostSend: { findMany: async (): Promise<never[]> => [], deleteMany: async () => ({ count: 0 }) },
     integration: { findMany: async () => [account] },
     oursFacebookScope: { findUnique: async (): Promise<null> => null },
     oursFacebookGrant: { count: async () => 0 },
@@ -227,7 +230,8 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     oursUsageCounter: { findMany: async (): Promise<never[]> => [] },
     oursFacebookPilot: { findFirst: async (): Promise<null> => null, count: async () => 0 },
     oursFacebookIntent: { findFirst: async (): Promise<null> => null, count: async () => 0 }, // OURS (2026-12-17): unenrolled fixture
-    tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
+    tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections };
+  const db = { model: model ?? store } as never;
   const workflow = {
     list: vi.fn((): { workflowId: string }[] => []), start: vi.fn(), terminate: vi.fn(),
   };

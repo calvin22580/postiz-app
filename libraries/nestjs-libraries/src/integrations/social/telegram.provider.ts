@@ -17,6 +17,8 @@ import TelegramBot from 'node-telegram-bot-api';
 import { Integration } from '@prisma/client';
 import striptags from 'striptags';
 import { toDataURL } from 'qrcode';
+import { partSent } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { PlatformBusy } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22)
 
 const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 // Added to support local storage posting
@@ -240,7 +242,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
       // long, media Telegram could not download, ...): retrying it can never
       // succeed, so surface it to the user instead.
       const body = error?.response?.body;
-      if (error?.code === 'ETELEGRAM' && body?.error_code === 400) {
+      if (error?.code === 'ETELEGRAM' && [400, 403].includes(body?.error_code)) { // OURS (2026-12-22): 403, the bot was removed: refused, not maybe sent
         const description = (body.description || '').replace(
           'Bad Request: ',
           ''
@@ -254,6 +256,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
             : `Telegram rejected the post: ${description}`
         );
       }
+      if (error?.code === 'ETELEGRAM' && body?.error_code === 429) throw new PlatformBusy('telegram'); // OURS (2026-12-22): not sent, so it is tried again later
       throw error;
     }
   }
@@ -335,6 +338,7 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
         if (i === 0) {
           messageId = response[0].message_id;
         }
+        partSent(); // OURS (2026-12-22): this album is live, whatever happens to the next
       }
     }
 
