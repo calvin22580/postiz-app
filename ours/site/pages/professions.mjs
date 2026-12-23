@@ -280,7 +280,7 @@ export const professions = [
     example: {
       label: 'Example village garage',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', cp: 'New brake pads going on this morning. If yours are squealing, bring the car in and we’ll show you what’s left on them.', photo: 'garages-1', alt: 'Hands fitting a brake caliper over a disc' },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'New brake pads going on this morning. If yours are squealing, bring the car in and we’ll show you what’s left on them.', photo: 'garages-1', alt: 'A hand fitting a brake caliper over a disc' },
         { day: 2, time: '12:30', channel: 'facebook', cp: 'MOT due soon? You can have it done up to a month, minus a day, before it runs out and keep the same date. Ring us to pick a morning.', photo: 'garages-2', alt: 'The back of a white car raised on a garage lift' },
         { day: 4, time: '16:30', channel: 'instagram', cp: 'Before you set off this weekend, look at your tyres. Put a 20p in the grooves. If you can see its outer band, get them checked.', photo: 'garages-3', alt: 'The tread of a car tyre, close up' },
       ],
@@ -426,8 +426,8 @@ export const professions = [
     example: {
       label: 'Example building firm',
       cards: [
-        { day: 0, time: '07:15', channel: 'facebook', cp: 'Week three of a kitchen extension. The trenches are dug, the inspector has been, and the concrete goes in tomorrow.', photo: 'builders-1', alt: 'Foundation trenches with timber shuttering beside a house' },
-        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', photo: 'builders-2', alt: 'A new drainpipe laid in gravel along a trench' },
+        { day: 0, time: '07:15', channel: 'facebook', cp: 'Week three of a kitchen extension. The trench is dug, the inspector has been, and the concrete went in this morning.', photo: 'builders-1', alt: 'A foundation trench with timber boards beside a house' },
+        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', photo: 'builders-2', alt: 'A deep trench with a spade and loose bricks beside it' },
         { day: 5, time: '10:00', channel: 'facebook', cp: 'Planning an extension? Ask any builder three things: who’ll be on site each day, when payments are due, and what isn’t in the price.', photo: 'builders-3', alt: 'A floor plan with a tape measure and a pen on it' },
       ],
     },
@@ -1577,7 +1577,7 @@ export const professions = [
       cards: [
         { day: 1, time: '12:00', channel: 'facebook', cp: 'This one has a kerbed wheel and a small dent by the fuel cap. We’ve photographed both. Ask us for the full list of what we checked.', photo: 'car-dealers-1', alt: 'A silver alloy wheel, close up' },
         { day: 3, time: '17:30', channel: 'instagram', cp: 'Bring the child seat with you. We’ll help you try it in the car before you decide anything.', photo: 'car-dealers-2', alt: 'The back seat of a car, seen through the open door' },
-        { day: 5, time: '09:00', channel: 'facebook', cp: 'You can check a car’s MOT history free on GOV.UK. All you need is the number plate. Please look ours up before you come.', photo: 'car-dealers-3', alt: 'A hand holding a phone in front of a parked car' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'You can check a car’s MOT history free on GOV.UK. All you need is the number plate. Please look ours up before you come.', photo: 'car-dealers-3', alt: 'Hands holding a phone in front of a parked car' },
       ],
     },
     faq: [
@@ -1656,7 +1656,7 @@ export const professions = [
       cards: [
         { day: 0, time: '18:00', channel: 'instagram', cp: 'Stalled at the lights? Clutch down, brake on, start it again. Everyone behind you has done it too.', photo: 'driving-instructors-1', alt: 'The dashboard and steering wheel of a right-hand-drive car' },
         { day: 2, time: '17:00', channel: 'facebook', cp: 'I have Wednesdays at 4pm free from next week, in a manual car. I can pick you up from college or home.', photo: 'driving-instructors-2', alt: 'A red and white L plate on dark tarmac' },
-        { day: 5, time: '11:00', channel: 'instagram', cp: 'Practising with a parent? Agree the route before you set off, and keep it to half an hour. You’ll both be in a better mood.', photo: 'driving-instructors-3', alt: 'A car key resting on a notebook' },
+        { day: 5, time: '11:00', channel: 'instagram', cp: 'Practising with a parent? Agree the route before you set off, and keep it to half an hour. You’ll both be in a better mood.', photo: 'driving-instructors-3', alt: 'A car key beside a notebook' },
       ],
     },
     faq: [
@@ -2043,7 +2043,7 @@ export const professions = [
       cards: [
         { day: 0, time: '08:30', channel: 'facebook', cp: 'If a supplier emails to say their bank details have changed, ring them. Use the number you already have, not the one in the email.', photo: 'it-support-1', alt: 'A black desk phone in an office' },
         { day: 2, time: '12:30', channel: 'facebook', cp: 'When did you last open a file from your backup? Pick one today and restore a copy to a new folder. If you can’t, it’s better to find out now.', photo: 'it-support-2', alt: 'A small blue hard drive plugged into a laptop' },
-        { day: 4, time: '15:00', channel: 'instagram', cp: 'Someone leaving this week? On their last day: email, shared passwords, the alarm code and the company phone. Write the list once and keep it.', photo: 'it-support-3', alt: 'A bunch of keys beside a laptop' },
+        { day: 4, time: '15:00', channel: 'instagram', cp: 'Someone leaving this week? On their last day: email, shared passwords, the keys, the alarm code and the company phone. Write the list once and keep it.', photo: 'it-support-3', alt: 'A bunch of keys beside a laptop' },
       ],
     },
     faq: [
@@ -2119,7 +2119,7 @@ export const professions = [
       label: 'Example letting agency',
       cards: [
         { day: 0, time: '09:00', channel: 'facebook', cp: 'To let: two-bedroom terrace on Alder Road, £950 a month, deposit £1,095, EPC rating C, council tax band B. Bus stop at the end of the street. The second bedroom is small, so measure your bed. Our fees are on our website: link below.', photo: 'letting-agents-1', alt: 'A row of old brick cottages with white doors' },
-        { day: 2, time: '12:00', channel: 'facebook', cp: 'Landlords: do you know when each of your gas and electrical checks runs out? Put the dates in your phone today. It takes ten minutes.', photo: 'letting-agents-2', alt: 'A hand circling a date on a desk calendar' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Landlords: do you know when each of your gas and electrical checks runs out? Put the dates in your phone today. It takes ten minutes.', photo: 'letting-agents-2', alt: 'A pen pointing at a date ringed in red on a desk calendar' },
         { day: 4, time: '16:30', channel: 'instagram', cp: 'Moving out? Take a photo of every room once it’s clean, and one of each meter. It makes getting your deposit back much simpler.', photo: 'letting-agents-3', alt: 'A clean, empty kitchen with grey units' },
       ],
     },
@@ -2194,7 +2194,7 @@ export const professions = [
       label: 'Example small museum',
       cards: [
         { day: 1, time: '10:00', channel: 'instagram', cp: 'This toolbox went down the mine every day for thirty-one years. The dent in the lid is from the day its owner sat on it.', photo: 'visitor-attractions-1', alt: 'A battered green metal toolbox with a sagging lid' },
-        { day: 4, time: '17:00', channel: 'facebook', cp: 'Coming this weekend? We’re open 10 to 4, parking is free and you can bring your own sandwiches. The top floor is stairs only, sorry.', photo: 'visitor-attractions-2', alt: 'A red brick building with arched stone doorways' },
+        { day: 4, time: '17:00', channel: 'facebook', cp: 'Coming this weekend? We’re open 10 to 4, parking is free and you can bring your own sandwiches. There’s one step at the door, so ask us for the ramp.', photo: 'visitor-attractions-2', alt: 'A red brick building with arched stone doorways' },
         { day: 6, time: '08:30', channel: 'facebook', cp: 'It’s raining and we’re indoors. The model railway runs on the hour, and most families stay about two hours.', photo: 'visitor-attractions-3', alt: 'A model railway station with tiny passengers' },
       ],
     },
@@ -2414,7 +2414,7 @@ export const professions = [
     example: {
       label: 'Example farm shop',
       cards: [
-        { day: 1, time: '09:00', channel: 'facebook', cp: 'In today: beef shin, big bags of carrots and yesterday’s bread at half price. Shin wants stock, a lid and three or four hours in a low oven.', photo: 'butchers-and-farm-shops-1', alt: 'Carrots, beetroot, chard and leeks in wooden crates' },
+        { day: 1, time: '09:00', channel: 'facebook', cp: 'In today: beef shin, big bags of carrots and yesterday’s bread at half price. Shin wants stock, a lid and three or four hours in a low oven.', photo: 'butchers-and-farm-shops-1', alt: 'Carrots, beetroot, chard and spring onions in wooden crates' },
         { day: 3, time: '16:00', channel: 'instagram', cp: 'Not sure what to do with a ham hock? Simmer it gently for about three hours, pull it apart and put it in soup. Ask for the recipe card at the till.', photo: 'butchers-and-farm-shops-2', alt: 'Leeks and carrots simmering in a pan' },
         { day: 5, time: '08:00', channel: 'facebook', cp: 'These eggs were laid down the lane at Hill Farm. The shells are different colours because the hens are different breeds.', photo: 'butchers-and-farm-shops-3', alt: 'Six eggs in different colours in a dish' },
       ],
@@ -2623,7 +2623,7 @@ export const professions = [
     example: {
       label: 'Example kitchen showroom',
       cards: [
-        { day: 1, time: '12:00', channel: 'instagram', cp: 'Plates in a drawer, not a cupboard. One pull and you can see the lot, right to the back. Come and try one with your own plates.', photo: 'kitchen-and-bathroom-showrooms-1', alt: 'An open kitchen drawer with plates and mugs in dividers' },
+        { day: 1, time: '12:00', channel: 'instagram', cp: 'Plates in a drawer, not a cupboard. One pull and you can see the lot, right to the back. Come and try one with your own plates.', photo: 'kitchen-and-bathroom-showrooms-1', alt: 'An open kitchen drawer with plates, bowls and glasses in dividers' },
         { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', photo: 'kitchen-and-bathroom-showrooms-2', alt: 'A tape measure beside a notebook and pencil' },
         { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', photo: 'kitchen-and-bathroom-showrooms-3', alt: 'A worktop made of strips of wood, close up' },
       ],
@@ -2769,7 +2769,7 @@ export const professions = [
       cards: [
         { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', photo: 'hauliers-and-couriers-1', alt: 'Pallets in the back of a van in a yard' },
         { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', photo: 'hauliers-and-couriers-2', alt: 'A plain white refrigerated trailer behind a lorry' },
-        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps and a second look at every buckle. This timber got there without a mark, and yes, the customer said we could show you.', photo: 'hauliers-and-couriers-3', alt: 'Timber strapped down on the bed of a lorry' },
+        { day: 5, time: '16:00', channel: 'facebook', cp: 'Every strap gets a second look before we pull out, and another at the first stop. It’s five minutes well spent.', photo: 'hauliers-and-couriers-3', alt: 'Ratchet straps holding timber and a rolled sheet on a lorry bed' },
       ],
     },
     faq: [

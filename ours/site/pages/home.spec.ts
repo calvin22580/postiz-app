@@ -270,9 +270,11 @@ describe('your business', () => {
     expect(links).toEqual([...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
   });
 
-  it('gives a property for sale its price and EPC rating wherever it appears', () => {
+  it('gives a property for sale or to let its price and EPC rating wherever it appears', () => {
     const { copy, words } = businesses.find(({ slug }) => slug === 'estate-agents')!.posts[0];
     for (const post of [copy, words]) expect(post).toMatch(/£325,000, freehold, EPC rating C, council tax band C/);
+    const [toLet] = exampleWeeks.find(({ slug }) => slug === 'letting-agents')!.posts;
+    expect(toLet.words).toMatch(/£950 a month, deposit £1,095, EPC rating C, council tax band B/);
   });
 
   it('keeps the regulated professions clear of offers and promised results', () => {

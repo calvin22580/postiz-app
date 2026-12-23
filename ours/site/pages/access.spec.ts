@@ -28,6 +28,7 @@ it('is built from the words in the repo', () => {
 });
 
 it('won’t build the other part into the live folder', () => {
+  // If this ever fails, public/ now holds the wrong part: restore it with git.
   const build = join(PUBLIC, '..', 'build-pages.mjs');
   const other = readFileSync(build, 'utf8').includes("const LIVE = 'open'") ? 'invitation' : 'open';
   for (const out of [[], ['--out', relative(process.cwd(), PUBLIC)]]) {

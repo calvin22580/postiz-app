@@ -232,8 +232,8 @@ no build step:
   that comes from a law or a regulator links to its source (unlinked rules are
   general good practice); the "checked on" date (the guide's own
   `checked`, or `CHECKED` in trades.mjs) is updated when the facts are
-  re-checked. `checked` is also the guide's date in the sitemap. Record significant changes for
-  individual pages in `lastModified()` in `build-pages.mjs`.
+  re-checked. The dates in the sitemap come from `lastModified()` in
+  `build-pages.mjs`: record significant changes to a page there.
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
@@ -317,9 +317,9 @@ them. No browser or image build is needed to deploy. A guide without its own
 picture shows `guides.jpg`, so making one can wait.
 
 The words and photos are in `share-cards.mjs`. A guide's come from its title
-and its homepage photos. The layout is in `render-share-cards.mjs`, and the
+and the photos on its three example posts. The layout is in `render-share-cards.mjs`, and the
 same words form the image descriptions in `build-pages.mjs`. After adding a
-guide or changing its title, from the repo root, with
+guide, changing its title or swapping one of its photos, from the repo root, with
 the existing `ours/e2e` Playwright tools and a local Chromium available, run
 
 ```sh
