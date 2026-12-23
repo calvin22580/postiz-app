@@ -181,7 +181,7 @@ type SessionEvent = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
 export class ManagedMonthMaker implements MonthMaker {
   readonly name = 'managed' as const;
   private _logger = new Logger(ManagedMonthMaker.name);
-  private _open: { session?: Promise<{ id: string }>; uploads: string[] } | null = null;
+  private _open: { session?: Promise<{ id: string }>; uploads: string[]; stopped?: boolean } | null = null;
 
   constructor(
     private _options: ManagedMonthOptions,
@@ -215,6 +215,7 @@ export class ManagedMonthMaker implements MonthMaker {
         ),
         await mount('check.cjs', checkScript),
       ];
+      if (this._open.stopped) throw new MonthMakerError('Stopped before the session was made.', [], [], 0, NOT_WRITTEN);
       this._open.session = this.create({
         agent: agentId,
         environment_id: environmentId,
@@ -296,6 +297,7 @@ export class ManagedMonthMaker implements MonthMaker {
   // just being made is waited for, because it would start all the same.
   async abandon() {
     if (!this._open) return;
+    this._open.stopped = true;
     const { session, uploads } = this._open;
     const sessionId = await Promise.resolve(session).then((s) => s?.id || '', (e: Error) => {
       this._logger.error(e.message);

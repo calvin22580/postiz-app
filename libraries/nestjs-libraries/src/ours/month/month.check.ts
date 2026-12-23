@@ -94,8 +94,8 @@ const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
 
 const share = (posts: string[], has: (post: string) => boolean) => posts.filter(has).length / Math.max(1, posts.length);
 
-// "…all your Classics! Sally", "…what a day - Michael"
-const SIGNED = /(?:[.!?…"”]|\s[-–])\s*[-–]?\s*\p{Lu}\p{Ll}{2,}$/u;
+// "…open late tonight! Rowan", "…what a week - Nadia"
+const SIGNED = /(?:[.!?…"”]|\s[-–])\s*[-–]?\s*(?!\p{L}+day$|(?:Thanks|Sorry|Hurry|Enjoy|Cheers)$)\p{Lu}\p{Ll}{2,}$/u;
 const unsigned = (post: string) => {
   const words = withoutTags(post);
   return SIGNED.test(words) ? words.replace(/\s*[-–]?\s*\p{Lu}\p{Ll}+$/u, '') : words;
@@ -105,14 +105,15 @@ const oneSentence = (post: string) => sentences(unsigned(post)).length === 1;
 
 // How a business types, counted in its own earlier posts. Told only to "sound
 // like them", a writer tones down whatever isn't tidy.
-const HABITS: { what: string; has: (post: string) => boolean; tags?: boolean }[] = [
+const HABITS: { what: string; has: (post: string) => boolean; tags?: boolean; onlyTold?: boolean }[] = [
   { what: 'have an emoji', has: (p) => /\p{Extended_Pictographic}/u.test(p) },
   { what: 'have a hashtag', has: (p) => /(?:^|\s)#\w/.test(p), tags: true },
   { what: 'have an exclamation mark', has: (p) => p.includes('!') },
   { what: 'ask something in the first line', has: (p) => p.split('\n')[0].includes('?') },
   { what: 'are one sentence and nothing more', has: oneSentence },
   { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(unsigned(p)) },
-  { what: 'are signed with a first name', has: (p) => SIGNED.test(withoutTags(p)) },
+  // never asked for back: a month can't sign a name the facts don't give
+  { what: 'are signed with a first name', has: (p) => SIGNED.test(withoutTags(p)), onlyTold: true },
 ];
 // fewer than this say nothing about a habit
 const ENOUGH_POSTS = 6;
@@ -131,12 +132,13 @@ const factsOf = (ids: string[], rules: MonthRules) =>
 
 // The owner approves a month in one press, so its details are held to more
 // than a weekly caption's: a price is a currency and an amount together, and a
-// phone number, a link or a handle counts only whole.
-const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|ps?)\b/gi;
+// phone number, a handle or a link counts only whole, or as the front page of
+// the business's own site.
+const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|ps?)\b(?!\.m)/gi;
 const PERCENT = /\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi;
 const MONEY_WORDS = /\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:five|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[- ](?:pounds?|quid|pence|per ?cent))\b/gi;
 const NUMBERS = /\d+(?:[.,:]\d+)*/g;
-const LONG_NUMBER = /\+?\d[\d\s().-]{7,}\d/g;
+const PHONES = /(?<!\d)(?:(?:\+44\s?(?:\(0\)\s?)?|0044\s?|\(?0)\d(?:[\s()-]{0,2}\d){8,9}|\+(?!44)\d(?:[\s()-]{0,2}\d){7,13})(?!\d)/g;
 const EMAILS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const LINKS = /(?:https?:\/\/)?\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
 const HANDLES = /(?<![\w.@])@[\w.]{2,}/g;
@@ -153,34 +155,46 @@ const otherForms = (s: string) =>
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
 const amounts = (s: string) =>
-  [...s.matchAll(MONEY)].map(([found, sign, amount, plainAmount, unit]) => ({
+  [...s.matchAll(MONEY)].map(([found, sign, amount, thousands, plainAmount, unit]) => ({
     found,
-    key: `${sign || '£'}${Number((amount || plainAmount).replace(/,/g, '')) / (/^p/.test(unit || '') && unit !== 'pounds' ? 100 : 1)}`,
+    key: `${sign || '£'}${Number((amount || plainAmount).replace(/,/g, '')) / (/^p/.test(unit || '') && unit !== 'pounds' ? 100 : 1)}${thousands || ''}`,
   }));
 const numberKey = (n: string) => n.replace(/,(?=\d{3})/g, '').replace(/[,:]/g, '.');
 const linkKey = (l: string) => l.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[.,;:!?)\]}'"/]+$/, '');
 const handleKey = (h: string) => h.replace(/^@/, '').replace(/\.+$/, '');
-const digitsIn = (n: string) => n.replace(/\D/g, '').length;
-// "2012. 2015" and "9.30 - 17.00" are long too, but they aren't phone numbers
-const PHONE_DIGITS = 9;
 // the numbers that stand on their own: "£25" says nothing about 25 years
 const bareNumbers = (s: string) =>
-  all(
-    [MONEY, PERCENT, EMAILS, LINKS].reduce(
-      (left, pattern) => left.replace(pattern, ' '),
-      s.replace(LONG_NUMBER, (n) => (digitsIn(n) < PHONE_DIGITS ? n : ' '))
-    ),
-    NUMBERS
-  );
+  all([PHONES, MONEY, PERCENT, EMAILS, LINKS].reduce((left, pattern) => left.replace(pattern, ' '), s), NUMBERS);
 const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
 const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
 
 // The text without the phone numbers the facts give, however they are spaced.
 const withoutPhones = (text: string, facts: MonthFact[]) =>
   facts
-    .flatMap((f) => all(f.value, LONG_NUMBER))
+    .flatMap((f) => all(f.value, PHONES))
     .map((n) => localPhone(n).slice(1).split('').join('[\\s().-]*'))
     .reduce((s, digits) => s.replace(new RegExp(`(?<!\\d)(?:\\+?44[\\s().-]*0?|0)[\\s().-]*${digits}(?!\\d)`, 'g'), ' '), text);
+
+// Opening hours are written "08:00-17:00" and said "from 8" and "5pm".
+const TIMES = /(?<![\d.:£$€])(\d{1,2})(?:[:.](\d{2}))?(?:\s?([ap])\.?m\b\.?)?(?![\d%])/gi;
+const BEFORE_A_TIME = /\b(?:from|until|till|til|by|before|after|at|to)\s$/i;
+const AFTER_A_TIME = /^\s*(?:$|[.,;:!?)\n–-]|(?:on|today|tomorrow|tonight|every|each|and|or|to|till|until|this|most|in the|weekdays|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?)\b)/i;
+const timeOf = (hour: string, minutes = '00', half = '') => ({
+  clock: `${Number(hour) % 12}.${minutes}`,
+  half: half.toLowerCase() || (/^0/.test(hour) ? 'a' : Number(hour) > 12 ? 'p' : ''),
+});
+
+// The text without the times the facts give, however they are said.
+const withoutTimes = (text: string, facts: MonthFact[]) => {
+  const known = facts.flatMap((f) =>
+    [...f.value.matchAll(TIMES)].filter(([, , minutes, half]) => minutes || half).map(([, ...time]) => timeOf(...(time as [string])))
+  );
+  return text.replace(TIMES, (found, hour, minutes, half, at) => {
+    const isTime = minutes || half || (BEFORE_A_TIME.test(text.slice(0, at)) && AFTER_A_TIME.test(text.slice(at + found.length)));
+    const said = timeOf(hour, minutes, half);
+    return isTime && known.some((k) => k.clock === said.clock && (!k.half || !said.half || k.half === said.half)) ? ' ' : found;
+  });
+};
 
 const looseDetails = (text: string, facts: MonthFact[]) => {
   const known = plain(facts.map((f) => f.value).join('\n'));
@@ -189,8 +203,8 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
 
   let rest = plain(text);
   // whatever phone numbers the facts give are already taken out
-  const long = all(known, LONG_NUMBER).map(localPhone);
-  for (const n of all(rest, LONG_NUMBER)) need(n, digitsIn(n) < PHONE_DIGITS || long.includes(localPhone(n)));
+  const phones = all(known, PHONES).map(localPhone);
+  for (const n of all(rest, PHONES)) need(n, phones.includes(localPhone(n)));
 
   const prices = new Set(amounts(known).map((a) => a.key));
   for (const { found, key } of amounts(rest)) need(found, prices.has(key));
@@ -198,12 +212,17 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
     for (const found of all(rest, pattern)) need(found, known.includes(found));
   }
 
+  for (const found of all(rest, /\b(?:guarantees|vouchers)\b/gi)) need(found, known.includes(found.slice(0, -1)));
+
   const emails = new Set(all(known, EMAILS));
   for (const e of all(rest, EMAILS)) need(e, emails.has(e));
   rest = rest.replace(EMAILS, ' ');
   const links = all(known.replace(EMAILS, ' '), LINKS).map(linkKey);
-  // a site's own front page counts too: "example.co.uk" for "www.example.co.uk/shop"
-  for (const l of all(rest, LINKS)) need(l, links.some((known) => known === linkKey(l) || known.split('/')[0] === linkKey(l)));
+  // the front page of its own site counts too ("example.co.uk" for
+  // "www.example.co.uk/shop"), but not of a site it only has a page on
+  const name = wordsOf(facts.filter((f) => f.field === 'businessName').map((f) => f.value.replace(/['’]/g, '')).join(' ')).filter((w) => w.length > 3);
+  const home = links.map((l) => l.split('/')[0]).filter((host) => name.some((w) => host.includes(w)));
+  for (const l of all(rest, LINKS)) need(l, links.includes(linkKey(l)) || home.includes(linkKey(l)));
   const handles = new Set([...all(known, HANDLES).map(handleKey), ...links.map((l) => l.split('/').pop())]);
   for (const h of all(rest, HANDLES)) need(h, handles.has(handleKey(h)));
 
@@ -230,15 +249,17 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
       })
     ),
   ];
-  // "the 25th" is a cited date too, once the post has said what is on it
-  const undated = cited.reduce(
-    (s, { date }) => s.replace(new RegExp(`\\bthe ${Number(date!.slice(8))}(?:st|nd|rd|th)\\b`, 'gi'), ' '),
-    withoutCitedDates(text, cited)
-  );
+  // "before the 25th" is a cited date too, once the post has named the day
+  const undated = cited
+    .filter(({ label }) => label && plain(text).includes(plain(label.replace(/\s*\(.*?\)/g, ''))))
+    .reduce(
+      (s, { date }) => s.replace(new RegExp(`\\bthe ${Number(date!.slice(8))}(?:st|nd|rd|th)(?=\\s*(?:[.,;:!?)\\n]|$))`, 'gi'), ' '),
+      withoutCitedDates(text, cited)
+    );
   const words = roundPrices(undated.replace(EVERYDAY, ' '));
   const details = (given: MonthFact[]) => {
     const facts = given.map((f) => ({ ...f, value: otherForms(roundPrices(f.value)) }));
-    const rest = withoutPhones(words, facts);
+    const rest = withoutTimes(withoutPhones(words, facts), facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };
   const facts = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
@@ -471,12 +492,12 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
         add('month', `${by.length} of ${posts.length} posts on ${platform} ${what}`);
       }
     };
-    often('end with a question', 1 / 4, (p) => /\?\s*(?:#\S+\s*)*$/.test(p));
+    often('end with a question', 1 / 4, (p) => withoutTags(p).endsWith('?'));
     often('open with a line on its own and then a gap', 1 / 3, (p) => /^[^\n]{1,90}\n\s*\n/.test(withoutTags(p)));
     const info = monthPlatform(platform)!;
-    for (const { what, has, tags } of past.length && posts.length >= 6 && !info.videoOnly ? HABITS : []) {
+    for (const { what, has, tags, onlyTold } of past.length && posts.length >= 6 && !info.videoOnly ? HABITS : []) {
       const [ours, theirs] = [posts.filter((p) => has(p.text)).length, past.filter(has).length];
-      if (tags && info.maxHashtags === 0) continue;
+      if (onlyTold || (tags && info.maxHashtags === 0)) continue;
       if (Math.abs(ours / posts.length - theirs / past.length) > 1 / 4) {
         add('month', `${ours} of ${posts.length} posts on ${platform} ${what}; ${theirs} of ${past.length} of its own do`);
       }

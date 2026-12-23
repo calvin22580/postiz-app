@@ -10,7 +10,7 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | --- | --- | --- |
 | The plan of a month | `ours/month/month.plan.ts` | Four weeks from a Monday, 14 ideas, 3 videos (6 when TikTok or YouTube is one of the channels), at most three channels. The caption platforms plus the video-only ones |
 | Makers | `ours/month/makers/` | One adapter (`MonthMaker`) with three versions, below |
-| Checks | `ours/month/month.check.ts` | The weekly captions' hard rules, on posts, pictures and videos, but stricter on details: a price, a phone number, a link and a handle count only whole. A post may be advice alone. Then notes on what makes a page dull (repeated openings, near copies, machine wording), and how the month's typing differs from the business's own |
+| Checks | `ours/month/month.check.ts` | The weekly captions' hard rules, on posts, pictures and videos, but stricter on details: a price, a phone number, a handle and a link count only whole, except that a link may be the front page of the business's own site. A post may be advice alone. Then notes on what makes a page dull (repeated openings, near copies, machine wording), and how the month's typing differs from the business's own |
 | The Checker | `ours/month/checkers/anthropic.month.checker.ts` | Reads every claim against the facts, whoever wrote it, and asks the model for both AI versions |
 | Cards | `ours/month/month.card.ts` | Draws a card from its words, a small drawing or the owner's photo, in the business's colours |
 | Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last. The owner's photo moves slowly under the words, or a short clip made from it plays there |

@@ -123,6 +123,48 @@ describe('hard rules', () => {
     expect(said('Every clean is guaranteed, so tell us if we miss a corner.')).toBe('');
     expect(said('Which days are free for you this week? Tell us and we will fit you in.')).toBe('');
     expect(said('Your first clean is free this week if you live nearby.')).toMatch(/free/);
+    // the number alone, another month's, or another use of it
+    for (const text of ['Round your street on the 25th.', 'Burns Night first, then closed until the 25th of March.', 'Burns Night is also the 25th anniversary of the round.']) {
+      expect(said(text, [burns]), text).toMatch(/25/);
+    }
+    expect(said('Every clean carries our guarantees.')).toBe('');
+    expect(hard(month(idea({ picture: null, posts: [post('Every clean carries our guarantees, and gift vouchers are on the van.')] }))).join()).toMatch(/guarantees, vouchers/);
+  });
+
+  it('reads phone numbers and opening hours however the facts write them', () => {
+    const said = (values: string[], text: string) =>
+      hard(month(idea({ factIds: [], picture: null, posts: [post(text)] })), {
+        ...rules,
+        facts: [...facts.slice(0, 3), ...values.map((value, i) => ({ id: `more.${i}`, field: i ? 'openingHours' : 'phone', label: '', value }))] as MonthFact[],
+      }).join();
+    for (const phone of ['01632 960418 (8am-6pm)', '01632 960418 24 hours a day', '01632 960418 07700 900123', 'Est. 1998. 01632 960418', '+44 (0)1632 960418']) {
+      expect(said([phone], 'Ring us on 01632 960418 tomorrow, we are about.'), phone).toBe('');
+      expect(said([phone], 'Ring us on 01632 960419 tomorrow, we are about.'), phone).toMatch(/960419/);
+    }
+    expect(said(['Est. 1998. 01632 960418'], 'We have cleaned windows since 1998.')).toBe('');
+    for (const hours of ['Monday to Friday 09:00-17:00', 'Mon-Fri 9 a.m. to 5 p.m.', '9am to 5pm on weekdays']) {
+      expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in from 9 and here until 5pm.'), hours).toBe('');
+      expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in from 7.'), hours).toMatch(/7/);
+      expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in until 9pm.'), hours).toMatch(hours.includes('09') ? /9/ : /^$/);
+    }
+    expect(said(['01632 960418', 'Monday to Friday 09:00-17:00'], 'Look after your gutters and they are good after 9 years.')).toMatch(/9/);
+  });
+
+  it('takes the front page of its own site, and not of a site it only has a page on', () => {
+    const own = (value: string, text: string) =>
+      hard(month(idea({ factIds: [], picture: null, posts: [post(text)] })), { ...rules, facts: [...facts, { id: 'website.0', field: 'website', label: '', value }] as MonthFact[] }).join();
+    expect(own('https://www.ninepenny.example.co.uk/rounds', 'Have a look at ninepenny.example.co.uk tonight.')).toBe('');
+    expect(own('https://www.facebook.com/ninepennyglass', 'Have a look at facebook.com/ninepennyglass tonight.')).toBe('');
+    expect(own('https://www.facebook.com/ninepennyglass', 'Have a look at facebook.com tonight, we are on it.')).toMatch(/facebook/);
+    expect(own('A round is £25', 'A round is £25k, and worth every penny of it.')).toMatch(/£25k/);
+  });
+
+  it('is never held up by an earlier post full of hashtags', () => {
+    const pastPosts = Array.from({ length: 8 }, () => `What do you think? ${Array.from({ length: 200 }, (_, n) => `#tag${n}`).join('')} 🏡`);
+    const posts = Array.from({ length: 6 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`Is window ${'abcdef'[n]} clean? #a#b#c#d#e#f`)] }));
+    const started = Date.now();
+    monthProblems(month(...posts), { ...rules, pastPosts });
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('stops using a fact after the last day it is true', () => {
@@ -267,6 +309,7 @@ describe('what makes a page dull', () => {
     expect(habitsOf(own)).toContain('8 of 8 have an emoji');
     const signed = habitsOf(['A new round starts today! Sally', 'Wet one - Michael', 'Dry at last', 'Two vans now.', 'Mind the hose!', 'Back Monday. Sam #clean']);
     expect(signed).toContain('3 of 6 are signed with a first name');
+    expect(habitsOf(['Open Monday - Friday', 'New vans! Thanks', 'We are back! Hurry', 'Dry', 'Wet', 'Cold']).join()).toMatch(/0 of 6 are signed/);
     expect(signed).toContain('2 of 6 end without a full stop or other mark');
     expect(found(own)).toMatch(/0 of 6 posts on facebook have an emoji; 8 of 8 of its own do/);
     // its own wording is never called a stock phrase
@@ -585,6 +628,20 @@ describe('the Managed Agents version', () => {
     expect(error.message).toMatch(/Look for "Hands-off month" in the Claude Console/);
     expect(error.ownerMessage).toBe('This month couldn’t be written. Please try again.');
     expect(error.extraCostUsd).toBe(2.5);
+  });
+
+  it('never starts a session once it has been told to stop', async () => {
+    const { client } = session();
+    const upload = client.beta.files.upload.getMockImplementation()!;
+    let managed: ManagedMonthMaker;
+    client.beta.files.upload.mockImplementation(async (...args: []) => {
+      if (client.beta.files.upload.mock.calls.length === 2) void managed.abandon();
+      return upload(...args);
+    });
+    managed = maker(client);
+    const error = await managed.make(input).catch((e: unknown) => e);
+    expect((error as Error).message).toMatch(/Stopped before the session was made/);
+    expect(client.beta.sessions.create).not.toHaveBeenCalled();
   });
 
   it('deletes a session that was only just being made when it is told to stop', async () => {

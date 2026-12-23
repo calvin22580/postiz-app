@@ -240,7 +240,7 @@ Report a piece when it:
 - "unsupported": says something about the business that no fact supports. That includes a detail that is wider, stronger or more exact than the fact, who runs it or for how long, what customers did or said, a job or a day described as if it happened, how it carries out a service or what a price or length of time covers when no fact says, an opinion, preference or habit the facts don't give ("I'd sooner…", "we always…"), and anything it sells or does that isn't listed.
 - "doubtful-advice": gives general advice that is wrong, that good people in the trade would dispute, that another post contradicts, that is risky to follow, or that is medical, legal or financial. Sound, ordinary trade advice is fine and isn't reported.
 - "wrong-time": doesn't fit the day and time it goes out, names the day it goes out or the next one instead of saying today or tomorrow, offers something the facts give to another time of year, treats something as available right now, or says the business is open or doing something for a date without a fact.
-- "embarrassing": would make the owner look careless, unkind or foolish, announces something without the date, place or link people need, offers pay that may be under the legal minimum, or repeats something they meant for us alone.
+- "embarrassing": would make the owner look careless, unkind or foolish, announces something without the date, place or link people need, offers pay that may be under the legal minimum, advertises credit or finance, or repeats something they meant for us alone.
 
 Friendly wording that claims nothing ("pop in and say hello") is fine. Don't report style.
 
