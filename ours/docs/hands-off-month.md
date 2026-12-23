@@ -12,7 +12,7 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | Makers | `ours/month/makers/` | One adapter (`MonthMaker`) with three versions, below |
 | Checks | `ours/month/month.check.ts` | The same hard rules as weekly captions, on posts, pictures and videos, and notes on what makes a page dull (repeated openings, near copies, machine wording) |
 | Cards | `ours/month/month.card.ts` | Draws a card from its words, a small drawing or the owner's photo, in the business's colours |
-| Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last |
+| Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last. The owner's photo moves slowly under the words, or a short clip made from it plays there |
 
 The three makers get the same facts, the same rules on truth and the same notes on writing (`month.prompts.ts`), so comparing them is fair:
 

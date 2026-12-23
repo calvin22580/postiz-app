@@ -32,8 +32,16 @@ export interface DrawnCard {
   height: number;
   background: Buffer;
   layers: CardLayer[];
-  // true when the background is the owner's photo
-  photo?: boolean;
+  // the owner's photo in a video, which moves in the room under the words
+  photo?: Block & { top: number; room: PhotoRoom };
+}
+
+// Where a photo or a clip can go in a video: from the words down, with the
+// part the app covers with its own words at the foot of it.
+export interface PhotoRoom {
+  top: number;
+  height: number;
+  clear: number;
 }
 
 // Room the video apps cover with their own buttons and captions.
@@ -92,6 +100,10 @@ const shape = async (width: number, height: number, body: string): Promise<Block
   width: Math.round(width),
   height: Math.round(height),
 });
+
+// How much wider than the screen a photo may be before it is shown smaller
+// instead of losing more of its sides.
+export const PHOTO_SIDES = 1.5;
 
 // Several blocks as one, so they move together.
 const together = async (width: number, height: number, parts: { block: Block; left: number; top: number }[]): Promise<Block> => ({
@@ -172,16 +184,44 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     return together(Math.max(1, left), nameHeight, parts);
   };
 
+  if (ownPhoto && o.bottom) {
+    // in a video the words stay at the top, where every other scene has them,
+    // and nothing lies over the photo
+    const colour = textColourOn(brand.colour);
+    const words = card.words
+      ? await textBlock({ text: card.words, weight: 'bold', size: 96 * s, colour, width: inner, maxHeight: H * 0.2 })
+      : null;
+    const name = await signature(colour);
+    let y = 0;
+    if (words) {
+      add('words', words, pad, top);
+      add('name', name, pad, top + words.height + 24 * s);
+      y = Math.round(top + words.height + nameHeight + 60 * s);
+    }
+    const room = { top: y, height: H - y, clear: bottom - y };
+    const { width = W, height = H } = await sharp(ownPhoto).metadata();
+    const shown = Math.min(room.height, Math.round((W * PHOTO_SIDES * height) / width));
+    const photo = {
+      input: await sharp(ownPhoto).resize({ width: W, height: shown, fit: 'cover', position: 'attention' }).png().toBuffer(),
+      width: W,
+      height: shown,
+      top: y + Math.max(0, Math.round((room.clear - shown) / 2)),
+      room,
+    };
+    const background = await sharp({ create: { width: W, height: H, channels: 3, background: brand.colour } }).png().toBuffer();
+    return { width: W, height: H, background, layers, photo };
+  }
+
   if (ownPhoto) {
     // the owner's photo, whole, with the words on a solid panel under it
     const words = card.words
-      ? await textBlock({ text: card.words, weight: 'bold', size: (tall ? 84 : 68) * s, colour: textColourOn(brand.colour), width: inner, maxHeight: H * 0.26 })
+      ? await textBlock({ text: card.words, weight: 'bold', size: 68 * s, colour: textColourOn(brand.colour), width: inner, maxHeight: H * 0.26 })
       : null;
     const name = await signature(textColourOn(brand.colour));
     const panel = words ? words.height + name.height + 150 * s : 0;
-    const panelTop = bottom + (o.bottom ? 40 * s : pad) - panel;
+    const panelTop = H - panel;
     const photo = await sharp(ownPhoto)
-      .resize({ width: W, height: Math.round(words && !o.bottom ? panelTop : H), fit: 'cover', position: 'attention' })
+      .resize({ width: W, height: Math.round(words ? panelTop : H), fit: 'cover', position: 'attention' })
       .toBuffer();
     const background = await sharp({ create: { width: W, height: H, channels: 3, background: brand.colour } })
       .composite([{ input: photo, left: 0, top: 0 }])
@@ -195,7 +235,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
         { block: name, left: pad, top: 56 * s + words.height + 44 * s },
       ]), 0, panelTop);
     }
-    return { width: W, height: H, background, layers, photo: true };
+    return { width: W, height: H, background, layers };
   }
 
   const footTop = bottom - nameHeight;
@@ -273,7 +313,10 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
 // The card as one flat picture.
 export const flatten = (card: DrawnCard) =>
   sharp(card.background)
-    .composite(card.layers.map((l) => ({ input: l.input, left: l.left, top: l.top })))
+    .composite([
+      ...(card.photo ? [{ input: card.photo.input, left: 0, top: card.photo.top }] : []),
+      ...card.layers.map((l) => ({ input: l.input, left: l.left, top: l.top })),
+    ])
     .png()
     .toBuffer();
 

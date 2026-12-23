@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { CardLayer, drawCard, DrawnCard, MediaInput, mediaOf, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
+import { CardLayer, drawCard, DrawnCard, MediaInput, mediaOf, PHOTO_SIDES, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
 
 const FPS = 30;
 // how long one scene takes to push the last one away
@@ -46,7 +46,7 @@ const arrivals = (layers: CardLayer[], first: boolean, seconds: number) => {
 interface Scene {
   card: DrawnCard;
   seconds: number;
-  // plays behind the words instead of the card's own background
+  // plays in the photo's place
   clip?: Buffer | null;
 }
 
@@ -63,22 +63,32 @@ const renderScene = async (dir: string, n: number, { card, seconds, clip }: Scen
     inputs.push('-threads', '1', '-loop', '1', '-framerate', String(FPS), '-t', length.toFixed(2), '-i', file);
     return index++;
   };
-  const { width, height } = card;
-  let background: string;
-  if (clip) {
+  const { width, photo } = card;
+  const ground = `[${await input(card.background)}:v]format=gbrp,setsar=1`;
+  if (!photo) {
+    filters.push(`${ground}[s0]`);
+  } else if (clip) {
+    const { room } = photo;
     const file = path.join(dir, `${n}-clip.mp4`);
     await writeFile(file, clip);
     inputs.push('-threads', '1', '-i', file);
-    // a clip shorter than its scene holds its last frame
-    background = `[${index++}:v]scale=${width}:${height}:force_original_aspect_ratio=increase:in_color_matrix=bt709,crop=${width}:${height},fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds)}`;
+    // cut to its room the way the photo is, whatever shape the clip has. One
+    // shorter than its scene holds its last frame
+    filters.push(
+      `[${index++}:v]scale=w='2*ceil(max(${width}\\,min(${room.height}*iw/ih\\,${width * PHOTO_SIDES}))/2)':h=-2:in_color_matrix=bt709,` +
+        `crop=${width}:'min(ih\\,${room.height})',fps=${FPS},tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds)},format=gbrp,setsar=1[moving]`
+    );
+    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y='${room.top}+max(0\\,(${room.clear}-h)/2)':format=gbrp:shortest=0[s0]`);
   } else {
-    background = `[${await input(card.background)}:v]null`;
-    if (card.photo) {
-      background += `,scale=w='2*trunc(${width / 2}*(1+0.06*t/${seconds.toFixed(2)}))':h=-2:eval=frame,crop=${width}:${height}`;
-    }
+    // the photo comes slowly nearer, about its middle
+    const nearer = `0.06*t/${seconds.toFixed(2)}`;
+    filters.push(
+      `[${await input(photo.input)}:v]scale=w='2*trunc(${width / 2}*(1+${nearer}))':h='2*ceil(${photo.height / 2}*(1+${nearer}))':eval=frame,` +
+        `crop=${width}:${photo.height}:x='${width / 2}*${nearer}':y='${photo.height / 2}*${nearer}',format=gbrp,setsar=1[moving]`
+    );
+    filters.push(`${ground}[ground]`, `[ground][moving]overlay=x=0:y=${photo.top}:format=gbrp[s0]`);
   }
   const starts = arrivals(card.layers, !n, seconds);
-  filters.push(`${background},format=gbrp,setsar=1[s0]`);
   for (const [i, layer] of card.layers.entries()) {
     const at = starts[i] + (n ? CHANGE * 0.6 : 0);
     const file = await input(layer.input);

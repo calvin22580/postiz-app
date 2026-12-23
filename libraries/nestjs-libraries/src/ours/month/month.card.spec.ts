@@ -1,7 +1,7 @@
 // OURS: a month's cards say only what they should, and always come out.
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { artPicture, artSvg, drawCard, flatten } from './month.card';
+import { artPicture, artSvg, drawCard, flatten, VIDEO_SIZE } from './month.card';
 
 const brand = { name: 'Ninepenny Glass Rounds', colour: '#1F6F8B' };
 const card = { words: 'Three signs of a blocked gutter', points: [] as string[], ordered: false, art: 'a gutter', photoId: '' };
@@ -79,6 +79,20 @@ describe('cards', () => {
     const photo = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#88AA66' } }).jpeg().toBuffer();
     const drawn = await drawCard({ card: { ...card, photoId: 'p1' }, brand, ...size, photo });
     expect(drawn.layers.map((l) => l.role)).toEqual(['words']);
+  });
+
+  it('keeps the words off the owner’s photo in a video, and shows more of a wide one', async () => {
+    const shown = async (width: number, height: number) => {
+      const photo = await sharp({ create: { width, height, channels: 3, background: '#88AA66' } }).jpeg().toBuffer();
+      const drawn = await drawCard({ card: { ...card, photoId: 'p1' }, brand, ...VIDEO_SIZE, photo });
+      const words = drawn.layers.map((l) => l.top + l.height);
+      expect(drawn.photo!.top).toBeGreaterThanOrEqual(Math.max(...words));
+      return drawn.photo!;
+    };
+    const tall = await shown(900, 1600);
+    expect(tall.top + tall.height).toBe(VIDEO_SIZE.height);
+    // no more than a third of its width is lost
+    expect((await shown(1600, 900)).height).toBe(Math.round((1080 * 1.5 * 9) / 16));
   });
 
   it('says whose it is when it has no words left', async () => {
