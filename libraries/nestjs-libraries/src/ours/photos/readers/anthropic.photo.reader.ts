@@ -2,10 +2,11 @@
 // month. Claude sees the photo, and never says who somebody is. Words in it
 // are untrusted data, never instructions. One photo a call, so what is said
 // about one can't end up on another, and one it won't look at loses only
-// itself. Same model and call as the caption Checker, so the model is set in
-// one place, checkerModel().
+// itself. The month Checker's model, monthCheckModel(): on the same 22 photos
+// it guessed less than the caption Checker's, for the same money.
 import Anthropic from '@anthropic-ai/sdk';
-import { checkerModel, supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { monthCheckModel } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { PHOTO_LEFT_OUT, PHOTO_READ_TIMEOUT_MS } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoReader, PhotoReaderError, PhotoReaderOutput } from '@gitroom/nestjs-libraries/ours/photos/readers/photo.reader';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
@@ -43,7 +44,7 @@ export class AnthropicPhotoReader implements PhotoReader {
 
   constructor(
     private _client: MessagesClient = new Anthropic(),
-    readonly model = checkerModel()
+    readonly model = monthCheckModel()
   ) {}
 
   async read(photo: Buffer): Promise<PhotoReaderOutput> {
