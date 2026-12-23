@@ -949,10 +949,20 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 `;
 }
 
+// OURS (2026-12-23): each page's trial buttons say which page they are on. The
+// app only saves labels on its own list, so add a new page's there first
+// (SIGNUP_SOURCES in libraries/helpers/src/ours/signup.source.ts).
+function signUpLabel(rel) {
+  const [section, page] = dirname(rel).split('/');
+  if (section === '.') return 'home';
+  if (section === 'social-media-for') return page ? `trade-${page}` : 'trades';
+  return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
+}
+
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content);
+  writeFileSync(file, content.replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`));
   console.log('wrote', rel);
 }
 
