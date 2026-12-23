@@ -1,9 +1,9 @@
 // OURS: business learning. The adapter between the learning service and
 // whatever reads the pages. Claude reads them when ANTHROPIC_API_KEY is set;
 // otherwise a deterministic demo learner runs, and its results are labelled.
-// Whatever a learner returns is checked by groundFacts and groundLessons.
+// Whatever a learner returns is checked by groundFacts, groundLessons and withoutRepeats.
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FoundFact, RawFact, RawRepeat } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson, VoiceSample } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 
@@ -25,10 +25,17 @@ export interface VoiceOutput {
   usages: AiCallUsage[];
 }
 
+export interface RepeatsOutput {
+  repeats: RawRepeat[];
+  usages: AiCallUsage[];
+}
+
 export interface BusinessLearner {
   readonly name: 'anthropic' | 'demo';
   readFacts(pages: SitePage[]): Promise<FactsOutput>;
   readVoice(input: VoiceInput): Promise<VoiceOutput>;
+  // which of the facts say again, or against, what another one says
+  findRepeats(facts: FoundFact[]): Promise<RepeatsOutput>;
 }
 
 // Carries the usage of calls that were billed but failed, so it is still logged.

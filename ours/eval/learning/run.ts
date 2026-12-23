@@ -8,11 +8,14 @@ import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service'
 import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
 import { MAX_SITE_PAGES } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
 import { normaliseWebsiteUrl } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
-import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { groundFacts, needsOwnYes } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { MAX_EXTRA_PAGES, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { groundFacts, needsOwnYes, withoutRepeats } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
+import { AnthropicProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
+import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/demo.profile.extractor';
+import { groundExtraction } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 
 const arg = (name: string, fallback?: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -71,6 +74,19 @@ const pastPosts = () => {
     .slice(0, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10));
 };
 
+// The business profile the app fills in from the same read: contact details and
+// opening hours are only there.
+const readProfile = async (pages: SitePage[]) => {
+  const extractor = learnerName === 'anthropic' ? new AnthropicProfileExtractor() : new DemoProfileExtractor();
+  const main = pages.filter((p) => p.kind === 'page').slice(0, 1 + MAX_EXTRA_PAGES);
+  const { raw, usages } = await extractor.extract(main);
+  const { fields } = groundExtraction(raw, main);
+  return {
+    profile: Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.claims.map((c) => c.value)])),
+    cost: spent(usages),
+  };
+};
+
 const main = async () => {
   const from = Date.now();
   const { pages, skipped, reader, cost: readingCost } = await read();
@@ -82,17 +98,25 @@ const main = async () => {
 
   let facts: object[] = [];
   let voice: object[] = [];
+  let profile: object = {};
   let learningCost = 0;
   if (learnerName !== 'none') {
     const learner = learnerName === 'anthropic' ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
     const past = pastPosts();
     const samples = voiceSamples(pages, past);
     if (samplesFile) console.log(`Learning the voice from ${past.length} earlier posts too`);
-    const [listed, heard] = await Promise.all([learner.readFacts(pages), learner.readVoice({ samples, settled: [] })]);
-    learningCost = spent(listed.usages) + spent(heard.usages);
+    const [listed, heard, filled] = await Promise.all([
+      learner.readFacts(pages),
+      learner.readVoice({ samples, settled: [] }),
+      readProfile(pages),
+    ]);
+    profile = filled.profile;
     const grounded = groundFacts([...heard.facts, ...listed.facts], pages);
+    const { repeats, usages } = await learner.findRepeats(grounded.facts);
+    const once = withoutRepeats(grounded.facts, repeats);
+    learningCost = spent(listed.usages) + spent(heard.usages) + spent(usages) + filled.cost;
     const lessons = groundLessons(heard.lessons, samples);
-    facts = grounded.facts.map(({ matchKey, ...f }) => ({
+    facts = once.map(({ matchKey, ...f }) => ({
       id: matchKey,
       ...f,
       needsOwnYes: needsOwnYes(f),
@@ -104,9 +128,9 @@ const main = async () => {
       examples: l.examples.map((e) => e.quote),
     }));
     console.log(
-      `Facts: kept ${facts.length} of ${heard.facts.length + listed.facts.length}. Dropped: ${counts(grounded.dropped)}\n` +
+      `Facts: kept ${facts.length} of ${heard.facts.length + listed.facts.length}. Dropped: ${counts(grounded.dropped)}, ${grounded.facts.length - once.length} repeats\n` +
         `Voice: kept ${voice.length} of ${heard.lessons.length}. Dropped: ${counts(lessons.dropped)}\n` +
-        `Learning took ${Math.round((Date.now() - from - readIn) / 1000)}s and cost $${learningCost.toFixed(4)} (facts $${spent(listed.usages).toFixed(4)}, voice $${spent(heard.usages).toFixed(4)})`
+        `Learning took ${Math.round((Date.now() - from - readIn) / 1000)}s and cost $${learningCost.toFixed(4)} (facts $${spent(listed.usages).toFixed(4)}, voice $${spent(heard.usages).toFixed(4)}, repeats $${spent(usages).toFixed(4)}, profile $${filled.cost.toFixed(4)})`
     );
   }
 
@@ -118,6 +142,7 @@ const main = async () => {
     costUsd: Math.round((readingCost + learningCost) * 1e6) / 1e6,
     pages: pages.map(({ url: at, title, kind, publishedOn, text }) => ({ url: at, title, kind, publishedOn, text })),
     skipped,
+    profile,
     facts,
     voice,
   };
@@ -125,7 +150,7 @@ const main = async () => {
     writeFileSync(out, JSON.stringify(result, null, 2));
     console.log(`Written to ${out}`);
   } else {
-    console.log(JSON.stringify({ facts, voice }, null, 2));
+    console.log(JSON.stringify({ profile, facts, voice }, null, 2));
   }
 };
 

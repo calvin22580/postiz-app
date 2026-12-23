@@ -229,5 +229,21 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   return { facts, dropped };
 };
 
+// A fact to leave out and the one to keep instead, by their numbers in the list
+export interface RawRepeat {
+  fact?: number;
+  keep?: number;
+}
+
+// Of facts that say the same, or disagree, one always stays.
+export const withoutRepeats = (facts: FoundFact[], repeats: RawRepeat[]) => {
+  const instead = new Map<number, number>();
+  const kept = (n: number): number => (instead.has(n) ? kept(instead.get(n)!) : n);
+  for (const { fact, keep } of repeats) {
+    if (facts[Number(fact) - 1] && facts[Number(keep) - 1] && !instead.has(fact!) && kept(keep!) !== fact) instead.set(fact!, keep!);
+  }
+  return facts.filter((_, i) => !instead.has(i + 1));
+};
+
 // YYYY-MM-DD within the next five years or in the past, otherwise nothing.
 const lastDay = (raw: unknown, now: Date) => pageDate(raw, new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000));

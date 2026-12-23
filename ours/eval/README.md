@@ -176,7 +176,7 @@ it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
 
 ## Business learning
 
-`learning/run.sh` reads one real website with the app's own reader and learner, through the same checks, and prints what the app would learn: facts with their page and quote, and how the business sounds. Nothing is saved except the file you name. Nobody has confirmed any of it, so every fact is marked `suggested`.
+`learning/run.sh` reads one real website with the app's own reader and learner, through the same checks, and prints what the app would learn: the business profile, facts with their page and quote, and how the business sounds. Nothing is saved except the file you name. Nobody has confirmed any of it, so every fact is marked `suggested`.
 
 ```
 ours/eval/learning/run.sh --url bakery.example --learner demo

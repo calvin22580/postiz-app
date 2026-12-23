@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { factKey, groundFacts, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { factKey, groundFacts, needsOwnYes, RawFact, repeatsFact, similarFacts, withoutRepeats } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
 import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
@@ -124,6 +124,23 @@ describe('facts from a website', () => {
     expect(similarFacts(shop, { category: 'area', value: 'In the old town' })).toBe(false);
   });
 
+  it('leaves out facts that repeat another one, and never all of them', () => {
+    const text = 'Loaves cost £4. Loaves cost from £4. A loaf is four pounds.';
+    const { facts } = groundFacts(
+      ['Loaves cost £4.', 'Loaves cost from £4.', 'A loaf is four pounds.'].map((quote, i) => raw({ category: ['price', 'product', 'service'][i], value: quote, quote })),
+      [page({ text })],
+      NOW
+    );
+    expect(facts).toHaveLength(3);
+    const left = (...repeats: [unknown, unknown][]) => withoutRepeats(facts, repeats.map(([fact, keep]) => ({ fact, keep }) as object)).map((f) => facts.indexOf(f) + 1);
+    expect(left()).toEqual([1, 2, 3]);
+    expect(left([1, 2])).toEqual([2, 3]);
+    expect(left([1, 2], [3, 1])).toEqual([2]);
+    expect(left([1, 2], [2, 1])).toEqual([2, 3]);
+    expect(left([1, 2], [2, 3], [3, 1])).toEqual([3]);
+    expect(left([1, 1], [2, 9], [0, 1], ['x', 1], [undefined, 2])).toEqual([1, 2, 3]);
+  });
+
   it('asks for a yes of its own for prices, offers, dates and credentials', () => {
     expect(needsOwnYes({ category: 'price', value: 'From 45 pounds' })).toBe(true);
     expect(needsOwnYes({ category: 'credentials', value: 'Gas Safe registered' })).toBe(true);
@@ -225,6 +242,24 @@ describe('asking Claude', () => {
     expect(some.usages).toHaveLength(2);
     const none = new AnthropicBusinessLearner(client([{ stop_reason: 'refusal', content: [] }, { stop_reason: 'refusal', content: [] }]), 's', 'b').readFacts(pages);
     await expect(none).rejects.toMatchObject({ usages: [expect.anything(), expect.anything()] });
+  });
+
+  it('asks which facts repeat another one, by number', async () => {
+    const c = client([text({ repeats: [{ fact: 2, keep: 1 }] })]);
+    const learner = new AnthropicBusinessLearner(c, 's', 'b');
+    const { facts } = groundFacts(
+      [raw({ value: 'Classes cost from £45.', quote: 'Classes cost £45 each' }), raw({ category: 'service', value: 'Latte art classes', quote: 'Latte art classes' })],
+      [page({ text: 'Latte art classes. Classes cost £45 each.' })],
+      NOW
+    );
+    expect(facts).toHaveLength(2);
+    expect((await learner.findRepeats(facts)).repeats).toEqual([{ fact: 2, keep: 1 }]);
+    expect(c.sent[0].model).toBe('b');
+    const [result, ask] = c.sent[0].messages[2].content;
+    expect(JSON.parse(result.content)[1]).toMatchObject({ fact: 2, kind: 'service', value: 'Latte art classes' });
+    expect(ask.text).not.toContain('Latte');
+    expect((await learner.findRepeats(facts.slice(1))).repeats).toEqual([]);
+    expect(c.sent).toHaveLength(1);
   });
 
   it("tells it what the owner has already settled, and doesn't call without anything to read", async () => {
@@ -414,6 +449,7 @@ describe('a whole read', () => {
         name: 'demo',
         readFacts: (p) => demo.readFacts(p),
         readVoice: (i) => demo.readVoice(i),
+        findRepeats: () => demo.findRepeats(),
         ...learner,
       });
     return { run, service, readings, facts, profiles, memory, usage, plans, startedAt };
@@ -442,6 +478,16 @@ describe('a whole read', () => {
     expect(t.memory.startWith).not.toHaveBeenCalled();
     expect(t.usage.logCall).toHaveBeenCalledTimes(1);
     expect(t.readings.finish).toHaveBeenCalled();
+  });
+
+  it('suggests one of the facts that repeat each other, and all of them when that can’t be checked', async () => {
+    const all = setUp({ findRepeats: async () => { throw new LearnerError('busy', [{ provider: 'anthropic', model: 'm' } as never]); } });
+    await all.run();
+    expect(all.usage.logCall).toHaveBeenCalledTimes(1);
+    const values = (t: typeof all) => (t.facts.suggest.mock.calls[0][1] as { value: string }[]).map((f) => f.value);
+    const once = setUp({ findRepeats: async () => ({ repeats: [{ fact: 1, keep: 2 }], usages: [] }) });
+    await once.run();
+    expect(values(once)).toEqual(values(all).slice(1));
   });
 
   it('gives the allowance back and says why when it learned nothing', async () => {

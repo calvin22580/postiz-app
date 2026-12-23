@@ -8,6 +8,7 @@ import { RawLesson } from '@gitroom/nestjs-libraries/ours/learning/business.voic
 import {
   BusinessLearner,
   FactsOutput,
+  RepeatsOutput,
   VoiceInput,
   VoiceOutput,
 } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
@@ -55,5 +56,9 @@ export class DemoBusinessLearner implements BusinessLearner {
       facts: [],
       usages: [],
     };
+  }
+
+  async findRepeats(): Promise<RepeatsOutput> {
+    return { repeats: [], usages: [] };
   }
 }
