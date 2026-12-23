@@ -3155,7 +3155,7 @@ export const professions = [
     short: 'Launches, signings, free copies and honest reviews.',
     title: 'Social media for authors: what to post | Kanosena',
     description:
-      'Nearly a third of UK book buys are on impulse. What an author can post between launches, when readers look for books, and the rules on free copies and reviews.',
+      'Three in ten UK book buys are on impulse. What an author can post between launches, when readers look for books, and the rules on free copies and reviews.',
     h1Html: '<span class="hl">Social media</span> for authors',
     lede:
       'A launch lasts a week. The book is for sale for years. Post like someone who loves books, and mention your own often enough that people know you wrote one.',
