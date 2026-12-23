@@ -198,7 +198,7 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   } catch (err) {
     console.log('err', err);
-    return NextResponse.redirect(new URL('/auth/logout', nextUrl.href));
+    return NextResponse.redirect(new URL(org ? '/' : '/auth/logout', nextUrl.href)); // OURS (2026-12-23): an invitation that couldn't be answered opens the app without it, instead of signing the person out
   }
 }
 

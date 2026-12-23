@@ -95,7 +95,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           publicTrials={publicTrialsEnabled()}
           /* OURS (2026-12-21): yes/no only; without OPENAI_API_KEY upstream's chat assistant and AI image buttons are hidden */
           aiHelper={openAiHelpersOn()}
-          teamInvites={teamInvitesOn()} /* OURS (2026-12-23): yes/no only; off, Settings leaves out Teams */
+          teamInvites={teamInvitesOn()} /* OURS (2026-12-23): yes/no only; off, Settings offers no invitations (ours/team/team.invites.tsx) */
           isSecured={!process.env.NOT_SECURED}
           disableImageCompression={!!process.env.DISABLE_IMAGE_COMPRESSION}
           disableXAnalytics={!!process.env.DISABLE_X_ANALYTICS}

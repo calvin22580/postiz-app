@@ -6,8 +6,9 @@
 //   - an invitation link, including one sent earlier, is read as no invitation
 //     at all (`org` in the frontend's proxy.ts, `getOrgFromCookie` in
 //     auth.service.ts), so signing in or up carries on without joining;
-//   - the app leaves out Settings, Teams (the `teamInvites` variable, from the
-//     layout).
+//   - the app leaves out Settings, Teams, or only its invitation controls for a
+//     business that already has other people (the `teamInvites` variable, from
+//     the layout; apps/frontend/src/ours/team/team.invites.tsx).
 // All of them ask this one question. People already in a business stay in it.
 // With it on, upstream's behaviour is unchanged. No Nest imports here: the
 // frontend's server layout imports this file too.

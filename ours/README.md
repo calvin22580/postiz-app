@@ -245,16 +245,17 @@ The Standard plan has no team members (`pricing.ts`), so inviting people into
 a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
 the frontend. While it is off:
 
-- Settings has no Teams tab.
+- Settings has no Teams tab, unless the business already has other people in
+  it and its plan level includes a team. Then the tab lists them, without the
+  invitation controls, so the owner can still change a role or remove someone
+  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
 - `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
   made or emailed.
 - An invitation link is ignored, including one sent before: it opens the app
   like any other link, and whoever follows it signs in or up without joining.
 
-People already in a business stay in it. The routes that list, change and
-remove them are unchanged, but their screen is the hidden tab: turn the switch
-on for as long as someone needs to be removed. The plan itself is unchanged
-too. The switch lives
+People already in a business stay in it, and the routes that list, change and
+remove them are unchanged. The plan itself is unchanged too. The switch lives
 in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
 
 ## Assistant registration limits

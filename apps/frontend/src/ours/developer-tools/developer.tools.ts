@@ -13,15 +13,16 @@ export const showDeveloperTools = () =>
 // they have authorised.
 const developerTabs = ['agents', 'webhooks'];
 
-// "Teams" is left out while invitations are off (ours/team/team.invites.ts).
+// "Teams" is left out unless the screen says otherwise (`useTeamsShown`,
+// ours/team/team.invites.tsx).
 export const customerSettingsTabs = <T extends { tab: string }>(
   tabs: T[],
-  teamInvites = false
+  teams = false
 ) =>
   tabs.filter(
     ({ tab }) =>
       (showDeveloperTools() || !developerTabs.includes(tab)) &&
-      (teamInvites || tab !== 'teams')
+      (teams || tab !== 'teams')
   );
 
 // Upstream screens a customer could open from the menu or by typing the

@@ -41,3 +41,18 @@ it('joins as upstream does once they are on', async () => {
   const visitor = await visit('/auth?org=invitation', false);
   expect(visitor.cookies.get('org')?.value).toBe('invitation');
 });
+
+it('keeps someone signed in when joining could not be answered', async () => {
+  vi.stubEnv('OURS_TEAM_INVITES', 'true');
+  // the empty 503 of a request the database couldn't check, then no answer at all
+  vi.mocked(internalFetch)
+    .mockResolvedValueOnce(new Response(null, { status: 503 }) as any)
+    .mockRejectedValueOnce(new Error('fetch failed'));
+  for (let i = 0; i < 2; i++) {
+    const member = await visit('/?org=invitation', true);
+    expect(member.to).toBe(origin + '/');
+    expect(member.cookies.get('auth')).toBeUndefined();
+    expect(member.cookies.get('showorg')).toBeUndefined();
+  }
+  expect((await visit('/', true)).to).toBe(origin + '/launches');
+});

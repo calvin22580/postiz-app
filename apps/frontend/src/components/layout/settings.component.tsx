@@ -36,10 +36,12 @@ import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 import { customerSettingsTabs, showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide developer screens
 import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable section tabs
+import { useTeamsShown } from '@gitroom/frontend/ours/team/team.invites'; // OURS (2026-12-23): Teams while invitations are off
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
-  const { isGeneral, teamInvites } = useVariables(); // OURS (2026-12-23): teamInvites
+  const { isGeneral } = useVariables();
+  const teamsShown = useTeamsShown(); // OURS (2026-12-23)
   const { getRef } = props;
   const fetch = useFetch();
   const toast = useToaster();
@@ -117,8 +119,8 @@ export const SettingsPopup: FC<{
     arr.push({ tab: 'plugs', label: t('plugs', 'Plugs') });
     arr.push({ tab: 'apps', label: t('apps', 'Apps') });
 
-    return customerSettingsTabs(arr, teamInvites); // OURS (2026-11-15): hide the Agents / Dev tab. OURS (2026-12-23): and Teams while invitations are off
-  }, [user, isGeneral, showLogout, t, teamInvites]); // OURS (2026-12-23)
+    return customerSettingsTabs(arr, teamsShown); // OURS (2026-11-15): hide the Agents / Dev tab. OURS (2026-12-23): and Teams, while invitations are off, from a business with no one else in it
+  }, [user, isGeneral, showLogout, t, teamsShown]); // OURS (2026-12-23)
 
   const [tab, setTab] = useState(() => {
     const requested = url.get('tab');

@@ -48,9 +48,9 @@ describe('developer tools flag', () => {
     expect(hiddenScreenRedirect('/analytics')).toBeNull();
   });
 
-  it('shows Teams only while team invitations are on, whatever the developer tools do', () => {
-    const teams = (invites?: boolean) =>
-      customerSettingsTabs(upstreamTabs, invites).some((t) => t.tab === 'teams');
+  it('shows Teams only when the settings screen asks for it, whatever the developer tools do', () => {
+    const teams = (shown?: boolean) =>
+      customerSettingsTabs(upstreamTabs, shown).some((t) => t.tab === 'teams');
     expect([teams(), teams(false), teams(true)]).toEqual([false, false, true]);
     process.env.NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS = 'true';
     expect([teams(), teams(false), teams(true)]).toEqual([false, false, true]);
