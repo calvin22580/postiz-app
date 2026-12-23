@@ -61,7 +61,7 @@ export const PROFILE_FIELDS = [
   {
     key: 'openingHours',
     multiple: false,
-    hint: 'Opening hours, as written. If the business as a whole, not one product, says it is closed, away, sold out or not taking orders for a time, put that notice first and until when, briefly, with dates in words (5 January 2027): take a missing year from the day the pages were read, and leave out a notice that is already over. A notice counts even when the site gives no hours.',
+    hint: 'Opening hours, as written. If the business as a whole, not one product, says it is closed, away, sold out or not taking orders for a time, put that notice first and until when, briefly, with dates in words (5 January 2027): give a date with no year the one that puts it nearest the day the pages were read (5 January, read in December, is next January), then leave out a notice that is already over. A notice counts even when the site gives no hours.',
   },
   {
     key: 'socialLinks',
