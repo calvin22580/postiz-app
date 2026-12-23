@@ -281,6 +281,8 @@ describe('Autumn plan screen', () => {
       [{ trialUsed: true }, false],
       [{ trialCharges: false }, false],
       [{ invoices: [paid] }, false],
+      // a first payment that was declined, then given up on
+      [{ invoices: [{ ...paid, status: 'open' }, { ...paid, status: 'void' }] }, true],
       [{ canManage: false }, false],
       [{ current: false }, false],
     ] as const) {

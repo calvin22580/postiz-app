@@ -285,7 +285,10 @@ export class AutumnRepository {
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-        where: { organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt }, data,
+        where: {
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
+          trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        }, data,
       });
       if (!count) continue;
       const before = {
