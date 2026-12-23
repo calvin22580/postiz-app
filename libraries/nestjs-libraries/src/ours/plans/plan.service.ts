@@ -692,18 +692,24 @@ export class PlanService {
     return { limit: plan.limits.trackedSearches, plan: plan.name, message: trackedSearchLimitMessage(plan) };
   }
 
-  // Before a paid search-data call: the plan must be usable and this month's
-  // fair-use spend (AI and data calls together) not reached.
-  async assertCanSpendOnSearchData(orgId: string, now: Date = new Date()) {
+  // before a paid search-data call
+  assertCanSpendOnSearchData(orgId: string, now: Date = new Date()) {
+    return this.assertCanSpend(orgId, 'Search data isn’t included in this plan.', now);
+  }
+
+  // Before a paid call no monthly count covers: the plan must be usable and
+  // this month's fair-use spend (AI and data calls together) not reached.
+  // notIncluded: what to say on a plan with no AI spend at all.
+  async assertCanSpend(orgId: string, notIncluded: string, now: Date = new Date()) {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     if (selected(orgId) || plan.limits.aiSpendUsd === 0) {
-      throw new HttpException('Search data isn’t included in this plan.', PLAN_LIMIT_STATUS);
+      throw new HttpException(notIncluded, PLAN_LIMIT_STATUS);
     }
     const period = allowancePeriod(row, now);
     const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
     if (spent >= plan.limits.aiSpendUsd) {
-      this._logger.warn(`Fair-use limit reached for search data, org=${orgId}: ${spent} USD`);
+      this._logger.warn(`Fair-use limit reached for paid calls, org=${orgId}: ${spent} USD`);
       throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
     }
   }

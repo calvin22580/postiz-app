@@ -75,8 +75,8 @@ export interface Caption {
     // this version of the post (null: none chosen)
     brandVersion: number | null;
     // photo touch-ups: the owner's photo this post uses instead of a graphic
-    photo: { id: string; edited: boolean; demo: boolean; version: number } | null;
-    // the attached image was touched up with AI (the post asked for the label)
+    photo: { id: string; edited: boolean; demo: boolean; madeWithAi: boolean; advert: boolean; version: number } | null;
+    // AI had a part in the attached image (the post asked for the label)
     madeWithAi: boolean;
   };
 }

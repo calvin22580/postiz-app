@@ -7,8 +7,10 @@
 // OURS_GEMINI_API_KEY (demo writer and demo touch-ups, no AI cost). Skips
 // itself when photo touch-ups are off. The second test covers "Ask for a
 // change" and "Words on your photo": it needs OURS_PHOTO_ASK=true and
-// OURS_PHOTO_WORDS=true too, and skips itself without them. See
-// ours/README.md.
+// OURS_PHOTO_WORDS=true too, and skips itself without them. The third covers
+// "Turn this photo into an advert": it needs OURS_PHOTO_WORDS=true,
+// OURS_PHOTO_ADVERTS=true and OURS_AI_CREDITS=150, and no OURS_FAL_API_KEY
+// (demo adverts, no AI cost). See ours/README.md.
 import { expect, test } from '@playwright/test';
 import zlib from 'node:zlib';
 import { BACKEND, setUkDates, signUp } from './helpers';
@@ -292,12 +294,26 @@ test('owners ask for a change in their own words, and put words and their logo o
     await detail.getByTestId('photo-ask-example').first().click();
     await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Make it look like early evening light');
 
-    // a change that would mislead customers is refused, and costs nothing
+    // a change that would mislead customers is refused, and costs nothing: even
+    // when the first answer to say so was read just before it was given back
+    let stale = true;
+    const photosAnswers = /\/ours\/photos(\/[^/]+\/edit)?$/;
+    await page.route(photosAnswers, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (stale && json.photos?.[0]?.edit?.status === 'FAILED') {
+        stale = false;
+        json.allowance.used = 1;
+      }
+      await route.fulfill({ response, json });
+    });
     await detail.getByTestId('photo-ask-note').fill('Add a crowd of happy customers');
     await detail.getByTestId('photo-edit-button').click();
     await expect(detail.getByTestId('photo-edit-failed')).toContainText('We can’t add something that wasn’t there', { timeout: 60_000 });
     await expect(detail.getByTestId('photo-ask-note')).toHaveValue('Add a crowd of happy customers');
+    await expect.poll(() => stale).toBe(false);
     await expect(panel.getByTestId('photos-allowance')).toHaveText(/^0 of \d+ touch-ups used/);
+    await page.unroute(photosAnswers);
     await panel.screenshot({ path: 'test-results/photos-ask-refused.png' });
 
     // one that keeps it true goes ahead, labelled as a demo
@@ -375,6 +391,124 @@ test('owners ask for a change in their own words, and put words and their logo o
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await panel.screenshot({ path: 'test-results/photos-words-phone.png' });
+  } finally {
+    await site.close();
+  }
+});
+
+test('owners turn a photo into an advert, change its words and look, and use it on a post', async ({ page }) => {
+  const site = await startTestSite();
+  try {
+    await signUp(page);
+    await setUkDates(page, { enabled: false });
+    const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+    const api = (path: string) => page.request.get(`${BACKEND}${path}`, { headers: { auth } });
+    const photos = async () => (await api('/ours/photos')).json();
+    const before = await photos();
+    test.skip(!before.on || !before.adverts?.demo || before.adverts.credits.limit !== 150, 'demo adverts are off (OURS_PHOTO_ADVERTS, OURS_AI_CREDITS=150)');
+
+    await page.getByText('Sandbox (test only, never publishes)').first().click();
+    await page.fill('input[name="name"]', 'Advert Candles');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(/added=sandbox/);
+    await page.goto('/business-profile');
+    await page.getByLabel('Your website address').fill(site.url);
+    await page.getByRole('button', { name: 'Read my website' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible({ timeout: 90_000 });
+    await page.goto('/captions');
+    await page.getByRole('button', { name: 'Write next week’s posts' }).click();
+    await expect(page.getByTestId('captions-summary')).toBeVisible({ timeout: 90_000 });
+
+    const panel = page.getByTestId('photos-panel');
+    await panel.getByTestId('photo-own-checkbox').check();
+    await panel.getByTestId('photo-input').setInputFiles({ name: 'shop.png', mimeType: 'image/png', buffer: PHOTO });
+    const detail = panel.getByTestId('photo-detail');
+    const card = detail.getByTestId('photo-advert');
+    await expect(card).toBeVisible();
+    // closed until asked for
+    await expect(card.getByTestId('advert-make')).toHaveCount(0);
+    await card.getByTestId('photo-advert-open').click();
+    await expect(card.getByTestId('advert-credits')).toContainText('150 of 150 AI credits left in your free trial');
+    await expect(card.getByTestId('advert-ai-note')).toContainText('Demo mode');
+    await card.getByTestId('advert-look-photo').check();
+    await expect(card.getByTestId('advert-make')).toHaveText('Make advert');
+    await card.getByTestId('advert-look-tabletop').check();
+    await expect(card.getByTestId('advert-make')).toHaveText('Make advert (5 credits)');
+    await card.getByTestId('advert-text').fill('Handmade candles');
+    await card.getByTestId('advert-line').fill('£12 each, in the shop and online');
+    await panel.screenshot({ path: 'test-results/photos-advert-form.png' });
+    await card.getByTestId('advert-make').click();
+
+    // it opens as a photo of its own, labelled as the demo it is
+    await expect(detail.getByTestId('advert-badge')).toHaveText('Demo advert, no AI', { timeout: 60_000 });
+    await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /Handmade candles/);
+    await expect(panel.getByTestId('photo-tile')).toHaveCount(2);
+    await expect(detail.getByTestId('photo-edit-button')).toHaveCount(0);
+    expect((await photos()).adverts.credits.used).toBe(5);
+    await expect(detail.getByTestId('photo-words-text')).toHaveValue('Handmade candles');
+    await expect(detail.getByTestId('photo-words-line')).toHaveValue('£12 each, in the shop and online');
+    // its words always go under the product
+    await expect(detail.getByTestId('photo-words-style')).toBeVisible();
+    await expect(detail.getByTestId('photo-words-place')).toHaveCount(0);
+    const advertId = (await photos()).photos[0].id;
+    const picture = async () => (await api(`/ours/photos/${advertId}/image`)).body();
+    const first = await picture();
+    await expect(detail.getByTestId('advert-image')).toBeVisible();
+    await panel.screenshot({ path: 'test-results/photos-advert.png' });
+
+    // the longest words allowed still leave the product clear
+    await detail.getByTestId('photo-words-text').fill('Handmade candles poured in small batches in Leeds and ready to post on Mondays'.padEnd(80, '!'));
+    await detail.getByTestId('photo-words-line').fill('£12 each or three for £30, in the shop, at the Saturday market and online with free posting'.slice(0, 90));
+    await detail.getByTestId('photo-words-save').click();
+    await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /small batches/);
+    await detail.getByTestId('advert').screenshot({ path: 'test-results/photos-advert-long-words.png' });
+
+    // new words are free
+    await detail.getByTestId('photo-words-text').fill('Candles made in Leeds');
+    await detail.getByTestId('photo-words-save').click();
+    await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /Candles made in Leeds/);
+    expect((await picture()).equals(first)).toBe(false);
+    expect((await photos()).adverts.credits.used).toBe(5);
+
+    // another look takes its place, with the same words
+    await card.getByTestId('photo-advert-open').click();
+    await card.getByTestId('advert-look-colour').check();
+    await card.getByTestId('advert-shape').selectOption('square');
+    await card.getByTestId('advert-make').click();
+    await expect(detail.getByTestId('advert-credits')).toContainText('140 of 150', { timeout: 60_000 });
+    await expect.poll(async () => (await photos()).photos[0].edit.status, { timeout: 60_000 }).toBe('READY');
+    await expect(panel.getByTestId('photo-tile')).toHaveCount(2);
+    expect(jpegSize(await picture())).toMatchObject({ width: 2048, height: 2048 });
+    await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /Candles made in Leeds/);
+
+    // on a post, and approved: the same picture, and no AI label for a demo
+    const post = page.getByTestId('caption-card').first();
+    await post.getByTestId('caption-photo-open').click();
+    await post.getByRole('option', { name: 'Your advert' }).click();
+    await expect(post.getByTestId('caption-graphic-info')).toHaveText('Your advert, demo without AI');
+    await expect(post.getByRole('img').first()).toBeVisible();
+    await post.screenshot({ path: 'test-results/photos-advert-on-post.png' });
+    await post.getByRole('button', { name: /Approve and schedule on Sandbox · Advert Candles/ }).click();
+    await expect(post.getByTestId('caption-status')).toHaveText('Approved and scheduled');
+    const caption = (await (await api('/ours/captions')).json()).week.captions[0];
+    expect(caption.graphic.madeWithAi).toBe(false);
+    expect(jpegSize(await (await page.request.get(caption.graphic.path)).body())).toEqual({ width: 2048, height: 2048 });
+
+    // the photo it came from can go: the advert has its own copy
+    await panel.getByTestId('photo-tile').last().click();
+    await expect(detail.getByTestId('photo-advert')).toBeVisible();
+    await detail.getByTestId('photo-delete').click();
+    await detail.getByTestId('photo-delete-confirm').click();
+    await expect(panel.getByTestId('photo-tile')).toHaveCount(1);
+    await panel.getByTestId('photo-tile').first().click();
+    await expect(detail.getByTestId('advert-image')).toBeVisible();
+
+    // phone width: nothing spills sideways
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(detail.getByTestId('advert-image')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await panel.screenshot({ path: 'test-results/photos-advert-phone.png' });
   } finally {
     await site.close();
   }

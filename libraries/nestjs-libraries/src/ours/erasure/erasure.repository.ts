@@ -92,6 +92,7 @@ export class ErasureRepository {
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
+      | 'oursCreditHold'
     >
   ) {}
 
@@ -355,6 +356,7 @@ export class ErasureRepository {
     await this._ours.model.oursFirstWeek.deleteMany({ where: org });
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
+    await this._ours.model.oursCreditHold.deleteMany({ where: org });
 
     // upstream rows nothing points at
     await this._upstream.model.errors.deleteMany({ where: org });

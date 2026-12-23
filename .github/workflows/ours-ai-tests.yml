@@ -27,6 +27,7 @@ on:
           - memory
           - search
           - photos
+          - adverts
           - photo-requests
           - platforms
       models:
@@ -129,6 +130,14 @@ jobs:
           [ -x ours/eval/photos/run.sh ] || { echo "Photo touch-ups are not on this branch yet"; exit 1; }
           [ -n "$OURS_GEMINI_API_KEY" ] || { echo "The OURS_GEMINI_API_KEY repository secret is not set"; exit 1; }
           ours/eval/photos/run.sh --set "${SET:-sample}"
+
+      - name: Photo adverts
+        if: inputs.suite == 'adverts'
+        env:
+          OURS_FAL_API_KEY: ${{ secrets.OURS_FAL_API_KEY }}
+        run: |
+          [ -n "$OURS_FAL_API_KEY" ] || { echo "The OURS_FAL_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/adverts/run.sh --set "${SET:-sample}"
 
       - name: Photo requests
         if: inputs.suite == 'photo-requests'

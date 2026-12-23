@@ -1204,22 +1204,22 @@ describe('CaptionService photos (photo touch-ups)', () => {
     const { service, repo, photos } = makeService();
     repo.getDraft.mockResolvedValue(draft({ photoId: null }));
     await expect(service.setPhoto('org-1', 'd1', 'p9')).rejects.toThrow('Photo not found');
-    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce({ id: 'p1' });
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: true }).mockResolvedValueOnce({ id: 'p1', canPost: true });
     await service.setPhoto('org-1', 'd1', 'p1');
     expect(repo.swapPhoto).toHaveBeenLastCalledWith('org-1', 'd1', null, 'p1');
     // deleted while it was being chosen: taken off the post again, which
     // keeps the photo it had (and only if it still has the deleted one)
     repo.getDraft.mockResolvedValue(draft({ photoId: 'p0' }));
-    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'p0' });
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: true }).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'p0', canPost: true });
     await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toThrow('Photo not found');
     expect(repo.swapPhoto).toHaveBeenLastCalledWith('org-1', 'd1', 'p1', 'p0');
     // ...unless that one was deleted meanwhile too: then its graphic
-    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: true }).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
     await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toThrow('Photo not found');
     expect(repo.swapPhoto).toHaveBeenLastCalledWith('org-1', 'd1', 'p0', null);
     // a post that had no photo goes back to its graphic
     repo.getDraft.mockResolvedValue(draft({ photoId: null }));
-    photos.summary.mockResolvedValueOnce({ id: 'p1' }).mockResolvedValueOnce(null);
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: true }).mockResolvedValueOnce(null);
     await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toThrow('Photo not found');
     expect(repo.swapPhoto).toHaveBeenLastCalledWith('org-1', 'd1', 'p1', null);
     repo.getDraft.mockResolvedValue(draft({ photoId: 'p1' }));
@@ -1230,7 +1230,7 @@ describe('CaptionService photos (photo touch-ups)', () => {
     repo.swapPhoto.mockClear();
     repo.getDraft.mockResolvedValue(draft({ photoId: 'p0' }));
     repo.swapPhoto.mockResolvedValueOnce(false);
-    photos.summary.mockResolvedValueOnce({ id: 'p1' });
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: true });
     await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toMatchObject({
       status: 409,
       response: expect.objectContaining({ changedSinceSeen: true }),
@@ -1241,6 +1241,9 @@ describe('CaptionService photos (photo touch-ups)', () => {
     repo.swapPhoto.mockResolvedValueOnce(false);
     repo.getDraft.mockResolvedValueOnce(draft({ photoId: 'p0' })).mockResolvedValueOnce(draft({ status: 'APPROVED' }));
     await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('already approved');
+    // an advert that has never been finished has nothing to post
+    photos.summary.mockResolvedValueOnce({ id: 'p1', canPost: false });
+    await expect(service.setPhoto('org-1', 'd1', 'p1')).rejects.toThrow('isn’t ready yet');
     repo.getDraft.mockResolvedValue(draft({ status: 'APPROVED' }));
     await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('already approved');
     delete process.env.OURS_PHOTO_EDITS;

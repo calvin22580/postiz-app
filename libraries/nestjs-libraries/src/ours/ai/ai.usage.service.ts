@@ -1,7 +1,8 @@
 // OURS: logs the cost of every AI generation call against the organisation
-// that triggered it (FORK_RULES: engineering rules). Paid data calls (search
-// data, D1) are logged in the same table, with no tokens and the provider's
-// own charge, so one place holds what each organisation costs us.
+// that triggered it (FORK_RULES: engineering rules). Paid calls that aren't
+// counted in tokens (search data, D1; photo adverts on fal.ai) are logged in
+// the same table, with no tokens and the provider's own charge, so one place
+// holds what each organisation costs us.
 import { Injectable, Logger } from '@nestjs/common';
 import { AiUsageRepository } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.repository';
 import { costUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';

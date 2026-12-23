@@ -7,7 +7,9 @@ import { Organization } from '@prisma/client';
 import { Response } from 'express';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { AdvertService } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.service';
 import {
+  PhotoAdvertDto,
   PhotoEditDto,
   PhotoUploadDto,
   PhotoVersionDto,
@@ -17,7 +19,7 @@ import {
 @ApiTags('Photos')
 @Controller('/ours/photos')
 export class PhotosController {
-  constructor(private _photoService: PhotoService) {}
+  constructor(private _photoService: PhotoService, private _advertService: AdvertService) {}
 
   @Get('/')
   overview(@GetOrgFromRequest() org: Organization) {
@@ -33,6 +35,12 @@ export class PhotosController {
   @Post('/:id/edit')
   edit(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoEditDto) {
     return this._photoService.startEdit(org.id, id, body);
+  }
+
+  // starts an advert from a photo (or makes an advert again) in the background
+  @Post('/:id/advert')
+  advert(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoAdvertDto) {
+    return this._advertService.start(org.id, id, body);
   }
 
   // which version posts get: the touch-up or the original

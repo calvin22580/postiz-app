@@ -25,8 +25,9 @@ export const CaptionPhotoPicker: FC<{
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // switched to another business in another tab: its photos are not this post's
+  const photos = data?.on && !(error instanceof BusinessSwitchedError) ? data.photos.filter((p) => p.canPost) : null;
   // (a refusal's message stays, even when the photo it was about was the last one)
-  if (!data?.on || (!data.photos.length && !message) || error instanceof BusinessSwitchedError) return null;
+  if (!photos || (!photos.length && !message)) return null;
   const chosen = caption.graphic.photo?.id || null;
 
   const choose = async (photoId: string | null) => {
@@ -77,7 +78,7 @@ export const CaptionPhotoPicker: FC<{
       </button>
       {open && (
         <div className="flex flex-wrap gap-[6px]" role="listbox" aria-label="Your photos">
-          {data.photos.map((p) => (
+          {photos.map((p) => (
             <button
               key={p.id}
               type="button"
@@ -91,7 +92,7 @@ export const CaptionPhotoPicker: FC<{
                 p.id === chosen ? 'border-btnPrimary ring-2 ring-btnPrimary' : 'border-newBorder'
               )}
             >
-              <img src={photoShown(p)} alt={p.useEdited ? 'Your photo, touched up' : 'Your photo'} className="h-full w-full object-cover" />
+              <img src={photoShown(p)} alt={p.advert ? 'Your advert' : p.useEdited ? 'Your photo, touched up' : 'Your photo'} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

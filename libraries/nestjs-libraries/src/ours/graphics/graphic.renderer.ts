@@ -288,14 +288,18 @@ export const renderGraphic = async ({
 export interface OnPhotoInput {
   photo: Buffer;
   text: string;
+  // a smaller line under the words
+  line?: string;
   place: 'top' | 'bottom';
   // band: a strip in the brand colour. shade: white words on a soft shadow.
   style: 'band' | 'shade';
   brandColour: string;
   logo?: Buffer | null;
+  // the most of the photo's height the words and logo may take, from 0 to 1
+  maxShare?: number;
 }
 
-export const renderOnPhoto = async ({ photo, text, place, style, brandColour, logo }: OnPhotoInput): Promise<Buffer> => {
+export const renderOnPhoto = async ({ photo, text, line, place, style, brandColour, logo, maxShare }: OnPhotoInput): Promise<Buffer> => {
   const meta = await sharp(photo).metadata();
   const W = meta.width || 0;
   const H = meta.height || 0;
@@ -305,28 +309,35 @@ export const renderOnPhoto = async ({ photo, text, place, style, brandColour, lo
   const tileHeight = Math.round(120 * s);
   const tile = logo ? await tiledLogo(logo, tileHeight, W * 0.3) : null;
   const textLeft = pad + (tile ? tile.tileWidth + 32 * s : 0);
+  const write = (o: Pick<TextOptions, 'text' | 'weight' | 'size' | 'maxHeight'>) =>
+    textBlock({
+      ...o,
+      colour: style === 'band' ? textColourOn(brandColour) : LIGHT_TEXT,
+      width: W - textLeft - pad,
+      // a web address or handle split over two lines reads as another one
+      wholeWords: true,
+    });
+  const gap = text && line ? Math.round(26 * s) : 0;
+  // what the padding leaves for the words, the smaller line getting at least a
+  // third of it
+  const room = maxShare ? H * maxShare - pad * 2 - gap : H;
   const words = text
-    ? await textBlock({
-        text,
-        weight: 'bold',
-        size: 72 * s,
-        colour: style === 'band' ? textColourOn(brandColour) : LIGHT_TEXT,
-        width: W - textLeft - pad,
-        maxHeight: H * 0.3,
-        // a web address or handle split over two lines reads as another one
-        wholeWords: true,
-      })
+    ? await write({ text, weight: 'bold', size: 72 * s, maxHeight: Math.min(H * 0.3, line ? (room * 2) / 3 : room) })
+    : null;
+  const small = line
+    ? await write({ text: line, weight: 'medium', size: 40 * s, maxHeight: Math.min(H * 0.12, room - (words?.height || 0)) })
     : null;
   // a logo asked for and since deleted, with no words: nothing to draw
-  if (!tile && !words) return photo;
-  const inner = Math.max(tile ? tileHeight : 0, words?.height || 0);
+  if (!tile && !words && !small) return photo;
+  const textHeight = (words?.height || 0) + gap + (small?.height || 0);
+  const inner = Math.max(tile ? tileHeight : 0, textHeight);
   const strip = Math.round(inner + pad * 2);
   const top = place === 'top' ? 0 : H - strip;
 
   const shapes: string[] = [];
   if (style === 'band') {
     shapes.push(rect(0, top, W, strip, brandColour));
-  } else if (words) {
+  } else if (textHeight) {
     // dark enough behind the words to read them on a bright photo, fading
     // into the photo beyond them
     const reach = Math.round(Math.min(H, strip * 2));
@@ -344,7 +355,9 @@ export const renderOnPhoto = async ({ photo, text, place, style, brandColour, lo
     shapes.push(rect(pad, tileTop, tile.tileWidth, tileHeight, '#FFFFFF', 18 * s));
     layers.push(at(tile.inner, pad + tile.pad, tileTop + (tileHeight - tile.inner.height) / 2));
   }
-  if (words) layers.push(at(words, textLeft, top + (strip - words.height) / 2));
+  const textTop = top + (strip - textHeight) / 2;
+  if (words) layers.push(at(words, textLeft, textTop));
+  if (small) layers.push(at(small, textLeft, textTop + (words?.height || 0) + gap));
 
   return sharp(photo)
     .composite([{ input: svg(W, H, shapes.join('')), left: 0, top: 0 }, ...layers])

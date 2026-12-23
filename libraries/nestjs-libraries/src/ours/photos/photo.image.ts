@@ -19,7 +19,8 @@ export interface CleanPhoto {
 
 const JPEG_QUALITY = 90;
 
-const read = (input: Buffer) => sharp(input, { limitInputPixels: PHOTO_MAX_PIXELS });
+// for anything that comes from outside: an upload, or what an AI service sent
+export const read = (input: Buffer) => sharp(input, { limitInputPixels: PHOTO_MAX_PIXELS });
 
 // The size we store and send for editing. Used on its own for one of our own
 // touch-ups, which can be bigger than that. The rules for uploads don't apply

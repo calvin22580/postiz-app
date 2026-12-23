@@ -19,6 +19,9 @@ import {
   EDIT_STALE_AFTER_MS,
   EDIT_TIMEOUT_MS,
   MAX_EDITS_PER_PHOTO,
+  MAX_PHOTOS,
+  PHOTO_EDIT_ESTIMATE_USD,
+  PHOTO_WORDS_LINE_MAX,
   PHOTO_WORDS_MAX,
   photoEditModel,
   photoEditSize,
@@ -42,6 +45,9 @@ import {
   buildRequestCheckMessage,
   requestCheckSchema,
 } from '@gitroom/nestjs-libraries/ours/photos/checkers/anthropic.photo.request.checker';
+import { AdvertService } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.service';
+import { AdvertMakerError } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.maker';
+import { PRODUCT_FOOT } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 
 const photo = (width: number, height: number, colour = '#C04A2B') =>
@@ -356,6 +362,12 @@ describe('GeminiPhotoEditor', () => {
     const error = await busy.edit(await input('light')).catch((e) => e);
     expect(error.ownerMessage).toContain('busy');
     expect(error.usages).toEqual([]);
+    expect(error.free).toBe(true);
+    // never answered: it may have been made, and charged for
+    const lost = new GeminiPhotoEditor('key', 'm', '2K', async () => {
+      throw new Error('timed out');
+    });
+    expect((await lost.edit(await input('light')).catch((e) => e)).free).toBe(false);
     const empty = new GeminiPhotoEditor('key', 'm', '2K', async () => response({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'no' }] } }] }));
     await expect(empty.edit(await input('light'))).rejects.toThrow('no image');
   });
@@ -406,14 +418,28 @@ const makeService = (over: { photos?: any[] } = {}) => {
         editCount: 0,
         useEdited: false,
         wordsText: null,
+        wordsLine: null,
         wordsPlace: null,
         wordsStyle: null,
         wordsLogo: false,
+        advertLook: null,
+        advertShape: null,
+        originalAi: false,
         createdAt: new Date(),
         updatedAt: new Date(),
         ...body,
       };
       rows.set(row.id, row);
+      return row;
+    }),
+    createAdvert: vi.fn(async (_org: string, body: any): Promise<any> => {
+      const row = await repo.create(_org, {
+        originalPath: body.originalPath, width: body.width, height: body.height, originalAi: body.originalAi,
+        advertLook: body.look, advertShape: body.shape, editStatus: 'EDITING', editKind: body.kind,
+        editStartedAt: body.startedAt, editHoldId: body.holdId, editCount: 1,
+        wordsText: body.words?.text || null, wordsLine: body.words?.line || null, wordsPlace: body.words?.place ?? null,
+        wordsStyle: body.words?.style ?? null, wordsLogo: !!body.words?.logo,
+      });
       return row;
     }),
     startEdit: vi.fn(async (_org: string, id: string, body: any) => {
@@ -422,7 +448,7 @@ const makeService = (over: { photos?: any[] } = {}) => {
       const startedAt = new Date();
       Object.assign(row, {
         editStatus: 'EDITING', editKind: body.kind, editNote: body.note, editCount: row.editCount + 1,
-        editStartedAt: startedAt, editPeriod: body.period,
+        editStartedAt: startedAt, editPeriod: body.period, editHoldId: body.holdId ?? null,
       });
       return startedAt;
     }),
@@ -435,19 +461,19 @@ const makeService = (over: { photos?: any[] } = {}) => {
       const row = rows.get(id);
       if (!row || row.editStatus !== 'EDITING' || row.editStartedAt !== startedAt) return null;
       const replaced = row.editedPath;
-      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editedKind: body.kind, editProvider: body.provider, editModel: body.model, editPeriod: null, useEdited: true });
+      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editedKind: body.kind, editProvider: body.provider, editModel: body.model, editPeriod: null, editHoldId: null, useEdited: true, ...(body.advert && { advertLook: body.advert.look, advertShape: body.advert.shape }) });
       return { replaced };
     }),
     failEdit: vi.fn(async (_org: string, id: string, startedAt: Date, error: string) => {
       const row = rows.get(id);
       if (!row || row.editStatus !== 'EDITING' || row.editStartedAt !== startedAt) return false;
-      Object.assign(row, { editStatus: 'FAILED', editError: error, editPeriod: null, editCount: row.editCount - 1 });
+      Object.assign(row, { editStatus: 'FAILED', editError: error, editPeriod: null, editHoldId: null, editCount: row.editCount - 1 });
       return true;
     }),
     staleEdits: vi.fn(async (_org: string, before: Date) =>
       [...rows.values()]
         .filter((r) => r.editStatus === 'EDITING' && r.editStartedAt < before)
-        .map((r) => ({ id: r.id, editStartedAt: r.editStartedAt, editPeriod: r.editPeriod }))
+        .map((r) => ({ id: r.id, editStartedAt: r.editStartedAt, editPeriod: r.editPeriod, editHoldId: r.editHoldId ?? null, advertLook: r.advertLook }))
     ),
     setUseEdited: vi.fn(async (_org: string, id: string, useEdited: boolean) => {
       const row = rows.get(id);
@@ -460,8 +486,8 @@ const makeService = (over: { photos?: any[] } = {}) => {
       const row = rows.get(id);
       if (!row) return false;
       Object.assign(row, {
-        wordsText: words?.text || null, wordsPlace: words?.place ?? null, wordsStyle: words?.style ?? null,
-        wordsLogo: !!words?.logo, updatedAt: new Date(row.updatedAt.getTime() + 1000),
+        wordsText: words?.text || null, wordsLine: words?.line || null, wordsPlace: words?.place ?? null,
+        wordsStyle: words?.style ?? null, wordsLogo: !!words?.logo, updatedAt: new Date(row.updatedAt.getTime() + 1000),
       });
       return true;
     }),
@@ -492,7 +518,7 @@ const makeService = (over: { photos?: any[] } = {}) => {
       if (path) files.delete(path);
     }),
   };
-  const usage = { logCall: vi.fn(async () => null) };
+  const usage = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
   const plans = {
     claim: vi.fn(async (_org: string, metric: string) => ({ metric, period: '2026-12' })),
     giveBack: vi.fn(async () => undefined),
@@ -502,8 +528,22 @@ const makeService = (over: { photos?: any[] } = {}) => {
     getKit: vi.fn(async (): Promise<any> => ({ colour: '#1F5F5B', logo: null, updatedAt: new Date(0) })),
     hasLogo: vi.fn(async () => 0),
   };
-  const service = new PhotoService(repo as never, storage as never, usage as never, plans as never, brandKit as never);
-  return { service, repo, rows, storage, files, usage, plans, brandKit };
+  const credits = {
+    balance: vi.fn(async () => ({ used: 0, limit: 150, resetsOn: '2027-01-01' as string | null })),
+    hold: vi.fn(async () => 'hold-1'),
+    confirm: vi.fn(async () => undefined),
+    release: vi.fn(async () => undefined),
+    releaseLost: vi.fn(async () => undefined),
+    releaseExpired: vi.fn(async () => undefined),
+    holdCost: vi.fn(async () => 'cost-1'),
+  };
+  const service = new PhotoService(
+    repo as never, storage as never, usage as never, plans as never, brandKit as never, credits as never
+  );
+  const adverts = new AdvertService(
+    service, repo as never, storage as never, credits as never, usage as never, brandKit as never
+  );
+  return { service, adverts, repo, rows, storage, files, usage, plans, brandKit, credits };
 };
 
 const dataUrl = (buffer: Buffer) => 'data:image/jpeg;base64,' + buffer.toString('base64');
@@ -1116,7 +1156,7 @@ describe('Words on your photo', () => {
     const { service, files, row } = await uploaded();
     const overview: any = await service.setWords('org-1', 'p1', WORDS);
     expect(overview.words).toMatchObject({ max: PHOTO_WORDS_MAX, hasLogo: false });
-    expect(overview.photos[0].words).toEqual(WORDS);
+    expect(overview.photos[0].words).toEqual({ ...WORDS, line: '' });
     const post = await service.photoForPost('org-1', 'p1');
     expect(post).toMatchObject({ madeWithAi: false, width: 1000, height: 1000 });
     // the band is the brand colour; the rest of the photo is untouched
@@ -1216,6 +1256,32 @@ describe('Words on your photo', () => {
     }
   });
 
+  it('draws a smaller line under the words, or on its own', async () => {
+    const { service, row, files } = await uploaded();
+    files.set('https://media.example/1.jpeg', await photo(1080, 1350));
+    const bandTop = async () => {
+      const { data, info } = await sharp((await service.photoForPost('org-1', 'p1'))!.jpeg).raw().toBuffer({ resolveWithObject: true });
+      let y = info.height - 1;
+      const at = (n: number) => [...data.subarray(n * info.width * 3 + 15, n * info.width * 3 + 18)];
+      while (y > 0 && near(at(y), [0x1f, 0x5f, 0x5b])) y--;
+      return y;
+    };
+    await service.setWords('org-1', 'p1', { ...WORDS, text: 'Fresh sourdough' });
+    const one = await bandTop();
+    const overview: any = await service.setWords('org-1', 'p1', { ...WORDS, text: 'Fresh sourdough', line: ' Saturdays,  8am to 1pm ' });
+    expect(overview.words.lineMax).toBe(PHOTO_WORDS_LINE_MAX);
+    expect(overview.photos[0].words).toMatchObject({ text: 'Fresh sourdough', line: 'Saturdays, 8am to 1pm' });
+    // a taller band for two lines
+    expect(await bandTop()).toBeLessThan(one - 30);
+    await service.setWords('org-1', 'p1', { ...WORDS, text: '', line: 'Saturdays, 8am to 1pm' });
+    expect(row).toMatchObject({ wordsText: null, wordsLine: 'Saturdays, 8am to 1pm', wordsPlace: 'bottom' });
+    expect(await bandTop()).toBeLessThan(1340);
+    await expect(service.setWords('org-1', 'p1', { ...WORDS, line: 'x'.repeat(PHOTO_WORDS_LINE_MAX + 1) })).rejects.toThrow(
+      `${PHOTO_WORDS_LINE_MAX} characters`
+    );
+    await expect(service.setWords('org-1', 'p1', { ...WORDS, line: '🎉' })).rejects.toThrow('We can’t draw “🎉”');
+  });
+
   it('draws both styles, top and bottom, on every shape and any length of words', async () => {
     const { service, files } = await uploaded();
     for (const [width, height] of [[320, 320], [1600, 900], [1080, 1350]]) {
@@ -1223,7 +1289,7 @@ describe('Words on your photo', () => {
       for (const style of ['band', 'shade'] as const) {
         for (const place of ['top', 'bottom'] as const) {
           for (const text of ['Now open', 'W'.repeat(PHOTO_WORDS_MAX), 'Fish & chips <fresh>']) {
-            await service.setWords('org-1', 'p1', { text, place, style, logo: false });
+            await service.setWords('org-1', 'p1', { text, line: text, place, style, logo: false });
             const meta = await sharp((await service.photoForPost('org-1', 'p1'))!.jpeg).metadata();
             expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', width, height]);
           }
@@ -1231,6 +1297,333 @@ describe('Words on your photo', () => {
       }
     }
   }, 60_000);
+});
+
+describe('Turn this photo into an advert', () => {
+  const FLAGS = ['OURS_PHOTO_EDITS', 'OURS_PHOTO_WORDS', 'OURS_PHOTO_ADVERTS'];
+  beforeEach(() => {
+    for (const flag of FLAGS) process.env[flag] = 'true';
+    delete process.env.OURS_FAL_API_KEY;
+    delete process.env.OURS_GEMINI_API_KEY;
+  });
+  afterEach(() => {
+    for (const flag of [...FLAGS, 'OURS_FAL_API_KEY', 'OURS_GEMINI_API_KEY']) delete process.env[flag];
+  });
+  const BODY = { look: 'studio' as const, shape: 'portrait' as const };
+  const uploaded = async () => {
+    const made = makeService();
+    await made.service.upload('org-1', dataUrl(await photo(1000, 800)), 'org-1');
+    return { ...made, source: made.rows.get('p1') };
+  };
+  // an advert being made, for run() with a stand-in maker
+  const running = async () => {
+    const made = await uploaded();
+    const startedAt = new Date();
+    const original = 'https://media.example/copy.jpeg';
+    made.files.set(original, await photo(1000, 800));
+    const row = await made.repo.createAdvert('org-1', {
+      originalPath: original, width: 1000, height: 800, originalAi: false, look: 'studio', shape: 'portrait',
+      kind: 'advert', holdId: 'hold-1', startedAt, words: null,
+    });
+    return { ...made, row };
+  };
+  const REQUEST = { ...BODY, brandColour: '#1F5F5B' };
+  const CALL = { provider: 'fal', endpoint: 'google/nano-banana-3/edit', costUsd: 0.0684 };
+  const maker = () => ({
+    name: 'fal' as const,
+    make: vi.fn(async () => ({ image: await photo(1792, 2240, '#EEEEEE'), model: 'google/nano-banana-3/edit', calls: [CALL] })),
+  });
+
+  it('is off, and refuses to start, unless it and the words are switched on', async () => {
+    for (const flag of FLAGS) {
+      const { service, adverts, credits } = await uploaded();
+      delete process.env[flag];
+      credits.balance.mockClear();
+      await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('Not found');
+      const overview: any = await service.overview('org-1');
+      expect(overview.adverts ?? null).toBeNull();
+      expect(credits.balance).not.toHaveBeenCalled();
+      expect(credits.hold).not.toHaveBeenCalled();
+      process.env[flag] = 'true';
+    }
+  });
+
+  it('makes an advert as a photo of its own, with the words, and leaves the photo as it was', async () => {
+    const { adverts, service, rows, source, files, credits, usage } = await uploaded();
+    const before = { ...source };
+    const during: any = await adverts.start('org-1', 'p1', {
+      ...BODY,
+      words: { text: 'Fresh sourdough', line: '£4 a loaf', place: 'bottom', style: 'band', logo: false },
+    });
+    expect(during.adverts).toMatchObject({ demo: true, credits: { used: 0, limit: 150 } });
+    expect(during.adverts.looks.map((l: any) => [l.key, l.credits])).toEqual([['colour', 5], ['studio', 5], ['tabletop', 5], ['photo', 0]]);
+    expect(during.adverts.looks.map((l: any) => l.ground)).toEqual([null, expect.stringMatching(/^#/), expect.stringMatching(/^#/), null]);
+    expect(during.photos[0]).toMatchObject({
+      id: 'p2', canPost: false, advert: { look: 'studio', shape: 'portrait', label: 'Studio backdrop', wordsBelow: true }, edit: { status: 'EDITING' },
+    });
+    // a demo costs us nothing, and still takes its credits
+    expect(credits.hold).toHaveBeenCalledWith('org-1', 'photo-advert', 0);
+    const advert = rows.get('p2');
+    await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
+    await vi.waitFor(() => expect(credits.confirm).toHaveBeenCalledWith('org-1', 'hold-1'));
+    expect(credits.release).not.toHaveBeenCalled();
+    expect(usage.logDataCall).not.toHaveBeenCalled();
+    expect(source).toEqual(before);
+    expect(advert).toMatchObject({ editProvider: 'demo', wordsText: 'Fresh sourdough', wordsLine: '£4 a loaf' });
+    // its own copy, so deleting the photo leaves the advert whole
+    expect(advert.originalPath).not.toBe(source.originalPath);
+    await service.remove('org-1', 'p1');
+    expect(files.has(advert.originalPath)).toBe(true);
+    const post = await service.photoForPost('org-1', 'p2');
+    // the band of words is over the picture; a demo carries no AI label
+    expect(near(await pixelAt(post!.jpeg, 5, post!.height - 5), [0x1f, 0x5f, 0x5b])).toBe(true);
+    expect(post!.madeWithAi).toBe(false);
+    const done: any = await service.overview('org-1');
+    expect(done.photos[0]).toMatchObject({ madeWithAi: false, canPost: true, edit: { status: 'READY', demo: true } });
+  });
+
+  it('uses the touch-up of a very wide photo, under the smallest side for an upload once it fits', async () => {
+    const { adverts, service, rows, files } = makeService();
+    await service.upload('org-1', dataUrl(await photo(4000, 500)), 'org-1');
+    files.set('https://media.example/wide.jpeg', await photo(2048, 256, '#D9D2C0'));
+    Object.assign(rows.get('p1'), { editStatus: 'READY', useEdited: true, editedPath: 'https://media.example/wide.jpeg', editProvider: 'demo' });
+    await adverts.start('org-1', 'p1', BODY);
+    expect(rows.get('p2')).toMatchObject({ width: 2048, height: 256 });
+    await vi.waitFor(() => expect(rows.get('p2').editStatus).toBe('READY'));
+  });
+
+  it('asks for the AI label when AI made it, or had touched up the photo it came from', async () => {
+    const { adverts, service, rows, row, credits, usage, source, files } = await running();
+    const fal = maker();
+    await adverts.run('org-1', row, REQUEST, 'hold-1', fal);
+    expect(fal.make).toHaveBeenCalledWith(expect.objectContaining({ look: 'studio', shape: 'portrait', brandColour: '#1F5F5B' }));
+    expect(usage.logDataCall).toHaveBeenCalledWith('org-1', 'photo-advert', CALL);
+    expect(credits.confirm).toHaveBeenCalledWith('org-1', 'hold-1');
+    expect((await service.photoForPost('org-1', row.id))!.madeWithAi).toBe(true);
+
+    // no AI in the crop itself: the label follows the version it was made from
+    files.set('https://media.example/ai.jpeg', await photo(1000, 800, '#EEEEEE'));
+    Object.assign(source, { editStatus: 'READY', editProvider: 'gemini', editedPath: 'https://media.example/ai.jpeg', useEdited: true });
+    credits.hold.mockClear();
+    await adverts.start('org-1', 'p1', { look: 'photo', shape: 'square' });
+    const crop = [...rows.values()].at(-1);
+    await vi.waitFor(() => expect(crop.editStatus).toBe('READY'));
+    expect(crop).toMatchObject({ editProvider: 'ours', originalAi: true, editHoldId: null });
+    expect(credits.hold).not.toHaveBeenCalled();
+    expect((await service.photoForPost('org-1', crop.id))!.madeWithAi).toBe(true);
+    Object.assign(source, { useEdited: false });
+    await adverts.start('org-1', 'p1', { look: 'photo', shape: 'square' });
+    const plain = [...rows.values()].at(-1);
+    await vi.waitFor(() => expect(plain.editStatus).toBe('READY'));
+    expect((await service.photoForPost('org-1', plain.id))!.madeWithAi).toBe(false);
+  });
+
+  it('gives the credits back when it fails, says why, and still logs what was billed', async () => {
+    const { adverts, row, rows, files, credits, usage } = await running();
+    const kept = files.size;
+    await adverts.run('org-1', row, REQUEST, 'hold-1', {
+      name: 'fal',
+      make: async () => {
+        throw new AdvertMakerError('422 no', 'Our photo service wouldn’t make an advert from this photo.', [CALL]);
+      },
+    });
+    expect(usage.logDataCall).toHaveBeenCalledWith('org-1', 'photo-advert', CALL);
+    expect(credits.release).toHaveBeenCalledWith('org-1', 'hold-1');
+    expect(credits.confirm).not.toHaveBeenCalled();
+    expect(rows.get(row.id)).toMatchObject({ editStatus: 'FAILED', editError: 'Our photo service wouldn’t make an advert from this photo.', editCount: 0 });
+    expect(files.size).toBe(kept);
+  });
+
+  it('keeps nothing when the advert was deleted while being made, and only takes credits for what we paid for', async () => {
+    const failed = (calls: any[]) => async () => {
+      throw new AdvertMakerError('no longer wanted', 'x', calls);
+    };
+    const finished = (calls: any[]) => async () => ({ image: await photo(1792, 2240), model: 'm', calls });
+    for (const [make, settled] of [
+      [finished([CALL]), 'confirm'],
+      [finished([]), 'release'],
+      [failed([CALL]), 'confirm'],
+      [failed([{ ...CALL, costUsd: 0 }]), 'release'],
+    ] as const) {
+      const { adverts, service, row, files, credits } = await running();
+      const fal = maker();
+      let wanted: boolean[] = [];
+      fal.make.mockImplementationOnce((async ({ stillWanted }: any) => {
+        wanted = [await stillWanted()];
+        await service.remove('org-1', row.id);
+        wanted.push(await stillWanted());
+        return make();
+      }) as never);
+      await adverts.run('org-1', row, REQUEST, 'hold-1', fal);
+      expect(wanted).toEqual([true, false]);
+      expect(files.size).toBe(1);
+      expect(credits.confirm.mock.calls.length + credits.release.mock.calls.length).toBe(1);
+      expect(credits[settled]).toHaveBeenCalledWith('org-1', 'hold-1');
+    }
+  });
+
+  it('shows an advert in the look it was last made in, when making it again fails', async () => {
+    const { adverts, service, rows } = await uploaded();
+    await adverts.start('org-1', 'p1', { look: 'photo', shape: 'square' });
+    const advert = rows.get('p2');
+    await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
+    await adverts.start('org-1', 'p2', BODY);
+    advert.editStatus = 'EDITING';
+    await adverts.run('org-1', advert, REQUEST, 'hold-1', {
+      name: 'fal',
+      make: async () => {
+        throw new AdvertMakerError('x', 'No luck.');
+      },
+    });
+    const { photos } = (await service.overview('org-1')) as any;
+    expect(photos.find((p: any) => p.id === 'p2')).toMatchObject({ advert: { look: 'photo', shape: 'square', wordsBelow: false }, canPost: true });
+  });
+
+  it('keeps any words under the product, never over it', async () => {
+    const { adverts, service, rows } = await uploaded();
+    const words = { text: 'W'.repeat(PHOTO_WORDS_MAX), line: 'w'.repeat(PHOTO_WORDS_LINE_MAX), place: 'top' as const, style: 'band' as const, logo: false };
+    for (const shape of ['portrait', 'square'] as const) {
+      await adverts.start('org-1', 'p1', { look: 'studio', shape, words });
+      const advert = [...rows.values()].at(-1);
+      await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
+      const { jpeg, height } = (await service.photoForPost('org-1', advert.id))!;
+      const band = async (share: number) => near(await pixelAt(jpeg, 5, Math.round(height * share)), [0x1f, 0x5f, 0x5b]);
+      expect([await band(0.05), await band(PRODUCT_FOOT), await band(0.99)]).toEqual([false, false, true]);
+    }
+  });
+
+  it('changes nothing when the credits are refused, and gives them back when it can’t start', async () => {
+    const { adverts, repo, rows, files, credits } = await uploaded();
+    credits.hold.mockRejectedValueOnce(new Error('You don’t have enough AI credits left.'));
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('enough AI credits');
+    expect([rows.size, files.size]).toEqual([1, 1]);
+    expect(credits.release).not.toHaveBeenCalled();
+    repo.createAdvert.mockRejectedValueOnce(new Error('db down'));
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('db down');
+    expect([rows.size, files.size]).toEqual([1, 1]);
+    expect(credits.release).toHaveBeenCalledWith('org-1', 'hold-1');
+  });
+
+  it('holds what a real try should cost', async () => {
+    const { adverts, credits, repo } = await uploaded();
+    process.env.OURS_FAL_API_KEY = 'k';
+    // stop before anything runs: fal.ai is never called from a test
+    repo.createAdvert.mockRejectedValue(new Error('stop'));
+    for (const [look, usd] of [['studio', 0.1], ['tabletop', 0.1], ['colour', 0.02]] as const) {
+      await expect(adverts.start('org-1', 'p1', { look, shape: 'square' })).rejects.toThrow('stop');
+      expect(credits.hold).toHaveBeenLastCalledWith('org-1', 'photo-advert', expect.closeTo(usd, 5));
+    }
+  });
+
+  it('makes an advert again in place, keeping its words, up to its limit', async () => {
+    const { adverts, service, rows, credits, files } = await uploaded();
+    await adverts.start('org-1', 'p1', { ...BODY, words: { text: 'Now open', place: 'top', style: 'shade', logo: false } });
+    const advert = rows.get('p2');
+    await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
+    const first = advert.editedPath;
+    await adverts.start('org-1', 'p2', { look: 'colour', shape: 'square' });
+    await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
+    expect(rows.size).toBe(2);
+    expect(advert).toMatchObject({ advertLook: 'colour', advertShape: 'square', wordsText: 'Now open', editCount: 2 });
+    await vi.waitFor(() => expect(files.has(first)).toBe(false));
+    advert.editCount = MAX_EDITS_PER_PHOTO;
+    credits.hold.mockClear();
+    await expect(adverts.start('org-1', 'p2', BODY)).rejects.toThrow(`${MAX_EDITS_PER_PHOTO} times`);
+    // touch-ups start from the photo, not the advert
+    await expect(service.startEdit('org-1', 'p2', { kind: 'light' })).rejects.toThrow('This is an advert');
+    expect(credits.hold).not.toHaveBeenCalled();
+  });
+
+  it('waits for a touch-up, never starts the same advert twice, and stops at the photos a business may have', async () => {
+    const { adverts, repo, rows, source, credits } = await uploaded();
+    source.editStatus = 'EDITING';
+    source.editStartedAt = new Date();
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('being touched up');
+    await expect(adverts.start('org-1', 'nope', BODY)).rejects.toThrow('Photo not found');
+    Object.assign(source, { editStatus: 'READY', advertLook: 'studio', advertShape: 'portrait' });
+    // another request got there first
+    repo.startEdit.mockResolvedValueOnce(null);
+    await adverts.start('org-1', 'p1', BODY);
+    expect(credits.release).toHaveBeenCalledWith('org-1', 'hold-1');
+    credits.hold.mockClear();
+    source.editStatus = 'EDITING';
+    await adverts.start('org-1', 'p1', BODY);
+    expect(credits.hold).not.toHaveBeenCalled();
+    Object.assign(source, { editStatus: null, advertLook: null });
+    for (let i = 2; i <= MAX_PHOTOS; i++) rows.set(`x${i}`, { ...source, id: `x${i}` });
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow(`${MAX_PHOTOS} photos`);
+    expect(credits.hold).not.toHaveBeenCalled();
+  });
+
+  it('refuses words it can’t draw before anything is held', async () => {
+    const { adverts, credits } = await uploaded();
+    const words = { text: 'Party 🎉', place: 'top' as const, style: 'band' as const, logo: false };
+    await expect(adverts.start('org-1', 'p1', { ...BODY, words })).rejects.toThrow('We can’t draw “🎉”');
+    expect(credits.hold).not.toHaveBeenCalled();
+  });
+
+  it('gives a lost advert’s credits back, and logs that it may have cost us', async () => {
+    const { service, row, rows, credits, plans } = await running();
+    rows.get(row.id).editStartedAt = new Date(Date.now() - EDIT_STALE_AFTER_MS - 1000);
+    const overview: any = await service.overview('org-1');
+    expect(credits.releaseLost).toHaveBeenCalledWith('org-1', 'hold-1');
+    // and those of one deleted while it was stuck
+    expect(credits.releaseExpired).toHaveBeenCalledWith('org-1');
+    expect(plans.giveBack).not.toHaveBeenCalled();
+    expect(overview.photos[0].edit).toMatchObject({ status: 'FAILED', error: 'The advert took too long. Please try again.' });
+  });
+
+  it('stops real touch-ups at the daily limit on AI tools, and never the demo', async () => {
+    const { service, credits } = await uploaded();
+    await service.startEdit('org-1', 'p1', { kind: 'light' });
+    expect(credits.holdCost).not.toHaveBeenCalled();
+    const real = await uploaded();
+    process.env.OURS_GEMINI_API_KEY = 'g';
+    real.credits.holdCost.mockRejectedValueOnce(new Error('reached their limit for today'));
+    await expect(real.service.startEdit('org-1', 'p1', { kind: 'light' })).rejects.toThrow('limit for today');
+    expect(real.credits.holdCost).toHaveBeenCalledWith('org-1', 'photo-edit', PHOTO_EDIT_ESTIMATE_USD);
+    // refused before it started: the plan's touch-up goes back
+    expect(real.plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(real.source.editStatus).toBeNull();
+    // stop before anything runs: Google is never called from a test
+    real.repo.startEdit.mockRejectedValueOnce(new Error('stop'));
+    await expect(real.service.startEdit('org-1', 'p1', { kind: 'light' })).rejects.toThrow('stop');
+    expect(real.repo.startEdit).toHaveBeenCalledWith('org-1', 'p1', expect.objectContaining({ holdId: 'cost-1' }));
+    expect(real.credits.release).toHaveBeenCalledWith('org-1', 'cost-1');
+  });
+
+  it('counts a touch-up’s expected cost until its real one is logged, however it ends', async () => {
+    const { service, credits, usage, source } = await uploaded();
+    const used = (model: string) => [{ provider: 'google', model, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }];
+    const priced = used('gemini-nano-banana-3');
+    const done = (usages: any[]) => async () => ({ image: await photo(500, 500), model: 'm', usages, cutout: false });
+    const fails = (usages: any[], free?: boolean) => async () => {
+      throw new PhotoEditorError('no', 'No.', usages, free);
+    };
+    const cases: [() => Promise<any>, 'release' | 'releaseLost'][] = [
+      [done(priced), 'release'],
+      [fails(priced), 'release'],
+      // Google turned it away: nothing to pay
+      [fails([], true), 'release'],
+      // it may have been charged for, and we don't know how much: a timeout,
+      // a crash of our own, or a model we have no price for
+      [fails([]), 'releaseLost'],
+      [() => Promise.reject(new Error('crashed')), 'releaseLost'],
+      [done(used('a-model-without-a-price')), 'releaseLost'],
+    ];
+    for (const [edit, settled] of cases) {
+      const startedAt = new Date();
+      Object.assign(source, { editStatus: 'EDITING', editStartedAt: startedAt });
+      const logged: number[] = [];
+      credits[settled].mockImplementationOnce(async () => void logged.push(usage.logCall.mock.calls.length));
+      await service.runEdit('org-1', { ...source, editStartedAt: startedAt, editHoldId: 'cost-1' }, { kind: 'light', note: null }, undefined, { name: 'gemini', edit } as never);
+      expect(credits[settled]).toHaveBeenCalledWith('org-1', 'cost-1');
+      expect(credits.release.mock.calls.length + credits.releaseLost.mock.calls.length).toBe(1);
+      // the log comes first, so the daily limit never misses it
+      expect(logged).toEqual([usage.logCall.mock.calls.length]);
+      for (const call of [credits.release, credits.releaseLost, usage.logCall]) call.mockClear();
+    }
+  });
 });
 
 describe('erasing an organisation', () => {
@@ -1258,5 +1651,6 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
+    expect(deleted).toContain('oursCreditHold');
   });
 });

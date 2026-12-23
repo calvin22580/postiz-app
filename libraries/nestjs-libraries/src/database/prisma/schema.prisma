@@ -2001,6 +2001,8 @@ model OursAiUsage {
   createdAt        DateTime @default(now())
 
   @@index([organizationId, createdAt])
+  // the daily limit on paid AI tools, across every organisation
+  @@index([feature, createdAt])
   @@map("ours_ai_usage")
 }
 
@@ -2456,8 +2458,8 @@ model OursTrackedSearch {
 
 // Photo touch-ups (09/12/2026): the owner's own photos for their posts, and
 // the one AI touch-up each can have (Nano Banana 3, or the labelled demo
-// editor without a Gemini key). Only fixed touch-ups of a real photo, never a
-// picture made up from nothing. Files live in upstream storage; nothing
+// editor without a Gemini key). Always from a real photo, never a picture made
+// up from nothing; an advert is a photo of its own, made from a copy. Files live in upstream storage; nothing
 // reaches a post until the owner picks the photo for one and approves it.
 // Off unless OURS_PHOTO_EDITS=true. Erased with the organisation.
 enum OursPhotoEditStatus {
@@ -2474,7 +2476,8 @@ model OursPhoto {
   originalPath   String
   width          Int
   height         Int
-  // the latest touch-up asked for; null until the owner asks for one
+  // the latest touch-up asked for, or "advert"; null until the owner asks for
+  // one
   editKind       String?
   // what to remove or change, in the owner's words (the "remove" and "ask"
   // touch-ups only)
@@ -2484,7 +2487,8 @@ model OursPhoto {
   // runs, or after one fails)
   editedPath     String?
   editedKind     String?
-  // "gemini" or "demo", and the model that made the finished touch-up
+  // who made the finished touch-up or advert ("gemini", "fal", "demo", or
+  // "ours" for a plain crop), and the model
   editProvider   String?
   editModel      String?
   editError      String?
@@ -2492,6 +2496,9 @@ model OursPhoto {
   // the plan period the running touch-up was counted in, so one that never
   // finishes (a restart) goes back to the plan's allowance once
   editPeriod     String?
+  // the AI credits held for the running advert, or a touch-up's expected cost
+  // (ours_credit_hold), for the same reason
+  editHoldId     String?
   // touch-ups made of this photo so far (a failed one isn't counted)
   editCount      Int                  @default(0)
   // the version a post gets: the touch-up (true) or the original
@@ -2500,9 +2507,19 @@ model OursPhoto {
   // without AI: the words, "top" or "bottom", "band" or "shade"; no words and
   // no logo means nothing is drawn
   wordsText      String?
+  // a smaller line under the words
+  wordsLine      String?
   wordsPlace     String?
   wordsStyle     String?
   wordsLogo      Boolean              @default(false)
+  // "Turn this photo into an advert" (22/12/2026): an advert is a photo of
+  // its own, made from a copy of the photo it came from, with the look and
+  // shape it was last made in (null for the owner's own photos)
+  advertLook     String?
+  advertShape    String?
+  // the copy an advert was made from had already been touched up with AI, so
+  // every version of it keeps the "made with AI" label
+  originalAi     Boolean              @default(false)
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
@@ -2964,6 +2981,40 @@ model OursUsageOutbox {
   @@index([sentAt, nextAttemptAt])
   @@index([organizationId])
   @@map("ours_usage_outbox")
+}
+
+// AI credits (22/12/2026, ours/credits): one monthly pot a business spends on
+// the paid AI tools. Each job holds its credits here before any AI is called,
+// then confirms them when it works or releases them when it fails; a hold
+// that is never settled (a restart) stops counting once it expires. Touch-ups
+// hold no credits, only their expected cost. Counts and our expected cost
+// only, never content. Erased with the organisation.
+enum OursCreditHoldStatus {
+  HELD
+  CONFIRMED
+  RELEASED
+}
+
+model OursCreditHold {
+  id             String               @id @default(uuid())
+  organizationId String
+  // the tool, which is also its feature name in ours_ai_usage
+  tool           String
+  credits        Int
+  // the plan's allowance period it counts in, as in ours_usage_counter
+  period         String
+  // what the job is expected to cost us, so running jobs count towards the
+  // daily limit across every business
+  estimateUsd    Decimal              @db.Decimal(12, 6)
+  status         OursCreditHoldStatus @default(HELD)
+  expiresAt      DateTime
+  settledAt      DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId, period])
+  @@index([status, createdAt])
+  @@map("ours_credit_hold")
 }
 
 // OURS (2026-12-22): the guided first week of a new sign-up

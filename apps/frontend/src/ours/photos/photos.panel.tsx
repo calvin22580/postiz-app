@@ -2,7 +2,8 @@
 // OURS: "Your photos" on the weekly posts screen (photo touch-ups). The owner
 // adds their own photos, can ask for one touch-up at a time (from a list, or
 // in their own words), sees it next to the original and chooses which version
-// their posts get, with words and a logo on it if they like. Each post below
+// their posts get, with words and a logo on it if they like. A photo can also
+// be turned into an advert, which joins the photos. Each post below
 // can then use one of these photos instead of its graphic. Hidden unless
 // photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
@@ -13,17 +14,19 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { Badge, Notice } from '@gitroom/frontend/ours/photos/photo.ui';
 import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
+import { AdvertDetail, PhotoAdvertCard } from '@gitroom/frontend/ours/photos/photo.advert';
 import {
   editedLabel,
   isOtherBusiness,
   Photo,
   photoShown,
+  PhotosOn,
   PhotosOverview,
+  SendPhoto,
   usePhotos,
 } from '@gitroom/frontend/ours/photos/photos.hooks';
-
-type Ready = Extract<PhotosOverview, { on: true }>;
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -33,21 +36,12 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: string }> = ({
-  children,
-  tone = 'plain',
-  testId,
-}) => (
-  <div
-    data-testid={testId}
-    className={clsx(
-      'rounded-[10px] border px-[14px] py-[10px] text-[14px] leading-[1.6]',
-      tone === 'plain' ? 'border-newBorder bg-newBgColorInner' : 'border-amber-500/40 bg-amber-500/10'
-    )}
-  >
-    {children}
-  </div>
-);
+// for screen readers, which can't see that it is still being made
+const tileState = (p: Photo) => {
+  if (p.edit?.status === 'EDITING') return p.advert ? ', being made' : ', being touched up';
+  if (!p.canPost) return ', not made';
+  return p.useEdited && !p.advert ? ', touched up' : '';
+};
 
 const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ photo, selected, onSelect }) => {
   const editing = photo.edit?.status === 'EDITING';
@@ -56,7 +50,7 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`Photo added ${newDayjs(photo.createdAt).format('DD/MM/YYYY')}${photo.useEdited ? ', touched up' : ''}`}
+      aria-label={`${photo.advert ? 'Advert' : 'Photo'} added ${newDayjs(photo.createdAt).format('DD/MM/YYYY')}${tileState(photo)}`}
       data-testid="photo-tile"
       className={clsx(
         'relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[12px] border bg-newBgColorInner',
@@ -64,9 +58,9 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
       )}
     >
       <img src={photoShown(photo)} alt="" className="h-full w-full object-cover" />
-      {photo.useEdited && (
+      {(photo.advert || photo.useEdited) && (
         <span className="absolute bottom-[4px] left-[4px] rounded-full bg-black/70 px-[7px] py-[1px] text-[11px] text-white">
-          Touched up
+          {photo.advert ? 'Advert' : 'Touched up'}
         </span>
       )}
       {editing && <span className="absolute inset-0 bg-white/50 animate-pulse" aria-hidden="true" />}
@@ -74,7 +68,7 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
   );
 };
 
-const AddPhoto: FC<{ data: Ready; onAdded: (next: PhotosOverview) => void }> = ({ data, onAdded }) => {
+const AddPhoto: FC<{ data: PhotosOn; onAdded: (next: PhotosOverview) => void }> = ({ data, onAdded }) => {
   const fetch = useFetch();
   const input = useRef<HTMLInputElement>(null);
   const [ownPhoto, setOwnPhoto] = useState(false);
@@ -169,11 +163,7 @@ const Version: FC<{
     <figcaption className="flex flex-wrap items-center justify-between gap-[8px]">
       <span className="flex flex-wrap items-center gap-[8px] text-[14px] font-[600]">
         {title}
-        {badge && (
-          <span className="rounded-full border border-newBorder px-[8px] py-[1px] text-[12px] font-[500] text-textItemBlur" data-testid={`${testId}-badge`}>
-            {badge}
-          </span>
-        )}
+        {badge && <Badge testId={`${testId}-badge`}>{badge}</Badge>}
       </span>
       {src &&
         (used ? (
@@ -189,11 +179,13 @@ const Version: FC<{
   </figure>
 );
 
-const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOverview) => void }> = ({
-  photo,
-  data,
-  onChanged,
-}) => {
+const PhotoDetail: FC<{
+  photo: Photo;
+  data: PhotosOn;
+  onChanged: (next?: PhotosOverview) => void;
+  // an advert made from this photo has joined the photos
+  onAdvert: (next: PhotosOverview) => void;
+}> = ({ photo, data, onChanged, onAdvert }) => {
   const fetch = useFetch();
   const [kind, setKind] = useState<string>(photo.edit?.kind || data.kinds[0].key);
   const [note, setNote] = useState('');
@@ -210,24 +202,25 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
 
-  const send = async (path: string, init: RequestInit, fallback: string) => {
+  const send: SendPhoto = async (path, init, fallback) => {
     setBusy(true);
     setError(null);
     const res = await fetch(path, init).catch((): null => null);
     setBusy(false);
     if (!res) {
       setError(fallback);
-      return false;
+      return null;
     }
     if (!res.ok) {
       setError((await readError(res)) || fallback);
       // gone: deleted meanwhile, or a switch to another business in another
       // tab, which reading the photos again shows
       if (res.status === 404) onChanged();
-      return false;
+      return null;
     }
-    onChanged(await res.json());
-    return true;
+    const next: PhotosOverview = await res.json();
+    onChanged(next);
+    return next;
   };
 
   const takesNote = chosen.key === 'remove' || chosen.key === 'ask';
@@ -256,8 +249,18 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   const remove = () =>
     send(`/ours/photos/${photo.id}`, { method: 'DELETE' }, 'We couldn’t delete this photo. Please try again.');
 
-  return (
-    <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[16px]" data-testid="photo-detail">
+  const advert = {
+    photo,
+    words: data.words,
+    brandColour: data.brandColour,
+    full: data.photos.length >= data.maxPhotos,
+    maxPhotos: data.maxPhotos,
+    busy,
+    send,
+  };
+
+  const versions = (
+    <>
       <div className="flex flex-wrap gap-[16px]">
         <Version
           title="Your photo"
@@ -292,9 +295,9 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
         <Notice testId="photo-editing-again">Touching up your photo again. The earlier touch-up stays until the new one is ready.</Notice>
       )}
       {photo.edit?.status === 'FAILED' && photo.edit.error && (
-        <div role="alert" data-testid="photo-edit-failed">
-          <Notice>{photo.edit.error}</Notice>
-        </div>
+        <Notice role="alert" testId="photo-edit-failed">
+          {photo.edit.error}
+        </Notice>
       )}
 
       <div className="flex flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]">
@@ -430,9 +433,17 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
         </p>
       </div>
 
+      {data.adverts && <PhotoAdvertCard {...advert} options={data.adverts} onStarted={onAdvert} />}
+
       {data.words && (
         <PhotoWordsForm photo={photo} options={data.words} brandColour={data.brandColour} busy={busy} send={send} />
       )}
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[16px]" data-testid="photo-detail">
+      {photo.advert ? <AdvertDetail {...advert} options={data.adverts} /> : versions}
 
       {error && (
         <div role="alert" className="text-[14px]" data-testid="photo-error">
@@ -443,7 +454,10 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
       <div className="flex flex-wrap items-center gap-[12px]">
         {confirmDelete ? (
           <>
-            <span className="text-[14px]">Delete this photo? Posts waiting for approval go back to their graphic.</span>
+            <span className="text-[14px]">
+              Delete this {photo.advert ? 'advert' : 'photo'}? Posts waiting for approval go back to their graphic.
+              {photo.advert && photo.edit?.status === 'EDITING' && ' It’s still being made, so its credits may not come back.'}
+            </span>
             <SecondaryButton onClick={remove} disabled={busy} testId="photo-delete-confirm">
               Delete
             </SecondaryButton>
@@ -453,7 +467,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
           </>
         ) : (
           <button type="button" className="text-[14px] text-textItemBlur underline" onClick={() => setConfirmDelete(true)} data-testid="photo-delete">
-            Delete photo
+            Delete {photo.advert ? 'advert' : 'photo'}
           </button>
         )}
       </div>
@@ -480,6 +494,21 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
     }
     previous.current = fingerprint;
   }, [fingerprint]);
+
+  // what a failed touch-up or advert gives back lands just after it says
+  // it failed, so what's used is read once more when nothing is being made
+  const failed =
+    data?.on && !data.photos.some((p) => p.edit?.status === 'EDITING')
+      ? data.photos
+          .filter((p) => p.edit?.status === 'FAILED')
+          .map((p) => `${p.id}:${p.version}`)
+          .join(',')
+      : '';
+  useEffect(() => {
+    if (!failed) return;
+    const check = setTimeout(() => void mutate(), 1500);
+    return () => clearTimeout(check);
+  }, [failed]);
 
   // switched to another business in another tab or window: nothing here is
   // that business's, so nothing is shown or changed until a reload
@@ -514,6 +543,8 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
             Use your own photos in your posts. You can ask for a touch-up: we only ever improve the photo you took,
             we never make one up.
+            {data.adverts &&
+              ' You can also turn a photo of something you sell into an advert, where only the setting around it is made for you.'}
           </p>
         </div>
         <span className="text-[13px] text-textItemBlur" data-testid="photos-allowance">
@@ -589,7 +620,19 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
         />
       )}
 
-      {selected && <PhotoDetail key={selected.id} photo={selected} data={data} onChanged={changed} />}
+      {selected && (
+        <PhotoDetail
+          key={selected.id}
+          photo={selected}
+          data={data}
+          onChanged={changed}
+          onAdvert={(next) => {
+            // show the new advert being made
+            const made = next.on && next.photos.find((p) => p.advert && !data.photos.some((old) => old.id === p.id));
+            if (made) setSelectedId(made.id);
+          }}
+        />
+      )}
     </section>
   );
 };
