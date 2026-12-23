@@ -22,8 +22,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <p>
         This policy explains what personal data {name} collects, why, how long
         we keep it, who we share it with and the rights you have. {name} is an
-        AI social media service for UK small businesses: it reads your
-        business&apos;s public website, drafts posts for you, and publishes
+        AI social media service: it reads your public website, drafts posts for you, and publishes
         them to the social media accounts you connect, only after you approve
         them.
       </p>
@@ -96,8 +95,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <List>
           <li>
             <strong>Account details:</strong> your name, email address,
-            password (stored only in scrambled, hashed form), your business or
-            organisation name, and the team members you invite.
+            password (stored only in scrambled, hashed form), the name of your
+            business or organisation (or your own, if you use {name} for
+            yourself), and the team members you invite.
           </li>
           <li>
             <strong>Preferences:</strong> your time zone, date and clock
@@ -438,7 +438,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             its own privacy policy
           </a>
           . Stripe also asks for your billing address. We give Stripe your
-          email address and a reference for your business. From what Stripe
+          email address and a reference for your account. Before you add a
+          card we ask which country you are in, because tax and where we can
+          offer plans depend on it. We suggest one from your internet
+          connection, and keep the one you choose. From what Stripe
           and Autumn tell us, we keep only your plan, your usage allowances, the
           currency you pay in, Stripe&apos;s reference numbers for you and your
           subscription, and the status, amounts and dates of your payments,
@@ -1006,6 +1009,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           standard contractual clauses. Email {email} for details of the
           safeguard for a particular provider.
         </p>
+        <p>
+          If you use {name} from outside the UK, your data comes to us in the
+          UK, and to the providers in section 6 in the places listed there.
+        </p>
       </Section>
 
       <Section id="retention" title="8. How long we keep it">
@@ -1108,7 +1115,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             ico.org.uk/make-a-complaint
           </a>{' '}
-          or on 0303 123 1113.
+          or on 0303 123 1113. If you live outside the UK, you may also be able to
+          complain to the data protection authority where you live.
         </p>
       </Section>
 
@@ -1157,8 +1165,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="children" title="13. Children">
         <p>
-          {name} is a service for businesses. It is not meant for anyone under
-          18, and we do not knowingly collect children&apos;s data through it.
+          {name} is for adults. It is not meant for anyone under 18, and we do not knowingly collect children&apos;s data through it.
         </p>
       </Section>
 

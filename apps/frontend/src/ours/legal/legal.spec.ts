@@ -470,10 +470,13 @@ describe('launch wording', () => {
     expect(on).toContain('14-day free trial');
     expect(on).toContain('renews automatically each month until you cancel it');
     // the free trial takes a card and charges at the end
-    expect(on).not.toContain('You do not');
+    expect(on).not.toContain('need a payment card');
     expect(on).toContain('add a payment card to start it and pay nothing during it');
     expect(on).toContain('automatically, then every month, unless you cancel before the');
-    expect(on).toContain('about 7 days before');
+    expect(on).toContain('8 to 5');
+    // 14 days, in the words of the plan screen (autumn/agreement.ts)
+    expect(on).toContain('Full refund in the first 14 days');
+    expect(on).toContain('Cancel for a full refund');
     expect(on).toContain('If your trial started without a card, it');
     expect(on).toContain('cancel at any time on the Plan page');
     expect(on).toContain('at least 30 days before a new price applies');
@@ -482,5 +485,18 @@ describe('launch wording', () => {
     expect(on).toContain('still try to publish posts you have');
     // the price itself lives on the Plan page, never in the terms
     expect(on).not.toMatch(/[£€$]\d+/);
+  });
+
+  // OURS (2026-12-23)
+  it('terms are for anyone, and a private customer keeps their legal rights', () => {
+    const html = render(TermsOfService, legalFacts({})).replace(/\s+/g, ' ');
+    expect(html).toContain('for a business, an organisation or yourself');
+    expect(html).not.toContain('is for businesses');
+    // the limits come after the heading for business customers only
+    const [privately, business] = html.split('id="liability"')[1].split('for a business or organisation</p>');
+    expect(privately).toContain('The limits below do not apply to you.');
+    expect(privately).not.toContain('£100');
+    expect(business).toContain('£100');
+    expect(html).toContain('courts of the country you live in');
   });
 });

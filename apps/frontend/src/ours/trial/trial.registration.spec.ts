@@ -109,7 +109,7 @@ const fillCompleteForm = (values: {
   password?: string;
 }) => {
   const code = screen.getByLabelText('Verification code') as HTMLInputElement;
-  const company = screen.getByLabelText('Business name') as HTMLInputElement;
+  const company = screen.getByLabelText('Business name, or your own') as HTMLInputElement;
   const password = screen.getByLabelText('Password') as HTMLInputElement;
   if (values.code !== undefined) {
     fireEvent.change(code, { target: { value: values.code } });
@@ -978,7 +978,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     await advanceToCompleteStep('owner@example.invalid');
     const form = screen.getByTestId('trial-complete').querySelector('form')!;
     const code = screen.getByLabelText('Verification code') as HTMLInputElement;
-    const company = screen.getByLabelText('Business name') as HTMLInputElement;
+    const company = screen.getByLabelText('Business name, or your own') as HTMLInputElement;
     const password = screen.getByLabelText('Password') as HTMLInputElement;
 
     await act(async () => {
@@ -1096,7 +1096,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
       (screen.getByLabelText('Verification code') as HTMLInputElement).value
     ).toBe('');
     expect(
-      (screen.getByLabelText('Business name') as HTMLInputElement).value
+      (screen.getByLabelText('Business name, or your own') as HTMLInputElement).value
     ).toBe('');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe(
       ''
