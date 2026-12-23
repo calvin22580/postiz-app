@@ -887,10 +887,14 @@ describe('AutumnRepository', () => {
     await repository.save(org, saved('trialing', trial), near);
     expect(held.row).toMatchObject({ reminderAt: new Date(+ends - 10 * 60_000) });
     expect(await repository.claimReminder(org, new Date(+near + 60_000))).toBe(false);
-    // never tried again for a payment that has passed, or on a row set aside
     held.row = ready({ ...trial, reminderFrom: null, reminderAt: at });
+    // its time has passed: due only so the plan is read again
     expect(await repository.claimReminder(org, new Date(+ends + 1))).toBe(true);
-    expect(held.row).toMatchObject({ reminderAt: null });
+    expect(held.row).toMatchObject({ reminderAt: new Date(+ends + 1 + 30 * 60_000) });
+    // never sooner than a send can take
+    held.row = ready({ ...trial, reminderFrom: null, reminderAt: at });
+    await repository.claimReminder(org, new Date(+ends - 20_000));
+    expect(held.row).toMatchObject({ reminderAt: new Date(+ends + 40_000) });
     held.row = ready({ ...trial, state: 'closed', reminderFrom: null, reminderAt: at });
     expect(await repository.claimReminder(org, at)).toBe(false);
   });
@@ -905,16 +909,36 @@ describe('AutumnRepository', () => {
     await repository.save(org, saved('trialing', { trialEndsAt: sooner, periodEnd: sooner }), new Date(now + 1000));
     expect(held.row).toMatchObject({ reminderAt: new Date(+sooner - 7.5 * day) });
     expect(warn).not.toHaveBeenCalled();
-    // still waiting when the payment's time came, whichever write sees it first
+    // one being tried again is left alone by a read, and moves with its payment too
+    await repository.claimReminder(org, new Date(+sooner - 7 * day));
+    const again = (held.row as { reminderAt: Date }).reminderAt;
+    expect(+again).toBe(+sooner - 7 * day + 30 * 60_000);
+    await repository.save(org, saved('trialing', { trialEndsAt: sooner, periodEnd: sooner }), new Date(+sooner - 7 * day + 1));
+    expect(held.row).toMatchObject({ reminderAt: again });
+    await repository.save(org, saved('trialing', { trialEndsAt: ends, periodEnd: ends }), new Date(+sooner - 7 * day + 2));
+    expect(held.row).toMatchObject({ reminderAt: new Date(+ends - 7.5 * day) });
+    // still waiting when the payment's time came: said once, and only when it was taken
     const waiting = { status: 'trialing', trialEndsAt: sooner, periodEnd: sooner, reminderFrom: null, reminderAt: at };
-    const after = new Date(+sooner + 1);
+    const [after, next] = [new Date(+sooner + 1), new Date(+sooner + 30 * day)];
+    for (const [extra, plan] of [
+      [{}, saved('none')], [{}, saved('canceling', { trialEndsAt: sooner, periodEnd: sooner })],
+      [{}, saved('past_due', { trialEndsAt: sooner, periodEnd: next })], [{}, saved('trialing', { trialEndsAt: ends, periodEnd: ends })],
+      [{ paidFrom: at, refundAskedAt: at }, saved('active', { trialEndsAt: sooner, periodEnd: next })],
+    ] as const) {
+      held.row = ready({ ...waiting, ...extra });
+      await repository.save(org, plan, after);
+    }
+    expect(warn).not.toHaveBeenCalled();
     held.row = ready(waiting);
     await repository.claimReminder(org, after);
-    await repository.save(org, saved('active', { trialEndsAt: sooner, periodEnd: new Date(+sooner + 30 * day) }), after);
-    expect(warn.mock.calls).toEqual([[`Autumn notices: the payment reminder for ${org} never went out, and the payment's date has passed.`]]);
-    held.row = ready(waiting);
-    await repository.save(org, saved('active', { trialEndsAt: sooner, periodEnd: new Date(+sooner + 30 * day) }), after);
-    expect(warn).toHaveBeenCalledTimes(2);
+    // Autumn hasn't moved on yet
+    await repository.save(org, saved('trialing', { trialEndsAt: sooner, periodEnd: sooner }), after);
+    expect(warn).not.toHaveBeenCalled();
+    for (const later of [2, 3]) {
+      await repository.save(org, saved('active', { trialEndsAt: sooner, periodEnd: next }), new Date(+sooner + later));
+    }
+    expect(warn.mock.calls).toEqual([[`Autumn notices: the payment reminder for ${org} never went out, and the payment has been taken.`]]);
+    expect(held.row).toMatchObject({ reminderAt: null });
   });
 
   it('finds the reminders that are due, soonest first', async () => {
