@@ -17,7 +17,7 @@ Money questions are answered on Plan and usage and in the terms. Only the welcom
 
 ## Who gets it
 
-Only the owner (SUPERADMIN) of a workspace that came through the public sign-up on or after the start day, with `OURS_BILLING_MODE=autumn`. Free trials carried over from before never see it. For everyone else the API answers `{ "on": false }` and the app is as it was.
+Only the owner (SUPERADMIN) of a workspace that came through the public sign-up or an owner invitation on or after the start day, with `OURS_BILLING_MODE=autumn`. Free trials carried over from before never see it. For everyone else the API answers `{ "on": false }` and the app is as it was.
 
 ## Settings (backend, frontend and orchestrator get the same ones)
 

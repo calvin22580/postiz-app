@@ -227,8 +227,10 @@ class ReleaseTest(unittest.TestCase):
         shutil.copy(HERE / "prisma-push.sh", folder)
         shutil.copy(HERE.parents[2] / "package.json", self.root)
         (self.root / "bash").symlink_to("/bin/bash")
-        (self.root / "node").symlink_to(shutil.which("node"))
+        for name in ["node", "mkdir", "tee"]:
+            (self.root / name).symlink_to(shutil.which(name))
         for name, script in {
+            "sleep": 'echo "sleep $*" >> calls',
             "redis-server": "echo redis >> calls",
             "nginx": "echo nginx >> calls",
             "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "pm2 $*" >> calls',
@@ -258,7 +260,8 @@ class ReleaseTest(unittest.TestCase):
         def start(**env):
             return subprocess.run(
                 ["/bin/bash", str(HERE / "start.sh")], cwd=self.root, capture_output=True,
-                text=True, env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false", **env},
+                text=True, env={"PATH": str(self.root), "PM2_HOME": str(self.root / "pm2-home"),
+                                "OURS_HOSTED_TRIAL_GUARD": "false", **env},
             )
 
         # OURS (2026-12-18): the production Worker supplies no boot ID. A
@@ -275,8 +278,12 @@ class ReleaseTest(unittest.TestCase):
                 result = start(FAIL=fail)
                 self.assertEqual(result.returncode, status, result.stderr)
                 if fail in ("prisma", "@prisma/client"):
-                    self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
-                self.assertEqual(calls.read_text().splitlines(), steps[:count])
+                    # OURS (2026-12-23): also kept for the Worker to read.
+                    for output in [result.stdout, (self.root / "pm2-home/logs/schema-push.log").read_text()]:
+                        self.assertIn(f"Expected pinned and installed {fail}", output)
+                # A failed push waits, so that its output can be read.
+                waited = ["sleep 10"] if fail else []
+                self.assertEqual(calls.read_text().splitlines(), steps[:count] + waited)
 
     def test_every_deploy_route_runs_the_release_gate(self):
         # OURS (2026-12-19): the build command and pnpm run deploy run the release gate.
