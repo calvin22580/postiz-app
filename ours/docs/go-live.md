@@ -231,6 +231,10 @@ afterwards, every charge failed with "No such product".
    `OURS_TRIAL_CODE_CAP`, then
    `FIRST_FIVE_CONFIRMED=true AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`.
    It must print `first-five+autumn-live-sales`.
+   For the guided first week, the same pull request also publishes its privacy
+   wording (`"firstWeek": true`, approved by Calvin 22/12/2026) and sets its
+   first settings: `guided-first-week.md`, "Switching on". Deploy kanosena.com
+   just before, so both sites say it. Its reminders can follow later.
 7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
    count as the same address and get no trial. Start the trial with a real card:

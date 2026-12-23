@@ -11,6 +11,7 @@ import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
+import { registeredRedirect } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-22): sign-in from Claude Code
 import type { ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
 import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
 import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeCloudCode, consumeConnectorGrant, isConnectorToken, type ConnectorAccess } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
@@ -401,7 +402,7 @@ export class OAuthService {
     // except a public one (HubSpot), which has no secret and needs PKCE too
     if (app.dynamic) {
       const registered: string[] = JSON.parse(app.redirectUris || '[]');
-      if (!options?.redirectUri || !registered.includes(options.redirectUri)) {
+      if (!registeredRedirect(registered, options?.redirectUri)) { // OURS (2026-12-22): any port on the owner's own computer
         throw new HttpException('Invalid redirect_uri', HttpStatus.BAD_REQUEST);
       }
     }
