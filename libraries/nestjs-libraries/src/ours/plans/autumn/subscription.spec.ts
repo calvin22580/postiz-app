@@ -189,6 +189,16 @@ describe('AutumnSubscription.overview', () => {
     expect(customers.keep).not.toHaveBeenCalled();
   });
 
+  it('says a saved plan is ending when Autumn is away, unpaid ones too', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const [status, ending, shown] of [
+      ['canceling', false, true], ['past_due', true, true], ['past_due', false, false], ['active', true, false],
+    ] as const) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, ending, periodEnd: new Date(now + 30 * day) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status, ending: shown, current: false });
+    }
+  });
+
   it('sets up a pending workspace now, and says so while it is not done', async () => {
     const { subscription, customers } = service({ state: 'pending' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'setting-up' });

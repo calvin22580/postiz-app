@@ -7,19 +7,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
-import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { trialOnlyMode } from '../plans.config';
+import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
 const EMAIL_TIMEOUT = 5000;
 
 const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
+
+// A date in the configured locale and time zone (DD/MM/YYYY for en-GB), as
+// formatDay in plan.service.ts, which can't be imported from here.
+const planDate = (date: Date) =>
+  new Intl.DateTimeFormat(pricingDisplay().locale, {
+    timeZone: captionTimezone(), day: '2-digit', month: '2-digit', year: 'numeric',
+  }).format(date);
 
 export type PlanNotice = { subject: string; lines: string[]; action: string; email: boolean };
 
@@ -39,10 +40,11 @@ export function planNotice(before: PlanMoment, plan: PlanMoment): PlanNotice | n
     };
   }
   if (plan.ending && !before.ending) {
-    const trial = inTrialPeriod(plan);
-    const end = plan.periodEnd ?? plan.trialEndsAt;
-    const when = end ? `on ${dayjs(end).tz(captionTimezone()).format('DD/MM/YYYY')}` : 'at the end of this period';
     const unpaid = plan.status === 'past_due';
+    // a payment has been tried, so the trial is over whatever its dates say
+    const trial = !unpaid && inTrialPeriod(plan);
+    const end = plan.periodEnd ?? plan.trialEndsAt;
+    const when = end ? `on ${planDate(end)}` : 'at the end of this period';
     return {
       subject: 'Your Standard plan has been cancelled',
       lines: [
@@ -87,16 +89,17 @@ export class AutumnNotices {
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
   async changed(organizationId: string, before: PlanMoment, plan: PlanMoment) {
-    const notice = planNotice(before, plan);
-    if (!notice) return;
+    let notice: PlanNotice | null = null;
     try {
+      notice = planNotice(before, plan);
+      if (!notice) return;
       if (await this.repository.closure(organizationId)) return;
       await this.notifications.inAppNotification(
         organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '));
     } catch {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }
-    if (notice.email) await this.email(organizationId, notice);
+    if (notice?.email) await this.email(organizationId, notice);
   }
 
   private async email(organizationId: string, notice: PlanNotice) {
