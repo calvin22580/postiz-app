@@ -1008,7 +1008,7 @@ describe('our own steps', () => {
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
     expect(out.month.ideas.map((i) => [i.id, i.added])).toEqual([['i01', []]]);
-    expect(out.doubts.map((d) => [d.key, d.problem]).slice(0, 2)).toEqual([['i01:facebook', 'unsupported: "full". Not in the facts.'], ['month', 'a post says this, and it isn’t in the facts: Algae is a plant.']]);
+    expect(out.doubts.map((d) => [d.key, d.problem]).slice(0, 2)).toEqual([['i01:facebook', 'unsupported: "full". Not in the facts.'], ['month', 'We say this in a post, and it didn’t come from you: Algae is a plant.']]);
   });
 
   it('shows the owner, once, what the posts say that came from neither them nor the plan', async () => {
@@ -1167,7 +1167,7 @@ describe('the Managed Agents version', () => {
     expect(out.checkUsages.length).toBe(1);
     expect(out.steps?.[0].note).toContain('graded: needs_revision;');
     expect(out.month.ideas.map((i) => [i.id, i.added])).toEqual([['i01', ['Green streaks are algae.']]]);
-    expect(out.doubts.map((d) => d.problem)).toEqual(['a post says this, and it isn’t in the facts: Algae is a plant.']);
+    expect(out.doubts.map((d) => d.problem)).toEqual(['We say this in a post, and it didn’t come from you: Algae is a plant.']);
     expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
     expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
   });

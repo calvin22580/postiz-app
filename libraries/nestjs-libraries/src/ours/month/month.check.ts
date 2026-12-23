@@ -874,7 +874,7 @@ export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
 // but couldn't place, goes with them, so that the owner still sees it.
 export const doubtsLeft = (month: Month, gone: Set<string>, doubts: MonthProblem[], outside: MonthOutside[]): MonthProblem[] => [
   ...doubts.filter((d) => !gone.has(d.key) && (d.key === 'month' || month.ideas.some((i) => d.key.split(':')[0] === i.id))),
-  ...outside.filter((o) => o.key === 'month').map((o) => ({ key: o.key, problem: `a post says this, and it isn’t in the facts: ${o.says}`, hard: false })),
+  ...outside.filter((o) => o.key === 'month').map((o) => ({ key: o.key, problem: `We say this in a post, and it didn’t come from you: ${o.says}`, hard: false })),
 ];
 
 const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];
