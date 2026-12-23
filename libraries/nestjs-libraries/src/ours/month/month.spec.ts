@@ -646,6 +646,18 @@ describe('what makes a page dull', () => {
     expect(wrote(tail(14, 'The one for the shed is in at 30C, a 2-3 bed job. We check them all.'))).not.toMatch(/in or open|starts "One for"|tell the reader/);
   });
 
+  it('counts a turn of phrase that none of its own posts would use', () => {
+    const wrote = (line: string, own: string[] = [], many = 3) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(n < many ? `${name} on the roof. ${line}` : `${name} on the roof.`)] }))), { ...rules, pastPosts: theirs(own) }).join('\n');
+    const own = NAMES.map((name) => `${name} on the roof.`);
+    // one flag for one turn of phrase, however many words it runs to
+    expect(wrote('Kettle is on already, pet.', own).match(/is in 3 ideas and in none of its own posts/g)).toHaveLength(1);
+    expect(wrote('Kettle is on already, pet.', own)).toMatch(/"kettle is on" is in 3 ideas and in none of its own posts/);
+    expect(wrote('Kettle is on already, pet.')).toMatch(/"kettle is on" is in 3 ideas\n/);
+    expect(wrote('Kettle is on already, pet.', own, 2)).not.toMatch(/kettle/);
+    expect(wrote('Kettle is on already, pet.', [...own.slice(1), 'Kettle is on already, pet.'])).not.toMatch(/is in 3 ideas/);
+  });
+
   it('wants advice to start from the business', () => {
     const fourteen = (factIds: string[]) =>
       soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: 'useful', factIds, posts: [{ ...post(`${name} on the roof.`), factIds }] })))).join('\n');

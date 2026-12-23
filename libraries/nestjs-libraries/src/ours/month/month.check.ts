@@ -642,6 +642,23 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     .filter((x) => x.count > 2);
   for (const { phrase, count } of worn) add('month', `"${phrase}" is in ${count} ideas`);
 
+  // a turn of phrase of ours, post after post, that nobody there would type
+  const known = [...rules.facts.map((f) => f.value), ...past.map((p) => p.text)].map((t) => ` ${wordsOf(t).join(' ')} `).join('|');
+  const runs = new Map<string, number>();
+  for (const idea of ideas) {
+    const said = idea.posts.flatMap((p) => sentences(withoutTags(p.text))).flatMap((sentence) => {
+      const w = wordsOf(sentence);
+      return w.slice(2).map((x, i) => `${w[i]} ${w[i + 1]} ${x}`);
+    });
+    for (const run of new Set(said)) runs.set(run, (runs.get(run) || 0) + 1);
+  }
+  const ours = [...runs].filter(([run, count]) => count > 2 && !known.includes(` ${run} `));
+  for (const [run, count] of ours) {
+    // "in from 12" is the end of "we're in from"
+    if (ours.some(([other]) => other !== run && other.endsWith(` ${run.split(' ').slice(0, 2).join(' ')}`))) continue;
+    add('month', `"${run}" is in ${count} ideas${past.length ? ' and in none of its own posts' : ''}`);
+  }
+
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
     for (const f of factsOf(idea.factIds.slice(0, 1), rules).filter((f) => f.field !== SEASONAL_FIELD)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
