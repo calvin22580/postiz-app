@@ -60,8 +60,12 @@ export const reminderPayment = (
   if (!['trialing', 'active'].includes(plan.status)) return null;
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
-  // a month on in UTC, as Stripe counts
-  return plan.periodEnd && from && dayjs.utc(plan.periodEnd).add(1, 'month').toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
+  if (!plan.periodEnd || !from) return null;
+  // a month on in UTC, as Stripe counts; after 30 June it can be 31 July
+  const end = dayjs.utc(plan.periodEnd);
+  const next = end.add(1, 'month');
+  const latest = end.date() === end.daysInMonth() ? next.date(next.daysInMonth()) : next;
+  return latest.toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
@@ -371,16 +375,16 @@ export class AutumnRepository {
   }
 
   // True for the one worker that may send it now. It is due again in half an
-  // hour unless it is marked as sent, so one that fails is never lost and never
-  // holds up the others. Once the saved payment has passed, only a new read of
+  // hour, or sooner when the payment is near, unless it is marked as sent, so one
+  // that fails is never lost and never holds up the others. Once the saved payment has passed, only a new read of
   // the plan (save) can make one due.
   async claimReminder(organizationId: string, now = new Date()) {
     const row = await this.find(organizationId);
     if (row?.state !== 'ready' || !row.reminderAt || row.reminderAt > now) return false;
-    const again = new Date(+now + REMINDER_RETRY);
     const payment = reminderPayment(row, row);
+    const again = payment && payment > now ? new Date(Math.min(+now + REMINDER_RETRY, Math.ceil((+now + +payment) / 2))) : null;
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: payment && payment > again ? again : null },
+      where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: again },
     });
     return count === 1;
   }
