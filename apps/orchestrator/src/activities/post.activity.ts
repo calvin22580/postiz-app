@@ -603,7 +603,7 @@ export class PostActivity {
     digest = false,
     type: NotificationType = 'success'
   ) {
-    ({ subject, message } = await runNotice(this.publishDb, orgId, subject, message, type)); // OURS (2026-12-17, 2026-12-22): neutral timeout notice, and which post it is about
+    ({ subject, message } = await runNotice(this.publishDb, orgId, subject, message, type, (id) => this._integrationManager.getSocialIntegration(id))); // OURS (2026-12-17, 2026-12-22, 2026-12-23): neutral timeout notice, which post it is about, and a channel's own wording for a post that went out
     await this._notificationService.inAppNotification(
       orgId,
       subject,

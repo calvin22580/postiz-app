@@ -12,6 +12,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.se
 import { missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
 import { nameThePost, runNotice } from './delivery.notice';
+import { SandboxProvider } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.provider';
 import { recordRunFailure } from './failed.comment';
 import { holdBackForgotten, keepSearching, leaveUnsent } from './late.post';
 
@@ -175,6 +176,33 @@ describe('a notice', () => {
     expect(await notice('success')).toEqual({ subject: 'Subject', message: 'Failed.' });
     db.post.findFirst = async () => { throw new Error('database unavailable'); };
     expect(await notice('fail')).toEqual({ subject: 'Subject', message: 'Failed.' });
+  });
+
+  // QA R21-004
+  it('after a post went out, takes the channel’s own wording when it has one', async () => {
+    const row = { id: 'root', releaseURL: 'https://app/sandbox/root', integration: { providerIdentifier: 'sandbox' } };
+    const db = { post: { findFirst: vi.fn(async ({ where }: any) => (where.organizationId === 'org' ? row : null)) } };
+    const channels: Record<string, unknown> = {
+      sandbox: new SandboxProvider(),
+      example: {},
+    };
+    const sent = 'Your post has been published on Sandbox';
+    const notice = (subject = sent, org = 'org') =>
+      runNotice(db as any, org, subject, `${subject} at https://app/sandbox/root`, 'success', (id) => channels[id]);
+    expect(await notice()).toEqual({
+      subject: 'Sandbox test recorded',
+      message: 'Your test post was recorded on Sandbox. Nothing was published to a real account. See the test receipt at https://app/sandbox/root',
+    });
+    // another success notice, another business, a channel without its own wording
+    expect((await notice('Subject')).subject).toBe('Subject');
+    expect((await notice(sent, 'other')).subject).toBe(sent);
+    row.integration.providerIdentifier = 'example';
+    expect((await notice()).subject).toBe(sent);
+    // no lookup passed, or the post can't be read: upstream's notice
+    expect((await runNotice(db as any, 'org', sent, 'm', 'success')).subject).toBe(sent);
+    row.integration.providerIdentifier = 'sandbox';
+    db.post.findFirst.mockRejectedValue(new Error('database unavailable'));
+    expect((await notice()).subject).toBe(sent);
   });
 });
 

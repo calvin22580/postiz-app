@@ -27,13 +27,36 @@ export function nameThePost(message: string, content?: string | null) {
   return `${sentence(message)} The post: “${text.length > 60 ? text.slice(0, 60).trimEnd() + '…' : text}”`;
 }
 
+// OURS (2026-12-23): a channel can word its own notice for a post that went
+// out (QA R21-004: a Sandbox test is recorded, never published). The frozen
+// workflows word it "Your post has been published on …" for every channel.
+export type SentNotice = { sentNotice(releaseURL: string): { subject: string; message: string } };
+const hasSentNotice = (provider: unknown): provider is SentNotice =>
+  typeof (provider as Partial<SentNotice> | undefined)?.sentNotice === 'function';
+
+async function channelSentNotice(
+  db: PrismaClient, organizationId: string, id: string, provider: (identifier: string) => unknown
+) {
+  const post = await db.post.findFirst({
+    where: { organizationId, id },
+    select: { releaseURL: true, integration: { select: { providerIdentifier: true } } },
+  });
+  const channel = post?.integration && provider(post.integration.providerIdentifier);
+  return hasSentNotice(channel) ? channel.sentNotice(post?.releaseURL || '') : undefined;
+}
+
 // The workflows don't pass the post, but their run is named after it.
-export async function runNotice(db: PrismaClient, organizationId: string, subject: string, message: string, type: string) {
+export async function runNotice(
+  db: PrismaClient, organizationId: string, subject: string, message: string, type: string,
+  provider?: (identifier: string) => unknown
+) {
   const notice = deliveryNotice(subject, message, type);
-  if (type === 'success') return notice;
+  const sent = type === 'success' && subject.startsWith('Your post has been published on ');
+  if (type === 'success' && (!sent || !provider)) return notice;
   try {
     const { workflowId } = Context.current().info.workflowExecution;
     const id = workflowId.startsWith('post_') && await runRoot(db, organizationId, workflowId);
+    if (sent) return (id && provider && await channelSentNotice(db, organizationId, id, provider)) || notice;
     const post = id && await db.post.findFirst({ where: { organizationId, id }, select: { content: true } });
     return post ? { ...notice, message: nameThePost(notice.message, post.content) } : notice;
   } catch {

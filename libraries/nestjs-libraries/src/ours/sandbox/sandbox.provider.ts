@@ -119,6 +119,17 @@ export class SandboxProvider extends SocialAbstract implements SocialProvider {
     });
   }
 
+  // QA R21-004: the notice after a test post says it was recorded, never
+  // published (see sentNotice in apps/orchestrator/src/ours/delivery.notice.ts)
+  sentNotice(releaseURL: string) {
+    return {
+      subject: 'Sandbox test recorded',
+      message: `Your test post was recorded on Sandbox. Nothing was published to a real account.${
+        releaseURL ? ` See the test receipt at ${releaseURL}` : ''
+      }`,
+    };
+  }
+
   // Milestone 8: made-up results for a Sandbox post, so the "what worked"
   // screen can be tried before any real platform is connected. Every label
   // starts with "Simulated", which is how our results code (and anyone
