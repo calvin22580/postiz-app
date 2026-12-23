@@ -130,9 +130,11 @@ on `main`).
    so its inputs may differ from today's.)
 4. Within about 10 minutes the cron replaces the container. Wait for the cold
    start (2 to 5 minutes), then check that you can sign in, the calendar opens,
-   a Sandbox post publishes and an image uploads. In the app logs (README.md, "Logs") the
-   schema push must say "The database is already in sync with the Prisma schema"
-   (code from before 23/12/2026 doesn't copy any app logs).
+   a Sandbox post publishes and an image uploads. The apps start only once the
+   schema push has succeeded, so signing in also shows that it did. A
+   `<PREVIOUS>` whose `start.sh` writes `schema-push.log` shows it too, in the
+   app logs (README.md, "Logs"): "The database is already in sync with the
+   Prisma schema". An older one leaves no copy of that message.
 5. To release again later, revert the rollback commit on a branch and merge it.
 
 What the rollback keeps: every row the release wrote, in the new tables and in

@@ -78,8 +78,15 @@ describe('copying them into the Worker logs', () => {
 
   it('logs one line at a time, without colours', async () => {
     const stdout = new TextEncoder().encode('backend-out | \x1b[32mstarted\x1b[39m\n\nbackend-out | ready\n').buffer;
-    await copyAppLogs(container(async () => ({ output: async () => ({ stdout }) })));
+    await copyAppLogs(container(async () => ({ output: async () => ({ stdout, exitCode: 0 }) })));
     expect(log.mock.calls).toEqual([['backend-out | started'], ['backend-out | ready']]);
+  });
+
+  it('logs what arrived before the script was cut off, and says that it was', async () => {
+    const stdout = new TextEncoder().encode('backend-out | started\n').buffer;
+    await copyAppLogs(container(async () => ({ output: async () => ({ stdout, exitCode: 124 }) })));
+    expect(log.mock.calls).toEqual([['backend-out | started']]);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('gives up on a container that fails or never answers', async () => {

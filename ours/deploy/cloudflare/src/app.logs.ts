@@ -35,11 +35,12 @@ done`;
 // sooner, and what arrives before this gives up is still logged.
 export async function copyAppLogs(container: Container): Promise<void> {
   try {
-    const text = await Promise.race([
+    const { text, exitCode } = await Promise.race([
       read(container),
       scheduler.wait(GIVE_UP_MS).then(() => { throw new Error('No answer from the container'); }),
     ]);
     for (const line of text.split('\n')) if (line.trim()) console.log(line);
+    if (exitCode !== 0) throw new Error(`The script ended with status ${exitCode}`);
   } catch (err) {
     // A container that has just stopped can't be asked.
     if (container.running) console.warn('Could not read the app logs', err);
@@ -47,11 +48,11 @@ export async function copyAppLogs(container: Container): Promise<void> {
 }
 
 // Without the colours the app adds.
-async function read(container: Container): Promise<string> {
+async function read(container: Container): Promise<{ text: string; exitCode: number }> {
   const process = await container.exec(
     ['timeout', '-k', '5', String(SCRIPT_SECONDS), 'bash', '-c', newLines()],
     { stderr: 'ignore' }
   );
-  const { stdout } = await process.output();
-  return new TextDecoder().decode(stdout).replace(/\x1b\[[0-9;]*m/g, '');
+  const { stdout, exitCode } = await process.output();
+  return { text: new TextDecoder().decode(stdout).replace(/\x1b\[[0-9;]*m/g, ''), exitCode };
 }

@@ -172,9 +172,14 @@ export class AppContainer extends DurableObject<Env> {
   // nothing else waits for it for long.
   private async copyLogs(container: Container): Promise<void> {
     if (!container.running) return;
-    this.copying ??= copyAppLogs(container).finally(() => {
-      this.copying = undefined;
-    });
+    if (!this.copying) {
+      const copying: Promise<void> = copyAppLogs(container).finally(() => {
+        if (this.copying === copying) {
+          this.copying = undefined;
+        }
+      });
+      this.copying = copying;
+    }
     await Promise.race([this.copying, scheduler.wait(LOGS_WAIT_MS)]);
   }
 
@@ -267,6 +272,8 @@ export class AppContainer extends DurableObject<Env> {
         enableInternet: true,
         env,
       });
+      // One still waiting for the old container must not hold up this one's.
+      this.copying = undefined;
       this.watch();
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
