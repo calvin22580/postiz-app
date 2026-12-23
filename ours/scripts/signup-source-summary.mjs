@@ -11,7 +11,7 @@
 // What the columns mean: ours/docs/signup-source.md.
 import { PrismaClient } from '@prisma/client';
 
-const i = process.argv.indexOf('--days');
+const i = process.argv.findIndex((arg) => arg.startsWith('--days'));
 const recent = i > -1;
 const days = Number(process.argv[i + 1]);
 if (recent && !(Number.isInteger(days) && days > 0 && days <= 3650)) {
