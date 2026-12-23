@@ -410,7 +410,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                   run(
                     `/facts/${fact.id}`,
                     fact.otherUrl ? 'We’ll use it in your posts' : 'We’ll keep using what you told us',
-                    { value: other, trueUntil: fact.otherUntil, wholePrice: fact.leavesOutVat },
+                    { value: other, trueUntil: fact.otherUntil, wholePrice: true },
                     'PUT'
                   )
                 }
@@ -423,7 +423,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 Change
               </button>
             )}
-            {fact.status !== 'turned-down' && !(other && !fact.otherUrl) && (
+            {fact.status !== 'turned-down' && !(other && !fact.otherUrl) && (waiting || !fact.over) && (
               <button
                 type="button"
                 className={quiet}

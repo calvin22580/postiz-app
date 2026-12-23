@@ -24,6 +24,7 @@ const FACT_SELECT = {
   otherUrl: true,
   otherUntil: true,
   otherId: true,
+  replacedById: true,
   status: true,
 } as const;
 

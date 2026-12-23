@@ -129,41 +129,42 @@ export const unsupportedDetails = (text: string, facts: Pick<CaptionFact, 'value
 export const BEFORE_VAT = '(before VAT)';
 // VAT comes on top. This goes before anything else the words say about it.
 const VAT_ON_TOP = new RegExp(
-  "(?:\\+|\\bplus|\\bex(?:cl\\w*)?\\.?|\\bbefore|\\bwithout|\\bnet) ?(?:of )?(?:the |any |\\d+% |\\w+ (?:and|&) )?VAT\\b" +
-    "|(?:\\b(?:not|none|never)\\b|n['’]t\\b)[^.£]{0,30}\\binc\\w*\\.? (?:of )?(?:the )?VAT\\b" +
-    "|\\bno VAT (?:is )?inc|(?<!\\bno )\\bVAT (?:is |will be |to be )?(?:added|extra|on top|excluded|not included|payable|chargeable)\\b" +
+  "(?:\\+|\\d ?&|\\bplus|\\bexc?(?:l\\w*)?\\.?|\\bbefore|\\bwithout|\\bnet)[ -]?(?:of )?(?:the |any |\\d+% |(?:[\\w'’-]+,? ){1,4}(?:and|&) )?VAT\\b" +
+    "|(?:\\b(?:not|never)|n['’]t)(?: \\w+)? inc\\w*\\.? (?:of )?(?:the )?VAT\\b|\\bnone of [^.,£]{1,20} inc\\w*\\.? VAT\\b" +
+    "|\\bno VAT (?:is )?inc|\\bVAT (?:is not|isn['’]t|not) inc" +
+    "|(?<!\\bno )\\bVAT (?:is |will be |to be )?(?:added|extra|on top|exc(?:l\\w*)?|payable|chargeable)\\b" +
     "|(?<!\\bnot |n['’]t )\\bsubject to VAT\\b",
   'i'
 );
-const VAT_IN_IT = /\binc(?:l|ludes?|luding|lusive of)?\.? ?(?:the |\d+% |(?:[\w,'’-]+ ){1,6}(?:and|&) )?VAT\b(?! relief)|\bwith (?:the |\d+% )?VAT\b(?! relief)|\bVAT (?:is )?inc(?:l\w*)?\b/i;
+const VAT_IN_IT = /\binc(?:l|ludes?|luding|lusive)?\.? ?(?:of )?(?:the |\d+% |(?:[\w,'’-]+ ){1,6}(?:and|&) )?VAT\b(?! relief)|\bwith (?:the |\d+% )?VAT\b(?! relief)|\bVAT (?:is )?inc(?:l\w*)?\b/i;
 const NO_VAT =
   /\bno VAT\b(?! (?:is )?inc)|(?:\b(?:not|never)|n['’]t)(?: \w+){0,2}? (?:VAT[- ]registered|registered for VAT|subject to VAT|charge (?:any )?VAT)\b|\bVAT does(?:n['’]t| not) apply\b|\bVAT[- ](?:free|exempt)\b|\b(?:free|exempt) (?:of|from) VAT\b|\bzero[- ]rated\b/i;
 // An accountant's "£60 a month for VAT returns" says what it is for
 const VAT_WORK = /(?<!(?:\+|\bplus|\bex\w*\.?) ?)\bVAT[- ](?:returns?|registrations?|advice|filings?|submissions?)\b/gi;
 const vatWords = (text: string) => text.replace(/\bV\.A\.T\b\.?/gi, 'VAT').replace(VAT_WORK, ' ');
-// "£12", "95p", "50 pounds", and 50 in "50 + VAT"
-const PRICE_SAID = /[£$€]\s?\d[\d,.]*|\d[\d,.]*\s?(?:p|pence|pounds|euros?)\b|\d[\d,.]*(?=\s?(?:\+|plus|ex\w*\.?)\s?VAT\b)/gi;
-// "1.5%", "45 per hour", "300 GBP"
-const FEE = /\d\s?(?:%|(?:GBP|per|an?|each)\b)/i;
+// "£12", "95p", "50 pounds", "1.5%", and 50 in "50 + VAT"
+const PRICE_SAID = /[£$€]\s?\d[\d,.]*|\d[\d,.]*\s?(?:(?:p|pence|pounds|euros?|GBP|per ?cent)\b|%(?! ?VAT))|\d[\d,.]*(?=\s?\(?(?:\+|plus|ex\w*\.?)[ -]?VAT\b)/gi;
+// "45 per hour + VAT"
+const BARE_PRICE = /\d(?:[\d,.]*\d)?(?=[^\d.£]{1,20}(?:\+|\bplus|\bex\w*\.?|\bbefore)[ -]?VAT\b)/i;
 // Each price with the words after it
 export const pricesSaid = (text: string) =>
   [...text.matchAll(PRICE_SAID)].map((m, i, all) => text.slice(m.index, all[i + 1]?.index));
 
 // The prices the words say VAT comes on top of, each with the words after it.
-// Said first ("Excluding VAT, a day is £300"), it goes for all of them. For a
-// fee ("1.5% + VAT") it is the whole text.
+// Said first ("Excluding VAT, a day is £300"), it goes for all of them.
 export const pricesBeforeVat = (text: string) => {
   const words = vatWords(text);
   const said = pricesSaid(words);
-  if (!said.length) return FEE.test(words) && VAT_ON_TOP.test(words) ? [words] : [];
+  if (!said.length) return BARE_PRICE.test(words) ? [words.slice(words.search(BARE_PRICE))] : [];
   if (VAT_ON_TOP.test(words.slice(0, words.indexOf(said[0])))) return said;
-  // "£120 + VAT (£144)" and "£144 (£120 + VAT)" give the whole price beside it
-  const amount = (s = '') => parseFloat(s.replace(/^[^\d]+|,(?=\d{3})/g, ''));
-  const isWhole = (whole?: string, part?: string) => Math.abs(amount(whole) / amount(part) - 1.2) < 0.02;
-  const joined = (s = '') => /[(=/]\s*$/.test(s);
-  return said.filter(
-    (s, i) => VAT_ON_TOP.test(s) && !(joined(s) && isWhole(said[i + 1], s)) && !(joined(said[i - 1]) && isWhole(said[i - 1], s))
-  );
+  // "£120 + VAT (£144)", "£144 (£120 + VAT)" and "£144 inc VAT, £120 ex VAT"
+  // give the whole price beside it
+  const amount = (s: string) => parseFloat(s.replace(/^[^\d]+|,(?=\d{3})/g, ''));
+  const joined = (s: string) => /[(=/]\s*$/.test(s);
+  const isWhole = (whole: number, part: number) =>
+    Math.abs(amount(said[whole]) / amount(said[part]) - 1.2) < 0.02 &&
+    (VAT_IN_IT.test(said[whole]) || (Math.abs(whole - part) === 1 && joined(said[Math.min(whole, part)])));
+  return said.filter((s, i) => VAT_ON_TOP.test(s) && !said.some((_, k) => k !== i && isWhole(k, i)));
 };
 // Whether all of the prices have VAT in them, or there is none to pay
 export const saysWholePrice = (text: string) => {

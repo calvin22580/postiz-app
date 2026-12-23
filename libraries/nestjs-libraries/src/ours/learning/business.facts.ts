@@ -120,12 +120,12 @@ const NEWS_DAYS = 60;
 // day something starts ("from 5 January") isn't its last.
 const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
 const STARTS = /\b(?:from|since|starting)\s+(?:on\s+)?(?:the\s+)?(?:[a-z]+day,?\s+)?(?:the\s+)?$/i;
-// Nor is the day the shop shuts: "we close for Christmas on 23 December"
-const SHUTS_ON = /\b(?:clos(?:e|es|ing)|last orders?)\b(?:(?!\b(?:until|till?|to)\b)[^.\d])*\d+/gi;
+// Nor is the day a shop shuts: "we close at 5pm on 23 December"
+const SHUTS = /\b(?:clos(?:e|es|ing)|we shut|shuts|shutting|last (?:orders?|day))\b(?:(?!\b(?:back|(?:re-?)?open\w*|return\w*|until|till?|to)\b)(?:[^.]|\.(?=\d)))*$/i;
 const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
-const namedDay = (value: string, publishedOn: string | undefined, now: Date) => {
+const namedDay = (value: string, publishedOn: string | undefined, now: Date, closed = false) => {
   const named = [...value.matchAll(DAY_AND_MONTH)]
-    .filter((m) => !STARTS.test(value.slice(0, m.index)))
+    .filter((m) => !STARTS.test(value.slice(0, m.index)) && !(closed && SHUTS.test(value.slice(0, m.index))))
     .map((m) => (m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }))
     // "up to 6 may join"
     .filter((m) => m.month !== 'may');
@@ -149,7 +149,7 @@ const namedDay = (value: string, publishedOn: string | undefined, now: Date) => 
 // after it. What a post says is on, with no day, is as short-lived as news.
 const endsBy = (category: string | undefined, value: string, page: SitePage | undefined, now: Date) => {
   if (!['event', 'closed', 'news'].includes(String(category))) return undefined;
-  const day = namedDay(category === 'closed' ? value.replace(SHUTS_ON, ' ') : value, page?.publishedOn, now);
+  const day = namedDay(value, page?.publishedOn, now, category === 'closed');
   const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
   if (category === 'event') return day || (page?.kind === 'post' ? passes : undefined);
   if (category === 'closed') return day || passes;
@@ -182,10 +182,15 @@ const numbers = (s: string): string[] =>
 const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 
+// "£120 + VAT" without a word about VAT
+export const withoutVat = (value: string) => value.replace(/\(?(?:\+|\w+)\s*VAT\)?/gi, ' ');
+
 // The same price, once without VAT and once with nothing said about it. Only
 // the first is safe to ask about.
-const vatUnsaid = (f: { value: string }, other: { value: string }) =>
-  !saysWholePrice(f.value) && !leavesOutVat(f) && leavesOutVat(other) && !!prices(f.value).length && prices(f.value).join(' ') === prices(other.value).join(' ');
+const vatUnsaid = (f: { value: string }, other: { value: string }) => {
+  const [price, others] = [f, other].map(({ value }) => (prices(value).length ? prices(value) : numbers(value)).join(' '));
+  return !!price && price === others && !saysWholePrice(f.value) && !leavesOutVat(f) && leavesOutVat(other);
+};
 
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
@@ -322,8 +327,7 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     });
   }
   // "£120" on one page is no whole price when another says "£120 + VAT"
-  const bare = (f: FoundFact) => ({ ...f, value: f.value.replace(/\(?(?:\+|\w+)\s*VAT\)?/gi, ' ') });
-  const all = [...facts, ...alike].filter((f, _, k) => !k.some((o) => vatUnsaid(f, o) && similarFacts(bare(o), f)));
+  const all = [...facts, ...alike].filter((f, _, k) => !k.some((o) => vatUnsaid(f, o) && similarFacts({ ...o, value: withoutVat(o.value) }, f)));
   return { facts: all.slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
