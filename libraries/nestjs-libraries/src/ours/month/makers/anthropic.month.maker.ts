@@ -133,7 +133,7 @@ export const newsSchema = object({
     factIds: strings,
     angle: string,
     gives: string,
-    advice: { type: 'string', description: 'The general advice it relies on, or an empty string.' },
+    advice: { type: 'string', description: 'The general advice it gives that no fact says, in full, or an empty string.' },
     picture: object(card),
     posts: listOf({ platform: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) }, text: string, factIds: strings }),
   }),
