@@ -91,7 +91,8 @@ export const factKey = (value: string) =>
 // so the owner says yes to each on its own, never in one go with others. A
 // claim counts whatever kind of fact it came as: the words posts are checked
 // for ("free", "insured", "best"), and some more.
-const CLAIM = /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees)\b/i;
+const CLAIM =
+  /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees|intolerances?|coeliacs?|digesti(?:on|ve)|immune|vitamins?|remed(?:y|ies)|health benefits?)\b/i;
 const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null; otherValue?: string | null }) =>
   ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value);

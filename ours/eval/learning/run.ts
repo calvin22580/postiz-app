@@ -32,6 +32,8 @@ const samplesFile = arg('samples');
 const out = arg('out');
 // "none" reads the website only
 const learnerName = arg('learner', process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo')!;
+// only the facts, to compare models for them without paying for the rest again
+const factsOnly = process.argv.includes('--facts-only');
 const maxPages = Math.min(MAX_SITE_PAGES, Number.parseInt(arg('max-pages', String(MAX_SITE_PAGES))!, 10));
 // Firecrawl, with OURS_FIRECRAWL_API_KEY set: when-empty or all
 const firecrawlFor = arg('firecrawl');
@@ -107,8 +109,8 @@ const main = async () => {
     if (samplesFile) console.log(`Learning the voice from ${past.length} earlier posts too`);
     const [listed, heard, filled] = await Promise.all([
       learner.readFacts(pages),
-      learner.readVoice({ samples, settled: [] }),
-      readProfile(pages),
+      factsOnly ? { lessons: [], facts: [], usages: [] } : learner.readVoice({ samples, settled: [] }),
+      factsOnly ? { profile: {}, cost: 0 } : readProfile(pages),
     ]);
     profile = filled.profile;
     const grounded = groundFacts([...heard.facts, ...listed.facts], pages);

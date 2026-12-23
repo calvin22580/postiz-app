@@ -35,6 +35,8 @@ export const learningFactsModel = () => process.env.OURS_AI_LEARNING_FACTS_MODEL
 // Few pages at a time, because long prompts make a small model skip things.
 const BATCH_CHARS = 30_000;
 const CALLS_AT_ONCE = 4;
+// What one facts call may write, thinking included
+const FACTS_TOKENS = 32_000;
 
 const factProperties = {
   category: { type: 'string', enum: FACT_CATEGORY_KEYS },
@@ -234,23 +236,23 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     private _voiceModel = profileModel()
   ) {}
 
-  // A batch that fails is left out: the owner still gets the rest. Only when
-  // nothing could be read is it an error.
+  // A batch that stops early is asked for again in halves, so that one page
+  // can't take the others down with it (a small model ran out of room on half
+  // a restaurant's website, menu included). What still fails is left out: the
+  // owner gets the rest. Only when nothing could be read is it an error.
   async readFacts(pages: SitePage[]): Promise<FactsOutput> {
     const batches = factBatches(pages);
-    const facts: RawFact[][] = batches.map(() => []);
+    const read: { from: number; facts: RawFact[] }[] = [];
     const usages: AiCallUsage[] = [];
-    let failed = 0;
+    let missed = 0;
     let lastError = '';
-    let next = 0;
     const worker = async () => {
-      while (next < batches.length) {
-        const at = next++;
-        const batch = batches[at];
+      while (batches.length) {
+        const batch = batches.shift()!;
         try {
           const { parsed, used } = await this.call({
             model: this._factsModel,
-            max_tokens: 16_000,
+            max_tokens: FACTS_TOKENS,
             output_config: { effort: 'medium', format: { type: 'json_schema', schema: factsSchema } },
             system: [{ type: 'text', text: FACTS_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
             ...withPages(
@@ -266,18 +268,24 @@ export class AnthropicBusinessLearner implements BusinessLearner {
             ),
           });
           usages.push(...used);
-          facts[at] = asRawFacts(parsed.facts, batch.map((p) => p.url));
+          read.push({ from: pages.indexOf(batch[0]), facts: asRawFacts(parsed.facts, batch.map((p) => p.url)) });
         } catch (e) {
           if (!(e instanceof LearnerError)) throw e;
           usages.push(...e.usages);
+          if (e.stopped && batch.length > 1) {
+            const half = Math.ceil(batch.length / 2);
+            batches.push(batch.slice(0, half), batch.slice(half));
+            continue;
+          }
           lastError = e.message;
-          failed++;
+          missed += batch.length;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(CALLS_AT_ONCE, batches.length) }, worker));
-    if (batches.length && failed === batches.length) throw new LearnerError(lastError, usages);
-    return { facts: facts.flat(), usages };
+    if (missed) this._logger.error(`Could not list the facts of ${missed} of ${pages.length} pages`);
+    if (pages.length && !read.length) throw new LearnerError(lastError, usages);
+    return { facts: read.sort((a, b) => a.from - b.from).flatMap((r) => r.facts), usages };
   }
 
   async readVoice(input: VoiceInput): Promise<VoiceOutput> {
@@ -352,7 +360,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     const used = usagesFrom(message);
     if (message.stop_reason !== 'end_turn') {
       this._logger.error(`AI call stopped early (${message.stop_reason})`);
-      throw new LearnerError('The AI could not finish reading your website. Please try again.', used);
+      throw new LearnerError('The AI could not finish reading your website. Please try again.', used, true);
     }
     try {
       const text = message.content

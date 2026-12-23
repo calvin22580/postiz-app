@@ -203,6 +203,7 @@ describe('facts from a website', () => {
     ['Half price haircuts for students', '20 per cent off for NHS staff', 'Buy one, get one free', 'Voted best bakery', 'Haircuts cost 20 pounds'].forEach((value) =>
       expect([value, needsOwnYes({ category: 'service', value })]).toEqual([value, true])
     );
+    expect(needsOwnYes({ category: 'advice', value: 'Barley bread is ideal for people with a wheat intolerance' })).toBe(true);
     expect(needsOwnYes({ category: 'service', value: 'Puncture repairs in 24 hours, 7 days a week' })).toBe(false);
     expect(needsOwnYes({ category: 'service', value: 'Classes', trueUntil: '2027-01-01' })).toBe(true);
     expect(needsOwnYes({ category: 'history', value: 'Opened in 2021' })).toBe(false);
@@ -296,6 +297,16 @@ describe('asking Claude', () => {
     expect(some.usages).toHaveLength(2);
     const none = new AnthropicBusinessLearner(client([{ stop_reason: 'refusal', content: [] }, { stop_reason: 'refusal', content: [] }]), 's', 'b').readFacts(pages);
     await expect(none).rejects.toMatchObject({ usages: [expect.anything(), expect.anything()] });
+  });
+
+  it('asks again in halves when an answer stops early, so one page takes no others with it', async () => {
+    const pages = ['1', '2', '3', '4'].map((n) => page({ url: `https://a.example/${n}` }));
+    const about = (value: string, at: number) => ({ category: 'product', value, page: at, quote: 'q', until: '', about_person: false });
+    const stopped = { stop_reason: 'max_tokens', content: [] };
+    const c = client([stopped, stopped, text({ facts: [about('three', 1), about('four', 2)] }), text({ facts: [about('one', 1)] }), stopped]);
+    const { facts, usages } = await new AnthropicBusinessLearner(c, 's', 'b').readFacts(pages);
+    expect(facts.map((f) => [f.value, f.url])).toEqual([['one', 'https://a.example/1'], ['three', 'https://a.example/3'], ['four', 'https://a.example/4']]);
+    expect(usages).toHaveLength(5);
   });
 
   it('looks over the facts and their quotes, by number', async () => {

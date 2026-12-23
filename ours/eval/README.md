@@ -187,6 +187,7 @@ ANTHROPIC_API_KEY=… ours/eval/learning/run.sh --pages /tmp/bakery.json --out /
 - `--learner`: `anthropic` (the default with a key), `demo` (free) or `none` (read the website only).
 - `--pages`: learn again from an earlier run's pages, without reading the website again.
 - `--samples`: earlier posts by the business, as an owner would paste them in, to learn the voice from. A JSON list of texts, or of objects with a `text`, the newest first. The app takes 10; `--max-samples N` tries another number.
+- `--facts-only`: leave out the voice and the profile, to compare models for the facts (`OURS_AI_LEARNING_FACTS_MODEL`) without paying for the rest each time.
 - `--max-pages N`: at most 60, the app's own limit.
 - `--firecrawl when-empty|all`: open pages through Firecrawl (1 credit a page), with `OURS_FIRECRAWL_API_KEY` set.
 

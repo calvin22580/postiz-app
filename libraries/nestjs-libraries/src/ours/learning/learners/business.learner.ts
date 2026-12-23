@@ -41,8 +41,9 @@ export interface BusinessLearner {
 }
 
 // Carries the usage of calls that were billed but failed, so it is still logged.
+// "stopped": Claude answered but didn't finish, so asking for less may work.
 export class LearnerError extends Error {
-  constructor(message: string, public usages: AiCallUsage[] = []) {
+  constructor(message: string, public usages: AiCallUsage[] = [], public stopped = false) {
     super(message);
   }
 }
