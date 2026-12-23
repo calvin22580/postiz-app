@@ -343,6 +343,16 @@ sales and sign-up as in step 1 first, then follow `rollback.md`, keeping today's
 files and schema. Never go back past the commit deployed in step 0: older code lacks
 parts of Autumn billing.
 
+## Proved on the test side since the rehearsal
+
+- **Cancelling a plan whose last payment failed** (23/12/2026): Autumn and Stripe
+  kept it to its end date, as our screen and email say. This needs Autumn's setting
+  `void_on_subscription_deletion` off, which `ours/autumn/catalogue.ts` states.
+- **Buying again after a full refund** (23/12/2026): once the payment was refunded
+  and the plan ended in Stripe, the owner was offered £29 today with no second
+  free trial, paid with the saved card, and Standard started at once. Done without
+  Stripe's webhook, so the `refund` entry it makes wasn't part of this.
+
 ## Not proven
 
 The local rehearsal passed all 14 steps, on test sides only. These did not get
@@ -385,10 +395,6 @@ proved:
   tries the same card for a first payment.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe: B3 does.
-- **Cancelling a plan whose last payment failed.** Autumn ends such a plan at once
-  only if its setting `void_on_subscription_deletion` is on. It was off on both
-  sides on 23/12/2026, and `ours/autumn/catalogue.ts` keeps it off. Try it once in
-  B: the plan must keep its end date, as our screen and email say.
 - **Anything on the live site**: its secrets, and notices reaching it. C3, D3 and D5.
 - **Real money**: the live keys and notices, until D3 and D5. Those prove a
   card payment and a refund only, not Apple Pay, Google Pay, Link or a live
