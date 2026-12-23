@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,20 @@ describe('the lines added since the last time', () => {
     expect(lines[0]).toBe('backend-out | (earlier lines left out)');
     expect(lines.at(-1)).toBe('backend-out | last');
     expect(lines.join('\n').length).toBeLessThan(31_000);
+    expect(new Set(lines.slice(1, -1))).toEqual(new Set(['backend-out | x']));
+  });
+
+  it('says so too when only the app name takes it over the limit', () => {
+    writeFileSync(join(logs, 'backend-out.log'), 'x\n'.repeat(10_000));
+    expect(next()[0]).toBe('backend-out | (earlier lines left out)');
+    appendFileSync(join(logs, 'backend-out.log'), 'x\n'.repeat(1_000));
+    expect(next()).toEqual(Array(1_000).fill('backend-out | x'));
+  });
+
+  it('looks where the start script puts them', () => {
+    const start = readFileSync('ours/deploy/cloudflare/start.sh', 'utf8');
+    const home = /PM2_HOME:-([^}]+)}/.exec(start)![1];
+    expect(newLines()).toContain(`cd '${home}/logs'`);
   });
 
   it('is quiet before the app has a log folder', () => {

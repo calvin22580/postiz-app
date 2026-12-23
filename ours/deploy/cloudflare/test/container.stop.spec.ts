@@ -100,6 +100,22 @@ describe('replacing the running container', () => {
     expect(container.start).toHaveBeenCalledTimes(2);
   });
 
+  it('reads the logs of an app that does not start', async () => {
+    const { app, container } = await running();
+    container.images.base = 'image-2';
+    const tick = app.keepAlive();
+    await askedToStop(container);
+    container.exec.mockClear();
+    container.broken = true;
+    container.stopped();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await tick;
+    expect(container.start).toHaveBeenCalledTimes(2);
+    expect(container.exec).toHaveBeenCalled();
+    container.broken = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+
   it('asks it to stop, serves visitors from it until it has, then starts the new one', async () => {
     const { app, container, visit } = await running();
     container.images.base = 'image-2';

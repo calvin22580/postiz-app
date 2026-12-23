@@ -114,8 +114,8 @@ export class AppContainer extends DurableObject<Env> {
     if (!container) {
       throw new Error('No container is attached to this Durable Object instance');
     }
-    // First, so a container about to be replaced is asked once more. What it
-    // prints after that, while it stops, is lost.
+    // First, so a container about to be replaced is asked once more. While it
+    // stops, each minute's call asks again. Only its last lines are lost.
     await this.copyLogs(container);
     const current = await fingerprint(container.images.base, containerEnv(this.env));
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
