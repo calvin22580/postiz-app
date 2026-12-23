@@ -120,7 +120,8 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
 };
 // A reminder still waiting when its payment was taken: the same plan has moved
-// on to a later period. Not one that ended, or whose payment failed or moved.
+// on to a later period. Not one that ended, or whose payment failed or moved:
+// customers.ts logs every try that fails, so those are seen there.
 const missedReminder = (plan: AutumnPlanState, row: PlanRow) => {
   const payment = row.reminderAt && samePlan(plan, row) && reminderPayment(row, row);
   return !!payment && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
