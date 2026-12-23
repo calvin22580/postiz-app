@@ -448,8 +448,9 @@ a card (`countries.ts`), and the answer is kept in `country`.
 
 - **Closed for good:** Belarus, Cuba, Iran, North Korea, Russia and Syria
   (sanctions).
-- **The EU, Iceland, Liechtenstein and Norway** are closed until
-  `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
+- **The EU, Iceland, Liechtenstein and Norway** stay closed at launch (Calvin,
+  23/12/2026) and open once someone there asks: the screen says to email
+  support@kanosena.com. They open with `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
   appointed and named in the privacy policy (GDPR, Article 27), and the EU's
   "withdraw from contract" button exists. In a closed country the screen says so
   and there is no button; the server refuses too.
