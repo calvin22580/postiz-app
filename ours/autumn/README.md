@@ -45,11 +45,13 @@ to them.
 Live (production) pushes, `npx atmn push -p`, need Calvin's word at the time:
 they change what real customers are sold.
 
-The old sandbox plans in `legacy.ts` are sent only when the push is certainly
-a test-side one: no live flag and a test key (`am_sk_test_…`). Any other push,
-a live one included, sends Standard alone. On the test side that would delete
-the old plans, so always run `pnpm run preview` first and read its list of
-deletions.
+The old sandbox plans in `legacy.ts` are sent only by those two commands, which
+set `OURS_AUTUMN_OLD_PLANS=true`, and only with a test key (`am_sk_test_…`). Any
+other push, a live one included, sends Standard alone. On the test side that
+would delete the old plans, so always run `pnpm run preview` first and read its
+list of deletions. For live, run `npx atmn push -p` as it is, never one of the two
+commands with `-p` added, and check the preview lists Standard, two features
+and nothing else.
 
 ## Euros and dollars
 

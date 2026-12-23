@@ -73,6 +73,9 @@ describe('Autumn pricing', () => {
     const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
     expect(config).toContain('pushContents(testSide, extraCurrencies())');
     expect(config).not.toMatch(/multiCurrency|additionalCurrencies|EXTRA_CURRENCIES/);
+    // asked for by name: the CLI's process that reads it never sees -p
+    expect(config).toContain("process.env.OURS_AUTUMN_OLD_PLANS === 'true' && (process.env.AUTUMN_SECRET_KEY ?? '').startsWith('am_sk_test_')");
+    expect(config).not.toContain('process.argv');
   });
 
   it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {

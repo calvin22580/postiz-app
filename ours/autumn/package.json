@@ -4,8 +4,8 @@
   "description": "OURS: Kanosena's Autumn pricing (plans, features, trial), pushed with Autumn's atmn CLI. Kept outside the pnpm workspace so upstream's package.json and lockfile stay untouched.",
   "scripts": {
     "check": "tsc --noEmit",
-    "preview": "atmn push",
-    "push": "atmn push --yes"
+    "preview": "OURS_AUTUMN_OLD_PLANS=true atmn push",
+    "push": "OURS_AUTUMN_OLD_PLANS=true atmn push --yes"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
