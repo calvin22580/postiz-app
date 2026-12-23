@@ -42,6 +42,31 @@ export const standardPrice = (currency: string) => {
 
 export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
 
+// OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
+// first: it is the first one, at the end of the free trial. The price has
+// never changed; when it does, a reminder must say what the last payment was
+// and how much more this one is.
+export function paymentReminder({ payment, first, currency }: { payment: Date; first: boolean; currency: string }) {
+  const price = standardPrice(currency);
+  const on = britishDate(payment);
+  const next = britishDate(dayjs(payment).tz(captionTimezone()).add(1, 'month').toDate());
+  return {
+    subject: `Reminder: ${price} will be taken on ${on} for ${brandName()} Standard`,
+    lines: [
+      first
+        ? `Your free trial ends on ${on}. Unless you cancel before then, your plan carries on and your first payment of ${price} is taken that day.`
+        : `Your plan renews on ${on}. Unless you cancel before then, ${price} is taken that day.`,
+      first ? 'You haven’t paid anything for this plan so far.' : `Your last payment was ${price} too, so the price hasn’t gone up.`,
+      `After that, ${price} is taken every month until you cancel. The next payment after this one is on ${next}.`,
+      first
+        ? `If you don’t cancel before ${on}, the least you’ll pay in total is ${price}.`
+        : `If you don’t cancel before ${on}, the least you’ll pay on top of what you’ve paid already is ${price}.`,
+      `To stop this payment, cancel by the end of ${britishDate(daysAfter(payment, -1))}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
+    ],
+    action: 'See or cancel your plan on Plan and usage:',
+  };
+}
+
 // starts: the day it starts. firstPayment: the end of the free trial, or null
 // when there is no trial and the first payment is taken the day it starts.
 export function planAgreement(

@@ -122,6 +122,25 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
     await this.outbox.flush();
     await this.recheck();
+    await this.remind();
+  }
+
+  // OURS (2026-12-23): emails a reminder before a payment, when one is due.
+  // The plan is read again first, so nobody who has just cancelled gets one.
+  private async remind() {
+    try {
+      for (const organizationId of await this.repository.dueReminders(new Date())) {
+        try {
+          await this.sync(organizationId);
+          if (await this.notices.remind(organizationId)) continue;
+        } catch {
+          this.logger.warn(`Autumn customers: the payment reminder for ${organizationId} could not be sent yet; it will be tried again.`);
+        }
+        await this.repository.retryReminder(organizationId, new Date());
+      }
+    } catch {
+      this.logger.warn('Autumn customers: the payment reminders stopped early; they carry on in a minute.');
+    }
   }
 
   // The daily check: a few workspaces a minute that are due (a day after the

@@ -1,6 +1,6 @@
 // OURS (2026-12-22): what a business is told when its plan changes by itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { planAgreement } from './agreement';
+import { paymentReminder, planAgreement } from './agreement';
 import { AutumnNotices, planNotice } from './notices';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -168,6 +168,52 @@ describe('AutumnNotices', () => {
     expect(sender.inAppNotification.mock.calls[0][2]).not.toContain('Consumer Rights Act');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Your free trial lasts 14 days.');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
+  });
+
+  it('reminds the owner before a payment, once, and has it due again when the email fails', async () => {
+    const { repository, sender, notices, warn } = setup();
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
+    const markReminded = vi.fn().mockResolvedValue(true);
+    Object.assign(repository, { markReminded });
+    const row = { ...before('trialing', trialEnd, trialEnd), currency: 'gbp', reminderFrom: null, carriedTrialEndsAt: null };
+    repository.find.mockResolvedValue(row as never);
+    expect(await notices.remind('org-1')).toBe(true);
+    const [to, subject, html] = sender.sendEmail.mock.calls[0];
+    expect(to).toBe('jo@bakery.test');
+    expect(subject).toBe('Reminder: £29 will be taken on 05/01/2027 for Kanosena Standard');
+    for (const words of ['your first payment of £29 is taken that day', 'You haven’t paid anything for this plan so far.',
+      'The next payment after this one is on 05/02/2027.', 'the least you’ll pay in total is £29.',
+      'cancel by the end of 04/01/2027', 'support@kanosena.com', 'href="https://app.example.test/plan"']) expect(html).toContain(words);
+    expect(markReminded.mock.calls).toEqual([['org-1', null, trialEnd]]);
+    expect(warn).not.toHaveBeenCalled();
+    // another worker is sending it
+    markReminded.mockResolvedValueOnce(false);
+    expect(await notices.remind('org-1')).toBe(true);
+    expect(sender.sendEmail).toHaveBeenCalledTimes(1);
+    // the sender isn't there: put back
+    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    await expect(notices.remind('org-1')).rejects.toThrow();
+    expect(markReminded).toHaveBeenLastCalledWith('org-1', trialEnd, null);
+    // late is better than never, and we're told
+    vi.setSystemTime(+trialEnd - 2 * 86_400_000);
+    expect(await notices.remind('org-1')).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('later than promised'));
+    // too late, closing, or already sent
+    sender.sendEmail.mockClear();
+    vi.setSystemTime(+trialEnd + 1);
+    expect(await notices.remind('org-1')).toBe(false);
+    vi.setSystemTime(+trialEnd - 7 * 86_400_000);
+    repository.closure.mockResolvedValueOnce('closing' as never);
+    expect(await notices.remind('org-1')).toBe(false);
+    repository.find.mockResolvedValue({ ...row, reminderFrom: trialEnd } as never);
+    expect(await notices.remind('org-1')).toBe(false);
+    expect(sender.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('compares a later payment with the last one', () => {
+    const { lines } = paymentReminder({ payment: new Date('2027-07-05T12:00:00Z'), first: false, currency: 'GBP' });
+    expect(lines.join(' ')).toContain('Your plan renews on 05/07/2027. Unless you cancel before then, £29 is taken that day. Your last payment was £29 too');
+    expect(lines.join(' ')).not.toContain('trial');
   });
 
   it('tells us when a customer outside the UK starts, and only then', async () => {

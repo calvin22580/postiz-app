@@ -2,15 +2,15 @@
 // cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
 // plan starts (with everything agreed to), ends or is cancelled (on the plan screen, on Stripe's page or by us
-// after a refund or a dispute). Emails about payments and cards come from
-// Stripe, never from here.
+// after a refund or a dispute). The reminder before a payment comes from here
+// too (remind); other emails about payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { britishDate, planAgreement, planPage, PlanSection } from './agreement';
+import { britishDate, paymentReminder, planAgreement, planPage, PlanSection, REMINDER_DAYS } from './agreement';
 import { EEA, HOME } from './countries';
-import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
+import { AutumnRepository, inTrialPeriod, PlanMoment, reminderPayment } from './autumn.repository';
 import { STANDARD_TRIAL_DAYS } from './client';
 
 const EMAIL_TIMEOUT = 5000;
@@ -89,6 +89,13 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   return null;
 }
 
+const emailBody = (notice: Pick<PlanNotice, 'lines' | 'action' | 'sections'>) =>
+  notice.lines.map((line) => `<p>${line}</p>`).join('') +
+  `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
+  (notice.sections ?? []).map(({ heading, lines }) =>
+    `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
+      lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join('');
+
 @Injectable()
 export class AutumnNotices {
   private readonly logger = new Logger('AutumnNotices');
@@ -112,6 +119,30 @@ export class AutumnNotices {
     if (notice.email) await this.email(organizationId, notice);
     // only a plan that starts has sections
     if (notice.sections) await this.abroad(organizationId, plan);
+  }
+
+  // OURS (2026-12-23): the email before a payment, from the plan just saved.
+  // False when it isn't sent (nothing is due, the business is closing, or it
+  // has no owner). Throws when it couldn't be queued; it is then due again.
+  async remind(organizationId: string) {
+    const row = await this.repository.find(organizationId);
+    const payment = row && reminderPayment(row, row);
+    const left = payment ? +payment - Date.now() : 0;
+    if (!row || !payment || left <= 0 || (await this.repository.closure(organizationId))) return false;
+    const owner = await this.repository.owner(organizationId);
+    if (!owner) return false;
+    const notice = paymentReminder({ payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase() });
+    if (!(await this.repository.markReminded(organizationId, row.reminderFrom, payment))) return true;
+    try {
+      await this.send(owner.email, notice.subject, emailBody(notice));
+    } catch (e) {
+      await this.repository.markReminded(organizationId, payment, row.reminderFrom);
+      throw e;
+    }
+    if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
+      this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} went out later than promised.`);
+    }
+    return true;
   }
 
   // OURS (2026-12-23): tells us when a customer outside the UK starts, while
@@ -141,12 +172,7 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
-      await this.send(owner.email, notice.subject,
-        notice.lines.map((line) => `<p>${line}</p>`).join('') +
-          `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
-          (notice.sections ?? []).map(({ heading, lines }) =>
-            `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
-              lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join(''));
+      await this.send(owner.email, notice.subject, emailBody(notice));
     } catch {
       this.logger.warn('Autumn notices: one email could not be queued.');
     }
@@ -160,8 +186,7 @@ export class AutumnNotices {
         this.emails.sendEmail(to, subject, html, 'top'),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
       ]);
-      // the sender isn't connected
-      if (!queued) this.logger.warn('Autumn notices: one email could not be queued.');
+      if (!queued) throw new Error('The sender isn’t connected');
     } finally {
       clearTimeout(timer);
     }
