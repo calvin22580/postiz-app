@@ -579,7 +579,10 @@ describe('AutumnRepository', () => {
     expect(await repository.save(org, saved('active', { ...paid, periodEnd: new Date(now + 60 * day) }), at)).toBeNull();
     // two saves that read the same row at the same moment: only one tells
     held.row = ready({ status: 'active', ...trial, syncedAt: at });
-    held.before = () => { held.row = ready({ status: 'active', ...paid, syncedAt: at }); };
+    expect(await repository.save(org, saved('active', paid), at)).toMatchObject(trial);
+    const first = held.row;
+    held.row = ready({ status: 'active', ...trial, syncedAt: at });
+    held.before = () => { held.row = first; };
     expect(await repository.save(org, saved('active', paid), at)).toBeNull();
   });
 
