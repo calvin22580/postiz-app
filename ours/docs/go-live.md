@@ -154,12 +154,16 @@ without asking.
    names the card, and it is charged with no payment page.
 3. **A dispute.** Pay with `4000 0000 0000 0259`. The review email arrives with the
    right reason: it proves the key can read disputes.
-4. **A first payment that needs the bank's approval** (`4000 0025 0000 3155`), and
+4. **A full refund**, which proves the key can read subscriptions. Refund in full
+   the payment of a plan that is still running: it is then set not to renew. End
+   another plan by hand first and refund it after: a `refund` entry and no
+   `renewal-not-stopped` one.
+5. **A first payment that needs the bank's approval** (`4000 0025 0000 3155`), and
    one each with **Link, Apple Pay and Google Pay**. Apple Pay and Google Pay need
    a real wallet, so Calvin does those two; test mode takes no money. For Link,
    check what Plan and usage calls the saved payment method. Switch off in A5
    any that can't be tried.
-5. Stripe's test mode lists no Standard subscription from the old path. Note which
+6. Stripe's test mode lists no Standard subscription from the old path. Note which
    Stripe test account the live site uses today: **going back needs that
    account's key and webhook secret again, and Stripe shows a key only once**, so
    Calvin has both in a password manager before C.
@@ -173,7 +177,8 @@ without asking.
    `OURS_STANDARD_LOCK_TEST`; store the **live** `AUTUMN_SECRET_KEY`
    (`am_sk_live_`), `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY`,
    `OURS_STRIPE_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`. The release
-   script `swap-secrets.mjs live` does all of it in one change and one restart;
+   script `swap-secrets.mjs live` (in the project's files, `launch-release/`, not in this
+   repository) does all of it in one change and one restart;
    Calvin pastes the values, hidden, and nothing is saved to a file. The two
    webhook secrets look alike and it can't tell them apart: a swap shows as
    refused notices in Autumn and Stripe. Billing is off until step 3 has
@@ -304,7 +309,7 @@ Watch daily for the first week:
    D8 was, with the output of `node ours/site/build-pages.mjs`.
 5. In one window, back to back: delete `AUTUMN_SECRET_KEY`,
    `OURS_AUTUMN_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`; store the Stripe
-   **test** key and webhook secret the site used before C (B5), and
+   **test** key and webhook secret the site used before C (B6), and
    `OURS_STANDARD_LOCK_TEST` (`swap-secrets.mjs back` does all of it). Then
    `pnpm run deploy`. It prints `standard-recognise`. If the terms or
    the wording were published, deploy kanosena.com too.
