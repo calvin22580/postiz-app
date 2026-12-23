@@ -58,7 +58,7 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    Listmonk, before and after paying, so none can use X, which costs us per post
    (`trial.channel.service.ts`, checked 23/12/2026).
 3. **Which ways to pay?** Answered on 23/12/2026: cards, Apple Pay, Google Pay
-   and Link, set in A5. Only cards were rehearsed: the others are tried in B5.
+   and Link, set in A5. All four have been tried on the test side.
 4. **Will Calvin make the first purchase himself** (£29, refunded after)? It is
    the only way to prove the live keys and notices before a customer pays.
    Stripe keeps its fee.
@@ -172,6 +172,9 @@ without asking.
    a real wallet, so Calvin does those two; test mode takes no money. For Link,
    check what Plan and usage calls the saved payment method. Switch off in A5
    any that can't be tried.
+
+   Tried on 23/12/2026 (see "Proved on the test side since the rehearsal"): 1, 3, 4
+   and 5, except the first payment that needs the bank's approval.
 6. Stripe's test mode lists no Standard subscription from the old path. The live
    site uses the "Kanosena testing" account today (`acct_1UdC4S6ZU9zbVTzz`, checked
    23/12/2026: its one webhook goes to `app.kanosena.com/api/ours/stripe/webhook`).
@@ -364,6 +367,9 @@ parts of Autumn billing.
   one review entry and left the newer plan alone, and a dispute set the plan to end
   and emailed the owner. The notices were signed on the Mac around real test
   objects, so Stripe's own delivery is still to be seen in D5.
+- **The bank's approval when a free trial starts** (23/12/2026, `4000 0025 0000
+  3155`): refused, Stripe's page says so and nothing starts; approved, the trial
+  starts. A £29 first payment with that card hasn't been tried yet.
 - **Buying again after a full refund** (23/12/2026): once the payment was refunded
   and the plan ended in Stripe, the owner was offered £29 today with no second
   free trial, paid with the saved card, and Standard started at once. Done without
@@ -409,8 +415,6 @@ proved:
   in the UK. On 22/12/2026 a free trial started with one, and its £29 test
   charge went through when collected as Stripe does with the customer away. B5
   tries the same card for a first payment.
-- **The dispute email fix.** It has an automated test but wasn't tried against
-  Stripe: B3 does.
 - **Anything on the live site**: its secrets, and notices reaching it. C3, D3 and D5.
 - **Real money**: the live keys and notices, until D3 and D5. Those prove a
   card payment and a refund only, not Apple Pay, Google Pay, Link or a live
