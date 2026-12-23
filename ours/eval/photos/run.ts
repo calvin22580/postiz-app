@@ -1,5 +1,5 @@
 // OURS: photo touch-ups. A live check of the photo editor before the
-// feature goes on: each of the four touch-ups once on a test photo, through
+// feature goes on: each of the five touch-ups once on a test photo, through
 // the same editor (createPhotoEditor) and the same clean-up of the result
 // (cleanResult) as PhotoService.runEdit, with each call's tokens, cost and time.
 // The touched-up photos are saved next to the summary, so a person can look
@@ -15,8 +15,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { createPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
-import { cleanResult, cleanUpload } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { createPhotoEditor, UNCHANGED_MESSAGES } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { cleanResult, cleanUpload, looksUnchanged } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PHOTO_EDIT_KEYS, PhotoEditKind } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
@@ -35,7 +35,10 @@ const runDir = path.join(evalRoot, 'runs', `${new Date().toISOString().replace(/
 mkdirSync(runDir, { recursive: true });
 
 // what each touch-up is asked for, as an owner would
-const NOTE = 'the small red box on the right';
+const NOTES: Partial<Record<PhotoEditKind, string>> = {
+  remove: 'the small red box on the right',
+  ask: 'Blur the background a little and make the light warmer',
+};
 // an error row where no model ran (the photo was refused, or the call never got an answer)
 const NO_MODEL = '(no model ran)';
 const BACKGROUND = '#FFFFFF';
@@ -73,7 +76,8 @@ const photos = async (): Promise<{ name: string; bytes: Buffer }[]> => {
 interface Row {
   photo: string;
   kind: PhotoEditKind;
-  status: 'ok' | 'error';
+  // 'unchanged': the app would tell the owner so, and not keep or count it
+  status: 'ok' | 'unchanged' | 'error';
   model: string;
   seconds: number;
   size?: string;
@@ -122,7 +126,7 @@ const priced = (usages: AiCallUsage[]) => {
           jpeg: clean.jpeg,
           width: clean.width,
           height: clean.height,
-          ...(kind === 'remove' ? { note: NOTE } : {}),
+          ...(NOTES[kind] ? { note: NOTES[kind] } : {}),
           ...(kind === 'background' ? { background: BACKGROUND } : {}),
         });
         billed = out.usages;
@@ -132,7 +136,8 @@ const priced = (usages: AiCallUsage[]) => {
         rows.push({
           photo: photo.name,
           kind,
-          status: 'ok',
+          status:
+            editor.name !== 'demo' && UNCHANGED_MESSAGES[kind] && (await looksUnchanged(clean.jpeg, result.jpeg)) ? 'unchanged' : 'ok',
           model: out.model,
           seconds: Math.round((Date.now() - started) / 100) / 10,
           size: `${result.width}x${result.height}`,

@@ -27,10 +27,11 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `AGPL_COMPLIANCE.md` | How we meet the licence, and what is still open. |
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
-| `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `signup-source.md`, `owner-invite.md` | Billing and sign-up runbooks. |
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
@@ -172,6 +173,8 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
+| `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
+| `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -400,7 +403,8 @@ The connector lives in
   returns the signed-in `business` (ID and workspace name only), `saving`
   (whether this connection can save drafts right now: read-only grants and
   lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
-  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  `reconnect_needed`, `setup_incomplete`). Only when asked with
+  `includeAvailable: true`, it adds `availableToConnect`, the same list
   as Add channel for this business, with `alreadyConnected` where it has a
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
@@ -828,7 +832,8 @@ photo of the business, its work, its premises or its people.
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain
-   background (white or the brand colour), sharper and bigger. Each comes
+   background (white or the brand colour), sharper and bigger, or a change
+   in the owner's own words (see "Ask for a change" below). Each comes
    with fixed instructions that forbid adding anything or changing what is
    for sale. Google's Nano Banana 3 (`gemini-nano-banana-3`, Gemini API,
    official `@google/genai` SDK) does it when `OURS_GEMINI_API_KEY` is set.
@@ -845,30 +850,74 @@ photo of the business, its work, its premises or its people.
    AI and don't ask for it. Google also adds an
    invisible SynthID watermark to every image it edits.
 
-Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
-Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
-touch-up that fails is given back. The plans page lists them only while the
-feature is on. Each Gemini call's tokens and cost are logged under
-`photo-edit` (image output tokens at $30 per million, text and thinking at
-$7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
-photo puts waiting posts back on their graphic; approved posts keep their
-copy. Deleting the organisation's data removes photos and their files.
+Touch-ups count towards the plan's monthly photo touch-ups (Starter 10, Growth
+30, Pro 60, trial 5; placeholders until priced) when they start, and a touch-up
+that fails is given back. So is a light, "remove" or typed change that comes
+back just as it went in (`looksUnchanged` in `photo.image.ts`): the owner is
+told so and nothing is kept, though its cost is still logged. A faint change is
+kept, for the owner to judge. The plans page lists them only while the feature
+is on. Each Gemini call's tokens and cost are logged under `photo-edit` (image
+output tokens at $30 per million, text and thinking at $7.50, input at $1.50;
+about $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts
+back on their graphic; approved posts keep their copy. Deleting the
+organisation's data removes photos and their files.
 
-API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
-`POST /ours/photos/:id/edit` (`{ kind, note?, background? }`),
+**Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
+they'd like done, up to 300 characters, from their photo or from the touch-up
+they have. The words are checked before the photo editor sees them: Claude
+reads the words (not the photo) and either lets the change go ahead or gives
+one of eight reasons, each with our own plain message. How a photo looks may
+change; people, what the business sells, its work, its premises and any damage
+may not, and nothing real may be added. A refused change, or one that couldn't
+be checked (it has 45 seconds), never reaches the editor and goes back to the
+plan's allowance; as with any touch-up, one whose photo is deleted meanwhile
+doesn't. The check's cost is logged under `photo-request-check` (about $0.003).
+The editor's own instructions allow the same changes and forbid the same ones,
+and pass the words as data: change both together. With no
+`ANTHROPIC_API_KEY` a few plain word rules stand in, but only beside the demo
+editor: with a Gemini key and no Claude key the typing box stays off. Code:
+`photos/checkers/`. Test set: `ours/eval/photo-requests/`.
+
+**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters
+and, if the owner likes, their logo, at the top or bottom, on a band in the
+brand colour or in white on a soft shadow. We draw them ourselves
+(`renderOnPhoto` in `graphics/graphic.renderer.ts`), in the bundled font, on
+the version posts get, each time a post's picture is made: no AI, no cost, no
+touch-up used and no AI label of their own. The stored photo never changes. A
+new brand colour or logo counts as a new version of the photo, so a post the
+owner approves always carries the picture they saw. A long web address or
+handle is made smaller, never split over two lines. Characters the font can't
+draw, such as emoji, are refused with a message.
+
+API: `GET /ours/photos` (with the `organizationId` it is for), `POST /ours/photos`
+(`{ dataUrl, ownPhoto: true, organizationId }`, refused with 409 for another business),
+`POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
+`PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no
+logo takes them off), `GET /ours/photos/:id/image` (the photo as posts show it),
 `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
 for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
+| `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
-Before switching it on for customers: the privacy policy needs to name
-Google as a processor of uploaded photos.
+Before switching it on for customers: the privacy policy names Google as a
+processor of uploaded photos, but also says we never use Google APIs to create
+or edit images, so that sentence has to change first.
+
+Before "Ask for a change" goes on as well:
+
+- the privacy policy must say that the change an owner types is sent to
+  Anthropic and Google (section 4, photo touch-ups, and the Anthropic and Google
+  rows in section 6). It only mentions "your description of what to remove";
+- run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
+  change may be let through.
 
 ## UK dates in posts (Milestone 6)
 
@@ -1489,6 +1538,14 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Guided first week (off by default)
+
+Takes a new owner from sign-up to a first published post: five steps at
+`/first-week`, a welcome email, reminders they can ask for, help pages and two
+short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
+`ours/docs/guided-first-week.md`. Who gets how far:
+`DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
 ## Deleting data (pre-launch)
 
 Upstream only marks a deleted account's organisation and a disconnected
@@ -1496,7 +1553,7 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
   business profile, captions, weeks, brand kit, UK date choices, post
-  results and owner signals are deleted; upstream's post text, comments, signatures, sets,
+  results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is
@@ -1516,8 +1573,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   again by the next sweep. Their stored pictures, and those of channels of
   deleted accounts (upstream clears the link first), can't be found any more:
   the files stay in storage under random names that nothing links to.
-- Kept: our AI cost log, plan and usage counters (billing records, no customer
-  content), and the emptied upstream rows other rows point at.
+- Kept: our AI cost log, plan and usage counters except the sign-up source
+  (billing records, no customer content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation
   and channel is erased once (`ours_erasure`) and a failed one is retried.

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // OURS (2026-12-16): exercise the published page and the real standalone script.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
 
 const read = (path: string) => readFileSync(join(__dirname, '..', 'public', path), 'utf8');
@@ -14,45 +15,48 @@ const editor = () => get('caption') as HTMLTextAreaElement;
 it('has a complete static sample and limits new connections to supported accounts', () => {
   const home = page();
   expect(home.querySelectorAll('#calendar article')).toHaveLength(3);
-  expect(home.querySelector('#calendar')?.textContent).toContain('cinnamon buns');
+  expect(home.querySelector('#calendar')?.textContent).toContain('Cinnamon buns');
   expect(home.querySelector('#calendar')?.textContent).toContain('Fri · 17:00');
   expect(home.querySelector('#try')?.textContent).toContain('Nothing is sent or published');
+  expect(home.querySelectorAll('#later article')).toHaveLength(9);
   expect(home.querySelectorAll('#week button')).toHaveLength(7);
   for (const id of ['week', 'add', 'reset']) expect(home.getElementById(id)?.hidden).toBe(true);
   expect(home.querySelector('form, iframe, #chat, #first-request, header [href*="ai-assistants"]')).toBeNull();
-  expect(read('demo.js') + read('marketing.js')).not.toMatch(
+  // The one request reads more example months from this site. It sends nothing.
+  const scripts = read('demo.js') + read('trade.js') + read('marketing.js');
+  expect(scripts.replace("fetch('/examples.json')", '')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|innerHTML)\b/,
   );
   const accounts = page('connected-accounts/');
   const icons = Array.from(home.querySelectorAll<HTMLImageElement>('.networks li img'));
-  const names = icons.map((icon) => icon.alt);
+  const names = icons.map((icon) => icon.closest('a')!.textContent);
   for (const icon of icons) {
     const target = icon.closest('a')!.getAttribute('href')!;
     const id = target.split('/')[2];
     expect(target).toBe('/channels/' + id + '/');
     expect(accounts.getElementById(id)?.querySelector('a')?.getAttribute('href')).toBe(target);
-    expect(home.querySelector('#menu a[href="' + target + '"]')?.textContent).toBe(icon.alt);
-    expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(icon.alt);
+    const name = icon.closest('a')!.textContent;
+    expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(name);
     expect(icon.getAttribute('src')).toBe('/platforms/' + id + '.png');
-    expect(home.querySelector('#channels-menu a[href="' + target + '"]')?.textContent).toBe(icon.alt);
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
-  expect(names.sort()).toEqual(['Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Tumblr']);
+  expect(names.sort()).toEqual([
+    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
+  ]);
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier h3'), (el) => el.textContent))
-    .toEqual(['Bluesky', 'X', 'Telegram channels and groups', 'TikTok', 'Threads']);
+    .toEqual(['X', 'Telegram channels and groups', 'TikTok', 'Threads']);
   expect(Array.from(accounts.querySelectorAll('#earlier .stk'), (el) => el.textContent))
-    .toEqual(['Check access', 'Check access', 'Check access', 'Limited until review', 'Limited until review']);
-  for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X']) {
+    .toEqual(['Older accounts only', 'Older accounts only', 'Limited until review', 'Limited until review']);
+  for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X', 'WordPress', 'Listmonk']) {
     expect(Array.from(accounts.querySelectorAll('#next h3'), (el) => el.textContent)).not.toContain(name);
   }
   expect(home.querySelector('footer [href="/app/"]')).toBeNull();
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
-  expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');
-  expect(accounts.querySelector('#earlier')?.textContent).toContain('Check Add Channel in your calendar');
-  expect(accounts.querySelector('#now')?.textContent).toContain('Access varies');
-  expect(accounts.querySelector('#now')?.textContent).not.toContain('Available now');
+  expect(accounts.querySelector('#earlier')?.textContent).toContain('New Kanosena accounts can’t connect these.');
+  expect(accounts.querySelector('#now')?.textContent).toContain('Every new Kanosena account can connect these');
+  expect(accounts.querySelector('#now')?.textContent).not.toMatch(/Available now|Check workspace/);
 });
 
 it('offers optional guidance without implying access or scheduling from chat', () => {
@@ -119,22 +123,29 @@ describe('calendar preview', () => {
     field.dispatchEvent(new Event('change'));
   };
 
+  let trade: (event: { detail: { slug: string; picked: boolean } }) => void;
+
   async function start(query = '') {
     history.replaceState(null, '', '/' + query);
     document.body.replaceChildren(...Array.from(page().body.children));
     const dialog = get('writer') as HTMLDialogElement;
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; };
+    vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
+    // only this copy of the script may answer, not the ones from earlier tests
+    vi.stubGlobal('addEventListener', (_: 'trade', answer: typeof trade) => { trade = answer; });
     vi.resetModules();
     const modulePath = '../public/demo.js';
     await import(modulePath);
+    await new Promise(done => setTimeout(done));
     return dialog;
   }
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('preserves the original on cancellation and requires text and time', async () => {
     const dialog = await start();
     const original = get('calendar').textContent;
-    click('start');
+    edit().click();
     expect(dialog.open).toBe(true);
     expect(document.activeElement).toBe(editor());
     editor().value = '   ';
@@ -165,10 +176,31 @@ describe('calendar preview', () => {
     expect(last.querySelector('p')?.textContent).toBe('<b>Fictional post</b>');
     expect(last.querySelector('b')).toBeNull();
     expect(last.querySelector('button')).toBe(document.activeElement);
-    expect(get('week').querySelectorAll('b')[4].textContent).toBe('2');
+    expect(get('week').querySelectorAll('b')[4].textContent).toBe('4');
     expect(links()).toEqual(before);
     click('reset');
     expect(get('calendar').textContent).not.toContain('Fictional post');
+  });
+
+  it('moves a post to a later week, and edits it there', async () => {
+    await start();
+    edit().click();
+    editor().value = 'Moved post';
+    select('in-week', '2');
+    select('day', '6');
+    click('schedule');
+    expect(get('feedback').textContent).toContain('scheduled for Sunday in week 3 at 08:00');
+    expect(get('calendar').children).toHaveLength(2);
+    const moved = get('later').querySelectorAll(':scope > div')[1].lastElementChild!;
+    expect(moved.querySelector('p')?.textContent).toBe('Moved post');
+    const again = moved.querySelector('button')!;
+    expect(again.getAttribute('aria-label')).toBe('Edit week 3 Sunday 08:00 Instagram post');
+    again.click();
+    expect((get('in-week') as HTMLSelectElement).value).toBe('2');
+    click('remove');
+    expect(get('later').textContent).not.toContain('Moved post');
+    click('reset');
+    expect(document.querySelectorAll('#calendar article, #later article')).toHaveLength(12);
   });
 
   it('handles an empty week and a new post on a chosen day', async () => {
@@ -187,20 +219,185 @@ describe('calendar preview', () => {
     expect(edit().getAttribute('aria-label')).toBe('Edit Sunday 09:00 Tumblr post');
   });
 
-  it('only selects built-in examples and falls back to the bakery', async () => {
+  it('leaves the month alone while a post is open, then follows the example again', async () => {
+    await start();
+    edit().click();
+    trade({ detail: { slug: 'law-firms', picked: false } });
+    expect(get('business').textContent).toBe('Example café');
+    editor().value = 'Still the café';
+    click('cancel');
+    trade({ detail: { slug: 'law-firms', picked: false } });
+    expect(get('business').textContent).toBe('Example law firm');
+  });
+
+  it('doesn’t replace a business picked while a guide’s example is still loading', async () => {
+    await start('?example=garages');
+    expect(get('business').textContent).toBe('Example village garage');
+    let arrive = (_: unknown) => {};
+    vi.stubGlobal('fetch', () => new Promise(done => { arrive = done; }));
+    vi.resetModules();
+    const modulePath = '../public/demo.js';
+    await import(modulePath);
+    trade({ detail: { slug: 'law-firms', picked: true } });
+    arrive({ json: async () => JSON.parse(read('examples.json')) });
+    await new Promise(done => setTimeout(done));
+    expect(get('business').textContent).toBe('Example law firm');
+  });
+
+  it('only selects built-in examples and falls back to the café', async () => {
     await start('?example=constructor');
-    expect(get('business').textContent).toBe('Daily Bread');
+    expect(get('business').textContent).toBe('Example café');
     await start('?example=roofers');
     expect(get('calendar').children).toHaveLength(5);
   });
 
   it.each(trades.map(({ slug }) => slug))('opens the same three posts as the %s guide', async slug => {
     const guide = page('social-media-for/' + slug + '/');
-    const link = guide.querySelector('.hero .ctas a')!;
+    const link = guide.querySelector('.hero .start a')!;
     expect(link.getAttribute('href')).toBe('/?example=' + slug + '#try');
     await start('?example=' + slug);
-    const copy = Array.from(guide.querySelectorAll('.card .cp'), el => el.textContent);
+    const copy = Array.from(guide.querySelectorAll('#example .copy'), el => el.textContent);
     expect(copy).toHaveLength(3);
     expect(Array.from(get('calendar').querySelectorAll('p'), el => el.textContent)).toEqual(copy);
+    expect(guide.querySelector('.hero .note')?.textContent).toMatch(/a made-up business.*Simulation only/);
+  });
+});
+
+describe('your business', () => {
+  const word = () => get('word').textContent;
+  const chip = (name: string) => Array.from(get('pick').children)
+    .find(button => button.textContent === name) as HTMLButtonElement;
+
+  async function start(query = '', calm = false) {
+    history.replaceState(null, '', '/' + query);
+    document.body.replaceChildren(...Array.from(page().body.children));
+    const dialog = get('writer') as HTMLDialogElement;
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    vi.stubGlobal('matchMedia', () => ({ matches: calm, addEventListener: vi.fn() }));
+    vi.useFakeTimers();
+    vi.resetModules();
+    for (const path of ['../public/demo.js', '../public/trade.js']) await import(path);
+  }
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('has three example posts with pictures, and three more weeks, for each business and guide', () => {
+    for (const { business, ideas, posts } of exampleWeeks) {
+      expect(business).toMatch(/^Example /);
+      expect(ideas).toHaveLength(6);
+      expect(posts).toHaveLength(3);
+      for (const { photo, alt } of posts) {
+        expect(alt).toBeTruthy();
+        expect(existsSync(join(__dirname, '..', 'public', 'photos', photo + '.webp')), photo).toBe(true);
+      }
+    }
+    const links = Array.from(page().querySelectorAll('.guides a'), link => link.getAttribute('href'));
+    expect(links).toEqual([...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
+  });
+
+  it('gives a property for sale or to let its price and EPC rating wherever it appears', () => {
+    const { copy, words } = businesses.find(({ slug }) => slug === 'estate-agents')!.posts[0];
+    for (const post of [copy, words]) expect(post).toMatch(/£325,000, freehold, EPC rating C, council tax band C/);
+    const [toLet] = exampleWeeks.find(({ slug }) => slug === 'letting-agents')!.posts;
+    expect(toLet.words).toMatch(/£950 a month, deposit £1,095, EPC rating C, council tax band B/);
+  });
+
+  it('keeps the regulated professions clear of offers and promised results', () => {
+    const regulated = businesses.filter(({ slug }) => ['banks', 'financial-advisers', 'law-firms'].includes(slug));
+    expect(regulated).toHaveLength(3);
+    const said = regulated.map(({ business, ideas, posts }) => ({ business, ideas, posts }));
+    expect(JSON.stringify(said)).not.toMatch(/£|%|\b(rates?|returns?|invest\w*|loans?|mortgages?|savings?|interest|guarantee\w*|win|won|compensation)\b/i);
+  });
+
+  it('reads as one plain headline, without the crossed-out word', () => {
+    const heading = page().querySelector('h1')!;
+    expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
+      'Kanosena for UK businesses Schedule a month of social media posts for cafés');
+    expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('changes the headline, posts, previews, guide and calendar to the trade picked, then stays there', async () => {
+    await start();
+    chip('Dog groomers').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(word()).toBe('dog groomers');
+    expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
+    expect(Array.from(document.querySelectorAll('.stack .copy'), el => el.textContent))
+      .toEqual(businesses.find(({ slug }) => slug === 'pet-businesses')!.posts.map(({ copy }) => copy));
+    expect(Array.from(document.querySelectorAll('.mock .business'), el => el.textContent))
+      .toEqual(['Example dog groomer', 'Example dog groomer']);
+    expect(get('guide').getAttribute('href')).toBe('/social-media-for/pet-businesses/');
+    expect(get('business').textContent).toBe('Example dog groomer');
+    expect(document.querySelector('.fading')).toBeNull();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('dog groomers');
+  });
+
+  it('links a profession to its own guide', async () => {
+    await start();
+    chip('Recruiters').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(get('business').textContent).toBe('Example recruitment agency');
+    expect(get('later').textContent).toContain('Advice for employers');
+    expect(get('guide').getAttribute('href')).toBe('/social-media-for/recruiters/');
+    expect(get('guide').textContent).toBe('Read the guide for recruiters');
+    chip('Shops').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(get('guide').textContent).toBe('Read the guide for shops');
+  });
+
+  it('moves through the businesses until it is paused', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(word()).toBe('law firms');
+    click('pause');
+    expect(get('pause').textContent).toBe('Play examples');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('law firms');
+  });
+
+  it('stops by itself after five, or as soon as somebody touches the top of the page', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(word()).toBe('salons');
+    expect(get('pause').textContent).toBe('Play examples');
+    await start();
+    get('pick').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('cafés');
+  });
+
+  it('stays still for a visitor who asked for less motion', async () => {
+    await start('', true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('cafés');
+    expect(get('pause').textContent).toBe('Play examples');
+  });
+
+  it('keeps an edited week until the visitor picks another trade', async () => {
+    await start();
+    document.querySelector<HTMLButtonElement>('#calendar button')!.click();
+    editor().value = 'My own words';
+    click('schedule');
+    click('pause');
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(word()).toBe('law firms');
+    expect(get('calendar').textContent).toContain('My own words');
+    chip('Gyms').click();
+    expect(get('calendar').textContent).not.toContain('My own words');
+    expect(get('business').textContent).toBe('Example fitness studio');
+  });
+
+  it('opens on the trade a guide links to', async () => {
+    await start('?example=gyms-and-studios');
+    expect(word()).toBe('gyms');
+    expect(get('business').textContent).toBe('Example fitness studio');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(word()).toBe('gyms');
   });
 });

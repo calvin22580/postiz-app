@@ -463,7 +463,17 @@ describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
     expect(await count()).toBe(3);
     const db = { model } as never;
     await model.organization.update({ where: { id: where.organizationId }, data: { deletedAt: new Date() }, select: { id: true } });
+    // OURS (2026-12-22): the sign-up source goes too; billing counters stay.
+    await model.oursUsageCounter.createMany({ data: [where, other.where].flatMap(({ organizationId }) => [
+      { organizationId, period: 'signupSource', metric: 'home', used: 1 },
+      { organizationId, period: 'lifetime', metric: 'publicTrialSignups', used: 1 },
+    ]) });
+    const counters = (organizationId: string) => model.oursUsageCounter.findMany({
+      where: { organizationId, period: { in: ['signupSource', 'lifetime'] } }, select: { period: true }, orderBy: { period: 'asc' },
+    });
     await new ErasureRepository(db, db, db).eraseOrganisation(where.organizationId);
+    expect(await counters(where.organizationId)).toEqual([{ period: 'lifetime' }]);
+    expect(await counters(other.where.organizationId)).toEqual([{ period: 'lifetime' }, { period: 'signupSource' }]);
     expect(await count()).toBe(0);
     expect(await other.count()).toBe(1);
   });

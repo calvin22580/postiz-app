@@ -2476,7 +2476,8 @@ model OursPhoto {
   height         Int
   // the latest touch-up asked for; null until the owner asks for one
   editKind       String?
-  // what to remove, in the owner's words (the "remove" touch-up only)
+  // what to remove or change, in the owner's words (the "remove" and "ask"
+  // touch-ups only)
   editNote       String?
   editStatus     OursPhotoEditStatus?
   // the latest finished touch-up and its kind (it stays while a new one
@@ -2495,6 +2496,13 @@ model OursPhoto {
   editCount      Int                  @default(0)
   // the version a post gets: the touch-up (true) or the original
   useEdited      Boolean              @default(false)
+  // words and the business's logo drawn over that version in posts, by us and
+  // without AI: the words, "top" or "bottom", "band" or "shade"; no words and
+  // no logo means nothing is drawn
+  wordsText      String?
+  wordsPlace     String?
+  wordsStyle     String?
+  wordsLogo      Boolean              @default(false)
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
@@ -2956,6 +2964,62 @@ model OursUsageOutbox {
   @@index([sentAt, nextAttemptAt])
   @@index([organizationId])
   @@map("ours_usage_outbox")
+}
+
+// OURS (2026-12-22): the guided first week of a new sign-up
+// (ours/first-week, OURS_FIRST_WEEK_FROM). One row per workspace. Each
+// milestone is saved the first time it is seen and stays, so a disconnected
+// channel or a lapsed trial never takes a step back.
+model OursFirstWeek {
+  id             String    @id @default(uuid())
+  organizationId String    @unique
+  // the free trial (or a plan) started, and when that trial ends
+  startedAt      DateTime?
+  trialEndsAt    DateTime?
+  channelAt      DateTime?
+  scheduledAt    DateTime?
+  publishedAt    DateTime?
+  // three posts on three different days
+  weekAt         DateTime?
+  // the plan carried on after the trial
+  paidAt         DateTime?
+  // the plan was cancelled or ended: cleared if the owner carries on after all
+  leftAt         DateTime?
+  // the owner put the first week away
+  dismissedAt    DateTime?
+  welcomeSentAt  DateTime?
+  // reminder emails are sent only to the person who said yes: who answered,
+  // when, and the exact words they saw
+  reminders          Boolean?
+  remindersUserId    String?
+  remindersAt        DateTime?
+  remindersWording   String?
+  remindersStoppedAt DateTime?
+  remindersSent      Int       @default(0)
+  lastReminderAt     DateTime?
+  // when the sweep looks at this workspace again; null: nothing left to do
+  checkAt        DateTime? @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([checkAt])
+  @@map("ours_first_week")
+}
+
+// OURS (2026-12-22): the owner's answers to the two short questions of the
+// trial (OURS_FIRST_WEEK_QUESTIONS). A skipped question has a row too, with
+// no choice, so it is never asked again.
+model OursFirstWeekAnswer {
+  id             String   @id @default(uuid())
+  organizationId String
+  // "start" (from day 3), then "stay" or "leave" (once they pay or cancel)
+  question       String
+  choice         String?
+  note           String?
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, question])
+  @@map("ours_first_week_answer")
 }
 
 // OURS (2026-12-22): what became of each post or comment a run set out to

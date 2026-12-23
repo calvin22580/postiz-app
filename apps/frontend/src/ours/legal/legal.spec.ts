@@ -1,6 +1,7 @@
 // OURS: checks our legal pages print the company's facts, never guess the
 // missing ones, and cover what Meta, LinkedIn and Google ask a privacy policy
 // to say.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createElement, FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -226,6 +227,20 @@ describe('legal pages', () => {
       'not affiliated with, endorsed by or supported by X, Telegram, Discord or Mastodon'
     );
     expect(deletion).toContain('X, Telegram, Discord and Mastodon');
+  });
+
+  // OURS (2026-12-22): the wording comes before OURS_SIGNUP_SOURCE is on
+  it('describes the sign-up source label once it is switched on', () => {
+    const before = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE: 'false' }));
+    expect(before).toContain('the page you first landed on, the website that referred you');
+    expect(before).toContain('and the sign-up source described in section 2');
+    const after = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE: 'true' }));
+    expect(after).toContain('a short label showing which of our pages or adverts you came from');
+    expect(after).toContain('We don’t store it in your browser or share it.');
+    expect(after).not.toContain('sign-up source described in section 2');
+    expect(after).not.toContain('any campaign tag in the link');
+    expect(after).toContain('browser type), and the sign-up source');
+    expect(before).not.toContain('browser type), and the sign-up source');
   });
 
   it('covers every other platform we may offer before it is offered', () => {
@@ -482,5 +497,47 @@ describe('launch wording', () => {
     expect(on).toContain('still try to publish posts you have');
     // the price itself lives on the Plan page, never in the terms
     expect(on).not.toMatch(/[£€$]\d+/);
+  });
+});
+
+// The guided first week (22/12/2026): how far a new owner gets, two questions
+// and the reminders they ask for. The words show only once switched on.
+describe('guided first week wording', () => {
+  it('shows on the pages only once it is switched on', () => {
+    const words = (on: string) => {
+      const facts = legalFacts({ NEXT_PUBLIC_LEGAL_FIRST_WEEK: on });
+      const html = render(PrivacyPolicy, facts) + render(DataDeletion, facts);
+      return [
+        'Your first steps:',
+        'Answers to our questions:',
+        'Your choice about reminders:',
+        'See how far new customers get',
+        'Email you up to three reminders about your first post',
+        'Keep your address on a block list',
+        'Amazon Web Services EMEA SARL (Amazon SES)',
+        'Your first steps, your answers to our questions',
+        'on the block list for reminders',
+        'your answers to our questions and your choice about reminders;',
+        'Your email address on a block list',
+      ].map((text) => html.includes(text));
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+  });
+
+  it('is published before the live site uses any of it', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    const live = (name: string) => new RegExp(`^\\s*"${name}":\\s*"([^"]*)"`, 'm').exec(wrangler)?.[1];
+    expect(live('EMAIL_PROVIDER')).toBe('nodemailer');
+    // the default for kanosena.com's copies, and what the app's own pages use
+    const published = defaults.firstWeek &&
+      legalFacts({ NEXT_PUBLIC_LEGAL_FIRST_WEEK: live('NEXT_PUBLIC_LEGAL_FIRST_WEEK') }).firstWeek;
+    if (!published) expect(wrangler).not.toMatch(/"OURS_FIRST_WEEK_\w*"\s*:/);
+    // the words name Amazon SES in Sweden: another sender or region needs its own
+    const sender = live('OURS_FIRST_WEEK_REMINDERS');
+    if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);
   });
 });

@@ -21,11 +21,11 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
+<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/pages.css">
 <script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
@@ -44,7 +44,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-21",
+   "dateModified": "2026-12-23",
    "breadcrumb": {
     "@id": "https://kanosena.com/connected-accounts/#breadcrumb"
    }
@@ -77,39 +77,23 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
-      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
-      <div popover class="nav-panel" id="channels-menu">
-        <a href="/connected-accounts/">Channels overview</a>
-        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-      </div>
-      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Early access</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
-      <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#try">Try it out</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
-        <a href="/#try">Try the calendar</a>
-        <a href="/#how">How it works</a>
-        <details><summary>Channels</summary>
-          <a href="/connected-accounts/">All accounts</a>
-          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-        </details>
-        <a href="/social-media-for/">Guides by trade</a>
-        <a href="/sample-week/">Sample week</a>
-        <a href="/#pricing">Early access</a>
-        <a href="/#questions">Questions</a>
-        <a href="/about/">About us</a>
+      <a href="/#how">How it works</a>
+      <a href="/#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Early access</a>
+      <a href="/#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
@@ -118,9 +102,8 @@
   <div class="hero">
     <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Connected accounts</span></li></ol></nav>
-      <span class="eyebrow">Connected accounts</span>
       <h1>What we do with <span class="hl">your accounts</span></h1>
-      <p class="lede">Schedule on supported connected accounts only. Early access is by invitation. Check which accounts your workspace supports and what each connection shares.</p>
+      <p class="lede">Schedule on supported connected accounts only. Check which accounts you can connect and what each connection shares.</p>
     </div>
   </div>
 
@@ -133,10 +116,10 @@
         <a href="#disconnect">Disconnecting</a></nav>
       </div>
       <ul class="rules">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
+        <li><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></li>
+        <li><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></li>
+        <li><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></li>
+        <li><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></li>
       </ul>
     </div>
   </section>
@@ -144,31 +127,49 @@
   <section id="now">
     <div class="wrap">
       <div class="section-head">
-        <h2>Check <span class="hl">your workspace</span></h2>
-        <p>Look under Add Channel in Calendar. Access varies for invited workspaces. Where supported, you choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them.</p>
+        <h2>Accounts you <span class="hl">can connect</span></h2>
+        <p>Every new Kanosena account can connect these. Look under Add Channel in Calendar. Where supported, you choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them.</p>
       </div>
       <ul class="accts">
         <li id="facebook">
-          <div class="acct-top"><h3>Facebook Pages</h3><span class="stk ok">Check workspace</span></div>
+          <div class="acct-top"><h3>Facebook Pages</h3><span class="stk ok">Open to new accounts</span></div>
           <dl><dt>What we see</dt><dd>Your Facebook name and ID, and the name, ID and picture of the Pages you manage and choose to connect.</dd><dt>What we do with it</dt><dd>Show the Pages you manage so you can pick one, publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.</dd></dl>
           <a class="route" href="/channels/facebook/">Scheduling guide for Facebook Pages</a>
         </li>
         <li id="instagram">
-          <div class="acct-top"><h3>Instagram professional accounts</h3><span class="stk ok">Check workspace</span></div>
+          <div class="acct-top"><h3>Instagram professional accounts</h3><span class="stk ok">Open to new accounts</span></div>
           <p class="acct-note">Business or creator accounts linked to a Facebook Page.</p>
           <dl><dt>What we see</dt><dd>The username, ID and picture of the Instagram account linked to the Page you connect.</dd><dt>What we do with it</dt><dd>Publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.</dd></dl>
           <a class="route" href="/channels/instagram/">Scheduling guide for Instagram professional accounts</a>
         </li>
+        <li id="bluesky">
+          <div class="acct-top"><h3>Bluesky</h3><span class="stk ok">Open to new accounts</span></div>
+          <p class="acct-note">Use an app password, not your main Bluesky password.</p>
+          <dl><dt>What we see</dt><dd>Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.</dd><dt>What we do with it</dt><dd>Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.</dd></dl>
+          <a class="route" href="/channels/bluesky/">Scheduling guide for Bluesky</a>
+        </li>
         <li id="discord">
-          <div class="acct-top"><h3>Discord servers</h3><span class="stk ok">Check workspace</span></div>
+          <div class="acct-top"><h3>Discord servers</h3><span class="stk ok">Open to new accounts</span></div>
           <dl><dt>What we see</dt><dd>Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.</dd><dt>What we do with it</dt><dd>Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.</dd></dl>
           <a class="route" href="/channels/discord/">Scheduling guide for Discord servers</a>
         </li>
         <li id="tumblr">
-          <div class="acct-top"><h3>Tumblr</h3><span class="stk ok">Check workspace</span></div>
+          <div class="acct-top"><h3>Tumblr</h3><span class="stk ok">Open to new accounts</span></div>
           <p class="acct-note">Choose the blog you want to post to.</p>
           <dl><dt>What we see</dt><dd>Your Tumblr username, and the name, title, web address and picture of your blogs.</dd><dt>What we do with it</dt><dd>Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.</dd></dl>
           <a class="route" href="/channels/tumblr/">Scheduling guide for Tumblr</a>
+        </li>
+        <li id="wordpress">
+          <div class="acct-top"><h3>WordPress</h3><span class="stk ok">Open to new accounts</span></div>
+          <p class="acct-note">Your own WordPress site.</p>
+          <dl><dt>What we see</dt><dd>Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, your user ID, name and picture on that site, and its post types, categories and tags.</dd><dt>What we do with it</dt><dd>Upload your cover picture and publish the posts you approve on your site.</dd></dl>
+          <a class="route" href="/channels/wordpress/">Scheduling guide for WordPress</a>
+        </li>
+        <li id="listmonk">
+          <div class="acct-top"><h3>Listmonk</h3><span class="stk ok">Open to new accounts</span></div>
+          <p class="acct-note">Email campaigns from your own Listmonk server.</p>
+          <dl><dt>What we see</dt><dd>Your server’s address and an API user and token you create for us, stored encrypted, and the names of your mailing lists and templates. We don’t read your subscribers’ details.</dd><dt>What we do with it</dt><dd>Create and send the email campaigns you approve, and show you how many were sent, viewed, clicked and bounced.</dd></dl>
+          <a class="route" href="/channels/listmonk/">Scheduling guide for Listmonk</a>
         </li>
       </ul>
     </div>
@@ -177,23 +178,18 @@
   <section id="earlier">
     <div class="wrap">
       <div class="section-head">
-        <h2>Available in some workspaces</h2>
-        <p>Check Add Channel in your calendar to see which of these you can connect. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
+        <h2>For some older accounts</h2>
+        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
       </div>
       <ul class="accts">
         <li>
-          <div class="acct-top"><h3>Bluesky</h3><span class="stk wait">Check access</span></div>
-          <p class="acct-note">Access to Bluesky depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.</p>
-          <dl><dt>What we see</dt><dd>Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.</dd><dt>What we do with it</dt><dd>Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.</dd></dl>
-        </li>
-        <li>
-          <div class="acct-top"><h3>X</h3><span class="stk wait">Check access</span></div>
-          <p class="acct-note">Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.</p>
+          <div class="acct-top"><h3>X</h3><span class="stk wait">Older accounts only</span></div>
+          <p class="acct-note">New Kanosena accounts can’t connect X. If your account is older, check Add Channel in your calendar to see whether you can.</p>
           <dl><dt>What we see</dt><dd>Your X user ID, name, username and picture, and whether your account is verified.</dd><dt>What we do with it</dt><dd>Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.</dd></dl>
         </li>
         <li>
-          <div class="acct-top"><h3>Telegram channels and groups</h3><span class="stk wait">Check access</span></div>
-          <p class="acct-note">Access to Telegram depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.</p>
+          <div class="acct-top"><h3>Telegram channels and groups</h3><span class="stk wait">Older accounts only</span></div>
+          <p class="acct-note">New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.</p>
           <dl><dt>What we see</dt><dd>The name, ID, public username and picture of the channel or group you add our bot to.</dd><dt>What we do with it</dt><dd>Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.</dd></dl>
         </li>
         <li>
@@ -266,16 +262,6 @@
           <p class="acct-note">Articles on dev.to.</p>
           <dl><dt>What we will see</dt><dd>An API key you create for us, which we store encrypted, and your DEV user ID, name, username and picture.</dd><dt>What we will do with it</dt><dd>Publish the articles you approve and show you their views, reactions and comments.</dd></dl>
         </li>
-        <li>
-          <div class="acct-top"><h3>WordPress</h3><span class="stk wait">On the way</span></div>
-          <p class="acct-note">Your own WordPress site.</p>
-          <dl><dt>What we will see</dt><dd>Your site’s address, your username and an application password you create for us (never your main password), stored encrypted, and your site’s post types, categories and tags.</dd><dt>What we will do with it</dt><dd>Upload the pictures and publish the posts you approve on your site.</dd></dl>
-        </li>
-        <li>
-          <div class="acct-top"><h3>Listmonk</h3><span class="stk wait">On the way</span></div>
-          <p class="acct-note">Email campaigns from your own Listmonk server.</p>
-          <dl><dt>What we will see</dt><dd>Your server’s address and an API user and token you create for us, stored encrypted, and the names of your mailing lists and templates. We don’t read your subscribers’ details.</dd><dt>What we will do with it</dt><dd>Create and send the email campaigns you approve, and show you how many were sent, viewed, clicked and bounced.</dd></dl>
-        </li>
       </ul>
     </div>
   </section>
@@ -298,11 +284,10 @@
 
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span></h2>
-      <p>For early access, email support@kanosena.com. Tell us what you do and where you work. A website is optional.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
+      <h2>Want to plan your own month?</h2>
+      <div>
+        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
+        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
     </div>
   </section>
@@ -337,7 +322,7 @@
         <a href="/data-deletion/">Data deletion</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 Steady Lamp Ltd. Kanosena is a trading name of Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
   </div>
 </footer>
 </body>
