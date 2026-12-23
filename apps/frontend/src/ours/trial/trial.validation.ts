@@ -2,6 +2,7 @@
 // self-service trial sign-up flow:
 // 1. POST /auth/trial with exact JSON { email } -> 200 { sent: true }
 // 2. POST /auth/trial/complete with exact JSON { email, code, company, password } -> 200 { created: true }
+//    (and the form adds { from } while OURS_SIGNUP_SOURCE is on)
 // Never reads query parameters, cookies, storage or tracking fields, and never
 // echoes raw server error text.
 

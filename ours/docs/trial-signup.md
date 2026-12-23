@@ -15,7 +15,7 @@ Same-origin JSON with exactly `{"email": "..."}` and nothing in the query. The a
 
 ## Step two: `POST /auth/trial/complete`
 
-Same-origin JSON with exactly `{"email", "code", "company", "password"}` and nothing in the query.
+Same-origin JSON with exactly `{"email", "code", "company", "password"}` and nothing in the query, plus an optional `from` (text of at most 64 characters, ignored unless `OURS_SIGNUP_SOURCE` is on; `signup-source.md`).
 
 - `email` as in step one. `code` is a string of exactly 8 digits, not trimmed. `company` is trimmed and must be 3–128 characters. `password` is not trimmed and must be a string of 12–64 characters, counted as the form counts them, and at most 72 bytes in UTF-8 (bcrypt ignores anything longer). So 6 two-byte letters (12 bytes) and 65 ASCII characters are both refused. The step-two DTO states all three password checks itself: class-validator drops a parent class's checks on a property once the subclass adds its own. Invalid details are refused before the code is checked or any attempt is counted, and do not use the code up.
 - The code is checked and spent in one Redis step, so of any simultaneous requests only one succeeds. Success spends every code sent to that address.
@@ -95,6 +95,8 @@ All three must be exactly `"true"`, read at start-up (route registration) and on
   plan, and the owner starts the free trial on Plan and usage with a card
   (`autumn-billing.md`, "The plan screen").
 - `DISABLE_REGISTRATION`: upstream's unrestricted registration stays closed. `/auth/can-register` keeps returning `register: false`.
+
+<!-- OURS (2026-12-22) --> `OURS_SIGNUP_SOURCE` is optional and off: it saves which page or advert each new account came from, sent as `from` in the second step (`signup-source.md`).
 
 The private owner invitation (`OURS_OWNER_INVITE`, `ours/docs/owner-invite.md`) is separate. Keep it off while trial sign-up is open.
 
