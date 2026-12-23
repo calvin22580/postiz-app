@@ -2,6 +2,8 @@
 // OURS: data for "Your photos" (photo touch-ups) on the weekly posts screen.
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
 export type PhotoEditStatus = 'EDITING' | 'READY' | 'FAILED';
 
@@ -52,6 +54,8 @@ export type PhotosOverview =
   | { on: false }
   | {
       on: true;
+      // the business these are
+      organizationId: string;
       // touch-ups come from the demo editor because no AI service is connected
       demo: boolean;
       kinds: PhotoEditKind[];
@@ -81,14 +85,23 @@ export const photoShown = (p: Photo) => (p.useEdited && p.edit?.path ? p.edit.pa
 
 export const editedLabel = (demo: boolean) => (demo ? 'Demo touch-up, no AI' : 'Edited with AI');
 
+// An answer for another business than the page is on (switched in another
+// tab or window) is never shown: the panel asks for a reload instead.
+export const isOtherBusiness = (next: PhotosOverview | undefined, orgId: string | undefined) =>
+  !!next?.on && next.organizationId !== orgId;
+
 export const usePhotos = () => {
   const fetch = useFetch();
+  const user = useUser();
+  const orgId = typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
   return useSWR<PhotosOverview>(
     PHOTOS_KEY,
     async () => {
       const res = await fetch('/ours/photos');
       if (!res.ok) throw new Error('load failed');
-      return res.json();
+      const body: PhotosOverview = await res.json();
+      if (isOtherBusiness(body, orgId)) throw new BusinessSwitchedError();
+      return body;
     },
     {
       refreshInterval: (data) =>

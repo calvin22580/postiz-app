@@ -77,6 +77,8 @@ export const createPhotoRequestChecker = (): PhotoRequestChecker =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicPhotoRequestChecker() : new DemoPhotoRequestChecker();
 
 const WHITE = '#FFFFFF';
+const BUSINESS_SWITCHED =
+  'You switched to another business in another tab or window, so the photo wasn’t added. Reload this page before making any changes.';
 
 const oneLine = (text: string | null | undefined) =>
   String(text || '')
@@ -153,6 +155,9 @@ export class PhotoService {
     ]);
     return {
       on: true as const,
+      // the business these are, so a screen showing another one never keeps
+      // them (a switch in another tab)
+      organizationId: orgId,
       // touch-ups come from the demo editor when no Gemini key is set
       demo: photoEditorName() === 'demo',
       kinds: editKinds(),
@@ -234,8 +239,14 @@ export class PhotoService {
     };
   }
 
-  async upload(orgId: string, dataUrl: string) {
+  // shownOrgId: the business the screen was showing. Refused, before
+  // anything is read or stored, when the session is on another business;
+  // businessSwitched tells the screen to ask for a reload.
+  async upload(orgId: string, dataUrl: string, shownOrgId: string) {
     this.assertOn();
+    if (!shownOrgId || shownOrgId !== orgId) {
+      throw new HttpException({ statusCode: 409, message: BUSINESS_SWITCHED, businessSwitched: true }, 409);
+    }
     let parsed: ReturnType<typeof parseDataUrl> = null;
     try {
       parsed = parseDataUrl(dataUrl);
@@ -527,11 +538,18 @@ export class PhotoService {
     // the files on the row as it was deleted: a touch-up that finished
     // meanwhile is removed too, never left in storage
     const removed = await this._photoRepository.remove(orgId, photoId);
-    // and again, for a post that chose it while it was being deleted
-    await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
+    // the files go at once: with the row gone, nothing else (an erasure of
+    // the organisation, say) could find them again
     if (removed) {
-      await this._photoStorage.remove(removed.originalPath);
-      await this._photoStorage.remove(removed.editedPath);
+      await this.removeFile(orgId, removed.originalPath);
+      await this.removeFile(orgId, removed.editedPath);
+    }
+    // and again, for a post that chose it while it was being deleted. A post
+    // this misses lets go of it when it is next approved.
+    try {
+      await this._photoRepository.clearFromWaitingPosts(orgId, photoId);
+    } catch (e) {
+      this._logger.error(`Could not put waiting posts back on their graphic for org=${orgId}: ${(e as Error)?.message}`);
     }
     return this.overview(orgId);
   }

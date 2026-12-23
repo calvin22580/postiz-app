@@ -8,13 +8,15 @@
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { PhotoWordsForm } from '@gitroom/frontend/ours/photos/photo.words';
 import {
   editedLabel,
+  isOtherBusiness,
   Photo,
   photoShown,
   PhotosOverview,
@@ -95,7 +97,7 @@ const AddPhoto: FC<{ data: Ready; onAdded: (next: PhotosOverview) => void }> = (
     try {
       const res = await fetch('/ours/photos', {
         method: 'POST',
-        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto }),
+        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto, organizationId: data.organizationId }),
       });
       if (!res.ok) {
         setError((await readError(res)) || fallback);
@@ -219,6 +221,9 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
     }
     if (!res.ok) {
       setError((await readError(res)) || fallback);
+      // gone: deleted meanwhile, or a switch to another business in another
+      // tab, which reading the photos again shows
+      if (res.status === 404) onChanged();
       return false;
     }
     onChanged(await res.json());
@@ -459,6 +464,8 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
 // onChanged: the weekly posts reload, as after a change on one post
 export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChanged }) => {
   const { data, error, mutate } = usePhotos();
+  const user = useUser();
+  const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const previous = useRef<string>('');
@@ -474,11 +481,26 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
     previous.current = fingerprint;
   }, [fingerprint]);
 
+  // switched to another business in another tab or window: nothing here is
+  // that business's, so nothing is shown or changed until a reload
+  if (error instanceof BusinessSwitchedError) {
+    return (
+      <div className="rounded-[18px] border border-newBorder bg-newBgColor p-[20px] text-[14px]" role="alert" data-testid="photos-switched">
+        You switched to another business in another tab or window. Reload this page to see its photos.
+      </div>
+    );
+  }
   if (!data?.on) return null;
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
   const changed = (next?: PhotosOverview) => {
-    mutate(next, { revalidate: !next });
+    // a change answered for another business is never kept as this one's:
+    // reading the photos again shows the switch
+    if (!next || isOtherBusiness(next, orgId)) {
+      void mutate();
+      return;
+    }
+    mutate(next, { revalidate: false });
   };
 
   return (

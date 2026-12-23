@@ -888,7 +888,8 @@ owner approves always carries the picture they saw. A long web address or
 handle is made smaller, never split over two lines. Characters the font can't
 draw, such as emoji, are refused with a message.
 
-API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
+API: `GET /ours/photos` (with the `organizationId` it is for), `POST /ours/photos`
+(`{ dataUrl, ownPhoto: true, organizationId }`, refused with 409 for another business),
 `POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
 `PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no

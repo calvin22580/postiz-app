@@ -8,6 +8,8 @@
 // (Gemini API) when OURS_GEMINI_API_KEY is set; otherwise a demo editor runs
 // and everything it makes is labelled as a demo.
 import { json, NextFunction, Request, Response } from 'express';
+import cookieParser from 'cookie-parser';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 export const isPhotoEditingEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   (env.OURS_PHOTO_EDITS || '').trim().toLowerCase() === 'true';
@@ -26,12 +28,36 @@ export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   isPhotoEditingEnabled(env) && (env.OURS_PHOTO_WORDS || '').trim().toLowerCase() === 'true';
 
 // Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
-// JSON limit. The larger limit applies to /ours/photos only while photo
-// touch-ups are on; switched off, those requests keep the usual limit.
+// JSON limit. The larger limit applies only to an upload (POST
+// /ours/photos), only while photo touch-ups are on, and only with a session
+// token, read and checked as the auth middleware does (a reset, deletion or
+// activation link is not a session). Anything else keeps the usual limit,
+// so a large body is never read for a visitor.
+const readCookies = cookieParser();
+const signedIn = (req: Request) => {
+  const token = req.cookies?.auth || req.headers.auth;
+  if (typeof token !== 'string' || !token) return false;
+  try {
+    const payload = AuthService.verifyJWT(token) as { id?: unknown; type?: unknown; activated?: unknown } | null;
+    return (
+      typeof payload?.id === 'string' &&
+      !!payload.id &&
+      payload.type !== 'forgot' &&
+      payload.type !== 'delete-account' &&
+      payload.activated !== false
+    );
+  } catch {
+    return false;
+  }
+};
+// mounted at /ours/photos, so the upload itself is '/'
+const isUpload = (req: Request) => req.method === 'POST' && (req.url || '').split('?')[0] === '/';
 export const photoUploadBody = (env: NodeJS.ProcessEnv = process.env) => {
   const parse = json({ limit: '20mb' });
-  return (req: Request, res: Response, next: NextFunction) =>
-    isPhotoEditingEnabled(env) ? parse(req, res, next) : next();
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!isPhotoEditingEnabled(env) || !isUpload(req)) return next();
+    readCookies(req, res, () => (signedIn(req) ? parse(req, res, next) : next()));
+  };
 };
 
 // A paid-tier Gemini API key (Google AI Studio). Backend only, never sent to
