@@ -155,9 +155,8 @@ export const HELP_PAGES = {
       <>
         <Section id="reason" title="Find the reason">
           <p>
-            Open your <Link href="/launches">calendar</Link>. A post that didn’t go out has a red border and a red
-            exclamation mark. Point at the mark, or tap it, to read the reason. On a phone, switch to Week if you’re looking at the
-            whole month: the mark doesn’t show there.
+            Open your <Link href="/launches">calendar</Link>. A post that didn’t go out has a red border. Choose it to open it: the
+            reason is at the top. On a phone, switch to Week first if you’re looking at the whole month.
           </p>
           <p>
             If it says the post may already be live, look at your Page or account before you do anything else. If it only says that an

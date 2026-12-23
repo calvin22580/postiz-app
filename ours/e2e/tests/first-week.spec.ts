@@ -172,10 +172,17 @@ for (const [device, viewport] of [
     await page.waitForURL(/\/first-week/);
 
     // a post that failed says so, with somewhere to look
-    await query(`update "Post" set state = 'ERROR' where "organizationId" = $1`, [orgId]);
+    await query(
+      `update "Post" set state = 'ERROR', "publishDate" = now() at time zone 'utc' where "organizationId" = $1`, [orgId]
+    );
     await page.goto('/first-week');
     await expect(page.getByTestId('first-week-post-failed')).toContainText('didn’t go out');
     await shoot(page, '7-failed');
+    // the reason is inside the post, as the help page says
+    await page.getByRole('link', { name: 'open it in your calendar' }).click();
+    await page.getByRole('button', { name: /Failed:/ }).first().click();
+    await expect(page.getByTestId('failed-post-notice')).toContainText('Failed:');
+    await shoot(page, '7a-reason');
 
     // out, and three days planned: done
     await query(
