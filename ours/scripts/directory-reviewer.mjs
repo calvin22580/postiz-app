@@ -152,8 +152,11 @@ async function fill() {
   first.setUTCHours(9, 0, 0, 0);
   const until = new Date(+first + DRAFT_COUNT * GAP);
   const range = `startDate=${new Date(Date.now() - DAY).toISOString()}&endDate=${until.toISOString()}`;
-  // the calendar's short keys: p for posts, d for the date (posts.list.minify.ts)
-  const taken = (await call('GET', `/posts?${range}`)).data.p.map((post) => +new Date(post.d));
+  // the calendar's short keys: p for posts, s for state, c for content and d
+  // for the date (posts.list.minify.ts). Only our own waiting drafts count.
+  const taken = (await call('GET', `/posts?${range}`)).data.p
+    .filter((post) => post.s === 'DRAFT' && DRAFTS.some((draft) => post.c.includes(draft)))
+    .map((post) => +new Date(post.d));
   let added = 0;
   for (let i = 0; i < DRAFT_COUNT; i++) {
     const date = new Date(+first + i * GAP);

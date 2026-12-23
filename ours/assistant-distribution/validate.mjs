@@ -203,7 +203,7 @@ function checkPublicText(text) {
 }
 
 // The assistant never publishes or schedules. A team member can schedule.
-const publishing = /\b(?:it|you|assistant|Kanosena) (?:can (?:also )?)?(?:publish|schedule)(?:es|s)?\b/i;
+const publishing = /\b(?:it|you|assistant|Kanosena) (?:(?:can|will) )?(?:also )?(?:publish|schedule)(?:es|s)?\b/i;
 
 // Neither directory wants offers, and OpenAI refuses prices and trials.
 function checkOffers(text) {
