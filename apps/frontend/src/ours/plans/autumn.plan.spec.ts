@@ -114,13 +114,13 @@ describe('Autumn plan screen', () => {
     const pick = screen.getByTestId('plan-country');
     expect(text(document.getElementById(pick.getAttribute('aria-describedby')!)!)).toBe('Choose it to carry on.');
     fireEvent.change(pick, { target: { value: 'FR' } });
-    expect(text(screen.getByTestId('plan-country-closed'))).toContain('We can’t offer Standard in France at the moment. We’re working on opening to the EU');
+    expect(text(screen.getByTestId('plan-country-closed'))).toContain('We can’t offer Standard in France at the moment. Would you like us to open there? Email support@kanosena.com and tell us your country.');
     expect(screen.queryByTestId('plan-start')).toBeNull();
     expect(screen.queryByTestId('plan-agreement')).toBeNull();
     expect(screen.queryByTestId('plan-trial-offer')).toBeNull();
     expect(text(document.getElementById(pick.getAttribute('aria-describedby')!)!)).toContain('France');
     fireEvent.change(pick, { target: { value: 'RU' } });
-    expect(text(screen.getByTestId('plan-country-closed'))).not.toContain('EU');
+    expect(text(screen.getByTestId('plan-country-closed'))).not.toContain('Email');
     fireEvent.change(pick, { target: { value: 'US' } });
     expect(screen.queryByTestId('plan-country-closed')).toBeNull();
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));

@@ -146,7 +146,10 @@ const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) =>
         {closed && (
           <Notice tone="attention" testId="plan-country-closed">
             We can’t offer Standard in {names.find(({ code }) => code === value)?.name} at the moment.
-            {EEA.includes(value) && ' We’re working on opening to the EU, Iceland, Liechtenstein and Norway.'}
+            {EEA.includes(value) && <>
+              {' '}Would you like us to open there? Email{' '}
+              <a href="mailto:support@kanosena.com" className="underline">support@kanosena.com</a> and tell us your country.
+            </>}
           </Notice>
         )}
       </div>
