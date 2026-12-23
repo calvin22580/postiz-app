@@ -87,10 +87,10 @@ const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
       : canManage ? 'Your free trial has ended. ' : 'Your free trial or plan has ended. ';
 
 // A new business with no free trial to offer: it has had no trial or payment of
-// its own, and wasn't carried over from before the move. The saved copy and
-// team members can't tell.
+// its own (a declined one doesn't count), and wasn't carried over from before
+// the move. The saved copy and team members can't tell.
 const neverStarted = ({ canManage, current, trialUsed, trialCharges, invoices }: AutumnPlan) =>
-  canManage && current && trialCharges && !trialUsed && !invoices.length;
+  canManage && current && trialCharges && !trialUsed && !invoices.some((i) => i.status === 'paid');
 
 // What starting means, always in view above the button, and the full details
 // one click away: the law asks for both (server: autumn/agreement.ts).

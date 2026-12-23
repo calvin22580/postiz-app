@@ -348,7 +348,8 @@ export class AutumnRepository {
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
-          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt, planStartedAt: row.planStartedAt,
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
+          planStartedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
           reminderFrom: row.reminderFrom, reminderAt: row.reminderAt,
         },
         data: { ...data, ...nextReminder(plan, row, readAt) },
