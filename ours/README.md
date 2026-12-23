@@ -831,7 +831,8 @@ photo of the business, its work, its premises or its people.
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain
-   background (white or the brand colour), sharper and bigger. Each comes
+   background (white or the brand colour), sharper and bigger, or a change
+   in the owner's own words (see "Ask for a change" below). Each comes
    with fixed instructions that forbid adding anything or changing what is
    for sale. Google's Nano Banana 3 (`gemini-nano-banana-3`, Gemini API,
    official `@google/genai` SDK) does it when `OURS_GEMINI_API_KEY` is set.
@@ -848,30 +849,73 @@ photo of the business, its work, its premises or its people.
    AI and don't ask for it. Google also adds an
    invisible SynthID watermark to every image it edits.
 
-Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
-Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
-touch-up that fails is given back. The plans page lists them only while the
-feature is on. Each Gemini call's tokens and cost are logged under
-`photo-edit` (image output tokens at $30 per million, text and thinking at
-$7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
-photo puts waiting posts back on their graphic; approved posts keep their
-copy. Deleting the organisation's data removes photos and their files.
+Touch-ups count towards the plan's monthly photo touch-ups (Starter 10, Growth
+30, Pro 60, trial 5; placeholders until priced) when they start, and a touch-up
+that fails is given back. So is a light, "remove" or typed change that comes
+back just as it went in (`looksUnchanged` in `photo.image.ts`): the owner is
+told so and nothing is kept, though its cost is still logged. A faint change is
+kept, for the owner to judge. The plans page lists them only while the feature
+is on. Each Gemini call's tokens and cost are logged under `photo-edit` (image
+output tokens at $30 per million, text and thinking at $7.50, input at $1.50;
+about $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts
+back on their graphic; approved posts keep their copy. Deleting the
+organisation's data removes photos and their files.
+
+**Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
+they'd like done, up to 300 characters, from their photo or from the touch-up
+they have. The words are checked before the photo editor sees them: Claude
+reads the words (not the photo) and either lets the change go ahead or gives
+one of eight reasons, each with our own plain message. How a photo looks may
+change; people, what the business sells, its work, its premises and any damage
+may not, and nothing real may be added. A refused change, or one that couldn't
+be checked (it has 45 seconds), never reaches the editor and goes back to the
+plan's allowance; as with any touch-up, one whose photo is deleted meanwhile
+doesn't. The check's cost is logged under `photo-request-check` (about $0.003).
+The editor's own instructions allow the same changes and forbid the same ones,
+and pass the words as data: change both together. With no
+`ANTHROPIC_API_KEY` a few plain word rules stand in, but only beside the demo
+editor: with a Gemini key and no Claude key the typing box stays off. Code:
+`photos/checkers/`. Test set: `ours/eval/photo-requests/`.
+
+**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters
+and, if the owner likes, their logo, at the top or bottom, on a band in the
+brand colour or in white on a soft shadow. We draw them ourselves
+(`renderOnPhoto` in `graphics/graphic.renderer.ts`), in the bundled font, on
+the version posts get, each time a post's picture is made: no AI, no cost, no
+touch-up used and no AI label of their own. The stored photo never changes. A
+new brand colour or logo counts as a new version of the photo, so a post the
+owner approves always carries the picture they saw. A long web address or
+handle is made smaller, never split over two lines. Characters the font can't
+draw, such as emoji, are refused with a message.
 
 API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
-`POST /ours/photos/:id/edit` (`{ kind, note?, background? }`),
+`POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
+`PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no
+logo takes them off), `GET /ours/photos/:id/image` (the photo as posts show it),
 `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
 for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
+| `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
-Before switching it on for customers: the privacy policy needs to name
-Google as a processor of uploaded photos.
+Before switching it on for customers: the privacy policy names Google as a
+processor of uploaded photos, but also says we never use Google APIs to create
+or edit images, so that sentence has to change first.
+
+Before "Ask for a change" goes on as well:
+
+- the privacy policy must say that the change an owner types is sent to
+  Anthropic and Google (section 4, photo touch-ups, and the Anthropic and Google
+  rows in section 6). It only mentions "your description of what to remove";
+- run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
+  change may be let through.
 
 ## UK dates in posts (Milestone 6)
 
