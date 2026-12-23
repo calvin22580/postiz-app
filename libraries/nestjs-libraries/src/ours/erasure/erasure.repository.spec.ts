@@ -82,3 +82,21 @@ describe('files another organisation uses', () => {
     expect(tables.media.findMany).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('a deleted organisation', () => {
+  it('loses everything it wrote with us, its hands-off months too, and nobody else does', async () => {
+    const cleared: Record<string, unknown> = {};
+    const model = () => new Proxy({}, {
+      get: (_, name: string) => ({
+        deleteMany: async ({ where }: { where: unknown }) => { cleared[name] = where; },
+        updateMany: async (): Promise<void> => undefined,
+        findMany: async (): Promise<unknown[]> => [],
+        findFirst: async (): Promise<unknown> => null,
+      }),
+    });
+    await new ErasureRepository({ model: model() } as never, { model: model() } as never, { model: model() } as never).eraseOrganisation('o1');
+    for (const table of ['oursMonth', 'oursCaptionWeek', 'oursCaptionDraft', 'oursPhoto', 'oursBusinessProfile']) {
+      expect(cleared[table]).toEqual({ organizationId: 'o1' });
+    }
+  });
+});

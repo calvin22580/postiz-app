@@ -1,0 +1,85 @@
+// OURS: a hands-off month. The owner presses one button, looks through four
+// weeks of posts, turns one idea down, plays a video and approves the rest
+// together on the Sandbox channel. Needs the stack running with
+// OURS_MONTH=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
+// OURS_CRAWLER_ALLOW_PRIVATE=true, ffmpeg installed and no ANTHROPIC_API_KEY
+// (sample posts, no AI cost). Skips itself when the month is off. See
+// ours/README.md.
+import { expect, test } from '@playwright/test';
+import { BACKEND, setUkDates, signUp } from './helpers';
+import { startTestSite } from './fixtures/test.site';
+
+test('writes a month of posts and schedules what the owner approves together', async ({ page }) => {
+  const site = await startTestSite();
+  try {
+    await signUp(page);
+    await setUkDates(page, { enabled: false });
+    const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+    const read = async () => {
+      const res = await page.request.get(`${BACKEND}/ours/month`, { headers: { auth } });
+      expect(res.ok()).toBe(true);
+      return res.json();
+    };
+    test.skip(!(await read()).enabled, 'the hands-off month is off (OURS_MONTH)');
+
+    await page.getByText('Sandbox (test only, never publishes)').first().click();
+    await page.fill('input[name="name"]', 'Month Bakery');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(/added=sandbox/);
+
+    // without a profile, the screen sends the owner to set one up
+    await expect(page.locator('a[href="/month"]').first()).toBeAttached();
+    await page.goto('/month');
+    await page.getByRole('link', { name: 'Tell us about your business' }).click();
+    await page.waitForURL(/\/business-profile/);
+    await page.getByLabel('Your website address').fill(site.url);
+    await page.getByRole('button', { name: 'Read my website' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible({ timeout: 90_000 });
+
+    await page.goto('/month');
+    await page.getByRole('button', { name: 'Write my month' }).click();
+    await expect(page.getByTestId('month-summary')).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId('month-demo')).toContainText('without AI');
+    await expect(page.getByTestId('month-week')).toHaveCount(4);
+
+    // only profile facts, and nothing is scheduled before the owner says so
+    const posts = async () => (await read()).month.ideas.flatMap((idea: any) => idea.posts);
+    const written = await posts();
+    expect(written.length).toBeGreaterThan(15);
+    expect(written.every((p: any) => p.status === 'PENDING_APPROVAL' && p.postId === null)).toBe(true);
+    for (const { text } of written) expect(text).not.toMatch(/[£%]|Best Bakery 2024/);
+
+    // an idea turned down is out on every channel
+    const idea = page.getByTestId('month-idea').first();
+    const id = await idea.getAttribute('data-idea');
+    await idea.getByTestId('month-idea-no').click();
+    await expect(page.getByTestId('month-turned-down-list')).toBeVisible();
+    const refused = (await posts()).filter((p: any) => p.status === 'REJECTED');
+    expect(refused.length).toBeGreaterThan(0);
+    expect(refused.every((p: any) => p.monthIdea === id)).toBe(true);
+
+    // a video is made the first time it is played
+    const film = (await read()).month.ideas.find((x: any) => x.format === 'video' && x.id !== id);
+    const card = page.locator(`[data-idea="${film.id}"]`);
+    await card.getByRole('button', { name: /^Play/ }).click();
+    await expect(card.locator('video')).toBeVisible({ timeout: 90_000 });
+
+    // one approval for what is left, as far as the free trial goes
+    const bar = page.getByTestId('month-bar');
+    await bar.getByRole('button', { name: /^Approve/ }).click();
+    await expect(page.getByTestId('captions-approve-all-confirm')).toContainText('Month Bakery');
+    await page.getByTestId('captions-approve-all-yes').click();
+    await expect(page.getByTestId('captions-approve-all-result')).toContainText('Approved and scheduled 15 posts', { timeout: 180_000 });
+    await expect(page.getByTestId('captions-approve-all-result')).toContainText('You’ve used all 15 scheduled posts');
+
+    const approved = (await posts()).filter((p: any) => p.status === 'APPROVED');
+    expect(approved).toHaveLength(15);
+    for (const post of approved) {
+      expect(post.calendar).toMatchObject({ state: 'QUEUE' });
+      expect(new Date(post.calendar.publishDate)).toEqual(new Date(post.scheduledFor));
+    }
+    expect((await posts()).filter((p: any) => p.status !== 'APPROVED').every((p: any) => p.postId === null)).toBe(true);
+  } finally {
+    await site.close();
+  }
+});
