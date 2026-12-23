@@ -2920,6 +2920,9 @@ model OursAutumnCustomer {
   trialFingerprint String? @unique
   // lowercase ISO 4217, once Autumn knows it
   currency       String?
+  // where the owner said they are when they last started Standard (ISO 3166-1
+  // alpha-2, countries.ts)
+  country        String?
   // a workspace from before the move (step 8): when its free trial ends,
   // carried into Autumn when the customer is made. Null: Standard's own trial
   carriedTrialEndsAt DateTime?

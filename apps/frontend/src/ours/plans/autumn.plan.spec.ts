@@ -28,6 +28,7 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
     full: [{ heading: 'How a refund works', lines: ['Within 14 days.'] }],
   },
+  country: 'GB', closedCountries: ['FR', 'RU'],
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });
@@ -79,7 +80,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(button);
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB"}' });
   });
 
   it('names the saved card the trial will charge', async () => {
@@ -103,6 +104,25 @@ describe('Autumn plan screen', () => {
     mount();
     expect(await screen.findByTestId('plan-none')).toBeTruthy();
     expect(screen.queryByTestId('plan-start')).toBeNull();
+  });
+
+  it('asks for the country first, and takes no card where Standard isn’t sold', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialOffer: 14, country: null })));
+    mount();
+    const button = await screen.findByTestId('plan-start') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const pick = screen.getByTestId('plan-country');
+    fireEvent.change(pick, { target: { value: 'FR' } });
+    expect(text(screen.getByTestId('plan-country-closed'))).toContain('We can’t offer Standard in France yet, so please don’t give us your card details. We’re working on opening to the EU');
+    expect(screen.queryByTestId('plan-start')).toBeNull();
+    expect(screen.queryByTestId('plan-agreement')).toBeNull();
+    fireEvent.change(pick, { target: { value: 'RU' } });
+    expect(text(screen.getByTestId('plan-country-closed'))).not.toContain('EU');
+    fireEvent.change(pick, { target: { value: 'US' } });
+    expect(screen.queryByTestId('plan-country-closed')).toBeNull();
+    request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
+    fireEvent.click(screen.getByTestId('plan-start'));
+    await waitFor(() => expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"US"}' }));
   });
 
   it('lets an admin cancel during the trial, without a charge', async () => {
@@ -148,7 +168,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false,"country":"GB"}' });
   });
 
   it('reads the plan again when a change is refused, since it has likely changed', async () => {

@@ -2,13 +2,14 @@
 // OURS (2026-12-20): "Plan and usage" when billing goes through Autumn
 // (OURS_BILLING_MODE=autumn). The plan, the saved card and the invoices.
 // Card details are only ever typed on Stripe's own pages.
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { COUNTRIES, EEA } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { AutumnPlan, readAutumnPlan, useAutumnPlan } from './plans.hooks';
 import { useCurrentPage } from './plan.actions';
 import { Card, formatDate, Notice, Shell } from './plan.ui';
@@ -114,6 +115,38 @@ const Agreement: FC<{ agreement: NonNullable<AutumnPlan['agreement']> }> = ({ ag
   </section>
 );
 
+// Asked before a card is, because tax and what we can offer depend on it.
+const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) => void }> = ({ data, value, onChange }) => {
+  const { locale } = data.pricing;
+  const names = useMemo(() => {
+    const name = new Intl.DisplayNames(locale, { type: 'region' });
+    return COUNTRIES.map((code) => ({ code, name: name.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name, locale));
+  }, [locale]);
+  const closed = data.closedCountries.includes(value);
+  return (
+    <div className="flex flex-col gap-[8px] text-[14px]">
+      <label className="flex flex-col gap-[6px]">
+        <span className="font-[500]">Which country are you in?</span>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          data-testid="plan-country"
+          className="h-[40px] w-full max-w-[320px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]"
+        >
+          <option value="">Choose your country</option>
+          {names.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
+      {closed && (
+        <Notice tone="attention" testId="plan-country-closed">
+          We can’t offer Standard in {names.find(({ code }) => code === value)?.name} yet, so please don’t give us your card details.
+          {EEA.includes(value) && ' We’re working on opening to the EU, Iceland, Liechtenstein and Norway.'}
+        </Notice>
+      )}
+    </div>
+  );
+};
+
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
@@ -133,7 +166,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
   };
 
   // claim: false when the caller already holds it (the cancel dialog)
-  const run = async (action: Action, claim = true) => {
+  const run = async (action: Action, claim = true, country?: string) => {
     // the page has moved on (another business, or left)
     if (!current.current) {
       running.current = false;
@@ -152,7 +185,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
         : action === 'start'
-          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null }) })
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null, country }) })
           : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
@@ -211,6 +244,8 @@ const CurrentPlan: FC<{
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
+  const [country, setCountry] = useState(data.country ?? '');
+  const closed = data.closedCountries.includes(country);
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
 
@@ -334,12 +369,15 @@ const CurrentPlan: FC<{
         </p>
       )}
 
-      {status === 'none' && !confirming && canStart && data.agreement && <Agreement agreement={data.agreement} />}
+      {status === 'none' && !confirming && canStart && data.agreement && <>
+        <Country data={data} value={country} onChange={setCountry} />
+        {!closed && <Agreement agreement={data.agreement} />}
+      </>}
 
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && !confirming && data.agreement && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
+          {status === 'none' && data.salesOpen && !confirming && data.agreement && !closed && (
+            <Button primary disabled={!!busy || !country} onClick={() => run('start', true, country)} testId="plan-start">
               {busy === 'start'
                 ? 'Opening…'
                 : data.trialOffer !== null

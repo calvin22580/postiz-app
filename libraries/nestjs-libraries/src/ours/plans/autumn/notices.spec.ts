@@ -139,6 +139,7 @@ describe('starting a plan', () => {
 describe('AutumnNotices', () => {
   const setup = () => {
     const repository = {
+      find: vi.fn().mockResolvedValue({ country: 'GB' }),
       closure: vi.fn().mockResolvedValue(null),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
     };
@@ -167,6 +168,27 @@ describe('AutumnNotices', () => {
     expect(sender.inAppNotification.mock.calls[0][2]).not.toContain('Consumer Rights Act');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Your free trial lasts 14 days.');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
+  });
+
+  it('tells us when a customer outside the UK starts, and only then', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
+    const { repository, sender, notices, warn } = setup();
+    const trial = before('trialing', trialEnd, trialEnd);
+    await notices.changed('org-1', none, trial);
+    expect(sender.sendEmail).toHaveBeenCalledTimes(1);
+    repository.find.mockResolvedValue({ country: 'DE' });
+    await notices.changed('org-1', none, trial);
+    expect(sender.sendEmail.mock.calls[2]).toEqual(['team@kanosena.test', 'New customer outside the UK: DE',
+      expect.stringMatching(/org-1 has started Standard from DE\. First payment: 05\/01\/2027\..*EU VAT is due from the first payment/), 'top']);
+    repository.find.mockResolvedValue({ country: 'US' });
+    await notices.changed('org-1', none, trial);
+    expect(sender.sendEmail.mock.calls[4][2]).toContain('Check whether that country taxes');
+    sender.sendEmail.mockClear();
+    await notices.changed('org-1', trial, before('canceling', trialEnd, trialEnd));
+    expect(sender.sendEmail).toHaveBeenCalledTimes(1);
+    repository.find.mockRejectedValue(new Error('private detail'));
+    await expect(notices.changed('org-1', none, trial)).resolves.toBeUndefined();
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('private');
   });
 
   it('only uses the bell for a payment that failed', async () => {

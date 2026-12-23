@@ -418,6 +418,37 @@ workspaces and says so if there were more. It changes nothing. Check that line i
 handle anything left for a person before opening sales (at launch there
 should be none: hosted Standard has never been sold).
 
+## Customers abroad
+
+23/12/2026: Kanosena is open to anyone, in any country (Calvin's decision), at
+the same £29. The plan screen asks which country someone is in before they give
+a card (`countries.ts`), and the answer is kept in `country`.
+
+- **Closed for good:** Belarus, Cuba, Iran, North Korea, Russia and Syria
+  (sanctions).
+- **The EU, Iceland, Liechtenstein and Norway** are closed until
+  `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
+  appointed and named in the privacy policy (GDPR, Article 27), and the EU's
+  "withdraw from contract" button exists. In a closed country the screen says so
+  and there is no button; the server refuses too.
+- **When a customer outside the UK starts**, an email goes to
+  `OURS_BILLING_REVIEW_EMAIL` with their country and the date of the first
+  payment. For a trial that is about 14 days' warning.
+  - **EU, private customer or no valid EU VAT number:** VAT at their country's
+    rate is due from the first payment, out of the £29. Register for the
+    non-Union One Stop Shop (one registration for the whole EU; Ireland's is in
+    English). It can cover the first sale if the country we register in is told
+    by the 10th of the following month. Returns are quarterly and records are
+    kept for 10 years.
+  - **EU business with a valid VAT number** (check it on the EU's VIES site):
+    they account for the VAT themselves.
+  - **Norway:** VAT once sales there pass NOK 50,000 in 12 months.
+  - **Anywhere else:** look up that country's rule for foreign sellers of online
+    services before the first payment.
+
+The country is what the customer says. Stripe holds the billing address and the
+card's country, which back it up as evidence for tax.
+
 ## Account closure
 
 Step 8. Closing an account (`ours/erasure/account.deletion.ts`, with the

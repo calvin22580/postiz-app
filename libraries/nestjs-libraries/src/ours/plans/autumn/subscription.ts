@@ -9,6 +9,7 @@ import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { closedCountries, COUNTRIES } from './countries';
 import { PlanAgreement, planAgreement } from './agreement';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { carriedTrialOver, settledPlan } from './access';
@@ -49,6 +50,10 @@ export type AutumnPlanView = {
   trialCharges: boolean;
   // what must be read before starting (agreement.ts), when this person can start
   agreement: PlanAgreement | null;
+  // the country they chose before, or where they seem to be; only a suggestion
+  country: string | null;
+  // where Standard can't be started (countries.ts)
+  closedCountries: string[];
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
@@ -91,7 +96,7 @@ export class AutumnSubscription {
   constructor(private repository: AutumnRepository, private customers: AutumnCustomers) {}
 
   // Never throws for Autumn being away: shows the saved copy instead.
-  async overview(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
+  async overview(organizationId: string, canManage: boolean, visitorCountry?: string): Promise<AutumnPlanView> {
     // OURS (2026-12-21): a workspace from before the move is brought in here
     // too (step 8), with its free trial carried over
     let row = (await this.repository.find(organizationId)) ?? (await this.repository.importLegacy(organizationId));
@@ -101,7 +106,9 @@ export class AutumnSubscription {
     }
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     try {
-      return await this.fresh(organizationId, canManage);
+      const view = await this.fresh(organizationId, canManage);
+      if (!view.country && visitorCountry && COUNTRIES.includes(visitorCountry)) view.country = visitorCountry;
+      return view;
     } catch (e) {
       if (!(e instanceof AutumnUnavailable)) throw e;
       return this.saved(organizationId, canManage);
@@ -114,9 +121,12 @@ export class AutumnSubscription {
   // card saved elsewhere since is never charged without them seeing it.
   // trial: whether the owner was shown the free trial or paying today, so
   // nobody shown one ever gets the other.
-  async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false) {
+  // country: where they say they are. Kept, because tax depends on it.
+  async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false, country: string | null = null) {
     return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      if (!country) throw refused('Choose your country, then try again.');
+      if (closedCountries().includes(country)) throw refused('We can’t offer Standard in your country yet.');
       if (stillListed) {
         // the screen already says there's no plan, but Autumn still lists the
         // old trial: nothing is bought on top of it
@@ -136,6 +146,7 @@ export class AutumnSubscription {
           if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
             throw refused(OFFER_CHANGED);
           }
+          await this.repository.saveCountry(organizationId, country);
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
             organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success')).catch((e) => {
             // Autumn may have charged a saved card before its answer was lost
@@ -277,6 +288,7 @@ export class AutumnSubscription {
       (t) => t.plan_id === STANDARD_PLAN_ID && !!t.customer_id && t.customer_id !== organizationId);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
+    view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       view.agreement = planAgreement({
         starts: readAt, currency: view.price.currency,
@@ -343,6 +355,8 @@ export class AutumnSubscription {
       trialOffer: null,
       trialCharges: true,
       agreement: null,
+      country: null,
+      closedCountries: closedCountries(),
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
       // with no plan yet, what Standard comes with

@@ -1,6 +1,7 @@
 // OURS (2026-12-16): PlanService checks the active catalogue on every change.
 // OURS: request body for changing plan (Milestone 7).
 import { IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
+import { COUNTRIES } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { KNOWN_PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 export class ChangePlanDto {
@@ -35,4 +36,8 @@ export class StartSubscriptionDto {
   // when they were shown paying today. Refused if it isn't what they'd get.
   @IsBoolean()
   trial: boolean;
+
+  // OURS (2026-12-23): the country the owner chose
+  @IsIn(COUNTRIES)
+  country: string;
 }

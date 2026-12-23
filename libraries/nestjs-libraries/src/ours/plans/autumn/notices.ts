@@ -9,6 +9,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { britishDate, planAgreement, planPage, PlanSection } from './agreement';
+import { EEA, HOME } from './countries';
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
 import { STANDARD_TRIAL_DAYS } from './client';
 
@@ -109,27 +110,58 @@ export class AutumnNotices {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }
     if (notice.email) await this.email(organizationId, notice);
+    // only a plan that starts has sections
+    if (notice.sections) await this.abroad(organizationId, plan);
+  }
+
+  // OURS (2026-12-23): tells us when a customer outside the UK starts, while
+  // there's still time to sort out their country's tax before a trial's first
+  // payment (ours/docs/autumn-billing.md, "Customers abroad").
+  private async abroad(organizationId: string, plan: PlanNow) {
+    try {
+      const country = (await this.repository.find(organizationId))?.country;
+      if (!country || HOME.includes(country)) return;
+      const first = inTrialPeriod(plan) && plan.trialEndsAt ? britishDate(plan.trialEndsAt) : 'today';
+      this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
+      const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
+      if (!to) return;
+      await this.send(to, `New customer outside the UK: ${country}`,
+        `<p>Organisation ${organizationId} has started Standard from ${country}. First payment: ${first}.</p><p>${
+          EEA.includes(country)
+            ? 'Unless they’re a business with a valid EU VAT number, EU VAT is due from the first payment.'
+            : 'Check whether that country taxes online services from the first sale.'
+        } What to do is in ours/docs/autumn-billing.md, under “Customers abroad”.</p>`);
+    } catch {
+      this.logger.warn('Autumn notices: one about a customer abroad could not be sent.');
+    }
   }
 
   private async email(organizationId: string, notice: PlanNotice) {
-    let timer: NodeJS.Timeout | undefined;
     try {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
+      await this.send(owner.email, notice.subject,
+        notice.lines.map((line) => `<p>${line}</p>`).join('') +
+          `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
+          (notice.sections ?? []).map(({ heading, lines }) =>
+            `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
+              lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join(''));
+    } catch {
+      this.logger.warn('Autumn notices: one email could not be queued.');
+    }
+  }
+
+  // Throws when it can't be queued in time.
+  private async send(to: string, subject: string, html: string) {
+    let timer: NodeJS.Timeout | undefined;
+    try {
       const queued = await Promise.race([
-        this.emails.sendEmail(owner.email, notice.subject,
-          notice.lines.map((line) => `<p>${line}</p>`).join('') +
-            `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>` +
-            (notice.sections ?? []).map(({ heading, lines }) =>
-              `<h2 style="font-size:17px;margin:24px 0 8px;">${heading}</h2>` +
-                lines.map((line) => `<p style="margin:0 0 8px;">${line}</p>`).join('')).join(''), 'top'),
+        this.emails.sendEmail(to, subject, html, 'top'),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
       ]);
       // the sender isn't connected
       if (!queued) this.logger.warn('Autumn notices: one email could not be queued.');
-    } catch {
-      this.logger.warn('Autumn notices: one email could not be queued.');
     } finally {
       clearTimeout(timer);
     }

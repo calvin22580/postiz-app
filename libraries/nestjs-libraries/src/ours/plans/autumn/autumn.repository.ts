@@ -242,6 +242,11 @@ export class AutumnRepository {
 
   // Marks this workspace as the one that has the free trial for this sign-up
   // address. False when another workspace already has it.
+  // OURS (2026-12-23): the country chosen when Standard is started
+  async saveCountry(organizationId: string, country: string) {
+    await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
+  }
+
   async claimTrial(organizationId: string, fingerprint: string) {
     const row = await this.find(organizationId);
     if (row?.trialFingerprint === fingerprint) return true;
