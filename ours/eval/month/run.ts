@@ -367,7 +367,8 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     // a date is used on or before the day, so the month ends with its last post
     const dates = momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1));
     const input: MonthMakerInput = {
-      facts: [...business.facts, ...dates.map(momentToFact)],
+      // a business's own file may bring some of the dates already
+      facts: [...business.facts, ...dates.map(momentToFact).filter((d) => !business.facts.some((f) => f.id === d.id))],
       tone: business.tone,
       voice: business.voice || [],
       pastPosts: business.pastPosts,
