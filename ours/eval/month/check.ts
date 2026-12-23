@@ -30,6 +30,8 @@ const brand: string = rules.colour || DEFAULT_BRAND_COLOUR;
 const COLOURS = { ink: DARK_TEXT, brand, soft: `color-mix(in srgb, ${brand} 28%, ${PAPER})`, white: '#FFFFFF', accent: accentFor(brand) };
 // where Anthropic's cloud sandboxes keep it: https://platform.claude.com/docs/en/managed-agents/cloud-sandboxes-reference
 const CHROMIUM = '/opt/pw-browsers/chromium';
+// it only opens our own file, so it gets no way out: left alone it looks for updates
+const OFFLINE = `--no-proxy-server --host-resolver-rules='MAP * ~NOTFOUND'`;
 const folder = path.join(tmpdir(), 'month-drawings', __dirname.replace(/[^\w-]+/g, '_'));
 const look: string[] = [];
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -41,10 +43,10 @@ const page = (name: string, tiles: string[], across: number, width: number, heig
   writeFileSync(
     path.join(folder, `${name}.html`),
     `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:repeat(${across},${width}px);font:18px sans-serif;text-align:center}body>div{height:${height}px;padding:8px}p{margin:4px 0}` +
-      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:${PAPER};color:${DARK_TEXT};text-align:left;overflow:hidden}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card svg{display:block;margin:10px auto 0}</style>${tiles.join('')}`
+      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:${PAPER};color:${DARK_TEXT};text-align:left;overflow:hidden}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card .long{font-size:14px}.card svg{display:block;margin:10px auto 0}</style>${tiles.join('')}`
   );
   look.push(
-    `${CHROMIUM} --headless --no-sandbox --hide-scrollbars --window-size=${across * width},${Math.ceil(tiles.length / across) * height} --screenshot=${folder}/${name}.png file://${folder}/${name}.html`
+    `${CHROMIUM} --headless --no-sandbox ${OFFLINE} --hide-scrollbars --window-size=${across * width},${Math.ceil(tiles.length / across) * height} --screenshot=${folder}/${name}.png file://${folder}/${name}.html`
   );
 };
 if (month.drawings.length) {
@@ -56,7 +58,7 @@ const tiles = month.ideas.flatMap((idea) =>
     const art = month.drawings.find((d) => d.shows === card.art);
     const list = card.ordered ? 'ol' : 'ul';
     return (
-      `<div><div class="card"><b>${html(card.words)}</b>${card.points.length ? `<${list}>${card.points.map((p) => `<li>${html(p)}</li>`).join('')}</${list}>` : ''}` +
+      `<div><div class="card"><b>${html(card.words)}</b>${card.points.length ? `<${list}${card.points.length > 3 ? ' class="long"' : ''}>${card.points.map((p) => `<li>${html(p)}</li>`).join('')}</${list}>` : ''}` +
       `${card.photoId ? `<p>[photo ${html(card.photoId)}]</p>` : art ? drawing(art.svg, card.points.length ? 100 : 170) : ''}</div><p>${html(idea.id)}${idea.scenes.length ? `, scene ${i + 1}` : ''}</p></div>`
     );
   })

@@ -1,7 +1,7 @@
-// OURS: a deterministic stand-in for the AI, used when no key is set (local
+// OURS: a deterministic stand-in for the AI, for when no key is set (local
 // development, tests, demos). It lays the demo caption writer's ideas over
 // four weeks and adds no facts of its own, so the month passes the same
-// checks. Months made with it are labelled as demos in the app.
+// checks. The app is to label months made with it as demos.
 import {
   CaptionFact,
   CaptionPlatform,

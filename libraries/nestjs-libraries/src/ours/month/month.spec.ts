@@ -104,6 +104,27 @@ describe('hard rules', () => {
     }
   });
 
+  it('knows a cited day by its number, a site by its front page and a guarantee by either word', () => {
+    const more = {
+      ...rules,
+      facts: [
+        ...facts,
+        { id: 'website.0', field: 'website', label: 'Website', value: 'https://www.ninepenny.example.co.uk/book-a-round' },
+        { id: 'services.2', field: 'services', label: 'Service', value: 'A 7-day guarantee on every clean' },
+      ] as MonthFact[],
+    };
+    const said = (text: string, factIds: string[] = []) => hard(month(idea({ factIds: [], picture: null, posts: [{ ...post(text), factIds }] })), more).join();
+    const burns = facts[4].id;
+    expect(said('Burns Night is the 25th, so get the front windows done before the guests come.', [burns])).toBe('');
+    expect(said('Get the front windows done before the 25th, when the guests come.')).toMatch(/25/);
+    expect(said('Burns Night is the 26th, so get the front windows done first.', [burns])).toMatch(/26/);
+    expect(said('Have a look at ninepenny.example.co.uk when you have a minute.')).toBe('');
+    expect(said('Have a look at ninepenny.example.co.uk/offers when you have a minute.')).toMatch(/offers/);
+    expect(said('Every clean is guaranteed, so tell us if we miss a corner.')).toBe('');
+    expect(said('Which days are free for you this week? Tell us and we will fit you in.')).toBe('');
+    expect(said('Your first clean is free this week if you live nearby.')).toMatch(/free/);
+  });
+
   it('stops using a fact after the last day it is true', () => {
     const offer = { id: 'offer.0', field: 'offer', label: 'Offer', value: 'Conservatory roofs in January', trueUntil: '2027-01-15' } as MonthFact;
     const withOffer = { ...rules, facts: [...facts, offer] };
@@ -244,11 +265,25 @@ describe('what makes a page dull', () => {
     const plain = Array.from({ length: 6 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`Job ${n} is done. ${n} more to go, so look no further.`)] }));
     const found = (pastPosts?: string[]) => soft(month(...plain), { ...rules, pastPosts }).join('\n');
     expect(habitsOf(own)).toContain('8 of 8 have an emoji');
+    const signed = habitsOf(['A new round starts today! Sally', 'Wet one - Michael', 'Dry at last', 'Two vans now.', 'Mind the hose!', 'Back Monday. Sam #clean']);
+    expect(signed).toContain('3 of 6 are signed with a first name');
+    expect(signed).toContain('2 of 6 end without a full stop or other mark');
     expect(found(own)).toMatch(/0 of 6 posts on facebook have an emoji; 8 of 8 of its own do/);
     // its own wording is never called a stock phrase
     expect(found(own)).not.toMatch(/stock marketing phrase/);
     expect(found()).toMatch(/stock marketing phrase/);
     expect(found(own.slice(0, 3))).not.toMatch(/of its own do/);
+  });
+
+  it('lets a page of one-liners stay one, and one that never gives a number leave it out', () => {
+    const lines = Array.from({ length: 12 }, (_, n) =>
+      idea({ id: `i${n + 10}`, day: n * 2, shape: 'line', posts: [post(`${'abcdefghijkl'[n]} window looks better clean`)] })
+    );
+    const found = (pastPosts?: string[]) => soft(month(...lines), { ...rules, pastPosts }).join('\n');
+    const own = Array.from({ length: 8 }, (_, n) => `somebody has cleaned window ${n} and it wasn't the cat`);
+    expect(found()).toMatch(/12 ideas have the shape "line"/);
+    expect(found()).toMatch(/0 of 12 posts on facebook say how to get in touch/);
+    expect(found(own)).not.toMatch(/have the shape "line"|say how to get in touch/);
   });
 
   it('says when a scene has too many words to read', () => {

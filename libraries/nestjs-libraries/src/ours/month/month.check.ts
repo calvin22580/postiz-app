@@ -81,6 +81,9 @@ const MACHINE_WORDING: [RegExp, string][] = [
 const REACH_FIELDS = ['phone', 'email', 'address', 'socialLinks', 'website'];
 const PLACE_FIELDS = ['businessName', 'location', 'serviceArea', 'openingHours', 'audience', SEASONAL_FIELD];
 
+// how people say it without giving a number or an address
+const WAYS_IN = /\b(?:(?:our|the) (?:website|online shop)|(?:ring|call|email|message|phone|visit|ask) us|(?:give|drop) us an? (?:ring|call|line|email|message)|(?:pop|drop|come) in\b|link in (?:our |the )?bio)/i;
+
 const cardText = (card: MonthCard) => [card.words, ...card.points].filter(Boolean).join('\n');
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
@@ -91,6 +94,15 @@ const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
 
 const share = (posts: string[], has: (post: string) => boolean) => posts.filter(has).length / Math.max(1, posts.length);
 
+// "…all your Classics! Sally", "…what a day - Michael"
+const SIGNED = /(?:[.!?…"”]|\s[-–])\s*[-–]?\s*\p{Lu}\p{Ll}{2,}$/u;
+const unsigned = (post: string) => {
+  const words = withoutTags(post);
+  return SIGNED.test(words) ? words.replace(/\s*[-–]?\s*\p{Lu}\p{Ll}+$/u, '') : words;
+};
+
+const oneSentence = (post: string) => sentences(unsigned(post)).length === 1;
+
 // How a business types, counted in its own earlier posts. Told only to "sound
 // like them", a writer tones down whatever isn't tidy.
 const HABITS: { what: string; has: (post: string) => boolean; tags?: boolean }[] = [
@@ -98,8 +110,9 @@ const HABITS: { what: string; has: (post: string) => boolean; tags?: boolean }[]
   { what: 'have a hashtag', has: (p) => /(?:^|\s)#\w/.test(p), tags: true },
   { what: 'have an exclamation mark', has: (p) => p.includes('!') },
   { what: 'ask something in the first line', has: (p) => p.split('\n')[0].includes('?') },
-  { what: 'are one sentence and nothing more', has: (p) => sentences(withoutTags(p)).length === 1 },
-  { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(withoutTags(p)) },
+  { what: 'are one sentence and nothing more', has: oneSentence },
+  { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(unsigned(p)) },
+  { what: 'are signed with a first name', has: (p) => SIGNED.test(withoutTags(p)) },
 ];
 // fewer than this say nothing about a habit
 const ENOUGH_POSTS = 6;
@@ -129,11 +142,13 @@ const LINKS = /(?:https?:\/\/)?\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
 const HANDLES = /(?<![\w.@])@[\w.]{2,}/g;
 const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatrade|which\? trusted|chartered|registered|dbs)\b/gi;
 // everyday phrases that hold a word the weekly check takes for a claim
-const EVERYDAY = /\bfeel free\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
+const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|dates?|times?) (?:is|are) free\b|\bfirst sale of the day\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
-// "£35" is "£35.00", and a fact about vouchers knows what a voucher is
+// "£35" is "£35.00", a fact about vouchers knows what a voucher is, and work
+// with a guarantee is guaranteed
 const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
-const withVoucher = (s: string) => `${s} | ${s.replace(/\bvouchers\b/gi, 'voucher')}`;
+const otherForms = (s: string) =>
+  [s, s.replace(/\bvouchers\b/gi, 'voucher'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
 
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
@@ -187,7 +202,8 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
   for (const e of all(rest, EMAILS)) need(e, emails.has(e));
   rest = rest.replace(EMAILS, ' ');
   const links = all(known.replace(EMAILS, ' '), LINKS).map(linkKey);
-  for (const l of all(rest, LINKS)) need(l, links.includes(linkKey(l)));
+  // a site's own front page counts too: "example.co.uk" for "www.example.co.uk/shop"
+  for (const l of all(rest, LINKS)) need(l, links.some((known) => known === linkKey(l) || known.split('/')[0] === linkKey(l)));
   const handles = new Set([...all(known, HANDLES).map(handleKey), ...links.map((l) => l.split('/').pop())]);
   for (const h of all(rest, HANDLES)) need(h, handles.has(handleKey(h)));
 
@@ -214,9 +230,14 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
       })
     ),
   ];
-  const words = roundPrices(withoutCitedDates(text, cited).replace(EVERYDAY, ' '));
+  // "the 25th" is a cited date too, once the post has said what is on it
+  const undated = cited.reduce(
+    (s, { date }) => s.replace(new RegExp(`\\bthe ${Number(date!.slice(8))}(?:st|nd|rd|th)\\b`, 'gi'), ' '),
+    withoutCitedDates(text, cited)
+  );
+  const words = roundPrices(undated.replace(EVERYDAY, ' '));
   const details = (given: MonthFact[]) => {
-    const facts = given.map((f) => ({ ...f, value: withVoucher(roundPrices(f.value)) }));
+    const facts = given.map((f) => ({ ...f, value: otherForms(roundPrices(f.value)) }));
     const rest = withoutPhones(words, facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };
@@ -340,6 +361,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const problems: MonthProblem[] = [];
   const add = (key: string, problem: string) => problems.push({ key, problem, hard: false });
   const ideas = [...month.ideas].sort((a, b) => a.day - b.day);
+  const past = (rules.pastPosts || []).length < ENOUGH_POSTS ? [] : rules.pastPosts!;
 
   if (ideas.length < MONTH_IDEAS) add('month', `has ${ideas.length} ideas, not ${MONTH_IDEAS}`);
   const videos = ideas.filter((i) => i.format === 'video').length;
@@ -356,7 +378,8 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
 
   for (const { key } of MONTH_SHAPES) {
     const by = ideas.filter((i) => i.shape === key);
-    if (by.length > 4) add('month', `${by.length} ideas have the shape "${key}"`);
+    // some pages are nearly all one-liners
+    if (by.length > Math.max(4, key === 'line' ? share(past, oneSentence) * ideas.length : 0)) add('month', `${by.length} ideas have the shape "${key}"`);
   }
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (idea.shape === ideas[i].shape) add('month', `${ideas[i].id} and ${idea.id} follow each other with the same shape ("${idea.shape}")`);
@@ -382,6 +405,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const tells = (i: MonthIdea, f: MonthFact) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)].includes(f.id);
   for (const f of news) {
     const first = ideas.find((i) => tells(i, f));
+    if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone or can't be announced yet`);
     if (first && dateOfDay(rules.from, first.day) > dateOfDay(f.trueFrom!, 3)) {
       add('month', `${f.id} is the owner's news from ${f.trueFrom}, and is first told on ${dateOfDay(rules.from, first.day)}`);
     }
@@ -403,7 +427,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const trade: string[] = wordsOf(rules.facts.filter((f) => ['businessName', 'whatTheyDo'].includes(f.field)).map((f) => f.value).join(' '));
   const phrases = new Set(
     rules.facts.filter((f) => ![...REACH_FIELDS, SEASONAL_FIELD, 'businessName', 'whatTheyDo'].includes(f.field)).flatMap((f) => {
-      const w = wordsOf(f.value);
+      const w = wordsOf(f.value.replace(EMAILS, ' ').replace(LINKS, ' '));
       return w.slice(2).map((x, i) => [w[i], w[i + 1], x]).filter((three) => three.some((y) => !trade.includes(y))).map((three) => three.join(' '));
     })
   );
@@ -414,7 +438,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
 
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
-    for (const f of factsOf(idea.factIds.slice(0, 1), rules)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
+    for (const f of factsOf(idea.factIds.slice(0, 1), rules).filter((f) => f.field !== SEASONAL_FIELD)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
   }
   for (const [id, by] of uses) {
     if (by.length > 2) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
@@ -425,7 +449,6 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (by.length > 2) add('month', `${by.join(', ')} all use the same photo (${id})`);
   }
 
-  const past = (rules.pastPosts || []).length < ENOUGH_POSTS ? [] : rules.pastPosts!;
   for (const platform of rules.platforms) {
     const posts = ideas.flatMap((idea) =>
       idea.posts.filter((p) => p.platform === platform).map((p) => ({ key: pieceKey(idea, platform), text: p.text }))
@@ -454,7 +477,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     for (const { what, has, tags } of past.length && posts.length >= 6 && !info.videoOnly ? HABITS : []) {
       const [ours, theirs] = [posts.filter((p) => has(p.text)).length, past.filter(has).length];
       if (tags && info.maxHashtags === 0) continue;
-      if (Math.abs(ours / posts.length - theirs / past.length) > 1 / 3) {
+      if (Math.abs(ours / posts.length - theirs / past.length) > 1 / 4) {
         add('month', `${ours} of ${posts.length} posts on ${platform} ${what}; ${theirs} of ${past.length} of its own do`);
       }
     }
@@ -466,10 +489,13 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     for (const [ending, count] of endings) {
       if (count > 2) add('month', `${count} of ${posts.length} posts on ${platform} finish with a sentence that starts "${ending}"`);
     }
-    often('start by saying what isn’t so', 1 / 4, (p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(sentences(p)[0]));
-    const reach = rules.facts.filter((f) => REACH_FIELDS.includes(f.field)).map((f) => f.value.split(',')[0]);
-    const told = posts.filter((p) => reach.some((r) => p.text.includes(r)));
-    if (posts.length >= 10 && reach.length && told.length < 2) {
+    often('start by saying what isn’t so', 1 / 4, (p) => /\b(?:no|not|nothing|nobody|never|none|without|\w+n['’]t|cannot)\b/i.test(p.split(/\s+/).slice(0, 4).join(' ')));
+    const reach = rules.facts
+      .filter((f) => REACH_FIELDS.includes(f.field))
+      .map((f) => (f.field === 'website' ? linkKey(f.value.trim()).split('/')[0] : f.value.split(',')[0]));
+    const saysHow = (p: string) => reach.some((r) => p.includes(r)) || WAYS_IN.test(p);
+    const told = posts.filter((p) => saysHow(p.text));
+    if (posts.length >= 10 && reach.length && told.length < 2 && (!past.length || share(past, saysHow) > 0.1)) {
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     often('give a price or a way to get in touch', 1 / 3, (p) => /[£€$]\s?\d/.test(p) || reach.some((r) => p.includes(r)));

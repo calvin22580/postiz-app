@@ -10,7 +10,8 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | --- | --- | --- |
 | The plan of a month | `ours/month/month.plan.ts` | Four weeks from a Monday, 14 ideas, 3 videos (6 when TikTok or YouTube is one of the channels), at most three channels. The caption platforms plus the video-only ones |
 | Makers | `ours/month/makers/` | One adapter (`MonthMaker`) with three versions, below |
-| Checks | `ours/month/month.check.ts` | The same hard rules as weekly captions, on posts, pictures and videos, and notes on what makes a page dull (repeated openings, near copies, machine wording) |
+| Checks | `ours/month/month.check.ts` | The weekly captions' hard rules, on posts, pictures and videos, but stricter on details: a price, a phone number, a link and a handle count only whole. A post may be advice alone. Then notes on what makes a page dull (repeated openings, near copies, machine wording), and how the month's typing differs from the business's own |
+| The Checker | `ours/month/checkers/anthropic.month.checker.ts` | Reads every claim against the facts, whoever wrote it, and asks the model for both AI versions |
 | Cards | `ours/month/month.card.ts` | Draws a card from its words, a small drawing or the owner's photo, in the business's colours |
 | Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last. The owner's photo moves slowly under the words, or a short clip made from it plays there |
 
@@ -18,7 +19,7 @@ The three makers get the same facts, the same rules on truth and the same notes 
 
 - **`anthropic`** (`anthropic.month.maker.ts`, `--maker code` in the test runner): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw, then look at the drawings and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. Once the posts are written and paid for, a later step that fails (the fact check, an edit, the drawings) never loses them: the month goes on and says what wasn't done, as a doubt for the owner. A month with nothing left in it is an error.
 - **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox (`ours/eval/month/check.ts`, which also lays out its drawings, cards and video scenes for it to look at), and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are. The one exception is a month we couldn't read: that session is kept, and its id is in the error.
-- **`demo`**: free, labelled, used when there is no key.
+- **`demo`**: free and labelled, for local work and tests. The app will use it when there is no key.
 
 Neither AI version can approve, schedule or publish. That stays with the owner.
 
@@ -26,28 +27,32 @@ Neither AI version can approve, schedule or publish. That stays with the owner.
 
 A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
 
-- are planned round the owner's own news, told in the days after it arrives, in nearly their own words. One photo and one line a week is worth more than any instruction we write, so the app should ask for that and nothing else;
-- are a mix: everything the business sells, does and is proud of turns up, no more than four of the 14 ideas are advice, and the rest are good company (the trade, the place, the season). At least five are ones only it could post, and at most one is about something it doesn't do;
-- copy the habits of the business's earlier posts (sentence length, openings, emoji, sign-offs), never their facts. Those habits win over our own rules about shapes and style;
+- start with the calendar: what this business's customers are doing, buying or worrying about in each of the four weeks. Each week has a post that would be wrong in any other month;
+- type the way the business types. Its earlier posts are counted (`habitsOf`: emoji, hashtags, exclamation marks, one-liners, names at the end, length), the counts go to the writer, and the month is compared with them. Those habits win over the channel's style notes and over our own rules about shapes. Its facts never come from there;
+- tell what happened to the owner in the days after, in nearly their own words. What is only for sale or announced is one post, never the story of the week, and nothing is announced without its day, its place and a way to get it;
+- are a mix: what people want from it at this time of year, no more than four ideas of advice out of 14, and good company (the trade, the place, the season). At least five are ones only it could post;
 - say it and stop: a last line that only rounds off or winks goes;
+- give a price or a way to get in touch in at most one post in three on a channel, and never say "ring now" when nobody is in;
 - never give the owner a view or a piece of disputed advice they haven't given. A month asks the owner instead;
-- put dated things first, and fill the rest with posts that are good at any time;
 - give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
-- keep to one idea a post, with prices leading only now and then, and rewrite any line a competitor could post unchanged.
+- keep to one idea a post, and rewrite any line a competitor could post unchanged.
 
-The mix took several rounds to find, all written for free and marked blind on made-up businesses:
+This took several rounds to find, all written for free and marked blind by other models:
 
 1. The first months won all six head-to-heads against today's weekly writer, but 55 of 99 posts said nothing about the business.
 2. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones.
 3. The third asked for both, and wrote each month twice: from the facts alone, and with one short note a week from the owner. The months with the notes took 23 of 24 votes. Judges could still tell that a machine had written every month.
-4. The fourth used real businesses, with their own earlier posts to learn from. The writers found that our general rules pulled a business away from how it really writes, so its own habits now come first.
+4. The fourth used six real businesses, with their own earlier posts to learn from. Ours won 45 of 48 votes against the posts those businesses had really written, with one invented detail in 394 posts. Three things were still wrong. Small businesses sounded more like themselves in their own posts, because "sound like them" made the writer tone their habits down: now they are counted. Three months never mentioned Christmas: now the calendar comes first. And the months with the owner's notes lost to those without, 31 votes to 17, because real notes were mostly promotions and left holes: now only what happened leads.
 
-The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. The checks count shapes, openings, endings, closing questions, prices and posts that say how to get in touch, list the facts no post uses, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
+So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?"
+
+The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. What the checks find goes to the editing step as notes. They never remove a post.
 
 ## Rules it keeps
 
 - Facts come only from what the business has said and the owner confirmed. General advice is allowed, because it is what makes a page worth following, but each idea lists the advice it relies on so the owner can check it.
 - A fact with a last day (`trueUntil`: an offer, an event) is never used after it. An earlier post can only take something away: if one says the phone is down, the month doesn't send people to it and the owner is asked.
+- Pay in a job advert and anything about credit ("0% finance") stay out until the owner has confirmed the wording, because the law says how they are advertised.
 - The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves.
 - Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
 - The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.
@@ -57,7 +62,7 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 
 ## What it can cost
 
-Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls (logged as `month-check`), and what a session costs beyond its tokens.
+Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
 
 ## Before it can be switched on
 

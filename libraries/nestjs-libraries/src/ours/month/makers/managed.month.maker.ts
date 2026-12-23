@@ -107,12 +107,12 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
-- Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. No more than four ideas are advice, never two in a row. The rest is good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
+- What people want from it at this time of year, and what it is best known for, is in the month, and at least five ideas are ones only this business could post. No more than four ideas are advice, never two in a row. The rest is good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book (a last day to order isn't one), and one about something it doesn't do.
 - It could only be these four weeks. Each week has at least one post about what this business's customers are doing, buying or worrying about just then, and the biggest date coming up is there more than once if it touches them. Nothing is out of season.
-- When the brief has news from the owner (facts with a first-usable-on day), what happened is told soon after that day, as a post of its own with their detail in it, the best of it as videos, and again on the day something in it happens. What it only sells or announces gets one post. No "today" or "this week" from it has gone stale, and no post contradicts it.
-- Nothing is announced without the date, place or link people need.
+- When the brief has news from the owner (facts with a first-usable-on day), what happened is told soon after that day, as a post of its own with their detail in it, the best of it as videos, and again on the day something in it happens. What it only sells or announces gets one post, and at most a reminder before its last day. No "today" or "this week" from it has gone stale, and no post contradicts it.
+- Nothing is announced without the day, place or link people need, and nothing says to ring when nobody is in.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
-- A post that sells says how to buy, book or visit. No more than one in three on a channel gives a price or a way to get in touch, unless the business's own posts do it more.
+- A post that sells says how to buy, book or visit. No more than one in three on a channel gives a price or a way to get in touch, unless the business's own posts do it more or the way to reach it has just changed.
 - No post about the business could belong to a competitor just by changing the name.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.

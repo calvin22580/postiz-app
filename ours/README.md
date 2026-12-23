@@ -31,7 +31,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
-| `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
+| `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
 ## Merging an upstream release
@@ -829,12 +829,12 @@ one go. The parts that write, check and draw a month are here
 yet. How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
 Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
 
-| Variable | Meaning | Default |
+| Variable | Default | Meaning |
 | --- | --- | --- |
-| `OURS_MONTH` | `true` switches the feature on, once the app has a screen for it | off |
-| `OURS_AI_MONTH_MODEL` | plans, writes, edits and draws the month | `claude-opus-5-6` |
-| `OURS_AI_MONTH_CHECK_MODEL` | checks every claim against the business's facts | `claude-sonnet-5-6` |
-| `OURS_FFMPEG_PATH` | the ffmpeg program that makes the videos | `ffmpeg` |
+| `OURS_MONTH` | off | `true` switches the feature on, once the app has a screen for it |
+| `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes, edits and draws the month |
+| `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts |
+| `OURS_FFMPEG_PATH` | `ffmpeg` | the ffmpeg program that makes the videos |
 
 ## UK dates in posts (Milestone 6)
 
