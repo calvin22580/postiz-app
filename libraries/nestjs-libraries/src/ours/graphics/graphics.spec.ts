@@ -42,7 +42,7 @@ const profile = (): ProfileFields => {
   return f;
 };
 
-const FIXED_LABELS = ['Our services', 'About us', 'Find us', 'Visit', 'Where', 'Open', 'Call', 'Email'];
+const FIXED_LABELS = ['Our services', 'About us', 'Find us', 'Visit', 'Where', 'Hours', 'Call', 'Email'];
 const profileValues = (f: ProfileFields) =>
   Object.values(f).flatMap((field) => field.claims.map((c) => c.value));
 
@@ -83,7 +83,7 @@ describe('graphic content', () => {
     const withContact = graphicContent('details', [], profile())!;
     expect(withContact.details).toEqual([
       { label: 'Where', value: 'Exampletown' },
-      { label: 'Open', value: 'Tuesday to Saturday, 7am to 3pm' },
+      { label: 'Hours', value: 'Tuesday to Saturday, 7am to 3pm' },
       { label: 'Call', value: '01632 960123' },
     ]);
     expect(withContact.headline).toBeNull();
@@ -91,7 +91,10 @@ describe('graphic content', () => {
     const full = profile();
     full.address = { claims: [site('12 Harbour Lane, Exampletown, EX1 2AB')] };
     full.email = { claims: [site('hello@harbourlane.example')] };
-    expect(graphicContent('details', [], full)!.details.map((d) => d.label)).toEqual(['Visit', 'Open', 'Call']);
+    expect(graphicContent('details', [], full)!.details.map((d) => d.label)).toEqual(['Visit', 'Hours', 'Call']);
+    // a closing notice reads properly there too
+    full.openingHours = { claims: [site('Closed until Tuesday 5 January 2027')] };
+    expect(graphicContent('details', [], full)!.details[1]).toEqual({ label: 'Hours', value: 'Closed until Tuesday 5 January 2027' });
   });
 
   it('draws nothing without a business name', () => {

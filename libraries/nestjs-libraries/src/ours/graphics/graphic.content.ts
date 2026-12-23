@@ -76,7 +76,8 @@ const HEADLINE_LABELS: Partial<Record<ProfileFieldKey, string>> = {
 const DETAIL_FIELDS: { field: ProfileFieldKey; label: string }[] = [
   { field: 'address', label: 'Visit' },
   { field: 'location', label: 'Where' },
-  { field: 'openingHours', label: 'Open' },
+  // not "Open": the profile may say the business is closed for a while
+  { field: 'openingHours', label: 'Hours' },
   { field: 'phone', label: 'Call' },
   { field: 'email', label: 'Email' },
 ];
