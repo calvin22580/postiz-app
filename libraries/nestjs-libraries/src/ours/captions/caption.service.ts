@@ -697,6 +697,8 @@ export class CaptionService {
     let graphicPath: string | null = null;
     let mediaId: string | null = null;
     let madeWithAi = false;
+    // the picture attached is the owner's photo (photo touch-ups)
+    let photoAttached = false;
     // why the channel's own rules refused the post, to tell the owner
     let refused = '';
     // QA R11-003: the profile or brand kit changed while this was approved
@@ -725,6 +727,7 @@ export class CaptionService {
         graphicPath = media.path;
         mediaId = media.id;
         madeWithAi = picture.madeWithAi;
+        photoAttached = picture.photo;
       }
       const body = await this._postsService.mapTypeToPost(
         {
@@ -788,7 +791,7 @@ export class CaptionService {
         // a deleted or changed photo is something the owner can fix: say so
         if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
           // deleted while this was approved: the post goes back to its graphic
-          if (e.message === PHOTO_GONE) await this.letGoOfPhoto(orgId, draftId);
+          if (e.message === PHOTO_GONE && draft.photoId) await this.letGoOfPhoto(orgId, draftId, draft.photoId);
           throw e;
         }
         throw new HttpException(
@@ -803,7 +806,7 @@ export class CaptionService {
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
     try {
-      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi);
+      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi, photoAttached);
     } catch (e) {
       this._logger.error(
         `Could not link post=${postId} to caption draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`
@@ -1150,7 +1153,7 @@ export class CaptionService {
       if (photoVersion !== undefined && photo.version !== photoVersion) {
         throw changedSinceSeen(PHOTO_CHANGED);
       }
-      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null };
+      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null, photo: true };
     }
     if (photoVersion !== undefined && photoVersion !== null) {
       // the owner saw a photo that this post no longer carries (taken off, or
@@ -1159,7 +1162,7 @@ export class CaptionService {
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
     return graphic
-      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom }
+      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: false }
       : null;
   }
 
@@ -1173,16 +1176,17 @@ export class CaptionService {
     }
     const photo = await this._photoService.summary(orgId, draft.photoId!);
     if (!photo) {
-      await this.letGoOfPhoto(orgId, draft.id);
+      await this.letGoOfPhoto(orgId, draft.id, draft.photoId!);
       throw changedSinceSeen(PHOTO_GONE);
     }
     if (photo.version !== photoVersion) throw changedSinceSeen(PHOTO_CHANGED);
   }
 
-  // a waiting post whose photo is gone uses its graphic again
-  private async letGoOfPhoto(orgId: string, draftId: string) {
+  // a waiting post whose photo is gone uses its graphic again (or `instead`),
+  // unless it has another photo by now
+  private async letGoOfPhoto(orgId: string, draftId: string, photoId: string, instead: string | null = null) {
     try {
-      await this._captionRepository.setPhoto(orgId, draftId, null);
+      await this._captionRepository.swapPhoto(orgId, draftId, photoId, instead);
     } catch (e) {
       this._logger.error(`Could not take a deleted photo off draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`);
     }
@@ -1211,13 +1215,14 @@ export class CaptionService {
     if (photoId && !(await this._photoService.summary(orgId, photoId))) {
       throw new HttpException('Photo not found', 404);
     }
-    await this.waitingDraft(orgId, draftId);
+    const before = (await this.waitingDraft(orgId, draftId)).photoId;
     if (!(await this._captionRepository.setPhoto(orgId, draftId, photoId))) {
       throw new HttpException('The picture can only be changed before the post is approved.', 400);
     }
-    // deleted while it was being chosen: never left on the post
+    // deleted while it was being chosen: never left on the post, which keeps
+    // the picture it had (the screen reloads it)
     if (photoId && !(await this._photoService.summary(orgId, photoId))) {
-      await this.letGoOfPhoto(orgId, draftId);
+      await this.letGoOfPhoto(orgId, draftId, photoId, before !== photoId ? before : null);
       throw new HttpException('Photo not found', 404);
     }
     return this.getWeek(orgId);

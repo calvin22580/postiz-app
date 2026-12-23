@@ -24,8 +24,10 @@ export class DemoPhotoEditor implements PhotoEditor {
     const done = (image: Buffer): PhotoEditOutput => ({ image, cutout: false, model: DEMO_PHOTO_MODEL, usages: [] });
     switch (input.kind) {
       case 'light':
-      // a demo can't remove anything: it brightens instead, and says so
+      // a demo can't remove anything or follow words: it brightens instead,
+      // and says so
       case 'remove':
+      case 'ask':
         return done(await brighten(input.jpeg).jpeg({ quality: 90 }).toBuffer());
       case 'background': {
         // no cut-out without AI: the whole photo, smaller, on the colour

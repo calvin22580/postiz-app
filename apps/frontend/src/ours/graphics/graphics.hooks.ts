@@ -55,5 +55,9 @@ const useImage = (key: string | null, path: string) => {
 export const useCaptionGraphic = (captionId: string, version: string | null) =>
   useImage(version === null ? null : `ours-graphic-${captionId}-${version}`, `/ours/captions/${captionId}/graphic`);
 
+// one of the owner's photos as posts would show it, words and logo drawn on
+export const usePhotoImage = (photoId: string, version: number | null) =>
+  useImage(version === null ? null : `ours-photo-${photoId}-${version}`, `/ours/photos/${photoId}/image`);
+
 export const useBrandLogo = (version: string | null) =>
   useImage(version === null ? null : `ours-brand-logo-${version}`, '/ours/brand-kit/logo');

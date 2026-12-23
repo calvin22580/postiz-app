@@ -20,6 +20,10 @@ const PHOTO_SELECT = {
   editStartedAt: true,
   editCount: true,
   useEdited: true,
+  wordsText: true,
+  wordsPlace: true,
+  wordsStyle: true,
+  wordsLogo: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OursPhotoSelect;
@@ -93,6 +97,14 @@ export class PhotoRepository {
     return count === 1 ? startedAt : null;
   }
 
+  // whether this attempt is still the one running
+  async isEditing(orgId: string, id: string, startedAt: Date) {
+    const count = await this._photo.model.oursPhoto.count({
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: startedAt },
+    });
+    return count === 1;
+  }
+
   // The touch-up is ready and becomes the version posts get. Returns the
   // touch-up it replaced, so its file can be removed; null when this attempt
   // is no longer the one running (deleted, timed out, or a newer one).
@@ -149,6 +161,20 @@ export class PhotoRepository {
     const { count } = await this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id, ...(useEdited ? { editedPath: { not: null } } : {}) },
       data: { useEdited },
+    });
+    return count === 1;
+  }
+
+  // Words and the logo drawn over a photo in posts; null takes them off.
+  async setWords(orgId: string, id: string, words: { text: string; place: string; style: string; logo: boolean } | null) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id },
+      data: {
+        wordsText: words?.text || null,
+        wordsPlace: words?.place ?? null,
+        wordsStyle: words?.style ?? null,
+        wordsLogo: !!words?.logo,
+      },
     });
     return count === 1;
   }

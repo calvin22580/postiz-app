@@ -1,22 +1,63 @@
 // OURS: photo touch-ups (09/12/2026). The owner's own photos for their posts,
-// each with at most one AI touch-up at a time, chosen from a short fixed list.
+// each with at most one AI touch-up at a time: one of a short fixed list, or
+// (22/12/2026) a change they ask for in their own words, checked first.
 // We never make a picture up from nothing: every touch-up starts from a real
-// photo the owner uploaded, and the instructions are ours, not free text.
+// photo the owner uploaded, and their words only ever fill a slot in our
+// instructions. Words and a logo can also be drawn over a photo, without AI.
 // Off unless OURS_PHOTO_EDITS is "true". Touch-ups use Google's Nano Banana 3
 // (Gemini API) when OURS_GEMINI_API_KEY is set; otherwise a demo editor runs
 // and everything it makes is labelled as a demo.
 import { json, NextFunction, Request, Response } from 'express';
+import cookieParser from 'cookie-parser';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 export const isPhotoEditingEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   (env.OURS_PHOTO_EDITS || '').trim().toLowerCase() === 'true';
 
+// "Ask for a change": the owner types what they'd like done to a photo. Needs
+// photo touch-ups on, and its own switch. Every request is checked by Claude
+// before the real editor sees it, so with a Gemini key but no Claude key it
+// stays off rather than sending unchecked words.
+export const isPhotoAskEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  isPhotoEditingEnabled(env) &&
+  (env.OURS_PHOTO_ASK || '').trim().toLowerCase() === 'true' &&
+  (!geminiApiKey(env) || !!env.ANTHROPIC_API_KEY);
+
+// "Words on your photo": drawn by us in our own font, no AI and no cost
+export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  isPhotoEditingEnabled(env) && (env.OURS_PHOTO_WORDS || '').trim().toLowerCase() === 'true';
+
 // Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
-// JSON limit. The larger limit applies to /ours/photos only while photo
-// touch-ups are on; switched off, those requests keep the usual limit.
+// JSON limit. The larger limit applies only to an upload (POST
+// /ours/photos), only while photo touch-ups are on, and only with a session
+// token, read and checked as the auth middleware does (a reset, deletion or
+// activation link is not a session). Anything else keeps the usual limit,
+// so a large body is never read for a visitor.
+const readCookies = cookieParser();
+const signedIn = (req: Request) => {
+  const token = req.cookies?.auth || req.headers.auth;
+  if (typeof token !== 'string' || !token) return false;
+  try {
+    const payload = AuthService.verifyJWT(token) as { id?: unknown; type?: unknown; activated?: unknown } | null;
+    return (
+      typeof payload?.id === 'string' &&
+      !!payload.id &&
+      payload.type !== 'forgot' &&
+      payload.type !== 'delete-account' &&
+      payload.activated !== false
+    );
+  } catch {
+    return false;
+  }
+};
+// mounted at /ours/photos, so the upload itself is '/'
+const isUpload = (req: Request) => req.method === 'POST' && (req.url || '').split('?')[0] === '/';
 export const photoUploadBody = (env: NodeJS.ProcessEnv = process.env) => {
   const parse = json({ limit: '20mb' });
-  return (req: Request, res: Response, next: NextFunction) =>
-    isPhotoEditingEnabled(env) ? parse(req, res, next) : next();
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!isPhotoEditingEnabled(env) || !isUpload(req)) return next();
+    readCookies(req, res, () => (signedIn(req) ? parse(req, res, next) : next()));
+  };
 };
 
 // A paid-tier Gemini API key (Google AI Studio). Backend only, never sent to
@@ -39,9 +80,15 @@ export const photoEditSize = (env: NodeJS.ProcessEnv = process.env) => {
   return SIZES.includes(size) ? size : '2K';
 };
 
-// The touch-ups an owner can ask for. Each keeps the photo truthful: nothing
-// is added, and only "remove" takes words from the owner (what to remove).
+// The touch-ups an owner can ask for. Each keeps the photo truthful. Only
+// "ask" (a change in their own words) and "remove" (what to take out) take
+// words from the owner.
 export const PHOTO_EDIT_KINDS = [
+  {
+    key: 'ask',
+    label: 'Ask for a change',
+    hint: 'Say what to change and where. We can change how your photo looks, but not the people in it or what you sell.',
+  },
   {
     key: 'light',
     label: 'Better light and colour',
@@ -76,6 +123,41 @@ export type PhotoBackground = (typeof PHOTO_BACKGROUNDS)[number];
 // what to remove, in the owner's words
 export const REMOVE_NOTE_MAX = 200;
 
+// "ask": the change, in the owner's words, and examples to start from. They
+// are ones the model does well: a blur often hardly shows (22/12/2026).
+export const ASK_NOTE_MAX = 300;
+export const ASK_EXAMPLES = [
+  'Make it look like early evening light',
+  'Put it on a plain pale pink background',
+  'Clear the clutter behind the counter',
+];
+
+// what a touch-up starts from: the owner's photo, or the touch-up they have
+export const PHOTO_VERSIONS = ['original', 'edited'] as const;
+export type PhotoVersion = (typeof PHOTO_VERSIONS)[number];
+
+// "Words on your photo": short, so they can be read on a phone
+export const PHOTO_WORDS_MAX = 80;
+export const PHOTO_WORDS_PLACES = [
+  { key: 'bottom', label: 'Bottom' },
+  { key: 'top', label: 'Top' },
+] as const;
+export const PHOTO_WORDS_STYLES = [
+  { key: 'band', label: 'On a band in your brand colour' },
+  { key: 'shade', label: 'White words on a soft shadow' },
+] as const;
+export type PhotoWordsPlace = (typeof PHOTO_WORDS_PLACES)[number]['key'];
+export type PhotoWordsStyle = (typeof PHOTO_WORDS_STYLES)[number]['key'];
+export const PHOTO_WORDS_PLACE_KEYS = PHOTO_WORDS_PLACES.map((p) => p.key) as PhotoWordsPlace[];
+export const PHOTO_WORDS_STYLE_KEYS = PHOTO_WORDS_STYLES.map((s) => s.key) as PhotoWordsStyle[];
+
+// Letters, numbers and signs our bundled font can draw (Plus Jakarta Sans).
+// Anything else, such as an emoji, would come out as an empty box.
+export const isDrawable = (character: string) =>
+  /^[\u0020-\u007E\u00A0-\u00AC\u00AE-\u0148\u014A-\u017E\u0218-\u021B\u1E80-\u1E85\u1EF2\u1EF3\u2012-\u2015\u2018-\u201A\u201C-\u201E\u2020-\u2022\u2026\u2030\u2032\u2033\u2039\u203A\u20AC\u2122\u2190-\u2193\u2605\u2606]$/u.test(
+    character
+  );
+
 // uploads: what phones and cameras make, and what sharp reads without extras
 export const MAX_PHOTO_BYTES = 12 * 1024 * 1024;
 export const PHOTO_FORMATS = ['jpeg', 'png', 'webp'];
@@ -98,9 +180,14 @@ export const MAX_PHOTOS = 24;
 export const EDIT_STALE_AFTER_MS = 5 * 60 * 1000;
 // how long we wait for Google before giving up on a touch-up
 export const EDIT_TIMEOUT_MS = 120 * 1000;
+// and for Claude to check an "ask" request first: a few words take seconds.
+// Together they stay well inside EDIT_STALE_AFTER_MS.
+export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
 
 // cost feature name in ours_ai_usage
 export const PHOTO_EDIT_FEATURE = 'photo-edit';
+// and for Claude's check of an "ask" request
+export const PHOTO_REQUEST_CHECK_FEATURE = 'photo-request-check';
 
 // The post setting upstream's Facebook, Instagram and Threads providers read
 // to ask the platform for its "AI info" label (dtos/posts/providers-settings).

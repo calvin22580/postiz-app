@@ -6,8 +6,9 @@
 #   caption-checker  about $0.30 a run on Sonnet 5.5
 #   memory           well under $1 for 3 runs on Haiku 5.5
 #   search           a few cents (DataForSEO; free with a new account's $1)
-#   photos           about $0.25 (four Gemini touch-ups), once photo
+#   photos           about $0.30 (five Gemini touch-ups), once photo
 #                    touch-ups are on main
+#   photo-requests   about $0.15 a run on Sonnet 5.5 (50 short checks)
 #   platforms        about $1 on Opus 5.5 (nine weeks of weekly posts, for
 #                    the platforms added after Facebook, Instagram, LinkedIn)
 # Results are in the job summary and in the "ai-test-results" artifact.
@@ -26,6 +27,7 @@ on:
           - memory
           - search
           - photos
+          - photo-requests
           - platforms
       models:
         description: "Model ids, comma-separated (memory: keepers, e.g. plain). Empty = the app's default"
@@ -127,6 +129,14 @@ jobs:
           [ -x ours/eval/photos/run.sh ] || { echo "Photo touch-ups are not on this branch yet"; exit 1; }
           [ -n "$OURS_GEMINI_API_KEY" ] || { echo "The OURS_GEMINI_API_KEY repository secret is not set"; exit 1; }
           ours/eval/photos/run.sh --set "${SET:-sample}"
+
+      - name: Photo requests
+        if: inputs.suite == 'photo-requests'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/photo-requests/run.sh --set "${SET:-first}" --reps "$REPS"
 
       - name: Weekly posts for every channel
         if: inputs.suite == 'platforms'

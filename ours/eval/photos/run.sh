@@ -2,7 +2,7 @@
 # OURS: photo touch-ups. Bundles the photo editor check with our
 # path aliases and runs it, like ours/eval/blog/run.sh. From the repo root:
 #   ours/eval/photos/run.sh --set sample                         # demo editor, free
-#   OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3, about $0.25
+#   OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3, about $0.30
 # Details and costs: ours/eval/README.md
 set -euo pipefail
 cd "$(dirname "$0")/../../.."

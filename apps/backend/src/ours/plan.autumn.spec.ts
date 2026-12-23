@@ -450,7 +450,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
     await captions.approve(org, 'draft', 'sbx', undefined, seen);
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
-    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null, false);
+    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null, false, false);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);
   });
 
