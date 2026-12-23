@@ -2,7 +2,12 @@
 // each with a source URL and an exact quote. Page text is passed as untrusted
 // data, and the result is still checked by groundExtraction() afterwards.
 import Anthropic from '@anthropic-ai/sdk';
+import dayjs from 'dayjs';
 import { Logger } from '@nestjs/common';
+import {
+  captionTimezone,
+  longDate,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   PROFILE_FIELDS,
   RawExtraction,
@@ -84,8 +89,11 @@ ${PROFILE_FIELDS.map((f) => `- ${f.key}: ${f.hint}`).join('\n')}`;
 
 const escapeAttr = (s: string) => s.replace(/[<>"&]/g, '');
 
-export const buildUserMessage = (pages: ExtractorPage[]) =>
-  `Here are the pages we read from the business's website. Build the profile from them.\n\n` +
+// The day they were read, so "closed until 5 January" gets the right year.
+export const buildUserMessage = (pages: ExtractorPage[], readOn: Date = new Date()) =>
+  `Here are the pages we read from the business's website on ${longDate(
+    dayjs(readOn).tz(captionTimezone()).format('YYYY-MM-DD')
+  )}. Build the profile from them.\n\n` +
   pages
     .map(
       (p) =>
