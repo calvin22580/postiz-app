@@ -189,6 +189,16 @@ describe('AutumnSubscription.overview', () => {
     expect(customers.keep).not.toHaveBeenCalled();
   });
 
+  it('says a saved plan is ending when Autumn is away, unpaid ones too', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const [status, ending, shown] of [
+      ['canceling', false, true], ['past_due', true, true], ['past_due', false, false], ['active', true, false],
+    ] as const) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, ending, periodEnd: new Date(now + 30 * day) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status, ending: shown, current: false });
+    }
+  });
+
   it('sets up a pending workspace now, and says so while it is not done', async () => {
     const { subscription, customers } = service({ state: 'pending' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'setting-up' });
@@ -445,6 +455,29 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply({ customer_id: org }))
       .mockResolvedValueOnce(reply(customer([paid()])));
     expect(await subscription.resume(org, true)).toMatchObject({ status: 'active' });
+    expect(calls()[1].body.cancel_action).toBe('uncancel');
+  });
+
+  // OURS (2026-12-23)
+  it('cancels and keeps a plan whose last payment failed', async () => {
+    const { subscription } = service();
+    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));
+    request
+      .mockResolvedValueOnce(unpaid())
+      .mockResolvedValueOnce(reply({ customer_id: org }))
+      .mockResolvedValueOnce(unpaid({ canceled_at: now }));
+    expect(await subscription.cancel(org, true)).toMatchObject({ status: 'past_due', ending: true });
+    expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
+
+    request.mockReset().mockResolvedValue(unpaid({ canceled_at: now }));
+    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409, response: 'Your plan is already set to end.' });
+    expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+
+    request.mockReset()
+      .mockResolvedValueOnce(unpaid({ canceled_at: now }))
+      .mockResolvedValueOnce(reply({ customer_id: org }))
+      .mockResolvedValueOnce(unpaid());
+    expect(await subscription.resume(org, true)).toMatchObject({ status: 'past_due', ending: false });
     expect(calls()[1].body.cancel_action).toBe('uncancel');
   });
 

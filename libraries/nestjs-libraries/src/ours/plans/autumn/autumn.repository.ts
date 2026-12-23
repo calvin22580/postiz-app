@@ -10,6 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
+import { savedEnding } from './access';
 import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
@@ -42,7 +43,7 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-export type PlanMoment = Pick<AutumnPlanState, 'status' | 'trialEndsAt' | 'periodEnd'>;
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'trialEndsAt' | 'periodEnd'>;
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
@@ -266,7 +267,7 @@ export class AutumnRepository {
   // just read: if another save got in first, it reads again.
   async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()): Promise<PlanMoment | null> {
     const data = {
-      state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
+      state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
       attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
@@ -284,11 +285,16 @@ export class AutumnRepository {
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-        where: { organizationId, state: row.state, status: row.status, syncedAt: row.syncedAt }, data,
+        where: {
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
+          trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        }, data,
       });
       if (!count) continue;
-      const before = { status: row.status, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd } as PlanMoment;
-      const moved = before.status !== plan.status || (inTrialPeriod(before) && !inTrialPeriod(plan));
+      const before = {
+        status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+      } as PlanMoment;
+      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan));
       return row.state === 'ready' && moved ? before : null;
     }
     // Only if other saves got in first every time: theirs are as fresh, and

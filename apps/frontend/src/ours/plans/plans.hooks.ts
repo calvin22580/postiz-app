@@ -117,6 +117,8 @@ export interface AutumnPlan {
   canManage: boolean;
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // cancelled, so it ends with its period (also when a payment has failed)
+  ending: boolean;
   // false: new plans are switched off for now
   salesOpen: boolean;
   // false: billing couldn't be reached, so this is the last saved copy
@@ -154,7 +156,7 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
   if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
   if (
-    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
+    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' || typeof data.ending !== 'boolean' ||
     typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
     !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||

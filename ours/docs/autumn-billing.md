@@ -63,7 +63,8 @@ workspaces from before the move").
 ## The local copy
 
 `ours_autumn_customer` holds the plan (`standard` or none), its status
-(`trialing`, `active`, `past_due`, `canceling` or `none`), trial end, period
+(`trialing`, `active`, `past_due`, `canceling` or `none`), whether it is set to
+end (`ending`: an unpaid plan that was cancelled stays `past_due`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
 source of truth; the copy lets posting carry on when Autumn can't be reached.
 `AutumnCustomers.sync` refreshes it for Autumn's webhooks and the daily
@@ -92,12 +93,13 @@ the daily check or the plan screen), the business is told once:
 | What happened | Bell | Our email | Stripe's email (go-live A6) |
 | --- | --- | --- | --- |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
+| Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
 
 Nothing is sent about a business that is closing or closed. A note or email that
-fails is logged ("Autumn notices: …") and isn't tried again. Changes the owner
-makes on the plan screen send nothing.
+fails is logged ("Autumn notices: …") and isn't tried again. Starting or
+keeping a plan on the plan screen sends nothing.
 
 ## Autumn's webhooks
 
@@ -313,7 +315,7 @@ is set up there and then. Only admins (the same rule as before) see the card
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Billing page | |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
@@ -402,7 +404,9 @@ with Autumn's plan added to each business that would go with the account:
 - **A paid plan or an unpaid renewal** (`active` or `past_due` in the local
   copy) refuses closure, in the preview too: "An organisation you own still
   has a subscription". The owner chooses "Cancel plan" in Plan and usage
-  first. A plan set to end charges nothing more, so it doesn't stop closure.
+  first. A plan set to end charges nothing more, so it doesn't stop closure,
+  unless its last payment failed: Stripe may still take that one, so closure
+  waits until it is paid or the plan has ended.
   This check runs in every mode, since Autumn would keep charging a paid
   plan even with `OURS_BILLING_MODE` switched off. Out of `autumn` mode a
   running free trial refuses too ("We couldn't check billing"): it can't be

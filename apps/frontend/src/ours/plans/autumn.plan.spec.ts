@@ -22,7 +22,7 @@ vi.mock('next/navigation', () => ({
 
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
-  salesOpen: true, paysWith: null,
+  ending: overrides.status === 'canceling', salesOpen: true, paysWith: null,
   trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
@@ -158,12 +158,21 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-start'))).toBe('Pay £29 a month with your saved payment method');
   });
 
-  it('sends an unpaid plan to the billing page only', async () => {
-    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' })));
+  it('lets an unpaid plan update its card or cancel, and says the last payment may still be taken', async () => {
+    const unpaid = { status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' } as const;
+    request.mockResolvedValueOnce(reply(plan(unpaid)));
     mount();
-    expect(await screen.findByTestId('plan-past-due')).toBeTruthy();
+    expect(text(await screen.findByTestId('plan-past-due'))).toContain('Update your card on your billing page');
     expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
     expect(screen.queryByTestId('plan-start')).toBeNull();
+    expect(screen.queryByTestId('plan-resume')).toBeNull();
+    confirm.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan({ ...unpaid, ending: true })));
+    fireEvent.click(screen.getByTestId('plan-cancel'));
+    expect(await screen.findByTestId('plan-resume')).toBeTruthy();
+    const says = 'Standard ends on 19/01/2027 and won’t renew. Your last payment didn’t go through. It’s for the current month, so we may still try to take it.';
+    expect(text(screen.getByTestId('plan-past-due'))).toContain(says);
+    expect(confirm.mock.calls[0].join(' ')).toContain(says);
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
@@ -263,6 +272,8 @@ describe('Autumn plan screen', () => {
       [{ trialUsed: true }, false],
       [{ trialCharges: false }, false],
       [{ invoices: [paid] }, false],
+      // a first payment that was declined, then given up on
+      [{ invoices: [{ ...paid, status: 'open' }, { ...paid, status: 'void' }] }, true],
       [{ canManage: false }, false],
       [{ current: false }, false],
     ] as const) {
