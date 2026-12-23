@@ -119,6 +119,19 @@ const unsigned = (post: string) => {
   return SIGNED.test(words) ? words.replace(/\s*[-–]?\s*\p{Lu}\p{Ll}+$/u, '') : words;
 };
 
+// "Five Ways To Keep A Puppy Busy": a headline for an article that isn't there.
+// Names have their capitals anywhere: the ones in the facts, a title in quotes
+// and a list of them.
+const isHeadline = (post: string, names = new Set<string>()) => {
+  const first = withoutTags(post).split('\n')[0].replace(/["“][^"”]*["”]/g, ' ');
+  const words = (first.match(/[\p{L}'’]+/gu) || []).filter((w) => w.length > 3 && !names.has(w));
+  const capitals = words.filter((w) => /^\p{Lu}\p{Ll}/u.test(w));
+  return words.length > 3 && first.split(',').length < 3 && capitals.length > words.length * 0.75;
+};
+
+// steps, or a list
+const LISTED = /^\s*(?:\d+[.)]|[-•*✅])\s*\S.*\n+\s*(?:\d+[.)]|[-•*✅])/m;
+
 const oneSentence = (post: string) => sentences(unsigned(post)).length === 1;
 
 // a post this short is a remark, not a caption
@@ -155,8 +168,9 @@ export const modelsOf = (posts: MonthPastPost[] = []) => {
   if (posts.length < ENOUGH_POSTS) return [];
   const byLength = posts
     .map((p, i) => ({ number: i + 1, length: unsigned(p.text).length, words: wordsOf(unsigned(p.text)).length }))
-    // nothing can be typed like a post that is only emoji and hashtags
-    .filter((p) => p.words > 2 && p.length >= SHORTEST)
+    // nothing can be typed like a post that is only emoji and hashtags, and
+    // nothing should be typed like a headline
+    .filter((p) => p.words > 2 && p.length >= SHORTEST && !isHeadline(posts[p.number - 1].text))
     .sort((a, b) => a.length - b.length);
   const count = Math.min(MONTH_IDEAS, byLength.length);
   return Array.from({ length: count }, (_, i) => byLength[Math.floor(((i + 0.5) * byLength.length) / count)].number).sort((a, b) => a - b);
@@ -211,7 +225,7 @@ const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|date
 // with a guarantee is guaranteed
 const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
 const otherForms = (s: string) =>
-  [s, s.replace(/\bvouchers\b/gi, 'voucher'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
+  [s, s.replace(/\bvouchers\b/gi, 'voucher'), s.replace(/\bsales\b/gi, 'sale'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
 
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
@@ -518,8 +532,8 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       for (const p of idea.posts.filter((x) => !monthPlatform(x.platform)!.videoOnly && (!model.platform || model.platform === x.platform))) {
         const ours = wordsOf(unsigned(p.text)).length;
         // half as long again is still the same kind of post, and so is one
-        // that fills a channel with less room
-        if (ours > theirs * 1.5 + 4 || (ours < theirs * 0.4 && p.text.length < monthPlatform(p.platform)!.maxLength * 0.7)) {
+        // that fills a channel with less room. One line is meant to be short
+        if (ours > theirs * 1.5 + 4 || (ours < theirs * 0.4 && idea.shape !== 'line' && p.text.length < monthPlatform(p.platform)!.maxLength * 0.7)) {
           add(pieceKey(idea, p.platform), `has ${ours} words; earlier post ${idea.like}, which it is typed like, has ${theirs}`);
         }
       }
@@ -568,7 +582,8 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   if (ideas.length >= 6 && parts.size < 3) add('month', `everything goes out in the ${[...parts].join(' or the ')}`);
 
   const tips = ideas.filter((i) => i.kind === 'useful' || i.kind === 'answer');
-  if (tips.length > 4) add('month', `${tips.length} ideas are advice; four are enough`);
+  const enoughTips = forHelp ? 5 : 4;
+  if (tips.length > enoughTips) add('month', `${tips.length} ideas are advice; ${enoughTips} are enough`);
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
   }
@@ -598,6 +613,10 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   }
   for (const [id, by] of uses) {
     if (by.length > 2) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
+    const [first, second] = by.map((x) => ideas.find((i) => i.id === x)!);
+    const fact = factsOf([id], rules)[0];
+    // a day that is nearly here is a reason to say it again
+    if (by.length === 2 && second.day - first.day < 7 && !fact.trueUntil && !fact.trueFrom) add('month', `${by.join(' and ')} lead with the same fact in the same week (${id})`);
   }
 
   for (const { id } of rules.photos || []) {
@@ -605,6 +624,8 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     if (by.length > 2) add('month', `${by.join(', ')} all use the same photo (${id})`);
   }
 
+  // the first word of a fact has a capital whatever it is
+  const names = new Set(rules.facts.flatMap((f) => f.value.replace(/^\W*[\p{L}'’]+/u, '').match(/\p{Lu}[\p{L}'’]+/gu) || []));
   for (const platform of rules.platforms) {
     const posts = ideas.flatMap((idea) =>
       idea.posts.filter((p) => p.platform === platform).map((p) => ({ key: pieceKey(idea, platform), text: p.text }))
@@ -662,13 +683,16 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     often('give a way to get in touch', 1 / 3, (p) => reach.some((r) => p.includes(r)));
-    often('give a price', forHelp ? 2 / 3 : 1 / 2, (p) => /[£€$]\s?\d/.test(p));
+    often('give a price', 2 / 5, (p) => /[£€$]\s?\d/.test(p));
+    often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
+    if (!info.videoOnly) often('are over 80 words with no steps or list in them', 1 / 4, (p) => wordsOf(withoutTags(p)).length > 80 && !LISTED.test(p));
+    for (const p of posts.filter((x) => isHeadline(x.text, names))) add(p.key, 'is typed like a headline, with no article to click');
+    if (ideas.length >= MONTH_IDEAS && !info.videoOnly && posts.length < 10) add('month', `only ${posts.length} posts on ${platform}`);
   }
 
   for (const idea of ideas) {
-    const without = platformsFor(idea.format, rules.platforms).filter((p) => !idea.posts.some((x) => x.platform === p));
-    // something small that happened is told once, on the channel it suits
-    if (without.length && !(idea.posts.length && news.some((f) => tells(idea, f)))) add('month', `${idea.id} has no post for ${without.join(' or ')}`);
+    const without = idea.platforms.filter((p) => !idea.posts.some((x) => x.platform === p));
+    if (without.length) add('month', `${idea.id} has no post for ${without.join(' or ')}`);
     const words = wordsOf(idea.picture?.words || '').join(' ');
     for (const post of idea.posts) {
       if (words && wordsOf(post.text.split('\n')[0]).join(' ').startsWith(words)) add(pieceKey(idea, post.platform), 'starts with the words that are on its picture');

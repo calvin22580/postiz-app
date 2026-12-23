@@ -107,7 +107,7 @@ export type MonthTime = (typeof MONTH_TIMES)[number]['key'];
 // planner decides from its facts and its earlier posts.
 export const MONTH_FOLLOWED = [
   { key: 'help', hint: 'they want something done, made, fixed, taught, booked or bought, so they stop for what to do, what it costs, what is on and how to get it. Most small businesses are this' },
-  { key: 'company', hint: 'they would follow it if they never bought a thing, so they stop for the joke, the thought or the odd fact. Its own posts are mostly that already' },
+  { key: 'company', hint: 'they would follow it if they never bought a thing, for the joke, the thought or the odd fact, or because they love the brand for itself. Its own posts are mostly that already, even the ones that name a product' },
 ] as const;
 
 export type MonthFollowed = (typeof MONTH_FOLLOWED)[number]['key'];
@@ -196,8 +196,8 @@ export interface MonthIdea {
   // empty when it is only good company
   gives: string;
   format: MonthFormat;
-  // the channels it goes to: all that take its format, unless it is something
-  // small that is told once
+  // the channels it goes to: all that take its format and where it is good in
+  // its own right, or one for something small that is told once
   platforms: MonthPlatform[];
   factIds: string[];
   // general advice the idea gives, for the owner to check; empty when none

@@ -113,12 +113,12 @@ describe('hard rules', () => {
   it('knows a fact said the way people say it', () => {
     const more = [
       'Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide', 'Opened in 2012, and again in 2015',
-      'Open 9.30 - 17.00', 'We engrave trophies and awards', 'Ring 01743 555 0123',
+      'Open 9.30 - 17.00', 'We engrave trophies and awards', 'Ring 01743 555 0123', 'We don’t do Black Friday sales',
     ].map(
       (value, n) => ({ id: `extra.${n}`, field: 'services', label: 'Service', value }) as MonthFact
     );
     const said = (text: string) => hard(month(idea({ posts: [post(text)] })), { ...rules, facts: [...facts, ...more] });
-    for (const text of ['A gift voucher, any amount you like.', 'Three courses are £35 all week.', 'We are in the 2025 - 2026 trade guide.', 'We opened in 2012. 2015 was busier.', 'Open 9.30-17.00 this week.']) {
+    for (const text of ['A gift voucher, any amount you like.', 'Three courses are £35 all week.', 'We are in the 2025 - 2026 trade guide.', 'We opened in 2012. 2015 was busier.', 'Open 9.30-17.00 this week.', 'There is no Black Friday sale here.']) {
       expect([text, said(text)]).toEqual([text, []]);
     }
     // and never makes more of it than it says
@@ -423,6 +423,8 @@ describe('what makes a page dull', () => {
         idea({ id: 'i03', day: 4, like: 9, posts: words(50) }),
         idea({ id: 'i07', day: 12, like: 9, posts: words(30) }),
         idea({ id: 'i04', day: 6, like: 16, posts: words(27) }),
+        // one line is meant to be short
+        idea({ id: 'i08', day: 14, like: 16, shape: 'line', posts: words(6) }),
         idea({ id: 'i05', day: 8, posts: words(20) }),
         idea({ id: 'i06', day: 10, like: 1, posts: words(20) })
       ),
@@ -507,15 +509,14 @@ describe('what makes a page dull', () => {
     expect(found(ideas(8, 0))).not.toMatch(/give the reader something/);
   });
 
-  it('counts a price and a way to get in touch apart', () => {
+  it('counts prices and ways to get in touch', () => {
     const facts14 = [...facts, { id: 'price.0', field: 'price', label: 'Price', value: 'A gutter clear is £60' } as MonthFact];
-    const found = (words: string, times: number, followedFor: Month['followedFor']) =>
-      soft({ ...month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} in the gutter${n < times ? words : ''}.`)] }))), followedFor }, { ...rules, facts: facts14 }).join('\n');
-    expect(found(', cleared for £60', 9, 'help')).not.toMatch(/give a price/);
-    expect(found(', cleared for £60', 10, 'help')).toMatch(/10 of 14 posts on facebook give a price/);
-    expect(found(', cleared for £60', 8, 'company')).toMatch(/8 of 14 posts on facebook give a price/);
-    expect(found(' again? 01632 960418', 5, 'help')).toMatch(/5 of 14 posts on facebook give a way to get in touch/);
-    expect(found(' again? 01632 960418', 4, 'help')).not.toMatch(/give a way to get in touch/);
+    const found = (words: string, times: number) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} in the gutter${n < times ? words : ''}.`)] }))), { ...rules, facts: facts14 }).join('\n');
+    expect(found(', cleared for £60', 5)).not.toMatch(/give a price/);
+    expect(found(', cleared for £60', 6)).toMatch(/6 of 14 posts on facebook give a price/);
+    expect(found(' again? 01632 960418', 5)).toMatch(/5 of 14 posts on facebook give a way to get in touch/);
+    expect(found(' again? 01632 960418', 4)).not.toMatch(/give a way to get in touch/);
   });
 
   it('asks for a last day to be mentioned twice', () => {
@@ -541,11 +542,64 @@ describe('what makes a page dull', () => {
     expect(businessBlock({ ...input, refused: [{ text: 'a <b> kettle', why: 'say "no" <now>' }] })).toContain('<post why="say no now">a b kettle</post>');
   });
 
-  it('lets something small that happened go to one channel only', () => {
-    const news = { id: 'news.0', field: 'news', label: 'News', value: 'dropped the sponge off the ladder, onto the cat', trueFrom: '2027-01-04' } as MonthFact;
-    const found = (factIds: string[]) => soft(month(idea({ factIds, posts: [{ ...post('dropped the sponge off the ladder, onto the cat'), factIds }] })), { ...rules, facts: [...facts, news] }).join('\n');
-    expect(found(['news.0'])).not.toMatch(/has no post for/);
-    expect(found(['services.0'])).toMatch(/i01 has no post for instagram/);
+  it('says when a post is missing, or a channel is left short', () => {
+    const planned = idea({ platforms: ['facebook', 'instagram'], posts: [post('Look up at the gutters when it rains.')] });
+    expect(soft(month(planned)).join()).toMatch(/i01 has no post for instagram/);
+    expect(soft(month({ ...planned, platforms: ['facebook'] })).join()).not.toMatch(/has no post for/);
+    const on = (instagram: number) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} on the roof.`), ...(n < instagram ? [post(`A look at ${name}.`, 'instagram')] : [])] })))).join('\n');
+    expect(on(9)).toMatch(/only 9 posts on instagram/);
+    expect(on(10)).not.toMatch(/only \d+ posts on/);
+  });
+
+  it('finds a caption typed as a headline, however often they do it themselves', () => {
+    const headline = 'Five Ways To Keep Your Gutters Clear This Winter';
+    const event = { id: 'event.0', field: 'event', label: 'Event', value: 'Boiler advice at Monmouth Farmers Market' } as MonthFact;
+    const found = (text: string) => soft(month(idea({ posts: [post(text)] })), { ...rules, facts: [...facts, event], pastPosts: theirs(NAMES.map(() => headline)) }).filter((p) => /headline/.test(p));
+    for (const typed of [headline, `${headline}\n\nStart from the pavement, when it rains.`, 'Is Your Boiler Ready For Winter?']) expect(found(typed)).toHaveLength(1);
+    for (const fine of [
+      'Five ways to keep your gutters clear this winter',
+      'FIVE WAYS TO KEEP YOUR GUTTERS CLEAR',
+      // names have their capitals anywhere
+      'See Sarah Jones at Monmouth Farmers Market',
+      'Read "Five Ways To Keep Your Gutters Clear" by the kettle',
+      'Happy New Year from Dave, Sarah, Mick and Tom',
+      'Shut Boxing Day but back Tuesday as usual',
+    ]) expect(found(fine)).toEqual([]);
+    // and nothing is modelled on one
+    const own = [...NAMES.map((name) => `${name} on the roof again this morning.`), headline];
+    expect(modelsOf(theirs(own))).toHaveLength(14);
+    expect(modelsOf(theirs(own))).not.toContain(15);
+  });
+
+  it('wants something new before a subject comes back', () => {
+    const leading = (days: number[], r = rules, id = 'services.0') =>
+      soft(month(...days.map((day, n) => idea({ id: `i0${n + 1}`, day, factIds: [id] }))), r).filter((p) => /lead with the same fact/.test(p)).join();
+    expect(leading([0, 6])).toMatch(/i01 and i02 lead with the same fact in the same week \(services\.0\)/);
+    expect(leading([0, 7])).toBe('');
+    expect(leading([0, 9, 18])).toMatch(/i01, i02, i03 all lead with the same fact \(services\.0\)/);
+    // a last day, or a day in the owner's news, is a reason to say it again
+    for (const day of [{ trueUntil: '2027-01-08' }, { trueFrom: '2027-01-04' }]) {
+      expect(leading([0, 4], { ...rules, facts: [...facts, { id: 'event.0', field: 'event', label: 'Event', value: 'Open morning at the yard', ...day } as MonthFact] }, 'event.0')).toBe('');
+    }
+  });
+
+  it('counts long posts, posts that start with "if" and ideas that are advice', () => {
+    const found = (text: (n: number) => string, over: (n: number) => Partial<MonthIdea> = () => ({}), followedFor: Month['followedFor'] = 'help') =>
+      soft({ ...month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(text(n))], ...over(n) }))), followedFor }).join('\n');
+    const long = (n: number) => Array.from({ length: 81 }, (_, w) => `${NAMES[n]}${w}`).join(' ');
+    expect(found((n) => (n < 4 ? long(n) : `${NAMES[n]} again.`))).toMatch(/4 of 14 posts on facebook are over 80 words/);
+    expect(found((n) => (n < 3 ? long(n) : `${NAMES[n]} again.`))).not.toMatch(/over 80 words/);
+    // hashtags aren't words to read, and steps take the room they need
+    expect(found((n) => `${NAMES[n]} again. ${long(n).replace(/(\S+)/g, '#$1')}`)).not.toMatch(/over 80 words/);
+    expect(found((n) => `${long(n)}\n1. Look up\n2. Look down`)).not.toMatch(/over 80 words/);
+    expect(found((n) => `${n < 3 ? 'If ' : ''}${NAMES[n]} came down.`)).toMatch(/3 of 14 posts on facebook start with "if"/);
+    expect(found((n) => `${n < 2 ? 'If ' : ''}${NAMES[n]} came down.`)).not.toMatch(/start with "if"/);
+    const tips = (count: number) => (n: number) => ({ kind: n % 2 || n / 2 >= count ? 'chat' : 'useful' }) as const;
+    const text = (n: number) => `${NAMES[n]} came down.`;
+    expect(found(text, tips(5))).not.toMatch(/ideas are advice/);
+    expect(found(text, tips(6))).toMatch(/6 ideas are advice; 5 are enough/);
+    expect(found(text, tips(5), 'company')).toMatch(/5 ideas are advice; 4 are enough/);
   });
 
   it('says when a scene has too many words to read', () => {
@@ -929,4 +983,6 @@ it('tells every writer the same rules on truth', () => {
   const rule = 'a made-up detail is the worst mistake you can make';
   for (const prompt of [PLAN_PROMPT, WRITE_PROMPT, EDIT_PROMPT, PRODUCER_PROMPT]) expect(prompt).toContain(rule);
   for (const prompt of [CHECK_PROMPT, PRODUCER_PROMPT, PRODUCER_RUBRIC]) expect(prompt).not.toMatch(/undefined|\[object/);
+  // a channel can only be left out on purpose if there is somewhere to say so
+  expect(PRODUCER_PROMPT).toMatch(/"platforms": \[/);
 });
