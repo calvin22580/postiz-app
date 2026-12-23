@@ -129,6 +129,9 @@ describe('facts from a website', () => {
     const many = (n: number, category: string) => Array.from({ length: n }, () => ({ ...facts[0], category }) as never);
     expect(enough(many(20, 'price'))).toHaveLength(12);
     expect(enough(Array.from({ length: 100 }, (_, i) => many(1, `kind ${i}`)).flat())).toHaveLength(80);
+    // but always that the shop is shut, and before the rest
+    const shut = { ...facts[0], category: 'news' as const, value: 'Closed for Christmas, reopens on 4 January 2027' };
+    expect(enough([...many(20, 'news'), shut])[0]).toBe(shut);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
     const shop = { category: 'message', value: 'An independent bookshop, both online and in the heart of the old town' };

@@ -60,10 +60,12 @@ export class BusinessFactRepository {
   // owner never answered. Anything they did answer stays as it is, and the
   // same words are never suggested twice.
   async suggest(orgId: string, facts: FoundFact[]) {
+    const now = Date.now();
     await this._transaction.model.$transaction([
       this._facts.model.oursBusinessFact.deleteMany({ where: { organizationId: orgId, status: 'suggested' } }),
       this._facts.model.oursBusinessFact.createMany({
-        data: facts.map((f) => ({ organizationId: orgId, status: 'suggested', ...f })),
+        // a moment apart, so that they are shown in the order they came in
+        data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...f, createdAt: new Date(now + i) })),
         skipDuplicates: true,
       }),
     ]);

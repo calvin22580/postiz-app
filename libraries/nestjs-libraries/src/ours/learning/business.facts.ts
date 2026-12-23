@@ -254,9 +254,15 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   return { facts: [...facts, ...alike].slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
-// As many as an owner will check, and not all of one kind.
+// "Closed for Christmas", "back in January", "not taking orders": a post
+// written without it sends people to a shut door.
+const SHUT = /\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|back (?:on|in|from)|offline|not taking (?:any |new )?orders)\b/i;
+const isShut = (f: FoundFact) => (f.category === 'news' || !!f.trueUntil) && SHUT.test(f.value);
+
+// As many as an owner will check, and not all of one kind. What says the
+// business is shut comes first, so that it is always among them.
 export const enough = (facts: FoundFact[]) =>
-  facts.reduce<FoundFact[]>(
+  [...facts].sort((a, b) => Number(isShut(b)) - Number(isShut(a))).reduce<FoundFact[]>(
     (all, f) =>
       all.length < MAX_FACTS && all.filter((k) => k.category === f.category).length < MAX_PER_CATEGORY ? [...all, f] : all,
     []
