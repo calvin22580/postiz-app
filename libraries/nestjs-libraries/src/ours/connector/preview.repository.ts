@@ -21,18 +21,19 @@ async function previewScope(db: Reader, id: string, organizationId?: string) {
 export async function publicPreview(db: Reader, id: string, organizationId?: string) {
   const match = await previewScope(db, id, organizationId);
   if (!match) return [];
-  const { scope, where } = match;
   const rows = await db.post.findMany({
-    where,
-    include: {
+    where: match.where,
+    // Only what the page shows, checks comments with or decides visibility by.
+    select: {
+      id: true, organizationId: true, parentPostId: true, creationMethod: true,
+      content: true, image: true, publishDate: true,
       integration: { select: {
         id: true, name: true, picture: true, providerIdentifier: true, profile: true,
       } },
-      tags: { where: { tag: { deletedAt: null, orgId: scope.organizationId } }, select: { tag: true } },
     },
   });
-  return previewThread(rows, id).map(({ integration, tags, ...post }, index) => ({
-    ...post, ...(!index ? { integration, tags } : {}),
+  return previewThread(rows, id).map(({ integration, parentPostId, ...post }, index) => ({
+    ...post, ...(!index ? { integration } : {}),
   }));
 }
 
