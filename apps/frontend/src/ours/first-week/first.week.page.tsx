@@ -393,7 +393,8 @@ const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
   if (post.state === 'failed') {
     return (
       <Notice tone="attention" testId="first-week-post-failed">
-        Your post for {post.channel} didn’t go out. <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
+        Your post for {post.channel} didn’t go out, or we couldn’t confirm that it did.{' '}
+        <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
         <Link href="/launches" className={textLink}>open it in your calendar</Link> to try again.
       </Notice>
     );

@@ -77,8 +77,8 @@ const REMINDERS = {
     button: 'Write your first post',
   },
   failed: {
-    subject: 'Your first post didn’t go out',
-    html: 'You asked us to remind you about your first post. The last one you scheduled didn’t go out. The page shows what to check before you schedule it again.',
+    subject: 'Your first post needs a look',
+    html: 'You asked us to remind you about your first post. The last one you scheduled didn’t go out, or we couldn’t confirm that it did. The page shows what to check before you schedule it again.',
     button: 'See what to check',
   },
 };

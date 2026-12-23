@@ -159,7 +159,10 @@ export const HELP_PAGES = {
             exclamation mark. Point at the mark, or tap it, to read the reason. On a phone, switch to Week if you’re looking at the
             whole month: the mark doesn’t show there.
           </p>
-          <p>If it only says that an error occurred, check the causes below.</p>
+          <p>
+            If it says the post may already be live, look at your Page or account before you do anything else. If it only says that an
+            error occurred, check the causes below.
+          </p>
         </Section>
         <Section id="causes" title="The usual causes">
           <List>
