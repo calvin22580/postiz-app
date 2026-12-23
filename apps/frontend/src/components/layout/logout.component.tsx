@@ -29,7 +29,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
           method: 'POST',
         });
       }
-      window.location.href = '/';
+      window.location.href = '/auth/login'; // OURS (2026-12-23): an owner who logs out lands on sign-in, not sign-up
     }
   }, []);
   return (

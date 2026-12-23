@@ -313,6 +313,21 @@ describe('Settings (R04-004)', () => {
     expect(confirm.asked).toBe(1);
   });
 
+  // QA R21-006: an owner who logs out lands on sign-in, not sign-up
+  it('lands on sign-in after logging out', async () => {
+    const location = { href: 'https://app.test/settings' };
+    vi.stubGlobal('location', location);
+    confirm.answer = true;
+    try {
+      render(h(LogoutComponent));
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Logout from/ })); });
+      await vi.waitFor(() => expect(location.href).toBe('/auth/login'));
+    } finally {
+      confirm.answer = false;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('names the icon version', () => {
     render(h(LogoutComponent, { isIcon: true }));
     expect(screen.getByRole('button', { name: 'Log out' }).tabIndex).toBe(0);

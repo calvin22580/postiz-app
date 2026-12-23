@@ -61,7 +61,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
         setCookie('showorg', '', -10);
         setCookie('impersonate', '', -10);
         const signedOut = await afterSignedOut(response, decision.open); if (signedOut !== undefined) return signedOut; // OURS (2026-12-21): the same question when NOT_SECURED is set
-        window.location.href = '/';
+        window.location.href = '/auth/login'; // OURS (2026-12-23): a signed-out owner lands on sign-in, not sign-up
         return true;
       }
       const reloadOrOnboarding =
@@ -109,7 +109,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
           setCookie('impersonate', '', -10);
         }
         const signedOut = await afterSignedOut(response, decision.open); if (signedOut !== undefined) return signedOut; // OURS (2026-12-21): say they were signed out, offer the editor's unsaved text to copy, then go to sign-in
-        window.location.href = '/';
+        window.location.href = '/auth/login'; // OURS (2026-12-23): a signed-out owner lands on sign-in, not sign-up
       }
       if (response.status === 406) {
         if (
