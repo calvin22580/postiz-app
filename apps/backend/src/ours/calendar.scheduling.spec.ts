@@ -11,6 +11,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarService, PAST_SCHEDULE_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { SENDING_NOW_MESSAGE } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -76,6 +77,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   let serial = 0;
   // Committed Calendar save keys (no rollback: only committed saves add one).
   const receipts: { organizationId: string; integrationId: string; saveId: string }[] = [];
+  // Posts a run is sending now (post.send.ts).
+  const sends: { rootId: string; state: string }[] = [];
   const member = {
     id: 'original-membership', userId: 'owner', updatedAt: new Date(1),
     user: { updatedAt: new Date(2) }, organization: { updatedAt: new Date(3) },
@@ -95,6 +98,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
         (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group && !p.deletedAt :
+          !where.OR ? [where.id.in ?? where.id].flat().includes(p.id) :
           where.OR[0].id.in.includes(p.id) ||
           // As CalendarRepository.existing(): every live row of the groups.
           (!p.deletedAt && where.OR[1].group.in.includes(p.group))
@@ -155,6 +159,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     },
     tagsPosts: { deleteMany: vi.fn() },
     comments: { findMany: async (): Promise<never[]> => [] },
+    oursPostSend: { findMany: async ({ where }: any) => sends.filter((row) => where.rootId.in.includes(row.rootId)) },
     oursCalendarSave: {
       create: async ({ data }: any) => (receipts.push(data), { id: 'receipt-' + receipts.length }),
       findMany: async ({ where }: any) => receipts.filter((row) => row.organizationId === where.organizationId &&
@@ -162,7 +167,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
       ).map(({ integrationId }) => ({ integrationId })),
     },
   });
-  const db = { model: database(rows) } as never;
+  const live = database(rows);
+  const db = { model: { ...live, $transaction: async (run: (tx: typeof live) => Promise<unknown>) => run(live) } } as never;
   const transaction = { model: {
     $transaction: async (run: (tx: ReturnType<typeof database>) => Promise<unknown>, options: unknown) => {
       expect(options).toEqual({ isolationLevel: 'RepeatableRead' });
@@ -200,7 +206,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
     return controller.changeDate(org, id, when, action, calendarCard && { calendarCard });
   };
-  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, off, removed, used: () => used };
+  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, off, removed, sends, used: () => used };
 }
 
 describe('signed-in calendar scheduling', () => {
@@ -216,6 +222,21 @@ describe('signed-in calendar scheduling', () => {
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses to edit or move a post while it is being sent, and uses no allowance', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'));
+    app.sends.push({ rootId: 'queued', state: 'SENDING' });
+    const refused = { status: 400, message: SENDING_NOW_MESSAGE };
+    await expect(app.save(body('schedule', channel('queued')))).rejects.toMatchObject({ ...refused, response: { calendarRefused: true } });
+    await expect(app.save(body('update', channel('queued')))).rejects.toMatchObject(refused);
+    await expect(app.move('queued')).rejects.toMatchObject(refused);
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(0);
+    app.sends.length = 0;
+    await app.move('queued');
+    expect(app.workflow).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to queue a post for a time that has passed, which would publish at once', async () => {

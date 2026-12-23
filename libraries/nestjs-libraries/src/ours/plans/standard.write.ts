@@ -10,6 +10,7 @@ import { needsStandardPeriod, paymentNeeded, standardAccess, type StandardReserv
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 // OURS (2026-12-21): the same check for a workspace billed by Autumn (step 7)
 import { autumnMode } from './plans.config';
+import { asOneStep } from '../publishing/post.send'; // OURS (2026-12-22): the check and the change together
 import { autumnPlan, autumnStopped } from './autumn/access';
 
 type Tx = Prisma.TransactionClient;
@@ -52,7 +53,8 @@ async function guarded<T>(
     return guardedAutumn(db, tx, organizationId, write, exempt, channels);
   }
   const plan = await (tx ?? db).oursPlanSubscription.findUnique({ where: { organizationId }, select });
-  if (!plan || !needsStandardPeriod(plan)) return write(tx);
+  // OURS (2026-12-22): never against a send in progress (post.send.ts)
+  if (!plan || !needsStandardPeriod(plan)) return tx || channels ? write(tx) : asOneStep(db, write);
   const run = async (client: Tx) => {
     const row = await lockStandard(client, organizationId);
     const free = await exempt(client);

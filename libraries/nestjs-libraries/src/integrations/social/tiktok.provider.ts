@@ -24,6 +24,7 @@ import { createReadStream } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 @Rules(
   [
@@ -47,6 +48,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     'user.info.stats',
   ];
   override maxConcurrentJob = 10000;
+  override sending: SendRules = { starts: true, publishes: (url, { method }) => method === 'POST' && /\/post\/publish\/.*\/init\/$/.test(url) }; // OURS (2026-12-22): never publish twice
   dto = TikTokDto;
   editor = 'normal' as const;
   maxLength() {

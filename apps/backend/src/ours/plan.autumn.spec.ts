@@ -311,7 +311,7 @@ function features() {
     validatePosts: async () => [{ valid: true, errors: true }],
     createPost: vi.fn(), changeDate: vi.fn(),
   };
-  const calendar = { existing: async () => new Map(), pages: async () => new Map(), save: vi.fn() };
+  const calendar = { existing: async () => new Map(), assertNotSending: vi.fn(), pages: async () => new Map(), save: vi.fn() };
   const captions = new CaptionService(
     store as never, profiles as never, null, channels as never, posts as never,
     { render: vi.fn(), brandKitUpdatedAt: async () => null } as never,
