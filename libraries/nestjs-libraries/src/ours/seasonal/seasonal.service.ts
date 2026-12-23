@@ -248,4 +248,15 @@ export class SeasonalService {
       .slice(0, MAX_MOMENTS_PER_WEEK)
       .map(momentToFact);
   }
+
+  // The facts for a hands-off month, from its first Monday to its last day.
+  async factsForMonth(orgId: string, from: string, lastDay: string): Promise<CaptionFact[]> {
+    const settings = await this.getSettings(orgId);
+    if (!settings.enabled) {
+      return [];
+    }
+    return momentsForMonth(settings.nation, from, lastDay)
+      .filter((m) => !settings.skippedKeys.includes(m.key))
+      .map(momentToFact);
+  }
 }

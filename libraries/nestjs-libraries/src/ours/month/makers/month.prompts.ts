@@ -183,7 +183,7 @@ export const channelsBlock = (input: MonthMakerInput) =>
   `Channels (name, limits: style). The limits always hold. Where a style and the business's own earlier posts on that channel differ on hashtags, emoji, length or how a post starts, go by the posts. On a channel with none of their posts, their voice goes with them and the length goes by the style:\n` +
   input.platforms
     .map((key) => monthPlatform(key)!)
-    .map((p) => `- ${p.label} ("${p.key}", at most ${p.maxLength} characters${p.maxHashtags === undefined ? '' : ` and ${p.maxHashtags || 'no'} hashtags`}${p.videoOnly ? ', videos only' : p.needsPicture ? ', needs a picture or a video' : ''}): ${p.style}`)
+    .map((p) => `- ${p.label} ("${p.key}", at most ${p.maxLength} characters${p.maxHashtags === undefined ? '' : ` and ${p.maxHashtags || 'no'} hashtags`}${p.videoOnly ? ', videos only' : p.needsPicture ? `, needs a picture${p.noVideo ? '' : ' or a video'}` : ''}${p.noVideo ? ', takes no videos' : ''}): ${p.style}`)
     .join('\n');
 
 // The plan, as the writer gets it.

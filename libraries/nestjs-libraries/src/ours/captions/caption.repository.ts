@@ -46,6 +46,7 @@ const DRAFT_SELECT = {
   previousEditedAt: true,
   photoId: true,
   imageMadeWithAi: true,
+  monthIdea: true,
   // QA R11-003: the version the screen shows, so an approval can say which
   // one the owner saw
   updatedAt: true,

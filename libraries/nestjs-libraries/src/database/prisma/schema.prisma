@@ -2079,6 +2079,9 @@ model OursCaptionDraft {
   // post then asks platforms that support it for their "made with AI" label)
   photoId          String?
   imageMadeWithAi  Boolean           @default(false)
+  // Hands-off month (23/12/2026): the idea this post belongs to ("i03") in
+  // OursMonth.plan; weekId is then the month's id. null = a weekly post
+  monthIdea        String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -3004,4 +3007,40 @@ model OursPostSend {
   @@unique([workflowId, postId])
   @@index([organizationId, rootId])
   @@map("ours_post_send")
+}
+
+// Hands-off month (23/12/2026): four weeks of posts written in one go. Its
+// posts are OursCaptionDraft rows, so they are edited, turned down and
+// approved like a week's; this row holds what they share.
+enum OursMonthStatus {
+  WRITING
+  READY
+  FAILED
+}
+
+model OursMonth {
+  id             String          @id @default(uuid())
+  organizationId String
+  // the month's first Monday, YYYY-MM-DD
+  monthStart     String
+  timezone       String
+  status         OursMonthStatus
+  errorMessage   String?
+  // "anthropic", "managed" or "demo"
+  writer         String?
+  // how often this month has been started: each go is paid for
+  attempts       Int             @default(1)
+  // the month as its maker finished it (Month in month.plan.ts): the ideas
+  // with their cards and scenes, the drawings and the owner's questions
+  plan           Json?
+  // what the checks still doubt, by piece ("i03:facebook")
+  doubts         Json            @default("[]")
+  droppedCount   Int             @default(0)
+  startedAt      DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([organizationId, monthStart])
+  @@index([organizationId, startedAt])
+  @@map("ours_month")
 }

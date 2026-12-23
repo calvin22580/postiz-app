@@ -56,6 +56,10 @@ import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.r
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
+import { MonthController } from '@gitroom/backend/ours/month.controller';
+import { MonthService } from '@gitroom/nestjs-libraries/ours/month/month.service';
+import { MonthMediaService } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
+import { MonthRepository } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
@@ -91,6 +95,7 @@ const authenticatedController = [
   SearchController,
   ConnectorController,
   PhotosController,
+  MonthController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -121,6 +126,9 @@ const publicController = [
     WebsiteCrawler,
     CaptionService,
     CaptionRepository,
+    MonthService,
+    MonthMediaService,
+    MonthRepository,
     GraphicService,
     BrandKitRepository,
     SeasonalService,

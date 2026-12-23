@@ -409,6 +409,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, refused: { said: Set<
       ? 'platform not in this month'
       : info.videoOnly && idea.format !== 'video'
       ? 'this platform only takes videos'
+      : info.noVideo && idea.format === 'video'
+      ? 'this platform takes no videos'
       : info.needsPicture && idea.format === 'text'
       ? 'this platform needs a picture'
       : platformRulesProblem(info, post.text);

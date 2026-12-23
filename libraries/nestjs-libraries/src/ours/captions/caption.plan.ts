@@ -41,6 +41,9 @@ export interface CaptionPlatformInfo {
   postSettings?: Readonly<Record<string, string | boolean>>;
   // its posts must carry a picture (the post's graphic)
   needsPicture?: boolean;
+  // a video can't go there as it is (Google takes none; Pinterest wants a
+  // cover picture with it)
+  noVideo?: boolean;
   // something the owner picks for each channel before approving, from the
   // channel's own list (an upstream provider function), sent as this setting
   choose?: { setting: string; list: string; label: string };
@@ -124,6 +127,7 @@ const PLATFORM_LIST = [
     noLinks: true,
     noContactDetails: true,
     postSettings: { topicType: 'STANDARD' },
+    noVideo: true,
   },
   {
     key: 'pinterest',
@@ -135,6 +139,7 @@ const PLATFORM_LIST = [
     maxHashtags: 0,
     noLinks: true,
     needsPicture: true,
+    noVideo: true,
     choose: { setting: 'board', list: 'boards', label: 'board' },
   },
   {

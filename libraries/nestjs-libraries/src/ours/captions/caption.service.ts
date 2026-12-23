@@ -91,6 +91,7 @@ import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { MonthMediaService } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -198,7 +199,7 @@ export const calendarWording = (approved: string, post: CalendarPost) => ({
 
 // What a draft keeps of each fact it used: a UK date keeps its source, so the
 // screen can link to it.
-const storedFact = (f: CaptionFact) => ({
+export const storedFact = (f: Omit<CaptionFact, 'field'> & { field: string }) => ({
   id: f.id,
   field: f.field,
   value: f.value,
@@ -248,7 +249,8 @@ export class CaptionService {
     private _brandSignalService: BrandSignalService,
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
-    private _calendar?: CalendarRepository
+    private _calendar?: CalendarRepository,
+    private _monthMedia?: MonthMediaService
   ) {}
 
   async getWeek(orgId: string) {
@@ -276,6 +278,12 @@ export class CaptionService {
         }
       }
     }
+    return { week: await this.show(orgId, week), nextWeekStart: nextWeek };
+  }
+
+  // A week and its posts, as the screen shows them. A hands-off month's posts
+  // are drafts too, so its screen gets them from here, with the same versions.
+  async show(orgId: string, week: StoredCaptionWeek) {
     const drafts =
       week.status === OursCaptionWeekStatus.READY
         ? await this._captionRepository.getDrafts(orgId, week.id)
@@ -291,10 +299,7 @@ export class CaptionService {
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
-      nextWeekStart: nextWeek,
-    };
+    return this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts));
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -1127,16 +1132,22 @@ export class CaptionService {
     return !!d.photoId && isPhotoEditingEnabled();
   }
 
-  private renderDraftGraphic(orgId: string, draft: StoredCaptionDraft) {
+  // still: one picture for a video, when it is only being looked at
+  private async renderDraftGraphic(orgId: string, draft: StoredCaptionDraft, still: boolean) {
     const layout = this.graphicLayoutFor(draft);
     if (!layout) {
-      return Promise.resolve(null);
+      return null;
     }
-    return this._graphicService.render(orgId, {
+    // a month's posts have pictures and videos of their own
+    if (draft.monthIdea) {
+      return (await this._monthMedia?.render(orgId, draft, still)) || null;
+    }
+    const graphic = await this._graphicService.render(orgId, {
       platform: draft.platform as CaptionPlatform,
       layout,
       facts: (draft.facts || []) as { field: string; value: string }[],
     });
+    return graphic && { image: graphic.png, mime: 'image/png', drawnFrom: graphic.drawnFrom };
   }
 
   // The picture a post gets: the owner's photo when they chose one (photo
@@ -1144,7 +1155,7 @@ export class CaptionService {
   // fails rather than quietly posting something else.
   // photoVersion: undefined for a preview; for an approval, the photo
   // version the owner saw, or null when they saw no photo
-  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null) {
+  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null, still = false) {
     if (draft.photoId && isPhotoEditingEnabled()) {
       const photo = await this._photoService.photoForPost(orgId, draft.photoId);
       if (!photo) {
@@ -1160,10 +1171,8 @@ export class CaptionService {
       // photo touch-ups switched off since)
       throw changedSinceSeen(PHOTO_CHANGED);
     }
-    const graphic = await this.renderDraftGraphic(orgId, draft);
-    return graphic
-      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: false }
-      : null;
+    const graphic = await this.renderDraftGraphic(orgId, draft, still);
+    return graphic ? { ...graphic, madeWithAi: false, photo: false } : null;
   }
 
   // Photo touch-ups: before an approval claims anything, the post's photo is
@@ -1193,13 +1202,14 @@ export class CaptionService {
   }
 
   // A preview of a caption's picture (graphic or photo), made now. Once
-  // approved, the screen shows the image that was attached instead.
-  async getGraphic(orgId: string, draftId: string) {
+  // approved, the screen shows the image that was attached instead. A month's
+  // video is shown as one still unless the video itself is asked for.
+  async getGraphic(orgId: string, draftId: string, still = true) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
     }
-    const picture = await this.draftImage(orgId, draft);
+    const picture = await this.draftImage(orgId, draft, undefined, still);
     if (!picture) {
       throw new HttpException('This post has no graphic', 404);
     }
@@ -1324,7 +1334,7 @@ export class CaptionService {
       return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
     };
     const drawnLayout = (d: StoredCaptionDraft) => {
-      if (photoOf(d)) return null;
+      if (photoOf(d) || d.monthIdea) return null;
       const wanted = this.graphicLayoutFor(d);
       if (!wanted || !fields) return null;
       return graphicContent(wanted, (d.facts || []) as { field: string; value: string }[], fields)?.layout || null;
@@ -1351,6 +1361,7 @@ export class CaptionService {
         platform: d.platform,
         scheduledFor: d.scheduledFor,
         theme: d.theme,
+        monthIdea: d.monthIdea,
         text: d.text,
         facts: (d.facts || []) as Pick<CaptionFact, 'field' | 'value' | 'label' | 'source'>[],
         status: d.status,

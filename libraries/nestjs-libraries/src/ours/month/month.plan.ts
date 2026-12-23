@@ -233,15 +233,18 @@ export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: Mont
 };
 
 // The channels an idea is posted to: a video-only channel takes only videos,
-// and a post of words alone can't go where a picture is needed.
+// some take none, and a post of words alone can't go where a picture is needed.
 export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatform[]) =>
   platforms.filter((p) => {
     const info = monthPlatform(p);
-    return format === 'video' || (!info?.videoOnly && !(format === 'text' && info?.needsPicture));
+    if (format === 'video') return !info?.noVideo;
+    return !info?.videoOnly && !(format === 'text' && info?.needsPicture);
   });
 
-export const videosFor = (platforms: readonly MonthPlatform[]) =>
-  platforms.some((p) => monthPlatform(p)?.videoOnly) ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_VIDEOS;
+export const videosFor = (platforms: readonly MonthPlatform[]) => {
+  if (!platformsFor('video', platforms).length) return 0;
+  return platforms.some((p) => monthPlatform(p)?.videoOnly) ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_VIDEOS;
+};
 
 // The cards of an idea, and every drawing the month's cards name.
 export const cardsOf = (idea: MonthIdea): MonthCard[] => [...(idea.picture ? [idea.picture] : []), ...idea.scenes];

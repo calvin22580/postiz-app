@@ -1,0 +1,340 @@
+// OURS: hands-off months. Writing one runs in the background, like a week of
+// captions: what the business has confirmed, the UK dates and what its owner
+// has shown us → a month maker (AI or demo) → saved as drafts waiting for
+// approval. The posts are caption drafts, so the owner edits, turns down and
+// approves them through CaptionService, and nothing is scheduled before that.
+// Off unless OURS_MONTH=true.
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { OursMonthStatus, Prisma } from '@prisma/client';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import {
+  CAPTION_PLATFORMS,
+  captionTimezone,
+  factsFromProfile,
+  hasEnoughToWrite,
+  nextWeekStart,
+  platformForProvider,
+  toneFromProfile,
+  weekPlatforms,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import {
+  CaptionService,
+  captionWriterName,
+  storedFact,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
+import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
+import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
+import {
+  cardsOf,
+  dateOfDay,
+  isMonthEnabled,
+  Month,
+  MONTH_DAYS,
+  MONTH_KINDS,
+  MONTH_MAX_PLATFORMS,
+  MonthFact,
+  MonthIdea,
+  MonthPlatform,
+  PICTURE_KEY,
+  pieceKey,
+  timeOfPost,
+  VIDEO_KEY,
+} from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthMaker, MonthMakerError, MonthMakerOutput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { AnthropicMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
+import { DemoMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/demo.month.maker';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+export const MONTH_FEATURE = 'month';
+export const MONTH_CHECK_FEATURE = 'month-check';
+// A month takes minutes to write, not seconds.
+const STALE_AFTER_MS = 45 * 60 * 1000;
+// Each go at a month is paid for, so one that keeps failing stops here.
+export const MONTH_ATTEMPTS = 3;
+// The next month can be written this long before it starts: early enough to
+// look through, late enough to know what is going on by then.
+export const MONTH_WRITE_AHEAD_DAYS = 10;
+const WRITING_ERROR = 'Something went wrong while writing your month. Please try again.';
+const NOTHING_SURE = 'We couldn’t write posts we were sure about. Add more detail to your profile and try again.';
+const BUSINESS_SWITCHED =
+  'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
+// how much of what the owner turned down, and how many earlier months, the
+// maker is shown
+const REFUSED_SHOWN = 20;
+const MONTHS_SHOWN = 3;
+
+// the most one month may cost us, in US dollars
+const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 2;
+
+export const createMonthMaker = (): MonthMaker =>
+  captionWriterName() === 'anthropic'
+    ? new AnthropicMonthMaker(undefined, undefined, undefined, monthBudgetUsd())
+    : new DemoMonthMaker();
+
+const planOf = (month: StoredMonth) => month.plan as unknown as Month | null;
+
+// The Monday the next month starts on: after the one already written, or the
+// coming Monday.
+export const nextMonthStart = (tz: string, written?: Pick<StoredMonth, 'monthStart'>, now: Date = new Date()) => {
+  const monday = nextWeekStart(tz, now);
+  const after = written ? dateOfDay(written.monthStart, MONTH_DAYS) : '';
+  return after > monday ? after : monday;
+};
+
+@Injectable()
+export class MonthService {
+  private _logger = new Logger(MonthService.name);
+
+  constructor(
+    private _monthRepository: MonthRepository,
+    private _captionService: CaptionService,
+    private _businessProfileService: BusinessProfileService,
+    private _aiUsageService: AiUsageService,
+    private _integrationService: IntegrationService,
+    private _graphicService: GraphicService,
+    private _seasonalService: SeasonalService,
+    private _planService: PlanService,
+    private _brandMemoryService: BrandMemoryService
+  ) {}
+
+  // The month screen: the latest month, which business it belongs to, and
+  // when the next one can be written.
+  async getMonth(orgId: string) {
+    if (!isMonthEnabled()) {
+      return { enabled: false, organizationId: orgId, month: null, next: null, usesTemplates: false };
+    }
+    const months = await this.months(orgId);
+    const start = nextMonthStart(captionTimezone(), months.find((m) => m.status === OursMonthStatus.READY));
+    return {
+      enabled: true,
+      organizationId: orgId,
+      month: months.length ? await this.present(orgId, months[0]) : null,
+      next: { start, from: dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day').format('YYYY-MM-DD') },
+      usesTemplates: captionWriterName() === 'demo',
+    };
+  }
+
+  // "Write my month", with the business the screen was showing: nothing starts
+  // when the signed-in session has moved to another one since.
+  async startWriting(orgId: string, shownOrgId: string) {
+    if (!isMonthEnabled()) {
+      throw new HttpException('Not found', 404);
+    }
+    if (shownOrgId !== orgId) {
+      throw new HttpException({ statusCode: 409, message: BUSINESS_SWITCHED, businessSwitched: true }, 409);
+    }
+    const { profile } = await this._businessProfileService.getProfile(orgId);
+    if (!profile || profile.status !== 'READY') {
+      throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
+    }
+    const facts = factsFromProfile(profile.fields);
+    if (!hasEnoughToWrite(facts)) {
+      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
+    }
+    await this._planService.assertActive(orgId);
+
+    const tz = captionTimezone();
+    const months = await this.months(orgId);
+    if (months[0]?.status === OursMonthStatus.WRITING) {
+      return this.getMonth(orgId);
+    }
+    const start = nextMonthStart(tz, months.find((m) => m.status === OursMonthStatus.READY));
+    const from = dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day');
+    if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
+      throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
+    }
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
+    if (!month) {
+      if (months.some((m) => m.monthStart === start && m.status === OursMonthStatus.FAILED && m.attempts >= MONTH_ATTEMPTS)) {
+        throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
+      }
+      return this.getMonth(orgId);
+    }
+    // background: the request returns now, the screen polls for progress
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), months).catch((e) =>
+      this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`)
+    );
+    return this.getMonth(orgId);
+  }
+
+  async runWriting(
+    orgId: string,
+    month: Pick<StoredMonth, 'id' | 'monthStart' | 'timezone' | 'startedAt'>,
+    profileFacts: MonthFact[],
+    tone: string,
+    earlier: StoredMonth[] = [],
+    maker?: MonthMaker
+  ) {
+    try {
+      maker ??= createMonthMaker();
+      await this._brandMemoryService.learn(orgId);
+      const facts = [...profileFacts, ...(await this.seasonalFacts(orgId, month.monthStart))];
+      const brief = await this._brandMemoryService.brief(orgId);
+      const kit = await this._graphicService.getBrandKit(orgId);
+      let output: MonthMakerOutput;
+      try {
+        output = await maker.make({
+          facts,
+          tone,
+          voice: brief ? brief.split('\n\n') : [],
+          refused: await this.refused(orgId),
+          recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
+          colour: kit.colour,
+          platforms: await this.platforms(orgId),
+          from: month.monthStart,
+        });
+      } catch (e) {
+        if (e instanceof MonthMakerError) await this.logCosts(orgId, e);
+        throw e;
+      }
+      await this.logCosts(orgId, output);
+      const drafts = output.month.ideas.flatMap((idea) =>
+        idea.posts.map((post) => ({
+          platform: post.platform,
+          scheduledFor: dayjs
+            .tz(`${dateOfDay(month.monthStart, idea.day)} ${timeOfPost(idea, post.platform)}`, 'YYYY-MM-DD HH:mm', month.timezone)
+            .toDate(),
+          theme: idea.title,
+          text: post.text,
+          facts: facts.filter((f) => post.factIds.includes(f.id)).map(storedFact),
+          graphicLayout: idea.format === 'text' ? NO_GRAPHIC : null,
+          monthIdea: idea.id,
+        }))
+      );
+      this._logger.log(`Month for org=${orgId} (${maker.name}): ${output.month.ideas.length} ideas, ${drafts.length} posts, left out ${output.dropped.length}, doubts ${output.doubts.length}`);
+      if (!drafts.length) {
+        throw new MonthMakerError(NOTHING_SURE);
+      }
+      const saved = await this._monthRepository.finishMonth(orgId, month.id, month.startedAt, {
+        writer: maker.name,
+        plan: output.month as unknown as Prisma.InputJsonValue,
+        doubts: output.doubts as unknown as Prisma.InputJsonValue,
+        droppedCount: output.dropped.length,
+        drafts,
+      });
+      if (!saved) {
+        this._logger.warn(`Month ${month.id} for org=${orgId} was no longer being written; results discarded`);
+      }
+    } catch (e) {
+      this._logger.error(`Month writing failed for org=${orgId}: ${(e as Error)?.stack}`);
+      await this._monthRepository.failMonth(orgId, month.id, month.startedAt, e instanceof MonthMakerError ? e.ownerMessage : WRITING_ERROR);
+    }
+  }
+
+  // The finished video of one of the month's posts, made when it is asked for.
+  async getVideo(orgId: string, draftId: string) {
+    const { image, mime } = await this._captionService.getGraphic(orgId, draftId, false);
+    if (!mime.startsWith('video/')) {
+      throw new HttpException('This post has no video', 404);
+    }
+    return { image, mime };
+  }
+
+  // The latest months. One stuck for too long (a restart, for example) counts
+  // as failed, so the owner can try again.
+  private async months(orgId: string) {
+    const months = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+    const stuck = months.find((m) => m.status === OursMonthStatus.WRITING && Date.now() - m.startedAt.getTime() > STALE_AFTER_MS);
+    if (!stuck) {
+      return months;
+    }
+    await this._monthRepository.failMonth(orgId, stuck.id, stuck.startedAt, 'Writing your month took too long. Please try again.');
+    return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+  }
+
+  // The channels the business has connected that a post can be approved onto,
+  // or the first two we would suggest while there are none.
+  private async platforms(orgId: string): Promise<MonthPlatform[]> {
+    const channels = await this._integrationService.getIntegrationsList(orgId);
+    const connected = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
+    const platforms = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => connected.includes(key));
+    return platforms.length ? platforms.slice(0, MONTH_MAX_PLATFORMS) : weekPlatforms(2, []);
+  }
+
+  // One entry for each idea, however many channels it went to.
+  private async refused(orgId: string) {
+    const posts = await this._monthRepository.rejectedPosts(orgId, REFUSED_SHOWN);
+    return posts
+      .filter((p, i) => !p.monthIdea || posts.findIndex((x) => x.weekId === p.weekId && x.monthIdea === p.monthIdea) === i)
+      .map((p) => ({
+        text: p.text,
+        why: REJECT_REASONS.find((r) => r.key === p.rejectReason)?.label || 'they didn’t say why',
+      }));
+  }
+
+  // UK dates never stop a month being written: if they can't be read, it is
+  // written from the profile alone.
+  private async seasonalFacts(orgId: string, monthStart: string) {
+    try {
+      return await this._seasonalService.factsForMonth(orgId, monthStart, dateOfDay(monthStart, MONTH_DAYS - 1));
+    } catch (e) {
+      this._logger.error(`Could not read UK dates for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
+
+  private async logCosts(orgId: string, { usages, checkUsages, extraCostUsd }: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) {
+    for (const usage of usages) await this._aiUsageService.logCall(orgId, MONTH_FEATURE, usage);
+    for (const usage of checkUsages) await this._aiUsageService.logCall(orgId, MONTH_CHECK_FEATURE, usage);
+    if (extraCostUsd) {
+      await this._aiUsageService.logDataCall(orgId, MONTH_FEATURE, { provider: 'anthropic', endpoint: 'managed-agents-session', costUsd: extraCostUsd });
+    }
+  }
+
+  private async present(orgId: string, month: StoredMonth) {
+    const { captions, status, errorMessage, demo, minLeadMs } = await this._captionService.show(orgId, {
+      ...month,
+      weekStart: month.monthStart,
+      preferences: null,
+    });
+    const plan = planOf(month);
+    const doubts = (month.doubts || []) as unknown as MonthProblem[];
+    const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => d.problem);
+    return {
+      id: month.id,
+      monthStart: month.monthStart,
+      lastDay: dateOfDay(month.monthStart, MONTH_DAYS - 1),
+      timezone: month.timezone,
+      status,
+      errorMessage,
+      canRetry: month.attempts < MONTH_ATTEMPTS,
+      demo,
+      droppedCount: month.droppedCount,
+      minLeadMs,
+      questions: plan?.questions || [],
+      doubts: about('month'),
+      ideas: (plan?.ideas || []).map((idea) => ({
+        id: idea.id,
+        date: dateOfDay(month.monthStart, idea.day),
+        kind: MONTH_KINDS.find((k) => k.key === idea.kind)?.label || '',
+        title: idea.title,
+        format: idea.format,
+        // what the owner should look at before saying yes
+        price: namesAPrice(idea),
+        advice: idea.advice,
+        doubts: about(pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
+        photoWish: idea.photoWish,
+        posts: captions
+          .filter((c) => c.monthIdea === idea.id)
+          // the owner's own words need no second opinion from us
+          .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)) })),
+      })),
+    };
+  }
+}
+
+const namesAPrice = (idea: MonthIdea) =>
+  [...idea.posts.map((p) => p.text), ...cardsOf(idea).flatMap((c) => [c.words, ...c.points])].some((words) => /£\s?\d/.test(words));
