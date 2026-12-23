@@ -117,7 +117,11 @@ describe('starting a plan', () => {
     expect(cancelled?.lines).toEqual(['Your free trial of Standard has started.', 'It has also been cancelled, so it ends on 05/01/2027 and won’t renew.', 'Connect your channels and schedule posts here: /launches']);
     const unpaid = planNotice(none, before('past_due'));
     expect(unpaid?.lines.join(' ')).toContain('Your payment for it didn’t go through');
-    for (const notice of [cancelled, unpaid]) expect(words(notice?.sections)).toContain('Consumer Rights Act 2015');
+    // a trial whose first payment failed, before its period moved on
+    const late = planNotice(none, before('past_due', trialEnd, trialEnd));
+    expect(late?.subject).toBe('Your Standard plan has started');
+    expect(late?.lines.join(' ')).not.toContain('free trial');
+    for (const notice of [cancelled, unpaid, late]) expect(words(notice?.sections)).toContain('Consumer Rights Act 2015');
   });
 
   it('tells each plan once, even when Autumn lists no plan for a moment', () => {
@@ -226,7 +230,10 @@ describe('AutumnNotices', () => {
     repository.find.mockResolvedValue({ country: 'NO' });
     await notices.changed('org-1', none, trial);
     expect(sender.sendEmail.mock.calls[6][2]).toContain('Check when that country starts taxing');
-    expect(warn).toHaveBeenCalledTimes(3);
+    // first read after the trial was paid for: still the day of that payment
+    await notices.changed('org-1', none, before('active', trialEnd, later));
+    expect(sender.sendEmail.mock.calls[8][2]).toContain('First payment: 05/01/2027.');
+    expect(warn).toHaveBeenCalledTimes(4);
     sender.sendEmail.mockClear();
     await notices.changed('org-1', trial, before('canceling', trialEnd, trialEnd));
     expect(sender.sendEmail).toHaveBeenCalledTimes(1);
@@ -243,6 +250,7 @@ describe('AutumnNotices', () => {
   });
 
   it('tells nobody about a business that is closing or closed', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
     for (const closure of ['closing', 'closed']) {
       const { repository, sender, notices } = setup();
       repository.closure.mockResolvedValue(closure);

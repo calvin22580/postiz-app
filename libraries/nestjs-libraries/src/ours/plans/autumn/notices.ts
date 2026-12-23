@@ -23,7 +23,8 @@ type PlanNow = PlanMoment & { currency?: string | null };
 export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
   if (isNewPlan(before, plan)) {
     // the contract in writing, as soon as there is one (agreement.ts)
-    const trial = inTrialPeriod(plan);
+    // a payment has been tried, so the trial is over whatever its dates say
+    const trial = plan.status !== 'past_due' && inTrialPeriod(plan);
     const { key, full } = planAgreement({
       starts: plan.startedAt ?? now, firstPayment: plan.trialEndsAt, currency: (plan.currency || 'gbp').toUpperCase(), emailed: true,
     });
@@ -130,7 +131,7 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const country = (await this.repository.find(organizationId))?.country;
       if (!country || HOME.includes(country)) return;
-      const first = inTrialPeriod(plan) && plan.trialEndsAt ? planDate(plan.trialEndsAt) : planDate(plan.startedAt ?? new Date());
+      const first = planDate(plan.trialEndsAt ?? plan.startedAt ?? new Date());
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
       if (!to) return;

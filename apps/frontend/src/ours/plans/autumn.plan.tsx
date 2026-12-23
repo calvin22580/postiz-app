@@ -363,7 +363,7 @@ const CurrentPlan: FC<{
                 : 'There’s no free trial for this business. ') +
               `Standard costs ${price}.${canStart && !closed ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
             : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
-              `you’ve already scheduled unless you cancel them.${canStart && closed ? '' : ' Choose Standard to carry on.'}`}
+              `you’ve already scheduled unless you cancel them.${canStart && !closed ? ' Choose Standard to carry on.' : ''}`}
         </p>
       )}
       {!data.current && (

@@ -598,6 +598,11 @@ describe('AutumnRepository', () => {
     const next = new Date(now + day);
     expect(await repository.save(org, saved('active', { startedAt: next }), next)).toMatchObject({ status: 'active', startedAt: at });
     expect(await repository.save(org, saved('active', { startedAt: next }), next)).toBeNull();
+    // two saves of the same read: only one tells
+    const third = new Date(now + 2 * day);
+    held.row = ready({ status: 'active', planStartedAt: next, syncedAt: third });
+    held.before = () => { held.row = { ...held.row!, planStartedAt: third }; };
+    expect(await repository.save(org, saved('active', { startedAt: third }), third)).toBeNull();
   });
 
   it('also says when an unpaid plan is cancelled, though its status stays the same', async () => {

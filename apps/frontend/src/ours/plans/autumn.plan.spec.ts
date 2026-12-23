@@ -137,6 +137,10 @@ describe('Autumn plan screen', () => {
       await screen.findByTestId('plan-setting-up');
       await act(() => vi.advanceTimersByTimeAsync(6000));
       expect(text(await screen.findByTestId('plan-country-closed'))).toContain('France');
+      // the choice counts, not the suggestion
+      fireEvent.change(screen.getByTestId('plan-country'), { target: { value: 'US' } });
+      expect(screen.queryByTestId('plan-country-closed')).toBeNull();
+      expect(screen.getByTestId('plan-start')).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -295,12 +299,15 @@ describe('Autumn plan screen', () => {
       [{ invoices: [invoice(0), invoice(2900)] }, 'Your Standard plan has ended.'],
       [{ canManage: false }, 'Your free trial or plan has ended.'],
       [{ current: false }, null],
+      [{ invoices: [invoice(0)], salesOpen: false }, 'Your free trial has ended.'],
     ] as const) {
       request.mockResolvedValueOnce(reply(plan({ status: 'none', ...overrides } as Partial<AutumnPlan>)));
       const { unmount } = mount();
       const said = text(await screen.findByTestId('plan-none'));
       if (words) expect(said).toContain(words);
       else expect(said).not.toContain('has ended');
+      // only where there is a button to press
+      expect(said.includes('Choose Standard')).toBe('invoices' in overrides && !('salesOpen' in overrides));
       unmount();
     }
   });

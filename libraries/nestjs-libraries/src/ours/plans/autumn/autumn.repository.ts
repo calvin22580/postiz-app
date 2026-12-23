@@ -247,13 +247,13 @@ export class AutumnRepository {
     return !holder || holder.organizationId === organizationId;
   }
 
-  // Marks this workspace as the one that has the free trial for this sign-up
-  // address. False when another workspace already has it.
   // OURS (2026-12-23): the country chosen when Standard is started
   async saveCountry(organizationId: string, country: string) {
     await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
   }
 
+  // Marks this workspace as the one that has the free trial for this sign-up
+  // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {
     const row = await this.find(organizationId);
     if (row?.trialFingerprint === fingerprint) return true;
@@ -296,7 +296,7 @@ export class AutumnRepository {
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-        where: { organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt }, data,
+        where: { organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt, planStartedAt: row.planStartedAt }, data,
       });
       if (!count) continue;
       const before = {
