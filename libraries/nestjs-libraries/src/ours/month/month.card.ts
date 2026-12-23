@@ -12,7 +12,7 @@ import {
   textColourOn,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { Block, rect, svg, textBlock, tiledLogo } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
-import { ART_COLOURS, ART_SIZE, Month, MonthCard, MonthIdea } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { accentFor, ART_COLOURS, ART_SIZE, Month, MonthCard, MonthIdea } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { artShapes } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface CardBrand {
@@ -53,12 +53,6 @@ const mix = (a: string, b: string, share: number) =>
     .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)))
     .map((n) => n.toString(16).padStart(2, '0'))
     .join('');
-
-// One warm colour beside the brand's own; a cool one when the brand is warm.
-const accentFor = (brand: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16));
-  return r > 170 && g > 110 && b < 120 ? '#2F7F86' : '#F2B544';
-};
 
 const artColours = (brand: string): Record<(typeof ART_COLOURS)[number], string> => ({
   ink: DARK_TEXT,
@@ -116,6 +110,11 @@ const together = async (width: number, height: number, parts: { block: Block; le
   width: Math.round(width),
   height: Math.round(height),
 });
+
+// Small enough for the longest word to fit on one line: an email address with
+// a hyphen in the middle is a wrong address.
+const sizeFor = (text: string, size: number, width: number) =>
+  Math.min(size, width / (0.62 * Math.max(1, ...text.split(/\s+/).map((w) => w.length))));
 
 export interface CardOptions {
   card: MonthCard;
@@ -189,7 +188,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     // and nothing lies over the photo
     const colour = textColourOn(brand.colour);
     const words = card.words
-      ? await textBlock({ text: card.words, weight: 'bold', size: 96 * s, colour, width: inner, maxHeight: H * 0.2 })
+      ? await textBlock({ text: card.words, weight: 'bold', size: sizeFor(card.words, 96 * s, inner), colour, width: inner, maxHeight: H * 0.2 })
       : null;
     const name = await signature(colour);
     let y = 0;
@@ -215,7 +214,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   if (ownPhoto) {
     // the owner's photo, whole, with the words on a solid panel under it
     const words = card.words
-      ? await textBlock({ text: card.words, weight: 'bold', size: 68 * s, colour: textColourOn(brand.colour), width: inner, maxHeight: H * 0.26 })
+      ? await textBlock({ text: card.words, weight: 'bold', size: sizeFor(card.words, 68 * s, inner), colour: textColourOn(brand.colour), width: inner, maxHeight: H * 0.26 })
       : null;
     const name = await signature(textColourOn(brand.colour));
     const panel = words ? words.height + name.height + 150 * s : 0;
@@ -245,7 +244,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     // a card that lost its words still says whose it is
     text: card.words || brand.name || '…',
     weight: 'bold',
-    size: (tall ? 122 : 104) * s,
+    size: sizeFor(card.words || brand.name, (tall ? 122 : 104) * s, inner),
     colour: text,
     width: inner,
     maxHeight: (footTop - top) * wordsMax,
@@ -276,7 +275,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
       const number = card.ordered && await textBlock({
         text: String(i + 1), weight: 'bold', size: mark * 0.52, colour: onBrand ? brand.colour : textColourOn(brand.colour), width: mark, maxHeight: mark, align: 'centre',
       });
-      const line = await textBlock({ text: point, weight: 'medium', size: (tall ? 66 : 48) * s, colour: text, width: inner - mark - 34 * s, maxHeight: row * 0.82 });
+      const line = await textBlock({ text: point, weight: 'medium', size: sizeFor(point, (tall ? 66 : 48) * s, inner - mark - 34 * s), colour: text, width: inner - mark - 34 * s, maxHeight: row * 0.82 });
       const height = Math.max(mark, line.height);
       add('point', await together(inner, height, [
         { block: dot, left: 0, top: (height - mark) / 2 },

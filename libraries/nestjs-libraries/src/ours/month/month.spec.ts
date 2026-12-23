@@ -87,6 +87,17 @@ describe('hard rules', () => {
     expect(love({ ...rules, facts: [...facts, { ...facts[1], id: 'news.0', value: 'Open on Valentine’s Day' }] })).toEqual([]);
   });
 
+  it('knows a fact said the way people say it', () => {
+    const more = ['Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide'].map(
+      (value, n) => ({ id: `extra.${n}`, field: 'services', label: 'Service', value }) as MonthFact
+    );
+    const said = (text: string) => hard(month(idea({ posts: [post(text)] })), { ...rules, facts: [...facts, ...more] });
+    for (const text of ['A gift voucher, any amount you like.', 'Three courses are £35 all week.', 'We are in the 2025-2026 trade guide.']) {
+      expect([text, said(text)]).toEqual([text, []]);
+    }
+    expect(said('Three courses are £35.50 all week.').join()).toMatch(/£35\.50/);
+  });
+
   it('stops using a fact after the last day it is true', () => {
     const offer = { id: 'offer.0', field: 'offer', label: 'Offer', value: 'Conservatory roofs in January', trueUntil: '2027-01-15' } as MonthFact;
     const withOffer = { ...rules, facts: [...facts, offer] };

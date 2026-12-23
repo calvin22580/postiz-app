@@ -4,10 +4,11 @@
 // It also lays out the drawings, and the cards they go on, because an agent
 // that never sees its drawings gets about half of them wrong.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { artShapes, monthProblems, readMonth, undrawn } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { DARK_TEXT, DEFAULT_BRAND_COLOUR, PAPER } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
-import { ART_SIZE, cardsOf } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { accentFor, ART_SIZE, cardsOf } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 const rules = JSON.parse(readFileSync(path.join(__dirname, 'rules.json'), 'utf8'));
 let raw: unknown;
@@ -26,8 +27,8 @@ const missing = [
 
 const brand: string = rules.colour || DEFAULT_BRAND_COLOUR;
 // near enough to what the app draws (month.card.ts), without its image tools
-const COLOURS = { ink: DARK_TEXT, brand, soft: `color-mix(in srgb, ${brand} 28%, ${PAPER})`, white: '#FFFFFF', accent: '#F2B544' };
-const folder = path.join('/tmp', 'month-drawings', __dirname.replace(/[^\w-]+/g, '_'));
+const COLOURS = { ink: DARK_TEXT, brand, soft: `color-mix(in srgb, ${brand} 28%, ${PAPER})`, white: '#FFFFFF', accent: accentFor(brand) };
+const folder = path.join(tmpdir(), 'month-drawings', __dirname.replace(/[^\w-]+/g, '_'));
 const look: string[] = [];
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const drawing = (svg: string, size: number) =>

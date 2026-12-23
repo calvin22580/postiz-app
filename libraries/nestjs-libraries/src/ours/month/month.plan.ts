@@ -118,6 +118,11 @@ export interface MonthFact extends Omit<CaptionFact, 'field'> {
 // A drawing's canvas, and the colours it may name: the business's own colour
 // is only known when a card is drawn.
 export const ART_SIZE = 400;
+// One warm colour beside the brand's own; a cool one when the brand is warm.
+export const accentFor = (brand: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16));
+  return r > 170 && g > 110 && b < 120 ? '#2F7F86' : '#F2B544';
+};
 export const ART_COLOURS = ['ink', 'brand', 'soft', 'white', 'accent'] as const;
 
 // One drawn card: a post's picture, or a scene of a video.

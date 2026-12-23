@@ -137,6 +137,9 @@ describe('dates for a nation', () => {
     expect(england[0].about).toMatch(/Scotland/);
     // Scotland's bank holiday on 4 January isn't England's
     expect(momentsForMonth('scotland', '2027-01-04', '2027-01-31').map((m) => m.date)).toEqual(['2027-01-04', '2027-01-25']);
+    // it looks ahead as far as each date is worth talking about
+    expect(momentsForMonth('england', '2026-11-23', '2026-12-20').map((m) => m.name)).toContain('Christmas Day');
+    expect(momentsForMonth('england', '2026-10-05', '2026-11-01').map((m) => m.name)).not.toContain('Christmas Day');
     // Good Friday is a quiet day
     expect(momentsForMonth('england', '2027-03-22', '2027-04-18').map((m) => m.name).join()).not.toMatch(/Good Friday/);
   });

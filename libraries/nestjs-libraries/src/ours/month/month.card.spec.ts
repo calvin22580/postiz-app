@@ -95,6 +95,18 @@ describe('cards', () => {
     expect((await shown(1600, 900)).height).toBe(Math.round((1080 * 1.5 * 9) / 16));
   });
 
+  it('never breaks a long address in two', async () => {
+    const email = 'info@a-very-long-business-name.example';
+    const [words, point] = await Promise.all([
+      drawCard({ card: { ...card, words: email, art: '' }, brand, ...size }),
+      drawCard({ card: { ...card, points: [email], art: '' }, brand, ...size }),
+    ]);
+    const height = (drawn: typeof words, role: string) => drawn.layers.find((l) => l.role === role)!.height;
+    // one line of small letters, not two or three of large ones
+    expect(height(words, 'words')).toBeLessThan(70);
+    expect(height(point, 'point')).toBeLessThan(70);
+  });
+
   it('says whose it is when it has no words left', async () => {
     const drawn = await drawCard({ card: { ...card, words: '' }, brand, ...size });
     expect(drawn.layers.map((l) => l.role)).toEqual(['art', 'words']);

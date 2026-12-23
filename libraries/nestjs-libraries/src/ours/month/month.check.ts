@@ -105,6 +105,10 @@ const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatra
 // everyday phrases that hold a word the weekly check takes for a claim
 const EVERYDAY = /\bfeel free\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
+// "£35" is "£35.00", and a fact about vouchers knows what a voucher is
+const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
+const alsoSingular = (s: string) => `${s} | ${s.replace(/\b(voucher|award|discount|deal|winner)s\b/gi, '$1')}`;
+
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
 const amounts = (s: string) =>
@@ -131,7 +135,8 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
   const need = (found: string, ok: boolean) => ok || problems.push(found.trim());
 
   let rest = plain(text);
-  for (const n of all(rest, LONG_NUMBER)) need(n, false);
+  // whatever phone numbers the facts give are already taken out
+  for (const n of all(rest, LONG_NUMBER)) need(n, known.includes(n));
 
   const prices = new Set(amounts(known).map((a) => a.key));
   for (const { found, key } of amounts(rest)) need(found, prices.has(key));
@@ -171,8 +176,9 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
       })
     ),
   ];
-  const words = withoutCitedDates(text, cited).replace(EVERYDAY, ' ');
-  const details = (facts: MonthFact[]) => {
+  const words = roundPrices(withoutCitedDates(text, cited).replace(EVERYDAY, ' '));
+  const details = (given: MonthFact[]) => {
+    const facts = given.map((f) => ({ ...f, value: alsoSingular(roundPrices(f.value)) }));
     const rest = withoutPhones(words, facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };

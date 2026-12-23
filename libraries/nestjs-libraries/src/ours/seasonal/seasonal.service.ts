@@ -125,12 +125,13 @@ export const momentsFor = (nation: UkNation, from: string, to: string): Seasonal
   return moments.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 };
 
+const longestLead = Math.max(BANK_HOLIDAY_LEAD_DAYS, ...UK_OCCASIONS.map((o) => o.leadDays));
+
 // The dates worth mentioning in the week starting weekStart (a Monday): ones
 // in that week, or coming up soon enough after its last posting day for their
 // lead time. One entry per key: the substitute bank holiday for Boxing Day
 // doesn't take a second place next to Boxing Day itself.
 export const momentsForWeek = (nation: UkNation, weekStart: string) => {
-  const longestLead = Math.max(BANK_HOLIDAY_LEAD_DAYS, ...UK_OCCASIONS.map((o) => o.leadDays));
   const weekEnd = dayjs(weekStart).add(6, 'day').format('YYYY-MM-DD');
   const lastPost = dayjs(weekStart).add(POSTING_DAYS.length - 1, 'day');
   const horizon = lastPost.add(longestLead, 'day').format('YYYY-MM-DD');
@@ -143,13 +144,17 @@ export const momentsForWeek = (nation: UkNation, weekStart: string) => {
   });
 };
 
-// The dates a whole month of posts may use, up to and including its last day.
+// The dates a whole month of posts may use, and the ones soon enough after its
+// last day for their lead time: one that ends on 20 December still talks about
+// Christmas.
 // Other nations' national days count too: people across the UK know Burns
 // Night, and each one's wording says whose day it is.
-export const momentsForMonth = (nation: UkNation, from: string, to: string) => {
+export const momentsForMonth = (nation: UkNation, from: string, lastDay: string) => {
+  const to = dayjs(lastDay).add(longestLead, 'day').format('YYYY-MM-DD');
   const own = momentsFor(nation, from, to).filter((m) => m.usedInPosts);
   const others = UK_NATIONS.flatMap((n) => momentsFor(n.key, from, to)).filter((m) => m.kind === 'national-day');
   return [...own, ...others]
+    .filter((m) => dayjs(m.date).diff(lastDay, 'day') <= m.leadDays)
     .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)
     .sort((a, b) => a.date.localeCompare(b.date));
 };
