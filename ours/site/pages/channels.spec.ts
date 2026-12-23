@@ -3,16 +3,22 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { site } from './site';
 
-const read = (path: string) => readFileSync(join(__dirname, '..', 'public', path), 'utf8');
+// Once sign-up opens. access.spec.ts checks the site before that.
+const root = site('open');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],
   ['instagram', 'business or creator account linked to a Facebook Page', 'attach your own picture'],
   ['discord', 'manage the server', 'channel permissions'],
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
+  ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
+  ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
+  ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ];
 
-it.each(channels)('shows an example and the requirements for %s before asking for access', (slug, account, check) => {
+it.each(channels)('shows an example and the requirements for %s before offering a trial', (slug, account, check) => {
   const path = '/channels/' + slug + '/';
   const doc = new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
   const main = doc.querySelector('main')!;
@@ -23,21 +29,20 @@ it.each(channels)('shows an example and the requirements for %s before asking fo
   expect(main.querySelector('.hero .lede')?.textContent).toContain(account);
   expect(main.querySelector('.hero figcaption')?.textContent).toContain('Fictional example');
   expect(main.querySelector('.hero blockquote p')?.textContent).toBeTruthy();
-  expect(main.querySelector('.hero img.post-art')?.getAttribute('alt')).toBeTruthy();
+  // Instagram won't take a post without a picture.
+  expect(!!main.querySelector('.hero img.post-art')?.getAttribute('alt')).toBe(slug === 'instagram');
   expect(main.querySelector('#steps')?.textContent).toContain(check);
   expect(main.querySelectorAll('#steps ol li')).toHaveLength(3);
   for (const target of [
     '#steps', '/connected-accounts/#' + slug, '/?example=' + slug + '#try', '/#pricing',
-    'https://app.kanosena.com/auth/login',
+    'https://app.kanosena.com/auth/login', 'https://app.kanosena.com/auth/trial',
   ]) expect(main.querySelector('a[href="' + target + '"]'), target).toBeTruthy();
-  expect(main.querySelector('#steps')?.textContent).toContain('varies by workspace');
+  expect(main.querySelector('.closing')?.textContent).toMatch(/£29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card/);
   expect(main.querySelector('#steps')?.textContent).toMatch(/Add Channel[\s\S]*Connect [\s\S]*Create Post[\s\S]*Schedule/);
   expect(main.querySelector('#draft')?.textContent).toContain('simulated calendar');
   expect(main.querySelector('#draft')?.textContent).toContain('edit or cancel');
   expect(main.querySelector('#first-request')).toBeNull();
-  const home = new DOMParser().parseFromString(read('index.html'), 'text/html');
-  const data = home.querySelector<HTMLTemplateElement>('#examples')!.content.textContent!;
-  const [sample] = JSON.parse(data)[slug].posts;
+  const [sample] = JSON.parse(read('examples.json'))[slug].posts;
   expect(sample.channel).toBe(slug);
   expect(sample.copy).toBe(main.querySelector('.hero blockquote p')?.textContent);
   expect(doc.querySelector('form, iframe, script[src^="http"], img[src^="http"]')).toBeNull();
