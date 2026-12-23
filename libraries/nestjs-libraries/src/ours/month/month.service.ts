@@ -377,10 +377,11 @@ export class MonthService {
           title: idea.title,
           format: idea.format,
           // what the owner checks before saying yes to the month: prices,
-          // news and dates, and advice given in their name
+          // news and dates, advice given in their name, and facts we added
           prices: linesNaming(PRICE, texts),
           dates: idea.shape === 'notice' ? [idea.title] : linesNaming(DATE, texts),
           advice: idea.advice,
+          added: idea.added || [],
           // the Checker's, which it wants a yes to before that idea goes out
           doubts: about(idea.id, pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
           posts,

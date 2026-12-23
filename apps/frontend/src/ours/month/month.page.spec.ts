@@ -101,6 +101,7 @@ const makeIdea = (id: string, date: string, over: Partial<MonthIdea> = {}): Mont
   prices: [],
   dates: [],
   advice: '',
+  added: [],
   doubts: [],
   posts: [makePost(`${id}-li`, 'linkedin', date, { monthIdea: id }), makePost(`${id}-ig`, 'instagram', date, { monthIdea: id })],
   ...over,
@@ -260,13 +261,13 @@ describe('Before there is a month', () => {
 });
 
 describe('Looking through a month', () => {
-  it('puts prices, dates and advice on one list, and says what was held back and why', () => {
+  it('puts prices, dates, added facts and advice on one list, and says what was held back and why', () => {
     show(makeMonth({
       droppedCount: 2,
       held: [{ what: 'Bringing the dog in', needs: 'Are dogs welcome inside?' }],
       questions: ['When is a cake ready to cut?'],
       ideas: [
-        makeIdea('i01', '2027-01-05', { prices: ['Tart, £3.90.'], advice: 'Keep it in the fridge.' }),
+        makeIdea('i01', '2027-01-05', { prices: ['Tart, £3.90.'], advice: 'Keep it in the fridge.', added: ['Treacle tart has no treacle in it.'] }),
         makeIdea('i02', '2027-01-14', { dates: ['Idea i02'], format: 'video' }),
       ],
     }), later);
@@ -277,6 +278,7 @@ describe('Looking through a month', () => {
     expect(check.getByText('Tart, £3.90.').closest('a')!.getAttribute('href')).toBe('#month-i01');
     expect(check.getByText('Idea i02').closest('a')!.getAttribute('href')).toBe('#month-i02');
     expect(check.getByText('Keep it in the fridge.')).toBeTruthy();
+    expect(check.getByText('Treacle tart has no treacle in it.').closest('div')!.textContent).toContain('Facts we added');
     const held = screen.getByTestId('month-held').textContent;
     expect(held).toContain('Are dogs welcome inside?');
     expect(held).toContain('We also left out 2 posts');
