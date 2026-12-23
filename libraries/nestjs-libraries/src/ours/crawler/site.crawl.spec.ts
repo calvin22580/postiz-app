@@ -103,6 +103,16 @@ describe('what a page says about itself', () => {
     );
   });
 
+  it('leaves out the question about cookies, whoever asks it, but not a bakery\'s cookies', () => {
+    const own = (html: string) => cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text;
+    const asks = '<div><p>We use cookies to enhance your browsing experience.</p><p>_ga, 1 year</p></div>';
+    for (const box of ['class="cky-consent-container"', 'class="fides-modal-container" aria-modal="true"', 'class="cmplz-cookiebanner"', 'id="cookieConsentBanner"', 'class="shop-cookies-popup"', 'id="cookie-law-info-bar"']) {
+      expect(own(`<body class="cmplz-optin"><div ${box}>${asks}</div><p>We bake bread</p></body>`)).toBe('We bake bread');
+    }
+    expect(own('<div class="product cat-cookies"><p>Box of six cookies, £9</p></div><ul class="cookie-box"><li>Oat cookie</li></ul>')).toBe('Box of six cookies, £9\n- Oat cookie');
+    expect(own('<p>We mend chairs</p><ul><li>Choosing a selection results in a full page refresh.</li><li>Opens in a new window.</li></ul><p>protected by reCAPTCHA</p>')).toBe('We mend chairs');
+  });
+
   it("leaves out the next product's price, crossed-out prices and an empty basket", () => {
     const html = `<header><a href="/cart"><span>£0.00</span></a><div>0</div><div>Cart</div></header>
       <div class="wd-product-nav"><a href="/x">Next product</a><p>Lead</p><p>£8.99</p></div>
