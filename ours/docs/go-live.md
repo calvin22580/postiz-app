@@ -110,7 +110,8 @@ afterwards, every charge failed with "No such product".
    `acct_1UmcEh4RsRca7lX4`. Check the id: Steady Lamp's other live account must
    not sell Kanosena. Check the live side's default currency is GBP **before**
    step 2: the price is sent as a bare 29, in whatever that currency is.
-2. In `ours/autumn`: `npx atmn push -p` and read the preview. It must create
+2. In `ours/autumn`: `npx atmn push -p` and read the preview (it writes the price as
+   "$29"; the currency is Autumn's default, checked in step 1). It must create
    Standard at £29 a month with the 14-day trial and its two features (channels,
    scheduled posts), in GBP only, and delete nothing. Then apply it, and check
    that Standard's trial needs a card and says "Bill customer" on its end, and that
@@ -122,7 +123,10 @@ afterwards, every charge failed with "No such product".
    `https://app.kanosena.com/api/ours/autumn/webhook` with `billing.updated`,
    `balances.limit_reached` and `balances.limit_restored`. Until step C the
    site refuses these, which is harmless.
-5. In live Stripe: switch the ways to pay to the ones chosen. Make a new
+5. In live Stripe, Settings, Payments, Payment methods: switch the ways to pay to
+   the ones chosen **in the configuration of type "Autumn account"**, which is the
+   one Autumn's payment pages use, not "Your account". On 23/12/2026 it started
+   with Klarna, Bancontact, BLIK and EPS on, and Google Pay off. Make a new
    restricted key with **read** access to Charges, Customers, Disputes,
    Invoices and Subscriptions (the key made on 20/12/2026 was for the old path and can do more
    than is needed). Roll the signing secret of the existing webhook
