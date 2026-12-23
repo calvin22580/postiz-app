@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstWeekFrom, REMINDER_WORDING, reminderProvider } from './first.week.config';
 import { FirstWeekEmails, reminderEmail, remindersDue, welcomeEmail } from './first.week.emails';
 import { FirstWeekService, stopToken } from './first.week.service';
-import { STANDARD_MONTHLY_MINOR } from '../plans/autumn/subscription';
+import { STANDARD_MONTHLY_MINOR } from '../plans/autumn/client';
 
 const org = 'org-1';
 const DAY = 24 * 60 * 60_000;
