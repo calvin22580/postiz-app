@@ -77,7 +77,9 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 
 ## What it can cost
 
-Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
+Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost, and is asked again when the money left can pay for it. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
+
+Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model that writes looks at how they came out. On the first paid month's 27 drawings (23/12/2026) Sonnet's looked as good as Opus 5.6's side by side, for $0.19 against $0.59 of drawing. Our reader turned all of Haiku 5.5's away, before it took attributes in single quotes, so Haiku hasn't had a fair try.
 
 ## Before it can be switched on
 

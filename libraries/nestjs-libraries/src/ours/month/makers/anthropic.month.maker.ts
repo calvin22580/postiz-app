@@ -27,6 +27,7 @@ import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
+  monthDrawModel,
   MonthMaker,
   MonthMakerError,
   MonthMakerInput,
@@ -177,7 +178,7 @@ export class AnthropicMonthMaker implements MonthMaker {
     // the most one month may cost, in USD; no limit when not given
     private _budgetUsd?: number,
     // who draws; the model that writes looks at how the drawings came out
-    readonly drawing: MonthDrawing = { model, effort: 'medium' }
+    readonly drawing: MonthDrawing = { model: monthDrawModel(), effort: 'medium' }
   ) {}
 
   // What every step of one month shares: its costs, its times, and what the

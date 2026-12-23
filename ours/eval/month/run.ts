@@ -42,6 +42,7 @@ import {
   MonthMakerError,
   MonthMakerInput,
   MonthMakerOutput,
+  monthDrawModel,
   monthModel,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
@@ -115,7 +116,7 @@ if (platforms.length > MONTH_MAX_PLATFORMS) throw new Error(`A month has at most
 
 // who draws the small drawings, and how hard it thinks about them
 const drawing: MonthDrawing = {
-  model: arg('draw-model') || arg('model') || monthModel(),
+  model: arg('draw-model') || monthDrawModel(),
   effort: arg('draw-effort', 'medium') as MonthDrawing['effort'],
 };
 

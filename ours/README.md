@@ -884,8 +884,9 @@ Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OURS_MONTH` | off | `true` switches the feature on, once the app has a screen for it |
-| `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes, edits and draws the month |
+| `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes and edits the month, and looks at how its drawings came out |
 | `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts |
+| `OURS_AI_MONTH_DRAW_MODEL` | `claude-sonnet-5-6` | draws the month's small drawings |
 | `OURS_FFMPEG_PATH` | `ffmpeg` | the ffmpeg program that makes the videos |
 
 ## UK dates in posts (Milestone 6)
