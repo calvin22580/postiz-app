@@ -43,7 +43,6 @@ import {
   MONTH_KINDS,
   MONTH_MAX_PLATFORMS,
   MonthFact,
-  MonthIdea,
   MonthPlatform,
   PICTURE_KEY,
   pieceKey,
@@ -51,6 +50,7 @@ import {
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { doubtForOwner } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { MonthMaker, MonthMakerError, MonthMakerOutput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { AnthropicMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
 import { DemoMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/demo.month.maker';
@@ -302,7 +302,7 @@ export class MonthService {
     });
     const plan = planOf(month);
     const doubts = (month.doubts || []) as unknown as MonthProblem[];
-    const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => d.problem);
+    const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => doubtForOwner(d.problem));
     return {
       id: month.id,
       monthStart: month.monthStart,
@@ -318,25 +318,39 @@ export class MonthService {
       held: plan?.held || [],
       questions: plan?.questions || [],
       doubts: about('month'),
-      ideas: (plan?.ideas || []).map((idea) => ({
-        id: idea.id,
-        date: dateOfDay(month.monthStart, idea.day),
-        kind: MONTH_KINDS.find((k) => k.key === idea.kind)?.label || '',
-        title: idea.title,
-        format: idea.format,
-        // what the owner should look at before saying yes
-        price: namesAPrice(idea),
-        advice: idea.advice,
-        doubts: about(pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
-        photoWish: idea.photoWish,
-        posts: captions
+      ideas: (plan?.ideas || []).map((idea) => {
+        const posts = captions
           .filter((c) => c.monthIdea === idea.id)
           // the owner's own words need no second opinion from us
-          .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)) })),
-      })),
+          .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)) }));
+        return {
+          id: idea.id,
+          date: dateOfDay(month.monthStart, idea.day),
+          kind: MONTH_KINDS.find((k) => k.key === idea.kind)?.label || '',
+          title: idea.title,
+          format: idea.format,
+          // what the owner checks before saying yes to the month: prices,
+          // news and dates, and advice given in their name
+          prices: priceLines([...posts.map((p) => p.text), ...cardsOf(idea).flatMap((c) => [c.words, ...c.points])]),
+          notice: idea.shape === 'notice',
+          advice: idea.advice,
+          // the Checker's, which it wants a yes to before that idea goes out
+          doubts: about(idea.id, pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
+          posts,
+        };
+      }),
     };
   }
 }
 
-const namesAPrice = (idea: MonthIdea) =>
-  [...idea.posts.map((p) => p.text), ...cardsOf(idea).flatMap((c) => [c.words, ...c.points])].some((words) => /£\s?\d/.test(words));
+// Every line that names a price not named in an earlier one.
+const priceLines = (texts: string[]) => {
+  const named = new Set<string>();
+  return texts
+    .flatMap((text) => text.split(/(?<=[.!?])\s+|\n+/))
+    .filter((line) => {
+      const prices = (line.match(/£\s?\d+(?:[.,]\d+)*/g) || []).filter((price) => !named.has(price));
+      prices.forEach((price) => named.add(price));
+      return prices.length > 0;
+    });
+};

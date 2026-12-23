@@ -899,17 +899,17 @@ Before "Ask for a change" goes on as well:
 - run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
   change may be let through.
 
-## A hands-off month of posts (off, being built)
+## A hands-off month of posts (off)
 
 Writes four weeks of posts, pictures and videos for the owner to approve in
-one go. The parts that write, check and draw a month are here
-(`libraries/nestjs-libraries/src/ours/month`); nothing in the app calls them
-yet. How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
+one go, on the screen "Your month" (`/month`). It is built and off
+(`libraries/nestjs-libraries/src/ours/month`). How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
 Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OURS_MONTH` | off | `true` switches the feature on, once the app has a screen for it |
+| `OURS_MONTH` | off | `true` switches the feature on: the menu entry, the screen and writing a month |
+| `OURS_MONTH_MAX_USD` | `2` | the most one month may cost to write; it stops there |
 | `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes, edits and draws the month |
 | `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts |
 | `OURS_FFMPEG_PATH` | `ffmpeg` | the ffmpeg program that makes the videos |

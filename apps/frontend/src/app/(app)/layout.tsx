@@ -30,6 +30,7 @@ import { BrandStyle } from '@gitroom/frontend/ours/brand/brand.style'; // OURS (
 import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { googleSignInHidden, publicTrialsEnabled, registrationClosed } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): what the sign-in screens may offer
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23): team invitations are switched off by default
+import { isMonthEnabled } from '@gitroom/nestjs-libraries/ours/month/month.plan'; // OURS (2026-12-23): the hands-off month is switched off by default
 import { openAiHelpersOn } from '@gitroom/nestjs-libraries/ours/ai/openai.helpers'; // OURS (2026-12-21): hide upstream's OpenAI helpers without a key
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -96,6 +97,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           /* OURS (2026-12-21): yes/no only; without OPENAI_API_KEY upstream's chat assistant and AI image buttons are hidden */
           aiHelper={openAiHelpersOn()}
           teamInvites={teamInvitesOn()} /* OURS (2026-12-23): yes/no only; off, Settings offers no invitations (ours/team/team.invites.tsx) */
+          handsOffMonth={isMonthEnabled()} /* OURS (2026-12-23): yes/no only; off, the menu has no "Your month" (ours/menu/ours.menu.tsx) */
           isSecured={!process.env.NOT_SECURED}
           disableImageCompression={!!process.env.DISABLE_IMAGE_COMPRESSION}
           disableXAnalytics={!!process.env.DISABLE_X_ANALYTICS}

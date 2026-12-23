@@ -27,7 +27,7 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
+import { checkMonth, MonthSpend, NOT_CHECKED } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -281,7 +281,7 @@ export class ManagedMonthMaker implements MonthMaker {
       doubts = await checkMonth(this._client, spend, this.checkModel, input, month);
     } catch (e) {
       if (!(e instanceof MonthMakerError)) throw e;
-      doubts = [{ key: 'month', problem: 'nobody has checked this month against the facts', hard: false }];
+      doubts = [{ key: 'month', problem: NOT_CHECKED, hard: false }];
     }
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     month = withoutPieces(month, new Set(dropped.map((p) => p.key)));

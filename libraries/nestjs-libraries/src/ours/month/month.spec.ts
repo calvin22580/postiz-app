@@ -10,7 +10,7 @@ import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropi
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
 import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock } from './makers/month.prompts';
-import { checkSchema } from './checkers/anthropic.month.checker';
+import { checkSchema, NOT_CHECKED, NOT_CHECKED_AGAIN } from './checkers/anthropic.month.checker';
 
 const facts: MonthFact[] = [
   { id: 'businessName.0', field: 'businessName', label: 'Name', value: 'Ninepenny Glass Rounds' },
@@ -807,7 +807,20 @@ describe('our own steps', () => {
     const { client } = answers([plan, written('Green streaks mean it is full.'), new Error('socket hang up')]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
-    expect(out.doubts.map((d) => d.problem)).toContain('nobody has checked this month against the facts');
+    expect(out.doubts.map((d) => d.problem)).toContain(NOT_CHECKED);
+  });
+
+  it('leaves only the changed pieces in doubt when they can’t be checked again', async () => {
+    const { client } = answers([
+      plan,
+      written('Dave cleared one like this on Tuesday.'),
+      { problems: [{ key: 'i01:facebook', words: 'Dave', kind: 'unsupported', why: 'Nobody called Dave is in the facts.' }] },
+      { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', cards: [] }] },
+      new Error('socket hang up'),
+    ]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.doubts.filter((d) => d.problem === NOT_CHECKED_AGAIN).map((d) => d.key)).toEqual(['i01:facebook']);
+    expect(out.doubts.map((d) => d.problem)).not.toContain(NOT_CHECKED);
   });
 
   it('never loses a warning because its key is a little off', async () => {
@@ -954,7 +967,7 @@ describe('the Managed Agents version', () => {
     expect(client.beta.sessions.events.send).toHaveBeenCalledWith('sesn_1', { events: [{ type: 'user.interrupt' }] });
     expect(out.extraCostUsd).toBe(2.5);
     // nothing is left for the Checker, and the month says so
-    expect(out.doubts.map((d) => d.problem)).toEqual(['nobody has checked this month against the facts']);
+    expect(out.doubts.map((d) => d.problem)).toEqual([NOT_CHECKED]);
     expect(deleted[0]).toBe('sesn_1');
   });
 

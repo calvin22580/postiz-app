@@ -39,6 +39,8 @@ import {
   MessagesClient,
   MonthContent,
   MonthSpend,
+  NOT_CHECKED,
+  NOT_CHECKED_AGAIN,
 } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import {
   businessBlock,
@@ -214,24 +216,26 @@ export class AnthropicMonthMaker implements MonthMaker {
     // that fails is noted for the owner and the month goes on without it.
     let doubts: MonthProblem[] = [];
     const unfinished: MonthProblem[] = [];
-    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
+    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T, aboutAll = true): Promise<T> => {
       try {
         return await run();
       } catch (e) {
         logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
-        unfinished.push({ key: 'month', problem: what, hard: false });
+        if (aboutAll) unfinished.push({ key: 'month', problem: what, hard: false });
         return otherwise;
       }
     };
     const check = (only?: Set<string>) =>
       attempt(
-        only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
+        only ? NOT_CHECKED_AGAIN : NOT_CHECKED,
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        [] as MonthProblem[]
+        // only the pieces that changed are left in doubt
+        [...(only || [])].map((key): MonthProblem => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })),
+        !only
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
       attempt(
-        `the step "${step}" didn’t finish`,
+        'Our last read-through of this month didn’t finish.',
         async () => {
           const answer = await ask<{ changes?: Change[] }>(
             step,
@@ -269,7 +273,7 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     // a card without its drawing is still a good card
     month.drawings = await attempt(
-      'its cards have words and no drawings',
+      'The pictures have words and no drawings this time.',
       () => this.drawings(month, input, (step, content) => ask<Drawn>(step, DRAW_PROMPT, content, drawSchema, 'medium')),
       month.drawings
     );

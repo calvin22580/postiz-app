@@ -37,7 +37,8 @@ const toDataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-const useImage = (key: string | null, path: string) => {
+// a picture, or a hands-off month's short video
+export const useImage = (key: string | null, path: string) => {
   const fetch = useFetch();
   return useSWR<string>(
     key,

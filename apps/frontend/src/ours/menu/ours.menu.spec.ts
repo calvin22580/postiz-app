@@ -17,7 +17,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => ({ orgId: 'test', role: 'USER' }),
 }));
-vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => ({ isGeneral: true }) }));
+vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => ({ isGeneral: true, handsOffMonth: true }) }));
 vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: true } }),
 }));
@@ -37,6 +37,7 @@ it('labels our menu entries short enough for the rail, once each', () => {
     ['/plan', 'Plan', 'Plan'],
     ['/business-profile', 'Business', 'Business'],
     ['/captions', 'Weekly posts', 'Weekly posts'],
+    ['/month', 'Your month', 'Your month'],
     ['/results', 'What worked', 'What worked'],
     ['/connect-claude', 'AI assistants', 'AI assistants'],
     ['/settings', 'Settings', 'Settings'],

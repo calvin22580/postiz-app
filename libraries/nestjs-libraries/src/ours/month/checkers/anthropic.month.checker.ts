@@ -16,6 +16,19 @@ import { timer } from '@gitroom/helpers/utils/timer';
 
 const logger = new Logger('MonthMaker');
 
+// What the Checker can doubt, and how the owner is told about it.
+const DOUBTS: Record<string, string> = {
+  unsupported: 'We couldn’t find this in your profile',
+  'doubtful-advice': 'Check this advice',
+  'wrong-time': 'This may not be true on that day',
+  mismatch: 'The words and the picture may not match',
+  embarrassing: 'This could read badly',
+};
+export const NOT_CHECKED = 'We couldn’t check this month against your profile this time, so please read it closely.';
+export const NOT_CHECKED_AGAIN = 'We changed this and couldn’t check it again.';
+export const doubtForOwner = (problem: string) =>
+  problem.replace(/^([a-z-]+)(?=: ")/, (kind) => DOUBTS[kind] || 'Please check this');
+
 export const checkSchema = {
   type: 'object',
   additionalProperties: false,
@@ -30,7 +43,7 @@ export const checkSchema = {
         properties: {
           key: { type: 'string' },
           words: { type: 'string' },
-          kind: { type: 'string', enum: ['unsupported', 'doubtful-advice', 'wrong-time', 'mismatch', 'embarrassing'] },
+          kind: { type: 'string', enum: Object.keys(DOUBTS) },
           why: { type: 'string' },
         },
       },
