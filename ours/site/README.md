@@ -1,4 +1,4 @@
-<!-- OURS (2026-12-16): scheduler preview and invitation limits. -->
+<!-- OURS (2026-12-22): scheduler preview, price and free trial. -->
 # kanosena.com homepage
 
 The public marketing site at `https://kanosena.com` (and `www.kanosena.com`).
@@ -8,33 +8,58 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** the page follows the Story Mode design language in
-  `ours/design-language` (colours, type, stickers and the rules on what may
-  touch a customer's post). The colour tokens are copied into the shared stylesheet’s
-  `:root` block as `--k-*`, matching `ours/design-language/tokens.css`.
+- **Design:** a white page, the logo font for the main heading, one yellow
+  panel and one black band at the end. `public/look.css` holds what every page
+  shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+  by trade and the page that lists them) or `pages.css` (everything else, plus
+  `assistants.css` and `sample-week/week.css` where they apply). The colour
+  tokens are the `--k-*` names from `ours/design-language/tokens.css`.
+- **Frozen pages:** `/app/` and the three legal pages keep the purple look
+  Google's reviewers saw, with `site.css` and `marketing.css`. Nothing else uses
+  those two files. The build must leave these four pages byte for byte the same
+  until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
-  headings, Instrument Sans for everything else, and Caveat for the short
-  handwritten notes.
-- **Early access** is by invitation. Keep the existing `#pricing` link for
-  visitors with bookmarks. It explains what happens during and after the
-  invited trial. Leave paid prices and self-service trial links out. The
-  frozen terms in section 8 still say writing pauses. Avoid promising draft access
-  after the trial.
-  The invited 14-day trial begins on first plan read. Disabled connections
-  count towards the three channel slots. The trial allows 15 new schedules
-  in total, counting each channel separately and including Post now.
-  When the trial ends, new scheduling pauses. Queued posts may still
-  publish unless cancelled. There’s no automatic charge.
-  Keep both homepage notices in sync via `TRIAL_EXPIRY`.
-  Check Add Channel for workspace eligibility. Keep public signup closed.
-- While public sign-up is closed, lead with the weekly calendar and offer
-  **Request early access** by email. Keep the subject fixed, with no visitor
-  data or tracking. Switch to trial links only after verifying admission is
-  open on the running app. Log in goes to `https://app.kanosena.com/auth/login`,
-  and the footer links our About us, Connected accounts and Updates pages, our
-  copies of the legal pages (`/privacy/`, `/terms/`, `/data-deletion/`), the
-  support address, our LinkedIn Page and the source code.
+  headings, Instrument Sans for everything else, and Caveat for the one
+  word written by hand in the homepage headline. That page loads a file with
+  only the letters of "month"; the full file is for `/app/` and the legal pages.
+  Until they load, `look.css` shows a system font scaled to the same width, so
+  the page doesn't jump.
+- **Two parts.** The site can go live before anyone can sign up. `public/` holds
+  that first part: every page says accounts are by invitation, and the price, the
+  trial and the three comparison guides are left out. The second part goes live
+  at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
+  in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
+  `ours/site/public` to a folder of its own and run
+  `node ours/site/build-pages.mjs --sign-up open --out <that folder>`. The words of each part sit in `access` in
+  `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
+  comments in `home.html` and `sample-week.html`. The specs build and check both
+  (`pages/site.ts`, `pages/access.spec.ts`).
+- **Price and trial (second part).** The words assume the trial charges by
+  itself. The price, the short trial line and
+  the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
+  and `TRIAL_EXPIRY` in `build-pages.mjs`. They must match Standard in
+  `ours/autumn/catalogue.ts` (a test compares the price, channels and trial
+  length), the app's Plan and usage page and section 8 of the terms.
+  Every link to sign-up has the price, the automatic charge, the card and how
+  to cancel in the same section (a test checks). Other "free trial" links,
+  the header's included, go to `#pricing`, which says it all. Keep the `#pricing`
+  link for visitors with bookmarks.
+  Disabled channels count towards the five. New accounts can connect only the
+  platforms in `trial.channel.service.ts`.
+  Remove "a few trial places at a time" from the homepage once places aren't
+  limited.
+- **Buttons** go to `https://app.kanosena.com/auth/trial` with no visitor data
+  or tracking. If sign-up closes for more than a short while, go back to the
+  invitation wording: the page they open only says it's closed. Log in goes to
+  `https://app.kanosena.com/auth/login`, and the footer links our About us,
+  Connected accounts and Updates pages, our copies of the legal pages
+  (`/privacy/`, `/terms/`, `/data-deletion/`), the support address, our LinkedIn
+  Page and the source code. The legal pages and `/app/` keep their "Request
+  early access" header while Google's branding review is open.
+- **On the day it is published:** set the changed pages' dates in
+  `lastModified()`, add an entry to `updates` in `pages/company.mjs` with that
+  date, saying that anyone can start a trial and what it costs, then build.
 - **Google section** (`#google`): what Kanosena will do with a Google Business
   Profile, the "no sexual or intimate images" line and the Limited Use
   sentence. Google's brand check (10/12/2026) asked for exactly this on the
@@ -46,12 +71,33 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 Edit `pages/home.html` and `pages/sample-week.html`. Run
 `node ours/site/build-pages.mjs` from the repository root and commit the
 generated output in `public/` with the sources. The builder fills the shared
-navigation, footer, email links, guide cards and supported account list.
-Use the existing `public/site.css` as the base. Marketing styles live in
-`public/marketing.css` to keep the reviewed app page unchanged.
+header, closing section, footer, email links, guide lists and supported account
+list.
+
+The homepage opens on one kind of business at a time. `pages/showcase.mjs`
+holds each one's headline ending and three short example posts, and
+`public/trade.js` moves through them until the visitor picks one, presses
+Pause or has asked their device for less motion. The headline, posts,
+previews, guide link and calendar all follow. In the headline, the crossed-out
+"week" is drawn by `home.css`, so search engines and screen readers get only
+"Schedule a month of social media posts".
+
+A business without a
+guide carries its own name, times and ideas there, and links to the list of
+guides until one with the same slug is added to `pages/trades.mjs`. Keep the
+examples true all year, with no dates or seasons, and keep banks, advisers and
+law firms clear of rates, returns, loans and promised results. A guide doesn't
+need an entry: add one only for a profession the homepage should show.
+
+The photos in `public/photos/` are free stock photos. `photos.csv` beside them
+lists each one's photographer, page and licence: update it when you swap one.
+
+The two pictures of the app in `public/screens/` are real, taken from a local
+copy with a made-up café. Take them again when Create Post or the calendar
+changes, and leave out previews that show likes or comments.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
-bakery week remains readable without scripts. `public/demo.js` adds a
+café month remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.
@@ -60,6 +106,9 @@ Schedule. Each guide links to
 `/?example=<key>#try` using its trade slug or channel icon. Only a known
 example key selects a different sample. Example text comes from the
 existing guides and visitor edits never enter a link or leave the page.
+The page itself holds only the homepage's own businesses. The build writes
+every other guide's month to `public/examples.json`, which `demo.js` fetches
+when a guide links to it.
 The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
@@ -91,16 +140,17 @@ for manual copying if clipboard access fails. The existing signed-in
 
 ## First post guides
 
-The homepage icons, Channels menus and current account cards lead to
+The homepage icons and current account cards lead to
 `/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
 point to the privacy and permissions cards. Each guide has a fictional
-example, an original local illustration, a short walkthrough and a link
+example, a short walkthrough and a link
 to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. Add the guide in `pages/channels.mjs` and the artwork in
-`public/channels/<icon>/example.svg`. Check the public workspace guard,
+`public/platforms/`. Add the guide in `pages/channels.mjs`. Its example is
+text only unless the platform insists on a picture, as Instagram does: then name
+a `photo` from `public/photos/` and its `alt`. Check the public workspace guard,
 provider and current platform requirements before adding a guide. The build
 requires an example for every current channel open to new connections.
 
@@ -152,35 +202,45 @@ footer. The words are written once, in the app; these are copies, so:
   have the app's `https://app.kanosena.com/*.html` addresses, which keep
   working.
 
-## Guide pages ("Social media for your trade")
+## Guides by trade and profession
 
-`public/social-media-for/` holds a hub page and one guide per trade
-(restaurants and cafés, salons, tradespeople, estate agents, accountants,
-dental practices, independent shops, gyms, gardeners, pet businesses,
-photographers and wedding suppliers, B&Bs and holiday lets). They are generated, then committed, so deploying still needs
+`public/social-media-for/` holds one guide per trade or profession and the page
+that lists them. They are generated, then committed, so deploying still needs
 no build step:
 
-- Words live in `pages/trades.mjs`. Edit there, then run
-  `node ours/site/build-pages.mjs` from the repo root and commit the output.
+- Words live in `pages/trades.mjs` and `pages/industries.mjs`, and for the
+  professions added from 22/12/2026 in `pages/professions.mjs`, which has both
+  shapes in one file. Edit there, then run `node ours/site/build-pages.mjs` from
+  the repo root and commit the output.
+- The layout lives in `pages/guide.mjs`. To add a guide, add its words: the page,
+  the list, the search box, the sitemap and its example month all follow. Each
+  guide says its `group` in the list, `one` for the question headings ("a law
+  firm"), `also`, the other names people type in the search box, and `related`,
+  the two guides its reader would look at next.
+- Each of a guide's three example posts names a `photo` in `public/photos/` and
+  its `alt`, unless the homepage shows that business and gives them there. The
+  words and the photo must match. `lead` is the largest text after the heading,
+  so start it with the advice.
+- `public/guide.js` adds the Copy buttons and the search box. The guides read
+  the same without it.
 - The roofing examples at `/social-media-for/roofers/` use
   `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
   and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
-- The trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
-  general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
-  updated when the facts are re-checked. Record significant changes for
-  individual pages in `lastModified()` in `build-pages.mjs`.
-- Each trade also has researched sections: how customers choose, when
-  to start posting in 2027 and posts to fill in. Their words live in
-  `pages/industries.mjs` (rules at the top of that file). To add a trade, add an
-  entry under its slug. Replace the 2027 dates each autumn, and update
+  general good practice); the "checked on" date (the guide's own
+  `checked`, or `CHECKED` in trades.mjs) is updated when the facts are
+  re-checked. The dates in the sitemap come from `lastModified()` in
+  `build-pages.mjs`: record significant changes to a page there.
+- The researched sections are how customers choose, when to start posting in
+  2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
-  27/11/2026), and the home page shows only those. The other six were added on
-  22/12/2026 from the industry research.
+  27/11/2026). The next six were added on
+  22/12/2026 from the industry research, and the professions in
+  `pages/professions.mjs` after them.
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
 
@@ -188,7 +248,7 @@ no build step:
 
 Three guides aimed at searches UK owners make before they look for a tool
 (picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`, styles in `public/guides.css`.
+`pages/basics.mjs`.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
@@ -201,6 +261,15 @@ Three guides aimed at searches UK owners make before they look for a tool
   and linked. We have no timing data of our own, so don't imply that we do.
 
 Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+
+Three comparison guides sit beside them (words in `pages/compare.mjs`,
+22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
+and what social media management costs in the UK. Pound prices are worked out
+from each list price and HMRC's monthly rate at the top of the file. Every claim
+about another company needs a source on its page. Check them all every three
+months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
+compare us with Postiz here (FORK_RULES.md, branding).
+
 `/guides/` itself redirects to the hub (`public/_redirects`).
 
 ## Company pages (About us, Connected accounts, Updates)
@@ -242,13 +311,15 @@ and footer as the guides.
 
 ## Link previews
 
-The homepage, AI assistant hub and setup guides, and the two roofing pages
-use three committed 1200 × 630 PNGs in `public/share-*.png`. Only Open Graph
-and X metadata refer to them. No browser or image build is needed to deploy.
+The homepage, the AI assistant pages and every guide have a committed
+1200 × 630 JPEG in `public/share/`. Only Open Graph and X metadata refer to
+them. No browser or image build is needed to deploy. A guide without its own
+picture shows `guides.jpg`, so making one can wait.
 
-To change the artwork, edit the two headline lines and caption in
-`share-cards.mjs` and the layout in `render-share-cards.mjs`. The same words
-form the image descriptions in `build-pages.mjs`. From the repo root, with
+The words and photos are in `share-cards.mjs`. A guide's come from its title
+and the photos on its three example posts. The layout is in `render-share-cards.mjs`, and the
+same words form the image descriptions in `build-pages.mjs`. After adding a
+guide, changing its title or swapping one of its photos, from the repo root, with
 the existing `ours/e2e` Playwright tools and a local Chromium available, run
 
 ```sh
@@ -256,14 +327,13 @@ node ours/site/render-share-cards.mjs
 node ours/site/build-pages.mjs
 ```
 
-The exporter embeds the site's fonts, favicon and illustrations as data URLs
+The exporter embeds the site's fonts, favicon and photos as data URLs
 in an offline Chromium page. To select an existing headless shell, set
-`E2E_CHROMIUM_PATH` to its executable path. Use the same browser and OS for
-byte comparisons (original export on macOS with Chromium 159.0.8154.6).
-Check the full images and a 320 × 168 thumbnail. Keep the wordmark and all
-copy inside the central 630 × 600 area so square and 2:1 centre crops work.
-The side illustrations can fall outside a square. Commit the PNGs and the
-generated HTML together and update the expected descriptions in the site tests.
+`E2E_CHROMIUM_PATH` to its executable path.
+Check the full images and a 320 × 168 thumbnail. Some apps cut previews to a
+square, so keep the homepage's words inside the central 630px. Commit the
+pictures and the generated HTML together and update the expected descriptions
+in the site tests.
 
 ## Look at it locally
 
