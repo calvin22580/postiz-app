@@ -62,7 +62,8 @@
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
     // OURS (2026-12-24): "false" opens payments (Standard, through Autumn). To
-    // close them at once, set "true" and deploy: plans already bought carry on.
+    // stop new ones, set "true" and deploy: plans already bought carry on. A payment
+    // page that is already open still works: expire it in Stripe, or wait 24 hours.
     "OURS_TRIAL_ONLY": "false",
     "OURS_PUBLIC_TRIALS": "false",
     "OURS_PUBLIC_TRIAL_CAP": "0",
