@@ -76,7 +76,8 @@ const HEADLINE_LABELS: Partial<Record<ProfileFieldKey, string>> = {
 const DETAIL_FIELDS: { field: ProfileFieldKey; label: string }[] = [
   { field: 'address', label: 'Visit' },
   { field: 'location', label: 'Where' },
-  { field: 'openingHours', label: 'Open' },
+  // not "Open": they can say "closed until further notice"
+  { field: 'openingHours', label: 'Hours' },
   { field: 'phone', label: 'Call' },
   { field: 'email', label: 'Email' },
 ];
@@ -108,11 +109,15 @@ const pickHeadline = (facts: GraphicFact[], fields: ProfileFields) => {
   return null;
 };
 
+// Hours with a year in them are a notice ("Closed until 5 January 2027"). A
+// picture can't tell when that is over, so it leaves them out.
+const DATED = /\b20\d\d\b/;
+
 // The full address when there is one, otherwise the town; then hours and
 // ways to get in touch.
 const contactDetails = (fields: ProfileFields) => {
   const rows = DETAIL_FIELDS.map((d) => ({ field: d.field, label: d.label, value: first(fields, d.field) })).filter(
-    (d) => fits(d.value, MAX_DETAIL_LENGTH)
+    (d) => fits(d.value, MAX_DETAIL_LENGTH) && !(d.field === 'openingHours' && DATED.test(d.value))
   );
   const hasAddress = rows.some((r) => r.field === 'address');
   return rows
