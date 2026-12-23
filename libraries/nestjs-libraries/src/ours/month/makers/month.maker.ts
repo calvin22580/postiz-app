@@ -67,6 +67,7 @@ export interface MonthNewsInput extends MonthMakerInput {
 export interface MonthNewsOutput {
   idea: MonthIdea | null;
   needs: string;
+  forUs: boolean;
   clashes: MonthClash[];
   doubts: MonthProblem[];
   usages: AiCallUsage[];

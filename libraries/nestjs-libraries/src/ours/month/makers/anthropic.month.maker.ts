@@ -137,6 +137,7 @@ export const newsSchema = object({
     posts: listOf({ platform: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) }, text: string, factIds: strings }),
   }),
   needs: string,
+  forUs: { type: 'boolean' },
 });
 
 // What the steps answer, in the shape of their schemas.
@@ -155,6 +156,7 @@ interface News {
   clashes?: MonthClash[];
   ideas?: Partial<MonthIdea>[];
   needs?: string;
+  forUs?: boolean;
 }
 interface Drawn {
   drawings?: { number: number; svg: string }[];
@@ -377,7 +379,9 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const check = async (own: Month): Promise<MonthProblem[]> => {
       if (!own.ideas.length) return [];
       try {
-        return await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        const found = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        // there is one post here, so whatever the check named is about it
+        return found.map((d) => (d.key === 'month' ? { ...d, key: input.id } : d));
       } catch (e) {
         logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
         return [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }];
@@ -409,6 +413,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     return {
       idea: idea || null,
       needs: idea ? '' : needs.trim().slice(0, 400),
+      forUs: !idea && !!first?.forUs,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],
       usages: spend.usages,

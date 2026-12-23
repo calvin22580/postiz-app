@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import type { CaptionChannel } from '@gitroom/frontend/ours/captions/captions.hooks';
-import type { Month, MonthIdea, MonthPost, MonthResponse } from '@gitroom/frontend/ours/month/month.hooks';
+import type { Month, MonthIdea, MonthNews, MonthPost, MonthResponse, NewsChange } from '@gitroom/frontend/ours/month/month.hooks';
 
 const mocks = vi.hoisted(() => ({
   serverFetch: vi.fn(),
@@ -28,7 +28,7 @@ vi.mock('@gitroom/frontend/ours/captions/captions.hooks', async (importOriginal)
 }));
 vi.mock('@gitroom/frontend/ours/month/month.hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@gitroom/frontend/ours/month/month.hooks')>()),
-  useMonth: () => mocks.month(),
+  useMonth: (_enabled: boolean, monthId?: string) => mocks.month(monthId),
   useMonthVideo: (id: string, version: string | null) => mocks.film(id, version),
 }));
 vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOriginal) => ({
@@ -90,6 +90,7 @@ const makePost = (id: string, platform: MonthPost['platform'], date: string, ove
   notInProfile: [],
   graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null, brandVersion: null },
   doubts: [],
+  madeWrong: [],
   ...over,
 });
 const makeIdea = (id: string, date: string, over: Partial<MonthIdea> = {}): MonthIdea => ({
@@ -119,13 +120,16 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   questions: [],
   doubts: [],
   ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')],
+  news: [],
+  newsChanged: [],
+  canAddNews: true,
   ...over,
 });
 const TWO: MonthResponse['next']['channels'] = { connected: ['facebook', 'instagram'], chosen: ['facebook', 'instagram'], atMost: 3 };
 const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, channels: TWO, ...over });
 const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Record<string, unknown> = {}) => {
   const hooks = {
-    data: { enabled: true, organizationId: ORG, month, next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
+    data: { enabled: true, organizationId: ORG, month, others: [], next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
     error: undefined, isLoading: false, isValidating: false, loaded: 1, nextRead: () => 0,
     mutate: vi.fn(async (): Promise<void> => undefined),
     loadLatest: vi.fn(async (): Promise<void> => undefined),
@@ -489,5 +493,146 @@ describe('One approval', () => {
     expect(bar()).toContain('That’s your month. 4 posts approved.');
     expect(screen.getByRole('link', { name: 'See them in your calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.getByRole('button', { name: 'Write the next month' })).toBeTruthy();
+  });
+});
+
+describe('What the owner tells us since', () => {
+  const news = (over: Partial<MonthNews> = {}): MonthNews => ({
+    id: 'n01', text: 'We’re closed on Thursday', at: '2026-12-22T09:00:00.000Z', status: 'READY', errorMessage: null, needs: '', ...over,
+  });
+  const change = (over: Partial<NewsChange> = {}): NewsChange => ({
+    monthId: 'month-1', id: 'i02', title: 'Idea i02', date: '2027-01-14', why: ['You’re closed that day.'], off: false, goingOut: false, gone: false, ...over,
+  });
+  const latest = () => screen.getByTestId('month-news-latest');
+  const box = () => screen.getByLabelText(/^One line is enough/) as HTMLTextAreaElement;
+  const tell = async (text: string) => {
+    fireEvent.change(box(), { target: { value: text } });
+    await act(async () => { fireEvent.click(screen.getByTestId('month-news-send')); });
+  };
+  // a post of i02's that is approved: on the calendar, or back in its drafts
+  const wrong = (off: boolean) => (p: MonthPost): MonthPost => ({
+    ...p, status: 'APPROVED', postId: `post-${p.id}`, madeWrong: ['You’re closed that day.'], calendar: { state: off ? 'DRAFT' : 'QUEUE', publishDate: p.scheduledFor, deleted: false, edited: false, text: p.text },
+  });
+
+  it('sends one line for the month on screen, once, and keeps it when it can’t be sent', async () => {
+    const { loadLatest } = show(makeMonth(), later);
+    expect((screen.getByTestId('month-news-send') as HTMLButtonElement).disabled).toBe(true);
+    mocks.serverFetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ message: 'We’re still working on the last thing.' }), clone() { return this; } });
+    await tell('Closed on Thursday');
+    expect(within(screen.getByTestId('month-news')).getByRole('alert').textContent).toContain('still working on the last thing');
+    expect(box().value).toBe('Closed on Thursday');
+    mocks.serverFetch.mockRejectedValueOnce(new Error('offline'));
+    await tell('Closed on Thursday');
+    expect(within(screen.getByTestId('month-news')).getByRole('alert').textContent).toContain('Reload this page to check');
+    await tell('Closed on Thursday');
+    expect(box().value).toBe('');
+    expect(loadLatest).toHaveBeenCalled();
+    expect(mocks.serverFetch.mock.calls.map(([path, init]) => [path, JSON.parse(init.body)])).toEqual(
+      Array(3).fill(['/ours/month/news', { organizationId: ORG, monthId: 'month-1', text: 'Closed on Thursday' }])
+    );
+  });
+
+  it('holds the approval while posts are checked against it, and reads again until that is done', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
+    const { loadLatest, reread } = show(makeMonth({ news: [news({ status: 'WRITING' })] }), later);
+    expect(latest().textContent).toContain('Writing about it and checking your other posts');
+    expect(screen.queryByTestId('month-news-send')).toBeNull();
+    expect(bar()).toContain('4 ready');
+    expect(bar()).toContain('Checking them against what you told us');
+    expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+    // one that fails leaves the page as it is
+    loadLatest.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(loadLatest).toHaveBeenCalledTimes(2);
+    expect(idea('i01')).toBeTruthy();
+    reread(makeMonth({ news: [news()] }));
+    expect(screen.getByRole('button', { name: 'Approve the month' })).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(20_000); });
+    expect(loadLatest).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the post about it, or what it needs first', () => {
+    const own = makeIdea('n01', '2027-01-05', { title: 'Closed on Thursday' });
+    const { reread } = show(makeMonth({ news: [news()], ideas: [own, makeIdea('i02', '2027-01-14')] }), later);
+    expect(latest().textContent).toContain('You told us on Tue 22/12');
+    expect(latest().textContent).toContain('We’ve written a post about it, waiting for your yes');
+    expect(within(latest()).getByRole('link', { name: /Closed on Thursday/ }).getAttribute('href')).toBe('#month-n01');
+    expect(latest().textContent).toContain('Nothing else you have to come needs to change.');
+    reread(makeMonth({ news: [news()], ideas: [{ ...own, posts: own.posts.map((p) => ({ ...p, status: 'APPROVED' as const })) }] }));
+    expect(latest().textContent).toContain('Your post about it');
+    reread(makeMonth({ news: [news()], ideas: [{ ...own, posts: own.posts.map((p) => ({ ...p, status: 'REJECTED' as const })) }] }));
+    expect(latest().textContent).toContain('You turned down the post about it.');
+    reread(makeMonth({ news: [news({ needs: 'What is the offer?' })] }));
+    expect(latest().textContent).toContain('tell us one more thing: What is the offer?');
+    reread(makeMonth({ news: [news()] }));
+    expect(latest().textContent).toContain('We didn’t write a post about this one');
+  });
+
+  it('says of every post it makes wrong whether it still goes out', () => {
+    const { reread } = show(makeMonth({
+      news: [news()],
+      newsChanged: [
+        change({ off: true }), change({ id: 'i03', title: 'Stuck', goingOut: true }), change({ id: 'i04', title: 'Out', gone: true }), change({ id: 'i05', title: 'Waiting' }),
+      ],
+      ideas: [makeIdea('i02', '2027-01-14')].map((x) => ({ ...x, posts: x.posts.map(wrong(true)) })),
+    }), later);
+    expect(screen.getByTestId('month-news-changed').textContent).toContain('4 posts need another look because of it');
+    expect(Array.from(screen.getByTestId('month-news-changed').querySelectorAll('li'), (li) => li.textContent)).toEqual([
+      'Idea i02You’re closed that day. Off your calendar until you’ve looked.Thu 14/01',
+      'StuckYou’re closed that day. It’s still going out, because we couldn’t take it off your calendar.Thu 14/01',
+      'OutYou’re closed that day. It had already gone out.Thu 14/01',
+      'WaitingYou’re closed that day.Thu 14/01',
+    ]);
+    expect(idea('i02').textContent).toContain('We took this off your calendar');
+    expect(bar()).toBe('Nothing is waiting for you. 1 off your calendar');
+    // one channel's came off and the other's didn't
+    const half = makeIdea('i02', '2027-01-14');
+    half.posts = [wrong(true)(half.posts[0]), wrong(false)(half.posts[1])];
+    reread(makeMonth({ news: [news()], newsChanged: [change({ off: true, goingOut: true })], ideas: [half] }));
+    expect(idea('i02').textContent).toContain('it’s still going out on Instagram');
+    expect(idea('i02').textContent).toContain('We couldn’t take it off for you.');
+  });
+
+  it('asks for a yes to a waiting post it makes wrong, again when there is more of it', () => {
+    const waiting = (...why: string[]) => makeMonth({ news: [news()], ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')].map((x) =>
+      x.id === 'i02' ? { ...x, posts: x.posts.map((p) => ({ ...p, madeWrong: why })) } : x) });
+    const { reread } = show(waiting('You’re closed that day.'), later);
+    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+    fireEvent.click(screen.getByTestId('month-idea-right'));
+    expect(bar()).toContain('4 ready');
+    reread(waiting('You’re closed that day.', 'The price went up.'));
+    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+  });
+
+  it('offers to send it again after a failure, and stops at a month’s worth', async () => {
+    const failed = news({ status: 'FAILED', errorMessage: 'We couldn’t finish that.' });
+    show(makeMonth({ news: [failed] }), later);
+    expect(screen.getByTestId('month-news-failed').textContent).toContain('We couldn’t finish that.');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send it again' })); });
+    expect(JSON.parse(mocks.serverFetch.mock.calls[0][1].body).text).toBe('We’re closed on Thursday');
+    cleanup();
+    show(makeMonth({ canAddNews: false, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
+    expect(screen.getByTestId('month-news').textContent).toContain('all the news one month can take');
+    expect(screen.queryByTestId('month-news-send')).toBeNull();
+  });
+
+  it('goes between this month and the next while both are there', () => {
+    const now = { id: 'month-0', monthStart: '2026-12-07', lastDay: '2027-01-03', writing: false };
+    show(makeMonth({ canAddNews: false }), { ...later, others: [now] });
+    expect(screen.getByTestId('month-other').textContent).toContain('Posts from 07/12/2026 to 03/01/2027 are still going out.');
+    // news is for the month going out now
+    expect(screen.queryByTestId('month-news')).toBeNull();
+    fireEvent.click(within(screen.getByTestId('month-news-now')).getByRole('button', { name: 'Open the month going out now' }));
+    expect(mocks.month).toHaveBeenLastCalledWith('month-0');
+    cleanup();
+    show(makeMonth({ id: 'month-0', monthStart: now.monthStart, lastDay: now.lastDay, news: [news()], newsChanged: [change({ monthId: 'month-1' })] }), {
+      ...later, others: [{ id: 'month-1', monthStart: '2027-01-04', lastDay: '2027-01-31', writing: true }],
+    });
+    expect(screen.getByTestId('month-other').textContent).toContain('Your next month, from 04/01/2027, is being written.');
+    // a post it makes wrong in the next month opens that month
+    fireEvent.click(within(screen.getByTestId('month-news-changed')).getByRole('button', { name: /Idea i02/ }));
+    expect(mocks.month).toHaveBeenLastCalledWith('month-1');
   });
 });

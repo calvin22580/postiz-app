@@ -245,19 +245,22 @@ class NewsAfterwards implements Maker {
     const month = savedMonth(input, slug);
     const notes: { on: string; text: string }[] = JSON.parse(readFileSync(path.resolve(arg('news', 'ours/eval/month/news.json')!), 'utf8'))[slug] || [];
     const out: MonthMakerOutput = { month: { ...month, ideas: [], held: [], questions: [] }, doubts: [], dropped: [], usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
+    const profile = input.facts;
     for (const [n, { on, text }] of notes.entries()) {
       const id = `n${String(n + 1).padStart(2, '0')}`;
       // worded as the app words it, with posts possible from the next morning
       const news: MonthFact = { id, field: 'news', label: 'Your news', value: `Written by the owner on ${longDate(on)}: ${text}`, trueFrom: on };
+      // the last checks read these posts against every note
+      input.facts = [...input.facts, news];
       const day = Math.max(0, dayjs(on).diff(dayjs(input.from), 'day') + 1);
-      const told = { ...input, facts: [...input.facts, news], id, news, month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) }, earliest: { day, time: MONTH_TIMES[0].key } };
+      const told = { ...input, facts: [...profile, news], id, news, month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) }, earliest: { day, time: MONTH_TIMES[0].key } };
       const started = Date.now();
       try {
         // all of a business's notes share --each
         const maker = new AnthropicMonthMaker(this._client, arg('model'), arg('check-model'), eachUsd - costOf(out));
-        const { idea, needs, clashes, doubts, usages, checkUsages } = await maker.addNews(told);
+        const { idea, needs, forUs, clashes, doubts, usages, checkUsages } = await maker.addNews(told);
         if (idea) out.month.ideas.push(idea);
-        else out.month.questions.push(`${id} (“${text}”) became no post. ${needs}`);
+        else out.month.questions.push(`${id} (“${text}”) became no post${forUs ? ', only for us' : ''}. ${needs}`);
         out.doubts.push(...doubts, ...clashes.map((c) => ({ key: `${id} makes ${c.key} wrong`, problem: c.why, hard: false })));
         out.usages.push(...usages);
         out.checkUsages.push(...checkUsages);

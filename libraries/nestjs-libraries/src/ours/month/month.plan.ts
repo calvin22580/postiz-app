@@ -186,6 +186,9 @@ export interface MonthPost {
   platform: MonthPlatform;
   text: string;
   factIds: string[];
+  // when it goes out, for a post the owner may have moved in the calendar;
+  // otherwise that is its idea's day and time
+  goesOut?: string;
 }
 
 export interface MonthIdea {
@@ -243,15 +246,23 @@ export interface MonthNews {
   errorMessage: string | null;
   // what is missing before it can be a post, for the owner to answer
   needs: string;
-  // the posts it makes wrong, by piece, and why; off: one already approved
-  // that we took off the calendar
+  // it was for us alone (a bad week, a customer's business), so whoever writes
+  // the next month never hears of it
+  forUs?: boolean;
+  // the posts it makes wrong, by piece, as they stood when we checked them
   clashes: MonthClash[];
+  checkedAt?: string;
 }
 
 export interface MonthClash {
   key: string;
   why: string;
+  // the month the post is in, when it isn't the one the news was told in
+  monthStart?: string;
+  // for a post that was approved: whether we took it off the calendar
   off?: boolean;
+  // it had gone out before we could
+  gone?: boolean;
 }
 
 // how long one piece of news may be, and how many one month takes: each is
@@ -261,6 +272,9 @@ export const MONTH_NEWS = 12;
 
 export const dateOfDay = (from: string, day: number) =>
   dayjs(from).add(day, 'day').format('YYYY-MM-DD');
+// The other way round. Two plain dates, so a change of the clocks between them
+// doesn't cost a day.
+export const dayOfDate = (from: string, date: string) => dayjs(date).diff(dayjs(from), 'day');
 
 // The minute a post goes out: a little different every day and on every
 // channel, because nobody posts at 17:30 sharp every time.

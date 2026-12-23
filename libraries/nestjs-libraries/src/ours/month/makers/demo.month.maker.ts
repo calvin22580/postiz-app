@@ -57,6 +57,7 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
     return {
       idea: ideas.find((idea) => idea.posts.length) || null,
       needs: '',
+      forUs: false,
       clashes: month.ideas
         .filter((idea) => idea.day === day)
         .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), why: `It goes out on ${WEEKDAYS[closedOn]}, when you’re closed.` }))),

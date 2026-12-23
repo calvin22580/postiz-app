@@ -10,6 +10,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useCaptionGraphic } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { approvedState, approvedWording, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import type { useReview } from '@gitroom/frontend/ours/captions/captions.page';
 import {
@@ -20,7 +21,7 @@ import {
 } from '@gitroom/frontend/ours/captions/caption.card';
 import { type MonthIdea, type MonthPost, useMonthVideo } from '@gitroom/frontend/ours/month/month.hooks';
 
-export const ideaAnchor = (idea: MonthIdea) => `month-${idea.id}`;
+export const ideaAnchor = (idea: Pick<MonthIdea, 'id'>) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
 // approved, and back in the calendar's drafts since: it won't go out
 export const isOffCalendar = (post: MonthPost) => post.status === 'APPROVED' && approvedState(post).state === 'draft';
@@ -222,7 +223,9 @@ export const IdeaCard: FC<{
   const shown = idea.posts.filter((p) => p.status !== 'REJECTED');
   const off = idea.posts.filter(isOffCalendar).length;
   // approved ones that something they told us since makes wrong
-  const wrong = [...new Set(idea.posts.filter((p) => p.status === 'APPROVED').flatMap((p) => p.madeWrong))];
+  const approvedWrong = idea.posts.filter((p) => p.status === 'APPROVED' && p.madeWrong.length);
+  const wrong = [...new Set(approvedWrong.flatMap((p) => p.madeWrong))];
+  const goingOut = approvedWrong.filter((p) => !isOffCalendar(p));
 
   return (
     <article
@@ -275,12 +278,14 @@ export const IdeaCard: FC<{
               className="flex clear-both flex-col items-start gap-[10px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[10px] text-[14px] leading-[1.5]"
             >
               <span className="font-[600]">
-                {!off ? 'What you told us makes this wrong, and it’s still going out' : wrong.length ? 'We took this off your calendar' : 'This is back in your drafts'}
+                {goingOut.length
+                  ? `What you told us makes this wrong, and it’s still going out${off ? ` on ${listOf(goingOut.map((p) => PLATFORMS[p.platform].label))}` : ''}`
+                  : wrong.length ? 'We took this off your calendar' : 'This is back in your drafts'}
               </span>
               {wrong.map((why) => <p key={why}>{why}</p>)}
               <span>
-                {off ? 'It won’t go out unless you schedule it again. ' : 'We couldn’t take it off for you. '}
-                <Link href="/launches" className="underline">{off ? 'Change it in your calendar' : 'Change or remove it in your calendar'}</Link>
+                {goingOut.length ? 'We couldn’t take it off for you. ' : 'It won’t go out unless you schedule it again. '}
+                <Link href="/launches" className="underline">{goingOut.length ? 'Change or remove it in your calendar' : 'Change it in your calendar'}</Link>
               </span>
             </div>
           )}

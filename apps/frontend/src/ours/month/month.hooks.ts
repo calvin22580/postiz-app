@@ -41,6 +41,19 @@ export interface MonthNews {
   needs: string;
 }
 
+// An idea the last thing they told us makes wrong, in this month or the other
+// one: off our calendar, still going out, already gone, or waiting for a yes.
+export interface NewsChange {
+  monthId: string;
+  id: string;
+  title: string;
+  date: string;
+  why: string[];
+  off: boolean;
+  goingOut: boolean;
+  gone: boolean;
+}
+
 export interface Month {
   id: string;
   monthStart: string;
@@ -60,6 +73,7 @@ export interface Month {
   ideas: MonthIdea[];
   // newest first
   news: MonthNews[];
+  newsChanged: NewsChange[];
   canAddNews: boolean;
 }
 
@@ -77,13 +91,16 @@ export interface MonthResponse {
   enabled: boolean;
   organizationId: string;
   month: Month | null;
+  // the other month, while two overlap: the next one can be written before
+  // this one ends
+  others: (Pick<Month, 'id' | 'monthStart' | 'lastDay'> & { writing: boolean })[];
   // when the next month starts, the day it can be written from, whether
   // there is a go left, why the last one stopped, and what it can be for
   next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;
   usesTemplates: boolean;
 }
 
-export const monthKey = (orgId: string) => `ours-month:${orgId}`;
+export const monthKey = (orgId: string, monthId = '') => `ours-month:${orgId}:${monthId}`;
 
 export const isMonthResponse = (body: unknown): body is MonthResponse => {
   if (!body || typeof body !== 'object') return false;
@@ -92,16 +109,23 @@ export const isMonthResponse = (body: unknown): body is MonthResponse => {
     typeof enabled === 'boolean' &&
     typeof organizationId === 'string' &&
     !!organizationId &&
-    (month === null || (!!month && Array.isArray(month.ideas)))
+    (month === null || (!!month && Array.isArray(month.ideas) && Array.isArray(month.news)))
   );
 };
 
 // a month takes minutes, not seconds, and so does a piece of news
-const pollMonth = (data: MonthResponse) =>
-  data.month?.status === 'WRITING' || data.month?.news[0]?.status === 'WRITING' ? 5000 : 0;
+export const MONTH_POLL_MS = 5000;
+const pollMonth = (data: MonthResponse) => (data.month?.status === 'WRITING' ? MONTH_POLL_MS : 0);
 
-export const useMonth = (enabled = true) =>
-  usePostsToReview({ enabled, key: monthKey, path: '/ours/month', valid: isMonthResponse, pollEvery: pollMonth });
+// The latest month, or the one asked for by its id.
+export const useMonth = (enabled = true, monthId?: string) =>
+  usePostsToReview({
+    enabled,
+    key: (orgId) => monthKey(orgId, monthId),
+    path: `/ours/month${monthId ? `?month=${encodeURIComponent(monthId)}` : ''}`,
+    valid: isMonthResponse,
+    pollEvery: pollMonth,
+  });
 
 // A post's finished video, which is made when it is first asked for: null
 // while that goes on, so it is asked for again. One that couldn't be made

@@ -1133,6 +1133,32 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
+  it('says when a note was for us alone, never when it became a post', async () => {
+    const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: false });
+  });
+
+  it('reads each post at the hour it goes out, and the next month’s too', async () => {
+    const { stream, client } = answers([{ clashes: [{ key: '2027-02-01.i01:facebook', why: 'Closed.' }], ideas: [], needs: '' }]);
+    const moved = { ...thursday, posts: thursday.posts.map((p, i) => (i ? p : { ...p, goesOut: 'Friday 15 January 2027, 18:30' })) };
+    const nextMonth = idea({ id: '2027-02-01.i01', day: 30, platforms: ['facebook'], posts: [post('Ring us in February.')] });
+    const out = await new AnthropicMonthMaker(client).addNews({ ...told, month: month(moved, nextMonth) });
+    const [{ messages: [{ content }] }] = stream.mock.calls[0];
+    expect(content).toContain('<piece key="i05:facebook" goes-out="Friday 15 January 2027, 18:30">');
+    // only this month's days are taken: the post is for this month
+    expect(content).toMatch(/already have a post: 10\. The posts after that are the next month’s/);
+    expect(out.clashes.map((c) => c.key)).toEqual(['2027-02-01.i01:facebook']);
+  });
+
+  it('puts what the check says of the month as a whole on the post', async () => {
+    const unsure = { problems: [{ key: 'month', words: 'Thursday', kind: 'wrong-time', why: 'Is it this Thursday?' }] };
+    const { stream, client } = answers([answer(), unsure, answer(), unsure]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect(stream.mock.calls[2][0].messages[0].content).toMatch(/<problems_found>\n- n01: [^\n]*Is it this Thursday\?/);
+    expect(out.doubts).toEqual([expect.objectContaining({ key: 'n01' })]);
+  });
+
   it('keeps a post nobody could check, and says so', async () => {
     const { client } = answers([answer(), new Error('the Checker is down')]);
     const out = await new AnthropicMonthMaker(client).addNews(told);

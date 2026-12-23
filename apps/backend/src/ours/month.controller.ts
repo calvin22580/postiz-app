@@ -3,7 +3,7 @@
 // /ours/captions/:id. The organisation always comes from the signed-in
 // session. Nothing here works unless OURS_MONTH=true, except the month
 // itself, which says it is off.
-import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
@@ -17,8 +17,8 @@ export class MonthController {
   constructor(private _monthService: MonthService) {}
 
   @Get('/')
-  getMonth(@GetOrgFromRequest() org: Organization) {
-    return this._monthService.getMonth(org.id);
+  getMonth(@GetOrgFromRequest() org: Organization, @Query('month') month?: string) {
+    return this._monthService.getMonth(org.id, typeof month === 'string' ? month : undefined);
   }
 
   // the screen sends the business it was showing: nothing starts when the

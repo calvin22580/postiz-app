@@ -234,7 +234,7 @@ export const monthBlock = (month: Month, from: string) =>
         (i.scenes.length
           ? `<piece key="${i.id}:video">\n${i.scenes.map((s) => `${s.seconds}s | ${cardLine(s)}`).join('\n')}\n</piece>\n`
           : '') +
-        i.posts.map((p) => `<piece key="${i.id}:${p.platform}" goes-out="${timeOfPost(i, p.platform)}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
+        i.posts.map((p) => `<piece key="${i.id}:${p.platform}" goes-out="${p.goesOut || timeOfPost(i, p.platform)}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
         `\n</idea>`
     )
     .join('\n\n');
@@ -309,12 +309,13 @@ Return only the pieces you changed, each with its key, the ids of the facts it n
 export const newsBrief = (input: MonthNewsInput) => {
   const { earliest, month, news } = input;
   const times = (from = 0) => MONTH_TIMES.slice(from).map((t) => `"${t.key}" (about ${t.time})`).join(', ');
-  const taken = [...new Set(month.ideas.map((i) => i.day))];
+  const taken = [...new Set(month.ideas.map((i) => i.day))].filter((day) => day < MONTH_DAYS);
   return (
     `The owner's note is the fact "${attr(news.id)}": ${escapeText(news.value)}\n\n` +
     `Day 0 is ${longDate(input.from)}. The first a post can go out is day ${earliest.day} (${longDate(dateOfDay(input.from, earliest.day))}), ${times(MONTH_TIMES.findIndex((t) => t.key === earliest.time))}. ` +
     `After that any day to day ${MONTH_DAYS - 1} (${longDate(dateOfDay(input.from, MONTH_DAYS - 1))}) will do: ${times()}. ` +
-    (taken.length ? `Days that already have a post: ${taken.join(', ')}.` : 'No other day has a post.')
+    (taken.length ? `Days that already have a post: ${taken.join(', ')}.` : 'No other day has a post.') +
+    (month.ideas.some((i) => i.day >= MONTH_DAYS) ? ' The posts after that are the next month’s, which is written too. The note can make those wrong as well.' : '')
   );
 };
 
@@ -335,7 +336,8 @@ ${NOTES}
 - clashes: the posts still to come that the note makes untrue, or that would send a customer the wrong way: to a closed door, for something that has run out, to someone who has left, at the old price. Read each one as a customer would on the day it goes out. "key" is the post's key, one entry for every channel's version that is wrong, and "why" is one short sentence to the owner about that post, in plain words ("It asks people to pop in on Thursday, when you're closed."). Each of these comes off the calendar until the owner has looked at it, so list only what the note really makes wrong. A post that is still true isn't one, however badly it suits the mood. Often there are none.
 - ideas: one post about the note, or none. None when the note is for you alone, when a stranger wouldn't care and nobody needs to know, when it would point to a customer, or when a post still to come already says it. None, too, when it can't go out until the owner has told you something: ask for that in "needs". What people need to know goes on every channel that takes it, on the first day it can. Something small that happened goes on the one channel it suits best, when the people there will be reading. Leave alone a day that already has a post, unless the note is about that day.
 - Its format is "picture" or "text". A picture is one card, which our own code draws in the business's colours: "words" (the line people read first, 60 characters at most, never the post's first line again), "points" (up to five lines of 48 characters, or empty), "ordered" (true when they are steps in order), and "photoId", one of the owner's photos when its note shows what this news is about, or empty. No photo stands in for one you haven't got. Leave "art" empty.
-- needs: the one question that stands between the note and a post, answerable in a sentence ("What's the last day of the offer?"). Empty when there is a post, or when there shouldn't be one.`;
+- needs: the one question that stands between the note and a post, answerable in a sentence ("What's the last day of the offer?"). Empty when there is a post, or when there shouldn't be one.
+- forUs: true when the note is for you alone (how the week went, something private) or can't be told without pointing to a customer, so that whoever writes the next month never hears of it.`;
 
 export const DRAW_PROMPT = `You draw the small illustrations on a UK business's social media cards. Each one is described in a few words, and people will see it for two seconds on a phone, so they must know at once what it is. When you are shown how your drawings came out, look at each one as a stranger would, before you read what it was meant to be.
 

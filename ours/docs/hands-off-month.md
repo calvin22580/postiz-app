@@ -42,12 +42,16 @@ With photos switched on (`OURS_PHOTO_EDITS`), "Your photos" is on the month scre
 
 A note about something small that happened is what makes a month sound like the owner (see round 3 below), and a day they are closed is what makes it wrong. So on a finished month they can type one line, whenever they like: "Anything happened this week?"
 
-- Our own steps (`addNews` on the makers) write one post about it, check it like any other, and put it right once. It waits for the owner's yes with the rest. When one detail is missing, there is no post and the screen asks for it. When the note is only for us (a bad week, a customer's private business), there is no post and no question.
-- The same step lists the posts still to come that the note makes wrong, each with one plain sentence on why. One that is waiting for a yes says so on its card, and needs its own "It looks right". One that is already approved **comes off the calendar into drafts straight away** (`takeOffCalendar`), because the owner may not open the page again before it is due. It says "Off your calendar", and only the owner can schedule it again, in the calendar.
-- It reads the posts as they stand now: moved or reworded in the calendar, turned down, or already out.
+- Our own steps (`addNews` on the makers) write one post about it, check it like any other, and put it right once. It waits for the owner's yes with the rest. When one detail is missing, there is no post and the screen asks for it. When the note is only for us (a bad week, a customer's private business), there is no post and no question, and the next month never hears of it.
+- The same step lists the posts still to come that the note makes wrong, each with one plain sentence on why, in the next month too when that is written. One that is waiting for a yes says so on its card, and needs its own "It looks right": its version changes, so a screen from before the news can't approve it. One that is already approved **comes off the calendar into drafts straight away** (`takeOffCalendar`), because the owner may not open the page again before it is due. It says "Off your calendar", and only the owner can schedule it again, in the calendar.
+- It reads the posts as they stand now: moved or reworded in the calendar, turned down, or already out. They are read again once it knows which are wrong, so one the owner has reworded, moved or dropped meanwhile is left alone, one approved meanwhile comes off, and one that has gone out is said to have gone. The screen holds "Approve" until it is done.
+- The reasons are saved before anything comes off the calendar (`saveNews`, then `takeOffCalendar`, then `finishNews`). If that breaks off, the card says which posts are still going out.
+- The owner tells us on the month going out now. The next one can be written before it ends, and then both are on the screen, one at a time (`GET /ours/month?month=<id>`), and a note waits until a next month being written is ready.
 - One note at a time, 12 a month, and at most a dollar each (`NEWS_BUDGET_USD`), logged as `month` and `month-check` like the rest. One that is still being worked on after ten minutes counts as failed, and can be sent again.
 - What they said in the last six weeks goes to the next month as facts, with the day they said it.
 - A post about news has words alone or one of the owner's photos, never a new drawing, so it is ready in a minute or two.
+
+Known limits: a post the owner had turned down when the note came isn't checked, so bringing it back later says nothing about it. And scheduling a post again after it came off uses another of the plan's scheduled posts where the plan counts them, because that count is the billing code's.
 
 The app doesn't yet give the maker the business's earlier posts (`pastPosts`) or the ones that did well (`liked`). Only the test runner does. What it does pass on is what the owner turned down.
 

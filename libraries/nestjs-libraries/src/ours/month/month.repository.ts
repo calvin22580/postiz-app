@@ -175,22 +175,28 @@ export class MonthRepository {
     });
   }
 
-  // As finishMonth: only the news that is still being worked on may finish.
-  finishNews(
+  // What came of a piece of news, while it is still the one being worked on:
+  // its post, and why others are wrong. Those waiting for a yes (wrongIds) get
+  // a new version, so a screen that hasn't shown the reason can't approve them.
+  saveNews(
     orgId: string,
     monthId: string,
     startedAt: Date,
-    body: { news: Prisma.InputJsonValue; plan?: Prisma.InputJsonValue; doubts?: Prisma.InputJsonValue; drafts?: MonthDraft[] }
+    body: { news: Prisma.InputJsonValue; plan?: Prisma.InputJsonValue; doubts?: Prisma.InputJsonValue; drafts: MonthDraft[]; wrongIds: string[] }
   ) {
-    const { drafts = [], ...month } = body;
+    const { drafts, wrongIds, ...month } = body;
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursMonth.updateMany({
         where: { organizationId: orgId, id: monthId, newsStartedAt: startedAt },
-        data: { ...month, newsStartedAt: null },
+        data: month,
       });
       if (count !== 1) {
         return false;
       }
+      await tx.oursCaptionDraft.updateMany({
+        where: { organizationId: orgId, id: { in: wrongIds }, status: OursCaptionStatus.PENDING_APPROVAL },
+        data: { updatedAt: new Date() },
+      });
       await tx.oursCaptionDraft.createMany({
         data: drafts.map((d) => ({
           ...d,
@@ -201,6 +207,15 @@ export class MonthRepository {
       });
       return true;
     });
+  }
+
+  // As finishMonth: only the news that is still being worked on may finish.
+  async finishNews(orgId: string, monthId: string, startedAt: Date, news: Prisma.InputJsonValue) {
+    const { count } = await this._month.model.oursMonth.updateMany({
+      where: { organizationId: orgId, id: monthId, newsStartedAt: startedAt },
+      data: { news, newsStartedAt: null },
+    });
+    return count === 1;
   }
 
   failMonth(orgId: string, monthId: string, startedAt: Date, errorMessage: string) {
