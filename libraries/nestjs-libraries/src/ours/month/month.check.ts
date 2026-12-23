@@ -791,16 +791,16 @@ export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
     .filter((idea) => idea.posts.length),
 });
 
-// What the posts say that the business never told us goes with the idea's
-// advice, which the owner reads before they approve, and is said there once.
+// What the posts say that the business never told us goes with their idea, once
+// each, for the owner to read before they approve.
 export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
   ...month,
   ideas: month.ideas.map((idea) => ({
     ...idea,
-    advice: outside
+    added: outside
       .filter((o) => o.key === idea.id || o.key.startsWith(`${idea.id}:`))
       .map((o) => o.says.trim())
-      .reduce((said, says) => (!says || (said && shareOfWords(says, said) > 0.6) ? said : `${said} ${says}`.trim()), idea.advice),
+      .reduce<string[]>((said, says) => (!says || [idea.advice, ...said].some((x) => x && shareOfWords(says, x) > 0.6) ? said : [...said, says]), []),
   })),
 });
 

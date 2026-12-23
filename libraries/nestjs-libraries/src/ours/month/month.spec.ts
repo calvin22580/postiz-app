@@ -959,13 +959,13 @@ describe('our own steps', () => {
       // it isn't something for the editor to put right, or a doubt
       expect(stream.mock.calls[3][0].messages[0].content).not.toContain('algae');
       expect(out.doubts.filter((d) => d.hard)).toEqual([]);
-      return out.month.ideas[0].advice;
+      return [out.month.ideas[0].advice, out.month.ideas[0].added];
     };
-    expect(await made(steps([]))).toBe('Look up when it rains. Green streaks on a wall are algae. Cast iron gutters were common before 1950.');
+    expect(await made(steps([]))).toEqual(['Look up when it rains.', ['Green streaks on a wall are algae.', 'Cast iron gutters were common before 1950.']]);
     // what a changed post no longer says goes, and what it now says is added
     const change = { key: 'i01:facebook', text: 'Look up at your gutters tonight.', cards: [] };
-    expect(await made(steps([change], [{ key: 'i01:facebook', says: 'Rain is heaviest in January.' }]))).toBe(
-      'Look up when it rains. The green streaks on a wall are algae. Cast iron gutters were common before 1950. Rain is heaviest in January.'
+    expect(await made(steps([change], [{ key: 'i01:facebook', says: 'Rain is heaviest in January.' }]))).toEqual(
+      ['Look up when it rains.', ['The green streaks on a wall are algae.', 'Cast iron gutters were common before 1950.', 'Rain is heaviest in January.']]
     );
   });
 

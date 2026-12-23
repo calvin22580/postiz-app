@@ -211,6 +211,9 @@ export interface MonthIdea {
   factIds: string[];
   // general advice the idea gives, for the owner to check; empty when none
   advice: string;
+  // what its posts say that came from neither the business nor that advice,
+  // for the owner to check (withOutside); none until the Checker has read it
+  added?: string[];
   // a photo that would make it better. Never needed: the post works without
   photoWish: string;
   // a picture idea's card; null for the other formats

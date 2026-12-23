@@ -98,7 +98,7 @@ This took several rounds to find, all written for free and marked blind by other
 12. The same six again with that in (23/12/2026), 197 posts, $1.70 to $2.05 a month, nothing left out and no doubts. Marked blind by 31 fresh readers: 23 votes to 1 against the businesses' own posts, 81% fit to go out untouched (83% on TikTok, up from 61%), and no made-up offer or price. No minute was shared by three businesses any more.
     - Three of ours among three real pages were still picked out together by 7 readers of 10, down from all 4. What gave them away was in every month whatever the page: about one tip in four posts and one household joke in five, a closing time on the end ("open till 9 tonight"), and "One for…" as a last line.
     - Readers liked the round before better, by 24 votes to 12, because the most local posts had gone: dialect words, a thing people argue about.
-    - A few facts were stretched. A drink still maturing was written up as finished, and "only available here" was turned into an argument that wasn't true. Posts also said things that came from neither the owner nor the facts, such as where a record was made. The Checker now lists those, and the owner is shown them with the idea's advice.
+    - A few facts were stretched. A drink still maturing was written up as finished, and "only available here" was turned into an argument that wasn't true. Posts also said things that came from neither the owner nor the facts, such as where a record was made. The Checker now lists those (`added`), and the owner is shown them before they approve.
 
     So the page's own posts now set how many tips and jokes a month has, the local ones are protected, and the checks look for turns of phrase the page itself never uses.
 

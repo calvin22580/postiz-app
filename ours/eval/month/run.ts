@@ -324,6 +324,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       '',
       ...(idea.gives ? [`The reader gets: ${idea.gives}`, ''] : []),
       ...(idea.advice ? [`General advice: ${idea.advice}`, ''] : []),
+      ...(idea.added?.length ? [`Added by us, for the owner to check: ${idea.added.join(' ')}`, ''] : []),
       ...(idea.photoWish ? [`Photo that would help: ${idea.photoWish}`, ''] : []),
       ...(idea.picture ? [`Picture: ${described(idea.picture)}`, ''] : []),
       ...idea.scenes.map((s) => `- ${s.seconds}s ${described(s)}`),
