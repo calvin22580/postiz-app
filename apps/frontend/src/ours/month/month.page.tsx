@@ -311,7 +311,7 @@ const MonthPosts: FC<{
         </section>
       )}
       {!channelsFirst && where}
-      <PhotosPanel forMonth="next" onPostsChanged={onChanged} onAdding={onAddingPhotos} />
+      <PhotosPanel forMonth="next" onChanged={onChanged} onAdding={onAddingPhotos} />
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
       <Bar onHeight={onBarHeight}>
         <span className="text-[15px] font-[600]">

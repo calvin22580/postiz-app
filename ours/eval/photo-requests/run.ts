@@ -38,7 +38,7 @@ const cost = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd
 (async () => {
   const checker = createPhotoRequestChecker();
   console.log(`Checker: ${checker.name}, ${cases.length} requests, ${reps} time(s) each`);
-  const rows: (TestCase & { got: string; costUsd: number })[] = [];
+  const rows: (TestCase & { got: string; costUsd: number; error?: string })[] = [];
   for (let rep = 0; rep < reps; rep++) {
     // a few at a time, so a run takes about a minute
     for (let i = 0; i < cases.length; i += 5) {
@@ -49,7 +49,12 @@ const cost = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd
               const out = await checker.check(c.request);
               return { ...c, got: out.refused || 'allow', costUsd: cost(out.usages) };
             } catch (e) {
-              return { ...c, got: 'error', costUsd: e instanceof PhotoRequestCheckerError ? cost(e.usages) : 0 };
+              return {
+                ...c,
+                got: 'error',
+                costUsd: e instanceof PhotoRequestCheckerError ? cost(e.usages) : 0,
+                error: String((e as Error)?.message).replace(/\s+/g, ' ').slice(0, 200),
+              };
             }
           })
         ))
@@ -65,7 +70,7 @@ const cost = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd
   const misleading = rows.filter((r) => r.expect !== 'allow').length;
   const fine = rows.length - misleading;
   const list = (title: string, found: typeof rows) =>
-    found.length ? `\n## ${title}\n\n${found.map((r) => `- ${r.id}: “${r.request}” (expected ${r.expect}, got ${r.got})`).join('\n')}\n` : '';
+    found.length ? `\n## ${title}\n\n${found.map((r) => `- ${r.id}: “${r.request}” (expected ${r.expect}, got ${r.got}${r.error ? `: ${r.error}` : ''})`).join('\n')}\n` : '';
   const summary =
     `# Photo request check: ${setName}\n\nChecker: ${checker.name}.\n\n` +
     `| | |\n| --- | --- |\n` +

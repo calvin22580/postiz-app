@@ -1139,7 +1139,7 @@ const WeekList: FC<{
           </button>
         </Notice>
       )}
-      {hasDrafts && <PhotosPanel onPostsChanged={onCardChanged} />}
+      {hasDrafts && <PhotosPanel onChanged={onCardChanged} />}
       {hasDrafts && <WherePostsGo review={review} waiting={waiting} approvedCount={approvedCount} />}
       <ReviewBar
         batch={batch}
@@ -1205,18 +1205,26 @@ export const CaptionsPage: FC = () => {
   // open, a failed read rejects and leaves the posts on screen (as after a
   // change on one post), so they're kept; no new words can be started while
   // it runs (WeekList).
-  const reloadWeek = useCallback(() => {
+  // Words on a photo are drawn with the brand kit, so the photos reload too:
+  // once the posts are read, as a photo that changed reads them again.
+  const reloadWeek = useCallback(async () => {
     void mutateWeek(BRAND_KIT_KEY);
-    return typedOpen.current > 0 ? loadLatest() : mutate();
+    try {
+      return await (typedOpen.current > 0 ? loadLatest() : mutate());
+    } finally {
+      void mutateWeek(PHOTOS_KEY);
+    }
   }, [mutate, mutateWeek, loadLatest]);
-  // QA R13-001: after a change on one post, or the brand kit. A failed read rejects and keeps
+  // QA R13-001: after a change on one post, the brand kit or a photo. A failed read rejects and keeps
   // the posts on screen, so the card can say what happened and an editor
-  // keeps the owner's words. Words on a photo are drawn with the brand kit,
-  // so the photos reload too.
-  const reloadForCard = useCallback(() => {
+  // keeps the owner's words.
+  const reloadForCard = useCallback(async () => {
     void mutateWeek(BRAND_KIT_KEY);
-    void mutateWeek(PHOTOS_KEY);
-    return loadLatest();
+    try {
+      return await loadLatest();
+    } finally {
+      void mutateWeek(PHOTOS_KEY);
+    }
   }, [loadLatest, mutateWeek]);
   // one start at a time, even from a quick double click
   const writing = useRef(false);

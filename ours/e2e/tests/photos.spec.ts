@@ -110,11 +110,14 @@ test('owners touch up their own photos and use them on approved posts', async ({
 
     // the owner must confirm it's their photo before adding it
     await expect(panel.getByTestId('photo-add-button')).toBeDisabled();
+    // (sent for the business on screen, so only the own-photo check refuses it)
+    const { organizationId } = await photos();
     const refused = await page.request.post(`${BACKEND}/ours/photos`, {
       headers: { auth, 'content-type': 'application/json' },
-      data: { dataUrl: `data:image/png;base64,${PHOTO.toString('base64')}`, ownPhoto: false },
+      data: { dataUrl: `data:image/png;base64,${PHOTO.toString('base64')}`, ownPhoto: false, organizationId },
     });
     expect(refused.status()).toBe(400);
+    expect(JSON.stringify(await refused.json())).toContain('Confirm this is your photo to use.');
     await panel.getByTestId('photo-own-checkbox').check();
     await panel.getByTestId('photo-input').setInputFiles({ name: 'shop.png', mimeType: 'image/png', buffer: PHOTO });
     await expect(panel.getByTestId('photo-tile')).toHaveCount(1);

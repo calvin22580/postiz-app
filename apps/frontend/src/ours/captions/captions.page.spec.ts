@@ -2,8 +2,9 @@
 // OURS (2026-12-16): Check Calendar access with and without a profile.
 // OURS: first-week promise, short-week notice and no-destination draft UI on the weekly posts screen.
 // Offline render checks only; no running app, AI calls or network requests.
-import { createElement, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement, Fragment, type ReactNode } from 'react';
+import useSWR from 'swr';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import type { Caption, CaptionChannel, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -65,6 +66,7 @@ vi.mock('next/link', async () => {
 });
 
 import { CaptionsPage } from '@gitroom/frontend/ours/captions/captions.page';
+import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 const NEXT_WEEK_START = '2026-12-14';
 const SANDBOX_CHANNEL: CaptionChannel = { id: 'sandbox-1', name: 'Sandbox · Bakery', identifier: 'sandbox', platform: null, choose: null };
@@ -680,6 +682,28 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(message).toContain('calendar');
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads the photos after "Approve all" too, once the posts are read, so words on one follow the brand kit', async () => {
+    let postsRead!: () => void;
+    const read = new Promise<void>((resolve) => { postsRead = resolve; });
+    const readPhotos = vi.fn(async () => ({ on: false }));
+    const Photos = (): null => {
+      useSWR(PHOTOS_KEY, readPhotos, { dedupingInterval: 0 });
+      return null;
+    };
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14'), makeCaption('c-2', 'instagram', '2026-12-15')];
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, mutate: () => read });
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch.mockResolvedValue({ ok: true });
+    render(createElement(Fragment, null, createElement(Photos), createElement(CaptionsPage)));
+    await waitFor(() => expect(readPhotos).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    expect(readPhotos).toHaveBeenCalledTimes(1);
+    postsRead();
+    await waitFor(() => expect(readPhotos).toHaveBeenCalledTimes(2));
   });
 
   it('retains linked Sandbox and real-channel approval workflows', () => {

@@ -1271,6 +1271,38 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       expect((screen.getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('Closed Friday for repairs');
     });
 
+    // photo touch-ups: a photo that changed (here, words on it drawn with the
+    // new brand kit) reads the posts again the same way
+    it('keeps words typed when a photo changes and the posts can’t be read again', async () => {
+      await open(() => jsonResponse({}));
+      const online = request.getMockImplementation()!;
+      let version = 1;
+      let reads = Infinity;
+      request.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/ours/photos') return jsonResponse({
+          on: true, organizationId: currentUser.value?.orgId, demo: false, kinds: [], allowance: { used: 0, limit: 10, resetsOn: null }, words: null,
+          photos: [{ id: 'p1', originalPath: '/uploads/p1.jpg', edit: null, useEdited: false, words: null, version }],
+        });
+        if (url === '/ours/captions' && reads-- <= 0) throw new Error('offline');
+        return online(url, init);
+      });
+      const saveKit = () => act(async () => {
+        await brandKitPanel.props!.onSaved!();
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await saveKit();
+      expect(screen.getByTestId('photos-panel')).toBeTruthy();
+      fireEvent.click(editOf(0));
+      fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      const before = callsFor('/ours/captions');
+      version = 2;
+      reads = 1;
+      await saveKit();
+      expect(callsFor('/ours/captions')).toBe(before + 2);
+      expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+      expect((screen.getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('Closed Friday for repairs');
+    });
+
     // QA R14-001: posts approved one by one after a failed "Approve all"
     // leave the list of posts we couldn't schedule
     it('drops a post from "We couldn’t schedule these posts" once it is approved', async () => {
