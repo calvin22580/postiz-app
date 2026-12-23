@@ -2,7 +2,7 @@
 // OURS (2026-12-22): "Your first week": five steps from a new account to a
 // full first week of posts (ours/docs/guided-first-week.md). A step is done
 // when it has really happened in the account; there is nothing to tick.
-import { FC, ReactNode, useEffect, useState } from 'react';
+import { FC, ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -98,7 +98,9 @@ const useConnect = () => {
   const modal = useModals();
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
+  const attempts = useRef(0);
   const connect = async (channel: OfferedChannel) => {
+    const attempt = ++attempts.current;
     if (channel.customFields) {
       modal.openModal({
         title: `Connect ${channel.name}`,
@@ -133,6 +135,8 @@ const useConnect = () => {
     const again = setTimeout(() => setBusy(false), 10_000);
     const response = await fetch(`/integrations/social/${channel.identifier}?onboarding=true`).catch(() => null);
     const url = response && (await connectionLink(response));
+    // a slow answer, after they went on to connect another channel
+    if (attempt !== attempts.current) return;
     if (url) {
       rememberConnect(true);
       window.location.href = url;
@@ -352,6 +356,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
                 value={values[field.key] || ''}
                 onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
                 maxLength={300}
+                aria-required={true}
                 aria-invalid={missing.includes(field.key)}
                 aria-describedby={`starter-${field.key}-hint`}
                 className={clsx(
