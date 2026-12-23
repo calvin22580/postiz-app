@@ -92,14 +92,39 @@ the daily check or the plan screen), the business is told once:
 
 | What happened | Bell | Our email | Stripe's email (go-live A6) |
 | --- | --- | --- | --- |
+| Standard or its trial started | yes | yes, to the owner, with everything agreed to (below) | receipt, if paid |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
 
 Nothing is sent about a business that is closing or closed. A note or email that
-fails is logged ("Autumn notices: …") and isn't tried again. Starting or
-keeping a plan on the plan screen sends nothing.
+fails is logged ("Autumn notices: …") and isn't tried again. Keeping
+a plan on the plan screen sends nothing.
+
+## What people are told before they start
+
+`agreement.ts` (23/12/2026). Kanosena is open to private customers as well as
+businesses, so the UK's subscription contract rules apply from 01/01/2027
+(Digital Markets, Competition and Consumers Act 2024, Part 4 Chapter 2 and
+Schedule 23). Everyone is told the same thing; nobody is asked which they are.
+
+- **Before you start**: a box above the button, in view without a click, with
+  the key information: what is paid and when, the least they can pay, how to
+  cancel, the two 14-day periods, when reminders come, how the price can change
+  and how to pay.
+- **The full details**, one click away in the same box.
+- **The button** says that starting means paying ("Start free trial, then pay
+  £29 a month"). There is no button without the box.
+- **The email** sent when the plan starts carries both, word for word, but for
+  “today”, which it gives as the date. It is sent once for each plan, told apart
+  by when Autumn says it started (`planStartedAt`).
+
+The server writes all of it from the real price, trial length and dates, so the
+screen and the email can't differ. Every line is a promise: the 14-day refund
+(`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`),
+paying by card and the 5-working-day reply to complaints all have to be true
+before sales open.
 
 ## Autumn's webhooks
 
@@ -309,8 +334,8 @@ is set up there and then. Only admins (the same rule as before) see the card
 
 | The plan is | The screen offers | Which calls Autumn's |
 | --- | --- | --- |
-| No plan, free trial not used | Start 14-day free trial, with the price, the date of the first payment and how to cancel | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
-| No plan, free trial used | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
+| No plan, free trial not used | "Start free trial, then pay £29 a month", under the "Before you start" box | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
+| No plan, free trial used | "Choose Standard and pay £29 a month", under the same box | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
 | In the free trial | Cancel, billing page | as for a paid plan |
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
@@ -394,6 +419,45 @@ trial over, and the ids of any left for a person. It reads at most 5,000
 workspaces and says so if there were more. It changes nothing. Check that line in the first deploy with the switch on, and
 handle anything left for a person before opening sales (at launch there
 should be none: hosted Standard has never been sold).
+
+## Customers abroad
+
+23/12/2026: Kanosena is open to anyone, in any country (Calvin's decision), at
+the same £29. The plan screen asks which country someone is in before they give
+a card (`countries.ts`), and the answer is kept in `country`.
+
+- **Closed for good:** Belarus, Cuba, Iran, North Korea, Russia and Syria
+  (sanctions).
+- **The EU, Iceland, Liechtenstein and Norway** stay closed at launch (Calvin,
+  23/12/2026) and open once someone there asks: the screen says to email
+  support@kanosena.com. They open with `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
+  appointed and named in the privacy policy (GDPR, Article 27), and the EU's
+  "withdraw from contract" button exists. In a closed country the screen says so
+  and there is no button; the server refuses too.
+- **When a customer outside the UK starts**, an email goes to
+  `OURS_BILLING_REVIEW_EMAIL` with their country and the date of the first
+  payment. For a trial that is about 14 days' warning.
+  - **EU, private customer or no valid EU VAT number:** VAT at their country's
+    rate is due from the first payment, out of the £29. Register for the
+    non-Union One Stop Shop (one registration for the whole EU; Ireland's is in
+    English). It can cover the first sale if the country we register in is told
+    by the 10th of the following month. Returns are quarterly and records are
+    kept for 10 years.
+  - **EU business with a valid VAT number** (check it on the EU's VIES site):
+    they account for the VAT themselves.
+  - **The EU's outlying parts** with their own code (Åland, Réunion, Martinique
+    and so on) are outside its VAT area: look up the local rule.
+  - **Norway:** VAT once sales there pass NOK 50,000 in 12 months.
+  - **Anywhere else:** look up that country's rule for foreign sellers of online
+    services before the first payment.
+
+**Before setting `OURS_VAT_REGISTERED=true`:** anyone can buy now, so the price
+shown must include VAT. Change “£29 + VAT” on the plan screen, in
+`standardPrice` and on the plan page to the full amount, and settle with the
+price list what Stripe charges.
+
+The country is what the customer says. Stripe holds the billing address and the
+card's country, which back it up as evidence for tax.
 
 ## Account closure
 

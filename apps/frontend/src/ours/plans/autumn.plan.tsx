@@ -2,13 +2,14 @@
 // OURS (2026-12-20): "Plan and usage" when billing goes through Autumn
 // (OURS_BILLING_MODE=autumn). The plan, the saved card and the invoices.
 // Card details are only ever typed on Stripe's own pages.
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { COUNTRIES, EEA } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { AutumnPlan, readAutumnPlan, useAutumnPlan } from './plans.hooks';
 import { useCurrentPage } from './plan.actions';
 import { Card, formatDate, Notice, Shell } from './plan.ui';
@@ -30,9 +31,6 @@ const monthly = (data: AutumnPlan) => {
 
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
-
-// The day the first payment is taken if the free trial starts today.
-const firstCharge = (days: number) => formatDate(newDayjs().add(days, 'day').format('YYYY-MM-DD'));
 
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
@@ -94,6 +92,71 @@ const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
 const neverStarted = ({ canManage, current, trialUsed, trialCharges, invoices }: AutumnPlan) =>
   canManage && current && trialCharges && !trialUsed && !invoices.some((i) => i.status === 'paid');
 
+// What starting means, always in view above the button, and the full details
+// one click away: the law asks for both (server: autumn/agreement.ts).
+const Agreement: FC<{ agreement: NonNullable<AutumnPlan['agreement']> }> = ({ agreement }) => (
+  <section className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder p-[16px] text-[14px] leading-[1.6]" aria-labelledby="plan-agreement-heading" data-testid="plan-agreement">
+    <h3 id="plan-agreement-heading" className="text-[15px] font-[600]">Before you start</h3>
+    <ul className="flex list-disc flex-col gap-[6px] ps-[18px]">
+      {agreement.key.map((line) => <li key={line} className="break-words">{line}</li>)}
+    </ul>
+    <details data-testid="plan-agreement-full">
+      <summary className="cursor-pointer font-[500] underline">Read the full details of the plan and your rights</summary>
+      <div className="flex flex-col gap-[14px] pt-[12px]">
+        {agreement.full.map(({ heading, lines }) => (
+          <div key={heading} className="flex flex-col gap-[4px]">
+            <h4 className="font-[600]">{heading}</h4>
+            {lines.map((line) => <p key={line} className="break-words">{line}</p>)}
+          </div>
+        ))}
+        <p>We’ll email you a copy once your plan starts.</p>
+      </div>
+    </details>
+  </section>
+);
+
+// Asked before a card is, because tax and what we can offer depend on it.
+const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) => void }> = ({ data, value, onChange }) => {
+  const { locale } = data.pricing;
+  const names = useMemo(() => {
+    const name = new Intl.DisplayNames(locale, { type: 'region' });
+    return COUNTRIES.map((code) => ({ code, name: name.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name, locale));
+  }, [locale]);
+  const closed = data.closedCountries.includes(value);
+  const note = useId();
+  return (
+    <div className="flex flex-col gap-[8px] text-[14px]">
+      <label className="flex flex-col gap-[6px]">
+        <span className="font-[500]">Which country are you in?</span>
+        <select
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          required
+          autoComplete="country"
+          aria-describedby={closed || !value ? note : undefined}
+          data-testid="plan-country"
+          className="h-[40px] w-full max-w-[320px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]"
+        >
+          <option value="">Choose your country</option>
+          {names.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
+      <div id={note}>
+        {!value && <p className="text-[13px] text-textItemBlur">Choose it to carry on.</p>}
+        {closed && (
+          <Notice tone="attention" testId="plan-country-closed">
+            We can’t offer Standard in {names.find(({ code }) => code === value)?.name} at the moment.
+            {EEA.includes(value) && <>
+              {' '}Would you like us to open there? Email{' '}
+              <a href="mailto:support@kanosena.com" className="underline">support@kanosena.com</a> and tell us your country.
+            </>}
+          </Notice>
+        )}
+      </div>
+    </div>
+  );
+};
+
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
@@ -113,7 +176,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
   };
 
   // claim: false when the caller already holds it (the cancel dialog)
-  const run = async (action: Action, claim = true) => {
+  const run = async (action: Action, claim = true, country?: string) => {
     // the page has moved on (another business, or left)
     if (!current.current) {
       running.current = false;
@@ -132,7 +195,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
         : action === 'start'
-          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null }) })
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null, country }) })
           : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
@@ -191,6 +254,10 @@ const CurrentPlan: FC<{
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
+  // what they chose here, else what the server suggests once it can
+  const [chosen, setCountry] = useState<string | null>(null);
+  const country = chosen ?? data.country ?? '';
+  const closed = data.closedCountries.includes(country);
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
 
@@ -278,7 +345,7 @@ const CurrentPlan: FC<{
         </Notice>
       )}
       {/* while it is confirmed, nothing that reads like it still has to be started */}
-      {status === 'none' && !confirming && data.trialOffer !== null && (
+      {status === 'none' && !confirming && !(canStart && closed) && data.trialOffer !== null && (
         <div className="flex flex-col gap-[6px] text-[14px]" data-testid="plan-trial-offer">
           <p>
             Try Standard free for {data.trialOffer} days.{' '}
@@ -286,15 +353,6 @@ const CurrentPlan: FC<{
               ? `Your trial starts straight away with ${pays}, and you pay nothing today.`
               : 'You’ll add a card on Stripe’s secure page and pay nothing today.')}
           </p>
-          {canStart && <><p>
-            If you start today, your first payment of{' '}
-            <strong>{money(data.price.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''}</strong>{' '}
-            is taken automatically on <strong>{firstCharge(data.trialOffer)}</strong>
-            {pays ? ` from ${pays}` : ''}, then every month until you cancel.
-          </p>
-          <p>
-            To cancel, choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.
-          </p></>}
         </div>
       )}
       {status === 'none' && !confirming && data.trialOffer === null && (
@@ -303,9 +361,9 @@ const CurrentPlan: FC<{
             ? (data.trialElsewhere
                 ? 'There’s one free trial per owner, and the owner of this business has already used theirs on another account. '
                 : 'There’s no free trial for this business. ') +
-              `Standard costs ${price}.${canStart ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
+              `Standard costs ${price}.${canStart && !closed ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
             : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
-              'you’ve already scheduled unless you cancel them. Choose Standard to carry on.'}
+              `you’ve already scheduled unless you cancel them.${canStart && !closed ? ' Choose Standard to carry on.' : ''}`}
         </p>
       )}
       {!data.current && (
@@ -323,15 +381,20 @@ const CurrentPlan: FC<{
         </p>
       )}
 
+      {status === 'none' && !confirming && canStart && data.agreement && <>
+        <Country data={data} value={country} onChange={setCountry} />
+        {!closed && <Agreement agreement={data.agreement} />}
+      </>}
+
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && !confirming && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
+          {status === 'none' && data.salesOpen && !confirming && data.agreement && !closed && (
+            <Button primary disabled={!!busy || !country} onClick={() => run('start', true, country)} testId="plan-start">
               {busy === 'start'
                 ? 'Opening…'
                 : data.trialOffer !== null
-                  ? `Start ${data.trialOffer}-day free trial${pays ? ` with ${pays}` : ''}`
-                  : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
+                  ? `Start free trial, then pay ${price}${pays ? ` with ${pays}` : ''}`
+                  : pays ? `Pay ${price} with ${pays}` : `Choose Standard and pay ${price}`}
             </Button>
           )}
           {ending && (data.trialCharges || !trialEndsAt) && (
@@ -350,12 +413,6 @@ const CurrentPlan: FC<{
             </Button>
           )}
         </div>
-      )}
-      {status === 'none' && !confirming && data.trialOffer === null && canStart && (
-        <p className="text-[13px] text-textItemBlur" data-testid="plan-pay-terms">
-          {pays ? 'You’ll be charged today' : 'You’ll pay today on Stripe’s secure page'}, then automatically every month until you
-          cancel. To cancel, choose “Cancel plan” on this page.
-        </p>
       )}
       {message && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">

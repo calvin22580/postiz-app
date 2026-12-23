@@ -43,12 +43,18 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'trialEndsAt' | 'periodEnd'>;
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'trialEndsAt' | 'periodEnd'>;
+
+// OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
+// started, because Autumn can briefly list no plan and then the same one again.
+export const isNewPlan = (before: PlanMoment, plan: PlanMoment) =>
+  plan.status !== 'none' &&
+  (before.startedAt && plan.startedAt ? +plan.startedAt > +before.startedAt : before.status === 'none');
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
 // before Stripe has moved it on.
-export const inTrialPeriod = (plan: PlanMoment) =>
+export const inTrialPeriod = (plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'>) =>
   !!plan.trialEndsAt && (!plan.periodEnd || +plan.periodEnd < +plan.trialEndsAt + RECHECK_AFTER);
 
 export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
@@ -241,6 +247,11 @@ export class AutumnRepository {
     return !holder || holder.organizationId === organizationId;
   }
 
+  // OURS (2026-12-23): the country chosen when Standard is started
+  async saveCountry(organizationId: string, country: string) {
+    await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
+  }
+
   // Marks this workspace as the one that has the free trial for this sign-up
   // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {
@@ -269,7 +280,7 @@ export class AutumnRepository {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
-      attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
+      attempts: 0, nextAttemptAt: nextCheck(plan, readAt), ...(plan.startedAt && { planStartedAt: plan.startedAt }),
     };
     for (let tries = 0; tries < 5; tries++) {
       const row = await this.find(organizationId);
@@ -287,14 +298,15 @@ export class AutumnRepository {
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
           organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
-          trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+          planStartedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         }, data,
       });
       if (!count) continue;
       const before = {
-        status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
       } as PlanMoment;
-      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan));
+      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan)) ||
+        isNewPlan(before, plan);
       return row.state === 'ready' && moved ? before : null;
     }
     // Only if other saves got in first every time: theirs are as fresh, and

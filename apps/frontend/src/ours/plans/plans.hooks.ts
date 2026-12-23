@@ -133,6 +133,13 @@ export interface AutumnPlan {
   trialOffer: number | null;
   // false: a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // what must be read before starting, in the server's words (the email that
+  // follows says the same), or null when this person can't start now
+  agreement: { key: string[]; full: { heading: string; lines: string[] }[] } | null;
+  // the country chosen before, or where the visitor seems to be (a suggestion)
+  country: string | null;
+  // where Standard can't be started
+  closedCountries: string[];
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
@@ -160,7 +167,8 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
     typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
     !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
-    typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
+    typeof data.price?.currency !== 'string' || !Array.isArray(data.closedCountries) ||
+    !(data.agreement === null || (data.agreement?.key?.length && data.agreement?.full?.length)) || !data.pricing || !Array.isArray(data.invoices)
   ) throw new Error('Invalid plan');
   return data as AutumnPlan;
 };

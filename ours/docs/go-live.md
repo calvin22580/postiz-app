@@ -18,6 +18,7 @@ The live site bills through the old Stripe path in test mode
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
+| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | The box and its email are built. Reminders, the refund and the terms are still to come (23/12/2026) |
 | 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
@@ -233,7 +234,9 @@ afterwards, every charge failed with "No such product".
    It must print `first-five+autumn-live-sales`.
    For the guided first week, the same pull request also publishes its privacy
    wording (`"firstWeek": true`, approved by Calvin 22/12/2026) and sets its
-   first settings: `guided-first-week.md`, "Switching on". Deploy kanosena.com
+   first settings: `guided-first-week.md`, "Switching on". **Leave
+   `OURS_FIRST_WEEK_WELCOME` unset**: the billing email about what they agreed to
+   goes out at the same moment and has to. Deploy kanosena.com
    just before, so both sites say it. Its reminders can follow later.
 7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
