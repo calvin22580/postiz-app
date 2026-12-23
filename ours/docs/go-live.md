@@ -359,6 +359,11 @@ parts of Autumn billing.
   `void_on_subscription_deletion` off, which `ours/autumn/catalogue.ts` states.
 - **Every way to pay** (23/12/2026): Apple Pay and Link each started a free trial,
   and Google Pay took a first £29 payment. Not a payment that needs the bank's approval.
+- **The read-only Stripe key is enough** (23/12/2026): with a test key that has only
+  the five read permissions of the live one, a refund of a plan already ended made
+  one review entry and left the newer plan alone, and a dispute set the plan to end
+  and emailed the owner. The notices were signed on the Mac around real test
+  objects, so Stripe's own delivery is still to be seen in D5.
 - **Buying again after a full refund** (23/12/2026): once the payment was refunded
   and the plan ended in Stripe, the owner was offered £29 today with no second
   free trial, paid with the saved card, and Standard started at once. Done without
