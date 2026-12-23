@@ -129,6 +129,10 @@ describe('Autumn plan screen', () => {
     for (const gone of ['plan-canceling', 'plan-resume', 'plan-manage-billing', 'plan-cancel', 'plan-refund-cancel']) {
       expect(screen.queryByTestId(gone)).toBeNull();
     }
+    cleanup();
+    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03', salesOpen: false })));
+    mount();
+    expect(text(await screen.findByTestId('plan-refund'))).not.toContain('choose a plan');
   });
 
   it('still offers the refund, and nothing else, when billing can’t be reached', async () => {
@@ -362,6 +366,8 @@ describe('Autumn plan screen', () => {
     for (const [overrides, said] of [
       [{}, true],
       [{ salesOpen: false }, true],
+      // nothing to choose where we can't sell yet
+      [{ country: 'FR', closedCountries: ['FR'] }, true],
       // held by an account that never finished starting it: no claim it was used
       [{ trialElsewhere: false }, true],
       [{ trialUsed: true }, false],
@@ -377,7 +383,7 @@ describe('Autumn plan screen', () => {
       expect(words.includes('already scheduled')).toBe(!said);
       if (said) {
         expect(words).toContain('Standard costs £29 a month.');
-        expect(words.includes('Choose Standard')).toBe(!('salesOpen' in overrides));
+        expect(words.includes('Choose Standard')).toBe(!('salesOpen' in overrides || 'country' in overrides));
       }
       unmount();
     }

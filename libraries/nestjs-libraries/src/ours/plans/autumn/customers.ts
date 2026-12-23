@@ -267,6 +267,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         plan = { ...plan, status: 'canceling', ending: true };
       }
     }
+    return this.keep(organizationId, plan, readAt, row);
+  }
+
+  // OURS (2026-12-22): saves the plan to the local copy and, when that
+  // changes its status, tells the business (notices.ts).
+  // Returns the plan as it now is. row: as read just before.
+  async keep(
+    organizationId: string, plan: AutumnPlanState, readAt: Date, row: { refundAskedAt: Date | null; planStartedAt: Date | null } | null
+  ) {
     // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
     // reached. A person ends the plan too, so a failure waits for the next read.
     if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
@@ -277,14 +286,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
       }
     }
-    await this.keep(organizationId, plan, readAt);
-    return plan;
-  }
-
-  // OURS (2026-12-22): saves the plan to the local copy and, when that
-  // changes its status, tells the business (notices.ts).
-  async keep(organizationId: string, plan: AutumnPlanState, readAt: Date) {
     const before = await this.repository.save(organizationId, plan, readAt);
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    return plan;
   }
 }

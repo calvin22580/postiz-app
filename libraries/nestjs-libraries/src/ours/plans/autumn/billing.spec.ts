@@ -541,7 +541,8 @@ describe('AutumnRepository', () => {
       where: { organizationId: 'org-1', paymentProvider: 'autumn', resolvedAt: null, kind: { in: ['refund', 'dispute'] } },
     });
     reviews.count.mockResolvedValueOnce(1);
-    expect(await repository.reversalHold('org-1')).toBe(true);
+    expect(await repository.reversalHold('org-1', at)).toBe(true);
+    expect(reviews.count.mock.calls[1][0].where).toMatchObject({ createdAt: { gte: at } });
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
@@ -745,6 +746,11 @@ describe('AutumnRepository', () => {
     expect(held.row).toMatchObject({ nextAttemptAt: again(later) });
     await repository.save(org, saved('active', month), later);
     expect(held.row).toMatchObject({ refundAskedAt: later, nextAttemptAt: again(later) });
+    await repository.save(org, saved('active', month), new Date(+later + 20 * 60_000));
+    expect(held.row).toMatchObject({ nextAttemptAt: new Date(+later + 40 * 60_000) });
+    await repository.save(org, saved('active', month), new Date(+later + 5 * 3_600_000));
+    expect(held.row).toMatchObject({ nextAttemptAt: new Date(+later + 6 * 3_600_000) });
+    held.row = { ...held.row!, syncedAt: later };
     // asked for just as the plan was being saved: not lost
     held.row = { ...held.row!, refundAskedAt: null };
     held.before = () => { held.row = { ...held.row!, refundAskedAt: later }; };
@@ -797,6 +803,20 @@ describe('AutumnRepository', () => {
     expect(held.row).toMatchObject({ status: 'past_due', trialEndsAt: ends });
     await repository.save(org, saved('active', { startedAt: new Date(now + day) }), new Date(now + day));
     expect(held.row).toMatchObject({ trialEndsAt: null });
+    // over, but not paid yet: Stripe hasn't moved it on
+    held.row = ready({ trialEndsAt: ends, periodEnd: ends, planStartedAt: at });
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: ends }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: ends, paidFrom: null, reminderFrom: null });
+    // no plan listed for a moment, then the paid one
+    await repository.save(org, saved('none'), at);
+    expect(held.row).toMatchObject({ status: 'none', trialEndsAt: ends });
+    expect(await repository.save(org, saved('none'), at)).toBeNull();
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: new Date(now + 30 * day) }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: ends, paidFrom: ends, reminderFrom: ends });
+    // ended early in Stripe: over from then, not still in its trial
+    held.row = ready({ trialEndsAt: new Date(now + 9 * day), periodEnd: new Date(now + 9 * day), planStartedAt: at, status: 'trialing' });
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: new Date(now + 31 * day) }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: at, paidFrom: at });
   });
 
   it('gives a reminder to one worker at a time, and again half an hour later until it is sent', async () => {
