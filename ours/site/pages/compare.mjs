@@ -1,0 +1,341 @@
+// OURS (2026-12-22): the comparison guides under /guides/: free schedulers, the
+// Hootsuite and Buffer alternatives with UK prices, and what social media
+// management costs in the UK. build-pages.mjs turns this into static HTML. Edit
+// the words here, then run the build.
+//
+// Rules for this file (FORK_RULES.md, product rules):
+// - Every claim about another company comes from its own published page, or a
+//   named source, linked under the table and checked on COMPARE_CHECKED. Say so
+//   when a page doesn't give an answer. We haven't tested the other tools, so
+//   never imply that we have.
+// - Say what Kanosena can't do and who should choose something else. Our price
+//   and trial come from PRICE and TRIAL_SHORT in build-pages.mjs.
+// - Prices in pounds are worked out below from the list price, so change the
+//   list price or the rate and run the build.
+// - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
+import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, faq, hero, sourceList, steps, table } from './basics.mjs';
+
+export const COMPARE_CHECKED = '22/12/2026';
+export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
+export const PRICES_PATH = BASICS_PATH + 'hootsuite-and-buffer-alternatives/';
+export const COST_PATH = BASICS_PATH + 'social-media-management-cost-uk/';
+
+// Cards on the guides hub, in this order.
+export const comparisons = [
+  { path: FREE_PATH, name: 'Free social media schedulers compared', short: 'What six free plans really give you, and where each one stops.' },
+  { path: PRICES_PATH, name: 'Hootsuite and Buffer alternatives', short: 'What each tool costs a small UK business, in pounds with VAT.' },
+  { path: COST_PATH, name: 'What social media management costs', short: 'UK prices for doing it yourself, a tool, a freelancer, an agency or a new hire.' },
+];
+
+// HMRC's monthly rates for December 2026, to £1.
+export const RATES = { $: 1.3158, '€': 1.2003 };
+const VAT = 1.2;
+export const inPounds = (currency, amount) => '£' + Math.round((amount / RATES[currency]) * VAT);
+
+// List prices before tax, per month. `yearly` is the monthly price when you pay for a year.
+export const prices = [
+  { tool: 'Buffer Essentials', covers: '2 accounts', currency: '$', monthly: 12, yearly: 10 },
+  { tool: 'Buffer Essentials', covers: '3 accounts', currency: '$', monthly: 18, yearly: 15 },
+  { tool: 'Buffer Essentials', covers: '5 accounts', currency: '$', monthly: 30, yearly: 25 },
+  { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', monthly: 25, yearly: 18.75 },
+  { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16 },
+  { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', yearly: 69 },
+];
+const listed = ({ currency }, amount) =>
+  amount ? `${inPounds(currency, amount)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)} before VAT)` : 'Not shown on its pricing page';
+
+const SOURCES = {
+  buffer: ['Buffer and Hootsuite plans (Buffer, December 2026)', 'https://buffer.com/resources/buffer-vs-hootsuite/'],
+  bufferPricing: ['Buffer pricing', 'https://buffer.com/pricing'],
+  bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
+  hootsuite: ['Hootsuite plans', 'https://www.hootsuite.com/en-gb/plans'],
+  later: ['Later pricing', 'https://later.com/pricing/'],
+  laterFree: ['Later’s plans, including Free', 'https://help.later.com/en/articles/14691969'],
+  metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
+  metricoolFree: ['Metricool’s free plan', 'https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9'],
+  publer: ['Publer’s free plan', 'https://publer.com/help/en/article/what-is-included-in-publer-free-dliovh/'],
+  publerVat: ['Publer’s price list', 'https://publer.com/plans'],
+  publerPricing: ['Publer’s plans', 'https://publer.com/help/en/article/what-are-publers-plans-and-pricing-15h4yqh/'],
+  adobe: ['Adobe Express free plan', 'https://helpx.adobe.com/express/web/adobe-express-subscription/free.html'],
+  adobeLimits: ['Adobe Express scheduler questions', 'https://helpx.adobe.com/au/express/using/content-scheduler-faq.html'],
+  publerNetworks: ['Networks Publer supports', 'https://publer.com/help/en/article/what-social-networks-are-supported-npoun1'],
+  meta: ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
+  canva: ['Canva’s scheduler', 'https://www.canva.com/help/content-planner/'],
+  canvaPricing: ['Canva pricing', 'https://www.canva.com/en_gb/pricing/'],
+  hmrc: ['HMRC exchange rates, December 2026', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2026-12'],
+};
+
+const OWN_SITE = 'We make Kanosena, one of the tools on this page, so weigh our view with that in mind.';
+
+function freePage(esc, { accountsPath, trialShort }) {
+  return {
+    path: FREE_PATH,
+    name: 'Free social media schedulers compared',
+    title: 'Free social media schedulers compared | Kanosena',
+    description: 'Meta Business Suite, Buffer, Metricool, Publer, Adobe Express and Later: how many accounts and posts each free plan gives you, and what’s missing.',
+    heroContent: hero(esc, {
+      h1Html: 'Free social media <span class="hl">schedulers</span> compared',
+      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first. Each has a limit worth knowing before you set it up.',
+      ctas: `<a class="btn btn-butter" href="#compare">Compare the free plans</a>
+        <a class="btn btn-ghost" href="#enough">Will free be enough?</a>`,
+      small: `Published plan details, checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
+    }),
+    body: `<section id="compare">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Six free plans, <span class="hl">side by side</span></h2>
+        <p>These are free plans, not trials. We read each company’s own pages. We haven’t tested the tools against each other.</p>
+      </div>
+      ${table(esc, 'Free social media scheduling plans', ['Tool', 'Accounts', 'Posts', 'Know before you start'], [
+        ['Meta Business Suite', 'Facebook Pages and Instagram business or creator accounts', 'Schedule from 20 minutes to at least 29 days ahead', 'Built for Facebook and Instagram, so other platforms need another tool'],
+        ['Buffer', '3 accounts', '10 waiting to go out per account. The space frees up as each one is posted', 'One user, and 30 days of statistics'],
+        ['Metricool', '1 brand, with 1 account per network', '20 a month', 'No LinkedIn or X'],
+        ['Publer', '3 accounts, not including X', '10 waiting to go out per account', 'Published posts disappear from Publer after 24 hours'],
+        ['Adobe Express', '1 account per network', 'Up to 1,000 a month across all your accounts', 'It’s mainly a design tool, with scheduling built in'],
+        ['Later', '1 account per network', '12 a month per account, and drafts count. 1 a month on YouTube', 'No statistics, Instagram Stories, or Instagram and Facebook carousels. It’s in Later’s help pages but not on its pricing page, so check you can still sign up'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.metricoolFree, SOURCES.publer, SOURCES.publerNetworks, SOURCES.adobe, SOURCES.adobeLimits, SOURCES.laterFree])}. Meta’s limits are explained in <a href="${SCHEDULE_PATH}">our scheduling guide</a>. Free plans change often, so check the page before you move everything across.</p>
+    </div>
+  </section>
+
+  <section id="not-free">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Not <span class="hl">free</span></h2>
+        <p>These come up in the same searches, but you’ll need to pay to keep scheduling.</p>
+      </div>
+      <ul class="helps">
+        <li><b>Hootsuite</b><span>A 14-day trial, then a paid plan. There’s no free plan.</span></li>
+        <li><b>Canva</b><span>You can design for free, but scheduling needs a paid plan such as Pro, at £13 a month for one person. Its education and nonprofit plans include it too.</span></li>
+        <li><b>Kanosena</b><span>That’s us. We don’t have a free plan. ${esc(trialShort)}</span></li>
+      </ul>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.hootsuite, SOURCES.buffer, SOURCES.canva, SOURCES.canvaPricing])}.</p>
+    </div>
+  </section>
+
+  <section id="enough">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Will free <span class="hl">be enough?</span></h2>
+        <p>Often, yes. Work it out from what you’ll really post, not what you hope to.</p>
+      </div>
+      ${steps(esc, [
+        ['Count your accounts', 'List the ones that bring you customers. A Facebook Page and an Instagram account make two. If that’s the whole list, Meta’s free tool covers it.'],
+        ['Count your posts', 'Three posts a week is about 13 a month on each account. That’s just over Later’s 12. In Buffer or Publer, 10 waiting posts would last you a little over three weeks before a top-up.'],
+        ['Check what you’d miss', 'Look at the last column of the table. Losing old posts after a day, or having no statistics, may matter more to you than the number of posts.'],
+      ])}
+    </div>
+  </section>
+
+  <section id="pay">
+    <div class="wrap narrow prose">
+      <h2>When it’s worth paying</h2>
+      <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Whichever you pick, the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
+    </div>
+  </section>
+
+  ${faq(esc, [
+    ['Is Buffer free?', 'Yes, there’s a free plan for up to 3 accounts, with 10 posts waiting on each at a time and one user. Paid plans charge for each account you connect.'],
+    ['Is Meta Business Suite free?', 'Yes. It’s Meta’s own tool for Facebook Pages and Instagram business or creator accounts. You only pay if you choose to run ads or buy one of Meta’s paid subscriptions.'],
+    ['Is Hootsuite free?', 'No. It offers a 14-day trial and then paid plans.'],
+    ['Which free scheduler works with LinkedIn?', 'Buffer, Publer, Adobe Express and Later all include it on their free plans. Metricool’s free plan leaves it out.'],
+  ])}`,
+  };
+}
+
+function pricesPage(esc, { accountsPath, price, trialShort }) {
+  return {
+    path: PRICES_PATH,
+    name: 'Hootsuite and Buffer alternatives',
+    title: 'Hootsuite and Buffer alternatives: UK prices | Kanosena',
+    description: 'What Buffer, Hootsuite, Later, Metricool and Kanosena cost a small UK business, in pounds with VAT, and who each one suits.',
+    heroContent: hero(esc, {
+      h1Html: 'Hootsuite and Buffer <span class="hl">alternatives</span>, with UK prices',
+      lede: 'Many social media tools are priced in dollars or euros, with VAT on top. Here they are in pounds. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
+      ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
+        <a class="btn btn-ghost" href="#choose">Who each one suits</a>`,
+      small: `Prices checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
+    }),
+    body: `<section id="prices">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What you’d <span class="hl">really pay</span></h2>
+        <p>The smallest paid plan from each, for one person, per month. The pound prices include 20% VAT where the tool adds tax.</p>
+      </div>
+      ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
+        ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, 'No yearly plan'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
+    </div>
+  </section>
+
+  <section id="vat">
+    <div class="wrap narrow prose">
+      <h2>Why VAT matters here</h2>
+      <p>If you’re registered for VAT, you can usually claim it back or account for it yourself, so compare the prices before VAT. If you’re not registered, the VAT is part of what you pay.</p>
+      <p>Buffer, for example, bills everyone in US dollars and adds UK VAT unless you give it a VAT number. Steady Lamp Ltd, which runs Kanosena, isn’t registered for VAT, so we don’t add any and you can’t claim any back from us.</p>
+      <p class="fine">Source: ${sourceList(esc, [SOURCES.bufferVat])}.</p>
+    </div>
+  </section>
+
+  <section id="choose">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Who each <span class="hl">one suits</span></h2>
+        <p>Price is only part of it. Check that a tool supports every account you need before anything else.</p>
+      </div>
+      <ul class="helps">
+        <li><b>Meta Business Suite</b><span>You only post to Facebook and Instagram. It’s free, so try it before you pay for anything.</span></li>
+        <li><b>Buffer</b><span>You have a few accounts on different platforms. You pay for each account, so it’s cheap for two and adds up as you grow. There’s a free plan for three.</span></li>
+        <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
+        <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
+        <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
+        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar at one price in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="kanosena">
+    <div class="wrap narrow prose">
+      <h2>When not to choose Kanosena</h2>
+      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>If we do sound right, there’s one plan. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+    </div>
+  </section>
+
+  <section id="switch">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Before you <span class="hl">switch</span></h2>
+        <p>Do it in this order so nothing gets lost or posted twice.</p>
+      </div>
+      ${steps(esc, [
+        ['Find your renewal date', 'If you paid for a year, look up when it ends and whether you’d get anything back. Set a reminder a week before.'],
+        ['Copy out what’s waiting', 'Don’t expect scheduled posts to move with you. Save the words, pictures and times, and any statistics you want to keep.'],
+        ['Run one week in the new tool', 'Connect one account and schedule a few posts there. Once they’ve gone out properly, clear the old queue so nothing is posted twice.'],
+      ])}
+    </div>
+  </section>
+
+  ${faq(esc, [
+    ['What is the cheapest alternative to Hootsuite?', 'Free, if Meta Business Suite or a free plan from Buffer or Metricool covers your accounts. Of the paid plans we priced, Buffer Essentials costs least for two accounts.'],
+    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, is $69 a month when you pay for a year, before tax. That’s about ${inPounds('$', 69)} a month with VAT, at December 2026 rates.`],
+    ['Does Buffer charge VAT in the UK?', 'Yes, unless you enter a VAT number at checkout. It bills in US dollars, so the amount in pounds changes with the exchange rate.'],
+  ])}`,
+  };
+}
+
+function costPage(esc, { hubPath, price }) {
+  return {
+    path: COST_PATH,
+    name: 'What social media management costs in the UK',
+    title: 'Social media management costs in the UK | Kanosena',
+    description: 'What small UK businesses pay for social media: your own time, a scheduling tool, a freelancer, an agency or a new hire, with published prices.',
+    heroContent: hero(esc, {
+      h1Html: 'What social media management <span class="hl">costs in the UK</span>',
+      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. Cheaper ones exist, from £99. A tool that only schedules can be free, and the smallest paid plans cost up to about £63 a month. You do the writing. Hiring someone full time starts at around £2,300 a month.',
+      ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
+        <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
+      small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,
+    }),
+    body: `<section id="compare">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Five ways to <span class="hl">get it done</span></h2>
+        <p>The real difference is who does the work. The less you pay, the more of it is yours.</p>
+      </div>
+      ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
+        ['Do it yourself', 'Free, plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month with VAT for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A freelancer by the day', '£326 a day on average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
+        ['A monthly package', '£350 to £1,500 a month before any VAT in the examples below, and some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
+        ['A full-time employee', '£25,000 to £50,000 a year, plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [
+        ['National Living Wage and employer rates, 2026 to 2027 (GOV.UK)', 'https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027'],
+        ['National Living Wage from April 2027 (GOV.UK)', 'https://www.gov.uk/government/news/lpc-recommendations-take-the-national-living-wage-to-1321'],
+        ['Social media manager day rates, 2026 (YunoJuno)', 'https://www.yunojuno.com/freelancer-rates-job-role/social-media-manager'],
+        ['Social media manager salaries (National Careers Service)', 'https://nationalcareers.service.gov.uk/job-profiles/social-media-manager'],
+      ])}. YunoJuno’s average comes from bookings on its own site, which covers more than the UK. Tool prices are worked out in our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a>.</p>
+    </div>
+  </section>
+
+  <section id="packages">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Real package <span class="hl">prices</span></h2>
+        <p>These two UK companies publish their prices, and they show how much the number of posts can vary for similar money. We’re not recommending either.</p>
+      </div>
+      ${table(esc, 'Published UK social media packages', ['Company', 'Smallest package', 'Largest package', 'VAT'], [
+        ['Made Simple Media', '£350 a month for 3 posts a week', '£550 a month for 7 posts a week', 'Added on top'],
+        ['Infoserve', 'From £550 a month for 4 posts a month on 2 platforms', 'From £1,500 a month for 12 posts a month on 4 platforms, with replies included', 'Not stated'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [
+        ['Made Simple Media', 'https://madesimplemedia.co.uk/social-media'],
+        ['Infoserve', 'https://infoserve.com/social-media'],
+        ['Social media marketing price guide (Bark)', 'https://bark.com/en/gb/social-media-marketing/social-media-marketing-price-guide'],
+      ])}. Bark’s guide, which refers to 2024, gives a UK average of £300 to £500 a month. Cheaper packages exist, from £99 a month at ${sourceList(esc, [['Accotax', 'https://accotax.co.uk/social-media-marketing-packages/']])}, though its packages include a set number of new page likes. Always check who writes the posts and what else is in the price.</p>
+    </div>
+  </section>
+
+  <section id="hiring">
+    <div class="wrap narrow prose">
+      <h2>What an employee really costs</h2>
+      <p>On a starting salary of £25,000, employer National Insurance is 15% of everything above £5,000. That adds £3,000 and brings the total to £28,000 a year, or about £2,333 a month, before pension, equipment and holiday cover.</p>
+      <p>Many small employers can claim the Employment Allowance, which takes up to £10,500 a year off their National Insurance bill. The starting salary only just clears the legal minimum for a 37.5 hour week, and it won’t from April 2027. The National Living Wage goes up to £13.21 an hour then, which is £25,760 a year for the same week. If there isn’t a full week of work, compare a part-time role with a freelancer.</p>
+    </div>
+  </section>
+
+  <section id="choose">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Which one <span class="hl">fits you</span></h2>
+        <p>Start with the thing that stops you posting now.</p>
+      </div>
+      <ul class="helps">
+        <li><b>You forget, or you’re busy at posting time</b><span>A scheduling tool is enough. Write a week of posts in one sitting. Try a <a href="${FREE_PATH}">free one</a> first.</span></li>
+        <li><b>You don’t know what to say</b><span>Try our <a href="${hubPath}">guides by trade</a> and the <a href="${CALENDAR_PATH}">UK calendar for 2027</a> before you pay anyone.</span></li>
+        <li><b>You have ideas but no time to write</b><span>A freelancer or a small package. You’ll still need to send photos and facts, because nobody else is on the job with you.</span></li>
+        <li><b>Messages go unanswered all day</b><span>Ask for replies to be included, or give the job to someone on your team. More posts won’t fix it.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="questions-to-ask">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Before you <span class="hl">sign anything</span></h2>
+        <p>Two quotes for the same price can cover very different work.</p>
+      </div>
+      <ul class="helps">
+        <li><b>How many posts, and on which platforms?</b><span>Ask whether one post shared to two platforms counts once or twice.</span></li>
+        <li><b>Who approves them?</b><span>You should see every post before it goes out, especially prices and claims.</span></li>
+        <li><b>Who owns the accounts?</b><span>Keep them in your name. Give access through the platform’s own settings and don’t share your password.</span></li>
+        <li><b>How do I leave?</b><span>Get the notice period in writing, and check that you keep the posts and pictures.</span></li>
+        <li><b>How will we know it’s working?</b><span>Agree on enquiries or bookings. Be wary of anyone who promises a number of followers.</span></li>
+        <li><b>Does the price include VAT?</b><span>If you’re not VAT registered, £350 plus VAT costs you £420.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="kanosena">
+    <div class="wrap narrow prose">
+      <h2>Where Kanosena fits</h2>
+      <p>Kanosena is a scheduling tool at ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
+      <p>You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
+    </div>
+  </section>
+
+  ${faq(esc, [
+    ['How much does a social media manager cost in the UK?', 'The National Careers Service gives £25,000 a year for a starter and £50,000 with experience. Freelancers on YunoJuno average £326 a day, a figure that covers more than the UK.'],
+    ['How much should a small business spend on social media?', 'There’s no right figure. Start with what one new customer is worth to you, then ask how many the spending would need to bring in each month to pay for itself.'],
+    ['Is it cheaper to do it myself?', 'In cash, yes. Count your hours too. If two hours a week of posting stops you doing paid work, a tool or some help may cost you less.'],
+  ])}`,
+  };
+}
+
+export const comparePages = (esc, paths) => [freePage(esc, paths), pricesPage(esc, paths), costPage(esc, paths)];
