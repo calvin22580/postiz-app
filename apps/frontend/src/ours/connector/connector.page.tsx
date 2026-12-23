@@ -216,8 +216,8 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
   );
 };
 
-const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused?: boolean }> = ({
-  posts, total, review, focused = false,
+const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused?: boolean; scheduling?: boolean }> = ({
+  posts, total, review, focused = false, scheduling = false,
 }) => (
   <Card testId="connector-waiting">
     <div className="flex flex-col gap-[4px]">
@@ -228,7 +228,9 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused
       {!!total && !focused && <p className="text-[14px] leading-[1.6] text-textItemBlur">
         Match the channel, time and preview in the calendar. Use “Show more” if needed.
         In the calendar editor, check every word, all replies, links and media, the destination account and
-        the time. You can schedule it only there.
+        the time. {scheduling
+          ? 'You can schedule it there, or in the chat with an app you let schedule.'
+          : 'You can schedule it only there.'}{' '}
         Opening the calendar won’t schedule or publish anything.
       </p>}
     </div>
@@ -412,7 +414,7 @@ const Overview: FC<{
       (heading ?? document.getElementById('assistant-heading'))?.focus();
     }
   }, [isValidating, data, error, focusAfterRead]);
-  const waiting = !isValidating && data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} review={review} />;
+  const waiting = !isValidating && data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} review={review} scheduling={data.scheduling} />;
   const selected = data?.on && handle && handle !== 'invalid' ? linkedDraft(data.waiting, handle) : undefined;
 
   return (

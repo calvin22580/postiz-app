@@ -1,5 +1,5 @@
 // OURS (2026-12-23): what an assistant connection saved and scheduled, scoped
-// by organisation (connector.schedule.ts).
+// by organisation (connector.schedule.service.ts).
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { ConnectorCaller } from './connector.caller';

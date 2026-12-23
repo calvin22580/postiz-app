@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConflictException, HttpException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
@@ -15,7 +16,7 @@ vi.mock('./connector.service', () => ({ ConnectorService: class {} }));
 
 import {
   CHANGED, ConnectorScheduleService, NOT_CONFIRMED, ONCE_ONLY, OTHER_CONNECTION, SCHEDULING_OFF,
-} from './connector.schedule';
+} from './connector.schedule.service';
 
 const org = 'org-1';
 const caller = { connectionId: 'connection-1', userId: 'user-1', token: 'kct1_example' };
@@ -100,6 +101,59 @@ function setup() {
 }
 
 describe('showing a draft for approval', () => {
+  it('reads back a formatted post and its replies as each platform gets them, with the settings as saved', async () => {
+    const s = setup();
+    const thumbnail = 'https://media.example.test/thumb.jpg';
+    s.post.content = '<p>Porch roofs &amp; gutters</p><p></p><p><strong>Free</strong> quotes</p>';
+    const reply = {
+      ...s.post, id: 'post-2', parentPostId: 'post-1', content: '<p>Call us</p>', delay: 5,
+      image: [{ id: 'clip-1', path: 'https://media.example.test/clip.mp4', thumbnail }],
+    };
+    s.calendar.getPostsByGroup.mockImplementation(async () => ({
+      group: s.post.group, posts: [s.post, reply], settings: { ...s.settings, trial: 'false' }, calendarCheck: 'f'.repeat(64), siblings: [],
+    }) as never);
+    const map = s.posts.mapTypeToPost.getMockImplementation()!;
+    s.posts.mapTypeToPost.mockImplementation(async (body: any) => {
+      const mapped = await map(body);
+      mapped.posts[0].settings = { ...mapped.posts[0].settings, __type: 'facebook', trial: true };
+      return mapped;
+    });
+    const shown = await s.show();
+    expect(shown).toMatchObject({
+      // the sender turns bold into bold letters that every platform shows
+      text: 'Porch roofs & gutters\n\n𝗙𝗿𝗲𝗲 quotes', openingWords: 'Porch roofs & gutters 𝗙𝗿𝗲𝗲 quotes',
+      replies: [{ text: 'Call us', delayMinutes: 5, attachments: [{ path: 'https://media.example.test/clip.mp4', thumbnail }] }],
+      settings: { post_type: 'post', trial: true },
+    });
+    expect(shown.settings).not.toHaveProperty('__type');
+    expect(s.repository.settledMedia).toHaveBeenCalledWith(org, [photo, 'https://media.example.test/clip.mp4', thumbnail]);
+    s.repository.settledMedia.mockResolvedValueOnce(new Set([photo, 'https://media.example.test/clip.mp4']));
+    expect((await s.show()).problems?.join()).toMatch(/not in the media library/);
+    await s.approve(shown);
+    expect(s.calendar.createPost.mock.calls[0][1].posts[0].value).toMatchObject([{ id: 'post-1' }, { id: 'post-2', delay: 5 }]);
+    s.post.state = 'DRAFT';
+    s.record.scheduledAt = null;
+    reply.content = '';
+    reply.image = [];
+    expect((await s.show()).problems?.join()).toMatch(/no words and no picture/);
+  });
+
+  it('refuses a group whose first post is not the one asked for', async () => {
+    const s = setup();
+    s.calendar.getPostsByGroup.mockResolvedValue({
+      group: s.post.group, posts: [{ ...s.post, id: 'post-9' }], settings: s.settings, calendarCheck: 'f'.repeat(64), siblings: [],
+    });
+    await expect(s.show()).rejects.toThrow(CHANGED);
+  });
+
+  it('blames the post only when its details were refused, not when they could not be read', async () => {
+    const s = setup();
+    s.posts.mapTypeToPost.mockRejectedValueOnce(new HttpException('settings.url must be a URL', 400));
+    expect((await s.show()).problems?.join()).toMatch(/details need checking/);
+    s.posts.mapTypeToPost.mockRejectedValueOnce(new Error('database unreachable'));
+    await expect(s.show()).rejects.toThrow('database unreachable');
+  });
+
   it('reads back the words as they will be posted, the time at home and a code, and schedules nothing', async () => {
     const { show, calendar, repository } = setup();
     const shown = await show();
@@ -126,6 +180,11 @@ describe('showing a draft for approval', () => {
     ['has an automation', s => { s.settings.automationId = 'a'; }, /automation/],
     ['has a picture that could still change', s => { s.repository.settledMedia.mockResolvedValue(new Set()); }, /not in the media library/],
     ['has a picture inside its words', s => { s.post.content = '<p>Hi <img src="https://x.test/a.png"></p>'; }, /not in the media library/],
+    ['would show its formatting codes', s => { s.post.content = 'Fish & chips<br>Open late'; }, /formatting codes showing/],
+    ['would show its tags', s => { s.post.content = '<strong>Sale</strong> on roofs'; }, /formatting codes showing/],
+    ['links to another post by its id', s => { s.post.content = 'Read more: (post:cm0abc)'; }, /links to another post/],
+    ['links to another post in its settings', s => { s.settings.url = '(post:cm0abc)'; }, /links to another post/],
+    ['makes another channel comment', s => { s.settings['plug--example-comment--active'] = true; }, /automation/],
     ['has settings the channel refuses', s => { s.posts.validatePosts.mockResolvedValue([{ valid: false, name: 'Page', settingsError: 'Pick a type' }]); }, /Pick a type/],
     ['has nothing in it', s => { s.post.content = ''; s.post.image = []; }, /no words and no picture/],
     ['belongs to a business without a plan', s => { s.plan.allowed = false; s.plan.reason = 'The trial has ended.'; }, /trial has ended/],
@@ -173,14 +232,16 @@ describe('scheduling an approved draft', () => {
       posts: [{ integration: { id: 'channel-1' }, group: 'group-1', calendarCheck: 'f'.repeat(64), calendarVersion: '2026-12-23T09:00:00.000Z',
         value: [{ id: 'post-1', content: 'Porch roofs & gutters', image: [{ path: photo }] }] }],
     });
+    const { approvalCode: _code, ...answer } = shown;
     expect(s.repository.claim).toHaveBeenCalledWith(org, 'post-1', 'connection-1', expect.objectContaining({
-      publishDate: s.post.publishDate, shownHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      publishDate: s.post.publishDate, shownHash: createHash('sha256').update(JSON.stringify(answer)).digest('hex'),
     }));
     expect(s.notifications.inAppNotification).toHaveBeenCalledExactlyOnceWith(org,
       expect.stringContaining('Claude scheduled a post'), expect.stringContaining('using the access given by owner@example.invalid'));
     expect(s.notifications.sendEmail.mock.calls.map((call: unknown[]) => call[0])).toEqual(['owner@example.invalid', 'partner@example.invalid']);
     const [[, , html]] = s.notifications.sendEmail.mock.calls as unknown as string[][];
     expect(html).toContain('Porch roofs &amp; gutters');
+    expect(html).toContain('owner@example.invalid can disconnect it');
     expect(html).toContain('https://app.example.test/connect-claude');
     expect(html).not.toMatch(/you approved/i);
     await expect(s.approve(shown)).rejects.toThrow(/already scheduled/);
@@ -234,6 +295,9 @@ describe('scheduling an approved draft', () => {
     await expect(s.approve(shown)).rejects.toThrow(ONCE_ONLY);
     s.repository.scheduledSince.mockResolvedValueOnce(31);
     await expect(s.approve(shown)).rejects.toThrow(/up to 30 posts a day/);
+    expect(s.record.scheduledAt).toBeNull();
+    s.repository.scheduledSince.mockRejectedValueOnce(new Error('database unreachable'));
+    await expect(s.approve(shown)).rejects.toThrow('database unreachable');
     expect(s.record.scheduledAt).toBeNull();
     expect(s.calendar.createPost).not.toHaveBeenCalled();
     s.repository.scheduledSince.mockResolvedValueOnce(30);

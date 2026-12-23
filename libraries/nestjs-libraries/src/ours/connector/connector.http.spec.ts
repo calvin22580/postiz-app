@@ -39,7 +39,7 @@ import { MediaStatusTool } from '@gitroom/nestjs-libraries/chat/tools/media.stat
 import { UploadFromUrlTool } from '@gitroom/nestjs-libraries/chat/tools/upload.from.url.tool';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ConnectorService } from './connector.service';
-import { ConnectorScheduleService } from './connector.schedule';
+import { ConnectorScheduleService } from './connector.schedule.service';
 import { getCaller } from './connector.caller';
 import { ConnectorRepository } from './connector.repository';
 import { bindMembership } from './connector.membership';
@@ -729,6 +729,9 @@ it('adds the two scheduling tools only to a connection approved for them, and na
   expect(JSON.stringify(saved)).toContain('first-draft');
   expect(scheduler.saved).toHaveBeenCalledExactlyOnceWith(business.id, caller, ['first-draft']);
   expect(getCaller()).toBeUndefined();
+  expect(await fixture.connector.overview(business.id, owner.id)).toMatchObject({
+    scheduling: true, connections: [{ choice: 'draft', schedule: true }],
+  });
   // Switched off by naming no business: still connected, and each call is refused by the service.
   vi.stubEnv('OURS_MCP_CONNECTOR_SCHEDULE', 'none');
   expect(await fixture.probe()).toBe(200);

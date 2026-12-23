@@ -1,5 +1,5 @@
 // OURS (2026-12-23): levels that may also schedule, for the businesses named in
-// OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.ts).
+// OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.service.ts).
 // OURS (2026-12-14): route each validated grant to its own tool set.
 // OURS: starts the assistant connector's routes (connector.config.ts). Called
 // from apps/backend/src/main.ts in place of upstream's startMcp (one marked
@@ -15,7 +15,7 @@
 // and our consent screen (frontend, CONSENT_PATH).
 import { randomUUID } from 'node:crypto';
 import { type ConnectorCaller, runWithCaller } from './connector.caller';
-import { ConnectorScheduleService } from './connector.schedule';
+import { ConnectorScheduleService } from './connector.schedule.service';
 import { catalogueNames, connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';

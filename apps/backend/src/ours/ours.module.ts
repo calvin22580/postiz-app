@@ -60,7 +60,7 @@ import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.serv
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
-import { ConnectorScheduleService } from '@gitroom/nestjs-libraries/ours/connector/connector.schedule';
+import { ConnectorScheduleService } from '@gitroom/nestjs-libraries/ours/connector/connector.schedule.service';
 import { ConnectorScheduleRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.schedule.repository';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
 import { PhotosController } from '@gitroom/backend/ours/photos.controller';

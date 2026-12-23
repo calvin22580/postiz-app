@@ -68,6 +68,12 @@ const isPlain = (content: string) => !/<\/?[a-z][\s\S]*>/i.test(content);
 const wordsSent = (provider: SocialProvider, content: string, settings: unknown) =>
   stripHtmlValidation(provider.editor, content, true, false, isPlain(content), provider.mentionFormat, !!provider.inlineImages?.(settings));
 
+// What a chat would show differently from what is posted. HTML outside a <p> is
+// sent with its codes showing, and a chat may tidy them away again.
+const showsCodes = (text: string) => /&(?:[a-z]+|#\d+|#x[\da-f]+);|<\/?[a-z][^>]*>/i.test(text);
+// Swapped for another post's live link as this one is sent (updateTags).
+const linksToPost = (part: unknown) => JSON.stringify(part).includes('(post:');
+
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 const openingOf = (text: string) => Array.from(oneLine(text)).slice(0, 80).join('') || '(no words)';
 
@@ -125,11 +131,15 @@ export class ConnectorScheduleService {
     const scheduledAt = new Date();
     const claimed = await this._repository.claim(orgId, id, caller.connectionId, {
       scheduledAt, publishDate: new Date(shown.publishesAtUtc), shownAt: new Date(Number(at)),
-      shownHash: createHash('sha256').update(draft.version).digest('hex'),
+      shownHash: createHash('sha256').update(JSON.stringify(shown)).digest('hex'),
     });
     if (!claimed) throw refused(ONCE_ONLY);
     const release = () => this._repository.release(orgId, id, caller.connectionId, scheduledAt);
-    if (await this._repository.scheduledSince(orgId, new Date(+scheduledAt - DAY)) > postsADay) {
+    const today = await this._repository.scheduledSince(orgId, new Date(+scheduledAt - DAY)).catch(async (e) => {
+      await release();
+      throw e;
+    });
+    if (today > postsADay) {
       await release();
       throw refused(`Nothing was scheduled. Assistants can schedule up to ${postsADay} posts a day for this business. ${IN_CALENDAR}`);
     }
@@ -193,7 +203,8 @@ export class ConnectorScheduleService {
     }));
     const problems = await this.problems(orgId, {
       when: main.publishDate, platform: channel.providerIdentifier, channelId: channel.id,
-      special: !!main.intervalInDays || !!automationId, settings, value, session,
+      // a "plug" makes another channel comment or repost once this one is out
+      special: !!main.intervalInDays || !!automationId || Object.keys(settings).some((key) => key.includes('plug-')), settings, value, session,
     });
 
     let body: CreatePostDto | undefined;
@@ -214,13 +225,16 @@ export class ConnectorScheduleService {
         body.posts[0].value.forEach((part, i) => {
           if (isPlain(value[i].content)) part.content = value[i].content;
         });
-      } catch {
+      } catch (e) {
+        if (!(e instanceof HttpException)) throw e;
         problems.push(`Some of its details need checking. ${IN_CALENDAR}`);
       }
     }
+    // As they will be saved: the check above also converts settings.
+    const { __type: _type, ...sent } = (body?.posts[0].settings ?? settings) as Record<string, unknown>;
     const parts = body?.posts[0].value ?? value;
     const [first, ...replies] = parts.map((part) => ({
-      text: wordsSent(provider, part.content, settings),
+      text: wordsSent(provider, part.content, sent),
       attachments: part.image.map(({ path, alt, thumbnail }) => ({
         path, ...(alt ? { alt } : {}), ...(thumbnail ? { thumbnail } : {}),
       })),
@@ -228,12 +242,18 @@ export class ConnectorScheduleService {
     if ([first, ...replies].some((part) => !part.text.trim() && !part.attachments.length)) {
       problems.push('It has no words and no picture.');
     }
+    if ([first, ...replies].some((part) => showsCodes(part.text))) {
+      problems.push(`Its words would be posted with formatting codes showing. Save it again as plain text, or in <p> paragraphs. ${IN_CALENDAR}`);
+    }
+    if (linksToPost([parts.map((part) => part.content), sent])) {
+      problems.push(`It links to another post, and that link is only filled in when it is sent. ${IN_CALENDAR}`);
+    }
     const shown = {
       id, channel: `${channelLabel(channel)} (${oneLine(provider.name)})`,
       publishesAt: this.localTime(main.publishDate), publishesAtUtc: main.publishDate.toISOString(),
       openingWords: openingOf(first.text), ...first,
       replies: replies.map((reply, i) => ({ ...reply, delayMinutes: value[i + 1].delay || 0 })),
-      settings: settings as Record<string, unknown>,
+      settings: sent,
     };
     // Every change in the calendar moves updatedAt, and internalId is the
     // account itself, whatever the channel is called.
@@ -298,7 +318,8 @@ export class ConnectorScheduleService {
     ];
     const actions = [
       ['To stop it, open the post in the calendar and delete it or save it as a draft:', day],
-      [`To stop ${app} scheduling, disconnect it under AI assistants in ${connectorName()}:`, reviewUrl()],
+      // each member sees and disconnects only their own apps
+      [`To stop ${app} scheduling, ${givenBy} can disconnect it under AI assistants in ${connectorName()}:`, reviewUrl()],
     ];
     const attempt = async (what: string, run: () => Promise<unknown>) => {
       let timer: NodeJS.Timeout | undefined;

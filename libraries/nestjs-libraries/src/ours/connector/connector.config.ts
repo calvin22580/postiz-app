@@ -141,7 +141,7 @@ export const registeredRedirect = (registered: string[], uri?: string) =>
     (URL.canParse(uri) && LOOPBACK.test(uri) && registered.some((r) => LOOPBACK.test(r) && r.replace(LOOPBACK, '$1') === uri.replace(LOOPBACK, '$1'))));
 
 // OURS (2026-12-23): letting an assistant schedule a draft after the owner
-// says yes in the chat (connector.schedule.ts). The server can't see the chat,
+// says yes in the chat (connector.schedule.service.ts). The server can't see the chat,
 // so this is a standing permission and only for the businesses named here, by
 // ID. There is no value for every business on purpose: our privacy policy
 // tells customers an assistant can never schedule.
@@ -151,10 +151,11 @@ export const schedulingBusinesses = (env: NodeJS.ProcessEnv = process.env) =>
 export const schedulingAllowed = (orgId: string, env: NodeJS.ProcessEnv = process.env) =>
   schedulingBusinesses(env).includes(orgId);
 
-// What the consent screen tells the owner, and connector.schedule.ts enforces.
+// What the consent screen tells the owner, and connector.schedule.service.ts enforces.
 export const SCHEDULING_LIMITS = { leastNoticeMinutes: 15, postsADay: 30 };
 
-// The platforms it works on, e.g. "facebook,instagram". None when unset. Never
-// tiktok, whose rules need the owner to use its own posting panel.
+// The platforms it works on, e.g. "facebook". None when unset. Leave out one
+// with its own posting panel or a charge for each post
+// (ours/docs/assistant-scheduling.md).
 export const schedulingPlatforms = (env: NodeJS.ProcessEnv = process.env) =>
   list(env.OURS_MCP_CONNECTOR_SCHEDULE_PLATFORMS);

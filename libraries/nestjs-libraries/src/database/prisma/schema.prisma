@@ -3063,7 +3063,7 @@ model OursPostSend {
 }
 
 // OURS (2026-12-23): a post saved by an assistant connection that may also
-// schedule (ours/connector/connector.schedule.ts), and when that connection
+// schedule (ours/connector/connector.schedule.service.ts), and when that connection
 // scheduled it. One row for each post: a connection can schedule only what it
 // saved itself, once. Ids, the app's name and a hash of what was shown, never
 // content.

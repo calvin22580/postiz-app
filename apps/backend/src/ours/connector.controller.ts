@@ -1,6 +1,6 @@
 // OURS (2026-12-12): the signed-in assistant screen and connected apps.
 // Only the calendar editor can schedule an assistant draft, except for the
-// businesses named in OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.ts).
+// businesses named in OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.service.ts).
 import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { displayedLogin } from './connector.consent';
 import { createHmac } from 'node:crypto';

@@ -33,12 +33,15 @@ the draft first. So this is a standing permission, and no message of ours says
 - a code that works for one version, one connection and one day
 - only drafts that connection saved itself, one go at each
 - at least 15 minutes ahead, up to 30 posts a day for the business
-- only the platforms named, never a repeating post or one with an automation
+- only the platforms named, never a repeating post, one with an automation or
+  a follow-up comment, or one that links to another post by its id
+- words that would be posted exactly as shown: a draft whose formatting codes
+  would show on the platform is refused
 - pictures and videos only from the media library, once finished processing,
   because a file elsewhere could change after it was shown
 - the email and the note each time, and a row in `ours_connector_post`: which
   connection, who allowed it, the app's name, when it was shown and scheduled,
-  and a hash of what was shown
+  and a hash of what was shown (the tool's answer, without the code)
 
 An app's name is whatever it called itself when it registered.
 
@@ -51,15 +54,16 @@ An app's name is whatever it called itself when it registered.
 
 To switch it on (Calvin's word first): set both in
 `ours/deploy/cloudflare/wrangler.jsonc`, deploy, then connect the assistant
-again and tick the box. Drafts saved by an older connection can't be scheduled
-by the new one: schedule them in the calendar, or delete them and save them
-again.
+again and tick the box. Drafts saved before that can't be scheduled from the
+chat: schedule them in the calendar, or delete them and save them again.
 
 To switch it off without cutting the connection, set the first setting to
 `none`: both tools then refuse. Removing it takes the levels away, so those
 connections have to sign in again. Posts already scheduled stay scheduled.
 Disconnecting the app stops it scheduling more; it doesn't stop posts already
-scheduled.
+scheduled. Only the member who connected an app can disconnect it. An owner who
+didn't can delete the post in the calendar, or remove that member from the team,
+which ends their connections.
 
 A deploy adds the `ours_connector_post` table even while this is off.
 

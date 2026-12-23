@@ -6,7 +6,7 @@
 // change posts unless OURS_ALLOW_DIRECT_POSTING=true. The one exception is our
 // own assistant connector, for the workspaces named in
 // OURS_MCP_CONNECTOR_SCHEDULE: it saves through the calendar's service
-// (connector.schedule.ts), so it doesn't pass through this check as MCP.
+// (connector.schedule.service.ts), so it doesn't pass through this check as MCP.
 import { HttpException } from '@nestjs/common';
 import { CreationMethod } from '@prisma/client';
 

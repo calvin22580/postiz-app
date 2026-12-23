@@ -4,7 +4,7 @@
 // OURS (2026-12-12): the assistant connector lists partial previews,
 // manages draft deletion and connections, and checks access to saves.
 // Scheduling belongs to the signed-in calendar editor, and to the few
-// connections approved for it (connector.schedule.ts).
+// connections approved for it (connector.schedule.service.ts).
 import { reviewHandle } from './connector.review';
 import { canSchedule } from './connector.grant';
 import { ConflictException, HttpException, Injectable } from '@nestjs/common';

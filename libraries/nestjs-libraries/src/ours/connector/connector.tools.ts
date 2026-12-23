@@ -1,5 +1,5 @@
 // OURS (2026-12-23): showDraftForApproval and scheduleApprovedDraft, only for
-// connections approved for scheduling (connector.schedule.ts).
+// connections approved for scheduling (connector.schedule.service.ts).
 // OURS (2026-12-21): plain errors only, checked calendar dates, a cap on long
 // lists and descriptions that state what each tool does (directory rules).
 // OURS (2026-12-20): integrationList names the business, says whether saving works
@@ -23,7 +23,7 @@
 // changing scheduled posts, customer groups and the in-app agent.
 import { reviewHandle } from './connector.review';
 import { getCaller } from './connector.caller';
-import type { ConnectorScheduleService } from './connector.schedule';
+import type { ConnectorScheduleService } from './connector.schedule.service';
 import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -31,7 +31,7 @@ import type { ToolReturn } from '@gitroom/nestjs-libraries/chat/agent.tool.inter
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
-import { connectorName, reviewUrl } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
+import { connectorName, reviewUrl, SCHEDULING_LIMITS } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 // Upstream tools offered with their own behaviour (in our words).
 export const CONNECTOR_UPSTREAM_TOOLS = [
@@ -477,7 +477,7 @@ const scheduleDraftTool = (deps: ConnectorToolDeps, scheduler: NonNullable<Conne
   description: `
 Schedules one draft to be posted publicly at its saved time. Use it only after the owner has seen that exact draft from showDraftForApproval in this chat and then replied with a clear yes. Never use it in the same turn as showDraftForApproval.
 Repeat the channel, publishesAt and openingWords exactly as showDraftForApproval returned them, so the owner can check them if their app asks before running this.
-It works for drafts this connection saved, at least 15 minutes ahead, once each. It cannot post at once, change a time or stop a scheduled post. ${connectorName(deps.env)} emails the owner each time.
+It works for drafts this connection saved, at least ${SCHEDULING_LIMITS.leastNoticeMinutes} minutes ahead, once each. It cannot post at once, change a time or stop a scheduled post. ${connectorName(deps.env)} emails the owner each time.
 `,
   mcp: {
     annotations: {
