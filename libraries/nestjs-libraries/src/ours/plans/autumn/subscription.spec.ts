@@ -495,19 +495,19 @@ describe('AutumnSubscription changes', () => {
 
   it('gives an admin who can start the terms to read first, with the date of the first payment', async () => {
     const { subscription } = service();
-    request.mockResolvedValue(reply(customer()));
+    request.mockImplementation(async () => reply(customer()));
     const trial = await subscription.overview(org, true);
     expect(trial).toMatchObject({ status: 'none', trialOffer: 14 });
     expect(trial.agreement?.key.join(' ')).toContain('your first payment of £29 is taken on 03/01/2027');
-    request.mockResolvedValue(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
+    request.mockImplementation(async () => reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
     expect((await subscription.overview(org, true)).agreement?.key.join(' ')).toContain('is taken today (20/12/2026)');
     // nothing to agree to: a team member, sales closed, or a plan already running
-    expect((await subscription.overview(org, false)).agreement).toBeNull();
+    expect(await subscription.overview(org, false)).toMatchObject({ current: true, agreement: null });
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
-    expect((await subscription.overview(org, true)).agreement).toBeNull();
+    expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
     vi.stubEnv('OURS_TRIAL_ONLY', 'false');
-    request.mockResolvedValue(reply(customer([paid()])));
-    expect((await subscription.overview(org, true)).agreement).toBeNull();
+    request.mockImplementation(async () => reply(customer([paid()])));
+    expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
   });
 
   it('cancels and keeps a plan whose last payment failed', async () => {

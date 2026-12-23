@@ -114,14 +114,11 @@ afterwards, every charge failed with "No such product".
    (`…/api/ours/stripe/webhook`), because its first one was seen by an agent.
    Its extra events are ignored under Autumn and are needed to go back, so
    leave them.
-6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
-   email that reminds customers 7 days before a free trial ends, with its link
-   to cancel, and check on the same page that the link is on. The terms promise
-   it. On the test side Stripe sends it only to the confirmed address of a team
-   member of the sandbox, and we haven't tried that, so the first real trial (D7)
-   is the first proof of it.
+6. In live Stripe, Settings, Billing, "Subscriptions and emails": leave **off** the
+   email that reminds customers 7 days before a free trial ends. Our own reminder
+   does it (`autumn-billing.md`, "Reminders"), and both would be two emails.
    Turn on the emails about failed payments, payments that need the bank's
-   approval and cards about to expire too, and under "Customer emails" the one
+   approval and cards about to expire, and under "Customer emails" the one
    about successful payments: our app emails nobody about those. Note whether
    finalised invoices are sent as well: a trial starts with a £0 invoice, and a
    new customer shouldn't get a second email about it. One yes from Calvin covers
@@ -250,8 +247,8 @@ afterwards, every charge failed with "No such product".
    with `main` (which now has D1's terms), run `node ours/site/build-pages.mjs`,
    commit what changes, merge it, deploy kanosena.com from `main` and read the
    homepage.
-9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the
-   reminder about 7 days before the first payment. If it doesn't come, email
+9. Keep D7's trial for at least 8 days: it is the first live proof that our
+   reminder arrives, 7 to 8 days before the first payment. If it doesn't come, email
    everyone on a trial by hand before theirs charges (few, while places are
    capped), and don't raise the number of places until it is fixed. After that
    Calvin cancels it, or keeps it to see the first automatic £29.
@@ -337,9 +334,8 @@ proved:
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
   needed no card, and Part B checks it reaches the live site.
-- **Stripe's reminder email before a trial ends**: on the test side Stripe sends
-  it only to a team member's address, which we haven't tried. A6 turns it on, and
-  D7 is its first proof.
+- **Our reminder email before a trial's first payment**, on the live site: D7 is
+  its first proof there. Stripe's own stays off (A6).
 - **Two plans on one customer.** On 22/12/2026, with Stripe's test cards, paying
   from two tabs never took two payments or started two trials: both tabs got the
   same Stripe page, and pressing "Choose Standard" over and over while a payment

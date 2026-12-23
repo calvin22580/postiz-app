@@ -140,8 +140,10 @@ Every minute the sweep takes the ones that are due, reads the plan from Autumn
 again, and emails the owner: the payment, the last one, the next one, the least
 they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
 that is cancelled, unpaid or closing, or for a trial from before the move, which
-never charges. One that can't be sent is tried again every half hour until the
-payment, and only one server can send it; one that goes later than promised is logged. **If the price ever goes
+never charges. One server takes each one (`claimReminder`), and it is due again
+half an hour later unless it was marked as sent, so a failure or a restart never
+loses one. In a rare case (the email was queued but the answer didn't come back)
+it goes twice. One that goes later than promised is logged. **If the price ever goes
 up**, the reminder must say what the last payment was and the difference: change
 `paymentReminder` with it.
 
@@ -398,8 +400,8 @@ end, unless they cancelled first (`card_required`, `on_end: bill`). The screen,
 the sign-up form and the terms all say so before a card is asked for. We
 email a reminder before the first payment ("Reminders"). Stripe can send one too,
 about 7 days before, with a link to cancel: a setting in its dashboard (Settings,
-Billing, Subscriptions and emails). It isn't needed once ours has been seen to
-work, and leaving it off saves people two emails (`go-live.md`). On the test side
+Billing, Subscriptions and emails). It stays off, so people get one email
+and not two; ours is watched on the first real trial (`go-live.md`, D9). On the test side
 Stripe only sends it to the address of one of the sandbox's own team members.
 
 A trial from before the move was promised no card and no charge. It is carried
