@@ -227,7 +227,8 @@ describe('AutumnNotices', () => {
       closure: vi.fn().mockResolvedValue(null),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
     };
-    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }) };
+    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }),
+      sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: vi.fn(() => true) };
     const notices = new AutumnNotices(repository as never, sender as never, sender as never);
     const warn = vi.spyOn(notices['logger'], 'warn').mockImplementation(() => undefined);
     return { repository, sender, notices, warn };
@@ -304,16 +305,20 @@ describe('AutumnNotices', () => {
     const row = { ...before('trialing', trialEnd, trialEnd), currency: 'gbp', planStartedAt: start, reminderFrom: null, reminderAt: new Date(+trialEnd - 7.5 * day), carriedTrialEndsAt: null };
     repository.find.mockResolvedValue(row as never);
     await notices.remind('org-1');
-    const [to, subject, html] = sender.sendEmail.mock.calls[0];
-    expect(to).toBe('jo@bakery.test');
+    // straight to the provider, keeping the address out of the logs
+    const [to, subject, html, , privately] = sender.sendEmailSync.mock.calls[0];
+    expect(sender.sendEmail).not.toHaveBeenCalled();
+    expect([to, privately]).toEqual(['jo@bakery.test', true]);
     expect(subject).toBe('Reminder: £29 will be taken on 05/01/2027 for Kanosena Standard');
     for (const words of ['your first payment of £29 is taken that day', 'You haven’t paid anything for this plan so far.',
       'The next payment after this one is on 05/02/2027.', 'the least you’ll pay in total is £29.',
       'cancel by the end of 04/01/2027', 'support@kanosena.com', 'href="https://app.example.test/plan"']) expect(html).toContain(words);
     expect(markReminded.mock.calls).toEqual([['org-1', trialEnd, null]]);
     expect(warn).not.toHaveBeenCalled();
-    // the sender isn't there: not marked as sent, so it is due again
-    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    // refused by the provider, or none set up: not marked as sent, so it is due again
+    sender.sendEmailSync.mockResolvedValueOnce(undefined as never);
+    await expect(notices.remind('org-1')).rejects.toThrow();
+    sender.hasProvider.mockReturnValueOnce(false);
     await expect(notices.remind('org-1')).rejects.toThrow();
     expect(markReminded).toHaveBeenCalledTimes(1);
     // late is better than never, and we're told
@@ -322,7 +327,7 @@ describe('AutumnNotices', () => {
     expect(markReminded).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('later than promised'));
     // nothing to do: too late, already sent, cancelled, unpaid, or not due until later
-    sender.sendEmail.mockClear();
+    sender.sendEmailSync.mockClear();
     vi.setSystemTime(+trialEnd + 1);
     await notices.remind('org-1');
     vi.setSystemTime(+trialEnd - 7 * 86_400_000);
@@ -336,7 +341,7 @@ describe('AutumnNotices', () => {
     repository.owner.mockResolvedValueOnce(null as never);
     await notices.remind('org-1');
     expect(markReminded).toHaveBeenCalledTimes(2);
-    expect(sender.sendEmail).not.toHaveBeenCalled();
+    expect(sender.sendEmailSync).not.toHaveBeenCalled();
   });
 
   it('compares a later payment with the last one', () => {
