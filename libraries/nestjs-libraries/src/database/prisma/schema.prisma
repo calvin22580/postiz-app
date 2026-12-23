@@ -2476,7 +2476,8 @@ model OursPhoto {
   height         Int
   // the latest touch-up asked for; null until the owner asks for one
   editKind       String?
-  // what to remove, in the owner's words (the "remove" touch-up only)
+  // what to remove or change, in the owner's words (the "remove" and "ask"
+  // touch-ups only)
   editNote       String?
   editStatus     OursPhotoEditStatus?
   // the latest finished touch-up and its kind (it stays while a new one
@@ -2495,6 +2496,13 @@ model OursPhoto {
   editCount      Int                  @default(0)
   // the version a post gets: the touch-up (true) or the original
   useEdited      Boolean              @default(false)
+  // words and the business's logo drawn over that version in posts, by us and
+  // without AI: the words, "top" or "bottom", "band" or "shade"; no words and
+  // no logo means nothing is drawn
+  wordsText      String?
+  wordsPlace     String?
+  wordsStyle     String?
+  wordsLogo      Boolean              @default(false)
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
