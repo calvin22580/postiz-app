@@ -13,6 +13,7 @@ const READING_SELECT = {
   learner: true,
   startedAt: true,
   finishedAt: true,
+  updatedAt: true,
   allowance: true,
 } satisfies Prisma.OursBusinessReadingSelect;
 

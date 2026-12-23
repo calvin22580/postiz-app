@@ -52,6 +52,7 @@ describe('what a page says about itself', () => {
     expect(writtenDay('## Our title\nOctober 12, 2026 · Sam', now)).toBe('2026-10-12');
     expect(writtenDay('Posted on 3rd March 2024', now)).toBe('2024-03-03');
     expect(writtenDay('10/12/2026', now)).toBeUndefined();
+    expect(writtenDay('12 novels 2024', now)).toBeUndefined();
     expect(writtenDay('We opened our doors on 4 May 2021 and have not looked back since that day.', now)).toBeUndefined();
     expect(writtenDay(`${'A line\n'.repeat(40)}1 May 2025`, now)).toBeUndefined();
   });
@@ -133,11 +134,32 @@ describe('what a page says about itself', () => {
     expect(text).not.toContain('Ignored');
   });
 
-  it('copes with hostile pages: thousands of styles, an endless title', () => {
+  it('copes with hostile pages: thousands of styles, names, buttons and menus, an endless title', () => {
+    const own = (html: string) => cleanHtml(html, 'https://a.example/', { ownWordsOnly: true });
     const started = Date.now();
-    expect(cleanHtml(`<p>Hello</p>${'<style>.a{color:red}</style>'.repeat(20_000)}<p>there</p>`, 'https://a.example/').text).toBe('Hello\nthere');
-    expect(cleanHtml(`<title>${'long '.repeat(50_000)}`, 'https://a.example/').title.length).toBeLessThanOrEqual(200);
-    expect(Date.now() - started).toBeLessThan(5000);
+    expect(own(`<p>Hello</p>${'<style>.a{color:red}</style>'.repeat(20_000)}<p>there</p>`).text).toBe('Hello\nthere');
+    expect(own(`<title>${'long '.repeat(50_000)}`).title.length).toBeLessThanOrEqual(200);
+    own(`<a href="/x">${'<i class="sr-only">a</i>'.repeat(5_000)}</a>`);
+    own('<span>aa</span><b>bb</b>'.repeat(5_000));
+    own('<p>x</p><i class="mini-cart"></i>'.repeat(5_000));
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+
+  it('cuts out styles only where there really is one', () => {
+    const own = (html: string) => cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text;
+    expect(own(`<p>${'İ'.repeat(20)}</p><STYLE media="all">.a{}</STYLE ><p>Words after it</p>`)).toMatch(/Words after it$/);
+    expect(own(`<script>add('<style>' + css + '</' + 'style>')</script><p>One</p><style>.a{}</style><p>Two</p>`)).toBe('One\nTwo');
+    expect(own('<!-- <style> --><p>One</p><style>.a{}</style><p>Two</p>')).toBe('One\nTwo');
+    expect(own('<style-guide>One</style-guide><style>.a{}</style>')).toBe('One');
+    // the profile's own reader is as it was
+    expect(cleanHtml(`<p>${'İ'.repeat(20)}</p><style>.a{}</style><p>Two</p>`, 'https://a.example/').text).toMatch(/Two$/);
+  });
+
+  it('keeps a chest of drawers, a page that slides over, and what is sold out', () => {
+    const own = (html: string) => cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text;
+    expect(own('<div class="product product_cat-chests-of-drawers"><p>Oak chest</p></div><article class="category-drawers"><p>Old pine</p></article>')).toBe('Oak chest\nOld pine');
+    expect(own('<div class="is-moved-by-drawer"><main><p>We mend chairs</p></main></div><div class="menu-drawer"><p>Shop all</p></div>')).toBe('We mend chairs');
+    expect(own('<h2>Bread class</h2><p>£45</p><p>Sold out</p>')).toBe('## Bread class\n£45\nSold out');
   });
 });
 
@@ -311,7 +333,10 @@ describe('choosing pages', () => {
     expect(second.text).toBe('The Al is cut high\n£240.00\nIn our own workshop\nMade for Al');
     // "500+" must not end up next to "Boilers fitted"
     const stats = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ text: `Menu\nAbout\nPrices\nAreas\nBlog\nHelp\n15,000+\n${n === 'e' ? 'Boilers fitted' : `Boilers fitted by ${n}`}\n500+\nBathrooms ${n}` }));
-    expect(dropRepeatedLines(stats)[4].text).toBe('15,000+\nBoilers fitted\n500+\nBathrooms e');
+    expect(dropRepeatedLines(stats)[4].text).toBe('Help\n15,000+\nBoilers fitted\n500+\nBathrooms e');
+    // nor a child's ticket next to "The Castle tour"
+    const tours = ['Castle', 'Harbour', 'Garden', 'Market', 'Museum', 'Ghost'].map((n) => ({ text: `The ${n} tour\nAdult\n£12\nStudent\n£10\nChild\n£6\nA walk round the ${n}` }));
+    expect(dropRepeatedLines(tours)[1].text).toBe('The Harbour tour\nChild\n£6\nA walk round the Harbour');
   });
 
   it('drops a banner from every page but the first, also with a price or a date in it', () => {
@@ -457,6 +482,38 @@ describe('reading a whole site', () => {
     });
     expect(paths(pages)).toEqual(['/', '/gallery/room', '/products/one', '/products/two']);
     expect(asked).toBe(2);
+  });
+
+  it('leaves a part alone when it asks for longer than we have', async () => {
+    const slow = vi.fn(() => new Response('slow', { status: 429, headers: { 'retry-after': '3600' } }));
+    const { pages } = await start({ '/': `${text('home')}<a href="/products/one">1</a><a href="/gallery/room">Room</a>`, '/gallery/room': text('room'), '/products/one': slow });
+    expect(paths(pages)).toEqual(['/', '/gallery/room']);
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't follow an address to a part robots.txt keeps to itself", async () => {
+    const hidden = vi.fn(() => new Response(text('hidden'), { headers: { 'content-type': 'text/html' } }));
+    const pages = { '/': `${text('home')}<a href="/about">About</a>`, '/about': to('/private/about'), '/private/about': hidden, '/robots.txt': 'User-agent: *\nDisallow: /private' };
+    expect((await start(pages)).skipped).toEqual([{ url: 'https://a.example/about', reason: 'robots.txt' }]);
+    expect(hidden).not.toHaveBeenCalled();
+    await expect(start({ ...pages, '/': to('/private/about') })).rejects.toThrow(/robots\.txt/);
+  });
+
+  it('knows an old post by its sitemap or its day, also when the homepage links to it', async () => {
+    const { pages } = await start({
+      '/': `${text('home')}<a href="/twenty-off-cakes">Cakes</a><a href="/our-open-day">Open day</a><a href="/weddings">Weddings</a>`,
+      '/sitemap.xml': '<sitemapindex><sitemap><loc>https://a.example/post-sitemap.xml</loc></sitemap></sitemapindex>',
+      '/post-sitemap.xml': '<urlset><url><loc>https://a.example/twenty-off-cakes</loc></url></urlset>',
+      '/twenty-off-cakes': text('cakes'),
+      '/our-open-day': `<p>5 February 2024</p>${text('open')}`,
+      '/weddings': text('weddings'),
+    });
+    expect(Object.fromEntries(pages.map((p) => [new URL(p.url).pathname, [p.kind, p.publishedOn]]))).toEqual({
+      '/': ['page', undefined],
+      '/twenty-off-cakes': ['post', undefined],
+      '/our-open-day': ['post', '2024-02-05'],
+      '/weddings': ['page', undefined],
+    });
   });
 
   it('takes no notice of articles on a site that calls every page one, but still finds its posts', async () => {

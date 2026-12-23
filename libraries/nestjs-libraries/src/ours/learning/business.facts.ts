@@ -7,7 +7,7 @@ import { createHash } from 'crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
-import { looksLikeInstruction, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { looksLikeInstruction, MONTH, monthNumber, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -81,10 +81,12 @@ export const factKey = (value: string) =>
 
 // Prices, offers, dates and credentials do the most harm when they are wrong,
 // so the owner says yes to each on its own, never in one go with others. A
-// claim to be qualified or insured counts, whatever kind of fact it came as.
-const CLAIM = /[£$€%]|\b(?:registered|certified|accredited|qualified|licensed|insured|award|guarantee)/i;
+// claim counts whatever kind of fact it came as: the words posts are checked
+// for ("free", "insured", "best"), and some more.
+const CLAIM = /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees)\b/i;
+const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null }) =>
-  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || CLAIM.test(f.value);
+  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || makesClaim(f.value);
 
 // These go out of date, so an old post is no source for them.
 const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
@@ -99,14 +101,19 @@ const newsEnds = (publishedOn: string | undefined, now: Date) =>
 // An event "on Thursday 11th February" is over after that day, even when the
 // page leaves the year out: it is the one nearest to when the page was written
 // or read.
-const DAY_AND_MONTH = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(\d{4}))?\b/gi;
+const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
+const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
 const eventEnds = (value: string, publishedOn: string | undefined, now: Date) => {
-  const named = [...value.matchAll(DAY_AND_MONTH)].pop();
+  const named = [...value.matchAll(DAY_AND_MONTH)]
+    .map((m) => (m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }))
+    // "up to 6 may join"
+    .filter((m) => m.month !== 'may')
+    .pop();
   if (!named) return undefined;
   const from = dayjs(publishedOn || today(now));
-  const years = named[3] ? [Number(named[3])] : [-1, 0, 1].map((n) => from.year() + n);
+  const years = named.year ? [Number(named.year)] : [-1, 0, 1].map((n) => from.year() + n);
   const [near] = years
-    .map((year) => dayjs(`${named[1]} ${named[2]} ${year}`))
+    .map((year) => dayjs(new Date(year, monthNumber(named.month) - 1, Number(named.day))))
     .filter((day) => day.isValid())
     .sort((a, b) => Math.abs(a.diff(from)) - Math.abs(b.diff(from)));
   return near?.format('YYYY-MM-DD');

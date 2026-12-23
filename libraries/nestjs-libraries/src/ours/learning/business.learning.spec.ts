@@ -107,7 +107,11 @@ describe('facts from a website', () => {
     expect(event('Winter fair, 5 to 9 January 2028').facts[0].trueUntil).toBe('2028-01-09');
     expect(event('Carols on 12th December').dropped).toEqual(['over']);
     expect(event('Open day on 3 March', { kind: 'post', publishedOn: '2026-02-01' }).dropped).toEqual(['over']);
-    expect(event('Toddler group every Friday at 10am').facts[0].trueUntil).toBeNull();
+    expect(event('Craft fair on February 6th at 12 Marchmont Road').facts[0].trueUntil).toBe('2027-02-06');
+    expect(event('Spring supper on the 1st of March').facts[0].trueUntil).toBe('2027-03-01');
+    ['Toddler group every Friday at 10am', 'Book club: 12 novels a year', 'Up to 6 may join each class', '6 decorating classes'].forEach((text) =>
+      expect([text, event(text).facts[0]?.trueUntil]).toEqual([text, null])
+    );
   });
 
   it('suggests the same thing once', () => {
@@ -125,6 +129,10 @@ describe('facts from a website', () => {
     expect(needsOwnYes({ category: 'credentials', value: 'Gas Safe registered' })).toBe(true);
     expect(needsOwnYes({ category: 'message', value: 'We are Gas Safe registered and fully insured' })).toBe(true);
     expect(needsOwnYes({ category: 'service', value: 'Classes, £45' })).toBe(true);
+    ['Half price haircuts for students', '20 per cent off for NHS staff', 'Buy one, get one free', 'Voted best bakery', 'Haircuts cost 20 pounds'].forEach((value) =>
+      expect([value, needsOwnYes({ category: 'service', value })]).toEqual([value, true])
+    );
+    expect(needsOwnYes({ category: 'service', value: 'Puncture repairs in 24 hours, 7 days a week' })).toBe(false);
     expect(needsOwnYes({ category: 'service', value: 'Classes', trueUntil: '2027-01-01' })).toBe(true);
     expect(needsOwnYes({ category: 'history', value: 'Opened in 2021' })).toBe(false);
   });
@@ -469,7 +477,7 @@ describe('a whole read', () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(t.plans.giveBack).toHaveBeenCalledTimes(1);
     // one that is running already isn't started or counted again
-    t.readings.get.mockResolvedValue({ status: 'READING', startedAt: new Date() });
+    t.readings.get.mockResolvedValue({ status: 'READING', startedAt: new Date(), updatedAt: new Date() });
     await t.service.start('org', 'user', 'https://93.184.216.34/');
     expect(t.plans.claim).toHaveBeenCalledTimes(2);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
@@ -479,7 +487,12 @@ describe('a whole read', () => {
   it('ends a read a restart cut off, and gives its allowance back once', async () => {
     vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
     const t = setUp();
-    const cutOff = { status: 'LEARNING', startedAt: new Date(Date.now() - 11 * 60 * 1000), allowance: '2026-12' };
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000);
+    const cutOff = { status: 'LEARNING', startedAt: ago(15), updatedAt: ago(11), allowance: '2026-12' };
+    // a long website takes longer than that, but keeps moving
+    t.readings.get.mockResolvedValueOnce({ ...cutOff, updatedAt: ago(1) });
+    expect(await t.service.overview('org')).toMatchObject({ reading: { status: 'LEARNING' } });
+    expect(t.readings.fail).not.toHaveBeenCalled();
     t.readings.get.mockResolvedValueOnce(cutOff).mockResolvedValue({ ...cutOff, status: 'FAILED' });
     expect(await t.service.overview('org')).toMatchObject({ on: true, reading: { status: 'FAILED' } });
     expect(t.plans.giveBack).toHaveBeenCalledWith('org', { metric: 'profileBuilds', period: '2026-12' });

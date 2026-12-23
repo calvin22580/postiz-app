@@ -49,9 +49,8 @@ const MAX_PAUSE_MS = 10_000;
 const SITE_TIME_MS = 5 * 60 * 1000;
 const MAX_SITEMAPS = 10;
 // How long a part of the site is left alone when it asks us to slow down
-// without saying for how long, and the longest we wait for one
+// without saying for how long
 const REST_MS = 60_000;
-const MAX_REST_MS = 120_000;
 // A site that keeps this many of its pages to itself isn't read much further
 const MAX_REFUSED = 500;
 // fewer characters than this is a page we couldn't really read
@@ -100,6 +99,8 @@ class SlowDownError extends CrawlError {
 
 const NOT_ALLOWED =
   'This website asks automated readers like ours not to read its homepage (robots.txt), so we have left it alone.';
+// why a page was skipped
+const ROBOTS = 'robots.txt';
 const NOT_OPENED = 'We could not open your homepage. Please check the address and try again.';
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -277,6 +278,10 @@ export class WebsiteCrawler {
     let country = false;
     let products = new Map<string, string>();
 
+    // another site's robots.txt is its own, and we don't read those anyway
+    let site = start;
+    const mayRead = (url: URL) => !sameSite(url, site) || robots.isAllowed(url.pathname + url.search);
+
     const open = async (address: URL) => {
       const url = country ? forOurCountry(address) : address;
       const clean = (page: { finalUrl: string; html: string }) => {
@@ -289,13 +294,14 @@ export class WebsiteCrawler {
       if (options.source && options.sourceFor !== 'empty') {
         return clean(await options.source.open(url));
       }
-      const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate, SITE_TIMEOUT_MS));
+      const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate, SITE_TIMEOUT_MS, mayRead));
       if (!options.source || own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url)) return own;
       return clean(await options.source.open(url));
     };
 
     let first = await open(start).catch((e) => {
       if (e instanceof UnsafeUrlError) throw e;
+      if ((e as Error).message === ROBOTS) throw new CrawlError(NOT_ALLOWED);
       throw new CrawlError(
         /^HTTP (401|403|429)$/.test((e as Error).message)
           ? 'Your website turned our reader away, which usually means it blocks automated visitors. You can tell us about your business yourself instead.'
@@ -323,6 +329,7 @@ export class WebsiteCrawler {
         throw new CrawlError(`That address takes visitors to ${siteKey(homeUrl.hostname)}. If that’s your website too, give us that address instead.`);
       }
       robots = await this.robots(homeUrl, fetchImpl, allowPrivate);
+      site = homeUrl;
       if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
     }
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
@@ -373,7 +380,7 @@ export class WebsiteCrawler {
       }
       const url = new URL(target.url);
       if (!robots.isAllowed(url.pathname + url.search)) {
-        skipped.push({ url: target.url, reason: 'robots.txt' });
+        skipped.push({ url: target.url, reason: ROBOTS });
         refused++;
         // the rest of the app gets its turn between checks
         await sleep(0);
@@ -387,6 +394,7 @@ export class WebsiteCrawler {
           skipped.push({ url: target.url, reason: 'left the site' });
           continue;
         }
+        if (!mayRead(page.finalUrl)) throw new CrawlError(ROBOTS);
         if (isBlogFront(page.finalUrl.pathname)) {
           page.links.forEach((l) => addresses.add(l, { posts: 'linked' }));
           // older posts are on the list's next pages
@@ -407,7 +415,8 @@ export class WebsiteCrawler {
         const never = neverPost(page.finalUrl.pathname);
         if (page.article && never) knowsArticles = false;
         const listed = target.kind === 'post' && !target.likely;
-        const seemsPost = (page.article && knowsArticles) || (target.kind === 'post' && !!day);
+        // a page the homepage links to may be a post too, when it shows its day
+        const seemsPost = (page.article && knowsArticles) || (target.kind === 'post' && !!day) || (target.onHome && !!writtenDay(page.text));
         const kind = listed || (seemsPost && !never) ? 'post' : 'page';
         addresses.read(target.url, kind);
         if (kind === 'page' && isOver(page.text)) {
@@ -520,11 +529,19 @@ export class WebsiteCrawler {
     }
   }
 
-  private async fetchPage(url: URL, fetchImpl: FetchLike, allowPrivate: boolean, timeoutMs = TIMEOUT_MS) {
-    const res = await this.request(url, fetchImpl, allowPrivate, 'text/html', timeoutMs);
+  private async fetchPage(
+    url: URL,
+    fetchImpl: FetchLike,
+    allowPrivate: boolean,
+    timeoutMs = TIMEOUT_MS,
+    mayRead?: (url: URL) => boolean
+  ) {
+    const res = await this.request(url, fetchImpl, allowPrivate, 'text/html', timeoutMs, mayRead);
     if (res.status === 429) {
-      const asked = Number(res.headers.get('retry-after')) * 1000;
-      throw new SlowDownError(Math.min(MAX_REST_MS, asked > 0 ? asked : REST_MS));
+      const after = res.headers.get('retry-after') || '';
+      // in seconds, or until when
+      const asked = Number(after) * 1000 || Date.parse(after) - Date.now();
+      throw new SlowDownError(asked > 0 ? asked : REST_MS);
     }
     if (!res.ok) {
       throw new CrawlError(`HTTP ${res.status}`);
@@ -542,7 +559,9 @@ export class WebsiteCrawler {
     fetchImpl: FetchLike,
     allowPrivate: boolean,
     accept: string,
-    timeoutMs = TIMEOUT_MS
+    timeoutMs = TIMEOUT_MS,
+    // whether robots.txt lets us follow a redirect there
+    mayRead?: (url: URL) => boolean
   ) {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -565,6 +584,7 @@ export class WebsiteCrawler {
           if (!['http:', 'https:'].includes(current.protocol)) {
             throw new CrawlError('redirected away from the web');
           }
+          if (mayRead && !mayRead(current)) throw new CrawlError(ROBOTS);
           continue;
         }
         Object.defineProperty(res, 'url', { value: current.toString() });

@@ -96,11 +96,11 @@ export class BusinessLearningService {
     };
   }
 
-  // A read stuck for too long (for example after a restart) counts as
-  // failed, so the owner can try again.
+  // A read that hasn't moved for too long (for example after a restart)
+  // counts as failed, so the owner can try again. Every page moves it.
   private async settle(orgId: string) {
     const reading = await this._businessReadingRepository.get(orgId);
-    if (!reading || !isRunning(reading) || Date.now() - reading.startedAt.getTime() <= STALE_AFTER_MS) {
+    if (!reading || !isRunning(reading) || Date.now() - reading.updatedAt.getTime() <= STALE_AFTER_MS) {
       return reading;
     }
     const { count } = await this._businessReadingRepository.fail(orgId, reading.startedAt, TOO_LONG);

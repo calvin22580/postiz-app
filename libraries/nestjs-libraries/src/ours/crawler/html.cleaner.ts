@@ -90,6 +90,9 @@ const NOT_ITS_OWN_WORDS = [
   '[rel="author"]',
 ].join(',');
 
+// What only the page itself has
+const THE_PAGE = 'h1, main, article';
+
 // What opens over a page or slides in from its side: the basket, the search
 // box, the menu.
 const SLIDES_IN = [
@@ -97,8 +100,8 @@ const SLIDES_IN = [
   '[role="navigation"]',
   '[role="search"]',
   '[role="menu"]',
-  '[class*="drawer" i]:not(html):not(body):not(main)',
-  '[id*="drawer" i]:not(html):not(body):not(main)',
+  '[class*="drawer" i]:not(html):not(body):not(main):not(article):not([class*="drawers" i]):not([class*="product_cat" i])',
+  '[id*="drawer" i]:not(html):not(body):not(main):not(article)',
   '[class*="mini-cart" i]',
   '[class*="minicart" i]',
   '[id*="minicart" i]',
@@ -134,7 +137,7 @@ const NOT_THIS_PRICE = [
 
 // Words on buttons and stars, which say nothing about the business either
 const SCREEN_WORDS =
-  /^([^\p{L}\p{N}]*|(- |## )?(add to (basket|cart|bag)|(my )?(basket|cart|bag|account)|(log|sign) ?(in|up|out)|no account yet|create an account|(find out|read|learn) more( here)?|size guide|choose your size|in this article|posted by|rated [\d.]+ out of 5|[£$€]?0(\.00)?|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to (main )?content|(back|scroll) to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
+  /^([^\p{L}\p{N}]*|(- |## )?(add to (basket|cart|bag)|(my )?(basket|cart|bag|account)|(log|sign) ?(in|up|out)|no account yet|create an account|(find out|read|learn) more( here)?|size guide|choose your size|in this article|posted by|rated [\d.]+ out of 5|[£$€]?0(\.00)?|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to (main )?content|(back|scroll) to top|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
 // A whole sentence that a page says twice is there for two screen sizes
 const TWICE_CHARS = 40;
 
@@ -205,25 +208,39 @@ export const pageDate = (raw: unknown, now = new Date()): string | undefined => 
   return at;
 };
 
+// Taking an element out of a long page means counting everything before it, so
+// thousands of them take minutes. Emptied, it says just as little.
+const emptied = (el: Element) => {
+  el.textContent = '';
+  el.getAttributeNames().forEach((name) => el.removeAttribute(name));
+};
+
 const ARTICLE_TYPE = /(^|\W)(blogposting|newsarticle|article)$/i;
 
 // Styles are thrown away anyway, and a page with thousands of them takes
-// minutes to parse. Cut out without a regular expression that could run away.
+// minutes to parse. "<style>" inside a script, a comment or a title isn't one.
+// Goes through the page once, with nothing that could run away.
 const withoutStyles = (html: string) => {
-  const lower = html.toLowerCase();
+  const opens = /<(style|script|title|textarea)(?=[\s>])|<!--/gi;
   let out = '';
-  let at = 0;
-  for (;;) {
-    const from = lower.indexOf('<style', at);
-    const to = from === -1 ? -1 : lower.indexOf('</style>', from);
-    if (to === -1) return out + html.slice(at);
-    out += html.slice(at, from);
-    at = to + '</style>'.length;
+  let kept = 0;
+  for (let open = opens.exec(html); open; open = opens.exec(html)) {
+    const closes = open[1] ? new RegExp(`</${open[1]}\\s{0,20}>`, 'gi') : /-->/g;
+    closes.lastIndex = open.index;
+    if (!closes.exec(html)) break;
+    if (open[1]?.toLowerCase() === 'style') {
+      out += html.slice(kept, open.index);
+      kept = closes.lastIndex;
+    }
+    opens.lastIndex = closes.lastIndex;
   }
+  return out + html.slice(kept);
 };
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTH = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\\.?';
+export const MONTH =
+  '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+export const monthNumber = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
 const WRITTEN_DAY = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH},?\\s+(\\d{4})\\b|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i');
 const DAY_LINES = 25;
 const DAY_LINE_CHARS = 60;
@@ -236,7 +253,7 @@ export const writtenDay = (text: string, now = new Date()) => {
     const m = line.length <= DAY_LINE_CHARS ? line.match(WRITTEN_DAY) : null;
     if (!m) continue;
     const [day, month, year] = m[1] ? [m[1], m[2], m[3]] : [m[5], m[4], m[6]];
-    const at = `${year}-${String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+    const at = `${year}-${String(monthNumber(month)).padStart(2, '0')}-${day.padStart(2, '0')}`;
     if (pageDate(at, now)) return at;
   }
   return undefined;
@@ -274,7 +291,7 @@ const articleDetails = (doc: Document) => {
 
 export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions = {}): CleanedPage => {
   // a console of its own, so a page's broken styles don't end up in our logs
-  const dom = new JSDOM(withoutStyles(html), { url: pageUrl, virtualConsole: new VirtualConsole() });
+  const dom = new JSDOM(options.ownWordsOnly ? withoutStyles(html) : html, { url: pageUrl, virtualConsole: new VirtualConsole() });
   const doc = dom.window.document;
   const details = articleDetails(doc);
 
@@ -319,31 +336,36 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     doc.querySelectorAll('[class*="price" i] [aria-hidden="true"]').forEach((el) => el.removeAttribute('aria-hidden'));
     // a picture that links to a product often has its name for screen readers
     // only, and without it a list of prices says nothing
-    doc.querySelectorAll('a[href] .visually-hidden, a[href] .sr-only').forEach((el) => {
-      if (tidy(el.closest('a')?.textContent || '') === tidy(el.textContent || '')) el.removeAttribute('class');
+    doc.querySelectorAll('a[href]').forEach((a) => {
+      const [name, another] = [...a.querySelectorAll('.visually-hidden, .sr-only')];
+      if (name && !another && tidy(a.textContent || '') === tidy(name.textContent || '')) name.removeAttribute('class');
     });
   }
-  doc.querySelectorAll(STRIP).forEach((el) => el.remove());
+  const drop = options.ownWordsOnly ? emptied : (el: Element) => el.remove();
+  doc.querySelectorAll(STRIP).forEach(drop);
   if (options.ownWordsOnly) {
-    doc.querySelectorAll(NOT_ITS_OWN_WORDS).forEach((el) => el.remove());
-    doc.querySelectorAll('blockquote').forEach((el) => (el.closest('figure') || el).remove());
-    doc.querySelectorAll(SLIDES_IN).forEach((el) => el.remove());
-    doc.querySelectorAll(NOT_THIS_PRICE).forEach((el) => el.remove());
-    // "Shipping" and "Returns" next to each other on the screen, not one word
+    doc.querySelectorAll(NOT_ITS_OWN_WORDS).forEach(drop);
+    doc.querySelectorAll('blockquote').forEach((el) => drop(el.closest('figure') || el));
+    doc.querySelectorAll(SLIDES_IN).forEach((el) => {
+      // some sites put the whole page in one
+      if (!el.querySelector(THE_PAGE)) drop(el);
+    });
+    doc.querySelectorAll(NOT_THIS_PRICE).forEach(drop);
+    // "Shipping" and "Returns" next to each other on the screen, not one word.
+    // The space goes inside: between them, it takes ages on a long page
     doc.querySelectorAll('a, span, strong, b, em').forEach((el) => {
       const next = el.nextSibling;
-      if (next?.nodeType === 1 && (el.textContent || '').length > 1 && (next.textContent || '').length > 1) el.after(' ');
+      if (next?.nodeType === 1 && (el.textContent || '').length > 1 && (next.textContent || '').length > 1) el.append(' ');
     });
     doc.querySelectorAll('form').forEach((el) => {
-      // some sites put the whole page in one
-      if (!el.querySelector('h1, main, article')) el.remove();
+      if (!el.querySelector(THE_PAGE)) drop(el);
     });
     doc.querySelectorAll('a[href]').forEach((el) => {
-      if (SHARE_LINK.test(el.getAttribute('href') || '')) el.remove();
+      if (SHARE_LINK.test(el.getAttribute('href') || '')) drop(el);
     });
   }
   doc.querySelectorAll('[style]').forEach((el) => {
-    if (HIDDEN_STYLE.test(el.getAttribute('style') || '')) el.remove();
+    if (HIDDEN_STYLE.test(el.getAttribute('style') || '')) drop(el);
   });
 
   doc.querySelectorAll('[data-cfemail]').forEach((el) => {

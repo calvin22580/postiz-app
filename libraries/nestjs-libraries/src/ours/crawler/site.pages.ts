@@ -254,6 +254,7 @@ export class SiteAddresses {
       if (!waiting) return;
       waiting.changedOn ??= from.changedOn;
       waiting.inHand ||= !!from.inHand;
+      if (from.posts === 'listed' && !listing) Object.assign(waiting, { kind: 'post', likely: false });
       if (from.posts === 'linked' && !listing) this.likelyPost(waiting);
       return;
     }
@@ -469,7 +470,9 @@ export const dropRepeatedLines = <T extends { text: string }>(pages: T[]): T[] =
       while (to + 1 < lines.length && !own[to + 1]) to++;
       if (to - from < SHORT_RUN && lines.slice(from, to + 1).some(isFigure)) keep.fill(true, from, to + 1);
       if (from > 0 && (isFigure(lines[from]) || isFigure(lines[from - 1]))) keep[from] = true;
-      if (to + 1 < lines.length && (isFigure(lines[to]) || isFigure(lines[to + 1]))) keep[to] = true;
+      if (to + 1 < lines.length && isFigure(lines[to + 1])) keep[to] = true;
+      // the last price of a list, with what it is for: the next line isn't
+      if (to + 1 < lines.length && isFigure(lines[to])) keep.fill(true, Math.max(from, to - 1), to + 1);
       from = to;
     }
     // on most pages it is a banner or the basket, also with a number in it

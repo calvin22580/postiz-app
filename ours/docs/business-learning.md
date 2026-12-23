@@ -8,7 +8,7 @@ On **What we've learned** (`/learned`), above the lessons from brand memory:
 
 1. They give their website address and confirm that it is theirs, or that they may let us read it. Nothing is read before that.
 2. They watch it being read, page by page. They can leave and come back.
-3. **"Here's what we've learned about you."** The facts come in groups, one open at a time. Each shows the page it came from and the exact words. They say yes, change it, or "not right". Most groups can be answered in one go. Prices, offers, dates and credentials each need their own yes, and they can give the last day one of those is true.
+3. **"Here's what we've learned about you."** The facts come in groups, one open at a time. Each shows the page it came from and the exact words. They say yes, change it, or "not right". Most groups can be answered in one go. Prices, offers, dates, credentials and other claims ("free", "best", "insured") each need their own yes, and they can give the last day one of those is true.
 4. How they already sound, as lessons with the passages that show it, next to the lessons from their own edits.
 5. They can add a fact in their own words, and paste in posts they're proud of.
 
@@ -36,7 +36,7 @@ Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profi
 3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. News always ends: on the day the page gives, or 60 days after it was published or read. A lesson needs two real quotes.
 4. **Write**: confirmed facts go to the caption and blog writers beside the profile's facts, marked `learned`. The hard rules let a caption use a learned fact only when it names it.
 
-A read uses one website read from the plan (`profileBuilds`) and gives it back if it fails. A read stuck for more than 10 minutes counts as failed. Everything is deleted with the account.
+A read uses one website read from the plan (`profileBuilds`) and gives it back if it fails. A read that hasn't moved for 10 minutes counts as failed. Everything is deleted with the account.
 
 ## Settings
 
