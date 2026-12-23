@@ -27,8 +27,8 @@ export const REMINDER_DAYS = { first: 8, last: 5 };
 
 export type PlanSection = { heading: string; lines: string[] };
 export type PlanAgreement = {
-  // the day all its dates count from, sent back when the plan is started
-  day: string;
+  // the dates its words count from, sent back when the plan is started
+  dates: string;
   // the key information, always in view next to the button that starts the plan
   key: string[];
   // everything else, one click away, then sent by email
@@ -51,6 +51,11 @@ export const daysAfter = (date: Date, days: number) => onCalendar(date, (day) =>
 // The last moment to cancel for a full refund: the end of the 14th day after
 // the day of the first payment (or of starting).
 export const refundEnds = (from: Date) => onCalendar(from, (day) => day.add(REFUND_DAYS, 'day').endOf('day'));
+
+// Compared when the plan starts. The first payment as well as the day it
+// starts: near a clock change the two don't move on at the same midnight.
+export const agreedDates = (starts: Date, firstPayment: Date | null) =>
+  [starts, ...(firstPayment ? [firstPayment] : [])].map(planDate).join(' ');
 
 export const standardPrice = (currency: string) => {
   const { locale, vatRegistered } = pricingDisplay();
@@ -222,5 +227,5 @@ export function planAgreement(
       lines: [`${name} is a service of ${companyLine()}`, `Email: ${email}`],
     },
   ];
-  return { day: planDate(starts), key, full };
+  return { dates: agreedDates(starts, firstPayment), key, full };
 }
