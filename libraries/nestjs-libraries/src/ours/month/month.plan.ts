@@ -17,8 +17,10 @@ export const MONTH_IDEAS = 14;
 export const MONTH_VIDEOS = 3;
 export const MONTH_VIDEOS_WITH_VIDEO_CHANNEL = 6;
 export const MONTH_MAX_PLATFORMS = 3;
-// what the owner is asked at the end of it, at most
+// what the owner is asked at the end of it, at most, and what is shown as
+// waiting for them
 export const MONTH_QUESTIONS = 5;
+export const MONTH_HELD = 8;
 
 // Off unless OURS_MONTH is "true".
 export const isMonthEnabled = (env: NodeJS.ProcessEnv = process.env) =>
@@ -33,7 +35,7 @@ const VIDEO_PLATFORM_LIST = [
     time: '18:00',
     maxLength: 2200,
     providers: ['tiktok'],
-    style: 'the words under the video: one or two short sentences that name the subject again and add to it, then up to three hashtags.',
+    style: 'the words under the video: one or two short sentences that make sense to people who haven’t played it. They name the subject (the dog, the boiler) and say one thing the video doesn’t, then up to three hashtags.',
     maxHashtags: 5,
     noLinks: true,
   },
@@ -106,7 +108,7 @@ export type MonthTime = (typeof MONTH_TIMES)[number]['key'];
 // Why people follow a business, which settles how much its posts say. The
 // planner decides from its facts and its earlier posts.
 export const MONTH_FOLLOWED = [
-  { key: 'help', hint: 'they want something done, made, fixed, taught, booked or bought, so they stop for what to do, what it costs, what is on and how to get it. Most small businesses are this' },
+  { key: 'help', hint: 'they want a thing done, made, fixed, taught, booked or bought, so they stop for what to do, what it costs, what is on and how to get it. Most small businesses are this' },
   { key: 'company', hint: 'they would follow it if they never bought a thing, for the joke, the thought or the odd fact, or because they love the brand for itself. Its own posts are mostly that already, even the ones that name a product' },
 ] as const;
 
@@ -137,6 +139,13 @@ export interface MonthPastPost {
 export interface MonthRefusal {
   text: string;
   why: string;
+}
+
+// What was left out of a month because something is missing, and what the owner
+// has to say or send before it can go out.
+export interface MonthHeld {
+  what: string;
+  needs: string;
 }
 
 // Something the business has said about itself, or a UK date. The same shape
@@ -217,6 +226,8 @@ export interface Month {
   ideas: MonthIdea[];
   // the drawings its cards name, as SVG (month.card.ts rebuilds it safely)
   drawings: { shows: string; svg: string }[];
+  // what is waiting for the owner, shown next to the month
+  held: MonthHeld[];
   // things only the owner knows that would make the next month better
   questions: string[];
 }

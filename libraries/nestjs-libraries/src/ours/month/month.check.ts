@@ -23,6 +23,7 @@ import {
   MONTH_DAYS,
   MONTH_FOLLOWED,
   MONTH_FORMATS,
+  MONTH_HELD,
   MONTH_IDEAS,
   MONTH_KINDS,
   MONTH_QUESTIONS,
@@ -58,6 +59,8 @@ export interface MonthRules {
   pastPosts?: MonthPastPost[];
   // posts the owner turned down before
   refused?: MonthRefusal[];
+  // posts of ours that went down well before
+  liked?: string[];
   // the month's first Monday, YYYY-MM-DD
   from: string;
 }
@@ -70,6 +73,8 @@ const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
 // the share of a month's ideas that give the reader something: 8 of 14
 const GIVING = 0.55;
+// how many of a helpful month's ideas are people, local words and jokes
+const LIFE = 4;
 const POINTS_MAX = 5;
 const POINT_LENGTH_MAX = 48;
 
@@ -128,6 +133,10 @@ const isHeadline = (post: string, names = new Set<string>()) => {
   const capitals = words.filter((w) => /^\p{Lu}\p{Ll}/u.test(w));
   return words.length > 3 && first.split(',').length < 3 && capitals.length > words.length * 0.75;
 };
+
+// The habits of a writer with many clients, which every business would share.
+const STAND_INS = /\b(?:some|every|no)body\b|\bsomeone\b|\bno one\b/i;
+const JOINED_WITH_SO = /(?<!\bor )\bso (?:i|we|you|he|she|it|they|there|the|this|that['’]s|if|when|your|our|my)\b|[,;] so (?!that|far|much|many|long|good|close)\p{L}/iu;
 
 // steps, or a list
 const LISTED = /^\s*(?:\d+[.)]|[-•*✅])\s*\S.*\n+\s*(?:\d+[.)]|[-•*✅])/m;
@@ -385,19 +394,19 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
   );
 };
 
-const pieceProblems = (idea: MonthIdea, rules: MonthRules, refused: { said: Set<string>; why: string }[]): MonthProblem[] => {
+const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
     problems.push({ key: pieceKey(idea, part), problem, hard });
 
-  // half the words of a post that was turned down is a second try at it, and
-  // nearly all of them is the same post
+  // half the words of an earlier post is a second try at it, and nearly all of
+  // them is the same post, which can't go out when it was turned down
   const pieces = [...idea.posts.map((p) => [p.platform, p.text]), [idea.picture ? PICTURE_KEY : VIDEO_KEY, cardsOf(idea).map(cardText).join('\n')]];
-  for (const [part, words] of refused.length ? pieces : []) {
+  for (const [part, words] of before.length ? pieces : []) {
     const said = pairsOf(words);
-    for (const r of refused) {
-      const again = [...r.said].filter((pair) => said.has(pair)).length / Math.max(1, r.said.size);
-      if (again > 0.5) add(part, `says much the same as a post that was turned down: ${r.why}`, again > 0.8);
+    for (const b of before) {
+      const again = [...b.said].filter((pair) => said.has(pair)).length / Math.max(1, b.said.size);
+      if (again > 0.5) add(part, `says much the same as ${b.problem}`, b.never && again > 0.8);
     }
   }
 
@@ -549,7 +558,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   if (about.length < MONTH_IDEAS * 0.5) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
   const unused = points.filter((f) => !used.has(f.id));
   if (unused.length && points.length <= MONTH_IDEAS) {
-    add('month', `no post uses: ${unused.map((f) => f.id).join(', ')}`);
+    add('month', `no post uses: ${unused.map((f) => f.id).join(', ')}, which is right for anything held for the owner`);
   }
 
   const passed = rules.facts.filter((f) => f.field === SEASONAL_FIELD && !used.has(f.id));
@@ -560,7 +569,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const tells = (i: MonthIdea, f: MonthFact) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)].includes(f.id);
   for (const f of news) {
     const first = ideas.find((i) => tells(i, f));
-    if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone, can't be announced yet or is in your questions`);
+    if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone, can't be announced yet or is held for the owner`);
     const start = f.trueFrom! > rules.from ? f.trueFrom! : rules.from;
     if (first && dateOfDay(rules.from, first.day) > dateOfDay(start, 1)) {
       add('month', `${f.id} is the owner's news from ${f.trueFrom}, and is first told on ${dateOfDay(rules.from, first.day)}: too late for something that happened, fine for something on sale`);
@@ -571,7 +580,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   for (const f of rules.facts.filter((x) => x.trueUntil && x.trueUntil > dateOfDay(rules.from, 2) && x.trueUntil <= dateOfDay(rules.from, MONTH_DAYS + 6))) {
     const by = ideas.filter((i) => tells(i, f));
     // news small enough for one channel is told once
-    if (by.length > 1 || (f.trueFrom && by[0]?.posts.length === 1)) continue;
+    if (f.trueFrom && by.length === 1 && by[0].posts.length === 1) continue;
+    if (by.length > 1) {
+      if (!by.some((i) => i.factIds[0] === f.id)) add('month', `${f.id} ends on ${f.trueUntil}, and ${by.map((i) => i.id).join(' and ')} only mention it; if people have to act on it, that day needs a post of its own`);
+      continue;
+    }
     add('month', `${f.id} ends on ${f.trueUntil}, and ${by.length ? `only ${by[0].id}` : 'no idea'} mentions it; twice is better if people have to act on it`);
   }
 
@@ -584,6 +597,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const tips = ideas.filter((i) => i.kind === 'useful' || i.kind === 'answer');
   const enoughTips = forHelp ? 5 : 4;
   if (tips.length > enoughTips) add('month', `${tips.length} ideas are advice; ${enoughTips} are enough`);
+  const anyones = tips.filter((i) => !about.includes(i));
+  if (anyones.length) add('month', `advice that starts from nothing this business does, sells or knows: ${anyones.map((i) => i.id).join(', ')}`);
+  // a page of nothing but tips and services is a manual
+  const life = ideas.filter((i) => i.kind === 'people' || i.kind === 'chat');
+  if (forHelp && ideas.length >= MONTH_IDEAS && life.length < LIFE) add('month', `${life.length} ideas are about people or only for talking; at least ${LIFE} keep a page of help worth following`);
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
   }
@@ -685,6 +703,8 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     often('give a way to get in touch', 1 / 3, (p) => reach.some((r) => p.includes(r)));
     often('give a price', 2 / 5, (p) => /[£€$]\s?\d/.test(p));
     often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
+    often('talk about "someone", "everybody" or "nobody"', 1 / 6, (p) => STAND_INS.test(p));
+    often('join what they say with "so"', 1 / 5, (p) => JOINED_WITH_SO.test(p));
     if (!info.videoOnly) often('are over 80 words with no steps or list in them', 1 / 4, (p) => wordsOf(withoutTags(p)).length > 80 && !LISTED.test(p));
     for (const p of posts.filter((x) => isHeadline(x.text, names))) add(p.key, 'is typed like a headline, with no article to click');
     if (ideas.length >= MONTH_IDEAS && !info.videoOnly && posts.length < 10) add('month', `only ${posts.length} posts on ${platform}`);
@@ -706,8 +726,14 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
 };
 
 export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] => {
-  const refused = (rules.refused || []).map((r) => ({ said: pairsOf(withoutTags(r.text)), why: r.why })).filter((r) => r.said.size);
-  return [...month.ideas.flatMap((idea) => pieceProblems(idea, rules, refused)), ...wholeMonthProblems(month, rules)];
+  const before = [
+    ...(rules.refused || []).map((r) => ({ text: r.text, problem: `a post that was turned down: ${r.why}`, never: true })),
+    ...(rules.liked || []).map((text) => ({ text, problem: 'a post they have already had', never: false })),
+  ]
+    .map((b) => ({ ...b, said: pairsOf(withoutTags(b.text)) }))
+    // "Morning all!" is a greeting, not a post
+    .filter((b) => b.said.size > (b.never ? 0 : 4));
+  return [...month.ideas.flatMap((idea) => pieceProblems(idea, rules, before)), ...wholeMonthProblems(month, rules)];
 };
 
 // Pieces that still break a hard rule are taken out: a post on its own, a
@@ -847,6 +873,10 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
     drawings: list(raw?.drawings)
       .map((d) => ({ shows: text(d?.shows, 200), svg: text(d?.svg, 20_000) }))
       .filter((d) => d.shows && d.svg),
+    held: list(raw?.held)
+      .map((h) => ({ what: text(h?.what, 200), needs: text(h?.needs, 400) }))
+      .filter((h) => h.what && h.needs)
+      .slice(0, MONTH_HELD),
     questions: list(raw?.questions).map((q) => text(q, 400)).filter(Boolean).slice(0, MONTH_QUESTIONS),
   };
 };

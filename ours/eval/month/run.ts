@@ -66,6 +66,7 @@ interface Business {
   voice?: string[];
   pastPosts?: MonthPastPost[];
   refused?: MonthRefusal[];
+  liked?: string[];
   photos?: MonthPhoto[];
   platforms?: MonthPlatform[];
   nation?: UkNation;
@@ -235,7 +236,7 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>,
   version: arg('version', makerName),
   costUsd: cost,
   // the month works without the answers; they say what it left out, and why
-  ownerMustSupply: month.questions,
+  ownerMustSupply: [...month.held.map((h) => `Held back: ${h.what}. ${h.needs}`), ...month.questions],
   posts: month.ideas.flatMap((idea) =>
     idea.posts.map((post) => ({
       id: `${idea.id}-${post.platform}`,
@@ -286,6 +287,10 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       ...(idea.scenes.length ? [''] : []),
       ...idea.posts.flatMap((p) => [`**${monthPlatform(p.platform)!.label}**`, '', ...p.text.split('\n').map((l) => `> ${l}`), '']),
     ]),
+    '## Held back until the owner answers',
+    '',
+    ...month.held.map((h) => `- ${h.what}: ${h.needs}`),
+    '',
     '## Questions for the owner',
     '',
     ...month.questions.map((q) => `- ${q}`),
@@ -325,6 +330,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       voice: business.voice || [],
       pastPosts: business.pastPosts,
       refused: business.refused,
+      liked: business.liked,
       photos: business.photos,
       colour: business.colour,
       platforms: business.platforms || platforms,
