@@ -35,7 +35,8 @@ export const FACT_CATEGORIES = [
   { key: 'credentials', hint: 'a qualification, membership, insurance, award or rating' },
   { key: 'policy', hint: 'a rule customers should know, such as booking, returns or dogs welcome' },
   { key: 'event', hint: 'something happening on a date, or a regular session' },
-  { key: 'news', hint: 'something new or changing now: new stock, a launch, a pre-order, a move, a closure with its dates' },
+  { key: 'closed', hint: 'it is shut, away, fully booked or not taking orders for a while, or will be, with when it opens again' },
+  { key: 'news', hint: 'something new or changing now: new stock, a launch, a pre-order, a move' },
   { key: 'advice', hint: 'a useful tip or answer the business gives its readers' },
 ] as const;
 
@@ -60,8 +61,10 @@ export interface RawFact {
   value?: string;
   url?: string;
   quote?: string;
-  // the last day it is true, when the page says so
+  // the last day it is true
   until?: string;
+  // a price the page gives without the VAT that comes on top
+  beforeVat?: boolean;
   // it names or describes a particular person
   aboutPerson?: boolean;
 }
@@ -74,6 +77,7 @@ export interface FoundFact {
   quote: string;
   statedOn: string | null;
   trueUntil: string | null;
+  untilGiven: boolean;
   // what another page says instead, when the two can't both be right. With an
   // id, it is what the owner said yes to before.
   otherValue: string | null;
@@ -95,27 +99,15 @@ const CLAIM =
   /\b(?:half[ -]price|per ?cent|pounds|pence|buy one|registered|chartered|approved|guarantees|intolerances?|coeliacs?|digestion|digestive health|immune|vitamins?|remed(?:y|ies)|health benefits?|finance|apr|interest[ -]free)\b/i;
 const makesClaim = (value: string) => CLAIM.test(value) || unsupportedDetails(value, []).some((d) => /[a-z]/i.test(d));
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null; otherValue?: string | null }) =>
-  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value) || leavesOutVat(f);
+  ['price', 'offer', 'event', 'closed', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || !!f.otherValue || makesClaim(f.value) || leavesOutVat(f);
 
 // These go out of date, so an old post is no source for them.
-const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
+const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'closed', 'news', 'policy'];
 const STALE_MS = 365 * 24 * 60 * 60 * 1000;
 
 // Nothing stays news. Without a last day of its own, it stops being used this
 // long after the page was published, or after we read it.
 const NEWS_DAYS = 60;
-
-// "Closed for Christmas", "back in January", "not taking orders": a post
-// written without it sends people to a shut door. "Back in stock" isn't that.
-const SHUT = new RegExp(
-  '\\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|away (?:until|till|from)|on holiday|offline|' +
-    '(?:fully )?booked (?:up|solid)|fully booked|(?:diary|calendar|books?) (?:is|are) (?:now |currently )?full|' +
-    'not (?:currently |now )?(?:taking|accepting) (?:(?:any|new|on|more|further) )*(?:orders|bookings|commissions|clients|customers|projects|work)|' +
-    `back (?:on|in|from) (?:(?:the )?(?:\\d+(?:st|nd|rd|th)?|new year)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|${MONTH}))\\b`,
-  'i'
-);
-export const isShut = (f: { category?: string; value?: string; trueUntil?: string | null }) =>
-  (f.category === 'news' || !!f.trueUntil) && SHUT.test(String(f.value || ''));
 
 // The last day a fact names: "on Thursday 11th February". When it leaves the
 // year out, it is the one nearest to when the page was written or read. The
@@ -142,64 +134,25 @@ const namedDay = (value: string, publishedOn: string | undefined, now: Date) => 
     .sort()
     .pop();
 };
-// A month, a year or "the new year" with no day: "back in January", "fully
-// booked for 2027". It is true until that is over. "March House" isn't one.
-const LOOSE = new RegExp(
-  '(?:\\b(until|till?|to|(?:back|again|return(?:s|ing)?|(?:re-?)?open(?:s|ing)?) (?:in|from)|in|for|during|over|and) ' +
-    '(?:the )?(?:(?:early|mid|late|(?:start|beginning|middle|end) of)[ -](?:the )?)?)?' +
-    `\\b(?:(new year)|${MONTH}(?:,?\\s+(\\d{4}))?|(20\\d{2}))\\b`,
-  'gi'
-);
-const looseEnd = (value: string, publishedOn: string | undefined, now: Date) => {
-  const from = dayjs(publishedOn || today(now));
-  return [...value.replace(DAY_AND_MONTH, ' ').matchAll(LOOSE)]
-    .filter(([, link, newYear, month]) => newYear || (link && (!month || /^[A-Z]/.test(month))))
-    .flatMap(([, link, , month, monthYear, onlyYear]) => {
-      const ahead = !link || !/^(?:in|for|during|over|and)$/i.test(link);
-      const endOf = (year: number) =>
-        dayjs(new Date(year, month ? monthNumber(month) - 1 : onlyYear && !ahead ? 11 : 0, 1)).endOf('month');
-      if (monthYear || onlyYear) return endOf(Number(monthYear || onlyYear));
-      const next = endOf(from.year() + (endOf(from.year()).isBefore(from) ? 1 : 0));
-      // A page still says "back in January" soon after it: that is over.
-      // "Closed in November" may be about the last one, so it tells us nothing.
-      const last = endOf(next.year() - 1);
-      if (ahead) return !publishedOn && from.diff(last, 'month') < 3 ? last : next;
-      return next.diff(from, 'month') < 6 ? next : [];
-    })
-    .map((d) => d.format('YYYY-MM-DD'))
-    .sort()
-    .pop();
-};
 
-// Whether its last day is one the business or its owner gave, and not ours: a
-// post may only name the day in the first case. "Reopens on 4 January" can be
-// true until the 3rd.
-export const saysLastDay = (f: { value: string; quote: string | null; trueUntil: string | null }) =>
-  !f.quote ||
-  [...`${f.value} ${f.quote}`.matchAll(DAY_AND_MONTH)].some((m) =>
-    [0, 1].some((n) => {
-      const day = dayjs(f.trueUntil).add(n, 'day');
-      return day.date() === Number(m[1] || m[5]) && day.month() === monthNumber(m[2] || m[4]) - 1;
-    })
-  );
-
-// The last day of an event or of news, when the page gives none. An event is
-// over after the day it names. So is news that the business is shut, when it
-// says how long. Other news ends on that day only if it is still to come: "we
-// moved on 3 December" stays news after it. What a post says is on, with no
-// day, is as short-lived as news.
+// The last day of an event, of news or of being shut, when we weren't given
+// one. An event is over after the day it names, and so is being shut. News ends
+// on that day only if it is still to come: "we moved on 3 December" stays news
+// after it. What a post says is on, with no day, is as short-lived as news.
 const endsBy = (category: string | undefined, value: string, page: SitePage | undefined, now: Date) => {
-  if (category !== 'news' && category !== 'event') return undefined;
+  if (!['event', 'closed', 'news'].includes(String(category))) return undefined;
   const day = namedDay(value, page?.publishedOn, now);
   const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
   if (category === 'event') return day || (page?.kind === 'post' ? passes : undefined);
-  if (isShut({ category, value })) {
-    // the later of the two. A day in that same month says it better.
-    const loose = looseEnd(value, page?.publishedOn, now);
-    return loose && (!day || day.slice(0, 7) < loose.slice(0, 7)) ? loose : day || passes;
-  }
+  if (category === 'closed') return day || passes;
   return day && day >= today(now) && day < passes ? day : passes;
 };
+
+// Whether the quote names the last day, or the one after it: "reopens on 4
+// January" can be true until the 3rd. Without it the day is our own estimate,
+// so a post may not name it.
+const namesLastDay = (quote: string, until: string) =>
+  [0, 1].some((n) => new RegExp(`\\b0?${dayjs(until).add(n, 'day').date()}(?:st|nd|rd|th)?\\b`, 'i').test(quote));
 
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
@@ -210,18 +163,24 @@ const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
 const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
+export const samePrices = (a: string, b: string) => prices(a).join(' ') === prices(b).join(' ');
 
 // A price to the public is the whole of what they pay (CAP Code 3.18,
 // https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html),
 // so "£120 + VAT" can't go in a post. "£120 + VAT (£144 including VAT)" can.
-const WITHOUT_VAT =
-  "(?:\\+|\\b(?:plus|before|without|net of|subject to|(?:not|do(?:es)?n['’]t) (?:includ(?:e|ing)|inclusive of)|ex(?:c|cl|cluding|clusive of|cludes?)?)\\b)\\.?[\\s-]*(?:(?:the|UK|\\d+%)\\s+)*VAT\\b|" +
-  '\\bVAT (?:is |will be )?(?:extra|excluded|exclusive|not included|on top|added)\\b';
-const LEAVES_OUT_VAT = new RegExp(WITHOUT_VAT, 'i');
-const PRICES_LEAVE_OUT_VAT = new RegExp(`\\b(?:prices?|rates|fees|costs|charges)\\b[^.\\n\\d]{0,60}?(?:${WITHOUT_VAT})`, 'i');
-const WITH_VAT = /(?<!\bnot |n['’]t )\b(?:inc(?:l(?:uding|usive of|udes?)?)?|with)\b\.?[\s-]*VAT\b|\bVAT (?:is )?included\b/i;
-export const leavesOutVat = ({ value, quote }: { value: string; quote?: string | null }) =>
-  !WITH_VAT.test(value) && ((/\d/.test(value) && LEAVES_OUT_VAT.test(value)) || (!!prices(value).length && LEAVES_OUT_VAT.test(quote || '')));
+// Whoever reads the page tells us (beforeVat), and then the fact says so in
+// words that are recognised here. This also reads what the owner types.
+const WITH_VAT = /(?<!\bnot |n['’]t )\binc(?:l(?:uding|usive of|udes?)?)?\b\.?\s*VAT\b/i;
+const PLUS_VAT = /(?:\+|\b(?:plus|before|without|not including|ex(?:c|cl|cluding|clusive of)?))\.?\s*(?:\d+% )?VAT\b/i;
+export const leavesOutVat = ({ value }: { value: string }) => {
+  const all = prices(value).map(Number);
+  // each price with the words after it. Another one can be the whole of it.
+  const said = value.match(/[£$€]\s?\d[^£$€]*/g) || [];
+  return (
+    !WITH_VAT.test(value) &&
+    said.some((s) => PLUS_VAT.test(s) && !all.some((whole) => Math.abs(whole / Number(prices(s)[0]) - 1.2) < 0.02))
+  );
+};
 
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
@@ -290,9 +249,9 @@ const inTurns = (found: RawFact[]) => {
       const url = String(fact?.url || '');
       const turn = taken.get(url) || 0;
       taken.set(url, turn + 1);
-      return { fact, turn, shut: isShut({ ...fact, trueUntil: fact?.until }) };
+      return { fact, turn, closed: fact?.category === 'closed' };
     })
-    .sort((a, b) => Number(b.shut) - Number(a.shut) || a.turn - b.turn)
+    .sort((a, b) => Number(b.closed) - Number(a.closed) || a.turn - b.turn)
     .map(({ fact }) => fact);
 };
 
@@ -306,16 +265,19 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   for (const f of inTurns(found)) {
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
-    const until = lastDay(f?.until, now) || endsBy(f?.category, String(f?.value || ''), page, now);
-    const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until };
+    const told = lastDay(f?.until, now);
+    const raw = {
+      ...f,
+      value: String(f?.value || '').replace(/\s+/g, ' ').trim(),
+      until: told || endsBy(f?.category, String(f?.value || ''), page, now),
+    };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
     if (reason) {
       dropped.push(reason);
       continue;
     }
-    // the page says it once, for all of its prices
-    if (prices(raw.value).length && !/\bVAT\b/i.test(raw.value) && PRICES_LEAVE_OUT_VAT.test(page!.text)) {
+    if ((f.beforeVat || leavesOutVat({ value: String(raw.quote) })) && prices(raw.value).length && !WITH_VAT.test(raw.value) && !leavesOutVat(raw)) {
       raw.value = `${raw.value.replace(/\.$/, '')} (before VAT)`;
     }
     const matchKey = factKey(raw.value);
@@ -331,6 +293,7 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       quote: String(raw.quote).trim(),
       statedOn: page!.publishedOn || null,
       trueUntil: raw.until || null,
+      untilGiven: !!told && namesLastDay(String(raw.quote), told),
       otherValue: null,
       otherUrl: null,
       otherUntil: null,
@@ -338,7 +301,9 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       matchKey,
     });
   }
-  return { facts: [...facts, ...alike].slice(0, MAX_TO_LOOK_OVER), dropped };
+  // "£120" on one page is no whole price when another says "£120 + VAT"
+  const all = [...facts, ...alike].filter((f, _, k) => leavesOutVat(f) || !k.some((o) => leavesOutVat(o) && similarFacts(o, f)));
+  return { facts: all.slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
 // As many as an owner will check, and not all of one kind.

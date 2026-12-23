@@ -18,6 +18,7 @@ const FACT_SELECT = {
   quote: true,
   statedOn: true,
   trueUntil: true,
+  untilGiven: true,
   otherValue: true,
   otherUrl: true,
   otherUntil: true,
@@ -30,6 +31,8 @@ export interface OwnerFact {
   value: string;
   // the last day it is true (YYYY-MM-DD), or null when it doesn't end
   trueUntil: string | null;
+  // that day is the website's or the owner's, not our estimate
+  untilGiven: boolean;
   // the page it is on, when they picked it from their own website
   sourceUrl: string | null;
 }
@@ -90,7 +93,7 @@ export class BusinessFactRepository {
   // The words stay as they were found, so where they are from does too.
   async setLastDay(orgId: string, id: string, trueUntil: string | null) {
     await this._transaction.model.$transaction([
-      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { trueUntil } }),
+      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { trueUntil, untilGiven: true } }),
       this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, otherId: id }, data: { otherUntil: trueUntil } }),
     ]);
   }
@@ -125,6 +128,7 @@ export class BusinessFactRepository {
         sourceKind: fact.sourceUrl ? 'website' : 'owner',
         sourceUrl: fact.sourceUrl,
         trueUntil: fact.trueUntil,
+        untilGiven: fact.untilGiven,
         status: 'confirmed',
         decidedAt: new Date(),
       };

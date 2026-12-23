@@ -9,11 +9,10 @@ import {
   factKey,
   FactStatus,
   FoundFact,
-  isShut,
   leavesOutVat,
   needsOwnYes,
   repeatsFact,
-  saysLastDay,
+  samePrices,
   similarFacts,
   today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -78,7 +77,7 @@ export class BusinessFactService {
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    facts.forEach((f) => this.assertWholePrice(f));
+    facts.forEach((f) => this.assertWholePrice(f.value));
     await this._businessFactRepository.confirm(orgId, ids);
   }
 
@@ -90,9 +89,8 @@ export class BusinessFactService {
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
     if (until !== current.trueUntil) this.assertNotOver(until);
-    const same = normaliseForMatch(value) === normaliseForMatch(current.value);
-    this.assertWholePrice({ value, quote: same ? current.quote : null });
-    if (same) {
+    this.assertWholePrice(value, current.value);
+    if (normaliseForMatch(value) === normaliseForMatch(current.value)) {
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
       await this._businessFactRepository.confirm(orgId, [id]);
       return;
@@ -107,7 +105,13 @@ export class BusinessFactService {
     const picked = !!current.otherUrl && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
     await this._businessFactRepository.saveOwnerFact(
       orgId,
-      { category: current.category, value, trueUntil: until, sourceUrl: picked ? current.otherUrl : null },
+      {
+        category: current.category,
+        value,
+        trueUntil: until,
+        untilGiven: picked ? until !== current.otherUntil : current.untilGiven || until !== current.trueUntil,
+        sourceUrl: picked ? current.otherUrl : null,
+      },
       id
     );
   }
@@ -123,8 +127,8 @@ export class BusinessFactService {
     this.assertOn();
     this.assertNotOver(trueUntil);
     const value = this.clean(text);
-    this.assertWholePrice({ value });
-    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value, trueUntil, sourceUrl: null });
+    this.assertWholePrice(value);
+    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value, trueUntil, untilGiven: true, sourceUrl: null });
     return { id };
   }
 
@@ -139,9 +143,9 @@ export class BusinessFactService {
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
-      const ended = (f: StoredFact) => (goodUntil ? over(f, isShut(f) ? today() : goodUntil) : !!f.trueUntil);
+      const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? today() : goodUntil) : !!f.trueUntil);
       const said = (f: StoredFact) =>
-        goodUntil && over(f, goodUntil) && saysLastDay(f) ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
+        goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
       const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
       // turned down, changed or ended, and what they didn't pick of two
@@ -153,7 +157,7 @@ export class BusinessFactService {
         ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
         ...confirmed
           .filter((f) => !ended(f))
-          .sort((a, b) => Number(isShut(b)) - Number(isShut(a)))
+          .sort((a, b) => Number(b.category === 'closed') - Number(a.category === 'closed'))
           .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: said(f) }) as const),
       ];
     } catch (e) {
@@ -166,8 +170,9 @@ export class BusinessFactService {
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  private assertWholePrice(fact: { value: string; quote?: string | null }) {
-    if (leavesOutVat(fact)) {
+  // The same price again, with nothing about VAT, isn't the whole one yet.
+  private assertWholePrice(value: string, was = '') {
+    if (leavesOutVat({ value }) || (leavesOutVat({ value: was }) && !/\bVAT\b/i.test(value) && samePrices(value, was))) {
       throw new HttpException('Posts have to give the whole price, with VAT in it. Please write it that way, for example “£120 including VAT”.', 400);
     }
   }

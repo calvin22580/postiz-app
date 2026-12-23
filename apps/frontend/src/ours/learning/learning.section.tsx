@@ -36,6 +36,7 @@ const CATEGORIES: Record<FactCategory, string> = {
   price: 'A price',
   offer: 'An offer',
   event: 'An event or a date',
+  closed: 'When you’re closed or booked up',
   news: 'Some news',
   credentials: 'A qualification or an award',
   advice: 'A tip you share',
@@ -62,6 +63,7 @@ const GROUP_OF: Record<FactCategory, Group> = {
   price: 'one-by-one',
   offer: 'one-by-one',
   event: 'one-by-one',
+  closed: 'one-by-one',
   news: 'one-by-one',
   credentials: 'one-by-one',
 };
@@ -236,7 +238,7 @@ const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) =
   const details = [
     fact.over && fact.trueUntil
       ? `Ended on ${formatDate(fact.trueUntil)}, so we no longer use it`
-      : fact.trueUntil && `Until ${formatDate(fact.trueUntil)}`,
+      : fact.trueUntil && `${fact.untilGiven ? 'Until' : 'We’ll stop using it after'} ${formatDate(fact.trueUntil)}`,
   ].filter(Boolean);
   if (!fact.sourceUrl) {
     return (

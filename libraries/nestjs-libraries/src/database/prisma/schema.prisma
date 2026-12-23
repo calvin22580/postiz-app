@@ -3123,6 +3123,8 @@ model OursBusinessFact {
   // YYYY-MM-DD: when the page said it, and the last day it is true
   statedOn       String?
   trueUntil      String?
+  // false when that last day is our own estimate, which a post may not name
+  untilGiven     Boolean   @default(true)
   // what another page says instead, when the two can't both be right. With an
   // id, it is what the owner said yes to before.
   otherValue     String?
