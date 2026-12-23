@@ -21,7 +21,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
     <LegalPage title="Privacy policy" current={legalPaths.privacy} facts={facts}>
       <p>
         This policy explains what personal data {name} collects, why, how long
-        we keep it, who we share it with and the rights you have. {name} is an
+        we keep it, who we share it with and the rights you have. {name} is a
         social media service: it publishes posts to the social media accounts you
         connect, only after you approve them. On plans that include it, it also
         reads your public website and drafts posts for you with AI.

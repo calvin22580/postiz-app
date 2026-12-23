@@ -37,19 +37,25 @@ pnpm run check
 pnpm run preview
 ```
 
-`preview` (`atmn push`) shows what would change on Autumn's test side and
-changes nothing. `pnpm run push` (`atmn push --yes`) applies it there. Changes
+`preview` shows what would change on Autumn's test side. In a terminal it may
+then ask whether to apply it: answer no. `pnpm run push` applies it there without
+asking. Use these two, not `npx atmn push`, on the test side (see below). Changes
 to a plan that already has customers are drafted as a migration, not applied
 to them.
 
 Live (production) pushes, `npx atmn push -p`, need Calvin's word at the time:
 they change what real customers are sold.
 
-The old sandbox plans in `legacy.ts` are sent only when the push is certainly
-a test-side one: no live flag and a test key (`am_sk_test_…`). Any other push,
-a live one included, sends Standard alone. On the test side that would delete
-the old plans, so always run `pnpm run preview` first and read its list of
-deletions.
+The old sandbox plans in `legacy.ts` are sent only by those two commands, which
+set `OURS_AUTUMN_OLD_PLANS=true` for that one command. Never set it anywhere else,
+in `.env` or a terminal included: a live push would then send them too, because
+the config can't tell which side a push is for. The two commands end in `#`, so
+anything added after them, `-p` included, is ignored.
+
+Any other push, a live one included, sends Standard alone. On the test side that
+would delete the old plans, so always run `pnpm run preview` first and read its
+list of deletions. For live, run `npx atmn push -p` as it is, and check the
+preview lists Standard, two features and nothing else.
 
 ## Euros and dollars
 

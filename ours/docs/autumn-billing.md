@@ -247,6 +247,9 @@ The other outcomes:
   A later try that works closes that entry (`stopped-on-retry`). Stripe
   sends a dispute's `created` and `funds_withdrawn` together, so one
   workspace's renewal stops run one at a time.
+- A full refund of a subscription that has already ended in Stripe: recorded
+  only, so any plan the customer has now carries on. The Stripe key needs read
+  access to Subscriptions for this.
 - A partial refund, an inquiry and a won dispute are recorded only.
 
 ### A full refund in the first 14 days
@@ -291,6 +294,32 @@ For customers in the EU and EEA the buttons add "(withdraw from contract here)" 
 the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
 2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
 turned on: we couldn't open its text on 23/12/2026.
+
+### Two plans on one customer
+
+A customer should never have Standard twice, but Autumn doesn't promise it. When a
+read finds two, the app adds one `two-plans` entry and emails it: at Autumn's next
+notice, or within a day. The app doesn't guess which is right, so the plan screen
+says "We couldn’t reach billing" until a person ends one.
+
+1. In Autumn's dashboard, open the customer whose id is "Organisation" in the
+   email, and from there its Stripe customer. Look at both subscriptions: when
+   each started, what each has paid, and whether either is already ending or
+   unpaid.
+2. Choose the one to keep: the one that is paid, or in its trial, and still
+   renews. If both are, keep the older. If one is already ending and the other
+   isn't, the customer may have meant to leave: ask them first.
+3. In Stripe, end the other: Cancel subscription, **Immediately**, **No refund**.
+   If it is a trial carried over from before the move, it has none in Stripe: use
+   Autumn's cancel now.
+4. Check Autumn lists one Standard, and Plan and usage shows it.
+5. Only then, with Calvin's word, refund in full anything the ended one took. In
+   this order the app sees from Stripe that the refunded subscription has ended,
+   and leaves the other alone. Refunded first, it is asked again until one ends.
+6. Check that the plan they keep still renews. Then close the `two-plans` entry,
+   the `refund` entry if there was one, and any `renewal-not-stopped` one. While the `refund` one is open
+   the customer can't use "Keep my plan" or "Cancel for a full refund".
+7. Tell the customer what happened, and what was refunded.
 
 ### Ending access by hand
 
@@ -786,8 +815,10 @@ Tips for running it again:
   subscription's `trial_end` a minute ahead, then finalise and pay the draft
   renewal invoice. Paying it with a good card brings the plan back.
 
-**Part B, on the live site's test side.** This checks what a local copy
-can't: the deployed Worker, its secrets, and webhooks reaching
+**Part B, on the live site's test side: not used.** Since 23/12/2026 the live
+site goes straight to live billing with nothing on sale, and `go-live.md` (B to D)
+says where each of these checks went. Kept for a later move that needs it. It
+would check what a local copy can't: the deployed Worker, its secrets, and webhooks reaching
 app.kanosena.com.
 
 1. On `autumn-test`: the start-up import line. On 21/12/2026 the live

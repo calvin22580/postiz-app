@@ -264,9 +264,36 @@ describe('AutumnCustomers', () => {
     const repository = fakeRepository();
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined) };
+    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
     return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
   };
+
+  // OURS (2026-12-23)
+  it('emails support about a customer with Standard twice, and still guesses nothing', async () => {
+    const { repository, plans, customers } = setup();
+    request.mockImplementation(async () => reply(customer([standard({ started_at: now - 1000 }), standard({ started_at: now })])));
+    await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+    expect(plans.noteReview).toHaveBeenCalledWith('autumn', expect.objectContaining({
+      orgId: org, kind: 'two-plans', advice: 'two-plans', reference: `two_${org}_${now}`,
+    }));
+    // the same entry whatever order they come in, and a new one for a third
+    const references = () => plans.noteReview.mock.calls.map(([, note]) => note.reference);
+    request.mockImplementation(async () => reply(customer([standard({ started_at: now }), standard({ started_at: now - 1000 })])));
+    await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+    request.mockImplementation(async () => reply(customer([0, 1000, -1000].map((ms) => standard({ started_at: now + ms })))));
+    await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
+    expect(references()).toEqual([`two_${org}_${now}`, `two_${org}_${now}`, `two_${org}_${now + 1000}`]);
+    // also while the workspace is still being set up
+    plans.noteReview.mockClear();
+    expect(await customers.create(org)).toBe(false);
+    expect(references()).toEqual([`two_${org}_${now + 1000}`]);
+    expect(repository.save).not.toHaveBeenCalled();
+    // an old one that has ended doesn't count
+    plans.noteReview.mockClear();
+    request.mockImplementation(async () => reply(customer([standard({ status: 'expired' }), standard()])));
+    await customers.sync(org);
+    expect(plans.noteReview).not.toHaveBeenCalled();
+  });
 
   it('creates the customer with no plan, and neither starts nor claims the free trial', async () => {
     const { repository, customers } = setup();

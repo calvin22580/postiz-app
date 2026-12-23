@@ -76,5 +76,8 @@ export const pushContents = (testSide: boolean, currencies: readonly string[]) =
     // a renewal that goes unpaid stops the plan's features until it is paid,
     // as the app's own billing does today
     blockOverdueEntitlements: true,
+    // must stay off: with it on, cancelling an unpaid plan ends it at once,
+    // while our screen and email say it runs to the end of the month
+    invoiceSettings: { voidOnSubscriptionDeletion: false },
   },
 });

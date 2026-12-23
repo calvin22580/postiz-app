@@ -62,9 +62,9 @@ describe('Autumn pricing', () => {
     expect(gbp.plans).toEqual([standard]);
     expect(gbp.features).toEqual(features);
     // left out, so a push never turns Autumn's setting off
-    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true });
+    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     const multi = pushContents(false, ['eur', 'usd']);
-    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true });
+    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     expect(multi.plans).toEqual([standardPlan(['eur', 'usd'])]);
     const test = pushContents(true, []);
     expect(test.plans).toEqual([standard, ...legacyPlans]);
@@ -73,6 +73,13 @@ describe('Autumn pricing', () => {
     const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
     expect(config).toContain('pushContents(testSide, extraCurrencies())');
     expect(config).not.toMatch(/multiCurrency|additionalCurrencies|EXTRA_CURRENCIES/);
+    // asked for by name: the CLI's process that reads it never sees -p
+    expect(config).toContain("process.env.OURS_AUTUMN_OLD_PLANS === 'true' && (process.env.AUTUMN_SECRET_KEY ?? '').startsWith('am_sk_test_')");
+    expect(config).not.toContain('process.argv');
+    // the test side's commands ask for them, and drop anything added, like -p
+    const { scripts } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+    expect(scripts.preview).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push #');
+    expect(scripts.push).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push --yes #');
   });
 
   it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {

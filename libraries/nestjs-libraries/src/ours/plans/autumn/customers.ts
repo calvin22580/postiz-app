@@ -46,9 +46,11 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
 }
 
 // What the workspace's Autumn customer says about its plan.
+const standardPlans = (customer: AutumnCustomer) => customer.subscriptions.filter((s) =>
+  s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+
 export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
-  const subs = customer.subscriptions.filter((s) =>
-    s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+  const subs = standardPlans(customer);
   // Two would be a billing mistake to look at, never something to guess.
   if (subs.length > 1) throw new AutumnUnavailable();
   const sub = subs[0];
@@ -207,6 +209,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // tested on 20/12/2026, so the one-trial rule is kept here: no Standard
       // trial in Autumn for this fingerprint, and this workspace holds the
       // fingerprint in our database (unique, so two at once can't both).
+      await this.tellTwoPlans(organizationId, customer);
       const hasPlan = planState(customer).planId !== null;
       const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
       // a carried trial only checks this workspace's own trial in Autumn
@@ -247,11 +250,24 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
+  // OURS (2026-12-23): Standard twice would be charged twice, and planState
+  // refuses to guess between them, so support hears, once for each new one.
+  private async tellTwoPlans(organizationId: string, customer: AutumnCustomer) {
+    const plans = standardPlans(customer);
+    if (plans.length < 2) return;
+    await this.plans.noteReview(AUTUMN_PROVIDER, {
+      orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'standard-twice',
+      reference: `two_${organizationId}_${Math.max(...plans.map((p) => p.started_at))}`,
+    });
+  }
+
   // Reads the plan from Autumn into the local copy (the plan screen, the
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const read = planState(await autumn.getCustomer(organizationId), +readAt);
+    const customer = await autumn.getCustomer(organizationId);
+    await this.tellTwoPlans(organizationId, customer);
+    const read = planState(customer, +readAt);
     const row = await this.repository.find(organizationId);
     let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed

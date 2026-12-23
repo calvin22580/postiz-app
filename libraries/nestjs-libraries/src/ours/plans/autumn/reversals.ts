@@ -33,6 +33,8 @@ export type AutumnReversal = BillingReviewNote & {
   stopsRenewal: boolean;
   // the end of the period the invoice paid for (its subscription lines)
   paidThrough?: Date;
+  // OURS (2026-12-23): the Stripe subscription the invoice was for
+  subscriptionId?: string;
 };
 
 // A charge that can't be tied to a workspace: logged for a person to look at.
@@ -61,19 +63,20 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
   // the period it paid for
   let invoiceId: string | undefined;
   let paidThrough: Date | undefined;
+  let subscriptionId: string | undefined;
   if (intent) {
     const paid = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: intent }, limit: 2 });
     if (paid.has_more === false && paid.data.length === 1 && paid.data[0].livemode === live) invoiceId = id(paid.data[0].invoice);
   }
   if (invoiceId) {
     const invoice = await stripe.invoices.retrieve(invoiceId);
-    const ends = (invoice.id === invoiceId ? invoice.lines?.data ?? [] : [])
+    const lines = (invoice.id === invoiceId ? invoice.lines?.data ?? [] : [])
       .filter((line) => line.amount > 0 && line.parent?.type === 'subscription_item_details' &&
-        line.parent.subscription_item_details?.proration === false && Number.isSafeInteger(line.period?.end))
-      .map((line) => line.period.end * 1000);
-    if (ends.length) paidThrough = new Date(Math.max(...ends));
+        line.parent.subscription_item_details?.proration === false && Number.isSafeInteger(line.period?.end));
+    if (lines.length) paidThrough = new Date(Math.max(...lines.map((line) => line.period.end * 1000)));
+    subscriptionId = id(lines[0]?.parent?.subscription_item_details?.subscription);
   }
-  const about = { orgId, externalId: customerId, invoiceId, currency: charge.currency, ...(paidThrough && { paidThrough }) };
+  const about = { orgId, externalId: customerId, invoiceId, currency: charge.currency, ...(paidThrough && { paidThrough }), ...(subscriptionId && { subscriptionId }) };
   if (object.object === 'charge') {
     const refunded = charge.amount_refunded;
     if (!Number.isSafeInteger(refunded) || refunded <= 0) return null;
@@ -142,7 +145,7 @@ export class AutumnReversals {
       }
       const reversal = read as AutumnReversal | null;
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
-      const { stopsRenewal, paidThrough, ...note } = reversal;
+      const { stopsRenewal, paidThrough, subscriptionId, ...note } = reversal;
       await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
       if (stopsRenewal && !(await this.inTurn(reversal.orgId, () => this.stopRenewal(reversal, event.id)))) return { ok: false, retry: true };
       return { ok: true, retry: false };
@@ -177,15 +180,22 @@ export class AutumnReversals {
       orgId, externalId: reversal.externalId, kind, reference, reason: why,
       invoiceId: reversal.invoiceId, amount: reversal.amount, currency: reversal.currency,
     }, eventId);
+    const disputed = reversal.kind === 'dispute';
     let customer: Awaited<ReturnType<typeof autumn.billingCustomer>>;
     try {
       customer = await autumn.billingCustomer(orgId);
       planState(customer);
+      // OURS (2026-12-23): a refund of a plan a person has already ended has
+      // nothing left to stop. Any plan listed now is another one, perhaps paid
+      // for the same dates (autumn-billing.md, "Two plans on one customer").
+      if (!disputed && reversal.subscriptionId &&
+        (await stripeClient().subscriptions.retrieve(reversal.subscriptionId)).status === 'canceled') {
+        return this.stopped(orgId, reference);
+      }
     } catch {
       await review('renewal-not-stopped', 'cancel-failed');
       return false;
     }
-    const disputed = reversal.kind === 'dispute';
     const invoice = customer.invoices.find((i) => i.stripe_id === reversal.invoiceId);
     // A refund that isn't of a Standard payment we can find (an add-on, or
     // too old to list).
