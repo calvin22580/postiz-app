@@ -267,15 +267,15 @@ describe('CalendarService with Autumn', () => {
     const stored = (state: string) => async (_o: string, _i: string, _d: string, _a: string, each: (p: unknown, w: unknown) => unknown) =>
       each({ id: 'p1', state, parentPostId: null, integrationId: 'c1', creationMethod: 'WEB', integration: { disabled: false } }, vi.fn());
     posts.changeDate.mockImplementationOnce(stored('PUBLISHED'));
-    await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
+    await service.changeDate(org, 'p1', '2096-12-23T10:00:00', 'schedule');
     expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);
     plans.claim.mockClear();
     // A failed post used its place when it was first scheduled.
-    await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
+    await service.changeDate(org, 'p1', '2096-12-23T10:00:00', 'schedule');
     expect(plans.retry).toHaveBeenCalledExactlyOnceWith(org);
     expect(calendar.save.mock.calls[1][7]).toBeUndefined();
     posts.changeDate.mockImplementationOnce(stored('QUEUE'));
-    await service.changeDate(org, 'p1', '2026-12-24T10:00:00', 'schedule');
+    await service.changeDate(org, 'p1', '2096-12-24T10:00:00', 'schedule');
     expect(plans.claim).not.toHaveBeenCalled();
     expect(plans.retry).toHaveBeenCalledOnce();
   });
