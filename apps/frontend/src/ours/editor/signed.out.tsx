@@ -105,7 +105,12 @@ const canAsk = () =>
 // The sign-in page itself, coming back to this page afterwards (the same
 // returnUrl upstream's authorize and delete-account pages pass). The home
 // page shows Sign up to a signed-out visitor, one click further away.
+// They have just been shown their text, so the editor's own "Leave site?"
+// question (leave.guard.ts) stays out of the way.
+let leaving = false;
+export const leavingToSignIn = () => leaving;
 const signIn = () => {
+  leaving = true;
   window.location.href = `/auth/login?returnUrl=${encodeURIComponent(window.location.href)}`;
 };
 

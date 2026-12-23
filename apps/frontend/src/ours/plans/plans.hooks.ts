@@ -181,3 +181,34 @@ export const useAutumnPlan = (
     }
   );
 };
+
+// OURS (2026-12-23): what the plan covers besides scheduling, so nobody is
+// offered something their plan refuses. Undefined until known: still loading,
+// or the session moved to another business. The menu asks on every page, so an
+// answer is kept for a minute.
+export interface PlanFeatures {
+  organizationId: string;
+  // the posts we write for a week
+  weeklyPosts: boolean;
+  // filling in the business profile from the owner's website
+  websiteReads: boolean;
+}
+
+export const usePlanFeatures = (orgId: string | undefined) => {
+  const fetch = useFetch();
+  return useSWR<PlanFeatures>(
+    orgId ? ['ours-plan-features', orgId] : null,
+    async () => {
+      const res = await fetch('/ours/plan/features');
+      if (!res.ok) throw new Error('load failed');
+      const data: PlanFeatures = await res.json();
+      if (data?.organizationId !== orgId) throw new BusinessSwitchedError();
+      return data;
+    },
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
+    }
+  );
+};

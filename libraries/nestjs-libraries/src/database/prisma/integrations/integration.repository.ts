@@ -494,7 +494,7 @@ export class IntegrationRepository {
   ) {
     token = await this._encryptionService.encrypt(token);
     refreshToken = await this._encryptionService.encrypt(refreshToken);
-    const postTimes = timezone
+    const postTimes = Number.isFinite(timezone) // OURS (2026-12-23): 0 is a time zone too, the UK in winter
       ? {
           postingTimes: JSON.stringify([
             { time: 560 - timezone },
