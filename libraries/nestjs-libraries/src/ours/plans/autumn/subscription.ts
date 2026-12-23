@@ -14,7 +14,7 @@ import { daysAfter, PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
-import { AutumnRepository } from './autumn.repository';
+import { AutumnRepository, samePlan } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 
@@ -207,7 +207,7 @@ export class AutumnSubscription {
       }
       const { paidFrom, refundAskedAt } = row;
       if (refundAskedAt) throw refused(REFUND_ASKED);
-      if (await this.repository.reversalHold(organizationId)) {
+      if (await this.repository.reversalHold(organizationId, row.planStartedAt)) {
         throw refused('There’s already a refund or a payment dispute on your plan. Please get in touch and we’ll sort it out.');
       }
       let customer: AutumnBillingCustomer | undefined;
@@ -219,11 +219,11 @@ export class AutumnSubscription {
         // it still counts: the next read stops the renewal (customers.ts)
       }
       if (plan?.status === 'none') throw refused('Your plan has already ended. Refresh this page to see it.');
-      // this plan's payment, not one from a plan they had before
+      // this plan's first payment, not a later one or one from a plan they had before
       const since = +(row.planStartedAt ?? paidFrom) - 60 * 60_000;
       const paid = customer?.invoices
         .filter((i) => i.plan_ids.includes(STANDARD_PLAN_ID) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
-        .sort((a, b) => b.created_at - a.created_at)[0];
+        .sort((a, b) => a.created_at - b.created_at)[0];
       const currency = (paid?.currency || row.currency || DEFAULT_CURRENCY).toUpperCase();
       // Support first, once for each first payment: if the rest fails, a person
       // still refunds it and the owner can ask again.
@@ -253,7 +253,7 @@ export class AutumnSubscription {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (!plan.ending) throw refused('Your plan isn’t set to end.');
       return this.fenced(organizationId, async () => {
-        if ((await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
+        if (samePlan(plan, await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
         // set to end after a refund or a dispute (autumn/reversals.ts)
         if (await this.repository.reversalHold(organizationId)) {
           throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
@@ -413,7 +413,7 @@ export class AutumnSubscription {
     if (!row?.paidFrom || row.status === 'none') return { refundUntil: null, refundBy: null };
     if (row.refundAskedAt) return { refundUntil: null, refundBy: day(daysAfter(row.refundAskedAt, REFUND_DAYS)) };
     const until = refundEnds(row.paidFrom);
-    const offered = until >= new Date() && !(await this.repository.reversalHold(organizationId));
+    const offered = until >= new Date() && !(await this.repository.reversalHold(organizationId, row.planStartedAt));
     return { refundUntil: offered ? day(until) : null, refundBy: null };
   }
 

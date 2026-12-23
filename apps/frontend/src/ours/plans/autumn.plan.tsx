@@ -350,8 +350,8 @@ const CurrentPlan: FC<{
       )}
       {refundBy && (
         <Notice testId="plan-refund">
-          You’ve cancelled, and your plan has ended. We’ll refund your payment in full by {formatDate(refundBy)}. You can
-          choose a plan again once it’s done.
+          You’ve cancelled, and your plan has ended. We’ll refund your payment in full by {formatDate(refundBy)}.
+          {data.salesOpen && ' You can choose a plan again once it’s done.'}
         </Notice>
       )}
       {refundUntil && (
@@ -398,7 +398,7 @@ const CurrentPlan: FC<{
                 : 'There’s no free trial for this business. ') +
               `Standard costs ${price}.${canStart && !closed ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
             : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
-              `you’ve already scheduled unless you cancel them.${canStart && closed ? '' : ' Choose Standard to carry on.'}`}
+              `you’ve already scheduled unless you cancel them.${canStart && !closed ? ' Choose Standard to carry on.' : ''}`}
         </p>
       )}
       {!data.current && (

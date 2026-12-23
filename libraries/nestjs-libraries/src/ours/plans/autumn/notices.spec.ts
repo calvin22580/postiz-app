@@ -40,6 +40,11 @@ describe('planNotice', () => {
     const soon = new Date(+trialEnd + 60_000);
     expect(paidNotice(pastIt, before('active', trialEnd, later), soon)).toMatchObject(started);
     expect(paidNotice(inTrial, before('active', trialEnd, later), soon)).toMatchObject(started);
+    // Autumn no longer lists the trial, also after a first payment that failed
+    for (const was of [inTrial, before('past_due', trialEnd, later)]) {
+      expect(paidNotice({ ...was, paidFrom: null }, before('active', null, later), soon)).toMatchObject(started);
+    }
+    expect(paidNotice({ ...before('active', null, later), paidFrom: null }, before('active', null, later), soon)).toBeNull();
     // the first payment failed before anyone looked again
     expect(planNotice(pastIt, before('past_due', trialEnd, later))).toMatchObject({ subject: 'Your payment didn’t go through' });
     // bought later, after a trial
@@ -155,7 +160,11 @@ describe('starting a plan', () => {
     expect(cancelled?.lines).toEqual(['Your free trial of Standard has started.', 'It has also been cancelled, so it ends on 05/01/2027 and won’t renew.', 'Connect your channels and schedule posts here: /launches']);
     const unpaid = planNotice(none, before('past_due'));
     expect(unpaid?.lines.join(' ')).toContain('Your payment for it didn’t go through');
-    for (const notice of [cancelled, unpaid]) expect(words(notice?.sections)).toContain('Consumer Rights Act 2015');
+    // a trial whose first payment failed, before its period moved on
+    const late = planNotice(none, before('past_due', trialEnd, trialEnd));
+    expect(late?.subject).toBe('Your Standard plan has started');
+    expect(late?.lines.join(' ')).not.toContain('free trial');
+    for (const notice of [cancelled, unpaid, late]) expect(words(notice?.sections)).toContain('Consumer Rights Act 2015');
   });
 
   it('tells each plan once, even when Autumn lists no plan for a moment', () => {
@@ -273,46 +282,43 @@ describe('AutumnNotices', () => {
   it('reminds the owner before a payment, once, and has it due again when the email fails', async () => {
     const { repository, sender, notices, warn } = setup();
     vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
-    const markReminded = vi.fn().mockResolvedValue(true);
-    const unmarkReminded = vi.fn().mockResolvedValue(undefined);
-    Object.assign(repository, { markReminded, unmarkReminded });
+    const markReminded = vi.fn().mockResolvedValue(undefined);
+    Object.assign(repository, { markReminded });
     const row = { ...before('trialing', trialEnd, trialEnd), currency: 'gbp', planStartedAt: start, reminderFrom: null, reminderAt: new Date(+trialEnd - 7.5 * day), carriedTrialEndsAt: null };
     repository.find.mockResolvedValue(row as never);
-    expect(await notices.remind('org-1')).toBe(true);
+    await notices.remind('org-1');
     const [to, subject, html] = sender.sendEmail.mock.calls[0];
     expect(to).toBe('jo@bakery.test');
     expect(subject).toBe('Reminder: £29 will be taken on 05/01/2027 for Kanosena Standard');
     for (const words of ['your first payment of £29 is taken that day', 'You haven’t paid anything for this plan so far.',
       'The next payment after this one is on 05/02/2027.', 'the least you’ll pay in total is £29.',
       'cancel by the end of 04/01/2027', 'support@kanosena.com', 'href="https://app.example.test/plan"']) expect(html).toContain(words);
-    expect(markReminded.mock.calls).toEqual([[row, trialEnd]]);
+    expect(markReminded.mock.calls).toEqual([['org-1', trialEnd, null]]);
     expect(warn).not.toHaveBeenCalled();
-    // another worker is sending it
-    markReminded.mockResolvedValueOnce(false);
-    expect(await notices.remind('org-1')).toBe(true);
-    expect(sender.sendEmail).toHaveBeenCalledTimes(1);
-    // the sender isn't there: put back
+    // the sender isn't there: not marked as sent, so it is due again
     sender.sendEmail.mockResolvedValueOnce(undefined as never);
     await expect(notices.remind('org-1')).rejects.toThrow();
-    expect(unmarkReminded.mock.calls).toEqual([['org-1', trialEnd, null]]);
+    expect(markReminded).toHaveBeenCalledTimes(1);
     // late is better than never, and we're told
     vi.setSystemTime(+trialEnd - 2 * 86_400_000);
-    expect(await notices.remind('org-1')).toBe(true);
+    await notices.remind('org-1');
+    expect(markReminded).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('later than promised'));
-    // nothing to do: too late, sent by another worker, cancelled, or not due until later
+    // nothing to do: too late, already sent, cancelled, unpaid, or not due until later
     sender.sendEmail.mockClear();
     vi.setSystemTime(+trialEnd + 1);
-    expect(await notices.remind('org-1')).toBe(true);
+    await notices.remind('org-1');
     vi.setSystemTime(+trialEnd - 7 * 86_400_000);
-    for (const now of [{ reminderFrom: trialEnd, reminderAt: null }, { status: 'canceling', reminderAt: null }, { reminderAt: new Date(+trialEnd - day) }]) {
+    for (const now of [{ reminderFrom: trialEnd }, { status: 'canceling' }, { status: 'past_due' }, { trialEndsAt: later, periodEnd: later }]) {
       repository.find.mockResolvedValueOnce({ ...row, ...now } as never);
-      expect(await notices.remind('org-1')).toBe(true);
+      await notices.remind('org-1');
     }
     // closing, or no owner: later
     repository.closure.mockResolvedValueOnce('closing' as never);
-    expect(await notices.remind('org-1')).toBe(false);
+    await notices.remind('org-1');
     repository.owner.mockResolvedValueOnce(null as never);
-    expect(await notices.remind('org-1')).toBe(false);
+    await notices.remind('org-1');
+    expect(markReminded).toHaveBeenCalledTimes(2);
     expect(sender.sendEmail).not.toHaveBeenCalled();
   });
 
@@ -320,6 +326,14 @@ describe('AutumnNotices', () => {
     const { lines } = paymentReminder({ payment: new Date('2027-07-05T12:00:00Z'), first: false, currency: 'GBP', monthlyFrom: new Date('2027-01-05T12:00:00Z') });
     expect(lines.join(' ')).toContain('Your plan renews on 05/07/2027. Unless you cancel before then, £29 is taken that day. Your last payment was £29 too');
     expect(lines.join(' ')).not.toContain('trial');
+  });
+
+  it('never names a day that has gone', () => {
+    const said = (now: string) => paymentReminder({
+      payment: new Date('2027-01-05T16:00:00Z'), first: true, currency: 'GBP', monthlyFrom: new Date('2027-01-05T16:00:00Z'), now: new Date(now),
+    }).lines.join(' ');
+    expect(said('2027-01-04T09:00:00Z')).toContain('To stop this payment, cancel by the end of 04/01/2027.');
+    expect(said('2027-01-05T09:00:00Z')).toContain('To stop this payment, cancel now, because it’s taken later today.');
   });
 
   it('gives the day Stripe takes the next payment, after a short month too', () => {
@@ -348,7 +362,10 @@ describe('AutumnNotices', () => {
     repository.find.mockResolvedValue({ country: 'NO' });
     await notices.changed('org-1', none, trial);
     expect(sender.sendEmail.mock.calls[6][2]).toContain('Check when that country starts taxing');
-    expect(warn).toHaveBeenCalledTimes(3);
+    // first read after the trial was paid for: still the day of that payment
+    await notices.changed('org-1', none, before('active', trialEnd, later));
+    expect(sender.sendEmail.mock.calls[9][2]).toContain('First payment: 05/01/2027.');
+    expect(warn).toHaveBeenCalledTimes(4);
     sender.sendEmail.mockClear();
     await notices.changed('org-1', trial, before('canceling', trialEnd, trialEnd));
     expect(sender.sendEmail).toHaveBeenCalledTimes(1);
@@ -365,6 +382,7 @@ describe('AutumnNotices', () => {
   });
 
   it('tells nobody about a business that is closing or closed', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
     for (const closure of ['closing', 'closed']) {
       const { repository, sender, notices } = setup();
       repository.closure.mockResolvedValue(closure);
