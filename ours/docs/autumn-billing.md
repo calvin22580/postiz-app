@@ -264,12 +264,15 @@ they can and always within 14 days:
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
+If a week goes by with no full refund recorded and the entry still open, support
+gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
+
 Someone who emails instead has the same right from the moment they sent it. An
 admin of ours can't press the button for them: do the same steps by hand, and
 reply with the date it ended and the date the money is due back, within 3 working
 days. During a free trial there is nothing to refund, so "Cancel plan" is enough.
 
-For customers in the EU and EEA the button says "Withdraw from contract here" and
+For customers in the EU and EEA the buttons add "(withdraw from contract here)" and
 the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
 2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
 turned on: we couldn't open its text on 23/12/2026.

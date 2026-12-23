@@ -257,7 +257,8 @@ describe('AutumnCustomers', () => {
     const repository = fakeRepository();
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    return { repository, notices, customers: new AutumnCustomers(repository as never, outbox, notices as never) };
+    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined) };
+    return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
   };
 
   it('creates the customer with no plan, and neither starts nor claims the free trial', async () => {
@@ -269,6 +270,16 @@ describe('AutumnCustomers', () => {
     expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
     expect(repository.claimTrial).not.toHaveBeenCalled();
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), new Date(now));
+  });
+
+  // OURS (2026-12-23)
+  it('looks for refunds asked for a week ago on every sweep, and carries on when that fails', async () => {
+    const { plans, customers } = setup();
+    vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
+    await customers.sweep();
+    expect(plans.remindLateRefunds).toHaveBeenCalledWith('autumn', new Date(now - 7 * day));
+    plans.remindLateRefunds.mockRejectedValueOnce(new Error('database'));
+    await expect(customers.sweep()).resolves.toBeUndefined();
   });
 
   it('keeps a workspace pending when a retry finds a plan that started without a trial', async () => {
@@ -873,7 +884,7 @@ describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never);
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
     return { repository, notices, customers, warn };
   };

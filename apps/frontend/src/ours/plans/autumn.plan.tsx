@@ -433,12 +433,12 @@ const CurrentPlan: FC<{
           )}
           {refundUntil && (
             <Button disabled={!!busy} onClick={refund} testId="plan-refund-cancel">
-              {busy === 'refund' ? 'Saving…' : withdraws ? 'Withdraw from contract here' : 'Cancel for a full refund'}
+              {busy === 'refund' ? 'Saving…' : `Cancel for a full refund${withdraws ? ' (withdraw from contract here)' : ''}`}
             </Button>
           )}
           {!ending && !refundUntil && (status === 'active' || status === 'past_due' || (status === 'trialing' && data.trialCharges)) && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
-              {busy === 'cancel' ? 'Saving…' : withdraws && status === 'trialing' ? 'Withdraw from contract here' : 'Cancel plan'}
+              {busy === 'cancel' ? 'Saving…' : `Cancel plan${withdraws && status === 'trialing' ? ' (withdraw from contract here)' : ''}`}
             </Button>
           )}
         </div>

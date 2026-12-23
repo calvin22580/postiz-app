@@ -135,7 +135,7 @@ describe('Autumn plan screen', () => {
     confirm.mockResolvedValueOnce(false);
     mount();
     const button = await screen.findByTestId('plan-cancel');
-    expect(text(button)).toBe('Withdraw from contract here');
+    expect(text(button)).toBe('Cancel plan (withdraw from contract here)');
     fireEvent.click(button);
     await waitFor(() => expect(confirm.mock.calls[0][1]).toBe('Confirm withdrawal'));
   });
