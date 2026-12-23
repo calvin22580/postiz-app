@@ -125,43 +125,55 @@ export const unsupportedDetails = (text: string, facts: Pick<CaptionFact, 'value
 
 // A price to the public is the whole of what they pay (CAP Code 3.18,
 // https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html),
-// so "£120 + VAT" can't go in a post. A price that mentions VAT leaves it out
-// unless it is clear that it doesn't. What we add ourselves is BEFORE_VAT.
+// so "£120 + VAT" can't go in a post. What we add ourselves is BEFORE_VAT.
 export const BEFORE_VAT = '(before VAT)';
-const VAT = /(?:\b|ex)VAT\b|\bV\.A\.T/i;
-const CLEAR = new RegExp(
-  "(?<!not |n['’]t )\\b(?:inc(?:l|ludes?|luding|lusive of)?|with)\\.? ?(?:the |\\d+% )?VAT\\b(?! (?:added|on top|extra))|(?<!no )\\bVAT (?:is )?inclu(?:ded|sive)|" +
-    "\\bno VAT\\b(?! (?:is )?included)|\\bnot (?:subject to VAT|VAT[- ]registered)|(?:\\b(?:not|never)|n['’]t) charge (?:any )?VAT|\\bVAT[- ](?:free|exempt)|\\b(?:free|exempt) (?:of|from) VAT|\\bzero[- ]rated",
+// VAT comes on top. This goes before anything else the words say about it.
+const VAT_ON_TOP = new RegExp(
+  "(?:\\+|\\bplus|\\bex(?:cl\\w*)?\\.?|\\bbefore|\\bwithout|\\bnet) ?(?:of )?(?:the |any |\\d+% |\\w+ (?:and|&) )?VAT\\b" +
+    "|(?:\\b(?:not|none|never)\\b|n['’]t\\b)[^.£]{0,30}\\binc\\w*\\.? (?:of )?(?:the )?VAT\\b" +
+    "|\\bno VAT (?:is )?inc|(?<!\\bno )\\bVAT (?:is |will be |to be )?(?:added|extra|on top|excluded|not included|payable|chargeable)\\b" +
+    "|(?<!\\bnot |n['’]t )\\bsubject to VAT\\b",
   'i'
 );
-// An accountant's "£60 a month for VAT returns" says what it is for, not that
-// VAT comes on top
-const VAT_WORK = /(?<!(?:\+|\bplus|\bex\w*\.?)\s?)\bVAT[- ](?:returns?|registrations?|advice|filings?|submissions?)\b/gi;
+const VAT_IN_IT = /\binc(?:l|ludes?|luding|lusive of)?\.? ?(?:the |\d+% |(?:[\w,'’-]+ ){1,6}(?:and|&) )?VAT\b(?! relief)|\bwith (?:the |\d+% )?VAT\b(?! relief)|\bVAT (?:is )?inc(?:l\w*)?\b/i;
+const NO_VAT =
+  /\bno VAT\b(?! (?:is )?inc)|(?:\b(?:not|never)|n['’]t)(?: \w+){0,2}? (?:VAT[- ]registered|registered for VAT|subject to VAT|charge (?:any )?VAT)\b|\bVAT does(?:n['’]t| not) apply\b|\bVAT[- ](?:free|exempt)\b|\b(?:free|exempt) (?:of|from) VAT\b|\bzero[- ]rated\b/i;
+// An accountant's "£60 a month for VAT returns" says what it is for
+const VAT_WORK = /(?<!(?:\+|\bplus|\bex\w*\.?) ?)\bVAT[- ](?:returns?|registrations?|advice|filings?|submissions?)\b/gi;
+const vatWords = (text: string) => text.replace(/\bV\.A\.T\b\.?/gi, 'VAT').replace(VAT_WORK, ' ');
 // "£12", "95p", "50 pounds", and 50 in "50 + VAT"
 const PRICE_SAID = /[£$€]\s?\d[\d,.]*|\d[\d,.]*\s?(?:p|pence|pounds|euros?)\b|\d[\d,.]*(?=\s?(?:\+|plus|ex\w*\.?)\s?VAT\b)/gi;
+// "1.5%", "45 per hour", "300 GBP"
+const FEE = /\d\s?(?:%|(?:GBP|per|an?|each)\b)/i;
 // Each price with the words after it
 export const pricesSaid = (text: string) =>
   [...text.matchAll(PRICE_SAID)].map((m, i, all) => text.slice(m.index, all[i + 1]?.index));
-export const saysVat = (text: string) => {
-  const words = text.replace(VAT_WORK, ' ');
-  return CLEAR.test(words) || pricesSaid(words).some((s) => VAT.test(s));
-};
-export const leavesOutVat = ({ value }: { value: string }) => {
-  const said = pricesSaid(value.replace(VAT_WORK, ' '));
+
+// The prices the words say VAT comes on top of, each with the words after it.
+// Said first ("Excluding VAT, a day is £300"), it goes for all of them. For a
+// fee ("1.5% + VAT") it is the whole text.
+export const pricesBeforeVat = (text: string) => {
+  const words = vatWords(text);
+  const said = pricesSaid(words);
+  if (!said.length) return FEE.test(words) && VAT_ON_TOP.test(words) ? [words] : [];
+  if (VAT_ON_TOP.test(words.slice(0, words.indexOf(said[0])))) return said;
   // "£120 + VAT (£144)" and "£144 (£120 + VAT)" give the whole price beside it
   const amount = (s = '') => parseFloat(s.replace(/^[^\d]+|,(?=\d{3})/g, ''));
   const isWhole = (whole?: string, part?: string) => Math.abs(amount(whole) / amount(part) - 1.2) < 0.02;
-  const joined = (s = '') => /[(=]\s*$/.test(s);
-  return (
-    value.includes(BEFORE_VAT) ||
-    said.some(
-      (s, i) =>
-        VAT.test(s) &&
-        !CLEAR.test(s) &&
-        !(joined(s) && isWhole(said[i + 1], s)) &&
-        !(joined(said[i - 1]) && isWhole(said[i - 1], s))
-    )
+  const joined = (s = '') => /[(=/]\s*$/.test(s);
+  return said.filter(
+    (s, i) => VAT_ON_TOP.test(s) && !(joined(s) && isWhole(said[i + 1], s)) && !(joined(said[i - 1]) && isWhole(said[i - 1], s))
   );
+};
+// Whether all of the prices have VAT in them, or there is none to pay
+export const saysWholePrice = (text: string) => {
+  const words = vatWords(text);
+  return !pricesBeforeVat(text).length && (NO_VAT.test(words) || (VAT_IN_IT.test(words) && pricesSaid(words).every((s) => VAT_IN_IT.test(s))));
+};
+// Whether a price leaves VAT out, or mentions it without saying that it doesn't
+export const leavesOutVat = ({ value }: { value: string }) => {
+  const words = vatWords(value);
+  return !!pricesBeforeVat(value).length || (!NO_VAT.test(words) && pricesSaid(words).some((s) => /\bVAT\b/i.test(s) && !VAT_IN_IT.test(s) && !VAT_ON_TOP.test(s)));
 };
 
 // Milestone 6: the text with the names and dates of the UK dates it cites

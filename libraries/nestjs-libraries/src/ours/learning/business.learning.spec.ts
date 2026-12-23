@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { eachOnce, enough, factKey, givesWholePrice, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
@@ -13,7 +13,7 @@ import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-librar
 import { AnthropicBusinessLearner, factBatches } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
-import { groundCaptions, leavesOutVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { groundCaptions, leavesOutVat, pricesBeforeVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
 const NOW = new Date('2026-12-22T12:00:00Z');
@@ -126,6 +126,11 @@ describe('facts from a website', () => {
     // without one it doesn't stay forever
     expect(closed('Not taking new orders at the moment')).toEqual(['2027-02-20', false]);
     expect(closed('Closed from 14 to 19 December')).toBe('over');
+    // the day it shuts isn't the last one
+    ['We close for Christmas on 20 December', 'Last orders 20 December, then we are away until the new year'].forEach((value) =>
+      expect([value, closed(value)]).toEqual([value, ['2027-02-20', false]])
+    );
+    expect(closed('We close on 20 December and are back on 4 January')).toEqual(['2027-01-04', false]);
   });
 
   it('never loses that the business is shut over how the AI puts it', () => {
@@ -139,31 +144,37 @@ describe('facts from a website', () => {
     expect(said('closed', january, 'Shut all January 2027')).toEqual([january]);
     expect(said('closed', january, 'Shut all January, with free delivery after')).toEqual([january]);
     expect(said('news', january, 'Shut all January 2027')).toEqual([]);
+    expect(said('closed', `${january} In an emergency, ring 01632 960123.`, 'Shut all January 2027')).toEqual([january]);
+    expect(said('policy', 'Book on 01632.960.123 before 24.12.2026', 'Book on 01632.960.123 before 24.12.2026')).toEqual([]);
+    // dates and times with dots are no phone number
+    ['Closed 24.12.2026 - 03.01.2027', 'Closed 24 December to 3 January, then open 10.00-16.00'].forEach((words) => expect(said('closed', words, words, '2027-01-03')).toEqual([words]));
     expect(why({ category: 'closed', value: 'Shut all January 2027', quote: 'Shut all January' })).toBe('quote not on the page');
     expect(why({ value: 'Classes cost £1.5 each', quote: 'Classes cost £1.05 each' }, { text: 'Classes cost £1.05 each' })).toMatch(/not in its quote: 1.5/);
   });
 
-  it('marks a price that comes without VAT, and knows one the owner types', () => {
+  it('marks a price that comes without VAT, or might', () => {
     [
       '£120 + VAT', '£120+VAT an hour', '£120 plus VAT', 'From £120 (ex VAT)', '£120 exVAT', '£120 excl. VAT', '£120 + 20% VAT', '£120 not including VAT', '£120 (before VAT)', '£120 plus parts and VAT', '£120. VAT is extra', '£120, VAT not included',
       '£120 net of VAT', '£120 with VAT on top', '£120 (V.A.T. to be added)', '£1.50 + VAT', '£50 to £80 + VAT', 'Adults £12, children £10 + VAT', 'Repairs £50 + VAT, MOT £45 including VAT', '£80 an hour (£450 a day + VAT)', '95p a mile plus VAT', '50 pounds + VAT', 'Call-out 50 + VAT',
       '£60 a month for VAT returns, plus VAT', '£60 a month including VAT returns (+ VAT)', '£20 + VAT Returns within 14 days',
-    ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, true]));
+      // whatever else it says about VAT
+      'Full rewire £3,500 + VAT inclusive of materials', 'Shop sign £249 + VAT free delivery', 'Website £500 + VAT, no VAT for charities', 'Extension £1,200 a metre + VAT (VAT free for new builds)', '£80 a day with VAT to be added',
+      'Service £120. None of our prices include VAT', 'Excluding VAT, a day costs £300', '£120. Prices are subject to VAT', '£120 (no VAT included)',
+      // a price without a pound sign
+      'Our selling fee is 1.5% + VAT', 'Full management for 12% plus VAT of the rent', 'Labour 45 per hour + VAT', 'Day rate 300 GBP + VAT',
+    ].forEach((value) => expect([value, !!pricesBeforeVat(value).length, leavesOutVat({ value })]).toEqual([value, true, true]));
+    // not sure, so the owner is asked
+    ['£95 a month: bookkeeping, payroll and VAT', '£50 a quarter for VAT', '£995 with VAT relief', 'Over £90,000 you must register for VAT'].forEach((value) =>
+      expect([value, !!pricesBeforeVat(value).length, leavesOutVat({ value })]).toEqual([value, false, true])
+    );
     [
       '£144 including VAT', '£144 inc. VAT', '£144 with VAT', '£144, VAT included', '£120 + VAT (£144 including VAT)', '£144 (£120 + VAT)', '£120 + VAT = £144', '£120, no VAT to pay', '£120. We are not VAT registered', '£45, zero rated',
       'Our prices exclude VAT', 'VAT returns from £60', 'Boiler service £120',
-      '£60 a month for VAT returns', 'Bookkeeping from £29 a month, including your VAT return', '£45 a quarter, VAT returns and payroll included', '£99 VAT registration',
+      '£50 ex VAT / £60 inc VAT', '£180 including parts, labour and VAT', '£25 (VAT incl.)', '£25 VAT inc', '£25. We are not registered for VAT', '£25. We aren’t currently VAT registered', '£120. We do not currently charge VAT', '£120, VAT doesn’t apply', '£120, not subject to VAT',
+      'Open since 1998. Our prices exclude VAT', '£60 a month for VAT returns', 'Bookkeeping from £29 a month, including your VAT return', '£45 a quarter, VAT returns and payroll included', '£99 VAT registration',
     ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, false]));
-    // what the owner answers, when the website said "£120 + VAT"
-    ['£144', '£144 including VAT', '£120 including VAT', '£144 (£120 + VAT)', '£120, we don’t charge VAT'].forEach((value) =>
-      expect([value, givesWholePrice(value, 'Boiler service £120 (before VAT)')]).toEqual([value, true])
-    );
-    ['£120', '£120.00 for a service', 'Boiler service 120', '£120 excludes VAT', '£130 + VAT'].forEach((value) =>
-      expect([value, givesWholePrice(value, 'Boiler service £120 (before VAT)')]).toEqual([value, false])
-    );
-    expect(givesWholePrice('Room hire £80 an hour', 'Room hire for 12, £80 an hour or £450 a day (before VAT)')).toBe(false);
     const learned = (...found: Partial<RawFact>[]) => {
-      const text = 'Classes cost £45 each. Room hire £80 + VAT. Classes: £54 including VAT. Dogs are welcome here.';
+      const text = 'Classes cost £45 each. Room hire £80 + VAT. Classes: £54 including VAT. Dogs are welcome here. A trim is £25 including beard and VAT, a colour £60 plus VAT.';
       return groundFacts(found.map((f) => raw(f)), [page({ text })], NOW).facts.map((f) => f.value);
     };
     expect(learned({ value: 'Classes cost £45 each.', beforeVat: true })).toEqual(['Classes cost £45 each (before VAT)']);
@@ -171,6 +182,10 @@ describe('facts from a website', () => {
     expect(learned({ value: 'Room hire £80', quote: 'Room hire £80 + VAT' })).toEqual(['Room hire £80 (before VAT)']);
     expect(learned({ value: 'Room hire £80 + VAT', quote: 'Room hire £80 + VAT', beforeVat: true })).toEqual(['Room hire £80 + VAT']);
     expect(learned({ value: 'Classes: £54 including VAT', quote: 'Classes: £54 including VAT', beforeVat: true })).toEqual(['Classes: £54 including VAT']);
+    // of this price, not of another one beside it
+    const both = 'A trim is £25 including beard and VAT, a colour £60 plus VAT';
+    expect(learned({ value: 'A trim is £25', quote: both })).toEqual(['A trim is £25']);
+    expect(learned({ value: 'A colour is £60', quote: both })).toEqual(['A colour is £60 (before VAT)']);
     expect(learned({ category: 'policy', value: 'Dogs are welcome', quote: 'Dogs are welcome here', beforeVat: true })).toEqual(['Dogs are welcome']);
     // and the same price without that note isn't the whole one either
     expect(learned({}, { value: 'Classes cost £45 each per person', quote: 'Classes cost £45 each', beforeVat: true })).toEqual(['Classes cost £45 each per person (before VAT)']);
@@ -484,13 +499,19 @@ describe('the facts bank', () => {
         if (key === 'OR') return is.some((w: object) => matches(row, w));
         if (key === 'organizationId_matchKey') return matches(row, is);
         if (is?.in) return is.in.includes(row[key]);
+        if (is?.lt) return !!row[key] && row[key] < is.lt;
         return is && 'not' in Object(is) ? row[key] !== is.not : row[key] === is;
       });
     const table = {
       findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where)).map((r) => ({ ...r }))),
       updateMany: vi.fn(async ({ where, data }: any) => ({ count: rows.filter((r) => matches(r, where)).map((r) => Object.assign(r, data)).length })),
       deleteMany: async ({ where }: any) => (rows = rows.filter((r) => !matches(r, where))),
-      createMany: async ({ data }: any) => rows.push(...data.map((d: any, i: number) => ({ id: `n${rows.length + i}`, replacedById: null, ...d }))),
+      createMany: async ({ data }: any) =>
+        rows.push(
+          ...data
+            .filter((d: any) => !rows.some((r) => r.matchKey === d.matchKey))
+            .map((d: any, i: number) => ({ id: `n${rows.length + i}`, replacedById: null, ...d }))
+        ),
       upsert: async ({ where, create, update }: any) => {
         const row = rows.find((r) => matches(r, where));
         if (row) return Object.assign(row, update);
@@ -547,7 +568,10 @@ describe('the facts bank', () => {
       stored({ id: 'a', category: 'price', value: 'Boiler service £120 (before VAT)' }),
       stored({ id: 'b', category: 'price', value: 'Boiler repair £95', otherValue: 'Boiler repair £90 + VAT', otherUrl: 'https://a.example/repairs' }),
     ]);
-    expect((await service.overview('org')).suggested.map((f) => [f.leavesOutVat, f.needsOwnYes])).toEqual([[true, true], [false, true]]);
+    expect((await service.overview('org')).suggested.map((f) => [f.leavesOutVat, f.wholePrice, f.otherLeavesOutVat, f.needsOwnYes])).toEqual([
+      [true, 'Boiler service £120', false, true],
+      [false, null, true, true],
+    ]);
     await expect(service.confirm('org', ['a'])).rejects.toThrow('whole price');
     // the same price again, or one with VAT still left out, is no answer
     await expect(service.change('org', 'a', 'Boiler service £120')).rejects.toThrow('whole price');
@@ -560,6 +584,53 @@ describe('the facts bank', () => {
     // or they don't charge it after all
     await service.change('org', 'b', 'Boiler repair £90, no VAT to pay');
     expect(await values(service, '2027-01-05')).toContain('Boiler repair £90, no VAT to pay');
+  });
+
+  it('takes their word for it that nothing is left out, and doesn’t ask again', async () => {
+    const accounts = 'From £95 a month: bookkeeping, payroll and VAT';
+    const { service, row } = bank([
+      stored({ id: 'a', category: 'price', value: 'Boiler service £120 (before VAT)', sourceUrl: 'https://a.example/prices' }),
+      stored({ id: 'b', category: 'price', value: accounts }),
+      stored({ id: 'c', category: 'price', value: 'Call-out £50 + VAT' }),
+    ]);
+    const { suggested } = await service.overview('org');
+    expect(suggested.map((f) => f.wholePrice)).toEqual(['Boiler service £120', accounts, null]);
+    await service.change('org', 'a', 'Boiler service £120', null, true);
+    await service.change('org', 'b', accounts, null, true);
+    await expect(service.change('org', 'c', 'Call-out £50 + VAT', null, true)).rejects.toThrow('with VAT');
+    expect((await values(service)).slice(profile.length)).toEqual([accounts, 'Boiler service £120']);
+    expect(row('Boiler service £120')).toMatchObject({ status: 'confirmed', sourceUrl: 'https://a.example/prices' });
+    expect((await service.overview('org')).confirmed.map((f) => f.leavesOutVat)).toEqual([false, false]);
+    const found = ['Boiler service £120 (before VAT)', accounts].map((value) => stored({ category: 'price', value }));
+    expect((await service.unanswered('org', found as never)).unanswered).toHaveLength(0);
+    // in other words of their own
+    await service.change('org', 'b', 'Bookkeeping, payroll and VAT: £95 a month');
+    expect(await values(service)).toContain('Bookkeeping, payroll and VAT: £95 a month');
+  });
+
+  it('keeps a price they gave before out of posts while it waits for its VAT', async () => {
+    const before = stored({ id: 'old', status: 'confirmed', category: 'price', value: 'Boiler service £120' });
+    const now = { id: 'new', category: 'price', value: 'A service for your boiler is £120 (before VAT)', otherId: 'old', otherValue: 'Boiler service £120' };
+    const { service } = bank([before, stored(now), stored({ id: 'b', status: 'confirmed', category: 'price', value: 'Boiler repair £90' })]);
+    expect((await values(service)).slice(profile.length)).toEqual(['Boiler repair £90']);
+    // the one they gave before is the whole price
+    await service.change('org', 'new', 'Boiler service £120', null, true);
+    expect((await values(service)).slice(profile.length)).toEqual(['Boiler service £120', 'Boiler repair £90']);
+  });
+
+  it('asks again that the shop is shut once what they said yes to has ended', async () => {
+    vi.setSystemTime(new Date('2027-12-20T09:00:00Z'));
+    const shut = 'Closed from 24 December to 3 January';
+    const old = (status: string) => stored({ id: status, status, category: 'closed', value: shut, quote: shut, trueUntil: '2027-01-03' });
+    const found = [{ ...stored({ category: 'closed', value: shut, quote: shut, trueUntil: '2028-01-03' }), matchKey: factKey(shut), id: undefined }] as never;
+    const { service, row } = bank([old('confirmed')]);
+    const { unanswered } = await service.unanswered('org', found);
+    expect(unanswered).toHaveLength(1);
+    await service.suggest('org', unanswered);
+    expect(row(shut)).toMatchObject({ status: 'suggested', trueUntil: '2028-01-03' });
+    // not what they turned down, or what still holds
+    expect((await bank([old('turned-down')]).service.unanswered('org', found)).unanswered).toHaveLength(0);
+    expect((await bank([{ ...old('confirmed'), trueUntil: '2028-01-03' }]).service.unanswered('org', found)).unanswered).toHaveLength(0);
   });
 
   it('asks again about a price they gave when the website adds VAT to it, and keeps it out of the profile’s facts', async () => {

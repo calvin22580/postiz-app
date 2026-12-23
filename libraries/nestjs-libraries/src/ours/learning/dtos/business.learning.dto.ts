@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   Equals,
   IsArray,
+  IsBoolean,
   IsIn,
   IsISO8601,
   IsOptional,
@@ -52,6 +53,11 @@ export class ChangeFactDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose a date.' })
   @IsISO8601({ strict: true }, { message: 'Choose a date.' })
   trueUntil?: string | null;
+
+  // the owner said that this is all a customer pays, VAT and all
+  @IsOptional()
+  @IsBoolean()
+  wholePrice?: boolean;
 }
 
 export class AddFactDto extends ChangeFactDto {

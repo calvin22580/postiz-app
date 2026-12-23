@@ -7,6 +7,7 @@ import {
   factKey,
   FactStatus,
   FoundFact,
+  today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 
 const FACT_SELECT = {
@@ -61,11 +62,12 @@ export class BusinessFactRepository {
 
   // What a read found, in place of the suggestions of an earlier one the
   // owner never answered. Anything they did answer stays as it is, and the
-  // same words are never suggested twice.
+  // same words are never suggested twice, unless they had ended since.
   async suggest(orgId: string, facts: FoundFact[]) {
     const now = Date.now();
+    const ended = { status: { in: ['confirmed', 'replaced'] }, trueUntil: { lt: today() }, matchKey: { in: facts.map((f) => f.matchKey) } };
     await this._transaction.model.$transaction([
-      this._facts.model.oursBusinessFact.deleteMany({ where: { organizationId: orgId, status: 'suggested' } }),
+      this._facts.model.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested' }, ended] } }),
       this._facts.model.oursBusinessFact.createMany({
         // a moment apart, so that they are shown in the order they came in
         data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...f, createdAt: new Date(now + i) })),

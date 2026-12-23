@@ -46,7 +46,7 @@ export class BusinessLearningController {
 
   @Put('/facts/:id')
   changeFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ChangeFactDto) {
-    return this._businessFactService.change(org.id, id, body.value, body.trueUntil);
+    return this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
   }
 
   @Post('/facts/:id/turn-down')

@@ -31,8 +31,11 @@ export interface LearnedFact {
   // prices, offers, dates, credentials and pages that disagree are confirmed
   // one by one
   needsOwnYes: boolean;
-  // a price that doesn't have VAT in it: posts need the whole one
+  // a price that leaves VAT out, or might: posts need the whole one. With
+  // wholePrice, these words can be used if the owner says that nothing is.
   leavesOutVat: boolean;
+  wholePrice: string | null;
+  otherLeavesOutVat: boolean;
   // its last day has passed, so posts no longer use it
   over: boolean;
 }

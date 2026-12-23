@@ -279,6 +279,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
   const [until, setUntil] = useState(fact.trueUntil || '');
+  const [wholePrice, setWholePrice] = useState(false);
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
   // the website says two things, or not what they told us before, and the
@@ -296,7 +297,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
     <li className="flex flex-col gap-[10px] py-[16px] first:pt-0 last:pb-0" data-testid="learning-fact" data-status={fact.status}>
       {editing ? (
         <WordsEditor
-          initial={fact.value}
+          initial={fact.wholePrice || fact.value}
           label="Put this right"
           saveLabel="Save"
           maxLength={maxLength}
@@ -304,14 +305,26 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           onCancel={() => {
             setEditing(false);
             setUntil(fact.trueUntil || '');
+            setWholePrice(false);
           }}
           onSave={async (value) => {
-            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null });
+            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null, wholePrice });
             if (!problem) toaster.show('Saved in your words', 'success');
             return problem;
           }}
         >
           {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until} onChange={setUntil} />}
+          {fact.leavesOutVat && (
+            <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={wholePrice}
+                onChange={(e) => setWholePrice(e.target.checked)}
+                className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
+              />
+              This is all a customer pays, with any VAT in it
+            </label>
+          )}
         </WordsEditor>
       ) : (
         <>
@@ -338,14 +351,16 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
               )}
               : {other}
               <span className="block text-textItemBlur">
-                Which is right? If both are, press Change and say when each applies.
+                Which is right?{!fact.leavesOutVat && ' If both are, press Change and say when each applies.'}
               </span>
             </p>
           )}
-          {waiting && fact.leavesOutVat && (
+          {fact.leavesOutVat && (
             <p className="text-[14px] leading-[1.5]" data-testid="learning-vat">
-              {other ? 'The first price' : 'This price'} is before VAT, and a public post has to give the whole price. What
-              does it come to with VAT? If you don’t charge VAT, say that instead.
+              A public post has to give the whole price.{' '}
+              {fact.wholePrice
+                ? `Does ${other ? 'the first one' : 'this'} leave VAT out?`
+                : `${other ? 'The first one' : 'This'} is before VAT, so what does it come to with VAT?`}
             </p>
           )}
           {waiting && fact.category === 'event' && !fact.trueUntil && (
@@ -355,9 +370,27 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
             {fact.leavesOutVat ? (
-              <button type="button" className={waiting ? outline : quiet} onClick={() => setEditing(true)}>
-                Give the whole price
-              </button>
+              <>
+                <button type="button" className={waiting ? outline : quiet} onClick={() => setEditing(true)}>
+                  Give the whole price
+                </button>
+                {fact.wholePrice && (
+                  <button
+                    type="button"
+                    className={waiting ? outline : quiet}
+                    onClick={() =>
+                      run(
+                        `/facts/${fact.id}`,
+                        'We’ll use it in your posts',
+                        { value: fact.wholePrice, trueUntil: fact.trueUntil, wholePrice: true },
+                        'PUT'
+                      )
+                    }
+                  >
+                    No, that’s all a customer pays
+                  </button>
+                )}
+              </>
             ) : (
               fact.status !== 'confirmed' && (
                 <button
@@ -369,7 +402,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 </button>
               )
             )}
-            {other && (
+            {other && !fact.otherLeavesOutVat && (
               <button
                 type="button"
                 className={outline}
@@ -377,15 +410,15 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                   run(
                     `/facts/${fact.id}`,
                     fact.otherUrl ? 'We’ll use it in your posts' : 'We’ll keep using what you told us',
-                    { value: other, trueUntil: fact.otherUntil },
+                    { value: other, trueUntil: fact.otherUntil, wholePrice: fact.leavesOutVat },
                     'PUT'
                   )
                 }
               >
-                The second one
+                {fact.leavesOutVat ? 'The second one, that’s all a customer pays' : 'The second one'}
               </button>
             )}
-            {(other || !fact.leavesOutVat) && (
+            {!fact.leavesOutVat && (
               <button type="button" className={quiet} onClick={() => setEditing(true)}>
                 Change
               </button>

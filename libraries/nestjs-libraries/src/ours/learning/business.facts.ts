@@ -12,8 +12,8 @@ import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler
 import {
   BEFORE_VAT,
   leavesOutVat,
-  pricesSaid,
-  saysVat,
+  pricesBeforeVat,
+  saysWholePrice,
   unsupportedDetails,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -120,6 +120,8 @@ const NEWS_DAYS = 60;
 // day something starts ("from 5 January") isn't its last.
 const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
 const STARTS = /\b(?:from|since|starting)\s+(?:on\s+)?(?:the\s+)?(?:[a-z]+day,?\s+)?(?:the\s+)?$/i;
+// Nor is the day the shop shuts: "we close for Christmas on 23 December"
+const SHUTS_ON = /\b(?:clos(?:e|es|ing)|last orders?)\b(?:(?!\b(?:until|till?|to)\b)[^.\d])*\d+/gi;
 const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
 const namedDay = (value: string, publishedOn: string | undefined, now: Date) => {
   const named = [...value.matchAll(DAY_AND_MONTH)]
@@ -147,7 +149,7 @@ const namedDay = (value: string, publishedOn: string | undefined, now: Date) => 
 // after it. What a post says is on, with no day, is as short-lived as news.
 const endsBy = (category: string | undefined, value: string, page: SitePage | undefined, now: Date) => {
   if (!['event', 'closed', 'news'].includes(String(category))) return undefined;
-  const day = namedDay(value, page?.publishedOn, now);
+  const day = namedDay(category === 'closed' ? value.replace(SHUTS_ON, ' ') : value, page?.publishedOn, now);
   const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
   if (category === 'event') return day || (page?.kind === 'post' ? passes : undefined);
   if (category === 'closed') return day || passes;
@@ -168,6 +170,9 @@ export const namesLastDay = (words: string, until: string) =>
   });
 
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
+// "24.12.2026" and "10.00-16.00" are no phone number
+const DATE_OR_TIME = /\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b|\b\d{1,2}[.:]\d{2}\b(?!\d)/g;
+const hasContact = (s: string) => EMAIL_OR_PHONE.test(s.replace(DATE_OR_TIME, ' '));
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
 
 // "£1,350" and "£1350" are one price, and so are "£95" and "£95.00"
@@ -177,16 +182,10 @@ const numbers = (s: string): string[] =>
 const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 
-// Whether the owner's words answer a price that left VAT out: with another
-// price, or by saying that VAT is in it or isn't charged.
-export const givesWholePrice = (value: string, was: string) =>
-  !leavesOutVat({ value }) &&
-  (!leavesOutVat({ value: was }) || saysVat(value) || !pricesSaid(was).some((s) => numbers(value).includes(numbers(s.match(NUMBER)![0])[0])));
-
 // The same price, once without VAT and once with nothing said about it. Only
 // the first is safe to ask about.
 const vatUnsaid = (f: { value: string }, other: { value: string }) =>
-  !saysVat(f.value) && !leavesOutVat(f) && leavesOutVat(other) && !!prices(f.value).length && prices(f.value).join(' ') === prices(other.value).join(' ');
+  !saysWholePrice(f.value) && !leavesOutVat(f) && leavesOutVat(other) && !!prices(f.value).length && prices(f.value).join(' ') === prices(other.value).join(' ');
 
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
@@ -224,6 +223,13 @@ export const repeatsFact = (line: string, wrong: string) => {
 const notInQuote = (value: string, quote: string) =>
   unsupportedDetails(value, [quote, quote.replace(/(?<![\d.,:])0(?=[1-9]\b)/g, '')].map((v) => ({ value: v })));
 
+// The sentences of a quote that fit in a fact, without who to ring or email
+const ownWords = (quote: string) =>
+  quote
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !hasContact(s))
+    .reduce((all, s) => (all.length + s.length < MAX_FACT_LENGTH ? `${all} ${s}`.trim() : all), '');
+
 // Why a fact can't be suggested, or nothing when it can.
 const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   const value = String(raw.value || '');
@@ -237,7 +243,7 @@ const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   const details = notInQuote(value, String(raw.quote));
   if (details.length) return `not in its quote: ${details.join(', ')}`;
   if (looksLikeInstruction(value) || looksLikeInstruction(String(raw.quote))) return 'reads like an instruction';
-  if (raw.aboutPerson || TITLED_NAME.test(value) || EMAIL_OR_PHONE.test(value)) return 'about a person';
+  if (raw.aboutPerson || TITLED_NAME.test(value) || hasContact(value)) return 'about a person';
   if (raw.until && raw.until < today(now)) return 'over';
   if (
     page.kind === 'post' &&
@@ -280,7 +286,7 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     // "closed all January 2027", when the page doesn't say the year: that it is
     // shut is too much to lose over that, so the page's own words stand
     const [said, quote] = [f?.value, f?.quote].map((words) => String(words || '').replace(/\s+/g, ' ').trim());
-    const value = f?.category === 'closed' && notInQuote(said, quote).length ? quote : said;
+    const value = f?.category === 'closed' && notInQuote(said, quote).length ? ownWords(quote) : said;
     const raw = { ...f, value, until: told || endsBy(f?.category, value, page, now) };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
@@ -288,8 +294,10 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       dropped.push(reason);
       continue;
     }
-    const before = f.beforeVat ? /\d/.test(raw.value) : !!pricesSaid(raw.value).length && leavesOutVat({ value: String(raw.quote) });
-    if (before && !saysVat(raw.value)) {
+    // the AI read that VAT comes on top, or the quote says so of this price
+    const has = numbers(raw.value);
+    const before = f.beforeVat ? has.length : pricesBeforeVat(quote).some((s) => has.includes(numbers(s.match(NUMBER)![0])[0]));
+    if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value)) {
       raw.value = `${raw.value.replace(/\.$/, '')} ${BEFORE_VAT}`;
     }
     const matchKey = factKey(raw.value);

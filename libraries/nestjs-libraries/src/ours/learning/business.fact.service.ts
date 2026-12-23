@@ -9,14 +9,13 @@ import {
   factKey,
   FactStatus,
   FoundFact,
-  givesWholePrice,
   namesLastDay,
   needsOwnYes,
   repeatsFact,
   similarFacts,
   today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
-import { leavesOutVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { BEFORE_VAT, leavesOutVat, pricesBeforeVat, saysWholePrice } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact, LEARNED_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 
@@ -25,6 +24,9 @@ export const businessLearningOn = () => process.env.OURS_BUSINESS_LEARNING === '
 type StoredFact = Awaited<ReturnType<BusinessFactRepository['list']>>[number];
 
 const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil && f.trueUntil < day;
+const withoutNote = (value: string) => value.replace(` ${BEFORE_VAT}`, '');
+// Once they have said yes, that is the whole price.
+const asksForVat = (f: Pick<StoredFact, 'status' | 'value'>) => f.status !== 'confirmed' && leavesOutVat(f);
 
 @Injectable()
 export class BusinessFactService {
@@ -43,7 +45,16 @@ export class BusinessFactService {
   async overview(orgId: string) {
     const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down']);
     const day = today();
-    const shape = (f: StoredFact) => ({ ...f, needsOwnYes: needsOwnYes(f), leavesOutVat: leavesOutVat(f), over: over(f, day) });
+    const shape = (f: StoredFact) => ({
+      ...f,
+      needsOwnYes: needsOwnYes(f),
+      leavesOutVat: asksForVat(f),
+      // what a post could say as it is, if the owner tells us that it is all a
+      // customer pays
+      wholePrice: asksForVat(f) && !pricesBeforeVat(withoutNote(f.value)).length ? withoutNote(f.value) : null,
+      otherLeavesOutVat: !!f.otherValue && leavesOutVat({ value: f.otherValue }),
+      over: over(f, day),
+    });
     const only = (status: FactStatus) => facts.filter((f) => f.status === status).map(shape);
     return { suggested: only('suggested'), confirmed: only('confirmed'), turnedDown: only('turned-down') };
   }
@@ -52,7 +63,8 @@ export class BusinessFactService {
   // what they have said yes to. A fact much like an answered one, or read from
   // the same words, isn't asked again. Asked which of two is right, they
   // answered for both. A price they gave with nothing about VAT is asked about
-  // again once the website says that VAT comes on top.
+  // again once the website says that VAT comes on top, and so is what they said
+  // yes to or changed once it has ended: the shop can be shut again.
   async unanswered(orgId: string, found: FoundFact[]) {
     const day = today();
     const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
@@ -60,6 +72,7 @@ export class BusinessFactService {
       (f) =>
         !answered.some(
           (a) =>
+            (a.status === 'turned-down' || !over(a, day)) &&
             (!leavesOutVat(f) || leavesOutVat(a) || (!!a.otherValue && leavesOutVat({ value: a.otherValue }))) &&
             (similarFacts(a, f) ||
               (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
@@ -80,19 +93,21 @@ export class BusinessFactService {
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    facts.forEach((f) => this.assertWholePrice(f.value, f.otherValue || ''));
+    facts.forEach((f) => this.assertWholePrice(f.value, !asksForVat(f)));
     await this._businessFactRepository.confirm(orgId, ids);
   }
 
-  // trueUntil: left out, it stays as it was; null, it doesn't end.
-  async change(orgId: string, id: string, text: string, trueUntil?: string | null) {
+  // trueUntil: left out, it stays as it was; null, it doesn't end. wholePrice:
+  // they told us that this is all a customer pays, which we ask when the website
+  // leaves VAT out, or might.
+  async change(orgId: string, id: string, text: string, trueUntil?: string | null, wholePrice = false) {
     this.assertOn();
     const [current] = await this._businessFactRepository.byIds(orgId, [id]);
     if (!current || current.status === 'replaced') throw new HttpException('That is no longer here.', 404);
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
     if (until !== current.trueUntil) this.assertNotOver(until);
-    this.assertWholePrice(value, current.value);
+    this.assertWholePrice(value, wholePrice || !asksForVat(current));
     if (normaliseForMatch(value) === normaliseForMatch(current.value)) {
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
       await this._businessFactRepository.confirm(orgId, [id]);
@@ -101,11 +116,12 @@ export class BusinessFactService {
     if (current.otherId && normaliseForMatch(value) === normaliseForMatch(current.otherValue)) {
       // they keep what they said yes to before
       await this._businessFactRepository.turnDown(orgId, id);
-      await this.change(orgId, current.otherId, text, trueUntil);
+      await this.change(orgId, current.otherId, text, trueUntil, wholePrice);
       return;
     }
     // they picked what their other page says
     const picked = !!current.otherUrl && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
+    const asFound = value === withoutNote(current.value) ? current.sourceUrl : null;
     await this._businessFactRepository.saveOwnerFact(
       orgId,
       {
@@ -113,7 +129,7 @@ export class BusinessFactService {
         value,
         trueUntil: until,
         untilGiven: picked ? until !== current.otherUntil || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil,
-        sourceUrl: picked ? current.otherUrl : null,
+        sourceUrl: picked ? current.otherUrl : asFound,
       },
       id
     );
@@ -130,7 +146,7 @@ export class BusinessFactService {
     this.assertOn();
     this.assertNotOver(trueUntil);
     const value = this.clean(text);
-    this.assertWholePrice(value);
+    this.assertWholePrice(value, true);
     const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value, trueUntil, untilGiven: true, sourceUrl: null });
     return { id };
   }
@@ -150,12 +166,17 @@ export class BusinessFactService {
       const said = (f: StoredFact) =>
         goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
       const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
-      const confirmed = facts.filter((f) => f.status === 'confirmed');
-      // turned down, changed or ended, a price still waiting for its VAT, and
-      // what they didn't pick of two
+      // a price that waits for its VAT, also when they said yes to it before
+      // the website mentioned any
+      const waiting = facts.filter((f) => f.status === 'suggested' && leavesOutVat(f));
+      const confirmed = facts.filter(
+        (f) => f.status === 'confirmed' && !waiting.some((w) => w.otherId === f.id || repeatsFact(f.value, w.value))
+      );
+      // turned down, changed or ended, and what they didn't pick of two
       const answered = facts.filter((f) => f.status !== 'suggested');
       const wrong = [
-        ...facts.filter((f) => (f.status === 'suggested' ? leavesOutVat(f) : f.status !== 'confirmed' || ended(f))).map((f) => f.value),
+        ...waiting.map((f) => f.value),
+        ...answered.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => f.value),
         ...answered.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
       ];
       return [
@@ -175,12 +196,13 @@ export class BusinessFactService {
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  private assertWholePrice(value: string, was = '') {
-    if (!givesWholePrice(value, was)) {
-      throw new HttpException(
-        'Posts have to give the whole price, so please say it with VAT, for example “£144 including VAT”. If you don’t charge VAT, say that: “£120, no VAT to pay”.',
-        400
-      );
+  // sure: nothing says that VAT might be left out, or they told us it isn't
+  private assertWholePrice(value: string, sure: boolean) {
+    if (pricesBeforeVat(value).length) {
+      throw new HttpException('Posts have to give the whole price, so please say what it comes to with VAT, for example “£144 including VAT”.', 400);
+    }
+    if (!sure && !saysWholePrice(value)) {
+      throw new HttpException('Posts have to give the whole price, so please tick that this is all a customer pays.', 400);
     }
   }
 

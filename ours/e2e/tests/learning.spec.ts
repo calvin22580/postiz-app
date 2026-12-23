@@ -138,12 +138,16 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(newPrice.getByRole('button', { name: 'Neither' })).toHaveCount(0);
     await newPrice.getByRole('button', { name: 'The first one' }).click();
     await expect(newPrice).toHaveCount(0);
-    await expect(price.getByTestId('learning-vat')).toContainText('This price is before VAT');
+    await expect(price.getByTestId('learning-vat')).toContainText('This is before VAT');
+    await expect(price.getByRole('button', { name: 'No, that’s all a customer pays' })).toHaveCount(0);
     await expect(price.getByRole('button', { name: 'Yes, that’s right' })).toHaveCount(0);
     await price.getByRole('button', { name: 'Give the whole price' }).click();
     await price.getByRole('button', { name: 'Save' }).click();
     await expect(price.getByRole('alert')).toContainText('Posts have to give the whole price');
-    await page.getByLabel('Put this right').fill('Hiring the whole room costs £96 an hour, including VAT');
+    await page.getByLabel('Put this right').fill('Hiring the whole room costs £96 an hour');
+    await price.getByRole('button', { name: 'Save' }).click();
+    await expect(price.getByRole('alert')).toContainText('all a customer pays');
+    await price.getByLabel('This is all a customer pays').check();
     await price.getByRole('button', { name: 'Save' }).click();
     await expect(price).toHaveCount(0);
     const used = (await overview()).facts.confirmed.map((f: { value: string }) => f.value).join();
