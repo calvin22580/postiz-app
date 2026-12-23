@@ -91,6 +91,8 @@ describe('planNotice', () => {
 
 // OURS (2026-12-23)
 describe('starting a plan', () => {
+  // whatever a local .env says
+  beforeEach(() => vi.stubEnv('FRONTEND_URL', ''));
   const words = (sections?: { heading: string; lines: string[] }[]) => sections?.map((s) => [s.heading, ...s.lines].join(' ')).join(' ') ?? '';
 
   it('emails what was agreed when a trial starts, with the same words as the plan screen but the date for “today”', () => {
