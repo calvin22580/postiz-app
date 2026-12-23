@@ -1,6 +1,7 @@
 // OURS: business learning: what counts as a fact, what counts as a lesson,
 // how Claude is asked, and that nothing is used before the owner's yes.
 import dayjs from 'dayjs';
+import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
@@ -262,6 +263,7 @@ describe('asking Claude', () => {
           stream: (params: any) => {
             sent.push(params);
             const next = answers.shift() as any;
+            if (next instanceof Error) return { finalMessage: () => Promise.reject(next) };
             return { finalMessage: async () => ({ model: params.model, usage, stop_reason: 'end_turn', ...next }) };
           },
         },
@@ -297,6 +299,9 @@ describe('asking Claude', () => {
     expect(some.usages).toHaveLength(2);
     const none = new AnthropicBusinessLearner(client([{ stop_reason: 'refusal', content: [] }, { stop_reason: 'refusal', content: [] }]), 's', 'b').readFacts(pages);
     await expect(none).rejects.toMatchObject({ usages: [expect.anything(), expect.anything()] });
+    // a connection lost in the middle of an answer
+    const lost = client([new Anthropic.AnthropicError('request ended without sending any chunks'), text({ facts: [fact] })]);
+    expect((await new AnthropicBusinessLearner(lost, 's', 'b').readFacts(pages)).facts).toHaveLength(1);
   });
 
   it('asks again in halves when an answer stops early, so one page takes no others with it', async () => {
@@ -307,6 +312,11 @@ describe('asking Claude', () => {
     const { facts, usages } = await new AnthropicBusinessLearner(c, 's', 'b').readFacts(pages);
     expect(facts.map((f) => [f.value, f.url])).toEqual([['one', 'https://a.example/1'], ['three', 'https://a.example/3'], ['four', 'https://a.example/4']]);
     expect(usages).toHaveLength(5);
+    // a page that always does it is given up on after two halvings
+    const eight = Array.from({ length: 8 }, (_, i) => page({ url: `https://a.example/${i}` }));
+    const always = client(Array.from({ length: 7 }, () => stopped));
+    await expect(new AnthropicBusinessLearner(always, 's', 'b').readFacts(eight)).rejects.toThrow(/could not finish/);
+    expect(always.sent).toHaveLength(7);
   });
 
   it('looks over the facts and their quotes, by number', async () => {

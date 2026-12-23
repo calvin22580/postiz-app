@@ -37,6 +37,9 @@ const BATCH_CHARS = 30_000;
 const CALLS_AT_ONCE = 4;
 // What one facts call may write, thinking included
 const FACTS_TOKENS = 32_000;
+// How many times a batch that stops early is halved: one page that always
+// does it can't use up the time for the whole read
+const MAX_HALVINGS = 2;
 
 const factProperties = {
   category: { type: 'string', enum: FACT_CATEGORY_KEYS },
@@ -241,14 +244,14 @@ export class AnthropicBusinessLearner implements BusinessLearner {
   // a restaurant's website, menu included). What still fails is left out: the
   // owner gets the rest. Only when nothing could be read is it an error.
   async readFacts(pages: SitePage[]): Promise<FactsOutput> {
-    const batches = factBatches(pages);
+    const batches = factBatches(pages).map((batch) => ({ batch, halved: 0 }));
     const read: { from: number; facts: RawFact[] }[] = [];
     const usages: AiCallUsage[] = [];
     let missed = 0;
     let lastError = '';
     const worker = async () => {
       while (batches.length) {
-        const batch = batches.shift()!;
+        const { batch, halved } = batches.shift()!;
         try {
           const { parsed, used } = await this.call({
             model: this._factsModel,
@@ -272,9 +275,9 @@ export class AnthropicBusinessLearner implements BusinessLearner {
         } catch (e) {
           if (!(e instanceof LearnerError)) throw e;
           usages.push(...e.usages);
-          if (e.stopped && batch.length > 1) {
+          if (e.stopped && batch.length > 1 && halved < MAX_HALVINGS) {
             const half = Math.ceil(batch.length / 2);
-            batches.push(batch.slice(0, half), batch.slice(half));
+            batches.push(...[batch.slice(0, half), batch.slice(half)].map((b) => ({ batch: b, halved: halved + 1 })));
             continue;
           }
           lastError = e.message;
@@ -346,13 +349,15 @@ export class AnthropicBusinessLearner implements BusinessLearner {
       if (e instanceof Anthropic.AuthenticationError) {
         throw new LearnerError('The AI key is not valid. Please tell support.');
       }
-      if (e instanceof Anthropic.APIError) {
+      // also what a connection lost in the middle of an answer throws
+      if (e instanceof Anthropic.AnthropicError) {
+        const status = (e instanceof Anthropic.APIError && e.status) || 'network';
         // the owner sees a short message; the reason is only in the server log
-        this._logger.error(`AI call failed (${e.status ?? 'network'}): ${e.message}`);
+        this._logger.error(`AI call failed (${status}): ${e.message}`);
         throw new LearnerError(
           e instanceof Anthropic.RateLimitError
             ? 'The AI service is busy. Please try again in a few minutes.'
-            : `The AI service returned an error (${e.status ?? 'network'}). Please try again.`
+            : `The AI service returned an error (${status}). Please try again.`
         );
       }
       throw e;

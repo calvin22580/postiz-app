@@ -57,6 +57,10 @@ const MAX_REFUSED = 500;
 export const MIN_PAGE_CHARS = 200;
 // A contact page can be shorter than that and still say something
 const MIN_OWN_CHARS = 40;
+// The site answered, in a way Node can't read and a browser can (one header
+// split over two lines, for example). The code depends on Node's version. Any
+// other failure, such as a dropped connection, may be the site saying no.
+const UNREADABLE = /^(HPE_\w+|UND_ERR_RES_CONTENT_LENGTH_MISMATCH)$/;
 // How many pages of a blog's own list are opened to find older posts
 const MAX_LIST_PAGES = 4;
 
@@ -295,11 +299,9 @@ export class WebsiteCrawler {
       const { source } = options;
       if (!source) return clean(await ours());
       if (options.sourceFor === 'empty') {
-        // The site's own no is final. An answer our connection can't make
-        // sense of is not a no, and a real browser may manage it.
         const page = await ours().catch((e) => {
-          if (e instanceof CrawlError || e instanceof UnsafeUrlError) throw e;
-          return null;
+          if (UNREADABLE.test(e.cause?.code)) return null;
+          throw e;
         });
         const own = page && clean(page);
         if (own && (own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url))) return own;
@@ -537,7 +539,8 @@ export class WebsiteCrawler {
       if (!source || e instanceof UnsafeUrlError) return parseRobots('', crawlerUserAgent());
       // the source may still open the site, so it has to ask first too
       const said = await source.open(new URL('/robots.txt', start)).then(
-        (r) => r.html,
+        // a browser shows a text file inside a page of its own
+        (r) => (/^\s*<html[\s\S]*?<pre[^>]*>([\s\S]*)<\/pre>/i.exec(r.html)?.[1] ?? r.html).replace(/&amp;/g, '&'),
         (no: Error) => (/^HTTP 5/.test(no.message) ? 'User-agent: *\nDisallow: /' : '')
       );
       return parseRobots(said, crawlerUserAgent());

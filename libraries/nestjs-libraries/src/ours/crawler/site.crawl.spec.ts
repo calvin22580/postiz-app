@@ -109,6 +109,7 @@ describe('what a page says about itself', () => {
     for (const box of ['class="cky-consent-container"', 'class="fides-modal-container" aria-modal="true"', 'class="cmplz-cookiebanner"', 'id="cookieConsentBanner"', 'class="shop-cookies-popup"', 'id="cookie-law-info-bar"']) {
       expect(own(`<body class="cmplz-optin"><div ${box}>${asks}</div><p>We bake bread</p></body>`)).toBe('We bake bread');
     }
+    expect(own('<li class="product_tag-sticky-toffee-pudding">Sticky toffee pudding, £4</li><div class="card sticky-top">Rocky road, £3</div>')).toBe('- Sticky toffee pudding, £4\nRocky road, £3');
     expect(own('<div class="product cat-cookies"><p>Box of six cookies, £9</p></div><ul class="cookie-box"><li>Oat cookie</li></ul>')).toBe('Box of six cookies, £9\n- Oat cookie');
     expect(own('<p>We mend chairs</p><ul><li>Choosing a selection results in a full page refresh.</li><li>Opens in a new window.</li></ul><p>protected by reCAPTCHA</p>')).toBe('We mend chairs');
   });
@@ -686,10 +687,10 @@ describe('reading a whole site', () => {
 
   it('opens a site our own connection fails on through the other source, by its robots.txt', async () => {
     const lost = vi.fn(async (): Promise<Response> => {
-      throw new TypeError('fetch failed');
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'HPE_INVALID_HEADER_TOKEN' } });
     });
     const theirs: Record<string, string> = {
-      '/robots.txt': 'User-agent: *\nDisallow: /secret',
+      '/robots.txt': '<html><head></head><body><pre style="white-space: pre-wrap;">User-agent: *\nDisallow: /secret</pre></body></html>',
       '/': `${text('home')}<a href="/repairs">Repairs</a><a href="/secret/x">x</a>`,
       '/repairs': text('repairs'),
     };
@@ -712,7 +713,9 @@ describe('reading a whole site', () => {
     // a site that turns us away isn't tried another way
     const refused = through(theirs);
     await expect(go(refused, async () => new Response('', { status: 403 }))).rejects.toThrow(/turned our reader away/);
-    expect(refused.open).not.toHaveBeenCalled();
+    const dropped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } });
+    await expect(go(refused, () => Promise.reject(dropped))).rejects.toThrow(/could not open your homepage/);
+    expect(refused.open.mock.calls.map(([u]) => u.pathname)).toEqual(['/robots.txt']);
   });
 
   it("doesn't hand the other source a page on someone else's site", async () => {

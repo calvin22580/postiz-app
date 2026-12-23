@@ -120,10 +120,12 @@ const SLIDES_IN = [
   '[class*="cookie-popup" i]',
   '[class*="cookie-law" i]:not(html):not(body)',
   '[id*="cookie-law" i]',
-  // CookieYes, Complianz and Fides put these on every part of theirs
-  '[class*="cky-" i]:not(html):not(body)',
-  '[class*="cmplz-" i]:not(html):not(body)',
-  '[class*="fides-" i]:not(html):not(body)',
+  // CookieYes, Complianz and Fides start the names of all their parts with
+  // these ("sticky-" ends in one of them)
+  ...['cky-', 'cmplz-', 'fides-'].flatMap((n) => [
+    `[class^="${n}" i]:not(html):not(body)`,
+    `[class*=" ${n}" i]:not(html):not(body)`,
+  ]),
 ].join(',');
 
 // Next to another number these would be read as this page's own: other
