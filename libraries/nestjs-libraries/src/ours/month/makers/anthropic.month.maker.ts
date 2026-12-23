@@ -124,6 +124,15 @@ interface Drawn {
 
 const logger = new Logger('MonthMaker');
 
+// how many drawings one answer holds
+const DRAWN_AT_ONCE = 9;
+
+export interface MonthDrawing {
+  model: string;
+  effort: 'low' | 'medium' | 'high';
+}
+type Begun = ReturnType<AnthropicMonthMaker['begin']>;
+
 // The month with the editor's new wording in place, and the keys it changed.
 export const applyChanges = (month: Month, changes?: Change[]) => {
   const byKey = new Map((changes || []).map((c) => [c.key, c]));
@@ -165,12 +174,17 @@ export class AnthropicMonthMaker implements MonthMaker {
     readonly model = monthModel(),
     readonly checkModel = monthCheckModel(),
     // the most one month may cost, in USD; no limit when not given
-    private _budgetUsd?: number
+    private _budgetUsd?: number,
+    // who draws; the model that writes looks at how the drawings came out
+    readonly drawing: MonthDrawing = { model, effort: 'medium' }
   ) {}
 
-  async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
+  // What every step of one month shares: its costs, its times, and what the
+  // month went on without.
+  private begin() {
     const spend: MonthSpend = { usages: [], checkUsages: [], budgetUsd: this._budgetUsd };
     const steps: MonthMakerOutput['steps'] = [];
+    const unfinished: MonthProblem[] = [];
     const timed = async <T>(name: string, run: () => Promise<T>) => {
       const started = Date.now();
       const result = await run();
@@ -182,11 +196,28 @@ export class AnthropicMonthMaker implements MonthMaker {
       system: string,
       content: MonthContent,
       schema: Record<string, unknown>,
-      effort: 'medium' | 'high' = 'high'
+      { model, effort }: MonthDrawing = { model: this.model, effort: 'high' }
     ) =>
       timed(step, () =>
-        askMonthModel<Answer>(this._client, spend, { step, model: this.model, effort, system, content, schema, bill: spend.usages })
+        askMonthModel<Answer>(this._client, spend, { step, model, effort, system, content, schema, bill: spend.usages })
       );
+    // A step that fails once the month is written is noted for the owner, and
+    // the month goes on without it.
+    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
+      try {
+        return await run();
+      } catch (e) {
+        logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
+        if (!unfinished.some((u) => u.problem === what)) unfinished.push({ key: 'month', problem: what, hard: false });
+        return otherwise;
+      }
+    };
+    return { spend, steps, unfinished, timed, ask, attempt };
+  }
+
+  async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
+    const begun = this.begin();
+    const { spend, steps, unfinished, timed, ask, attempt } = begun;
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
     const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
 
@@ -210,19 +241,9 @@ export class AnthropicMonthMaker implements MonthMaker {
       input
     );
 
-    // From here on there is a written month that has been paid for, so a step
-    // that fails is noted for the owner and the month goes on without it.
+    // From here on there is a written month that has been paid for, so no step
+    // that fails may lose it.
     let doubts: MonthProblem[] = [];
-    const unfinished: MonthProblem[] = [];
-    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
-      try {
-        return await run();
-      } catch (e) {
-        logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
-        unfinished.push({ key: 'month', problem: what, hard: false });
-        return otherwise;
-      }
-    };
     const check = (only?: Set<string>) =>
       attempt(
         only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
@@ -267,34 +288,59 @@ export class AnthropicMonthMaker implements MonthMaker {
       throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
     }
 
-    // a card without its drawing is still a good card
-    month.drawings = await attempt(
-      'its cards have words and no drawings',
-      () => this.drawings(month, input, (step, content) => ask<Drawn>(step, DRAW_PROMPT, content, drawSchema, 'medium')),
-      month.drawings
-    );
+    month = await this.withDrawings(month, input, begun);
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
     return { month, doubts: [...unfinished, ...doubts], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
   }
 
+  // The drawings alone, for a month that is already written.
+  async draw(written: Month, input: MonthMakerInput): Promise<MonthMakerOutput> {
+    const begun = this.begin();
+    const { spend, steps, unfinished } = begun;
+    const month = await this.withDrawings({ ...written, drawings: [] }, input, begun);
+    return { month, doubts: unfinished, dropped: [], usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+  }
+
+  // A few drawings at a time, each lot looked at before the next is begun, so
+  // one that fails or runs out of budget never takes the finished ones with it.
+  // A card without its drawing is still a good card.
+  private async withDrawings(month: Month, input: MonthMakerInput, { ask, attempt }: Begun): Promise<Month> {
+    const wanted = drawingsNamed(month);
+    let drawings: Month['drawings'] = [];
+    for (let n = 0; n < wanted.length; n += DRAWN_AT_ONCE) {
+      const lot = await attempt(
+        'some of its cards have words and no drawing',
+        () => this.drawings(wanted.slice(n, n + DRAWN_AT_ONCE), { ...month, drawings }, input, ask),
+        []
+      );
+      drawings = [...drawings, ...lot];
+    }
+    return { ...month, drawings };
+  }
+
   private async drawings(
+    wanted: string[],
     month: Month,
     input: MonthMakerInput,
-    ask: (step: string, content: MonthContent) => Promise<Drawn | null>
+    ask: Begun['ask']
   ): Promise<Month['drawings']> {
-    const wanted = drawingsNamed(month);
-    if (!wanted.length) return [];
     const numbered = (answer: Drawn | null, i: number) =>
       (answer?.drawings || []).find((d) => d.number === i + 1)?.svg || '';
     const usable = (drawings: Month['drawings']) => {
       const missing = new Set(undrawn({ ...month, drawings }));
       return drawings.filter((d) => !missing.has(d.shows));
     };
+    // the first ones show the later ones what the set looks like
+    const set = month.drawings.slice(0, 2).map((d) => `${escapeText(d.shows)}\n${d.svg}`);
 
-    const drawn = await ask(
+    const drawn = await ask<Drawn>(
       'draw',
+      DRAW_PROMPT,
       `The business: ${escapeText(input.facts.find((f) => f.field === 'whatTheyDo')?.value || '')}\n\n` +
-        wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n')
+        (set.length ? `Already drawn for this set, so match how they look:\n${set.join('\n')}\n\nTo draw now:\n` : '') +
+        wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n'),
+      drawSchema,
+      this.drawing
     );
     const first = wanted.map((shows, i) => ({ shows, svg: numbered(drawn, i) }));
 
@@ -314,7 +360,7 @@ export class AnthropicMonthMaker implements MonthMaker {
       text: 'This is how your drawings came out. Draw again only the ones people would take for something else or that have come apart, and return those with their numbers. Leave the good ones out.',
     });
     try {
-      const better = await ask('look', content);
+      const better = await ask<Drawn>('look', DRAW_PROMPT, content, drawSchema, { model: this.model, effort: 'medium' });
       const again = usable(wanted.map((shows, i) => ({ shows, svg: numbered(better, i) })));
       return usable(first.map((d) => again.find((x) => x.shows === d.shows) || d));
     } catch (e) {

@@ -803,6 +803,37 @@ describe('our own steps', () => {
     expect(none.month.drawings).toEqual([]);
   });
 
+  it('draws a few at a time, and keeps the finished ones when a later lot fails', async () => {
+    const days = Array.from({ length: 11 }, (_, day) => day);
+    const many = { ...plan, ideas: days.map((day) => ({ ...idea({ posts: [], day, title: NAMES[day], angle: NAMES[day] }), id: undefined })) };
+    const ids = days.map((day) => `i${String(day + 1).padStart(2, '0')}`);
+    const posts = {
+      posts: ids.map((id) => ({ idea: id, platform: 'facebook', text: `${NAMES[ids.indexOf(id)]} in the gutter again.`, factIds: ['services.0'] })),
+      pictures: ids.map((id) => ({ idea: id, card: card(NAMES[ids.indexOf(id)], { art: `gutter ${id}` }) })),
+      videos: [],
+    };
+    const drawn = { drawings: ids.slice(0, 9).map((_, i) => ({ number: i + 1, svg: `<circle r="${i + 1}" fill="ink"/>` })) };
+    const { stream, client } = answers([many, posts, { problems: [] }, { changes: [] }, drawn, { drawings: [] }, 'not JSON', 'not JSON']);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.month.drawings.map((d) => d.shows)).toEqual(ids.slice(0, 9).map((id) => `gutter ${id}`));
+    expect(undrawn(out.month)).toEqual(['gutter i10', 'gutter i11']);
+    expect(out.doubts.map((d) => d.problem)).toEqual(['some of its cards have words and no drawing']);
+    // the second lot is numbered from one again, and sees how the set looks
+    const second = stream.mock.calls[6][0].messages[0].content;
+    expect(second).toMatch(/Already drawn for this set[^]*gutter i01\n<circle r="1" fill="ink"\/>[^]*1\. gutter i10\n2\. gutter i11$/);
+  });
+
+  it('draws for a month that is already written, and leaves its words alone', async () => {
+    const saved = { ...month(idea()), drawings: [{ shows: 'a blocked gutter', svg: '<circle r="1"/>' }] };
+    const drawn = { drawings: [{ number: 1, svg: '<circle r="9" fill="ink"/>' }] };
+    const { stream, client } = answers([drawn, { drawings: [] }]);
+    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', undefined, 2, { model: 'claude-haiku-5-5', effort: 'low' }).draw(saved, input);
+    expect(out.month).toEqual({ ...saved, drawings: [{ shows: 'a blocked gutter', svg: '<circle r="9" fill="ink"/>' }] });
+    // whoever draws, the model that writes looks at how it came out
+    expect(stream.mock.calls.map(([sent]) => sent.model)).toEqual(['claude-haiku-5-5', 'claude-opus-5-6']);
+    expect(out.steps.map((s) => s.name)).toEqual(['draw', 'look']);
+  });
+
   it('keeps a written month when a later step fails, and says nobody checked it', async () => {
     const { client } = answers([plan, written('Green streaks mean it is full.'), new Error('socket hang up')]);
     const out = await new AnthropicMonthMaker(client).make(input);

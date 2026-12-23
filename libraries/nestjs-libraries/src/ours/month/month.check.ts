@@ -868,7 +868,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
     });
   return {
     followedFor: MONTH_FOLLOWED.find((f) => f.key === text(raw?.followedFor).toLowerCase())?.key || 'help',
-    voice: list(raw?.voice).map((v) => text(v, 200)).filter(Boolean).slice(0, 8),
+    voice: list(raw?.voice).map((v) => text(v, 400)).filter(Boolean).slice(0, 8),
     ideas,
     drawings: list(raw?.drawings)
       .map((d) => ({ shows: text(d?.shows, 200), svg: text(d?.svg, 20_000) }))
