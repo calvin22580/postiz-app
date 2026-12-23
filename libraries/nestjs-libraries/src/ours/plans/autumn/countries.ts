@@ -16,12 +16,13 @@ export const COUNTRIES = (
 // The UK and the Crown Dependencies: nothing extra to do.
 export const HOME = ['GB', 'GG', 'IM', 'JE'];
 
-// Everywhere the EU's data protection law applies: the 27 members, the parts
-// of them with a code of their own, and Iceland, Liechtenstein and Norway.
-export const EEA = (
-  'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK ' +
-  'AX GF GP MF MQ RE YT IS LI NO'
-).split(' ');
+// The 27 members of the EU, where its VAT is due.
+export const EU_VAT = 'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' ');
+
+// Everywhere the EU's data protection law applies: the members, the parts of
+// them with a code of their own (outside its VAT area), and Iceland,
+// Liechtenstein and Norway.
+export const EEA = [...EU_VAT, ...'AX GF GP MF MQ RE YT IS LI NO'.split(' ')];
 
 // Places we don't sell to at all: broad sanctions, and Stripe won't take
 // payments from most of them.

@@ -9,9 +9,8 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
-import { EEA, HOME } from './countries';
-import { AutumnRepository, firstPaid, inTrialPeriod, PlanMoment, reminderPayment } from './autumn.repository';
-import { STANDARD_TRIAL_DAYS } from './client';
+import { EU_VAT, HOME } from './countries';
+import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, reminderPayment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
 
@@ -26,18 +25,23 @@ type PlanNow = PlanMoment & { currency?: string | null };
 // What to say when the saved plan moves from one status to another, or null.
 // Keeping a plan on the plan screen needs no note.
 export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
-  if (before.status === 'none' && (plan.status === 'trialing' || plan.status === 'active')) {
+  if (isNewPlan(before, plan)) {
     // the contract in writing, as soon as there is one (agreement.ts)
-    const firstPayment = inTrialPeriod(plan) ? plan.trialEndsAt : null;
+    const trial = inTrialPeriod(plan);
     const { key, full } = planAgreement({
-      starts: firstPayment ? new Date(+firstPayment - STANDARD_TRIAL_DAYS * 24 * 60 * 60_000) : now,
-      firstPayment, currency: (plan.currency || 'gbp').toUpperCase(),
+      starts: plan.startedAt ?? now, firstPayment: plan.trialEndsAt, currency: (plan.currency || 'gbp').toUpperCase(), emailed: true,
     });
+    const end = plan.periodEnd ?? plan.trialEndsAt;
     return {
-      subject: firstPayment ? 'Your Standard free trial has started' : 'Your Standard plan has started',
-      lines: [firstPayment
-        ? `Your free trial of Standard has started. Your first payment is on ${planDate(firstPayment)} unless you cancel before then.`
-        : 'Your Standard plan has started.'],
+      subject: trial ? 'Your Standard free trial has started' : 'Your Standard plan has started',
+      lines: [
+        trial && !plan.ending
+          ? `Your free trial of Standard has started. Your first payment is on ${planDate(plan.trialEndsAt!)} unless you cancel before then.`
+          : `Your ${trial ? 'free trial of Standard' : 'Standard plan'} has started.`,
+        // changed again before we first read it
+        ...(plan.status === 'past_due' ? ['Your payment for it didn’t go through, so new scheduling and channel connections are paused.'] : []),
+        ...(plan.ending ? [`It has also been cancelled, so it ends ${end ? `on ${planDate(end)}` : 'at the end of this period'} and won’t renew.`] : []),
+      ],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,
       sections: [{ heading: 'What you’ve agreed to', lines: key }, ...full],
@@ -84,19 +88,24 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       email: false,
     };
   }
-  // its first payment: once Stripe has moved it on to the first paid month, not
-  // at the trial's end, or later when that payment first failed
-  const paidFrom = plan.status === 'active' && !before.paidFrom ? firstPaid(plan, now) : null;
-  if (paidFrom) {
-    return {
-      subject: 'Your Standard plan has started',
-      lines: ['Your free trial has ended and your Standard plan has started.'],
-      action: 'Your payments are on Plan and usage:',
-      email: true,
-      mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase() }),
-    };
-  }
   return null;
+}
+
+// OURS (2026-12-23): the notice of the 14 days that start with the first
+// payment after a free trial, or null. As well as anything planNotice says,
+// because the law wants it whatever else changed: also for a plan cancelled by
+// then. Once Stripe has moved it on to the first paid month, not at the
+// trial's end, or later when that payment first failed.
+export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
+  if (!plan.trialEndsAt || (!isNewPlan(before, plan) && (before.paidFrom || before.refundAskedAt))) return null;
+  const paidFrom = firstPaid(plan, now, before);
+  return paidFrom && {
+    subject: 'Your Standard plan has started',
+    lines: ['Your free trial has ended and the first month of your Standard plan has started.'],
+    action: 'Your payments are on Plan and usage:',
+    email: true,
+    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase() }),
+  };
 }
 
 const emailBody = (notice: Pick<PlanNotice, 'lines' | 'action' | 'sections'>) =>
@@ -116,10 +125,23 @@ export class AutumnNotices {
 
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
-  async changed(organizationId: string, before: PlanMoment, plan: PlanNow) {
+  // readAt: when Autumn was read, so the days told are the days saved.
+  async changed(organizationId: string, before: PlanMoment, plan: PlanNow, readAt = new Date()) {
+    await this.tell(organizationId, () => planNotice(before, plan, readAt));
+    await this.tell(organizationId, () => paidNotice(before, plan, readAt));
+    if (isNewPlan(before, plan)) await this.abroad(organizationId, plan);
+  }
+
+  // OURS (2026-12-23): the answer to an owner who cancelled for a full refund.
+  // Never throws: the request is already recorded, and support has been told.
+  async refundAsked(organizationId: string, askedAt: Date, currency: string) {
+    await this.tell(organizationId, () => ({ ...refundAnswer({ askedAt, currency }), email: true }));
+  }
+
+  private async tell(organizationId: string, words: () => PlanNotice | null) {
     let notice: PlanNotice | null = null;
     try {
-      notice = planNotice(before, plan);
+      notice = words();
       if (!notice) return;
       if (await this.repository.closure(organizationId)) return;
       await this.notifications.inAppNotification(
@@ -128,39 +150,29 @@ export class AutumnNotices {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }
     if (notice?.email) await this.email(organizationId, notice);
-    // only a plan that starts has sections
-    if (notice?.sections) await this.abroad(organizationId, plan);
-  }
-
-  // OURS (2026-12-23): the answer to an owner who cancelled for a full refund.
-  // Never throws: the request is already recorded, and support has been told.
-  async refundAsked(organizationId: string, askedAt: Date, currency: string) {
-    const notice = { ...refundAnswer({ askedAt, currency }), email: true };
-    try {
-      await this.notifications.inAppNotification(
-        organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '));
-    } catch {
-      this.logger.warn('Autumn notices: one could not be added to the bell.');
-    }
-    await this.email(organizationId, notice);
   }
 
   // OURS (2026-12-23): the email before a payment, from the plan just saved.
-  // False when it isn't sent (nothing is due, the business is closing, or it
-  // has no owner). Throws when it couldn't be queued; it is then due again.
+  // True when there's nothing left to do: it was sent, or isn't due any more.
+  // False when it can't go yet (the business is closing, or has no owner).
+  // Throws when it couldn't be queued; it is then due again.
   async remind(organizationId: string) {
     const row = await this.repository.find(organizationId);
     const payment = row && reminderPayment(row, row);
     const left = payment ? +payment - Date.now() : 0;
-    if (!row || !payment || left <= 0 || (await this.repository.closure(organizationId))) return false;
+    if (!row?.reminderAt || +row.reminderAt > Date.now() || !payment || left <= 0) return true;
+    if (await this.repository.closure(organizationId)) return false;
     const owner = await this.repository.owner(organizationId);
     if (!owner) return false;
-    const notice = paymentReminder({ payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase() });
-    if (!(await this.repository.markReminded(organizationId, row.reminderFrom, payment))) return true;
+    const notice = paymentReminder({
+      payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
+      monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
+    });
+    if (!(await this.repository.markReminded(row, payment))) return true;
     try {
       await this.send(owner.email, notice.subject, emailBody(notice));
     } catch (e) {
-      await this.repository.markReminded(organizationId, payment, row.reminderFrom);
+      await this.repository.unmarkReminded(organizationId, payment, row.reminderFrom);
       throw e;
     }
     if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
@@ -174,17 +186,18 @@ export class AutumnNotices {
   // payment (ours/docs/autumn-billing.md, "Customers abroad").
   private async abroad(organizationId: string, plan: PlanNow) {
     try {
+      if (await this.repository.closure(organizationId)) return;
       const country = (await this.repository.find(organizationId))?.country;
       if (!country || HOME.includes(country)) return;
-      const first = inTrialPeriod(plan) && plan.trialEndsAt ? planDate(plan.trialEndsAt) : 'today';
+      const first = inTrialPeriod(plan) && plan.trialEndsAt ? planDate(plan.trialEndsAt) : planDate(plan.startedAt ?? new Date());
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
       if (!to) return;
       await this.send(to, `New customer outside the UK: ${country}`,
         `<p>Organisation ${organizationId} has started Standard from ${country}. First payment: ${first}.</p><p>${
-          EEA.includes(country)
+          EU_VAT.includes(country)
             ? 'Unless they’re a business with a valid EU VAT number, EU VAT is due from the first payment.'
-            : 'Check whether that country taxes online services from the first sale.'
+            : 'Check when that country starts taxing online services sold from abroad.'
         } What to do is in ours/docs/autumn-billing.md, under “Customers abroad”.</p>`);
     } catch {
       this.logger.warn('Autumn notices: one about a customer abroad could not be sent.');

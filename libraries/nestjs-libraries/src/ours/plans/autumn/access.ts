@@ -18,6 +18,8 @@ export type AutumnAccess = {
   balances: AutumnPlanState['balances'];
   // a cancelled plan that has run out, or a sign-up never set up in Autumn
   ended: boolean;
+  // OURS (2026-12-23): cancelled for a full refund that a person still has to send
+  refunding?: boolean;
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -61,10 +63,11 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
   // OURS (2026-12-23): cancelled for a full refund, so it's over already
-  const ended = copy.refundAskedAt ? true : pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
+  const refunding = !!copy.refundAskedAt && copy.status !== 'none';
+  const ended = refunding ? true : pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
     : savedEnding(copy) ? !!ends && +ends <= +now
     : carriedTrialOver(copy, copy, now);
-  const access: AutumnAccess = { status, balances, ended };
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }) };
   const plan: PlanDefinition = {
     ...SCHEDULER_STANDARD,
     limits: {
@@ -92,6 +95,9 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
 export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode()) => {
   if (access.status === 'pending') {
     return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
+  }
+  if (access.refunding) {
+    return `You’ve cancelled for a full refund, so new work is paused.${trialOnly ? '' : ' You can choose a plan again once the refund is done.'}`;
   }
   if (access.status === 'past_due' && !access.ended) {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';

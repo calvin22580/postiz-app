@@ -43,7 +43,7 @@ const stripeInvoice = (end = periodEnd) => ({
 const billingCustomer = (status: Record<string, unknown> = {}, invoices = [{ stripe_id: 'in_1', plan_ids: ['standard'] }]) => ({
   id: org, env: 'sandbox', currency: 'gbp',
   subscriptions: [{
-    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null, started_at: now,
     trial_ends_at: null, current_period_end: periodEnd, ...status,
   }],
   balances: {}, trials_used: [], payment_methods: [],
@@ -378,7 +378,7 @@ describe('PlanService.noteAutumnReversal', () => {
 // OURS (2026-12-23): a refund a person hasn't sent a week after it was asked for
 describe('late refunds', () => {
   const asked = (id: string, createdAt = new Date(now - 8 * 86_400_000)) => ({
-    organizationId: id, externalId: id, kind: 'refund-asked', reference: `asked_${id}`, reason: 'renewal-stopped',
+    organizationId: id, externalId: id, kind: 'refund-asked', reference: `asked_${id}`, reason: 'within-14-days',
     invoiceId: 'in_1', amount: 2900, currency: 'gbp', createdAt,
   });
   const setupReviews = (open: unknown[], since: unknown[]) => {

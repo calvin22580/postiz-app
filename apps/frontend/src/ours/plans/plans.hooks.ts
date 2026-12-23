@@ -172,7 +172,7 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
     !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
     typeof data.price?.currency !== 'string' || !Array.isArray(data.closedCountries) ||
-    !(data.agreement === null || (Array.isArray(data.agreement?.key) && Array.isArray(data.agreement?.full))) || !data.pricing || !Array.isArray(data.invoices)
+    !(data.agreement === null || (data.agreement?.key?.length && data.agreement?.full?.length)) || !data.pricing || !Array.isArray(data.invoices)
   ) throw new Error('Invalid plan');
   return data as AutumnPlan;
 };
