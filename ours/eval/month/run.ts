@@ -33,6 +33,7 @@ import {
   monthPlatform,
   MonthPhoto,
   MonthPlatform,
+  timeOfPost,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
@@ -230,13 +231,13 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>,
   company: slug,
   version: arg('version', makerName),
   costUsd: cost,
-  // the month never depends on anything from the owner
-  ownerMustSupply: [] as string[],
+  // the month works without the answers; they say what it left out, and why
+  ownerMustSupply: month.questions,
   posts: month.ideas.flatMap((idea) =>
     idea.posts.map((post) => ({
       id: `${idea.id}-${post.platform}`,
       date: dateOfDay(from, idea.day),
-      time: monthPlatform(post.platform)!.time,
+      time: timeOfPost(idea, post.platform),
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,

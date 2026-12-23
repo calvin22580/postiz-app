@@ -17,6 +17,8 @@ export const MONTH_IDEAS = 14;
 export const MONTH_VIDEOS = 3;
 export const MONTH_VIDEOS_WITH_VIDEO_CHANNEL = 6;
 export const MONTH_MAX_PLATFORMS = 3;
+// what the owner is asked at the end of it, at most
+export const MONTH_QUESTIONS = 5;
 
 // Off unless OURS_MONTH is "true".
 export const isMonthEnabled = (env: NodeJS.ProcessEnv = process.env) =>
@@ -90,6 +92,17 @@ export const MONTH_SHAPES = [
 
 export type MonthShape = (typeof MONTH_SHAPES)[number]['key'];
 
+// When an idea goes out. The planner picks one that suits it: a post that asks
+// people to ring goes out while somebody is there to answer.
+export const MONTH_TIMES = [
+  { key: 'morning', time: '08:10', hint: 'people on their way out' },
+  { key: 'midday', time: '12:15', hint: 'a quick look at lunch' },
+  { key: 'teatime', time: '17:20', hint: 'home, or nearly' },
+  { key: 'evening', time: '19:40', hint: 'on the sofa' },
+] as const;
+
+export type MonthTime = (typeof MONTH_TIMES)[number]['key'];
+
 // text: words only. picture: one card, or the owner's own photo. video:
 // scenes, each a card or a photo (month.card.ts draws both).
 export const MONTH_FORMATS = ['text', 'picture', 'video'] as const;
@@ -151,6 +164,9 @@ export interface MonthIdea {
   day: number;
   kind: MonthKind;
   shape: MonthShape;
+  time: MonthTime;
+  // which of the business's earlier posts it is typed like, from 1; 0 for none
+  like: number;
   title: string;
   // what the idea says and why this customer would care
   angle: string;
@@ -178,6 +194,14 @@ export interface Month {
 
 export const dateOfDay = (from: string, day: number) =>
   dayjs(from).add(day, 'day').format('YYYY-MM-DD');
+
+// The minute a post goes out: a little different every day and on every
+// channel, because nobody posts at 17:30 sharp every time.
+export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: MonthPlatform) => {
+  const [hours, minutes] = MONTH_TIMES.find((t) => t.key === idea.time)!.time.split(':').map(Number);
+  const late = (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 5) % 20;
+  return `${String(hours).padStart(2, '0')}:${String(minutes + late).padStart(2, '0')}`;
+};
 
 // The channels an idea is posted to: a video-only channel takes only videos,
 // and a post of words alone can't go where a picture is needed.

@@ -30,7 +30,7 @@ export const checkSchema = {
         properties: {
           key: { type: 'string' },
           words: { type: 'string' },
-          kind: { type: 'string', enum: ['unsupported', 'doubtful-advice', 'wrong-time', 'embarrassing'] },
+          kind: { type: 'string', enum: ['unsupported', 'doubtful-advice', 'wrong-time', 'mismatch', 'embarrassing'] },
           why: { type: 'string' },
         },
       },

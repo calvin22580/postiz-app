@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { isCaptionPlatform, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES, textColourOn } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
-import { cardsOf, dateOfDay, monthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { cardsOf, dateOfDay, monthPlatform, timeOfPost } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { ideaPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
@@ -58,7 +58,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
     console.log(`${idea.id}: ${media.length ? (video ? 'video' : 'picture') : 'words only'}`);
     days.push(
       `<article><h3>${longDate(dateOfDay(input.from, idea.day))}</h3>${media.join('')}` +
-        idea.posts.map((p) => `<h4>${monthPlatform(p.platform)!.label}, ${monthPlatform(p.platform)!.time}</h4><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
+        idea.posts.map((p) => `<h4>${monthPlatform(p.platform)!.label}, ${timeOfPost(idea, p.platform)}</h4><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
         `</article>`
     );
   }

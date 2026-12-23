@@ -3,8 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
-import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
-import { habitsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
+import { Month, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor, timeOfPost } from './month.plan';
+import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
@@ -28,6 +28,8 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   day: 0,
   kind: 'useful',
   shape: 'tip',
+  time: 'teatime',
+  like: 0,
   title: 'Blocked gutters',
   angle: 'How to spot one from the pavement',
   format: 'picture',
@@ -53,6 +55,17 @@ describe('the switch and the channels', () => {
   it('sends only videos to a channel that takes nothing else', () => {
     expect(platformsFor('picture', rules.platforms)).toEqual(['facebook', 'instagram']);
     expect(platformsFor('video', rules.platforms)).toEqual(['facebook', 'instagram', 'tiktok']);
+  });
+
+  it('posts in the part of the day the idea asks for, and never at the same minute every day', () => {
+    for (const { key, time } of MONTH_TIMES) {
+      const times = Array.from({ length: 28 }, (_, day) => timeOfPost({ day, time: key }, 'instagram'));
+      expect(new Set(times).size).toBeGreaterThan(10);
+      for (const t of times) {
+        expect(t).toMatch(new RegExp(`^${time.slice(0, 2)}:[0-5]\\d$`));
+        expect(t >= time).toBe(true);
+      }
+    }
   });
 });
 
@@ -329,6 +342,54 @@ describe('what makes a page dull', () => {
     expect(found(own)).not.toMatch(/have the shape "line"|say how to get in touch/);
   });
 
+  it('gives each idea an earlier post to be typed like, short ones and long ones alike', () => {
+    const lengths = [3, 5, 4, 60, 12, 14, 80, 13, 30, 6, 11, 90, 40, 25, 20, 70, 9, 8, 50, 7];
+    const pastPosts = lengths.map((n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' '));
+    const models = modelsOf(pastPosts);
+    expect(models).toHaveLength(14);
+    expect(new Set(models).size).toBe(14);
+    expect(models.filter((n) => lengths[n - 1] <= 12).length).toBeGreaterThanOrEqual(5);
+    expect(models.filter((n) => lengths[n - 1] >= 50).length).toBeGreaterThanOrEqual(3);
+    expect(modelsOf(pastPosts.slice(0, 7))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(modelsOf(pastPosts.slice(0, 5))).toEqual([]);
+
+    const words = (n: number) => [post(`${Array.from({ length: n }, (_, i) => `leaf${i}`).join(' ')}.`)];
+    const found = soft(
+      month(
+        idea({ id: 'i01', day: 0, like: 1, posts: words(30) }),
+        idea({ id: 'i02', day: 2, like: 4, posts: words(12) }),
+        idea({ id: 'i03', day: 4, like: 9, posts: words(28) }),
+        idea({ id: 'i04', day: 6, like: 9, posts: words(35) }),
+        idea({ id: 'i05', day: 8, posts: words(20) })
+      ),
+      { ...rules, pastPosts }
+    ).filter((p) => /typed like/.test(p));
+    expect(found).toEqual([
+      'month: i05 say no earlier post they are typed like',
+      'month: i03, i04 are all typed like earlier post 9',
+      'i01:facebook: has 30 words; earlier post 1, which it is typed like, has 3',
+      'i02:facebook: has 12 words; earlier post 4, which it is typed like, has 60',
+    ]);
+    expect(soft(month(idea())).join()).not.toMatch(/typed like/);
+  });
+
+  it('notes a habit they have now and then and we never do, and a second post asking for sides', () => {
+    const own = Array.from({ length: 10 }, (_, n) => `Round ${n} is done and the ladders are back on the van.${n < 2 ? ' 🪟🧽' : ''}`);
+    const plain = Array.from({ length: 10 }, (_, n) =>
+      idea({ id: `i${10 + n}`, day: n * 2, shape: n < 2 ? 'opinion' : 'tip', posts: [post(`Leaf pile number ${'abcdefghij'[n]} came out of a gutter today.`)] })
+    );
+    const found = soft(month(...plain), { ...rules, pastPosts: own }).join('\n');
+    expect(found).toMatch(/two or more emoji/);
+    expect(found).toMatch(/2 ideas have the shape "opinion"/);
+  });
+
+  it('lets something small that happened go to one channel only', () => {
+    const news = { id: 'news.0', field: 'news', label: 'News', value: 'dropped the sponge off the ladder, onto the cat', trueFrom: '2027-01-04' } as MonthFact;
+    const found = (factIds: string[]) => soft(month(idea({ factIds, posts: [{ ...post('dropped the sponge off the ladder, onto the cat'), factIds }] })), { ...rules, facts: [...facts, news] }).join('\n');
+    expect(found(['news.0'])).not.toMatch(/has no post for/);
+    expect(found(['services.0'])).toMatch(/i01 has no post for instagram/);
+  });
+
   it('says when a scene has too many words to read', () => {
     const scenes = [1, 2, 3].map(() => ({ seconds: 3, ...card('one two three four five six', { points: ['seven eight', 'nine ten'] }) }));
     expect(soft(month(idea({ format: 'video', scenes }))).join()).toMatch(/scene 1 has 10 words to read in 3 seconds/);
@@ -342,13 +403,15 @@ describe('reading what a maker returns', () => {
         voice: ['dry', ''],
         ideas: [
           { day: 9, kind: 'nonsense', format: 'picture', picture: { words: 'z', ordered: 'yes' }, factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
-          { day: 2, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
+          { day: 2, time: 'evening', like: 1, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
           { day: 40, posts: [post('Outside the month')] },
-          { id: '"><b>', day: 12, posts: [post('Not an id')] },
+          // 3 isn't one of their two posts
+          { id: '"><b>', day: 12, time: 'midnight', like: 3, posts: [post('Not an id')] },
         ],
       },
-      rules
+      { ...rules, pastPosts: ['One of theirs', 'Another'] }
     );
+    expect(read.ideas.map((i) => [i.time, i.like])).toEqual([['evening', 1], ['teatime', 0], ['teatime', 0]]);
     expect(read.voice).toEqual(['dry']);
     expect(read.ideas[1].picture?.ordered).toBe(false);
     expect(read.ideas.map((i) => [i.id, i.day, i.kind, i.factIds, i.scenes.length, i.posts.map((p) => p.platform)])).toEqual([
