@@ -1,6 +1,7 @@
 // OURS: business learning. Stores facts about the business. Every query is
 // scoped to the organisation.
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   factKey,
@@ -21,6 +22,7 @@ const FACT_SELECT = {
   otherUrl: true,
   otherUntil: true,
   otherId: true,
+  replacedById: true,
   status: true,
 } as const;
 
@@ -68,44 +70,55 @@ export class BusinessFactRepository {
     ]);
   }
 
-  // Only facts still waiting for an answer, or turned down before. `replaces`
-  // is the one they said yes to earlier, when this one goes against it.
-  async confirm(orgId: string, ids: string[], replaces?: string | null) {
-    const decidedAt = new Date();
-    await this._transaction.model.$transaction([
-      this._facts.model.oursBusinessFact.updateMany({
+  // Only facts still waiting for an answer, or turned down before. One that
+  // goes against what they said yes to earlier takes its place.
+  confirm(orgId: string, ids: string[]) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const against = await tx.oursBusinessFact.findMany({
+        where: { organizationId: orgId, id: { in: ids }, otherId: { not: null } },
+        select: FACT_SELECT,
+      });
+      await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, id: { in: ids }, status: { in: ['suggested', 'turned-down'] } },
-        data: { status: 'confirmed', otherId: null, decidedAt },
-      }),
-      ...(replaces
-        ? [
-            this._facts.model.oursBusinessFact.updateMany({
-              where: { organizationId: orgId, id: replaces, status: 'confirmed' },
-              data: { status: 'replaced', replacedById: ids[0], decidedAt },
-            }),
-          ]
-        : []),
-    ]);
-  }
-
-  // The words stay as they were found, so where they are from does too.
-  setLastDay(orgId: string, id: string, trueUntil: string | null) {
-    return this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { trueUntil } });
-  }
-
-  turnDown(orgId: string, id: string) {
-    return this._facts.model.oursBusinessFact.updateMany({
-      where: { organizationId: orgId, id, status: { in: ['suggested', 'confirmed'] } },
-      data: { status: 'turned-down', decidedAt: new Date() },
+        data: { status: 'confirmed', otherId: null, decidedAt: new Date() },
+      });
+      for (const fact of against) await this.replace(tx, orgId, [fact.otherId!], fact);
     });
   }
 
+  // The words stay as they were found, so where they are from does too.
+  async setLastDay(orgId: string, id: string, trueUntil: string | null) {
+    await this._transaction.model.$transaction([
+      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { trueUntil } }),
+      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, otherId: id }, data: { otherUntil: trueUntil } }),
+    ]);
+  }
+
+  // Nothing goes against it any more: a new price is then a plain question.
+  async turnDown(orgId: string, id: string) {
+    const [turnedDown] = await this._transaction.model.$transaction([
+      this._facts.model.oursBusinessFact.updateMany({
+        where: { organizationId: orgId, id, status: { in: ['suggested', 'confirmed'] } },
+        data: { status: 'turned-down', decidedAt: new Date() },
+      }),
+      this._facts.model.oursBusinessFact.updateMany({
+        where: { organizationId: orgId, otherId: id },
+        data: { otherId: null, otherValue: null, otherUntil: null },
+      }),
+    ]);
+    return turnedDown;
+  }
+
   // The owner's own words, in use at once. Words that were here before, in
-  // any state, get their old id back. `replaces` are the fact they changed and
-  // one it went against.
-  async saveOwnerFact(orgId: string, fact: OwnerFact, replaces: string[] = []) {
+  // any state, get their old id back. `replaces` is the fact they changed.
+  async saveOwnerFact(orgId: string, fact: OwnerFact, replaces?: string) {
     const matchKey = factKey(fact.value);
+    const changed = replaces ? [replaces] : [];
     return this._transaction.model.$transaction(async (tx) => {
+      const before = await tx.oursBusinessFact.findMany({
+        where: { organizationId: orgId, OR: [{ id: { in: changed } }, { matchKey }] },
+        select: FACT_SELECT,
+      });
       const data = {
         category: fact.category,
         sourceKind: fact.sourceUrl ? 'website' : 'owner',
@@ -120,11 +133,26 @@ export class BusinessFactRepository {
         update: { ...data, quote: null, statedOn: null, otherId: null, replacedById: null },
         select: FACT_SELECT,
       });
-      await tx.oursBusinessFact.updateMany({
-        where: { organizationId: orgId, id: { in: replaces.filter((id) => id !== saved.id) } },
-        data: { status: 'replaced', replacedById: saved.id, decidedAt: new Date() },
-      });
+      await this.replace(tx, orgId, [...changed, ...before.flatMap((f) => f.otherId || [])], saved);
       return saved;
+    });
+  }
+
+  // What went against the old one goes against the new one now.
+  private async replace(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    ids: string[],
+    by: { id: string; value: string; trueUntil: string | null }
+  ) {
+    const old = ids.filter((id) => id !== by.id);
+    await tx.oursBusinessFact.updateMany({
+      where: { organizationId: orgId, id: { in: old } },
+      data: { status: 'replaced', replacedById: by.id, decidedAt: new Date() },
+    });
+    await tx.oursBusinessFact.updateMany({
+      where: { organizationId: orgId, otherId: { in: old }, id: { not: by.id } },
+      data: { otherId: by.id, otherValue: by.value, otherUntil: by.trueUntil },
     });
   }
 }

@@ -130,7 +130,10 @@ const eventEnds = (value: string, publishedOn: string | undefined, now: Date) =>
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
 
-const numbers = (s: string): string[] => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort();
+// "£1,350" and "£1350" are one price, and so are "£95" and "£95.00"
+const NUMBER = /\d+(?:[.,]\d+)*/g;
+const numbers = (s: string): string[] =>
+  (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 // Nearly the same fact in other words: most words in common, same numbers.
@@ -144,12 +147,16 @@ export const similarFacts = (a: { category: string; value: string }, b: { catego
   return a.category === b.category ? both / Math.min(wa.size, wb.size) >= 0.8 : both / Math.max(wa.size, wb.size) >= 0.8;
 };
 
-// Whether a line repeats something the owner told us isn't right: all of its
-// numbers and most of its words. What it says besides that doesn't save it.
+// Whether a line repeats something the owner told us isn't right: most of its
+// words. What it says besides that doesn't save it. With the same number in
+// both, such as a price, the shorter one decides, because a profile says it in
+// fewer words.
 export const repeatsFact = (line: string, wrong: string) => {
-  const said = wordsOf(wrong);
-  const have = numbers(line);
-  return !!said.size && numbers(wrong).every((n) => have.includes(n)) && inBoth(said, wordsOf(line)) / said.size >= 0.8;
+  const [said, have] = [wrong, line].map((s) => wordsOf(s.replace(NUMBER, ' ')));
+  if (!said.size) return false;
+  if (!numbers(wrong).length) return inBoth(said, have) / said.size >= 0.8;
+  const [few, many] = [numbers(wrong), numbers(line)].sort((a, b) => a.length - b.length);
+  return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.6;
 };
 
 // Why a fact can't be suggested, or nothing when it can.
@@ -196,6 +203,8 @@ const inTurns = (found: RawFact[]) => {
 export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date()) => {
   const byUrl = new Map(pages.map((p) => [p.url, p]));
   const facts: FoundFact[] = [];
+  // much like one of those: they come last, so they don't use up the room
+  const alike: FoundFact[] = [];
   // why, not the fact itself, so the checks can be tuned from logs
   const dropped: string[] = [];
   for (const f of inTurns(found)) {
@@ -215,11 +224,12 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       dropped.push(reason);
       continue;
     }
-    if (facts.length >= MAX_TO_LOOK_OVER || facts.some((k) => k.matchKey === factKey(raw.value))) {
+    const matchKey = factKey(raw.value);
+    if (facts.length >= MAX_TO_LOOK_OVER || [...facts, ...alike].some((k) => k.matchKey === matchKey)) {
       dropped.push('already have it, or enough');
       continue;
     }
-    facts.push({
+    (facts.some((k) => similarFacts(k, { category, value: raw.value })) ? alike : facts).push({
       category,
       value: raw.value,
       sourceKind: page!.kind === 'post' ? 'blog' : 'website',
@@ -231,10 +241,10 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       otherUrl: null,
       otherUntil: null,
       otherId: null,
-      matchKey: factKey(raw.value),
+      matchKey,
     });
   }
-  return { facts, dropped };
+  return { facts: [...facts, ...alike].slice(0, MAX_TO_LOOK_OVER), dropped };
 };
 
 // As many as an owner will check, and not all of one kind.
@@ -261,7 +271,8 @@ export type SettledFact = { id: string; category: string; value: string; trueUnt
 
 // The second look can only leave facts out. When two can't both be right, the
 // one that stays carries what the other says, so that the owner is asked. It
-// asks about one other at most: a third stays a fact of its own.
+// asks about one other at most: a third stays a fact of its own. What holds for
+// a while, such as a January price, doesn't take the place of what always does.
 export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
   const all = [...facts, ...settled];
   const isNew = (n: number) => n <= facts.length;
@@ -283,6 +294,7 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
   for (const pair of pairs.filter((p) => p.disagree)) {
     const [fact, keep] = [kept(pair.fact), kept(pair.keep)].sort((a, b) => Number(isNew(b)) - Number(isNew(a)));
     if (fact === keep || !isNew(fact) || other.has(fact) || other.has(keep)) continue;
+    if (!all[fact - 1].trueUntil !== !all[keep - 1].trueUntil) continue;
     if (isNew(keep)) {
       instead.set(fact, keep);
       other.set(keep, fact);

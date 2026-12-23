@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { eachOnce, enough, factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
 import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
@@ -119,6 +120,10 @@ describe('facts from a website', () => {
     // in other words, it is for the second look, or for this when there is none
     expect(facts).toHaveLength(2);
     expect(eachOnce(facts)).toEqual([facts[0]]);
+    // it comes after what is new, so it doesn't use up the room
+    const tea = raw({ category: 'how-it-works', value: 'Beans are roasted twice a week', quote: 'Our beans are roasted twice a week' });
+    const other = raw({ value: 'Each of the classes cost £45', quote: 'Classes cost £45 each' });
+    expect(groundFacts([raw(), other, tea], [page()], NOW).facts.map((f) => f.value)).toEqual([raw().value, tea.value, other.value]);
     // an owner won't check them all, nor twenty of one kind
     const many = (n: number, category: string) => Array.from({ length: n }, () => ({ ...facts[0], category }) as never);
     expect(enough(many(20, 'price'))).toHaveLength(12);
@@ -157,7 +162,7 @@ describe('facts from a website', () => {
   it('asks about one other that disagrees, whatever the order, and never drops what is settled', () => {
     const lines = ['Loaves cost £4.', 'Loaves cost £5.', 'Loaves cost £6.', 'Bread is £4 a loaf.'];
     const { facts } = groundFacts(
-      lines.map((quote) => raw({ value: quote, quote, until: quote === lines[1] ? '2027-02-01' : undefined })),
+      lines.map((quote) => raw({ value: quote, quote })),
       [page({ text: lines.join(' ') })],
       NOW
     );
@@ -174,8 +179,10 @@ describe('facts from a website', () => {
     expect(left([[2, 1, true], [4, 1]])).toEqual([[1, 2, null], [3, null, null]]);
     // three prices: two in one question, and the third by itself
     expect(left([[1, 2, true], [2, 3, true], [1, 3, true]]).slice(0, 2)).toEqual([[2, 1, null], [3, null, null]]);
-    // when the other one ends comes along
-    expect(lookedOver(facts, { repeats: [{ fact: 2, keep: 1, disagree: true }] })[0].otherUntil).toBe('2027-02-01');
+    // when the other one ends comes along, but a January price and the usual one both stay
+    const ending = (...days: (string | null)[]) => lookedOver(facts.map((f, i) => ({ ...f, trueUntil: days[i] ?? null })), { repeats: [{ fact: 2, keep: 1, disagree: true }] });
+    expect(ending('2027-01-31', '2027-02-28')[0]).toMatchObject({ trueUntil: '2027-01-31', otherUntil: '2027-02-28' });
+    expect(ending(null, '2027-01-31').map((f) => f.otherValue)).toEqual([null, null, null, null]);
 
     // what the owner said yes to is number 5 here
     expect(left([[1, 5], [5, 4]], settled)).toEqual([[2, null, null], [3, null, null]]);
@@ -325,17 +332,31 @@ describe('the facts bank', () => {
   const stored = (over: object) => ({
     id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, otherValue: null, otherUrl: null, otherUntil: null, otherId: null, status: 'suggested', ...over,
   });
+  // the real repository, on a table in memory
   const bank = (facts: object[]) => {
-    const repo = {
-      list: vi.fn(async (_org: string, statuses: string[]) => facts.filter((f: any) => statuses.includes(f.status))),
-      byIds: vi.fn(async (_org: string, ids: string[]) => facts.filter((f: any) => ids.includes(f.id))),
-      suggest: vi.fn(async (_org: string, _facts: { value: string }[]) => undefined),
-      confirm: vi.fn(async () => undefined),
-      setLastDay: vi.fn(async () => ({ count: 1 })),
-      turnDown: vi.fn(async () => ({ count: 0 })),
-      saveOwnerFact: vi.fn(async (..._args: unknown[]) => stored({ id: 'new' })),
+    let rows: any[] = facts.map((f: any) => ({ organizationId: 'org', matchKey: factKey(f.value), replacedById: null, ...f }));
+    const matches = (row: any, where: object): boolean =>
+      Object.entries(where).every(([key, is]) => {
+        if (key === 'OR') return is.some((w: object) => matches(row, w));
+        if (key === 'organizationId_matchKey') return matches(row, is);
+        if (is?.in) return is.in.includes(row[key]);
+        return is && 'not' in Object(is) ? row[key] !== is.not : row[key] === is;
+      });
+    const table = {
+      findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where)).map((r) => ({ ...r }))),
+      updateMany: vi.fn(async ({ where, data }: any) => ({ count: rows.filter((r) => matches(r, where)).map((r) => Object.assign(r, data)).length })),
+      deleteMany: async ({ where }: any) => (rows = rows.filter((r) => !matches(r, where))),
+      createMany: async ({ data }: any) => rows.push(...data.map((d: any, i: number) => ({ id: `n${rows.length + i}`, replacedById: null, ...d }))),
+      upsert: async ({ where, create, update }: any) => {
+        const row = rows.find((r) => matches(r, where));
+        if (row) return Object.assign(row, update);
+        rows.push({ ...stored({}), quote: null, id: `n${rows.length}`, ...create });
+        return rows[rows.length - 1];
+      },
     };
-    return { repo, service: new BusinessFactService(repo as never) };
+    const model = { oursBusinessFact: table, $transaction: async (work: any) => (typeof work === 'function' ? work(model) : Promise.all(work)) };
+    const service = new BusinessFactService(new BusinessFactRepository({ model } as never, { model } as never));
+    return { service, table, row: (value: string) => rows.find((r) => r.value === value) };
   };
   beforeEach(() => vi.stubEnv('OURS_BUSINESS_LEARNING', 'true'));
   afterEach(() => {
@@ -352,13 +373,13 @@ describe('the facts bank', () => {
     (await service.forPosts('org', profile, goodUntil)).map((f) => f.value);
 
   it('gives posts only confirmed facts, and none while it is off', async () => {
-    const { service, repo } = bank([
+    const { service, table } = bank([
       stored({ id: 'a', status: 'confirmed', value: 'Dogs are welcome' }),
       stored({ id: 'b', status: 'suggested', value: 'Suggested' }),
       stored({ id: 'c', status: 'turned-down', value: 'Turned down' }),
     ]);
     expect(await service.forPosts('org', profile)).toEqual([...profile, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
-    repo.list.mockRejectedValueOnce(new Error('database is away'));
+    table.findMany.mockRejectedValueOnce(new Error('database is away'));
     expect(await service.forPosts('org', profile)).toEqual(profile);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     expect(await service.forPosts('org', profile)).toEqual(profile);
@@ -387,6 +408,14 @@ describe('the facts bank', () => {
     expect(await values(service)).toEqual(['Slow Corner', 'Latte art classes for beginners']);
     expect(repeatsFact('Leeds', 'We deliver across Leeds')).toBe(false);
     expect(repeatsFact('Baker of the Year 2021', 'Baker of the Year 2019')).toBe(false);
+    // a profile says a price in fewer words, and types it in its own way
+    const service275 = 'An annual boiler service costs £1,275 including VAT and a safety certificate';
+    ['Boiler service £1275', 'Boiler service: £1,275.00 inc VAT', 'Annual boiler service costs £1,275'].forEach((line) =>
+      expect([line, repeatsFact(line, service275)]).toEqual([line, true])
+    );
+    ['Boiler service £1250', 'Boiler service', 'New radiators £1,275 a pair'].forEach((line) =>
+      expect([line, repeatsFact(line, service275)]).toEqual([line, false])
+    );
   });
 
   it('never uses a price the owner did not pick, also when the profile says it', async () => {
@@ -410,51 +439,122 @@ describe('the facts bank', () => {
     expect(await used({ ...before, status: 'replaced' }, stored({ ...now, status: 'confirmed' }))).toEqual(['highlights £250', 'highlights £300', 'learned £250']);
   });
 
+  it('gives the usual price back once the one that took its place has ended', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { service } = bank([
+      stored({ id: 'jan', category: 'price', value: 'A cut costs £20', otherValue: 'A cut costs £35', status: 'confirmed', trueUntil: '2027-01-31' }),
+      stored({ id: 'usual', category: 'price', value: 'A cut costs £35', status: 'replaced', replacedById: 'jan' }),
+    ]);
+    const lines: CaptionFact[] = [{ id: 'highlights.0', field: 'highlights', value: 'A cut costs £35' }];
+    const used = async (day: string | null) => (await service.forPosts('org', lines, day)).map((f) => f.value);
+    expect(await used('2027-01-31')).toEqual(['A cut costs £20']);
+    expect(await used('2027-02-01')).toEqual(['A cut costs £35']);
+    expect(await used(null)).toEqual(['A cut costs £35']);
+    const found = [{ category: 'price', value: 'A cut costs £35', quote: 'Cuts: £35' }] as never[];
+    expect((await service.unanswered('org', found)).unanswered).toHaveLength(0);
+    vi.setSystemTime(new Date('2027-02-01T12:00:00Z'));
+    expect((await service.unanswered('org', found)).unanswered).toHaveLength(1);
+  });
+
   it('refuses to confirm prices and dates together with others', async () => {
-    const { service, repo } = bank([stored({ id: 'a' }), stored({ id: 'b', category: 'price' })]);
+    const { service, row } = bank([stored({ id: 'a' }), stored({ id: 'b', category: 'price', value: 'Classes cost £45' }), stored({ id: 'c', value: 'Old words', status: 'replaced' })]);
     await expect(service.confirm('org', ['a', 'b'])).rejects.toThrow(/own yes/);
     await expect(service.confirm('org', ['a', 'missing'])).rejects.toThrow(/no longer here/);
-    expect(repo.confirm).not.toHaveBeenCalled();
+    await expect(service.confirm('org', ['c'])).rejects.toThrow(/no longer here/);
+    await expect(service.confirm('other org', ['a'])).rejects.toThrow(/no longer here/);
+    expect(row('Latte art classes').status).toBe('suggested');
     await service.confirm('org', ['b']);
-    expect(repo.confirm).toHaveBeenCalledWith('org', ['b'], null);
+    expect(row('Classes cost £45').status).toBe('confirmed');
   });
 
   it('makes a new fact when the owner changes the words, and not when only the last day changes', async () => {
     vi.useFakeTimers({ now: NOW });
-    const { service, repo } = bank([stored({ trueUntil: '2027-01-31' })]);
+    const { service, row } = bank([stored({ trueUntil: '2027-01-31' })]);
+    const fact = row('Latte art classes');
     await service.change('org', 'f1', '  Latte art  classes ');
-    expect(repo.confirm).toHaveBeenLastCalledWith('org', ['f1'], null);
-    expect(repo.setLastDay).not.toHaveBeenCalled();
+    expect(fact).toMatchObject({ status: 'confirmed', trueUntil: '2027-01-31', sourceUrl: 'https://a.example/' });
     await service.change('org', 'f1', 'Latte art classes', '2027-01-10');
-    expect(repo.setLastDay).toHaveBeenLastCalledWith('org', 'f1', '2027-01-10');
+    expect(fact).toMatchObject({ trueUntil: '2027-01-10', quote: 'Latte art classes run weekly' });
     await service.change('org', 'f1', 'Latte art classes', null);
-    expect(repo.setLastDay).toHaveBeenLastCalledWith('org', 'f1', null);
-    expect(repo.confirm).toHaveBeenCalledTimes(3);
+    expect(fact.trueUntil).toBeNull();
     await expect(service.change('org', 'f1', 'Latte art classes', '2026-12-21')).rejects.toThrow(/already passed/);
-    expect(repo.saveOwnerFact).not.toHaveBeenCalled();
     await service.change('org', 'f1', 'Latte art classes for beginners');
-    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'service', value: 'Latte art classes for beginners', trueUntil: '2027-01-31', sourceUrl: null }, ['f1']);
+    const changed = row('Latte art classes for beginners');
+    expect(changed).toMatchObject({ category: 'service', status: 'confirmed', sourceKind: 'owner', sourceUrl: null, quote: null });
+    expect(fact).toMatchObject({ status: 'replaced', replacedById: changed.id });
+    await expect(service.change('org', 'f1', 'Something else')).rejects.toThrow(/no longer here/);
   });
 
-  it('remembers which of two the owner picked, and where that one is from', async () => {
-    const asked = stored({ category: 'price', value: 'Cuts from £20', otherValue: 'Cuts from £25', otherUrl: 'https://a.example/prices' });
-    const { service, repo } = bank([asked, stored({ id: 'f2', category: 'price', value: 'Dry cuts from £15', otherValue: 'Dry cuts from £12', otherId: 'old' })]);
+  it('keeps the page of the one the owner picked', async () => {
+    const asked = { category: 'price', value: 'Cuts from £20', otherValue: 'Cuts from £25', otherUrl: 'https://a.example/prices' };
+    const { service, row } = bank([stored(asked)]);
     await service.change('org', 'f1', 'Cuts from £25', null);
-    expect(repo.saveOwnerFact).toHaveBeenLastCalledWith('org', { category: 'price', value: 'Cuts from £25', trueUntil: null, sourceUrl: 'https://a.example/prices' }, ['f1']);
-    await service.change('org', 'f1', 'Cuts from £30', null);
-    expect(repo.saveOwnerFact.mock.lastCall?.[1]).toMatchObject({ sourceUrl: null });
-    // what they said yes to before makes way for the new one
-    await service.confirm('org', ['f2']);
-    expect(repo.confirm).toHaveBeenLastCalledWith('org', ['f2'], 'old');
-    await service.change('org', 'f2', 'Dry cuts from £16');
-    expect(repo.saveOwnerFact.mock.lastCall?.[2]).toEqual(['f2', 'old']);
+    expect(row('Cuts from £25')).toMatchObject({ status: 'confirmed', sourceKind: 'website', sourceUrl: 'https://a.example/prices' });
+    expect(row('Cuts from £20').status).toBe('replaced');
+  });
+
+  describe('a new price against the one they said yes to before', () => {
+    const at = (price: number) => `A room is £${price} a night`;
+    const asking = () => {
+      const t = bank([
+        stored({ id: 'old', category: 'price', value: at(250), status: 'confirmed' }),
+        ...[275, 300].map((price) => stored({ id: `f${price}`, category: 'price', value: at(price), otherValue: at(250), otherId: 'old' })),
+      ]);
+      const inUse = async () => (await t.service.forPosts('org', [])).map((f) => Number(f.value.match(/\d+/)));
+      return { ...t, inUse };
+    };
+
+    it('takes its place, and the next one is held against it', async () => {
+      const { service, row, inUse } = asking();
+      await service.confirm('org', ['f275']);
+      expect(await inUse()).toEqual([275]);
+      expect(row(at(300))).toMatchObject({ status: 'suggested', otherId: 'f275', otherValue: at(275) });
+      await service.confirm('org', ['f300']);
+      expect(await inUse()).toEqual([300]);
+    });
+
+    it('stays out when they keep the old one, also after that changes', async () => {
+      const { service, row, inUse } = asking();
+      await service.change('org', 'f300', at(250), null);
+      expect(await inUse()).toEqual([250]);
+      expect(row(at(300)).status).toBe('turned-down');
+      expect(row(at(250)).sourceUrl).toBe('https://a.example/');
+      await service.change('org', 'old', at(260));
+      expect(row(at(275)).otherValue).toBe(at(260));
+      // they change their mind
+      await service.confirm('org', ['f300']);
+      expect(await inUse()).toEqual([300]);
+    });
+
+    it('takes its place too when they type it themselves', async () => {
+      const added = asking();
+      await added.service.add('org', 'price', at(300));
+      expect(await added.inUse()).toEqual([300]);
+      const changed = asking();
+      await changed.service.change('org', 'f275', at(280));
+      expect(await changed.inUse()).toEqual([280]);
+    });
+
+    it('is a plain question once they stop using the old one', async () => {
+      const { service, row, inUse } = asking();
+      await service.turnDown('org', 'old');
+      expect(row(at(300))).toMatchObject({ status: 'suggested', otherId: null, otherValue: null });
+      expect(await inUse()).toEqual([]);
+    });
+
+    it('goes back to the old one from a page that still shows the question', async () => {
+      const { service, inUse } = asking();
+      await service.confirm('org', ['f300']);
+      await service.change('org', 'f300', at(250), null);
+      expect(await inUse()).toEqual([250]);
+    });
   });
 
   it("uses the owner's own words until the day they give", async () => {
     vi.useFakeTimers({ now: NOW });
-    const { service, repo } = bank([]);
-    expect(await service.add('org', 'offer', ' Free  glaze ', '2027-01-05')).toEqual({ id: 'new' });
-    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'offer', value: 'Free glaze', trueUntil: '2027-01-05', sourceUrl: null });
+    const { service, row } = bank([]);
+    const { id } = await service.add('org', 'offer', ' Free  glaze ', '2027-01-05');
+    expect(row('Free glaze')).toMatchObject({ id, category: 'offer', status: 'confirmed', sourceKind: 'owner', trueUntil: '2027-01-05' });
     await expect(service.add('org', 'offer', 'Free glaze', '2026-12-01')).rejects.toThrow(/already passed/);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     await expect(service.add('org', 'offer', 'Free glaze')).rejects.toThrow(/Not found/);

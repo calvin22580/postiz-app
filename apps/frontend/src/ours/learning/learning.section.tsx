@@ -360,9 +360,12 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 type="button"
                 className={outline}
                 onClick={() =>
-                  fact.otherUrl
-                    ? run(`/facts/${fact.id}`, 'We’ll use it in your posts', { value: other, trueUntil: fact.otherUntil }, 'PUT')
-                    : run(`/facts/${fact.id}/turn-down`, 'We’ll keep using what you told us')
+                  run(
+                    `/facts/${fact.id}`,
+                    fact.otherUrl ? 'We’ll use it in your posts' : 'We’ll keep using what you told us',
+                    { value: other, trueUntil: fact.otherUntil },
+                    'PUT'
+                  )
                 }
               >
                 The second one

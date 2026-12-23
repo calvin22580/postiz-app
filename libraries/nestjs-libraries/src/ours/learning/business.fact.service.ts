@@ -5,6 +5,7 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import {
   FactCategory,
+  factKey,
   FactStatus,
   FoundFact,
   needsOwnYes,
@@ -20,6 +21,15 @@ export const businessLearningOn = () => process.env.OURS_BUSINESS_LEARNING === '
 type StoredFact = Awaited<ReturnType<BusinessFactRepository['list']>>[number];
 
 const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil && f.trueUntil < day;
+
+// When a January price ends, the usual one it took the place of isn't wrong
+// any more. It can be asked about again, and the profile can say it.
+const withoutEnded = (facts: StoredFact[], ended: (f: StoredFact) => boolean) => {
+  const gone = facts.filter((f) => f.status === 'confirmed' && ended(f)).map((f) => f.id);
+  return facts
+    .filter((f) => f.status !== 'replaced' || !!f.trueUntil || !gone.includes(f.replacedById!))
+    .map((f) => (gone.includes(f.id) && !f.otherUntil ? { ...f, otherValue: null } : f));
+};
 
 @Injectable()
 export class BusinessFactService {
@@ -48,7 +58,11 @@ export class BusinessFactService {
   // the same words, isn't asked again. Asked which of two is right, they
   // answered for both.
   async unanswered(orgId: string, found: FoundFact[]) {
-    const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
+    const day = today();
+    const answered = withoutEnded(
+      await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']),
+      (f) => over(f, day)
+    );
     const unanswered = found.filter(
       (f) =>
         !answered.some(
@@ -58,7 +72,6 @@ export class BusinessFactService {
             (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote))
         )
     );
-    const day = today();
     return { unanswered, settled: answered.filter((a) => a.status === 'confirmed' && !over(a, day)) };
   }
 
@@ -69,11 +82,11 @@ export class BusinessFactService {
   async confirm(orgId: string, ids: string[]) {
     this.assertOn();
     const facts = await this._businessFactRepository.byIds(orgId, ids);
-    if (facts.length !== new Set(ids).size) throw new HttpException('Some of these are no longer here. Please check them again.', 404);
+    if (facts.length !== new Set(ids).size || facts.some((f) => f.status === 'replaced')) throw new HttpException('Some of these are no longer here. Please check them again.', 404);
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    await this._businessFactRepository.confirm(orgId, ids, facts[0]?.otherId);
+    await this._businessFactRepository.confirm(orgId, ids);
   }
 
   // trueUntil: left out, it stays as it was; null, it doesn't end.
@@ -86,7 +99,13 @@ export class BusinessFactService {
     if (until !== current.trueUntil) this.assertNotOver(until);
     if (normaliseForMatch(value) === normaliseForMatch(current.value)) {
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
-      await this._businessFactRepository.confirm(orgId, [id], current.otherId);
+      await this._businessFactRepository.confirm(orgId, [id]);
+      return;
+    }
+    if (current.otherId && normaliseForMatch(value) === normaliseForMatch(current.otherValue)) {
+      // they keep what they said yes to before
+      await this._businessFactRepository.turnDown(orgId, id);
+      await this.change(orgId, current.otherId, text, trueUntil);
       return;
     }
     // they picked what their other page says
@@ -94,7 +113,7 @@ export class BusinessFactService {
     await this._businessFactRepository.saveOwnerFact(
       orgId,
       { category: current.category, value, trueUntil: until, sourceUrl: picked ? current.otherUrl : null },
-      [id, ...(current.otherId ? [current.otherId] : [])]
+      id
     );
   }
 
@@ -121,19 +140,18 @@ export class BusinessFactService {
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
-      const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
+      const ended = (f: StoredFact) => (goodUntil ? over(f, goodUntil) : !!f.trueUntil);
+      const facts = withoutEnded(await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']), ended);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
       // turned down or changed, and what they didn't pick of two
       const wrong = [
         ...facts.filter((f) => f.status !== 'confirmed').map((f) => f.value),
-        ...facts
-          .map((f) => f.otherValue)
-          .filter((value) => value && !confirmed.some((c) => similarFacts(c, { category: c.category, value }))),
+        ...facts.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
       ];
       return [
         ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
         ...confirmed
-          .filter((f) => (goodUntil ? !over(f, goodUntil) : !f.trueUntil))
+          .filter((f) => !ended(f))
           .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: f.value }) as const),
       ];
     } catch (e) {

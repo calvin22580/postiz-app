@@ -152,7 +152,7 @@ export const LOOK_OVER_SYSTEM_PROMPT = `You look over a list of facts from a sma
 1. repeats: facts to leave out, because another one on the list already tells a customer the same, or because the two disagree about the same thing (a price, a date, how long it takes, what is included). Give the number of the one to leave out as "fact" and of the one that stays as "keep". Which one stays:
 - When one only promises less, that one: "from £120" before "£120", "you may get a report" before "you get a report". Here "disagree" is false.
 - When they say the same, the one that says more. What holds everywhere goes before the same thing said about one town. Here too "disagree" is false.
-- When they can't both be right, such as £250 on one page and £275 on another, either of them. Then "disagree" is true, and the owner is asked which is right.
+- When they can't both be right, such as £250 on one page and £275 on another, either of them. Then "disagree" is true, and the owner is asked which is right. A price or an offer that ends, with its last day as "until", doesn't disagree with the usual one: both stay.
 Facts about different things all stay, however alike they sound: two events, two products at one price, two rooms, a service and what it costs. If you are not sure, keep both.
 The owner has already said yes to the facts marked "settled". They always stay, even when the new one is better put. A new fact that says the same as a settled one is a repeat of it. When it can't be true beside a settled one, "disagree" is true, because things may have changed since.
 
@@ -321,8 +321,8 @@ export class AnthropicBusinessLearner implements BusinessLearner {
       system: [{ type: 'text', text: LOOK_OVER_SYSTEM_PROMPT }],
       ...withPages(
         [
-          ...facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, quote: f.quote, address: f.sourceUrl })),
-          ...settled.map((f, i) => ({ fact: facts.length + i + 1, kind: f.category, value: f.value, settled: true })),
+          ...facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, until: f.trueUntil || undefined, quote: f.quote, address: f.sourceUrl })),
+          ...settled.map((f, i) => ({ fact: facts.length + i + 1, kind: f.category, value: f.value, until: f.trueUntil || undefined, settled: true })),
         ],
         'These are the facts from its pages. Look them over.'
       ),
