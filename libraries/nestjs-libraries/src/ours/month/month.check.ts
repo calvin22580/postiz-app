@@ -101,6 +101,10 @@ const MACHINE_WORDING: [RegExp, string][] = [
 // https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html
 const WITHOUT_VAT = /(?:\+|\bplus|\bbefore|\bex(?:cl(?:uding|usive of|\.)?|\.)?)\s*VAT\b/i;
 
+// A word that limits what comes straight after it in a fact ("maturing
+// whiskey", "up to 40 guests", "selected boots").
+const LIMITED = /\b(up to|selected|most|some|certain|maturing|ageing|pre-?order|upcoming)\s+(?:of |the |our |these )*(£?\d[\d.,]*%?\s+)?([\p{L}'’]{4,})/giu;
+
 // Facts that say how to reach a business, and ones that say where and when it
 // is there. Everything else is what it sells, does or is proud of.
 const REACH_FIELDS = ['phone', 'email', 'address', 'socialLinks', 'website'];
@@ -253,11 +257,11 @@ const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatra
 // everyday phrases that hold a word the weekly check takes for a claim
 const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|dates?|times?) (?:is|are) free\b|\bfirst sale of the day\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
-// "£35" is "£35.00", a fact about vouchers knows what a voucher is, and work
+// "£35" is "£35.00", a fact about sales knows what a sale is, and work
 // with a guarantee is guaranteed
 const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
 const otherForms = (s: string) =>
-  [s, s.replace(/\bvouchers\b/gi, 'voucher'), s.replace(/\bsales\b/gi, 'sale'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
+  [s, s.replace(/\bsales\b/gi, 'sale'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
 
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
@@ -335,7 +339,7 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
     for (const found of all(rest, pattern)) need(found, known.includes(found));
   }
 
-  for (const found of all(rest, /\b(?:guarantees|vouchers)\b/gi)) need(found, known.includes(found.slice(0, -1)));
+  for (const found of all(rest, /\bguarantees\b/gi)) need(found, known.includes(found.slice(0, -1)));
 
   const emails = new Set(all(known, EMAILS));
   for (const e of all(rest, EMAILS)) need(e, emails.has(e));
@@ -417,6 +421,17 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
   );
 };
 
+// Words that limit a fact, and got lost on the way into a post about it.
+const limitProblems = (text: string, ids: string[], rules: MonthRules): string[] => {
+  const said = text.toLowerCase();
+  const words: string[] = wordsOf(said);
+  return factsOf(ids, rules).flatMap((f) =>
+    [...f.value.toLowerCase().matchAll(LIMITED)]
+      .filter(([, limit, number, what]) => words.includes(what) && said.includes((number || '').trim()) && !said.includes(limit))
+      .map(([whole]) => `${f.id} says "${whole}", and the post leaves the limit out: put it back, or say something else`)
+  );
+};
+
 const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
@@ -456,6 +471,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
     for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
       add(post.platform, problem, true);
     }
+    for (const problem of limitProblems(post.text, post.factIds, rules)) add(post.platform, problem, false);
     for (const [ahead, word] of [[0, 'today'], [1, 'tomorrow']] as const) {
       const [day, number] = longDate(dateOfDay(rules.from, idea.day + ahead)).split(' ');
       // "Friday to Sunday", "Friday week" and "Friday 15" are other days

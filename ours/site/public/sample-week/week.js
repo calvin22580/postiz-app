@@ -7,7 +7,7 @@
     const copy = article.querySelector('p');
     const button = document.createElement('button');
     const label = document.createElement('span');
-    button.append(day.slice(0, 3), label);
+    button.append(day.slice(0, 3) + ' ', label);
     byId('days').append(button);
     const draft = { article, day, copy, original: copy.textContent, button, label };
     button.onclick = () => show(draft);
@@ -31,7 +31,7 @@
       const { button, label, day, choice, article } = draft;
       article.hidden = draft !== current;
       label.textContent = choice || 'To do';
-      button.setAttribute('aria-label', day + ', ' + label.textContent);
+      button.setAttribute('aria-label', day.slice(0, 3) + ' ' + label.textContent + '. ' + day + '’s post');
       button.setAttribute('aria-pressed', String(draft === current));
     }
 

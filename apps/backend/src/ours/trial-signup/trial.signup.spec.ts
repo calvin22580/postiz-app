@@ -427,6 +427,47 @@ describe('public trial sign-up', () => {
       .toEqual(['publicTrialSignups']);
   });
 
+  // OURS (2026-12-22): the page or advert a new account came from.
+  it.each([
+    ['home', 'home'], ['trade-roofers', 'trade-roofers'], ['ad-facebook-a', 'ad-facebook-a'],
+    ['owner@example.invalid', 'unknown'], ['constructor', 'unknown'], ['', 'unknown'], [undefined, 'unknown'],
+  ])('saves the sign-up source %s as %s in the same transaction as the account', async (from, metric) => {
+    vi.stubEnv('OURS_SIGNUP_SOURCE', 'true');
+    const f = setup();
+    await f.send();
+    await expect(f.complete({ from })).resolves.toEqual({ created: true });
+    const organizationId = (await f.create.mock.results[0].value).id;
+    expect(f.recordSignup.mock.calls).toEqual([
+      ['lifetime', 'publicTrialSignups'], ['signupSource', metric],
+    ].map(([period, name]) => [{
+      data: { organizationId, period, metric: name, used: 1 }, select: { id: true },
+    }]));
+  });
+
+  it('saves no sign-up source while it is off, and no account if the source cannot be saved', async () => {
+    const off = setup();
+    await off.send();
+    await expect(off.complete({ from: 'home' })).resolves.toEqual({ created: true });
+    expect(off.recordSignup).toHaveBeenCalledTimes(1);
+
+    vi.stubEnv('OURS_SIGNUP_SOURCE', 'true');
+    const f = setup();
+    await f.send();
+    f.recordSignup.mockResolvedValueOnce({ id: 'signup' }).mockRejectedValueOnce(new Error('unavailable'));
+    await expect(f.complete({ from: 'home' })).rejects.toThrow(ServiceUnavailableException);
+    expect(f.accounts).toHaveLength(0);
+  });
+
+  it('refuses a sign-up source that is not a short text before spending the code', async () => {
+    vi.stubEnv('OURS_SIGNUP_SOURCE', 'true');
+    const f = setup();
+    await f.send();
+    for (const from of [['home'], { label: 'home' }, 1, 'x'.repeat(65)]) {
+      await expect(f.complete({ from })).rejects.toThrow(BadRequestException);
+    }
+    await expect(f.complete({ from: 'home' })).resolves.toEqual({ created: true });
+  });
+
   it.each([
     ['OURS_PUBLIC_TRIALS', undefined, NotFoundException], ['OURS_PUBLIC_TRIALS', 'True', NotFoundException],
     ['OURS_TRIAL_ONLY', undefined, NotFoundException], ['DISABLE_REGISTRATION', 'false', NotFoundException],

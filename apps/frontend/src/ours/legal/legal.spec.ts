@@ -229,6 +229,20 @@ describe('legal pages', () => {
     expect(deletion).toContain('X, Telegram, Discord and Mastodon');
   });
 
+  // OURS (2026-12-22): the wording comes before OURS_SIGNUP_SOURCE is on
+  it('describes the sign-up source label once it is switched on', () => {
+    const before = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE: 'false' }));
+    expect(before).toContain('the page you first landed on, the website that referred you');
+    expect(before).toContain('and the sign-up source described in section 2');
+    const after = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE: 'true' }));
+    expect(after).toContain('a short label showing which of our pages or adverts you came from');
+    expect(after).toContain('We don’t store it in your browser or share it.');
+    expect(after).not.toContain('sign-up source described in section 2');
+    expect(after).not.toContain('any campaign tag in the link');
+    expect(after).toContain('browser type), and the sign-up source');
+    expect(before).not.toContain('browser type), and the sign-up source');
+  });
+
   it('covers every other platform we may offer before it is offered', () => {
     const privacy = render(PrivacyPolicy, legalFacts({}));
     const deletion = render(DataDeletion, legalFacts({}));

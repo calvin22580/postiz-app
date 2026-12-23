@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { industries } from './industries.mjs';
+import { unreleased } from './professions.mjs';
 import { trades } from './trades.mjs';
 
 const root = join(__dirname, '..', 'public', 'social-media-for');
@@ -23,6 +24,20 @@ it.each(slugs)('shows the research, dates and drafts on %s', (slug) => {
   expect(doc.querySelectorAll('#start tbody tr')).toHaveLength(dates.length);
   expect(doc.querySelectorAll('#fill-in .drafts > li')).toHaveLength(drafts.length);
   for (const link of doc.querySelectorAll('.jump a')) expect(doc.querySelector(link.getAttribute('href')!)).toBeTruthy();
+});
+
+it('keeps a guide from Google until its step, while visitors can still find it', () => {
+  const known = trades.map(({ slug }) => slug);
+  const sitemap = readFileSync(join(root, '..', 'sitemap.xml'), 'utf8');
+  const hub = page('');
+  for (const slug of unreleased) expect(known).toContain(slug);
+  for (const slug of known) {
+    const held = unreleased.includes(slug);
+    const robots = page(slug).querySelector('meta[name=robots]')?.getAttribute('content');
+    expect(robots, slug).toBe(held ? 'noindex, follow' : undefined);
+    expect(sitemap.includes(`/social-media-for/${slug}/</loc>`), slug).toBe(!held);
+    expect(hub.querySelector(`main a[href="/social-media-for/${slug}/"]`), slug).toBeTruthy();
+  }
 });
 
 it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {

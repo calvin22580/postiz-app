@@ -1,6 +1,6 @@
 // OURS: examples for a fictional UK business. Keep each fact easy to swap.
 export const roofers = {
-  title: '5 Facebook posts for roofers to invite quote requests | Kanosena',
+  title: '5 Facebook posts for roofers to invite quotes | Kanosena',
   description: 'Adapt five example Facebook posts for your roofing business, from a slipped slate to a garage roof quote. Includes a private reply for new enquiries.',
   examples: [
     {

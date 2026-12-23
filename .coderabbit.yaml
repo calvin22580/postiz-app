@@ -28,7 +28,7 @@ reviews:
   auto_assign_reviewers: false
   poem: false # OURS (2026-12-19): no poem in reviews (upstream: true)
   labeling_instructions: []
-  path_filters: []
+  path_filters: ['!**/*.webp'] # OURS (2026-12-23): photos aren't reviewed, like the image types skipped by default (upstream: [])
   path_instructions: []
   abort_on_close: true
   disable_cache: false

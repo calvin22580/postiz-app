@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { autumnMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { SIGNUP_SOURCE_PERIOD, type SignupSource } from '@gitroom/helpers/ours/signup.source';
 
 const signup = (organizationId: string) => ({
   organizationId, period: 'lifetime', metric: 'publicTrialSignups',
@@ -26,7 +27,9 @@ export class TrialChannelRepository {
     recheck?: () => void,
     // OURS (2026-12-19): a hosted sign-up while Standard is recognised
     // starts the Standard trial, so the owner can later buy Standard.
-    standardPilot = false
+    standardPilot = false,
+    // OURS (2026-12-22): which page or advert the owner came from.
+    source?: SignupSource
   ) {
     return this.transaction.model.$transaction(async tx => {
       recheck?.();
@@ -46,6 +49,14 @@ export class TrialChannelRepository {
       if (standardPilot) {
         await tx.oursUsageCounter.create({
           data: { ...signup(workspace.id), metric: 'schedulerTrialSignups', used: 1 },
+          select: { id: true },
+        });
+      }
+      // OURS (2026-12-22): its own period, so no allowance or trial check
+      // reads it. Deleted with the business (erasure.repository.ts).
+      if (source) {
+        await tx.oursUsageCounter.create({
+          data: { organizationId: workspace.id, period: SIGNUP_SOURCE_PERIOD, metric: source, used: 1 },
           select: { id: true },
         });
       }
