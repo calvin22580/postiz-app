@@ -298,6 +298,13 @@ Watch daily for the first week:
   says a plan or a free trial has started, that owner hasn't had the terms in
   writing: write them out from `autumn/agreement.ts` with that plan's own dates,
   and send them from support@kanosena.com the same day, with Calvin's word;
+- "the payment reminder for … went out later than promised" or "… never went out"
+  in the logs. Both name the organisation. The owner had less notice than we promise,
+  or none: tell Calvin the same day. If none went, email the owner what was paid,
+  when the next payment is and how to cancel, and ask Calvin about giving the
+  money back;
+- "Email to … failed after 3 attempts" in the logs: the email service refused it, and
+  nothing sends it again. Treat it like the one above that couldn't be queued;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
 - **no customer in Stripe has two subscriptions** (a `two-plans` email says so
   too). That is a double payment: follow `autumn-billing.md`,

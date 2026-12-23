@@ -96,7 +96,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `libraries/nestjs-libraries/src/integrations/social/tumblr.provider.ts` | 11/12/2026 | 22/12/2026 | `TUMBLR_USER_AGENT` is our `appUserAgent()`, not "Postiz/1.0". `sending` names the request that publishes, and an unreadable answer to it says that the post may be live (`LostAnswer`). |
 | `libraries/nestjs-libraries/src/integrations/social/wordpress.provider.ts` | 11/12/2026 | 22/12/2026 | `WORDPRESS_USER_AGENT` is our `appUserAgent()`, not "Postiz/1.0". `sending` names the request that publishes. |
 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | 11/12/2026 | 22/12/2026 | `like.read` is asked for only when `DISABLE_X_ANALYTICS` is unset (only the like-count plugs use it, and our deploy turns them off). `sending` names the requests that publish. |
-| `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 12/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. |
+| `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 23/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. `sendEmailSync` returns `true` once the provider has accepted the email. |
 
 ### Shared helpers (`libraries/helpers`)
 
