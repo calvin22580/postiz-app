@@ -234,7 +234,7 @@ export const monthBlock = (month: Month, from: string) =>
 
 export const PLAN_PROMPT = `You plan a month of social media posts for a small UK business. Someone else writes them from your plan, and the owner approves the month in one go, so the plan has to be good enough to need no changes.
 
-First work out who the customers are, whether they follow this business for help or for company, and what is on their minds in these four weeks. Then find what this business can say that its competitors' pages don't. Then lay out the month.
+First work out who the customers are, whether they follow this business for help or for company, and what is on their minds in these four weeks. Then find what this business can say that its competitors' pages don't, and give the best of it an idea of its own. Then lay out the month.
 
 ${TRUTH}
 
@@ -292,7 +292,7 @@ ${PICTURES}
 # What to do
 
 1. Put right every problem on the list you are given. When a claim isn't supported, take it out or replace it with something the facts do say. Don't soften it into a hint.
-2. Check the month against the business: put in what people want from it at this time of year when no post mentions it, and take out lines about it that are only stuck on the end. Then read each post as a customer who does exactly what it says, and check that it is safe, true on its day and agrees with the other posts.
+2. Check the month against the business: put in what people want from it at this time of year when no post mentions it, and what most sets it apart (who grows or makes what it sells, how it works) when no post says it plainly, and take out lines about it that are only stuck on the end. Then read each post as a customer who does exactly what it says, and check that it is safe, true on its day and agrees with the other posts.
 3. Read the words under each video as if you couldn't play it: they still say what it is about and are worth reading. Read each channel straight down and look for the pattern a regular follower would tire of: posts that turn the same way, end the same way, or always finish on something neat. Break it. Cut last lines that only tidy up. Check that the words of each post give what the plan says "the reader gets".
 4. Then find the weakest posts in the month, the ones people would scroll past, that could be any business's, or that sound like the website, and rewrite them so they earn their place. Expect to change about a third. Leave good posts exactly as they are.
 
