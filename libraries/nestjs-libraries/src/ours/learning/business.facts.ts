@@ -80,9 +80,11 @@ export const factKey = (value: string) =>
   createHash('sha256').update(normaliseForMatch(value).replace(/[.!\s]+$/, '')).digest('hex').slice(0, 40);
 
 // Prices, offers, dates and credentials do the most harm when they are wrong,
-// so the owner says yes to each on its own, never in one go with others.
+// so the owner says yes to each on its own, never in one go with others. A
+// claim to be qualified or insured counts, whatever kind of fact it came as.
+const CLAIM = /[£$€%]|\b(?:registered|certified|accredited|qualified|licensed|insured|award|guarantee)/i;
 export const needsOwnYes = (f: { category: string; value: string; trueUntil?: string | null }) =>
-  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || /[£$€%]/.test(f.value);
+  ['price', 'offer', 'event', 'news', 'credentials'].includes(f.category) || !!f.trueUntil || CLAIM.test(f.value);
 
 // These go out of date, so an old post is no source for them.
 const GOES_STALE: FactCategory[] = ['price', 'offer', 'event', 'news', 'policy'];
@@ -94,6 +96,22 @@ const NEWS_DAYS = 60;
 const newsEnds = (publishedOn: string | undefined, now: Date) =>
   dayjs(publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
 
+// An event "on Thursday 11th February" is over after that day, even when the
+// page leaves the year out: it is the one nearest to when the page was written
+// or read.
+const DAY_AND_MONTH = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?:\s+(\d{4}))?\b/gi;
+const eventEnds = (value: string, publishedOn: string | undefined, now: Date) => {
+  const named = [...value.matchAll(DAY_AND_MONTH)].pop();
+  if (!named) return undefined;
+  const from = dayjs(publishedOn || today(now));
+  const years = named[3] ? [Number(named[3])] : [-1, 0, 1].map((n) => from.year() + n);
+  const [near] = years
+    .map((year) => dayjs(`${named[1]} ${named[2]} ${year}`))
+    .filter((day) => day.isValid())
+    .sort((a, b) => Math.abs(a.diff(from)) - Math.abs(b.diff(from)));
+  return near?.format('YYYY-MM-DD');
+};
+
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
 
@@ -101,11 +119,14 @@ const numbers = (s: string): string[] => (s.match(/\d+(?:[.,]\d+)*/g) || []).sor
 const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 // Nearly the same fact in other words: most words in common, same numbers.
+// Two kinds of fact have to be closer still.
 export const similarFacts = (a: { category: string; value: string }, b: { category: string; value: string }) => {
-  if (a.category !== b.category || numbers(a.value).join(' ') !== numbers(b.value).join(' ')) return false;
+  if (numbers(a.value).join(' ') !== numbers(b.value).join(' ')) return false;
   const wa = wordsOf(a.value);
   const wb = wordsOf(b.value);
-  return !!wa.size && !!wb.size && inBoth(wa, wb) / Math.min(wa.size, wb.size) >= 0.8;
+  if (!wa.size || !wb.size) return false;
+  const both = inBoth(wa, wb);
+  return a.category === b.category ? both / Math.min(wa.size, wb.size) >= 0.8 : both / Math.max(wa.size, wb.size) >= 0.8;
 };
 
 // Whether a line repeats something the owner told us isn't right: all of its
@@ -165,7 +186,13 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   for (const f of inTurns(found)) {
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
-    const until = lastDay(f?.until, now) || (f?.category === 'news' ? newsEnds(page?.publishedOn, now) : undefined);
+    const until =
+      lastDay(f?.until, now) ||
+      (f?.category === 'news'
+        ? newsEnds(page?.publishedOn, now)
+        : f?.category === 'event'
+        ? eventEnds(String(f.value || ''), page?.publishedOn, now)
+        : undefined);
     const raw = { ...f, value: String(f?.value || '').replace(/\s+/g, ' ').trim(), until };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;

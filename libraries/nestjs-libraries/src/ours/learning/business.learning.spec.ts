@@ -100,16 +100,30 @@ describe('facts from a website', () => {
     expect(new Set(facts.map((f) => f.sourceUrl)).size).toBe(20);
   });
 
+  it('ends an event after its day, even when the page leaves the year out', () => {
+    const event = (text: string, p: Partial<SitePage> = {}) =>
+      groundFacts([raw({ category: 'event', value: text, quote: text })], [page({ text, ...p })], NOW);
+    expect(event('Author evening on Thursday 11th February').facts[0].trueUntil).toBe('2027-02-11');
+    expect(event('Winter fair, 5 to 9 January 2028').facts[0].trueUntil).toBe('2028-01-09');
+    expect(event('Carols on 12th December').dropped).toEqual(['over']);
+    expect(event('Open day on 3 March', { kind: 'post', publishedOn: '2026-02-01' }).dropped).toEqual(['over']);
+    expect(event('Toddler group every Friday at 10am').facts[0].trueUntil).toBeNull();
+  });
+
   it('suggests the same thing once', () => {
     const { facts } = groundFacts([raw(), raw({ value: 'Classes cost £45 each.' }), raw({ value: 'Each of the classes cost £45', quote: 'Classes cost £45 each' })], [page()], NOW);
     expect(facts).toHaveLength(1);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
+    const shop = { category: 'message', value: 'An independent bookshop, both online and in the heart of the old town' };
+    expect(similarFacts(shop, { category: 'area', value: 'An independent bookshop, online and in the heart of the old town' })).toBe(true);
+    expect(similarFacts(shop, { category: 'area', value: 'In the old town' })).toBe(false);
   });
 
   it('asks for a yes of its own for prices, offers, dates and credentials', () => {
     expect(needsOwnYes({ category: 'price', value: 'From 45 pounds' })).toBe(true);
     expect(needsOwnYes({ category: 'credentials', value: 'Gas Safe registered' })).toBe(true);
+    expect(needsOwnYes({ category: 'message', value: 'We are Gas Safe registered and fully insured' })).toBe(true);
     expect(needsOwnYes({ category: 'service', value: 'Classes, £45' })).toBe(true);
     expect(needsOwnYes({ category: 'service', value: 'Classes', trueUntil: '2027-01-01' })).toBe(true);
     expect(needsOwnYes({ category: 'history', value: 'Opened in 2021' })).toBe(false);
