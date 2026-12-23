@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModalManager, useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { BottomSheet } from '@gitroom/frontend/components/ui/bottom.sheet.component';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
-import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard';
+import { closeEditorQuestion, useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard';
 
 const h = createElement;
 let modals: ReturnType<typeof useModals>;
@@ -225,5 +225,17 @@ describe('reloading or closing the tab', () => {
     write('<p>Half-written post</p>');
     act(() => modals.closeAll());
     expect(reload()).toBe(false);
+  });
+});
+
+// QA R20-005
+describe('closing the editor', () => {
+  const t = (_: string, fallback: string) => fallback;
+  it('says only unsaved changes go, never what was saved before', () => {
+    const [message, confirm, title, cancel] = closeEditorQuestion(t, true);
+    expect(message).toBe('Any changes you haven’t saved will be discarded. What you saved before stays as it is.');
+    expect([confirm, title, cancel]).toEqual(['Discard changes', 'Close without saving?', 'Keep editing']);
+    expect(closeEditorQuestion(t, false)[0]).toBe('Nothing here has been saved yet, so closing discards it.');
+    expect(closeEditorQuestion(t, true).join(' ')).not.toMatch(/all data will be lost/);
   });
 });

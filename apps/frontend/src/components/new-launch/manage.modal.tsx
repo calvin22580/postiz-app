@@ -13,7 +13,7 @@ import React, {
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
-import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
+import { closeEditorQuestion, useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost, and closing says what it discards
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
@@ -282,13 +282,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }
 
     if (
-      await deleteDialog(
-        t(
-          'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
-          'Are you sure you want to close this modal? (all data will be lost)'
-        ),
-        t('yes_close_it', 'Yes, close it!')
-      )
+      await deleteDialog(...closeEditorQuestion(t, !!existingData.integration || !!addEditSets)) // OURS (2026-12-23): say what closing discards (QA R20-005)
     ) {
       if (customClose) {
         customClose();

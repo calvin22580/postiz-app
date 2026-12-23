@@ -30,6 +30,21 @@ const written = () => {
   return [unsavedText({ global, internal, selectedIntegrations }), ...media].join('\n');
 };
 
+// QA R20-005: upstream asked "Are you sure you want to close this modal? (all
+// data will be lost)" even when only a preview was read, which sounds as if a
+// saved post goes too. Say what closing discards: changes not yet saved (words,
+// media, date, repeat, settings), never what was saved before. The arguments
+// of upstream's deleteDialog: message, confirm, title, cancel.
+type Translate = (key: string, fallback: string) => string;
+export const closeEditorQuestion = (t: Translate, saved: boolean): [string, string, string, string] => [
+  saved
+    ? t('ours_close_editor_saved', 'Any changes you haven’t saved will be discarded. What you saved before stays as it is.')
+    : t('ours_close_editor_new', 'Nothing here has been saved yet, so closing discards it.'),
+  t('ours_close_editor_discard', 'Discard changes'),
+  t('ours_close_editor_title', 'Close without saving?'),
+  t('ours_close_editor_keep', 'Keep editing'),
+];
+
 // off: the editor's preview for developers, which holds nothing to lose.
 // saved: an existing post or set is only worth asking about once it was changed.
 export const useOursLeaveGuard = ({ off, saved }: { off: boolean; saved: boolean }) => {
