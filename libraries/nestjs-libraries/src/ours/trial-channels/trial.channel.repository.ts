@@ -1,6 +1,7 @@
 // OURS: count the one public signup for this workspace. Like the service-wide
 // cap, this has a lifetime period outside every plan allowance. The presence
 // of the row is durable even after signup closes or the plan changes.
+// OURS (2026-12-23): an owner invitation records the same row.
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -29,7 +30,11 @@ export class TrialChannelRepository {
     // starts the Standard trial, so the owner can later buy Standard.
     standardPilot = false,
     // OURS (2026-12-22): which page or advert the owner came from.
-    source?: SignupSource
+    source?: SignupSource,
+    // OURS (2026-12-23): an invited owner still has to verify their address,
+    // and Autumn never gets an unverified one. That workspace gets its row
+    // the first time its plan is read (AutumnRepository.importLegacy).
+    autumnCustomer = autumnMode()
   ) {
     return this.transaction.model.$transaction(async tx => {
       recheck?.();
@@ -62,7 +67,7 @@ export class TrialChannelRepository {
       }
       // OURS (2026-12-20): with Autumn billing, the workspace's Autumn
       // customer and free trial follow from this row (plans/autumn/customers.ts).
-      if (autumnMode()) {
+      if (autumnCustomer) {
         await tx.oursAutumnCustomer.create({ data: { organizationId: workspace.id }, select: { id: true } });
       }
       recheck?.();

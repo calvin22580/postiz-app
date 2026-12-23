@@ -6,12 +6,13 @@ import {
 } from '@nestjs/common';
 import { Provider } from '@prisma/client';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
-import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { localOwnerReady, ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 
 @Injectable()
 export class OwnerInviteService {
@@ -19,8 +20,9 @@ export class OwnerInviteService {
     private invites: OwnerInviteRepository,
     private auth: AuthService,
     private users: UsersService,
-    private organisations: OrganizationService,
-    private mail: EmailService
+    private organisations: OrganizationRepository,
+    private mail: EmailService,
+    private channels: TrialChannelRepository
   ) {}
 
   private check(email: string) {
@@ -61,11 +63,14 @@ export class OwnerInviteService {
     // create hashes the password and grants ownership of the new org only.
     try {
       if (!(await this.canCreate(email))) throw new BadRequestException();
-      const created = await this.organisations.createOrgAndUser(
+      // OURS (2026-12-23): the same channels as a public sign-up, so never X.
+      const created = await this.channels.createWorkspace(tx => this.organisations.createOrgAndUser(
         { email, company, password, provider: Provider.LOCAL, datafast_visitor_id: '' },
+        this.mail.hasProvider(),
         ip,
-        userAgent
-      );
+        userAgent,
+        tx
+      ), undefined, false, undefined, false);
       if (created.users[0].user.activated !== false) throw new BadRequestException();
       await this.auth.resendActivationEmail(email);
       return { activate: true };
