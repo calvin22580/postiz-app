@@ -79,6 +79,8 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
     'from when they asked, so do it today: refund it in full in Stripe and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
+  'two-plans': 'This customer has Standard twice, so they would pay twice, and Plan and usage can’t show their plan until it’s put right. ' +
+    'In Stripe, end the newer subscription and refund anything it took (ours/docs/autumn-billing.md, “Ending access by hand”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.

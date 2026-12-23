@@ -57,9 +57,10 @@ export interface BillingReviewNote {
   // renewal-not-stopped: money went back and the subscription still renews.
   // refund-asked: the customer cancelled for a full refund (autumn/subscription.ts).
   // refund-late: a week later, that refund still isn't recorded.
+  // two-plans: Autumn lists Standard twice for one customer (autumn/customers.ts).
   kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
     'unapplied' | 'renewal-not-stopped' | 'refund-asked' |
-    'refund-late';
+    'refund-late' | 'two-plans';
   reference: string;
   reason: string;
   invoiceId?: string;
@@ -69,8 +70,8 @@ export interface BillingReviewNote {
   // OURS (2026-12-21): what the person should do, said in the review email
   // only (never stored): end access today after a dispute marked
   // fraudulent; reply or refund in full to head off a dispute after an
-  // inquiry; refund in full someone who cancelled in time.
-  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late';
+  // inquiry; refund in full someone who cancelled in time; end a second plan.
+  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late' | 'two-plans';
 }
 
 // OURS (2026-12-18): money for a paid period went back (a full refund) or is

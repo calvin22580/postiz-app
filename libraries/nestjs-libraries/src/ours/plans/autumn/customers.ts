@@ -46,9 +46,11 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
 }
 
 // What the workspace's Autumn customer says about its plan.
+const standardPlans = (customer: AutumnCustomer) => customer.subscriptions.filter((s) =>
+  s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+
 export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
-  const subs = customer.subscriptions.filter((s) =>
-    s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+  const subs = standardPlans(customer);
   // Two would be a billing mistake to look at, never something to guess.
   if (subs.length > 1) throw new AutumnUnavailable();
   const sub = subs[0];
@@ -251,7 +253,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const read = planState(await autumn.getCustomer(organizationId), +readAt);
+    const customer = await autumn.getCustomer(organizationId);
+    // OURS (2026-12-23): two would be charged twice, so support hears, once
+    const [first, second] = standardPlans(customer);
+    if (second) {
+      await this.plans.noteReview(AUTUMN_PROVIDER, {
+        orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'charged-twice',
+        reference: `two_${organizationId}_${Math.max(first.started_at, second.started_at)}`,
+      });
+    }
+    const read = planState(customer, +readAt);
     const row = await this.repository.find(organizationId);
     let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
