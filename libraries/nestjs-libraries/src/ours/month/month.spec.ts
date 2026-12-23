@@ -645,6 +645,22 @@ describe('what makes a page dull', () => {
     expect(wrote('Gutters cleared, £96 including VAT.')).toEqual([]);
   });
 
+  it('notes a limit that a fact has and a post about the same thing lost', () => {
+    const facts = [
+      { id: 'services.0', field: 'services', label: 'service', value: 'Five grains make the gin and the maturing whiskey.' },
+      { id: 'services.1', field: 'services', label: 'service', value: 'The upstairs room seats up to 40 guests.' },
+      { id: 'services.2', field: 'services', label: 'service', value: 'Most standard swaps take a day.' },
+    ];
+    const lost = (text: string, id: string) => soft(month(idea({ posts: [{ ...post(text), factIds: [id] }] })), { ...rules, facts }).filter((p) => /leaves the limit out/.test(p));
+    expect(lost('The gin and the whiskey start as five grains.', 'services.0')).toHaveLength(1);
+    expect(lost('A room upstairs for 40 guests.', 'services.1')).toHaveLength(1);
+    expect(lost('Standard swaps take a day.', 'services.2')).toHaveLength(1);
+    expect(lost('The whiskey is still maturing, the gin is not.', 'services.0')).toEqual([]);
+    expect(lost('The gin starts as five grains.', 'services.0')).toEqual([]);
+    expect(lost('Room upstairs for up to 40 guests, or six guests and a dog.', 'services.1')).toEqual([]);
+    expect(lost('Six guests rattle about up there.', 'services.1')).toEqual([]);
+  });
+
   it('wants a page of help to have some life in it, and its own advice', () => {
     const fourteen = (kindOf: (n: number) => MonthIdea['kind'], factIds: string[]) =>
       month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: kindOf(n), factIds, posts: [{ ...post(`${name} on the roof.`), factIds }] })));
@@ -869,32 +885,6 @@ describe('our own steps', () => {
     // a month with nothing left in it is a failure, not an empty calendar
     const only = [plan, written('Gutters cleared for £40 a visit.'), ...steps().slice(2)];
     await expect(new AnthropicMonthMaker(answers(only).client).make(input)).rejects.toThrow(/Nothing in this month/);
-  });
-
-  it('types a finished month again the way the page types, and nothing else', async () => {
-    const pastPosts = theirs(Array.from({ length: 8 }, (_, n) => `Round number ${n} is done and the van is full of leaves again.`));
-    const finished: Month = {
-      ...month(idea({ like: 3, posts: [post('Gutters cleared for £40 a visit. Ring us.'), post('Look up when it rains.', 'instagram')] })),
-      drawings: [{ shows: 'a blocked gutter', svg: '<rect width="9" height="9" fill="brand"/>' }],
-    };
-    finished.ideas[0].added = ['Slate comes from Wales.'];
-    const { stream, client } = answers([
-      { changes: [{ key: 'i01:instagram', text: 'Rains coming so have a look up at them gutters' }] },
-      { problems: [], outside: [{ key: 'i01:instagram', says: 'It rains in Wales more than anywhere.' }] },
-      { changes: [{ key: 'i01:facebook', text: 'Gutters cleared. Ring us.', cards: [] }] },
-      { problems: [], outside: [] },
-    ]);
-    const out = await new AnthropicMonthMaker(client).retype(finished, { ...input, pastPosts });
-    expect(out.steps.map((s) => s.name)).toEqual(['their voice', 'check changes', 'put right', 'check changes']);
-    expect(out.month.ideas[0].posts.map((p) => p.text)).toEqual(['Gutters cleared. Ring us.', 'Rains coming so have a look up at them gutters']);
-    expect(out.month.drawings).toEqual(finished.drawings);
-    expect(out.month.ideas[0].added).toEqual(['Slate comes from Wales.', 'It rains in Wales more than anywhere.']);
-    // whoever types it sees the page and the drafts, and none of what the writer was told
-    const [{ system, messages }] = stream.mock.calls[0];
-    expect(messages[0].content).toContain('<your_post_it_is_closest_to number="3">Round number 2 is done');
-    expect(messages[0].content).toContain('8 of 8 are one sentence');
-    expect(messages[0].content).not.toMatch(/Gutter clearing from ground level|Tone of voice/);
-    expect(JSON.stringify(system)).not.toContain('Swap test');
   });
 
   it('keeps a finished month when its drawings fail', async () => {

@@ -112,7 +112,7 @@ for (const name of ['model', 'check-model', 'draw-model']) {
   }
 }
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
-if (['file', 'draw', 'voice'].includes(makerName) && !arg('months')) throw new Error(`--maker ${makerName} needs --months, the folder the months are in.`);
+if (['file', 'draw'].includes(makerName) && !arg('months')) throw new Error(`--maker ${makerName} needs --months, the folder the months are in.`);
 if (platforms.length > MONTH_MAX_PLATFORMS) throw new Error(`A month has at most ${MONTH_MAX_PLATFORMS} channels.`);
 
 // who draws the small drawings, and how hard it thinks about them
@@ -236,23 +236,11 @@ class DrawnAgain implements Maker {
   }
 }
 
-// A month an earlier run wrote, with its posts typed again the way that
-// business types.
-class TypedAgain implements Maker {
-  readonly name = 'voice';
-  private _maker = new AnthropicMonthMaker(recordedClient(), arg('model'), arg('check-model'), eachUsd, drawing);
-
-  make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
-    return this._maker.retype(savedMonth(input, slug), input);
-  }
-}
-
 const makerFor = async (): Promise<Maker> => {
   if (makerName === 'file') return new WrittenAlready();
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
   if (makerName === 'draw') return new DrawnAgain();
-  if (makerName === 'voice') return new TypedAgain();
   if (makerName === 'code') return new AnthropicMonthMaker(recordedClient(), arg('model'), arg('check-model'), eachUsd, drawing);
   if (makerName !== 'managed') throw new Error(`Unknown maker: ${makerName}`);
   const client = new Anthropic();

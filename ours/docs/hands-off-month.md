@@ -106,7 +106,15 @@ This took several rounds to find, all written for free and marked blind by other
     - 13 of the 14 posts that both judges would change were on Bluesky, and the Instagram version of the same idea nearly always passed. The short version had lost the sentence that makes the idea land.
     - Nobody but us ever sees three of our businesses side by side, so that test is a check from now on. Posts people like come first.
 
-    So the ideas, the warmth and the mix are lesson 11's again. What stays from later rounds: each business's own times and dates, one honest line under a video, warnings that are never held back, the words that limit a fact, whole prices, and the facts we added shown to the owner. How a post is typed is being tried as a step of its own (`retype`, `--maker voice`), which sees only the business's own posts and types each finished post the way they would. It isn't part of a month until blind marks say it should be.
+    So the ideas, the warmth and the mix are lesson 11's again. What stays from later rounds: each business's own times and dates, one honest line under a video, warnings that are never held back, the words that limit a fact, whole prices, and the facts we added shown to the owner.
+
+14. The same three again that way, before and after a last step that saw only the business's own posts and typed each finished post the way they would (23/12/2026): about $1.85 a month and $0.34 for the step. Marked blind by 26 fresh readers.
+    - Before the step it is the best round yet: 23 votes to 13 against the ninth practice round, 9 to 3 against the businesses' own posts, 72% fit to go out, no made-up offer or price and no price without VAT.
+    - The step lost, 10 votes to 24, so it is gone. It padded ("There might be", "This is a"). It won on Bluesky alone (48 to 32), where the writer had left notes and the step had made whole sentences of them.
+    - Its one loss to a business's own posts was to named new arrivals. No website can tell us those: they have to come from the owner.
+    - "Maturing" was lost from a drink for the third round running, though the Checker is told to look for it.
+
+    So the writer is told to use whole sentences, above all where there is least room, and to give a post one purpose. Our own code now looks for a limit that a post lost (`limitProblems`): on the 425 posts of the last three rounds it finds five, and four of them are real. The voice stays as it is from here. The next gain is news from the owner.
 
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
 

@@ -101,6 +101,10 @@ const MACHINE_WORDING: [RegExp, string][] = [
 // https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html
 const WITHOUT_VAT = /(?:\+|\bplus|\bbefore|\bex(?:cl(?:uding|usive of|\.)?|\.)?)\s*VAT\b/i;
 
+// A word that limits what comes straight after it in a fact ("maturing
+// whiskey", "up to 40 guests", "selected boots").
+const LIMITED = /\b(up to|selected|most|some|certain|maturing|ageing|pre-?order|upcoming)\s+(?:of |the |our |these )*(£?\d[\d.,]*%?\s+)?([\p{L}'’]{4,})/giu;
+
 // Facts that say how to reach a business, and ones that say where and when it
 // is there. Everything else is what it sells, does or is proud of.
 const REACH_FIELDS = ['phone', 'email', 'address', 'socialLinks', 'website'];
@@ -417,6 +421,17 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
   );
 };
 
+// Words that limit a fact, and got lost on the way into a post about it.
+const limitProblems = (text: string, ids: string[], rules: MonthRules): string[] => {
+  const said = text.toLowerCase();
+  const words: string[] = wordsOf(said);
+  return factsOf(ids, rules).flatMap((f) =>
+    [...f.value.toLowerCase().matchAll(LIMITED)]
+      .filter(([, limit, number, what]) => words.includes(what) && said.includes((number || '').trim()) && !said.includes(limit))
+      .map(([whole]) => `${f.id} says "${whole}", and the post leaves the limit out: put it back, or say something else`)
+  );
+};
+
 const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
@@ -454,6 +469,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
     for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
       add(post.platform, problem, true);
     }
+    for (const problem of limitProblems(post.text, post.factIds, rules)) add(post.platform, problem, false);
     for (const [ahead, word] of [[0, 'today'], [1, 'tomorrow']] as const) {
       const [day, number] = longDate(dateOfDay(rules.from, idea.day + ahead)).split(' ');
       // "Friday to Sunday", "Friday week" and "Friday 15" are other days
