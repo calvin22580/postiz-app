@@ -11,6 +11,7 @@ import {
   withoutCitedDates,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { UK_OCCASIONS } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
 import {
   drawingsNamed,
   ART_COLOURS,
@@ -54,6 +55,7 @@ export interface MonthRules {
 
 const VIDEO_MIN_SECONDS = 8;
 const VIDEO_MAX_SECONDS = 35;
+const VIDEO_MAX_SCENES = 8;
 // about three words a second is comfortable to read over a moving picture
 const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
@@ -88,13 +90,105 @@ const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
 const factsOf = (ids: string[], rules: MonthRules) =>
   rules.facts.filter((f) => ids.includes(f.id));
 
-// Details no fact supports, in one piece of wording. A UK date's own name and
-// day count only where the idea cites it.
-const detailProblems = (text: string, idea: MonthIdea, extraIds: string[], rules: MonthRules) => {
-  const cited = factsOf([...idea.factIds, ...extraIds], rules).filter((f) => f.field === SEASONAL_FIELD);
-  return unsupportedDetails(
-    withoutCitedDates(text, cited),
-    rules.facts.filter((f) => f.field !== SEASONAL_FIELD)
+// The owner approves a month in one press, so its details are held to more
+// than a weekly caption's: a price is a currency and an amount together, and a
+// phone number, a link or a handle counts only whole.
+const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|p)\b/gi;
+const PERCENT = /\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi;
+const MONEY_WORDS = /\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:five|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[- ](?:pounds?|quid|pence|per ?cent))\b/gi;
+const NUMBERS = /\d+(?:[.,:]\d+)*/g;
+const LONG_NUMBER = /\+?\d[\d\s().-]{7,}\d/g;
+const EMAILS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const LINKS = /(?:https?:\/\/)?\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
+const HANDLES = /(?<![\w.@])@[\w.]{2,}/g;
+const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatrade|which\? trusted|chartered|registered|dbs)\b/gi;
+// everyday phrases that hold a word the weekly check takes for a claim
+const EVERYDAY = /\bfeel free\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
+
+const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
+const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
+const amounts = (s: string) =>
+  [...s.matchAll(MONEY)].map(([found, sign, amount, plainAmount, unit]) => ({
+    found,
+    key: `${sign || '£'}${Number((amount || plainAmount).replace(/,/g, '')) / (/^p/.test(unit || '') && unit !== 'pounds' ? 100 : 1)}`,
+  }));
+const numberKey = (n: string) => n.replace(/,(?=\d{3})/g, '').replace(/[,:]/g, '.');
+const linkKey = (l: string) => l.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[.,;:!?)\]}'"/]+$/, '');
+const handleKey = (h: string) => h.replace(/^@/, '').replace(/\.+$/, '');
+const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
+const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
+
+// The text without the phone numbers the facts give, however they are spaced.
+const withoutPhones = (text: string, facts: MonthFact[]) =>
+  facts
+    .flatMap((f) => all(f.value, LONG_NUMBER))
+    .map((n) => localPhone(n).slice(1).split('').join('[\\s().-]*'))
+    .reduce((s, digits) => s.replace(new RegExp(`(?<!\\d)(?:\\+?44[\\s().-]*0?|0)[\\s().-]*${digits}(?!\\d)`, 'g'), ' '), text);
+
+const looseDetails = (text: string, facts: MonthFact[]) => {
+  const known = plain(facts.map((f) => f.value).join('\n'));
+  const problems: string[] = [];
+  const need = (found: string, ok: boolean) => ok || problems.push(found.trim());
+
+  let rest = plain(text);
+  for (const n of all(rest, LONG_NUMBER)) need(n, false);
+
+  const prices = new Set(amounts(known).map((a) => a.key));
+  for (const { found, key } of amounts(rest)) need(found, prices.has(key));
+  for (const pattern of [PERCENT, MONEY_WORDS, TRADE_BODIES]) {
+    for (const found of all(rest, pattern)) need(found, known.includes(found));
+  }
+
+  const emails = new Set(all(known, EMAILS));
+  for (const e of all(rest, EMAILS)) need(e, emails.has(e));
+  rest = rest.replace(EMAILS, ' ');
+  const links = all(known.replace(EMAILS, ' '), LINKS).map(linkKey);
+  for (const l of all(rest, LINKS)) need(l, links.includes(linkKey(l)));
+  const handles = new Set([...all(known, HANDLES).map(handleKey), ...links.map((l) => l.split('/').pop())]);
+  for (const h of all(rest, HANDLES)) need(h, handles.has(handleKey(h)));
+
+  const numbers = new Set(all(known, NUMBERS).map(numberKey));
+  const left = rest.replace(LONG_NUMBER, ' ').replace(MONEY, ' ').replace(PERCENT, ' ').replace(LINKS, ' ');
+  for (const n of all(left, NUMBERS)) need(n, numbers.has(numberKey(n)));
+
+  const bare = (s: string) => ` ${plain(s).replace(/'/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  for (const name of occasionNames) need(name, !bare(text).includes(bare(name)) || bare(known).includes(bare(name)));
+  return problems;
+};
+
+// Details no fact supports on the day the piece goes out, in one piece of
+// wording. A UK date's own name and day count only where it is cited.
+const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: MonthRules): string[] => {
+  const goesOut = dateOfDay(rules.from, idea.day);
+  const cited = factsOf([...idea.factIds, ...ids], rules).filter((f) => f.date && f.date >= goesOut);
+  const words = withoutCitedDates(text, cited).replace(EVERYDAY, ' ');
+  const details = (facts: MonthFact[]) => {
+    const rest = withoutPhones(words, facts);
+    return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
+  };
+  const facts = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
+  const never = details(facts);
+  const today = details(
+    facts.filter((f) => (!f.trueUntil || f.trueUntil >= goesOut) && (!f.trueFrom || f.trueFrom <= goesOut))
+  ).filter((d) => !never.includes(d));
+  return [
+    ...(never.length ? [`not in the facts: ${never.join(', ')}`] : []),
+    ...(today.length ? [`not true on ${goesOut}, the day it goes out: ${today.join(', ')}`] : []),
+  ];
+};
+
+// Facts a piece lists that can't be used on the day it goes out. A UK date is
+// looked forward to, or marked on the day, never afterwards.
+const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): string[] => {
+  const goesOut = dateOfDay(rules.from, idea.day);
+  return factsOf(ids, rules).flatMap((f) =>
+    f.date && f.date < goesOut
+      ? [`goes out after ${f.label}`]
+      : f.trueUntil && f.trueUntil < goesOut
+      ? [`uses ${f.id}, which is true only until ${f.trueUntil}`]
+      : f.trueFrom && f.trueFrom > goesOut
+      ? [`uses ${f.id}, which nobody knows before ${f.trueFrom}`]
+      : []
   );
 };
 
@@ -114,30 +208,31 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
       : info.needsPicture && idea.format === 'text'
       ? 'this platform needs a picture'
       : platformRulesProblem(info, post.text);
-    if (broken) add(post.platform, broken, true);
-    const details = detailProblems(post.text, idea, post.factIds, rules);
-    if (details.length) add(post.platform, `not in the facts: ${details.join(', ')}`, true);
+    if (broken) {
+      add(post.platform, broken === 'length' ? (post.text.length < 20 ? 'too short: a post needs at least 20 characters' : `too long: at most ${info!.maxLength} characters`) : broken, true);
+    }
+    for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
+      add(post.platform, problem, true);
+    }
     for (const [pattern, what] of MACHINE_WORDING) {
       if (pattern.test(post.text)) add(post.platform, what, false);
     }
   }
 
-  // a UK date is looked forward to, or marked on the day, never afterwards
-  const goesOut = dateOfDay(rules.from, idea.day);
-  for (const post of idea.posts) {
-    const past = factsOf([...idea.factIds, ...post.factIds], rules).find((f) => f.date && f.date < goesOut);
-    if (past) add(post.platform, `goes out after ${past.label}`, true);
-    const over = factsOf([...idea.factIds, ...post.factIds], rules).find((f) => f.trueUntil && f.trueUntil < goesOut);
-    if (over) add(post.platform, `goes out after ${over.trueUntil}, the last day this is true: ${over.value}`, true);
-  }
-
   const cardProblems = (part: string, cards: MonthCard[]) => {
-    const details = detailProblems(cards.map(cardText).join('\n'), idea, [], rules);
-    if (details.length) add(part, `not in the facts: ${details.join(', ')}`, true);
+    for (const problem of [...detailProblems(cards.map(cardText).join('\n'), idea, idea.factIds, rules), ...datedProblems(idea, idea.factIds, rules)]) {
+      add(part, problem, true);
+    }
     if (cards.some((c) => c.points.length > POINTS_MAX || c.points.some((p) => p.length > POINT_LENGTH_MAX))) {
       add(part, `a list on a card has at most ${POINTS_MAX} lines of ${POINT_LENGTH_MAX} characters`, true);
     }
   };
+
+  for (const { id, trueFrom } of rules.photos || []) {
+    if (trueFrom && trueFrom > dateOfDay(rules.from, idea.day) && cardsOf(idea).some((c) => c.photoId === id)) {
+      add(idea.picture ? PICTURE_KEY : VIDEO_KEY, `uses ${id}, which nobody has before ${trueFrom}`, true);
+    }
+  }
 
   if (idea.picture) {
     cardProblems(PICTURE_KEY, [idea.picture]);
@@ -148,8 +243,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
 
   if (idea.format === 'video') {
     const seconds = idea.scenes.reduce((sum, s) => sum + s.seconds, 0);
-    if (idea.scenes.length < 3 || seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
-      add(VIDEO_KEY, `needs at least 3 scenes and ${VIDEO_MIN_SECONDS} to ${VIDEO_MAX_SECONDS} seconds in all (it has ${idea.scenes.length} and ${seconds})`, true);
+    if (idea.scenes.length < 3 || idea.scenes.length > VIDEO_MAX_SCENES || seconds < VIDEO_MIN_SECONDS || seconds > VIDEO_MAX_SECONDS) {
+      add(VIDEO_KEY, `needs 3 to ${VIDEO_MAX_SCENES} scenes and ${VIDEO_MIN_SECONDS} to ${VIDEO_MAX_SECONDS} seconds in all (it has ${idea.scenes.length} and ${seconds})`, true);
     }
     if (idea.scenes.length < 4 || idea.scenes.length > 7 || seconds < 12 || seconds > 25) {
       add(VIDEO_KEY, `runs ${seconds} seconds in ${idea.scenes.length} scenes; 12 to 25 seconds in 4 to 7 scenes works best`, false);
@@ -209,11 +304,25 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const about = ideas.filter((i) =>
     factsOf([...i.factIds, ...i.posts.flatMap((p) => p.factIds)], rules).some((f) => ![...REACH_FIELDS, SEASONAL_FIELD].includes(f.field))
   );
-  if (about.length < wanted * 0.6) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
+  if (about.length < wanted * 0.5) add('month', `only ${about.length} of ${ideas.length} ideas use a fact about the business`);
   const unused = points.filter((f) => !used.has(f.id));
   if (unused.length && points.length <= wanted) {
-    add('month', `no post uses: ${unused.map((f) => `${f.id} ("${f.value}")`).join('; ')}`);
+    add('month', `no post uses: ${unused.map((f) => f.id).join(', ')}`);
   }
+
+  // the same few words for a service, post after post
+  const everyPost = ideas.flatMap((i) => i.posts.map((p) => wordsOf(p.text).join(' ')));
+  const trade: string[] = wordsOf(rules.facts.filter((f) => ['businessName', 'whatTheyDo'].includes(f.field)).map((f) => f.value).join(' '));
+  const phrases = new Set(
+    points.filter((f) => f.field !== 'whatTheyDo').flatMap((f) => {
+      const w = wordsOf(f.value);
+      return w.slice(2).map((x, i) => [w[i], w[i + 1], x]).filter((three) => three.some((y) => !trade.includes(y))).map((three) => three.join(' '));
+    })
+  );
+  const worn = [...phrases]
+    .map((phrase) => ({ phrase, count: everyPost.filter((p) => ` ${p} `.includes(` ${phrase} `)).length }))
+    .filter((x) => x.count > 3);
+  for (const { phrase, count } of worn) add('month', `"${phrase}" is in ${count} posts`);
 
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
@@ -319,6 +428,10 @@ const ART_WORDS: Record<string, string[]> = {
   'stroke-linejoin': ['round', 'miter', 'bevel'],
 };
 const ART_MAX_LENGTH = 12_000;
+// far outside the canvas: a huge line takes the image library minutes to draw
+const ART_MAX_NUMBER = 2000;
+
+const own = (known: object, name: string) => Object.prototype.hasOwnProperty.call(known, name);
 
 // The drawing, rebuilt from the shapes, numbers and colour names we know.
 // Everything else in it is left behind: no text, images, links or styles.
@@ -335,11 +448,14 @@ export const artShapes = (raw: string, colours: Record<string, string>) => {
     }
     const kept = [...attributes.matchAll(/([a-z0-9-]+)\s*=\s*"([^"]*)"/gi)].flatMap(([, name, value]) => {
       if (name === 'fill' || name === 'stroke') {
-        const colour = value === 'none' ? 'none' : colours[value];
+        const colour = value === 'none' ? 'none' : own(colours, value) && colours[value];
         return colour ? [`${name}="${colour}"`] : [];
       }
-      if (ART_NUMBERS.includes(name)) return /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
-      return ART_WORDS[name]?.includes(value) ? [`${name}="${value}"`] : [];
+      if (ART_NUMBERS.includes(name)) {
+        const fits = (value.match(/\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).every((n) => Number(n) <= ART_MAX_NUMBER);
+        return fits && /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
+      }
+      return own(ART_WORDS, name) && ART_WORDS[name].includes(value) ? [`${name}="${value}"`] : [];
     });
     const isShape = tag !== 'g';
     body += `<${tag} ${kept.join(' ')}${isShape || self ? '/' : ''}>`;
@@ -356,7 +472,10 @@ const ANY_COLOUR = Object.fromEntries(ART_COLOURS.map((name) => [name, '#000000'
 export const undrawn = (month: Month) =>
   drawingsNamed(month).filter((shows) => !month.drawings.some((d) => d.shows === shows && artShapes(d.svg, ANY_COLOUR)));
 
-const text = (value: unknown, max = 5000) => String(value ?? '').trim().slice(0, max);
+// characters nobody can see, which the image library can't draw
+const UNSEEN = /[\u0000-\u0009\u000B-\u001F\u007F\u200B\u2060\uFEFF]/g;
+const text = (value: unknown, max = 5000) => String(value ?? '').replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().slice(0, max);
+const line = (value: unknown) => text(value, 200).replace(/\s+/g, ' ');
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
 // Whatever a maker returned, in our own shape: unknown kinds, formats, facts
@@ -366,20 +485,28 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
   const ids = (value: unknown) => [...new Set(list(value).map(String).filter((id) => known.has(id)))];
   const photos = new Set((rules.photos || []).map((p) => p.id));
   const card = (c: any): MonthCard => ({
-    words: text(c?.words, 200),
-    points: list(c?.points).map((p) => text(p, 200)).filter(Boolean),
+    words: line(c?.words),
+    points: list(c?.points).map(line).filter(Boolean),
     ordered: c?.ordered === true,
     art: text(c?.art, 200),
     photoId: photos.has(String(c?.photoId)) ? String(c.photoId) : '',
   });
+  const taken = new Set<string>();
+  const ownId = (id: string, n: number): string => {
+    const free = id && !taken.has(id) ? id : `i${String(n + 1).padStart(2, '0')}`;
+    if (taken.has(free)) return ownId('', n + MONTH_DAYS);
+    taken.add(free);
+    return free;
+  };
   const ideas = list(raw?.ideas)
+    .slice(0, MONTH_DAYS)
     .filter((i) => Number.isInteger(i?.day) && i.day >= 0 && i.day < MONTH_DAYS)
     .sort((a, b) => a.day - b.day)
     .map((i, n): MonthIdea => {
       const format = MONTH_FORMATS.find((f) => f === i.format) || 'text';
       const allowed = platformsFor(format, rules.platforms);
       return {
-        id: text(i.id, 20) || `i${String(n + 1).padStart(2, '0')}`,
+        id: ownId(text(i.id, 20), n),
         day: i.day,
         kind: MONTH_KINDS.find((k) => k.key === i.kind)?.key || 'useful',
         shape: MONTH_SHAPES.find((s) => s.key === i.shape)?.key || 'plain',

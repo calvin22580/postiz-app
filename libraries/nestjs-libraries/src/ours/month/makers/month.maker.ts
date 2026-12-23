@@ -34,20 +34,30 @@ export interface MonthMakerOutput {
   doubts: MonthProblem[];
   // pieces left out because they broke a hard rule twice, and why
   dropped: MonthProblem[];
+  // the writer's calls and the Checker's, which are logged as two features
   usages: AiCallUsage[];
-  // charges that aren't tokens (a Managed Agents session's running time)
-  otherCostUsd: number;
+  checkUsages: AiCallUsage[];
+  // cost not priced by tokens (a Managed Agents session's running time), in USD
+  extraCostUsd: number;
   steps: { name: string; seconds: number; note?: string }[];
 }
 
 export interface MonthMaker {
-  readonly name: string;
+  readonly name: 'anthropic' | 'managed' | 'demo';
   make(input: MonthMakerInput): Promise<MonthMakerOutput>;
 }
 
 // A call that was billed but failed still carries its usage, so it is logged.
 export class MonthMakerError extends Error {
-  constructor(message: string, public usages: AiCallUsage[] = [], public otherCostUsd = 0) {
+  constructor(
+    message: string,
+    public usages: AiCallUsage[] = [],
+    public checkUsages: AiCallUsage[] = [],
+    public extraCostUsd = 0
+  ) {
     super(message);
   }
 }
+
+export const monthModel = () => process.env.OURS_AI_MONTH_MODEL || 'claude-opus-5-6';
+export const monthCheckModel = () => process.env.OURS_AI_MONTH_CHECK_MODEL || 'claude-sonnet-5-6';

@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { artShapes, monthProblems, readMonth, undrawn } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { DARK_TEXT, DEFAULT_BRAND_COLOUR, PAPER } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { ART_SIZE, cardsOf } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 const rules = JSON.parse(readFileSync(path.join(__dirname, 'rules.json'), 'utf8'));
@@ -23,10 +24,10 @@ const missing = [
   ...undrawn(month).map((shows) => `drawing "${shows}": named on a card, but not there or nothing in it can be drawn (must be put right)`),
 ];
 
-const brand: string = rules.colour || '#1F6F8B';
+const brand: string = rules.colour || DEFAULT_BRAND_COLOUR;
 // near enough to what the app draws (month.card.ts), without its image tools
-const COLOURS = { ink: '#1C1C1C', brand, soft: `color-mix(in srgb, ${brand} 28%, #F7F3EA)`, white: '#FFFFFF', accent: '#F2B544' };
-const folder = path.join('/tmp', 'month-drawings', path.basename(__dirname));
+const COLOURS = { ink: DARK_TEXT, brand, soft: `color-mix(in srgb, ${brand} 28%, ${PAPER})`, white: '#FFFFFF', accent: '#F2B544' };
+const folder = path.join('/tmp', 'month-drawings', __dirname.replace(/[^\w-]+/g, '_'));
 const look: string[] = [];
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const drawing = (svg: string, size: number) =>
@@ -37,7 +38,7 @@ const page = (name: string, tiles: string[], across: number, width: number, heig
   writeFileSync(
     path.join(folder, `${name}.html`),
     `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:repeat(${across},${width}px);font:18px sans-serif;text-align:center}body>div{height:${height}px;padding:8px}p{margin:4px 0}` +
-      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:#F7F3EA;color:#1C1C1C;text-align:left;overflow:hidden}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card svg{display:block;margin:10px auto 0}</style>${tiles.join('')}`
+      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:${PAPER};color:${DARK_TEXT};text-align:left;overflow:hidden}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card svg{display:block;margin:10px auto 0}</style>${tiles.join('')}`
   );
   look.push(
     `/opt/pw-browsers/chromium --headless --no-sandbox --hide-scrollbars --window-size=${across * width},${Math.ceil(tiles.length / across) * height} --screenshot=${folder}/${name}.png file://${folder}/${name}.html`

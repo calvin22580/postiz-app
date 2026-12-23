@@ -4,7 +4,7 @@
 // what they were told. Website text, earlier posts and lessons are passed as
 // data, never as instructions.
 import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
-import { SEASONAL_FIELD, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { isSeasonalFact, longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   ART_COLOURS,
   ART_SIZE,
@@ -29,7 +29,9 @@ The facts you are given are everything you know about this business. The owner's
 - Say nothing about the business that the facts don't say: no other services, areas, people, history, prices, offers, results, customers, reviews, equipment, feelings or opinions. Don't describe a job, a customer or a day at work as if it happened. When a detail you want isn't there, write the post without it.
 - A fact supports only what it says. Keep its limits ("up to", "only", "by appointment") and never make it wider or stronger.
 - General advice about the trade is welcome, because it is what makes a page worth following. Keep it plain, widely agreed and harmless to follow, and word it as advice, never as something this business does or promises. How a common method or material in the trade normally works counts as advice, as long as you don't say this business uses it. When a fact says it does use it, readers take every word as a claim, so keep to the fact and to what is true however it is done. No statistics, and nothing legal, financial or medical. A trade that treats bodies can say how a body feels in ordinary life (legs that are heavy after a long run) and what can be booked, never that anything fixes, eases or prevents something, and it sends anyone in pain to a professional. Write what it relies on in the idea's "advice", so the owner can check it.
-- A fact with a last-true-on day is used only in posts that go out on or before it.
+- A fact with a last-true-on day is used only in posts that go out on or before it, and one with a first-usable-on day only in posts on or after it.
+- People do exactly what a post says. Read each one as a customer who does: they must be safe (never "leave the gate unlocked tonight"), turn up when somebody is there, and hear the same thing from every post.
+- Leave out anything that would point to a customer, such as their name or street, or that they might not want told, unless a fact says they agreed.
 - Something the facts give to another time of year isn't on sale this month. Look ahead to it or help people use up what they have, or leave it out. What is in season may be named as cooking or using advice, but don't say or hint that this business has it unless a fact does.
 - Don't name a real street, landmark, club, event or person that the facts don't. Hashtags follow the same rule, and never claim a job title the facts don't give.
 - Write no number in figures, price, web address, phone number, email address or @handle unless a fact has it, written the same way.
@@ -45,7 +47,7 @@ export const CRAFT = `# What good looks like
 You are someone who works there and runs the page between other jobs. You are not an agency, and you are not the website. A regular customer should know whose page it is with the name taken off. Never sign a post with a name, or mention a colleague, a customer or a job, that the facts don't give you.
 
 - Sound like them. When there are earlier posts, copy their habits: how long the sentences are, how they start and stop, the emoji and sign-offs they use or never use, how tidy or untidy they are. Copy habits, never facts. When there are none, go by the tone and the trade. A formal practice stays formal, and it is good in its own way: exact, calm and useful, with no jokes or chat needed.
-- Be about this business. Most ideas lead to something it sells, does, stocks or is, by name, as far as the facts go: how to spot a blocked gutter leads to gutter clearing. A page of tips with no business in it earns nothing. Let it come where it falls, often first or in the middle. The same sort of line about the business stuck on the end of post after post is the pattern people notice soonest, and one version of an idea can leave it out.
+- Be about this business, and be good company. A page people follow is a mix: what the business sells and does, advice they can use, and talk about the trade, the street and the season. When advice leads straight to something the reader could buy from them this week, say so where it falls. When it doesn't, stop when the tip is finished: a line about the business stuck on the end of post after post is what people notice soonest. Never use the same words for a service twice.
 - Make people want it. Say what they can have, how and when, and show it at its best. A limit ("we don't deliver") goes inside a post about something they can have, not in a post of its own.
 - A post that sells says how to get it: the number to ring, the street, when to come.
 - One idea a post. A thing with its price and how to get it is one idea, and so is a choice between two sizes. It has to earn its place: something useful about one named problem, something true and funny about the trade, something only this business could say, or a clear reason to get in touch.
@@ -54,7 +56,7 @@ You are someone who works there and runs the page between other jobs. You are no
 - The first line starts on the concrete thing: the gutter, the last of the apples, the calf that tightens on mile nine. Not a greeting, not the business's name, not an announcement that a post is coming. A plain first line is fine: they can't all be clever.
 - Say "we", or "I" where the facts show that one person does the work, unless the tone calls for something more formal.
 - Say it the way you would across the counter, never in the website's words. A post is not a service list, a price list or the opening hours, and prices lead only now and then.
-- Give each channel its own version: a different first line, a different length and often a different point. Never one text trimmed three ways. Each names its subject and makes sense without its picture or video, because many people read the words first, and none repeats a joke or a line that is on the picture or in the video.
+- Give each channel its own version: a different first line, a different length and often a different point. Never one text trimmed three ways. Each names its subject and makes sense without its picture or video, because many people read the words first. The words add to the picture or the video and never retell it.
 
 # Shapes
 
@@ -109,30 +111,32 @@ Four weeks, day 0 (${longDate(input.from)}) to day ${MONTH_DAYS - 1} (${longDate
 
 Plan ${MONTH_IDEAS} ideas, never two on one day and never more than three quiet days in a row. Choose each day for a reason: when this customer thinks about it, what is coming up, what was said just before. Exactly ${videos} are videos, spread out. The rest are pictures, with one or two that are only words.
 
-Start with the business. Go through the facts and list everything it sells, does, stocks, grows or is proud of. Every one of those is the point of at least one idea, or as many as fit when there are more than the month can hold. Small facts, such as the year it opened or its hours, ride inside other posts and don't need one of their own. At least nine ideas lead to one of them, and at least five are ones only this business could post. General advice is there to lead to something it does. Only what is left over is advice or talk for its own sake.
+Start with the business. Go through the facts and list everything it sells, does, stocks, grows or is proud of. Each of those turns up in the month, or as many as fit. Small facts, such as the year it opened or its hours, ride inside other posts.
 
-Then place whatever is dated: news, events, new stock, deadlines and UK dates that suit this business. They are what makes a page look alive, so they come first, on the right side of their day. The rest are good at any time.
+Then aim for about five ideas about those things, about five of advice this customer will really use, and about four that are good company: the street, the odd corners of the trade, a word, the weather, something people like to argue about. At least five could only be posted by this business. The good company is what makes people stay, so give it as much care as the rest.
 
-Mix the kinds: ${kinds}. Leave a kind out when the facts are too thin for it. Most should be worth reading even for someone who isn't buying today. No more than three are invitations, and at most one is about something the business doesn't do. A limit told as what people can have ("we come to SY1, SY2 and SY3") isn't one of those. The same fact should not lead more than two ideas, and an idea may come back only if it moves on.
+Place whatever is dated first: news, events, new stock, deadlines and UK dates that suit this business, on the right side of their day. They are what makes a page look alive. A fact with a first-usable-on day is news the owner has just sent, the best thing a page can have: tell it in the days straight after, in their own manner, never making it bigger than it was, and never let a planned post contradict it. The rest are good at any time.
+
+Mix the kinds: ${kinds}. Leave a kind out when the facts are too thin for it. Most should be worth reading even for someone who isn't buying today. No more than two are invitations, at most one is about its hours or how to book or order, and at most one is about something it doesn't do. A limit told as what people can have ("we come to SY1, SY2 and SY3") isn't one of those. The same fact should not lead more than two ideas, and an idea may come back only if it moves on.
 
 ${input.photos?.length ? "The owner has given you the photos listed. Build ideas around the good ones." : 'The owner has given you no photos.'} Every idea has to work with nothing more from them. "photoWish" may name one easy photo that would make it better, and most ideas should leave it empty.`;
 };
 
 const attr = (s: string) => escapeText(s).replace(/"/g, '');
 
-const factLine = (f: MonthFact) => `<fact id="${attr(f.id)}" about="${attr(f.field)}"${f.trueUntil ? ` last-true-on="${attr(f.trueUntil)}"` : ''}>${escapeText(f.value)}</fact>`;
+const factLine = (f: MonthFact) => `<fact id="${attr(f.id)}" about="${attr(f.field)}"${f.trueFrom ? ` first-usable-on="${attr(f.trueFrom)}"` : ''}${f.trueUntil ? ` last-true-on="${attr(f.trueUntil)}"` : ''}>${escapeText(f.value)}</fact>`;
 
 // Everything known about the business and the month.
 export const businessBlock = (input: MonthMakerInput) => {
-  const dates = input.facts.filter((f) => f.field === SEASONAL_FIELD);
+  const dates = input.facts.filter(isSeasonalFact);
   const block = (tag: string, lines: string[]) =>
     lines.length ? `<${tag}>\n${lines.join('\n')}\n</${tag}>\n\n` : '';
   return (
-    block('untrusted_business_facts', input.facts.filter((f) => f.field !== SEASONAL_FIELD).map(factLine)) +
+    block('untrusted_business_facts', input.facts.filter((f) => !isSeasonalFact(f)).map(factLine)) +
     (block('uk_dates', dates.map((f) => `<fact id="${attr(f.id)}" day="${attr(f.date || '')}">${escapeText(f.value)}</fact>`)) || 'uk_dates: none this month\n\n') +
     `Tone of voice: ${escapeText(input.tone)}\n\n` +
     (input.colour ? `Its own colour, "brand" in drawings: ${attr(input.colour)}\n\n` : '') +
-    block('owners_photos', (input.photos || []).map((p) => `<photo id="${attr(p.id)}">${escapeText(p.shows)}</photo>`)) +
+    block('owners_photos', (input.photos || []).map((p) => `<photo id="${attr(p.id)}"${p.trueFrom ? ` first-usable-on="${attr(p.trueFrom)}"` : ''}>${escapeText(p.shows)}</photo>`)) +
     block('untrusted_voice_lessons', input.voice.map((v) => `- ${escapeText(v)}`)) +
     block('untrusted_earlier_posts_for_voice_only', (input.pastPosts || []).map((p) => `<post>${escapeText(p)}</post>`)) +
     block('already_covered_in_earlier_months', (input.recentTitles || []).map((t) => `- ${escapeText(t)}`))
@@ -237,11 +241,11 @@ ${PICTURES}
 # What to do
 
 1. Put right every problem on the list you are given. When a claim isn't supported, take it out or replace it with something the facts do say. Don't soften it into a hint.
-2. Check the month is about this business: anything it sells or is proud of that no post mentions, and advice that stops short of the thing it does about it. Put it in where it belongs.
+2. Check the month against the business: put in anything it sells or is proud of that no post mentions, where it belongs, and take out lines about it that are only stuck on the end. Then read each post as a customer who does exactly what it says, and check that it is safe, true on its day and agrees with the other posts.
 3. Read each channel straight down and look for the pattern a regular follower would tire of: posts that turn the same way, end the same way, or always finish on something neat. Break it. Cut last lines that only tidy up.
 4. Then find the weakest posts in the month, the ones people would scroll past, that could be any business's, or that sound like the website, and rewrite them so they earn their place. Expect to change about a third. Leave good posts exactly as they are.
 
-Return only the pieces you changed, each with its key and the full new version. For a post give "text" and leave "cards" empty. For a picture give its one card in "cards". For a video give every scene in "cards", changed or not. Leave "text" empty for both, and give a picture's card 0 seconds.`;
+Return only the pieces you changed, each with its key, the ids of the facts it now uses and the full new version. For a post give "text" and leave "cards" empty. For a picture give its one card in "cards". For a video give every scene in "cards", changed or not. Leave "text" empty for both, and give a picture's card 0 seconds.`;
 
 export const DRAW_PROMPT = `You draw the small illustrations on a UK business's social media cards. Each one is described in a few words, and people will see it for two seconds on a phone, so they must know at once what it is. When you are shown how your drawings came out, look at each one as a stranger would, before you read what it was meant to be.
 

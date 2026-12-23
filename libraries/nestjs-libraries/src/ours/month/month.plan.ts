@@ -100,6 +100,8 @@ export type MonthFormat = (typeof MONTH_FORMATS)[number];
 export interface MonthPhoto {
   id: string;
   shows: string;
+  // the first day a post may use it, when it came with the owner's news
+  trueFrom?: string;
 }
 
 // Something the business has said about itself, or a UK date. The same shape
@@ -109,6 +111,8 @@ export interface MonthFact extends Omit<CaptionFact, 'field'> {
   field: string;
   // the last day it is true (an offer, an event), YYYY-MM-DD
   trueUntil?: string;
+  // the first day a post may use it (news the owner sends during the month)
+  trueFrom?: string;
 }
 
 // A drawing's canvas, and the colours it may name: the business's own colour

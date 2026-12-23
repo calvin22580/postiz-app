@@ -9,7 +9,7 @@ import {
   POSTING_DAYS,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
-import { dateOfDay, MONTH_SHAPES, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { dateOfDay, MONTH_SHAPES, monthPlatform, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
@@ -26,7 +26,7 @@ const WEEKS = [
 ];
 
 export class DemoMonthMaker implements MonthMaker {
-  readonly name = 'demo';
+  readonly name = 'demo' as const;
   private _writer = new DemoCaptionWriter();
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
@@ -34,6 +34,7 @@ export class DemoMonthMaker implements MonthMaker {
     // a video-only channel borrows Facebook's voice
     const written = [...new Set([...input.platforms.filter(isCaptionPlatform), 'facebook' as CaptionPlatform])];
     const ideas: Record<string, unknown>[] = [];
+    const name = input.facts.find((f) => f.field === 'businessName')?.value || 'this business';
     for (const [week, days] of WEEKS.entries()) {
       const { raw } = await this._writer.write({
         facts: input.facts as CaptionFact[],
@@ -65,7 +66,8 @@ export class DemoMonthMaker implements MonthMaker {
           })),
           posts: input.platforms.map((platform) => ({
             platform,
-            text: caption(platform)?.text || (platform === 'youtube' ? title.padEnd(20, '.') : caption('facebook')?.text),
+            // a channel with room for little more than a title gets one
+            text: caption(platform)?.text || (monthPlatform(platform)!.maxLength < 200 ? `${title} at ${name}` : caption('facebook')?.text),
             factIds: caption(platform)?.factIds || factIds,
           })),
         });
@@ -78,7 +80,8 @@ export class DemoMonthMaker implements MonthMaker {
       doubts: [],
       dropped,
       usages: [],
-      otherCostUsd: 0,
+      checkUsages: [],
+      extraCostUsd: 0,
       steps: [{ name: 'demo', seconds: 0 }],
     };
   }

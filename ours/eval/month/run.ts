@@ -5,7 +5,9 @@
 // writes the month to read (<slug>.md), the month as data (<slug>.json) and the
 // shape the blind judges mark (judge/<slug>.json), then a summary with cost,
 // time and what the checks found.
-// A run stops before a business that could take it over --cap US dollars.
+// A run stops before a business that could take it over --cap US dollars, and
+// no business may cost more than --each: our own steps and a Managed Agents
+// session both stop there. A business that fails counts as the whole of --each.
 // How to run, and what it costs: ours/eval/README.md.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,7 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CaptionFact, CaptionPlatform, isCaptionPlatform, longDate, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
-import { momentsFor, momentToFact } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { momentsForMonth, momentToFact } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { UkNation } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
@@ -30,7 +32,6 @@ import {
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
-  MonthMaker,
   MonthMakerError,
   MonthMakerInput,
   MonthMakerOutput,
@@ -72,22 +73,34 @@ const from = arg('from', '2027-01-04')!;
 const platforms = arg('platforms', 'facebook,instagram,tiktok')!.split(',') as MonthPlatform[];
 const file = arg('businesses', 'ours/eval/checker/sets/unseen/profiles.json')!;
 const only = arg('only')?.split(',');
-const capUsd = Number(arg('cap', '0'));
+const dollars = (name: string, fallback: string) => {
+  const amount = Number(arg(name, fallback));
+  if (!Number.isFinite(amount)) throw new Error(`--${name} needs an amount in US dollars.`);
+  return amount;
+};
+const capUsd = dollars('cap', '0');
 // what one business may cost at most, for the cap and for a session's budget
-const eachUsd = Number(arg('each', makerName === 'managed' ? '4' : '2'));
+const eachUsd = dollars('each', makerName === 'managed' ? '4' : '2');
+const tally = path.resolve(arg('tally', 'ours/eval/month/runs/tally.csv')!);
 // months about real companies are written outside the repository
 const outDir = path.resolve(arg('out', path.join('ours/eval/month/runs', `${dayjs().format('YYYYMMDD-HHmmss')}-${makerName}`))!);
 const paid = makerName !== 'demo' && makerName !== 'file';
 
 if (dayjs(from).day() !== 1) throw new Error('--from must be a Monday.');
-if (paid && !(capUsd > 0)) throw new Error('A run that uses the AI needs --cap, in US dollars.');
+if (paid && !(capUsd > 0 && eachUsd > 0)) throw new Error('A run that uses the AI needs --cap and --each, in US dollars.');
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
 
 const tokensUsd = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
 
+// The app's makers, and two that only this test has.
+type Maker = { readonly name: string; make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> };
+
+const costOf = (o: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) =>
+  tokensUsd([...o.usages, ...o.checkUsages]) + o.extraCostUsd;
+
 // Today's product, four weeks in a row: the baseline every month is measured
 // against. It writes five posts a week for text and picture channels only.
-class WeeklyFourTimes implements MonthMaker {
+class WeeklyFourTimes implements Maker {
   readonly name = 'today';
   private _writer = new AnthropicCaptionWriter(new Anthropic());
 
@@ -120,31 +133,31 @@ class WeeklyFourTimes implements MonthMaker {
       }
     }
     const month = readMonth({ ideas }, input);
-    return { month, doubts: [], dropped, usages, otherCostUsd: 0, steps: [{ name: 'write', seconds: Math.round((Date.now() - started) / 1000) }] };
+    return { month, doubts: [], dropped, usages, checkUsages: [], extraCostUsd: 0, steps: [{ name: 'write', seconds: Math.round((Date.now() - started) / 1000) }] };
   }
 }
 
 // A month somebody has already written, as <--months folder>/<slug>.json in the
 // shape the makers hand in, so it can be checked and marked like the others.
-class WrittenAlready implements MonthMaker {
+class WrittenAlready implements Maker {
   readonly name = 'file';
 
-  async make(input: MonthMakerInput, slug = ''): Promise<MonthMakerOutput> {
+  async make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
     const month = readMonth(JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8')), input);
     const dropped = monthProblems(month, input).filter((p) => p.hard);
-    return { month: withoutPieces(month, new Set(dropped.map((p) => p.key))), doubts: [], dropped, usages: [], otherCostUsd: 0, steps: [] };
+    return { month: withoutPieces(month, new Set(dropped.map((p) => p.key))), doubts: [], dropped, usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
   }
 }
 
-const makerFor = async (): Promise<MonthMaker | WrittenAlready> => {
+const makerFor = async (): Promise<Maker> => {
   if (makerName === 'file') return new WrittenAlready();
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
-  if (makerName === 'code') return new AnthropicMonthMaker();
+  if (makerName === 'code') return new AnthropicMonthMaker(new Anthropic(), arg('model'), arg('check-model'), eachUsd);
   if (makerName !== 'managed') throw new Error(`Unknown maker: ${makerName}`);
   const client = new Anthropic();
   // made once and reused: pass the ids a first run prints
-  const agent = arg('agent') || (await client.beta.agents.create(producerAgent())).id;
+  const agent = arg('agent') || (await client.beta.agents.create(producerAgent(arg('model')))).id;
   const environmentId = arg('environment') || (await client.beta.environments.create(producerEnvironment)).id;
   console.log(`Managed Agents: --agent ${agent} --environment ${environmentId}`);
   return new ManagedMonthMaker(
@@ -157,7 +170,8 @@ const makerFor = async (): Promise<MonthMaker | WrittenAlready> => {
       keepSession: process.argv.includes('--keep-sessions'),
       onEvents: (sessionId, events) => writeFileSync(path.join(outDir, `${sessionId}.events.json`), JSON.stringify(events, null, 1)),
     },
-    client
+    client,
+    arg('check-model')
   );
 };
 
@@ -233,6 +247,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
 
 (async () => {
   mkdirSync(path.join(outDir, 'judge'), { recursive: true });
+  mkdirSync(path.dirname(tally), { recursive: true });
   const maker = await makerFor();
   const { profiles }: { profiles: Record<string, Business> } = JSON.parse(readFileSync(path.resolve(file), 'utf8'));
   const rows: string[] = [];
@@ -244,7 +259,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       continue;
     }
     // a date is used on or before the day, so the month ends with its last post
-    const dates = momentsFor(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1)).filter((m) => m.usedInPosts);
+    const dates = momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1));
     const input: MonthMakerInput = {
       facts: [...business.facts, ...dates.map(momentToFact)],
       tone: business.tone,
@@ -257,10 +272,12 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     };
     const started = Date.now();
     let cost = 0;
+    let counted = 0;
     let note: string;
     try {
       const out = await maker.make(input, slug);
-      cost = tokensUsd(out.usages) + out.otherCostUsd;
+      cost = costOf(out);
+      counted = cost;
       const seconds = Math.round((Date.now() - started) / 1000);
       const left = monthProblems(out.month, input);
       const posts = out.month.ideas.reduce((n, i) => n + i.posts.length, 0);
@@ -279,19 +296,21 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       rows.push(`| ${slug} | ${out.month.ideas.length} | ${posts} | ${videos} | ${out.dropped.length} | ${out.doubts.length} | ${left.length} | ${seconds} | ${cost.toFixed(3)} |`);
       note = `${posts} posts, ${out.dropped.length} left out, ${out.doubts.length} doubts, ${seconds}s, $${cost.toFixed(3)}`;
     } catch (e) {
-      if (e instanceof MonthMakerError) cost = tokensUsd(e.usages) + e.otherCostUsd;
+      if (e instanceof MonthMakerError) cost = costOf(e);
+      // a call that broke off was billed without telling us how much
+      counted = paid ? Math.max(cost, eachUsd) : 0;
       rows.push(`| ${slug} | failed: ${(e as Error).message} | | | | | | ${Math.round((Date.now() - started) / 1000)} | ${cost.toFixed(3)} |`);
       note = `failed: ${(e as Error).message}, $${cost.toFixed(3)}`;
     }
-    spent += cost;
+    spent += counted;
     // one line for every paid month, so the total over all runs can be added up
-    if (paid) appendFileSync(path.resolve(arg('tally', 'ours/eval/month/runs/tally.csv')!), `${new Date().toISOString()},${maker.name},${slug},${cost.toFixed(4)}\n`);
+    if (paid) appendFileSync(tally, `${new Date().toISOString()},${maker.name},${slug},${counted.toFixed(4)}\n`);
     console.log(`${slug}: ${note}`);
   }
   const summary = [
     `# A month of posts, made by: ${maker.name}`,
     '',
-    `Four weeks from ${longDate(from)}. Cost: $${spent.toFixed(2)}.`,
+    `Four weeks from ${longDate(from)}. Cost: at most $${spent.toFixed(2)}.`,
     '',
     '| Business | Ideas | Posts | Videos | Left out | Doubts | Still flagged | Seconds | US dollars |',
     '|---|---|---|---|---|---|---|---|---|',

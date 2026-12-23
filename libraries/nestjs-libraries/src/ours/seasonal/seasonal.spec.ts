@@ -13,6 +13,7 @@ import {
 import {
   MAX_MOMENTS_PER_WEEK,
   momentsFor,
+  momentsForMonth,
   momentsForWeek,
   momentToFact,
   SeasonalService,
@@ -128,6 +129,16 @@ describe('dates for a nation', () => {
     // week's last posting day (Friday)
     expect(momentsForWeek('england', '2027-02-22').map((m) => m.key)).toContain('mothering-sunday');
     expect(momentsForWeek('england', '2027-02-15').map((m) => m.key)).not.toContain('mothering-sunday');
+  });
+
+  it('gives a month its own dates and every nation’s national days, once each', () => {
+    const england = momentsForMonth('england', '2027-01-04', '2027-01-31');
+    expect(england.map((m) => m.name)).toEqual(['Burns Night']);
+    expect(england[0].about).toMatch(/Scotland/);
+    // Scotland's bank holiday on 4 January isn't England's
+    expect(momentsForMonth('scotland', '2027-01-04', '2027-01-31').map((m) => m.date)).toEqual(['2027-01-04', '2027-01-25']);
+    // Good Friday is a quiet day
+    expect(momentsForMonth('england', '2027-03-22', '2027-04-18').map((m) => m.name).join()).not.toMatch(/Good Friday/);
   });
 
   it('turns a date into a fact with its source and its own day and date', () => {

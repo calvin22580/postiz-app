@@ -143,6 +143,17 @@ export const momentsForWeek = (nation: UkNation, weekStart: string) => {
   });
 };
 
+// The dates a whole month of posts may use, up to and including its last day.
+// Other nations' national days count too: people across the UK know Burns
+// Night, and each one's wording says whose day it is.
+export const momentsForMonth = (nation: UkNation, from: string, to: string) => {
+  const own = momentsFor(nation, from, to).filter((m) => m.usedInPosts);
+  const others = UK_NATIONS.flatMap((n) => momentsFor(n.key, from, to)).filter((m) => m.kind === 'national-day');
+  return [...own, ...others]
+    .filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i)
+    .sort((a, b) => a.date.localeCompare(b.date));
+};
+
 // A date as a fact the writer can use. Its wording is ours and checked, so a
 // caption may repeat it, including the day and date.
 export const momentToFact = (m: SeasonalMoment): CaptionFact => ({

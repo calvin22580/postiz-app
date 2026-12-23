@@ -9,12 +9,14 @@
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { MONTH_DAYS, MONTH_FORMATS, MONTH_KINDS, MONTH_SHAPES } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { MonthProblem, monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
+  monthCheckModel,
   MonthMaker,
   MonthMakerError,
   MonthMakerInput,
   MonthMakerOutput,
+  monthModel,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import {
   businessBlock,
@@ -25,14 +27,22 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, monthCheckModel, monthModel } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
+import { checkMonth, MonthSpend } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { timer } from '@gitroom/helpers/utils/timer';
 
 const BETA = 'managed-agents-2026-04-01';
 const UPLOADS = '/mnt/session/uploads';
 const RESULT = 'month.json';
 const POLL_MS = 10_000;
 const MAX_WAIT_MS = 60 * 60_000;
+// how many times in a row asking after a session may fail
+const MAX_MISSES = 10;
+// how long a session gets to stop once it is told to
+const STOP_MS = 2 * 60_000;
+// kept back from the session for the Checker's read of its month
+const CHECK_USD = 0.25;
 
 export const PRODUCER_PROMPT = `You are the head of marketing for a small UK business, and you hand in a finished month of social media posts. The owner approves the whole month with one press, so it has to be ready to go out as it is. You work alone: nobody answers questions while you work.
 
@@ -92,12 +102,14 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
-- At least nine ideas lead to something the business sells, does, stocks or is, by name, and at least five are ones only this business could post. Everything it sells or is proud of in the brief is in the month, as far as it fits. At most one idea is about something it doesn't do.
+- Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. The month is also good company: about a third of it is advice people can use, and about four ideas are talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
+- Any news in the brief is told soon after its first usable day, as the owner told it, and no post contradicts it.
+- A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
 - On each channel that takes more than videos, at least three posts say how to buy, book or visit.
 - No post could belong to a competitor just by changing the name, unless it is general advice.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
-- First lines start on something concrete, and each post names its subject and makes sense without its picture or video.
+- First lines start on something concrete. Each post names its subject, makes sense without its picture or video, and adds to it instead of retelling it.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
@@ -153,8 +165,10 @@ export interface ManagedMonthOptions {
   keepSession?: boolean;
 }
 
+type SessionEvent = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
+
 export class ManagedMonthMaker implements MonthMaker {
-  readonly name = 'managed';
+  readonly name = 'managed' as const;
   private _logger = new Logger(ManagedMonthMaker.name);
 
   constructor(
@@ -166,24 +180,32 @@ export class ManagedMonthMaker implements MonthMaker {
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
     const { agent, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, keepSession } = this._options;
     const started = Date.now();
-    const upload = async (name: string, content: string) =>
-      (await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) })).id;
-    const brief = `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`;
-    const rules = JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour });
-    const files = [
-      { name: 'brief.md', id: await upload('brief.md', brief) },
-      { name: 'rules.json', id: await upload('rules.json', rules) },
-      { name: 'check.cjs', id: await upload('check.cjs', checkScript) },
-    ];
+    const spend: MonthSpend = { usages: [], checkUsages: [] };
+    const uploads: string[] = [];
     let sessionId = '';
-    let cost = 0;
+    let raw: unknown;
+    let ended = '';
+    let extraCostUsd = 0;
+    const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages, extraCostUsd);
     try {
+      const mount = async (name: string, content: string) => {
+        const { id } = await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) });
+        uploads.push(id);
+        return { type: 'file' as const, file_id: id, mount_path: `/${name}` };
+      };
       const session = await this._client.beta.sessions.create({
         agent: agent.version ? { type: 'agent', id: agent.id, version: agent.version } : agent.id,
         environment_id: environmentId,
         title: 'Hands-off month',
-        budget: { type: 'limit', max_list_cost: { amount: String(Math.round(budgetUsd * 100)), currency: 'USD' } },
-        resources: files.map((f) => ({ type: 'file' as const, file_id: f.id, mount_path: `/${f.name}` })),
+        budget: { type: 'limit', max_list_cost: { amount: String(Math.round((budgetUsd - CHECK_USD) * 100)), currency: 'USD' } },
+        resources: [
+          await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
+          await mount(
+            'rules.json',
+            JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour })
+          ),
+          await mount('check.cjs', checkScript),
+        ],
         initial_events: [
           {
             type: 'user.define_outcome',
@@ -194,63 +216,124 @@ export class ManagedMonthMaker implements MonthMaker {
         ],
       });
       sessionId = session.id;
-      const { reason, events } = await this.finished(sessionId);
-      onEvents?.(sessionId, events);
-      const done = await this._client.beta.sessions.retrieve(sessionId);
-      cost = Number(done.usage.list_cost?.amount || 0) / 100;
-      const grades = done.outcome_evaluations.map((o) => o.result).join(', ');
-      const raw = await this.result(sessionId);
-      if (!raw) {
-        throw new MonthMakerError(`The session ended (${reason}) without a month.`, [], cost);
-      }
-
-      const usages: AiCallUsage[] = [];
-      let month = readMonth(raw, input);
-      const writing = Math.round((Date.now() - started) / 1000);
-      const doubts = await checkMonth(this._client, usages, this.checkModel, input, month);
-      const dropped = monthProblems(month, input).filter((p) => p.hard);
-      month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
-      this._logger.log(`Session ${sessionId}: ${reason}, graded ${grades}, cost ${cost} USD`);
-      return {
-        month,
-        doubts,
-        dropped,
-        usages,
-        otherCostUsd: cost,
-        steps: [
-          { name: 'session', seconds: writing, note: `${reason}; graded: ${grades}; session ${sessionId}` },
-          { name: 'check', seconds: Math.round((Date.now() - started) / 1000) - writing },
-        ],
-      };
+      ended = await this.finished(sessionId);
+      raw = await this.result(sessionId);
     } catch (e) {
-      if (e instanceof Anthropic.APIError) {
-        this._logger.error(`Managed month failed (${e.status ?? 'network'}): ${e.message}`);
-        throw new MonthMakerError(`The AI service returned an error (${e.status ?? 'network'}). Please try again.`, [], cost);
-      }
-      throw e;
+      if (!(e instanceof Anthropic.AnthropicError)) throw e;
+      const status = (e instanceof Anthropic.APIError && e.status) || 'network';
+      this._logger.error(`Managed month failed (${status}): ${e.message}`);
+      ended = `The AI service returned an error (${status}). Please try again.`;
     } finally {
-      if (!keepSession) {
-        await this.forget(sessionId, files.map((f) => f.id));
+      // whatever happened, the session is stopped, its cost is read, and
+      // nothing about the business stays behind
+      if (sessionId) {
+        await this.stop(sessionId);
+        const cost = await this.cost(sessionId, onEvents);
+        spend.usages.push(...cost.usages);
+        extraCostUsd = cost.extraCostUsd;
+        ended = [ended, cost.grades && `graded: ${cost.grades}`].filter(Boolean).join('; ');
       }
+      if (!keepSession) await this.forget(sessionId, uploads);
+    }
+    if (!raw) throw failed(`There is no month: ${ended}`);
+
+    let month = readMonth(raw, input);
+    const writing = Math.round((Date.now() - started) / 1000);
+    let doubts: MonthProblem[];
+    try {
+      doubts = await checkMonth(this._client, spend, this.checkModel, input, month);
+    } catch (e) {
+      if (!(e instanceof MonthMakerError)) throw e;
+      doubts = [{ key: 'month', problem: 'nobody has checked this month against the facts', hard: false }];
+    }
+    const dropped = monthProblems(month, input).filter((p) => p.hard);
+    month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
+    if (!month.ideas.length) throw failed('Nothing in this month could be used. Please try again.');
+    this._logger.log(`Session ${sessionId}: ${ended}`);
+    return {
+      month,
+      doubts,
+      dropped,
+      ...spend,
+      extraCostUsd,
+      steps: [
+        { name: 'session', seconds: writing, note: `${ended}; session ${sessionId}` },
+        { name: 'check', seconds: Math.round((Date.now() - started) / 1000) - writing },
+      ],
+    };
+  }
+
+  // Waits until the session stops for good, and says why it did. There are no
+  // tools of ours to answer, so it never waits for us, and asking now and then
+  // is enough. One question that fails doesn't end a session we pay for.
+  private async finished(sessionId: string, wait = MAX_WAIT_MS) {
+    const until = Date.now() + wait;
+    let misses = 0;
+    while (Date.now() < until) {
+      await timer(POLL_MS);
+      try {
+        const { status } = await this._client.beta.sessions.retrieve(sessionId);
+        misses = 0;
+        if (status === 'terminated') return status;
+        if (status !== 'idle') continue;
+        const last = (await this.events(sessionId)).filter((e) => e.type === 'session.status_idle').pop();
+        if (last) return last.stop_reason.type;
+      } catch (e) {
+        if (!(e instanceof Anthropic.AnthropicError) || ++misses === MAX_MISSES) throw e;
+      }
+    }
+    return 'it took too long and was stopped';
+  }
+
+  private async events(sessionId: string) {
+    const events: SessionEvent[] = [];
+    for await (const event of this._client.beta.sessions.events.list(sessionId)) events.push(event);
+    return events;
+  }
+
+  // A session that is still running can't be deleted and goes on spending.
+  private async stop(sessionId: string) {
+    try {
+      const { status } = await this._client.beta.sessions.retrieve(sessionId);
+      if (status === 'idle' || status === 'terminated') return;
+      await this._client.beta.sessions.events.send(sessionId, { events: [{ type: 'user.interrupt' }] });
+      await this.finished(sessionId, STOP_MS);
+    } catch (e) {
+      this._logger.error(`Could not stop session ${sessionId}: ${(e as Error).message}`);
     }
   }
 
-  // Waits until the session stops for good. There are no tools of ours to
-  // answer, so it never waits for us, and asking now and then is enough.
-  private async finished(sessionId: string) {
-    const until = Date.now() + MAX_WAIT_MS;
-    while (Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      const { status } = await this._client.beta.sessions.retrieve(sessionId);
-      if (status !== 'idle' && status !== 'terminated') continue;
-      const events: Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent[] = [];
-      for await (const event of this._client.beta.sessions.events.list(sessionId)) events.push(event);
-      const last = events.filter((e) => e.type === 'session.status_idle').pop();
-      const reason = status === 'terminated' ? 'terminated' : last?.stop_reason.type;
-      if (reason) return { reason, events };
+  // What the session cost: its calls and its grader's as tokens, and the rest
+  // of what Anthropic charges for it (running time) on its own.
+  private async cost(sessionId: string, onEvents?: ManagedMonthOptions['onEvents']) {
+    const usages: AiCallUsage[] = [];
+    try {
+      const { usage, agent, outcome_evaluations } = await this._client.beta.sessions.retrieve(sessionId);
+      const events = await this.events(sessionId);
+      onEvents?.(sessionId, events);
+      for (const event of events) {
+        if (event.type !== 'span.model_request_end' && event.type !== 'span.outcome_evaluation_end') continue;
+        const used = event.type === 'span.model_request_end' ? event.model_usage : event.usage;
+        usages.push({
+          provider: 'anthropic',
+          model: agent?.model?.id || monthModel(),
+          inputTokens: used.input_tokens || 0,
+          outputTokens: used.output_tokens || 0,
+          cacheReadTokens: used.cache_read_input_tokens || 0,
+          cacheWriteTokens: used.cache_creation_input_tokens || 0,
+        });
+      }
+      const tokens = usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+      return {
+        usages,
+        extraCostUsd: Math.max(0, Number(usage.list_cost?.amount || 0) / 100 - tokens),
+        grades: outcome_evaluations.map((o) => o.result).join(', '),
+      };
+    } catch (e) {
+      // it can't have cost more than its budget
+      this._logger.error(`Could not read what session ${sessionId} cost: ${(e as Error).message}`);
+      return { usages: [], extraCostUsd: this._options.budgetUsd, grades: '' };
     }
-    await this._client.beta.sessions.events.send(sessionId, { events: [{ type: 'user.interrupt' }] });
-    throw new MonthMakerError('The month took too long and was stopped.');
   }
 
   // Output files are listed a moment after the session stops.
@@ -265,17 +348,22 @@ export class ManagedMonthMaker implements MonthMaker {
           return null;
         }
       }
-      await new Promise((resolve) => setTimeout(resolve, 3000));
+      await timer(3000);
     }
     return null;
   }
 
   private async forget(sessionId: string, fileIds: string[]) {
-    try {
-      if (sessionId) await this._client.beta.sessions.delete(sessionId);
-      for (const id of fileIds) await this._client.beta.files.delete(id);
-    } catch (e) {
-      this._logger.error(`Could not delete session ${sessionId} or its files: ${(e as Error).message}`);
+    const all = [
+      ...(sessionId ? [() => this._client.beta.sessions.delete(sessionId)] : []),
+      ...fileIds.map((id) => () => this._client.beta.files.delete(id)),
+    ];
+    for (const remove of all) {
+      try {
+        await remove();
+      } catch (e) {
+        this._logger.error(`Could not delete session ${sessionId} or one of its files: ${(e as Error).message}`);
+      }
     }
   }
 }

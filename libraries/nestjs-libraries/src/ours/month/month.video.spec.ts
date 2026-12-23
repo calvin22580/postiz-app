@@ -1,10 +1,12 @@
+// OURS: a finished video is a playable file of the right shape and length.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MonthIdea } from './month.plan';
-import { ideaPicture, ideaVideo } from './month.media';
+import { ideaPicture } from './month.card';
+import { ideaVideo } from './month.video';
 
 const has = (tool: string) => spawnSync(tool, ['-version']).status === 0;
 const scene = (words: string, seconds: number, over = {}) => ({ words, seconds, points: [], ordered: false, art: '', photoId: '', ...over });

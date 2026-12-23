@@ -12,7 +12,7 @@ import {
   textColourOn,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { Block, rect, svg, textBlock, tiledLogo } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
-import { ART_COLOURS, ART_SIZE, MonthCard } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { ART_COLOURS, ART_SIZE, Month, MonthCard, MonthIdea } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { artShapes } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface CardBrand {
@@ -118,8 +118,23 @@ export interface CardOptions {
   photo?: Buffer | null;
 }
 
+// A photo or logo we can't open is left out, rather than losing the picture.
+const opened = async (image?: Buffer | null) => {
+  if (!image) return null;
+  try {
+    return await sharp(image)
+      .rotate()
+      .resize({ width: 2160, height: 3840, fit: 'inside', withoutEnlargement: true })
+      .png({ compressionLevel: 1 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+};
+
 export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   const { card, brand, width: W, height: H } = o;
+  const [ownPhoto, logo] = [await opened(o.photo), await opened(brand.logo)];
   const s = W / 1080;
   const pad = Math.round(84 * s);
   const tall = H / W > 1.5;
@@ -141,18 +156,21 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   const signature = async (colour: string) => {
     let left = 0;
     const parts: { block: Block; left: number; top: number }[] = [];
-    if (brand.logo) {
-      const tile = await tiledLogo(brand.logo, Math.round(nameHeight), W * 0.32);
+    if (logo) {
+      const tile = await tiledLogo(logo, Math.round(nameHeight), W * 0.32);
       parts.push({ block: await shape(tile.tileWidth, tile.tileHeight, rect(0, 0, tile.tileWidth, tile.tileHeight, '#FFFFFF', 14 * s)), left: 0, top: 0 });
       parts.push({ block: tile.inner, left: tile.pad, top: (tile.tileHeight - tile.inner.height) / 2 });
       left = tile.tileWidth + 22 * s;
     }
-    const name = await textBlock({ text: brand.name, weight: 'medium', size: 34 * s, colour, width: inner - left, maxHeight: nameHeight });
-    parts.push({ block: name, left, top: (nameHeight - name.height) / 2 });
-    return together(left + name.width, nameHeight, parts);
+    if (brand.name) {
+      const name = await textBlock({ text: brand.name, weight: 'medium', size: 34 * s, colour, width: inner - left, maxHeight: nameHeight });
+      parts.push({ block: name, left, top: (nameHeight - name.height) / 2 });
+      left += name.width;
+    }
+    return together(Math.max(1, left), nameHeight, parts);
   };
 
-  if (o.photo) {
+  if (ownPhoto) {
     // the owner's photo, whole, with the words on a solid panel under it
     const words = card.words
       ? await textBlock({ text: card.words, weight: 'bold', size: (tall ? 84 : 68) * s, colour: textColourOn(brand.colour), width: inner, maxHeight: H * 0.26 })
@@ -160,8 +178,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     const name = await signature(textColourOn(brand.colour));
     const panel = words ? words.height + name.height + 150 * s : 0;
     const panelTop = bottom + (o.bottom ? 40 * s : pad) - panel;
-    const photo = await sharp(o.photo)
-      .rotate()
+    const photo = await sharp(ownPhoto)
       .resize({ width: W, height: Math.round(words && !o.bottom ? panelTop : H), fit: 'cover', position: 'attention' })
       .toBuffer();
     const background = await sharp({ create: { width: W, height: H, channels: 3, background: brand.colour } })
@@ -184,7 +201,7 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   const wordsMax = points.length ? 0.26 : o.art ? 0.36 : 0.6;
   const words = await textBlock({
     // a card that lost its words still says whose it is
-    text: card.words || brand.name,
+    text: card.words || brand.name || '…',
     weight: 'bold',
     size: (tall ? 122 : 104) * s,
     colour: text,
@@ -200,13 +217,17 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
     add('art', await shape(110 * s, 14 * s, rect(0, 0, 110 * s, 14 * s, onBrand ? text : brand.colour, 7 * s)), pad, y);
     y += 60 * s;
   }
+  // one or two points leave the drawing nearly as much room as none
+  const few = points.length < 3;
+  const under = words.height + (points.length ? 56 : 40) * s;
+  const listRoom = footTop - y - under - (o.art ? Math.min(W * 0.3, (footTop - y - under) * 0.36) : 0) - 30 * s;
+  const row = points.length ? Math.min(listRoom / points.length, (tall ? 215 : 190) * s) : 0;
+  // a short list on its own sits a little above the middle, like words do
+  if (points.length && !o.art) y += (listRoom - row * points.length) * 0.35;
   add('words', words, pad, y);
-  y += words.height + (points.length ? 56 : 40) * s;
+  y += under;
 
   if (points.length) {
-    const artSize = o.art ? Math.min(W * 0.3, (footTop - y) * 0.36) : 0;
-    const room = footTop - y - artSize - 30 * s;
-    const row = Math.min(room / points.length, (tall ? 215 : 190) * s);
     for (const [i, point] of points.entries()) {
       const mark = Math.min((tall ? 76 : 62) * s, row * 0.6) * (card.ordered ? 1 : 0.36);
       const dot = await shape(mark, mark, rect(0, 0, mark, mark, onBrand ? text : brand.colour, mark / 2));
@@ -227,12 +248,12 @@ export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   if (o.art) {
     // the drawing on a round of quiet colour, between the words and the name
     const space = footTop - y - 20 * s;
-    const across = points.length ? Math.min(W * 0.34, space) : Math.min(space, W * 0.84);
+    const across = Math.min(space, W * (!few ? 0.34 : points.length ? 0.66 : 0.84));
     const size = across * 0.8;
     const art = across > 150 * s ? await artBlock(o.art, brand.colour, size) : null;
     if (art) {
-      const middle = points.length ? W - pad - across / 2 : tall ? W / 2 : W * 0.58;
-      const centre = points.length ? footTop - 20 * s - across / 2 : y + (footTop - 20 * s - y) / 2;
+      const middle = !few ? W - pad - across / 2 : tall ? W / 2 : W * 0.58;
+      const centre = !few ? footTop - 20 * s - across / 2 : y + (footTop - 20 * s - y) / 2;
       shapes.push(`<circle cx="${Math.round(middle)}" cy="${Math.round(centre)}" r="${Math.round(across / 2)}" fill="${onBrand || paper !== PAPER ? PAPER : mix(brand.colour, PAPER, 0.16)}"/>`);
       add('art', art, middle - size / 2, centre - size / 2);
     }
@@ -253,3 +274,26 @@ export const flatten = (card: DrawnCard) =>
     .composite(card.layers.map((l) => ({ input: l.input, left: l.left, top: l.top })))
     .png()
     .toBuffer();
+
+export interface MediaInput {
+  month: Month;
+  idea: MonthIdea;
+  brand: CardBrand;
+  // the owner's photos, by id
+  photos?: Map<string, Buffer>;
+}
+
+// The drawing and the photo a card asks for.
+export const mediaOf = ({ month, photos }: MediaInput, card: MonthCard) => ({
+  art: month.drawings.find((d) => d.shows === card.art)?.svg || null,
+  photo: photos?.get(card.photoId) || null,
+});
+
+// The finished picture of one idea.
+export const ideaPicture = async (input: MediaInput & { width: number; height: number }) => {
+  const { month, idea, brand, width, height } = input;
+  if (!idea.picture) return null;
+  // cards next to each other in the feed look different
+  const look = month.ideas.filter((i) => i.picture).indexOf(idea) % 4;
+  return flatten(await drawCard({ card: idea.picture, brand, width, height, look, ...mediaOf(input, idea.picture) }));
+};

@@ -9,7 +9,8 @@ import { isCaptionPlatform, longDate } from '@gitroom/nestjs-libraries/ours/capt
 import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES, textColourOn } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { dateOfDay, monthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { readMonth } from '@gitroom/nestjs-libraries/ours/month/month.check';
-import { ideaPicture, ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.media';
+import { ideaPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
+import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
 
 const arg = (name: string, fallback = '') => {
   const i = process.argv.indexOf(`--${name}`);

@@ -5,7 +5,9 @@
 // decides what happens next (ours/docs/content-engine.md, principle 1).
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
-import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { escapeText, supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { costUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import {
@@ -22,10 +24,12 @@ import {
 import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
+  monthCheckModel,
   MonthMaker,
   MonthMakerError,
   MonthMakerInput,
   MonthMakerOutput,
+  monthModel,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import {
   businessBlock,
@@ -39,9 +43,6 @@ import {
   planBrief,
   WRITE_PROMPT,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-
-export const monthModel = () => process.env.OURS_AI_MONTH_MODEL || 'claude-opus-5-6';
-export const monthCheckModel = () => process.env.OURS_AI_MONTH_CHECK_MODEL || 'claude-sonnet-5-6';
 
 const object = (properties: Record<string, unknown>) => ({
   type: 'object',
@@ -92,15 +93,12 @@ export const checkSchema = object({
 });
 
 export const editSchema = object({
-  changes: listOf({ key: string, text: string, cards }),
+  changes: listOf({ key: string, factIds: strings, text: string, cards }),
 });
 
 export const drawSchema = object({
   drawings: listOf({ number: { type: 'integer' }, svg: string }),
 });
-
-// for looking at a drawing when we don't know the business's own colour
-const LOOK_COLOUR = '#1F6F8B';
 
 type MessagesClient = Pick<Anthropic, 'beta'>;
 
@@ -118,13 +116,15 @@ export const applyChanges = (month: Month, changes: any[]) => {
   const ideas = month.ideas.map((idea) => {
     const picture = idea.format === 'picture' && take(pieceKey(idea, PICTURE_KEY));
     const video = idea.format === 'video' && take(pieceKey(idea, VIDEO_KEY));
+    const cards = picture || video;
     return {
       ...idea,
+      factIds: cards?.factIds || idea.factIds,
       picture: picture?.cards?.[0] || idea.picture,
       scenes: video?.cards?.length ? video.cards : idea.scenes,
       posts: idea.posts.map((p) => {
         const change = take(pieceKey(idea, p.platform));
-        return change?.text?.trim() ? { ...p, text: change.text.trim() } : p;
+        return change?.text?.trim() ? { ...p, text: change.text.trim(), factIds: change.factIds || p.factIds } : p;
       }),
     };
   });
@@ -140,14 +140,48 @@ const pieceKeys = (month: Month) =>
     ])
   );
 
+// Some of these quote the business's facts or the posts, so they are data too.
 const problemLines = (problems: MonthProblem[]) =>
-  problems.map((p) => `- ${p.key}: ${p.problem}${p.hard ? ' (must be put right)' : ''}`).join('\n');
+  problems
+    .map((p) => `- ${escapeText(`${p.key}: ${p.problem}`.replace(/\s+/g, ' '))}${p.hard ? ' (must be put right)' : ''}`)
+    .join('\n');
+
+// What one month has cost so far, shared by every call it makes.
+export interface MonthSpend {
+  usages: AiCallUsage[];
+  checkUsages: AiCallUsage[];
+  // the most the month may cost, in USD: a call never gets more room than is
+  // left, and isn't made when too little is
+  budgetUsd?: number;
+}
+
+const MAX_TOKENS = 64_000;
+// too little room for any step to finish in
+const MIN_TOKENS = 6_000;
+
+// a model we have no price for counts as the dearest one we know, never as free
+const priced = (model: string, tokens: TokenUsage) => costUsd(model, tokens) ?? costUsd('claude-opus-5', tokens)!;
+
+const roomFor = (spend: MonthSpend, model: string, content: string | Anthropic.Beta.BetaContentBlockParam[], system: string) => {
+  if (!spend.budgetUsd) return MAX_TOKENS;
+  const price = (inputTokens: number, outputTokens: number) =>
+    priced(model, { inputTokens, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+  // two characters a token is more than English takes, and so is this much for
+  // a small picture
+  const read = (typeof content === 'string' ? [content] : content.map((b) => (b.type === 'text' ? b.text : ' '.repeat(2000))))
+    .reduce((sum, text) => sum + text.length / 2, system.length / 2);
+  const spent = [...spend.usages, ...spend.checkUsages].reduce((sum, u) => sum + priced(u.model, u), 0);
+  // the share kept back is for writing to the cache, and for a fallback model
+  // that costs more
+  const left = (spend.budgetUsd - spent - price(read, 0) * 1.25) * 0.8;
+  return Math.min(MAX_TOKENS, Math.floor(left / price(0, 1)));
+};
 
 // One model call: structured output, streamed, with its usage recorded even
 // when the answer can't be used.
 export const askMonthModel = async (
   client: MessagesClient,
-  usages: AiCallUsage[],
+  spend: MonthSpend,
   request: {
     step: string;
     model: string;
@@ -158,32 +192,50 @@ export const askMonthModel = async (
   }
 ): Promise<any> => {
   const { step, model, effort, system, content, schema } = request;
+  const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages);
   // Structured output can end without matching the schema. The same request
   // again can succeed, so it is asked once more before giving up.
   for (let attempt = 1; ; attempt++) {
+    const maxTokens = roomFor(spend, model, content, system);
+    if (maxTokens < MIN_TOKENS) {
+      throw failed(`There isn't enough of the month's budget left for this step (${step}).`);
+    }
     let message: Anthropic.Beta.BetaMessage;
     try {
       message = await client.beta.messages
         .stream({
           model,
-          max_tokens: 64000,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
+          max_tokens: maxTokens,
+          ...(supportsFallback(model)
+            ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+            : {}),
           output_config: { effort, format: { type: 'json_schema', schema } },
           system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
           messages: [{ role: 'user', content }],
         })
         .finalMessage();
     } catch (e) {
-      if (e instanceof Anthropic.APIError) {
-        logger.error(`Month step "${step}" failed (${e.status ?? 'network'}): ${e.message}`);
-        throw new MonthMakerError(`The AI service returned an error (${e.status ?? 'network'}). Please try again.`, usages);
+      if (e instanceof Anthropic.AuthenticationError) {
+        throw failed('The AI key is not valid. Please tell support.');
+      }
+      if (e instanceof Anthropic.RateLimitError) {
+        throw failed('The AI service is busy. Please try again in a few minutes.');
+      }
+      // a connection lost in the middle of an answer isn't an APIError
+      if (e instanceof Anthropic.AnthropicError) {
+        const status = (e instanceof Anthropic.APIError && e.status) || 'network';
+        logger.error(`Month step "${step}" failed (${status}): ${e.message}`);
+        throw failed(`The AI service returned an error (${status}). Please try again.`);
       }
       throw e;
     }
-    usages.push(...usagesFrom(message));
+    (step.startsWith('check') ? spend.checkUsages : spend.usages).push(...usagesFrom(message));
     if (message.stop_reason === 'refusal') {
-      throw new MonthMakerError('The AI declined to write this month. Please try again.', usages);
+      throw failed('The AI declined to write this month. Please try again.');
+    }
+    // the same request again would be cut off again
+    if (message.stop_reason === 'max_tokens') {
+      throw failed(`The answer was too long to write in one go (${step}). Please try again.`);
     }
     if (message.stop_reason === 'end_turn') {
       try {
@@ -198,7 +250,7 @@ export const askMonthModel = async (
       }
     }
     if (attempt === 2) {
-      throw new MonthMakerError(`The AI returned something we could not read (${step}, ${message.stop_reason}). Please try again.`, usages);
+      throw failed(`The AI returned something we could not read (${step}, ${message.stop_reason}). Please try again.`);
     }
   }
 };
@@ -208,14 +260,14 @@ export const askMonthModel = async (
 // reason on its own to delete a post.
 export const checkMonth = async (
   client: MessagesClient,
-  usages: AiCallUsage[],
+  spend: MonthSpend,
   model: string,
   input: MonthMakerInput,
   month: Month,
   only?: Set<string>
 ): Promise<MonthProblem[]> => {
-  const found = await askMonthModel(client, usages, {
-    step: 'check',
+  const found = await askMonthModel(client, spend, {
+    step: only ? 'check changes' : 'check',
     model,
     effort: 'medium',
     system: CHECK_PROMPT,
@@ -224,22 +276,32 @@ export const checkMonth = async (
       (only ? `Only these pieces changed since the last check. Report only on them:\n${[...only].join('\n')}` : 'Check the whole month.'),
     schema: checkSchema,
   });
-  return (found?.problems || [])
-    .filter((p: any) => (only || pieceKeys(month)).has(p?.key))
-    .map((p: any) => ({ key: p.key, problem: `${p.kind}: "${p.words}". ${p.why}`, hard: true }));
+  const keys = [...pieceKeys(month)];
+  return (found?.problems || []).flatMap((p: any) => {
+    const named = String(p?.key || '').trim().toLowerCase();
+    // a warning is never lost because its key is a little off
+    const key =
+      keys.find((k) => k.toLowerCase() === named) ||
+      month.ideas.find((i) => named.startsWith(i.id.toLowerCase()))?.id ||
+      'month';
+    if (only && keys.includes(key) && !only.has(key)) return [];
+    return [{ key, problem: `${p.kind}: "${p.words}". ${p.why}`, hard: true }];
+  });
 };
 
 export class AnthropicMonthMaker implements MonthMaker {
-  readonly name = 'code';
+  readonly name = 'anthropic' as const;
 
   constructor(
     private _client: MessagesClient = new Anthropic(),
     readonly model = monthModel(),
-    readonly checkModel = monthCheckModel()
+    readonly checkModel = monthCheckModel(),
+    // the most one month may cost, in USD; no limit when not given
+    private _budgetUsd?: number
   ) {}
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
-    const usages: AiCallUsage[] = [];
+    const spend: MonthSpend = { usages: [], checkUsages: [], budgetUsd: this._budgetUsd };
     const steps: MonthMakerOutput['steps'] = [];
     const timed = async <T>(name: string, run: () => Promise<T>) => {
       const started = Date.now();
@@ -254,13 +316,13 @@ export class AnthropicMonthMaker implements MonthMaker {
       schema: Record<string, unknown>,
       effort: 'medium' | 'high' = 'high'
     ) =>
-      timed(step, () => askMonthModel(this._client, usages, { step, model: this.model, effort, system, content, schema }));
+      timed(step, () => askMonthModel(this._client, spend, { step, model: this.model, effort, system, content, schema }));
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
     const voice = () => `How this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n`;
 
     let month = readMonth(await ask('plan', PLAN_PROMPT, `${about}${planBrief(input)}`, planSchema), input);
     if (!month.ideas.length) {
-      throw new MonthMakerError('The plan came back empty.', usages);
+      throw new MonthMakerError('The plan came back empty.', spend.usages);
     }
 
     const draft = await ask('write', WRITE_PROMPT, `${about}${voice()}${planBlock(month, input)}`, writeSchema);
@@ -278,27 +340,47 @@ export class AnthropicMonthMaker implements MonthMaker {
       input
     );
 
-    const check = (only?: Set<string>) =>
-      timed(only ? 'check changes' : 'check', () =>
-        checkMonth(this._client, usages, this.checkModel, input, month, only)
-      );
-    const edit = async (step: string, problems: MonthProblem[], instruction: string) => {
-      const answer = await ask(
-        step,
-        EDIT_PROMPT,
-        `${about}${voice()}<month>\n${monthBlock(month, input.from)}\n</month>\n\n` +
-          `Problems found so far:\n${problemLines(problems) || '- none'}\n\n${instruction}`,
-        editSchema
-      );
-      const applied = applyChanges(month, answer?.changes);
-      month = readMonth(applied.month, input);
-      return applied.changed;
+    // From here on there is a written month that has been paid for, so a step
+    // that fails is noted for the owner and the month goes on without it.
+    let doubts: MonthProblem[] = [];
+    const unfinished: MonthProblem[] = [];
+    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
+      try {
+        return await run();
+      } catch (e) {
+        logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
+        unfinished.push({ key: 'month', problem: what, hard: false });
+        return otherwise;
+      }
     };
+    const check = (only?: Set<string>) =>
+      attempt(
+        only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
+        () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
+        [] as MonthProblem[]
+      );
+    const edit = (step: string, problems: MonthProblem[], instruction: string) =>
+      attempt(
+        `the step "${step}" didn’t finish`,
+        async () => {
+          const answer = await ask(
+            step,
+            EDIT_PROMPT,
+            `${about}${voice()}<month>\n${monthBlock(month, input.from)}\n</month>\n\n` +
+              `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
+            editSchema
+          );
+          const applied = applyChanges(month, answer?.changes);
+          month = readMonth(applied.month, input);
+          return applied.changed;
+        },
+        new Set<string>()
+      );
 
     const asked = await check();
     const changed = await edit('edit', [...monthProblems(month, input), ...asked], 'Do all four steps.');
     // a doubt the editor was told about and left alone is still a doubt
-    let doubts = [
+    doubts = [
       ...asked.filter((p) => !changed.has(p.key)),
       ...(changed.size ? await check(changed) : []),
     ];
@@ -311,17 +393,18 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     month = withoutPieces(month, new Set(dropped.map((p) => p.key)));
-
-    // a card without its drawing is still a good card, so a month that is
-    // written is never lost over its drawings
-    try {
-      month.drawings = await this.drawings(month, input, (step, content) => ask(step, DRAW_PROMPT, content, drawSchema, 'medium'));
-    } catch (e) {
-      if (!(e instanceof MonthMakerError)) throw e;
-      logger.error(`The month goes on without new drawings: ${e.message}`);
+    if (!month.ideas.length) {
+      throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
     }
+
+    // a card without its drawing is still a good card
+    month.drawings = await attempt(
+      'its cards have words and no drawings',
+      () => this.drawings(month, input, (step, content) => ask(step, DRAW_PROMPT, content, drawSchema, 'medium')),
+      month.drawings
+    );
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
-    return { month, doubts, dropped, usages, otherCostUsd: 0, steps };
+    return { month, doubts: [...unfinished, ...doubts], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
   }
 
   private async drawings(
@@ -349,7 +432,7 @@ export class AnthropicMonthMaker implements MonthMaker {
     // sees each one as people will, and redraws the ones that fail
     const content: Anthropic.Beta.BetaContentBlockParam[] = [];
     for (const [i, { shows, svg }] of first.entries()) {
-      const picture = await artPicture(svg, input.colour || LOOK_COLOUR);
+      const picture = await artPicture(svg, input.colour || DEFAULT_BRAND_COLOUR);
       content.push({ type: 'text', text: `Drawing ${i + 1}${picture ? '' : ' has nothing in it that can be drawn'}` });
       if (picture) {
         content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture.toString('base64') } });
@@ -365,8 +448,7 @@ export class AnthropicMonthMaker implements MonthMaker {
       const again = usable(wanted.map((shows, i) => ({ shows, svg: numbered(better, i) })));
       return usable(first.map((d) => again.find((x) => x.shows === d.shows) || d));
     } catch (e) {
-      if (!(e instanceof MonthMakerError)) throw e;
-      logger.error(`The drawings stay as they first came out: ${e.message}`);
+      logger.error(`The drawings stay as they first came out: ${(e as Error).message}`);
       return usable(first);
     }
   }

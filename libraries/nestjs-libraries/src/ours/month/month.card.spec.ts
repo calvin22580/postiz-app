@@ -1,3 +1,4 @@
+// OURS: a month's cards say only what they should, and always come out.
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { artPicture, artSvg, drawCard, flatten } from './month.card';
@@ -59,6 +60,13 @@ describe('cards', () => {
       [false, true].map(async (ordered) => flatten(await drawCard({ card: { ...card, points, ordered }, brand, ...size })))
     );
     expect(dots.equals(numbers)).toBe(false);
+  });
+
+  it('leaves out shapes far outside the canvas, and names that only JavaScript knows', () => {
+    const colour = brand.colour;
+    expect(artSvg('<line x2="8000000" y2="40" stroke-dasharray="1 1" stroke="ink"/>', colour)).not.toMatch(/8000000/);
+    expect(artSvg('<line x2="8e6" y2="40" stroke="ink"/>', colour)).not.toMatch(/8e6/);
+    expect(artSvg('<rect constructor="x" toString="y" fill="constructor" width="9" height="9"/>', colour)).toBe('<rect width="9" height="9"/>');
   });
 
   it('shows a drawing on its own to whoever drew it', async () => {

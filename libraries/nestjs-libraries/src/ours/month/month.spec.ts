@@ -1,3 +1,6 @@
+// OURS: the rules every month keeps to, and what each maker does when a step,
+// an answer or its budget fails it.
+import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
 import { monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
@@ -74,9 +77,13 @@ describe('hard rules', () => {
     const words = [post('Burns Night is Monday 25 January. Neeps on, windows clean.')];
     expect(hard(month(idea({ day: 18, posts: words })))).not.toEqual([]);
     expect(hard(month(idea({ day: 18, posts: words, factIds: ['services.1', 'seasonal.burns-night-2027-01-25'] })))).toEqual([]);
-    expect(hard(month(idea({ day: 22, posts: words, factIds: ['seasonal.burns-night-2027-01-25'] })))).toEqual([
-      'i01:facebook: goes out after Burns Night',
-    ]);
+    const late = hard(month(idea({ day: 22, posts: words, factIds: ['seasonal.burns-night-2027-01-25'] })));
+    expect(late.join()).toMatch(/i01:facebook: not in the facts: .*burns night/);
+    expect(late.join()).toMatch(/i01:picture: goes out after Burns Night/);
+    // a festival nobody gave us, and one a fact of the business's own names
+    const love = (r = rules) => hard(month(idea({ posts: [post('Happy Valentines Day to every window in the street.')] })), r);
+    expect(love()).toEqual(['i01:facebook: not in the facts: valentine’s day']);
+    expect(love({ ...rules, facts: [...facts, { ...facts[1], id: 'news.0', value: 'Open on Valentine’s Day' }] })).toEqual([]);
   });
 
   it('stops using a fact after the last day it is true', () => {
@@ -84,7 +91,42 @@ describe('hard rules', () => {
     const withOffer = { ...rules, facts: [...facts, offer] };
     const words = [post('Conservatory roofs in January, while it is quiet.')];
     expect(hard(month(idea({ day: 11, posts: words, factIds: ['offer.0'] })), withOffer)).toEqual([]);
-    expect(hard(month(idea({ day: 12, posts: words, factIds: ['offer.0'] })), withOffer).join()).toMatch(/goes out after 2027-01-15/);
+    expect(hard(month(idea({ day: 12, posts: words, factIds: ['offer.0'] })), withOffer).join()).toMatch(/uses offer\.0, which is true only until 2027-01-15/);
+  });
+
+  it('knows a detail from a fact that is over, or not known yet, even when the post doesn’t list it', () => {
+    const offer = { id: 'offer.0', field: 'offer', label: 'Offer', value: 'Conservatory roofs £99 until 15 January', trueUntil: '2027-01-15' } as MonthFact;
+    const news = { id: 'news.0', field: 'news', label: 'News', value: 'A gutter in the bakery took 3 hours', trueFrom: '2027-01-11' } as MonthFact;
+    const withBoth = { ...rules, facts: [...facts, offer, news] };
+    const said = (day: number, text: string) => hard(month(idea({ day, posts: [post(text)] })), withBoth);
+    expect(said(4, 'Conservatory roofs are £99, so ring us now.')).toEqual([]);
+    expect(said(25, 'Conservatory roofs are £99, so ring us now.').join()).toMatch(/i01:facebook: not true on 2027-01-29, the day it goes out: .*£99/);
+    expect(said(2, 'One gutter took us 3 hours.').join()).toMatch(/not true on 2027-01-06/);
+    expect(said(8, 'One gutter took us 3 hours.')).toEqual([]);
+    const withPhoto = { ...rules, photos: [{ id: 'p1', shows: 'the bakery gutter', trueFrom: '2027-01-11' }] };
+    const shown = (day: number) => hard(month(idea({ day, picture: card('A bakery gutter', { photoId: 'p1' }) })), withPhoto);
+    expect(shown(6)).toEqual(['i01:picture: uses p1, which nobody has before 2027-01-11']);
+    expect(shown(7)).toEqual([]);
+  });
+
+  it('takes a price, a number, a link and a handle whole', () => {
+    const more = { ...rules, facts: [...facts,
+      { ...facts[1], id: 'price.0', value: 'Small windows £1.50 each, 80p for a skylight. Book at rounds.example.co.uk or rounds@example.test' },
+    ] };
+    const refused = (text: string) => hard(month(idea({ posts: [post(`${text} is what the sign on the van says.`)] })), more);
+    for (const text of ['£8', '£150', '£418', '15% off', 'Half price', 'Forty pounds', '￡４０', '80 pounds', '01632 418 960', 'Since 1632',
+      'ninepenny-glass.shop', 'bit.ly/x', 'example.co.uk', '@glass', '(@bobthebuilder)', '@here', 'Gas Safe registered']) {
+      expect([text, refused(text).length]).toEqual([text, 1]);
+    }
+    for (const text of ['£1.50', '80p', '01632 960418', '+44 1632 960418', '01632 960418. 8', 'rounds.example.co.uk', 'https://www.rounds.example.co.uk/', 'rounds@example.test',
+      'Every 4 or 8 weeks', 'Feel free to ask', 'A good deal of moss']) {
+      expect([text, refused(text)]).toEqual([text, []]);
+    }
+  });
+
+  it('says whether a post is too short or too long', () => {
+    expect(hard(month(idea({ posts: [post('Look up. Leaves.')] })))[0]).toMatch(/too short/);
+    expect(hard(month(idea({ posts: [post('Leaves. '.repeat(400), 'instagram')] })))[0]).toMatch(/too long/);
   });
 
   it('notes a month built on one shape, or led by prices', () => {
@@ -113,7 +155,7 @@ describe('hard rules', () => {
     );
     const said = soft(month(...ideas), { ...rules, platforms: ['instagram'] }).join(' | ');
     expect(said).toMatch(/only 0 of 8 ideas use a fact about the business/);
-    expect(said).toMatch(/no post uses: services\.0 \("Gutter clearing from ground level"\); services\.1/);
+    expect(said).toMatch(/no post uses: services\.0, services\.1/);
     expect(said).toMatch(/8 of 8 posts on instagram open with a line on its own/);
     expect(said).toMatch(/3 of 8 posts on instagram start by saying what isn’t so/);
     expect(said).toMatch(/8 of 8 posts on instagram finish with a sentence that starts "then the"/);
@@ -129,7 +171,7 @@ describe('hard rules', () => {
   });
 
   it('needs a video to have scenes and a watchable length', () => {
-    expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, ...card('Look up') }] })))[0]).toMatch(/needs at least 3 scenes/);
+    expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, ...card('Look up') }] })))[0]).toMatch(/needs 3 to 8 scenes/);
   });
 });
 
@@ -193,10 +235,10 @@ describe('reading what a maker returns', () => {
 
   it('puts the editor’s changes in and says which pieces changed', () => {
     const { month: after, changed } = applyChanges(month(idea()), [
-      { key: 'i01:facebook', text: 'New words', cards: [] },
+      { key: 'i01:facebook', text: 'New words', factIds: ['services.0'], cards: [] },
       { key: 'i09:facebook', text: 'No such piece', cards: [] },
     ]);
-    expect(after.ideas[0].posts[0].text).toBe('New words');
+    expect(after.ideas[0].posts[0]).toMatchObject({ text: 'New words', factIds: ['services.0'] });
     expect([...changed]).toEqual(['i01:facebook']);
   });
 });
@@ -219,6 +261,7 @@ const usage = { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0,
 const answers = (list: unknown[]) => {
   const stream = vi.fn((_: any) => {
     const next = list.shift();
+    if (next instanceof Error) return { finalMessage: async () => { throw next; } };
     const text = typeof next === 'string' ? next : JSON.stringify(next);
     return { finalMessage: async () => ({ model: 'claude-opus-5-6', stop_reason: 'end_turn', usage, content: [{ type: 'text', text }] }) };
   });
@@ -242,7 +285,7 @@ describe('our own steps', () => {
     expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
     expect(out.doubts).toEqual([]);
     expect(out.dropped).toEqual([]);
-    expect(out.usages.length).toBe(7);
+    expect([out.usages.length, out.checkUsages.length]).toEqual([5, 2]);
     expect(out.month.drawings).toEqual([{ shows: 'a blocked gutter', svg: '<rect width="9" height="9" fill="brand"/>' }]);
     expect(out.steps.map((s) => s.name)).toEqual(['plan', 'write', 'check', 'edit', 'check changes', 'draw', 'look']);
     // it is shown how its drawing came out before it is asked for a better one
@@ -254,10 +297,15 @@ describe('our own steps', () => {
 
   it('tries once more to put a hard rule right, then leaves the post out', async () => {
     const broken = { changes: [{ key: 'i01:facebook', text: 'Gutters cleared for £40 a visit.', cards: [] }] };
-    const { client } = answers([plan, written('Gutters cleared for £40 a visit.'), { problems: [] }, broken, { problems: [] }, broken, { problems: [] }]);
-    const out = await new AnthropicMonthMaker(client).make(input);
-    expect(out.month.ideas).toEqual([]);
+    const second = { posts: [{ idea: 'i01', platform: 'facebook', text: 'Gutters cleared for £40 a visit.', factIds: [] }, { idea: 'i02', platform: 'facebook', text: 'Look up when it rains.', factIds: [] }], pictures: [], videos: [] };
+    const both = { ...plan, ideas: [...plan.ideas, { ...idea({ posts: [], day: 3, format: 'text' }), id: undefined }] };
+    const steps = () => [both, second, { problems: [] }, broken, { problems: [] }, broken, { problems: [] }];
+    const out = await new AnthropicMonthMaker(answers(steps()).client).make(input);
+    expect(out.month.ideas.map((i) => i.id)).toEqual(['i02']);
     expect(out.dropped.map((p) => p.key)).toEqual(['i01:facebook']);
+    // a month with nothing left in it is a failure, not an empty calendar
+    const only = [plan, written('Gutters cleared for £40 a visit.'), ...steps().slice(2)];
+    await expect(new AnthropicMonthMaker(answers(only).client).make(input)).rejects.toThrow(/Nothing in this month/);
   });
 
   it('keeps a finished month when its drawings fail', async () => {
@@ -269,6 +317,43 @@ describe('our own steps', () => {
     const none = await made('not JSON', 'not JSON');
     expect(none.month.ideas.length).toBe(1);
     expect(none.month.drawings).toEqual([]);
+  });
+
+  it('keeps a written month when a later step fails, and says nobody checked it', async () => {
+    const { client } = answers([plan, written('Green streaks mean it is full.'), new Error('socket hang up')]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
+    expect(out.doubts.map((d) => d.problem)).toContain('nobody has checked this month against the facts');
+  });
+
+  it('never loses a warning because its key is a little off', async () => {
+    const warning = (key: string) => ({ key, words: 'full', kind: 'unsupported', why: 'Not in the facts.' });
+    const { client } = answers([
+      plan, written('Green streaks mean it is full.'),
+      { problems: [warning('I01:Facebook'), warning('i01 card'), warning('the second post')] }, { changes: [] }, { changes: [] },
+    ]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook', 'i01', 'month']);
+  });
+
+  it('never starts a call its budget can’t pay for', async () => {
+    const { stream, client } = answers([plan, written('Green streaks mean it is full.')]);
+    const make = (budgetUsd: number) => new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', budgetUsd).make(input);
+    await expect(make(0.1)).rejects.toThrow(/budget/);
+    expect(stream).not.toHaveBeenCalled();
+    await make(1);
+    // $1 buys 50,000 tokens of writing, less a share kept back
+    const room = stream.mock.calls.map((c) => c[0].max_tokens);
+    expect(Math.max(...room.slice(0, 2))).toBeLessThan(40_000);
+    expect(Math.min(...room)).toBeGreaterThanOrEqual(6_000);
+  });
+
+  it('gives up at once on an answer that was cut off, and keeps what it cost', async () => {
+    const stream = vi.fn((_: any) => ({ finalMessage: async () => ({ model: 'claude-opus-5-6', stop_reason: 'max_tokens', usage, content: [] }) }));
+    const error = await new AnthropicMonthMaker({ beta: { messages: { stream } } } as any).make(input).catch((e) => e);
+    expect(error.message).toMatch(/too long/);
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(error.usages.length).toBe(1);
   });
 
   it('asks again when an answer can’t be read, and keeps what both cost', async () => {
@@ -296,11 +381,17 @@ describe('the Managed Agents version', () => {
           retrieve: vi.fn(async () => ({
             status: 'idle',
             usage: { list_cost: { amount: '123', currency: 'USD' } },
+            agent: { model: { id: 'claude-opus-5-6' } },
             outcome_evaluations: [{ result: 'satisfied' }],
           })),
           delete: vi.fn(async (id: string) => void deleted.push(id)),
           events: {
-            list: () => (async function* () { yield { type: 'session.status_idle', stop_reason: { type: 'end_turn' } }; })(),
+            list: () => (async function* () {
+              yield { type: 'span.model_request_end', model_usage: { ...usage, output_tokens: 40_000 } };
+              yield { type: 'span.outcome_evaluation_end', usage: { ...usage, output_tokens: 10_000 } };
+              yield { type: 'session.status_idle', stop_reason: { type: 'end_turn' } };
+            })(),
+            send: vi.fn(async () => ({})),
           },
           ...over,
         },
@@ -319,12 +410,38 @@ describe('the Managed Agents version', () => {
     const out = await making;
     vi.useRealTimers();
     const asked = client.beta.sessions.create.mock.calls[0][0];
-    expect(asked.budget.max_list_cost).toEqual({ amount: '250', currency: 'USD' });
+    expect(asked.budget.max_list_cost).toEqual({ amount: '225', currency: 'USD' });
     expect(asked.resources.map((r: any) => r.mount_path)).toEqual(['/brief.md', '/rules.json', '/check.cjs']);
-    expect(out.otherCostUsd).toBe(1.23);
+    // a dollar of writing and grading, and the rest is running time
+    expect(out.usages.map((u) => u.outputTokens)).toEqual([40_000, 10_000]);
+    expect(out.extraCostUsd).toBeCloseTo(0.23, 2);
+    expect(out.checkUsages.length).toBe(1);
     expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
     expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
     expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
+  });
+
+  it('stops a session it can no longer follow before deleting it, and says what it may have cost', async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    const lost = new Anthropic.APIConnectionError({ message: 'gone' });
+    const { client, deleted } = session({
+      retrieve: vi.fn(async () => {
+        // it can't be reached for a while, is still running, then stops
+        if (++asked <= 10) throw lost;
+        if (asked === 11) return { status: 'running' };
+        if (asked === 12) return { status: 'idle' };
+        throw lost;
+      }),
+    });
+    const making = maker(client).make(input).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const error = (await making) as MonthMakerError;
+    vi.useRealTimers();
+    expect(error).toBeInstanceOf(MonthMakerError);
+    expect(client.beta.sessions.events.send).toHaveBeenCalledWith('sesn_1', { events: [{ type: 'user.interrupt' }] });
+    expect(error.extraCostUsd).toBe(2.5);
+    expect(deleted[0]).toBe('sesn_1');
   });
 
   it('has no way to reach the internet, our app or other agents', () => {
