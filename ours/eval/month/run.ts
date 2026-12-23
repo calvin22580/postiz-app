@@ -237,7 +237,8 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>,
     idea.posts.map((post) => ({
       id: `${idea.id}-${post.platform}`,
       date: dateOfDay(from, idea.day),
-      time: timeOfPost(idea, post.platform),
+      // today's weekly posts go out at each channel's own time
+      time: makerName === 'today' ? monthPlatform(post.platform)!.time : timeOfPost(idea, post.platform),
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,

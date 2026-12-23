@@ -73,6 +73,7 @@ export const planSchema = object({
     like: { type: 'integer', description: 'The number of the earlier post it is typed like, or 0 when there are none.' },
     title: string,
     format: { type: 'string', enum: [...MONTH_FORMATS] },
+    platforms: { type: 'array', items: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) } },
     factIds: strings,
     angle: string,
     advice: { type: 'string', description: 'The general advice it relies on, or an empty string.' },

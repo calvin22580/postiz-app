@@ -92,7 +92,11 @@ const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [
 
 const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
 
-const withoutTags = (s: string) => s.replace(/#\S+/g, '').trim();
+const withoutTags = (s: string) =>
+  s
+    .replace(/#\S+/g, '')
+    .replace(/\s{3,}/g, (gap) => [' ', '\n', '\n\n'][Math.min(2, gap.split('\n').length - 1)])
+    .trim();
 
 const share = (posts: string[], has: (post: string) => boolean) => posts.filter(has).length / Math.max(1, posts.length);
 
@@ -125,20 +129,25 @@ const HABITS: { what: string; has: (post: string) => boolean; tags?: number; onl
 ];
 // fewer than this say nothing about a habit
 const ENOUGH_POSTS = 6;
+// the shortest post any channel takes
+const SHORTEST = 20;
 
-// Fourteen of the business's earlier posts, as short, as long and as untidy
-// between them as all of them are: one to model each idea on. Told only how
-// posts are on average, a writer makes every one of them average.
+// Fourteen of the business's earlier posts, evenly from the shortest to the
+// longest: one to model each idea on. Told only how posts are on average, a
+// writer makes every one of them average.
 export const modelsOf = (posts: string[] = []) => {
   if (posts.length < ENOUGH_POSTS) return [];
   const byLength = posts
     .map((p, i) => ({ number: i + 1, length: unsigned(p).length, words: wordsOf(unsigned(p)).length }))
     // nothing can be typed like a post that is only emoji and hashtags
-    .filter((p) => p.words > 2)
+    .filter((p) => p.words > 2 && p.length >= SHORTEST)
     .sort((a, b) => a.length - b.length);
   const count = Math.min(MONTH_IDEAS, byLength.length);
   return Array.from({ length: count }, (_, i) => byLength[Math.floor(((i + 0.5) * byLength.length) / count)].number).sort((a, b) => a - b);
 };
+
+// how many ideas may share a model, when there are fewer than fourteen
+export const ideasPerModel = (models: number[]) => Math.ceil(MONTH_IDEAS / Math.max(1, models.length));
 
 export const habitsOf = (posts: string[] = []) => {
   if (posts.length < ENOUGH_POSTS) return [];
@@ -158,7 +167,12 @@ const factsOf = (ids: string[], rules: MonthRules) =>
 // the business's own site.
 const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|ps?)\b(?!\.m)/gi;
 const PERCENT = /\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi;
-const MONEY_WORDS = /\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:five|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[- ](?:pounds?|quid|pence|per ?cent))\b/gi;
+const MONEY_WORDS = new RegExp(
+  '\\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:a |one )?(?:third|quarter|half|fifth|tenth) off|tenner|fiver|(?:no|without|free of) charge|' +
+    '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)' +
+    '[- ](?:pounds?|quid|pence|per ?cent))\\b',
+  'gi'
+);
 const NUMBERS = /\d+(?:[.,:]\d+)*/g;
 const PHONES = /(?<!\d)(?:(?:\+44\s?(?:\(0\)\s?)?|0044\s?|\(?0)\d(?:[\s()-]{0,2}\d){8,9}|\+(?!44)\d(?:[\s()-]{0,2}\d){7,13})(?!\d)/g;
 const EMAILS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
@@ -187,9 +201,16 @@ const handleKey = (h: string) => h.replace(/^@/, '').replace(/\.+$/, '');
 // the numbers that stand on their own: "£25" says nothing about 25 years
 const bareNumbers = (s: string) =>
   all([PHONES, MONEY, PERCENT, EMAILS, LINKS].reduce((left, pattern) => left.replace(pattern, ' '), s), NUMBERS);
-// "1." and "2)" at the start of a line only number a list
-const withoutListNumbers = (s: string, next = 1) =>
-  s.replace(/^[ \t]*(\d{1,2})(?:[.)](?=\s)|\uFE0F?\u20E3)/gm, (found, n) => (Number(n) === next ? (next++, ' ') : found));
+// "1." and "2." at the start of their lines only number a list. One on its own
+// is a number like any other ("1️⃣ place left").
+const LIST_NUMBER = /^[ \t]*(?:[-•*][ \t]*)?(?:step[ \t]+(\d{1,2})[.):]?|(\d{1,2})[.)])(?=\s)|^[ \t]*(\d{1,2})\uFE0F?\u20E3/gim;
+const withoutListNumbers = (s: string) => {
+  const found = [...s.matchAll(LIST_NUMBER)].map(([, ...n]) => Number(n.slice(0, 3).find(Boolean)));
+  // the place in its list of each number that is one more than the last
+  const places = found.reduce<number[]>((all, n, i) => [...all, n === 1 ? 1 : n === (all[i - 1] || NaN) + 1 ? n : 0], []);
+  let i = -1;
+  return s.replace(LIST_NUMBER, (marker) => (i++, places[i] > 1 || (places[i] && places[i + 1] > 1) ? ' ' : marker));
+};
 const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
 const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
 
@@ -208,12 +229,18 @@ const timeOf = (hour: string, minutes = '00', half = '') => ({
   clock: `${Number(hour) % 12}.${minutes}`,
   half: half.toLowerCase() || (/^0/.test(hour) ? 'a' : Number(hour) > 12 ? 'p' : ''),
 });
+const timesIn = (s: string) => {
+  const times = [...s.matchAll(TIMES)].filter(([, , minutes, half]) => minutes || half);
+  // "10:00-16:00" is written on the 24-hour clock, so its 10:00 is the morning
+  const by24 = times.some(([, hour, , half]) => !half && (/^0/.test(hour) || Number(hour) > 12));
+  return times
+    .map(([, hour, minutes, half]) => ({ hour, half, ...{ time: timeOf(hour, minutes, half) } }))
+    .map(({ hour, half, time }) => (by24 && !half ? { ...time, half: Number(hour) < 12 ? 'a' : 'p' } : time));
+};
 
 // The text without the times the facts give, however they are said.
 const withoutTimes = (text: string, facts: MonthFact[]) => {
-  const known = facts.flatMap((f) =>
-    [...f.value.matchAll(TIMES)].filter(([, , minutes, half]) => minutes || half).map(([, ...time]) => timeOf(...(time as [string])))
-  );
+  const known = facts.flatMap((f) => timesIn(f.value));
   return text.replace(TIMES, (found, hour, minutes, half, at) => {
     const isTime = minutes || half || (BEFORE_A_TIME.test(text.slice(0, at)) && AFTER_A_TIME.test(text.slice(at + found.length)));
     const said = timeOf(hour, minutes, half);
@@ -259,6 +286,18 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
   return problems;
 };
 
+// "Next Tuesday" in the owner's news is a date the post may spell out: the
+// first one after it was written, or the one after that for "Tuesday week".
+const datesNamed = (f: MonthFact) =>
+  Array.from({ length: 7 }, (_, n) => dateOfDay(f.trueFrom!, n)).flatMap((date) => {
+    const day = longDate(date).split(' ')[0];
+    const short = [3, 4, 5].map((n) => day.slice(0, n)).join('|');
+    // "sat" and "sun" are words too, so a short name needs its capital or a "next"
+    if (!new RegExp(`\\b${day}s?\\b|\\b(?:next|this|on) (?:${short})\\b`, 'i').test(f.value) && !new RegExp(`\\b(?:${short})\\b`).test(f.value)) return [];
+    const later = new RegExp(`\\bweek on (?:${day}|${short})\\b|\\b(?:${day}|${short}) week\\b`, 'i').test(f.value);
+    return [{ label: '', date: dateOfDay(date, later ? 7 : 0) }];
+  });
+
 // Details no fact supports on the day the piece goes out, in one piece of
 // wording. A UK date's own name and day count only where it is cited.
 const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: MonthRules): string[] => {
@@ -266,13 +305,7 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
   const used = factsOf([...idea.factIds, ...ids], rules);
   const cited = [
     ...used.filter((f) => f.date && f.date >= goesOut),
-    // "next Tuesday" in the owner's news is a date the post may spell out
-    ...used.filter((f) => f.trueFrom).flatMap((f) =>
-      Array.from({ length: 14 }, (_, n) => ({ label: '', date: dateOfDay(f.trueFrom!, n) })).filter(({ date }) => {
-        const day = longDate(date).split(' ')[0];
-        return new RegExp(`\\b(?:${[day, ...[3, 4, 5].map((n) => day.slice(0, n))].join('|')})\\b`, 'i').test(f.value);
-      })
-    ),
+    ...used.filter((f) => f.trueFrom).flatMap(datesNamed),
   ];
   // "before the 25th" is a cited date too, once the post has named the day
   const undated = cited
@@ -330,7 +363,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
       ? 'this platform needs a picture'
       : platformRulesProblem(info, post.text);
     if (broken) {
-      add(post.platform, broken === 'length' ? (post.text.length < 20 ? 'too short: a post needs at least 20 characters' : `too long: at most ${info!.maxLength} characters`) : broken, true);
+      add(post.platform, broken === 'length' ? (post.text.length < SHORTEST ? `too short: a post needs at least ${SHORTEST} characters` : `too long: at most ${info!.maxLength} characters`) : broken, true);
     }
     for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
       add(post.platform, problem, true);
@@ -437,16 +470,18 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     const models = modelsOf(past);
     const by = new Map<number, MonthIdea[]>();
     for (const idea of ideas) by.set(idea.like, [...(by.get(idea.like) || []), idea]);
-    if (by.has(0)) add('month', `${by.get(0)!.map((i) => i.id).join(', ')} say no earlier post they are typed like`);
+    const others = models.length ? ideas.filter((i) => !models.includes(i.like)) : [];
+    if (others.length) add('month', `${others.map((i) => i.id).join(', ')} don't say which of the models they are typed like`);
     for (const [number, same] of by) {
-      if (number && same.length > Math.ceil(MONTH_IDEAS / models.length)) add('month', `${same.map((i) => i.id).join(', ')} are all typed like earlier post ${number}`);
+      if (models.includes(number) && same.length > ideasPerModel(models)) add('month', `${same.map((i) => i.id).join(', ')} are all typed like earlier post ${number}`);
     }
-    for (const idea of ideas.filter((i) => i.like)) {
+    for (const idea of ideas.filter((i) => models.includes(i.like))) {
       const theirs = wordsOf(unsigned(past[idea.like - 1])).length;
       for (const p of idea.posts.filter((x) => !monthPlatform(x.platform)!.videoOnly)) {
         const ours = wordsOf(unsigned(p.text)).length;
-        // half as long again is still the same kind of post
-        if (ours > theirs * 1.5 + 4 || ours < theirs * 0.4) {
+        // half as long again is still the same kind of post, and so is one
+        // that fills a channel with less room
+        if (ours > theirs * 1.5 + 4 || (ours < theirs * 0.4 && p.text.length < monthPlatform(p.platform)!.maxLength * 0.7)) {
           add(pieceKey(idea, p.platform), `has ${ours} words; earlier post ${idea.like}, which it is typed like, has ${theirs}`);
         }
       }
@@ -468,16 +503,20 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const passed = rules.facts.filter((f) => f.field === SEASONAL_FIELD && !used.has(f.id));
   if (passed.length) add('month', `no idea uses these UK dates, which is fine for any that don't suit its customers: ${passed.map((f) => f.label).join(', ')}`);
 
-  // what the owner sent is the best thing in the month: told soon, and everywhere
+  // what happened to the owner is the best thing in the month, while it is new
   const news = rules.facts.filter((f) => f.trueFrom && f.trueFrom <= dateOfDay(rules.from, MONTH_DAYS - 1));
   const tells = (i: MonthIdea, f: MonthFact) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)].includes(f.id);
   for (const f of news) {
     const first = ideas.find((i) => tells(i, f));
     if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone or can't be announced yet`);
-    if (first && dateOfDay(rules.from, first.day) > dateOfDay(f.trueFrom!, 3)) {
+    const start = f.trueFrom! > rules.from ? f.trueFrom! : rules.from;
+    if (first && dateOfDay(rules.from, first.day) > dateOfDay(start, 1)) {
       add('month', `${f.id} is the owner's news from ${f.trueFrom}, and is first told on ${dateOfDay(rules.from, first.day)}: too late for something that happened, fine for something on sale`);
     }
   }
+
+  const parts = new Set(ideas.map((i) => i.time));
+  if (ideas.length >= 6 && parts.size < 3) add('month', `everything goes out in the ${[...parts].join(' or the ')}`);
 
   const tips = ideas.filter((i) => i.kind === 'useful' || i.kind === 'answer');
   if (tips.length > 4) add('month', `${tips.length} ideas are advice; four are enough`);
@@ -657,7 +696,7 @@ export const undrawn = (month: Month) =>
 
 // characters nobody can see, which the image library can't draw
 const UNSEEN = /[\u0000-\u0009\u000B-\u001F\u007F\u200B\u2060\uFEFF]/g;
-const text = (value: unknown, max = 5000) => String(value ?? '').replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().slice(0, max);
+const text = (value: unknown, max = 5000) => (typeof value === 'object' ? '' : String(value ?? '')).replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().slice(0, max);
 const line = (value: unknown) => text(value, 200).replace(/\s+/g, ' ');
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
@@ -688,6 +727,8 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
     .map((i, n): MonthIdea => {
       const format = MONTH_FORMATS.find((f) => f === i.format) || 'text';
       const allowed = platformsFor(format, rules.platforms);
+      const chosen = allowed.filter((p) => list(i.platforms).includes(p));
+      const platforms = chosen.length ? chosen : allowed;
       return {
         id: ownId(text(i.id, 20), n),
         day: i.day,
@@ -698,6 +739,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
         title: text(i.title, 120),
         angle: text(i.angle, 600),
         format,
+        platforms,
         factIds: ids(i.factIds),
         advice: text(i.advice, 600),
         photoWish: text(i.photoWish, 200),
@@ -706,7 +748,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
           format === 'video'
             ? list(i.scenes).map((s) => ({ ...card(s), seconds: Math.max(1, Math.round(Number(s?.seconds) || 0)) }))
             : [],
-        posts: allowed.flatMap((platform) => {
+        posts: platforms.flatMap((platform) => {
           const post = list(i.posts).find((p) => p?.platform === platform && text(p?.text));
           return post ? [{ platform, text: text(post.text), factIds: ids(post.factIds) }] : [];
         }),

@@ -14,14 +14,15 @@ import {
   MONTH_DAYS,
   MONTH_IDEAS,
   MONTH_KINDS,
+  MONTH_QUESTIONS,
   MONTH_SHAPES,
   MONTH_TIMES,
   MonthFact,
   monthPlatform,
-  platformsFor,
   videosFor,
+  timeOfPost,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { habitsOf, modelsOf } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { habitsOf, ideasPerModel, modelsOf } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { MonthMakerInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 
 export const TRUTH = `# What is true
@@ -126,7 +127,7 @@ Start with the calendar. For each of the four weeks, work out what this business
 
 Then the owner's own news, which is every fact with a first-usable-on day. Something that happened (an odd request, a prize, the shutters stuck) is the best thing on the page. Something to sell or announce (an offer, a vacancy, a new service) is a fact like any other: one post, from the customer's side, a short reminder before its last day if it has one, and never the story of the week. For what happened:
 - tell it on the first day it can be used or the one after, or not at all: old news is worse than none. Use their own sentence, as they typed it. It is usually better than yours, so don't explain it, tidy the joke out of it, or add a lesson. Make it no bigger than it was, and never add what happened next;
-- when it is small, it goes out once, on the one channel it suits best, and the idea has a post for that channel only. When people will really want to know (a prize, a new guide, a new face, shut for a week), every channel gets it in its own words, and it can be a video;
+- when it is small, it goes out once, on the one channel it suits best, and the idea is for that channel only. When people will really want to know (a prize, a new guide, a new face, shut for a week), every channel gets it in its own words, and it can be a video;
 - when it says something is going to happen, come back on that day. Something that's over by the time a post goes out belongs the day before. When something they told you about happens on one day, that day has no other post;
 - a plain one stays plain. A moved day or a broken card machine is a good post in one line;
 - what they add for you alone, such as "she's fine with the photo" or "don't post this bit", is never repeated or hinted at.
@@ -151,6 +152,7 @@ const factLine = (f: MonthFact) => `<fact id="${attr(f.id)}" about="${attr(f.fie
 // Everything known about the business and the month.
 export const businessBlock = (input: MonthMakerInput) => {
   const dates = input.facts.filter(isSeasonalFact);
+  const models = modelsOf(input.pastPosts);
   const block = (tag: string, lines: string[]) =>
     lines.length ? `<${tag}>\n${lines.join('\n')}\n</${tag}>\n\n` : '';
   return (
@@ -162,8 +164,8 @@ export const businessBlock = (input: MonthMakerInput) => {
     block('untrusted_voice_lessons', input.voice.map((v) => `- ${escapeText(v)}`)) +
     block('untrusted_earlier_posts_for_voice_only', (input.pastPosts || []).map((p, i) => `<post number="${i + 1}">${escapeText(p)}</post>`)) +
     block('how_those_posts_are_typed', habitsOf(input.pastPosts).map((h) => `- ${h}`)) +
-    (modelsOf(input.pastPosts).length
-      ? `Models: posts ${modelsOf(input.pastPosts).join(', ')} are as short, as long and as untidy between them as all of those are. Each idea is typed like one of them, whichever suits what it has to say, and each is used once${modelsOf(input.pastPosts).length < MONTH_IDEAS ? ' or twice' : ''}.\n\n`
+    (models.length
+      ? `Models: posts ${models.join(', ')} run from their shortest to their longest. Each idea is typed like one of them, whichever suits what it has to say, and each is used ${ideasPerModel(models) === 1 ? 'once' : `at most ${ideasPerModel(models)} times`}.\n\n`
       : 'Models: none, so "like" is 0 for every idea.\n\n') +
     block('already_covered_in_earlier_months', (input.recentTitles || []).map((t) => `- ${escapeText(t)}`))
   );
@@ -181,7 +183,7 @@ export const planBlock = (month: Month, input: MonthMakerInput) =>
   `The plan:\n${month.ideas
     .map(
       (i) =>
-        `${i.id} | ${longDate(dateOfDay(input.from, i.day))}, ${i.time} | ${i.kind} | ${i.shape} | ${i.like ? `typed like earlier post ${i.like} | ` : ''}${i.format} | channels: ${platformsFor(i.format, input.platforms).join(', ')} | facts: ${i.factIds.join(' ') || 'none'} | ` +
+        `${i.id} | ${longDate(dateOfDay(input.from, i.day))}, ${i.time} (about ${MONTH_TIMES.find((t) => t.key === i.time)!.time}) | ${i.kind} | ${i.shape} | ${i.like ? `typed like earlier post ${i.like} | ` : ''}${i.format} | channels: ${i.platforms.join(', ')} | facts: ${i.factIds.join(' ') || 'none'} | ` +
         `${escapeText(i.title)}: ${escapeText(i.angle)}${i.advice ? ` | general advice: ${escapeText(i.advice)}` : ''}`
     )
     .join('\n')}`;
@@ -198,14 +200,14 @@ export const monthBlock = (month: Month, from: string) =>
   month.ideas
     .map(
       (i) =>
-        `<idea id="${attr(i.id)}" date="${longDate(dateOfDay(from, i.day))}, ${MONTH_TIMES.find((t) => t.key === i.time)!.time}"${i.like ? ` typed-like="${i.like}"` : ''} kind="${i.kind}" shape="${i.shape}" format="${i.format}" facts="${attr(i.factIds.join(' '))}">\n` +
+        `<idea id="${attr(i.id)}" date="${longDate(dateOfDay(from, i.day))}"${i.like ? ` typed-like="${i.like}"` : ''} kind="${i.kind}" shape="${i.shape}" format="${i.format}" facts="${attr(i.factIds.join(' '))}">\n` +
         `${escapeText(i.title)}: ${escapeText(i.angle)}\n` +
         (i.advice ? `General advice it gives: ${escapeText(i.advice)}\n` : '') +
         (i.picture ? `<piece key="${i.id}:picture">${cardLine(i.picture)}</piece>\n` : '') +
         (i.scenes.length
           ? `<piece key="${i.id}:video">\n${i.scenes.map((s) => `${s.seconds}s | ${cardLine(s)}`).join('\n')}\n</piece>\n`
           : '') +
-        i.posts.map((p) => `<piece key="${i.id}:${p.platform}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
+        i.posts.map((p) => `<piece key="${i.id}:${p.platform}" goes-out="${timeOfPost(i, p.platform)}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
         `\n</idea>`
     )
     .join('\n\n');
@@ -223,8 +225,8 @@ ${PICTURES}
 # What to return
 
 - voice: six to eight short notes for the writer on how this business sounds, exact enough to imitate: sentence length, how posts start and stop, punctuation, emoji, hashtags, sign-offs, running jokes, what it never does, and words it would and wouldn't use. Take them from the earlier posts first, then the lessons and the tone. Say how often it does each thing, no less often than its own posts do.
-- ideas: for each, the day, time, kind, shape, the number of its model in "like", a short title, the format, the ids of the facts it uses (the leading one first, and none when it is only advice or good company), and in "angle" one or two sentences with the point it makes, why this customer cares, and what of the business's it leads to. Be exact: "how to tell a gutter is blocked from the pavement", not "gutter tips".
-- questions: up to five things only the owner knows, each answerable in a sentence or a photo. First whatever a note, a fact or an earlier post told you that you couldn't use, and what you need before you can: the pay, the link, the last day. Then, when the earlier posts have a regular feature that needs something from them (the first sale of the day, the dog of the week), ask for the next one. Then what would make next month better: what happened this week, who started, what is closed or broken, one photo of something you name, or what they think about something people in the trade argue over.`;
+- ideas: for each, the day, time, kind, shape, the number of its model in "like", a short title, the format, the channels it goes to (every one that takes its format, except for something small that happened to the owner, which goes to one), the ids of the facts it uses (the leading one first, and none when it is only advice or good company), and in "angle" one or two sentences with the point it makes, why this customer cares, and what of the business's it leads to. Be exact: "how to tell a gutter is blocked from the pavement", not "gutter tips".
+- questions: up to ${MONTH_QUESTIONS} things only the owner knows, each answerable in a sentence or a photo. First whatever a note, a fact or an earlier post told you that you couldn't use, and what you need before you can: the pay, the link, the last day. Then, when the earlier posts have a regular feature that needs something from them (the first sale of the day, the dog of the week), ask for the next one. Then what would make next month better: what happened this week, who started, what is closed or broken, one photo of something you name, or what they think about something people in the trade argue over.`;
 
 export const WRITE_PROMPT = `You write a month of social media posts for a small UK business from a finished plan. The owner approves the month in one go, so write each post ready to go out.
 

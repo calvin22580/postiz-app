@@ -171,6 +171,9 @@ export interface MonthIdea {
   // what the idea says and why this customer would care
   angle: string;
   format: MonthFormat;
+  // the channels it goes to: all that take its format, unless it is something
+  // small that is told once
+  platforms: MonthPlatform[];
   factIds: string[];
   // general advice the idea gives, for the owner to check; empty when none
   advice: string;
