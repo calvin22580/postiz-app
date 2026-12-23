@@ -58,7 +58,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
     console.log(`${idea.id}: ${media.length ? (video ? 'video' : 'picture') : 'words only'}`);
     days.push(
       `<article><h3>${longDate(dateOfDay(input.from, idea.day))}</h3>${media.join('')}` +
-        idea.posts.map((p) => `<h4>${monthPlatform(p.platform)!.label}, ${timeOfPost(idea, p.platform)}</h4><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
+        idea.posts.map((p) => `<h4>${monthPlatform(p.platform)!.label}, ${timeOfPost(idea, p.platform, input.business)}</h4><p>${html(p.text).replace(/\n/g, '<br>')}</p>`).join('') +
         `</article>`
     );
   }

@@ -263,7 +263,7 @@ export class AnthropicMonthMaker implements MonthMaker {
           const answer = await ask<{ changes?: Change[] }>(
             step,
             EDIT_PROMPT,
-            `${about}${voice()}<month>\n${monthBlock(month, input.from)}\n</month>\n\n` +
+            `${about}${voice()}<month>\n${monthBlock(month, input)}\n</month>\n\n` +
               `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
             editSchema
           );

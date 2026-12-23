@@ -215,7 +215,7 @@ export const checkMonth = async (
     effort: 'medium',
     system: CHECK_PROMPT,
     content:
-      `${businessBlock(input)}${channelsBlock(input)}\n\n<untrusted_month>\n${monthBlock(month, input.from)}\n</untrusted_month>\n\n` +
+      `${businessBlock(input)}${channelsBlock(input)}\n\n<untrusted_month>\n${monthBlock(month, input)}\n</untrusted_month>\n\n` +
       (only ? `Only these pieces changed since the last check. Report only on them:\n${[...only].join('\n')}` : 'Check the whole month.'),
     schema: checkSchema,
     bill: spend.checkUsages,

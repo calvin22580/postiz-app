@@ -35,7 +35,7 @@ const VIDEO_PLATFORM_LIST = [
     time: '18:00',
     maxLength: 2200,
     providers: ['tiktok'],
-    style: 'the words under the video: one or two short sentences that make sense to people who haven’t played it. They name the subject (the dog, the boiler) and say one thing the video doesn’t, then up to three hashtags.',
+    style: 'one line under the video that somebody would really say, and that makes the video’s own point to people who haven’t played it: what it is about and why it matters. Never a title for it, and never a fact about something else. Then up to three hashtags.',
     maxHashtags: 5,
     noLinks: true,
   },
@@ -89,7 +89,7 @@ export const MONTH_SHAPES = [
   { key: 'notice', hint: 'news or a date, like a note in the window' },
   { key: 'opinion', hint: 'something small in the trade or in daily life that people like to argue about, with both sides; the business takes one only when the facts say which' },
   { key: 'question', hint: 'a question people really want to answer, with little else' },
-  { key: 'closer', hint: 'a close look at one thing: an object, a word, a place, a part of the job' },
+  { key: 'closer', hint: 'a close look at one thing here: an object, a place, a part of the job' },
 ] as const;
 
 export type MonthShape = (typeof MONTH_SHAPES)[number]['key'];
@@ -235,13 +235,61 @@ export interface Month {
 export const dateOfDay = (from: string, day: number) =>
   dayjs(from).add(day, 'day').format('YYYY-MM-DD');
 
+// A number for one business and one choice, the same every time it is asked.
+// Pages written by the same hand give themselves away side by side, so what
+// can differ from one business to the next is picked by this.
+const pick = (business: string, choice: string, below: number) => {
+  let seed = 2166136261;
+  for (const c of `${business}:${choice}`) {
+    seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  }
+  seed = Math.imul(seed ^ (seed >>> 15), 2246822507);
+  return ((seed ^ (seed >>> 13)) >>> 0) % below;
+};
+
+const later = (time: string, minutes: number) => dayjs(`2027-01-01T${time}`).add(minutes, 'minute').format('HH:mm');
+
+// The four times of day, as this business keeps them: each up to 40 minutes
+// before or after the time above.
+export const timesFor = (business: string) =>
+  MONTH_TIMES.map((t) => ({ ...t, time: later(t.time, pick(business, t.key, 81) - 40) }));
+
 // The minute a post goes out: a little different every day and on every
 // channel, because nobody posts at 17:30 sharp every time.
-export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: MonthPlatform) => {
-  const [hours, minutes] = MONTH_TIMES.find((t) => t.key === idea.time)!.time.split(':').map(Number);
-  const late = (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 3) % 20;
-  return `${String(hours).padStart(2, '0')}:${String(minutes + late).padStart(2, '0')}`;
-};
+export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: MonthPlatform, business: string) =>
+  later(
+    timesFor(business).find((t) => t.key === idea.time)!.time,
+    (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 3) % 20
+  );
+
+// The UK dates a business is given. Every page says the same thing on a
+// shopping day or a national day, so each business gets about a third of
+// those, and any that its own facts name.
+export const datesFor = <T extends { id: string; name: string; kind: string }>(business: string, dates: T[], facts: Pick<MonthFact, 'value'>[]) =>
+  dates.filter(
+    (d) =>
+      !['shopping', 'national-day'].includes(d.kind) ||
+      facts.some((f) => f.value.toLowerCase().includes(d.name.toLowerCase())) ||
+      !pick(business, d.id, 3)
+  );
+
+// Posts that suit any business, which is why every page has them. Each
+// business gets a few, different ones each month, and leaves the rest alone
+// unless its own posts already do them.
+export const MONTH_STAPLES = [
+  'a word of the trade or the place, and what it means',
+  'two ways of doing something, and which one people are',
+  'a trick to try at home with what is in the cupboard',
+  'how to choose, wrap or hide a present',
+  'what people always ask, answered',
+  'a date taken literally or turned into a joke',
+  'something people already own, to dig out or photograph',
+  'how a thing is made or done, step by step',
+  'what people remember, or what their first one was',
+] as const;
+const STAPLES_EACH = 3;
+export const staplesFor = (business: string, from: string) =>
+  [...MONTH_STAPLES].sort((a, b) => pick(business, from + a, 1000) - pick(business, from + b, 1000)).slice(0, STAPLES_EACH);
 
 // The channels an idea is posted to: a video-only channel takes only videos,
 // and a post of words alone can't go where a picture is needed.

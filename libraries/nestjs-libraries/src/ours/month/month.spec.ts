@@ -3,13 +3,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
-import { Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost } from './month.plan';
+import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_STAPLES, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, staplesFor, timeOfPost, timesFor } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
-import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock } from './makers/month.prompts';
+import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock, planBrief } from './makers/month.prompts';
 import { checkSchema } from './checkers/anthropic.month.checker';
 
 const facts: MonthFact[] = [
@@ -21,7 +21,7 @@ const facts: MonthFact[] = [
 ] as MonthFact[];
 
 const rules: MonthRules = { facts, platforms: ['facebook', 'instagram', 'tiktok'], from: '2027-01-04' };
-const input: MonthMakerInput = { ...rules, tone: 'cheerful', voice: [] };
+const input: MonthMakerInput = { ...rules, business: 'ninepenny', tone: 'cheerful', voice: [] };
 
 const card = (words: string, over: Partial<MonthCard> = {}): MonthCard => ({ words, points: [], ordered: false, art: 'a blocked gutter', photoId: '', ...over });
 const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
@@ -65,17 +65,64 @@ describe('the switch and the channels', () => {
   });
 
   it('posts in the part of the day the idea asks for, and never at the same minute every day', () => {
+    const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     for (const { key, time } of MONTH_TIMES) {
-      const times = Array.from({ length: 28 }, (_, day) => timeOfPost({ day, time: key }, 'instagram'));
+      const times = Array.from({ length: 28 }, (_, day) => timeOfPost({ day, time: key }, 'instagram', 'ninepenny'));
       expect(new Set(times).size).toBeGreaterThan(10);
       for (const t of times) {
-        expect(t).toMatch(new RegExp(`^${time.slice(0, 2)}:[0-5]\\d$`));
-        expect(t >= time).toBe(true);
+        expect(t).toMatch(/^[0-2]\d:[0-5]\d$/);
+        // up to 40 minutes either way for the business, and up to 19 for the day
+        expect(minutes(t) - minutes(time)).toBeGreaterThanOrEqual(-40);
+        expect(minutes(t) - minutes(time)).toBeLessThan(60);
       }
     }
     // and not on every channel at once
-    const at = (['facebook', 'instagram', 'tiktok'] as const).map((p) => timeOfPost({ day: 3, time: 'midday' }, p));
+    const at = (['facebook', 'instagram', 'tiktok'] as const).map((p) => timeOfPost({ day: 3, time: 'midday' }, p, 'ninepenny'));
     expect(new Set(at).size).toBe(3);
+  });
+
+  it('gives each business times, dates and everyday ideas of its own, the same every time', () => {
+    const businesses = Array.from({ length: 300 }, (_, n) => `business-${n}`);
+    expect(timesFor('ninepenny')).toEqual(timesFor('ninepenny'));
+    // nobody shares a minute with more than a handful of three hundred others
+    for (const { key } of MONTH_TIMES) {
+      const at = businesses.map((b) => timeOfPost({ day: 12, time: key }, 'instagram', b));
+      expect(Math.max(...at.map((t) => at.filter((x) => x === t).length))).toBeLessThan(15);
+    }
+
+    const dates = [
+      { id: 'black-friday-2026-11-27', name: 'Black Friday', kind: 'shopping' },
+      { id: 'burns-night-2027-01-25', name: 'Burns Night', kind: 'national-day' },
+      { id: 'christmas-day-2026-12-25', name: 'Christmas Day', kind: 'occasion' },
+    ];
+    const given = businesses.map((b) => datesFor(b, dates, facts.slice(0, 1)).map((d) => d.name));
+    const has = (name: string) => given.filter((names) => names.includes(name)).length / given.length;
+    expect(has('Christmas Day')).toBe(1);
+    for (const name of ['Black Friday', 'Burns Night']) {
+      expect(has(name)).toBeGreaterThan(0.25);
+      expect(has(name)).toBeLessThan(0.42);
+    }
+    // a date the business itself talks about is always its own
+    expect(businesses.every((b) => datesFor(b, dates, [{ value: 'Haggis supper for burns night, £24' }]).some((d) => d.name === 'Burns Night'))).toBe(true);
+
+    for (const staple of MONTH_STAPLES) {
+      const share = businesses.filter((b) => staplesFor(b, '2027-01-04').includes(staple)).length / businesses.length;
+      expect(share).toBeGreaterThan(0.22);
+      expect(share).toBeLessThan(0.45);
+    }
+    expect(businesses.filter((b) => staplesFor(b, '2027-01-04').join() === staplesFor(b, '2027-02-01').join()).length).toBeLessThan(15);
+  });
+
+  it('plans from the business’s own posts, or decides what its page is when it has none', () => {
+    const brief = planBrief(input);
+    expect(brief).toMatch(/Start with the page\. This business has no earlier posts/);
+    const [open, left] = brief.split('Leave these to other pages');
+    for (const staple of MONTH_STAPLES) expect((staplesFor('ninepenny', input.from).includes(staple) ? open : left).includes(staple)).toBe(true);
+    for (const { time } of timesFor('ninepenny')) expect(brief).toContain(`(about ${time}, `);
+    const own = Array.from({ length: 8 }, (_, n) => `Round number ${n} is done and the van is full of leaves again.`);
+    expect(planBrief({ ...input, pastPosts: theirs(own) })).toMatch(/Start with their page\. Sort their earlier posts/);
+    // its id is ours, and no model sees it
+    expect(brief + businessBlock(input)).not.toContain('ninepenny');
   });
 });
 
@@ -565,6 +612,10 @@ describe('what makes a page dull', () => {
     expect(wrote((n) => (n < 3 ? 'It froze, so we waited.' : 'It froze.'))).toMatch(/3 of 14 posts on facebook join what they say with "so"/);
     expect(wrote((n) => (n < 3 ? 'It froze so we waited.' : 'It froze.'))).toMatch(/with "so"/);
     for (const fine of ['It was so cold.', 'No calls, so far.', 'Not so.', 'So proud of the team.', 'Book early, so that it is done.', 'An hour or so if it is wet.']) expect(wrote(() => fine)).not.toMatch(/with "so"/);
+    // the fact, and then what the fact was
+    expect(wrote((n) => (n < 2 ? 'White crust on the glass. That’s the salt.' : 'It froze.'))).toMatch(/2 of 14 posts on facebook explain what they have just said with a sentence that starts "That’s"/);
+    expect(wrote((n) => (n < 1 ? 'White crust on the glass. That’s the salt.' : 'It froze.'))).not.toMatch(/starts "That’s"/);
+    expect(wrote(() => 'The van that’s outside is ours.')).not.toMatch(/starts "That’s"/);
   });
 
   it('wants a page of help to have some life in it, and its own advice', () => {
@@ -759,7 +810,9 @@ describe('our own steps', () => {
     const { stream, client } = answers([small, { ...written(''), posts: [post('Green streaks mean it is full.', 'instagram')].map((p) => ({ ...p, idea: 'i01' })) }, { problems: [] }, { changes: [] }, { drawings: [] }, { drawings: [] }]);
     await new AnthropicMonthMaker(client).make({ ...input, pastPosts: theirs(pastPosts) });
     const sent = (step: number) => stream.mock.calls[step][0].messages[0].content;
-    expect(sent(1)).toMatch(/i01 \| Monday 4 January 2027, evening \(about 19:40\) \|.*typed like earlier post 3 \|.*channels: instagram \|/);
+    expect(sent(1)).toMatch(/i01 \| Monday 4 January 2027, evening \(about \d\d:\d\d\) \|.*channels: instagram \|/);
+    // the writer has the post it is typed like in front of it
+    expect(sent(1)).toContain(`<untrusted_model number="3">${pastPosts[2]}</untrusted_model>`);
     expect(sent(1)).toContain('the reader gets: three signs');
     for (const step of [1, 3]) expect(sent(step)).toContain('People follow this business for: company');
     for (const step of [2, 3]) {
@@ -771,7 +824,7 @@ describe('our own steps', () => {
   it('shows the Checker the minute each post goes out, and asks about its picture too', async () => {
     const { stream, client } = answers([plan, written('Green streaks mean it is full.'), { problems: [] }, { changes: [] }, { drawings: [] }, { drawings: [] }]);
     const { month: made } = await new AnthropicMonthMaker(client).make(input);
-    expect(stream.mock.calls[2][0].messages[0].content).toContain(`<piece key="i01:facebook" goes-out="${timeOfPost(made.ideas[0], 'facebook')}">`);
+    expect(stream.mock.calls[2][0].messages[0].content).toContain(`<piece key="i01:facebook" goes-out="${timeOfPost(made.ideas[0], 'facebook', input.business)}">`);
     expect(checkSchema.properties.problems.items.properties.kind.enum).toContain('mismatch');
     for (const kind of checkSchema.properties.problems.items.properties.kind.enum) expect(CHECK_PROMPT).toContain(`"${kind}"`);
     expect((planSchema.properties.ideas as any).items.required).toEqual(expect.arrayContaining(['time', 'like', 'platforms', 'gives']));

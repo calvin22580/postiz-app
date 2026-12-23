@@ -25,6 +25,7 @@ import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import {
   dateOfDay,
+  datesFor,
   Month,
   MonthCard,
   MONTH_DAYS,
@@ -284,7 +285,7 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>,
       id: `${idea.id}-${post.platform}`,
       date: dateOfDay(from, idea.day),
       // today's weekly posts go out at each channel's own time
-      time: makerName === 'today' ? monthPlatform(post.platform)!.time : timeOfPost(idea, post.platform),
+      time: makerName === 'today' ? monthPlatform(post.platform)!.time : timeOfPost(idea, post.platform, slug),
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,
@@ -365,8 +366,9 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       continue;
     }
     // a date is used on or before the day, so the month ends with its last post
-    const dates = momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1));
+    const dates = datesFor(slug, momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1)), business.facts);
     const input: MonthMakerInput = {
+      business: slug,
       // a business's own file may bring some of the dates already
       facts: [...business.facts, ...dates.map(momentToFact).filter((d) => !business.facts.some((f) => f.id === d.id))],
       tone: business.tone,

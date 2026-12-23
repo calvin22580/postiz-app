@@ -138,6 +138,12 @@ const isHeadline = (post: string, names = new Set<string>()) => {
 const STAND_INS = /\b(?:some|every|no)body\b|\bsomeone\b|\bno one\b/i;
 const JOINED_WITH_SO = /(?<!\bor )\bso (?:i|we|you|he|she|it|they|there|the|this|that['’]s|if|when|your|our|my)\b|[,;] so (?!that|far|much|many|long|good|close)\p{L}/iu;
 
+// "That's the salt." after the fact it explains
+const THATS = /(?:^|[.!?…]\s+|\n)that['’]s\b/i;
+const EXPLAINS = /\b(?:because|so|which|that['’]s)\b/i;
+// a last sentence this short is there to land
+const LAST = 7;
+
 // steps, or a list
 const LISTED = /^\s*(?:\d+[.)]|[-•*✅])\s*\S.*\n+\s*(?:\d+[.)]|[-•*✅])/m;
 
@@ -161,6 +167,8 @@ const HABITS: { what: string; has: (post: string) => boolean; tags?: number; voi
   { what: 'have three or more hashtags', has: (p) => (p.match(/(?:^|\s)#\w/g) || []).length > 2, tags: 3 },
   { what: 'are one sentence and nothing more', has: oneSentence, length: true },
   { what: `are ${SHORT} words or fewer`, has: isShort, length: true },
+  { what: 'explain themselves ("because", "so", "which", "that’s")', has: (p) => EXPLAINS.test(p), voice: true },
+  { what: `end on a sentence of ${LAST} words or fewer, with at least two before it`, has: (p) => sentences(unsigned(p)).length > 2 && wordsOf(sentences(unsigned(p)).pop()!).length <= LAST },
   { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(unsigned(p)) },
   // never asked for back: a month can't sign a name the facts don't give
   { what: 'are signed with a first name', has: (p) => SIGNED.test(withoutTags(p)), onlyTold: true },
@@ -516,11 +524,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
 
   for (const { key } of MONTH_SHAPES) {
     const by = ideas.filter((i) => i.shape === key);
-    // people soon tire of being asked which side they are on, and some pages
-    // are nearly all one-liners
-    if (by.length > Math.max(key === 'opinion' ? 1 : 4, key === 'line' ? share(past.map((p) => p.text), oneSentence) * ideas.length : 0)) add('month', `${by.length} ideas have the shape "${key}"`);
+    // people soon tire of being asked which side they are on, a page with
+    // habits of its own keeps them, and some are nearly all one-liners
+    if (by.length > Math.max(key === 'opinion' ? 1 : past.length ? 6 : 4, key === 'line' ? share(past.map((p) => p.text), oneSentence) * ideas.length : 0)) add('month', `${by.length} ideas have the shape "${key}"`);
   }
-  for (const [i, idea] of ideas.slice(1).entries()) {
+  for (const [i, idea] of past.length ? [] : ideas.slice(1).entries()) {
     if (idea.shape === ideas[i].shape) add('month', `${ideas[i].id} and ${idea.id} follow each other with the same shape ("${idea.shape}")`);
   }
 
@@ -705,6 +713,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
     often('talk about "someone", "everybody" or "nobody"', 1 / 6, (p) => STAND_INS.test(p));
     often('join what they say with "so"', 1 / 5, (p) => JOINED_WITH_SO.test(p));
+    often('explain what they have just said with a sentence that starts "That’s"', 1 / 10, (p) => THATS.test(p));
     if (!info.videoOnly) often('are over 80 words with no steps or list in them', 1 / 4, (p) => wordsOf(withoutTags(p)).length > 80 && !LISTED.test(p));
     for (const p of posts.filter((x) => isHeadline(x.text, names))) add(p.key, 'is typed like a headline, with no article to click');
     if (ideas.length >= MONTH_IDEAS && !info.videoOnly && posts.length < 10) add('month', `only ${posts.length} posts on ${platform}`);
@@ -867,7 +876,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
     });
   return {
     followedFor: MONTH_FOLLOWED.find((f) => f.key === text(raw?.followedFor).toLowerCase())?.key || 'help',
-    voice: list(raw?.voice).map((v) => text(v, 400)).filter(Boolean).slice(0, 8),
+    voice: list(raw?.voice).map((v) => text(v, 400)).filter(Boolean).slice(0, 10),
     ideas,
     drawings: list(raw?.drawings)
       .map((d) => ({ shows: text(d?.shows, 200), svg: text(d?.svg, 20_000) }))
