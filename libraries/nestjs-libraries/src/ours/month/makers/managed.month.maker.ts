@@ -8,7 +8,7 @@
 // Docs: https://platform.claude.com/docs/en/managed-agents/overview
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
-import { MONTH_DAYS, MONTH_FORMATS, MONTH_KINDS, MONTH_QUESTIONS, MONTH_SHAPES, MONTH_TIMES } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MONTH_DAYS, MONTH_FOLLOWED, MONTH_FORMATS, MONTH_KINDS, MONTH_QUESTIONS, MONTH_SHAPES, MONTH_TIMES } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem, monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   monthCheckModel,
@@ -72,10 +72,12 @@ ${DRAWING}
 # The shape of ${RESULT}
 
 {
+  "followedFor": "${MONTH_FOLLOWED.map((f) => f.key).join(' | ')}",
   "voice": ["six to eight short notes on how this business sounds, exact enough to imitate"],
   "ideas": [{
     "id": "i01", "day": 0, "time": "${MONTH_TIMES.map((t) => t.key).join(' | ')}", "like": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "shape": "${MONTH_SHAPES.map((s) => s.key).join(' | ')}", "title": "short label",
     "angle": "the point it makes and why this customer cares",
+    "gives": "what the reader comes away with, in a few words; empty when it is only good company",
     "format": "${MONTH_FORMATS.join(' | ')}",
     "factIds": ["ids of the facts it uses, the leading one first; empty for pure advice or good company"],
     "advice": "the general advice it relies on, or empty",
@@ -85,7 +87,7 @@ ${DRAWING}
     "posts": [{ "platform": "the channel's key", "text": "the post exactly as it goes out", "factIds": ["ids"] }]
   }],
   "drawings": [{ "shows": "an \"art\" text, word for word", "svg": "<g>…</g>" }],
-  "questions": ["up to ${MONTH_QUESTIONS} things only the owner knows: first what a note, a fact or an earlier post told you that you couldn't use and what you need before you can, then the next one of any regular feature their posts have, then what would make next month better"]
+  "questions": ["up to ${MONTH_QUESTIONS} things only the owner knows: first what a note, a fact or an earlier post told you that you couldn't use and what you need before you can, then when they are open over a bank holiday or Christmas that is near, if no fact says, then the next one of any regular feature their posts have, then what would make next month better"]
 }
 
 "like" is the number of the earlier post the idea is typed like, or 0 when there are none. "picture" is only for picture ideas and "scenes" only for videos. Every "art" text needs its drawing. "day" counts from 0 to ${MONTH_DAYS - 1}. A video goes to every channel. Pictures go to every channel that isn't videos only, and so do words, except where the channel needs a picture. Something small that happened to the owner goes to one channel only.`;
@@ -109,21 +111,23 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
 - What people want from it at this time of year, and what it is best known for, is in the month, and at least five ideas are ones only this business could post. No more than four ideas are advice, never two in a row. The rest is good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book (a last day to order isn't one), and one about something it doesn't do.
 - It could only be these four weeks. Each week has at least one post about what this business's customers are doing, buying or worrying about just then, and the biggest date coming up is there more than once if it touches them. Nothing is out of season.
-- When the brief has news from the owner (facts with a first-usable-on day), what happened is told on that day or the next, in their own words rather than ours, once when it is small and on every channel when people will want to know, and again on the day something in it happens. What it only sells or announces gets one plain post, and at most a reminder before its last day. Every detail in every note is in a post or in "questions". No "today" or "this week" from it has gone stale, no name is signed under words that person didn't write (unless a fact says that is how every post is signed), and no post contradicts it.
+- When the brief has news from the owner (facts with a first-usable-on day), what happened is told on that day or the next, in their own words rather than ours, once when it is small and on every channel when people will want to know, and again on the day something in it happens. What it only sells or announces gets one plain post and a reminder before its last day. Every detail in every note is in a post or in "questions". No "today" or "this week" from it has gone stale, no name is signed under words that person didn't write (unless a fact says that is how every post is signed), and no post contradicts it.
 - Nothing is announced without the day, place or link people need, and nothing says to ring when nobody is in.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
-- A post that sells says how to buy, book or visit. No more than one in three on a channel gives a price or a way to get in touch, unless the business's own posts do it more or the way to reach it has just changed.
+- Its "followedFor" is right, and the posts live up to it. When people follow for help, the words of a post carry the useful part in full, with the price or how to book where it has one, and only two or three are a single line. When they follow for company, posts are short, and at least five ideas say one thing and stop.
+- At least eight ideas give the reader something to try, answer, buy, book or look forward to, and it is in the words of the post. A headline is answered in the same post, unless the picture finishes a joke. An event, or anything with a last day, is mentioned at least twice.
+- Nothing repeats a post that was turned down before, or its mistake.
+- A post that sells says how to buy, book or visit. No more than one in three on a channel gives a phone number, link or address, unless the business's own posts do it more or the way to reach it has just changed.
 - No post about the business could belong to a competitor just by changing the name.
-- Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
+- Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, no more than one post in the month asks which side people are on, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
 - First lines start on something concrete. Each post names its subject, makes sense without its picture or video, and adds to it instead of retelling it.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
-- Not every post is finished. At least five ideas say one thing and stop, with no scene before it and no lesson after it, and no more than one post in the month asks which side people are on.
 - Every picture and video belongs to its own post: neither says or shows something the other contradicts.
 - Posts stop when they have said it. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
-- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person typed these: about as many emoji, exclamation marks, hashtags and one-line posts as the counts in the brief say, not a tidier version of them. The mix is right too: as many very short ones, and as many long ones, as they have. A habit those posts show doesn't count as a fault above.
+- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person typed these: about as many emoji, exclamation marks and hashtags as the counts in the brief say, neither tidier nor louder. A habit those posts show doesn't count as a fault above.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.
 - Every drawing named on a card is there, and is recognisable as what it says it shows.
 
@@ -213,7 +217,7 @@ export class ManagedMonthMaker implements MonthMaker {
         await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
         await mount(
           'rules.json',
-          JSON.stringify({ facts: input.facts, photos: input.photos, pastPosts: input.pastPosts, platforms: input.platforms, from: input.from, colour: input.colour })
+          JSON.stringify({ facts: input.facts, photos: input.photos, pastPosts: input.pastPosts, refused: input.refused, platforms: input.platforms, from: input.from, colour: input.colour })
         ),
         await mount('check.cjs', checkScript),
       ];

@@ -103,6 +103,15 @@ export const MONTH_TIMES = [
 
 export type MonthTime = (typeof MONTH_TIMES)[number]['key'];
 
+// Why people follow a business, which settles how much its posts say. The
+// planner decides from its facts and its earlier posts.
+export const MONTH_FOLLOWED = [
+  { key: 'help', hint: 'they want something done, made, fixed, taught, booked or bought, so they stop for what to do, what it costs, what is on and how to get it. Most small businesses are this' },
+  { key: 'company', hint: 'they would follow it if they never bought a thing, so they stop for the joke, the thought or the odd fact. Its own posts are mostly that already' },
+] as const;
+
+export type MonthFollowed = (typeof MONTH_FOLLOWED)[number]['key'];
+
 // text: words only. picture: one card, or the owner's own photo. video:
 // scenes, each a card or a photo (month.card.ts draws both).
 export const MONTH_FORMATS = ['text', 'picture', 'video'] as const;
@@ -115,6 +124,19 @@ export interface MonthPhoto {
   shows: string;
   // the first day a post may use it, when it came with the owner's news
   trueFrom?: string;
+}
+
+// One of the business's own earlier posts, for how it sounds and never as a
+// fact, with the channel it came from when that is known.
+export interface MonthPastPost {
+  text: string;
+  platform?: MonthPlatform;
+}
+
+// A post the owner turned down before, and what was wrong with it.
+export interface MonthRefusal {
+  text: string;
+  why: string;
 }
 
 // Something the business has said about itself, or a UK date. The same shape
@@ -170,6 +192,9 @@ export interface MonthIdea {
   title: string;
   // what the idea says and why this customer would care
   angle: string;
+  // what a reader can use, answer, book or look forward to, in a few words;
+  // empty when it is only good company
+  gives: string;
   format: MonthFormat;
   // the channels it goes to: all that take its format, unless it is something
   // small that is told once
@@ -186,6 +211,7 @@ export interface MonthIdea {
 }
 
 export interface Month {
+  followedFor: MonthFollowed;
   // how the business sounds, worked out once and used for every post
   voice: string[];
   ideas: MonthIdea[];

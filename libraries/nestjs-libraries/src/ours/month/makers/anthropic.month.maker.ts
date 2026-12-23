@@ -11,6 +11,7 @@ import {
   drawingsNamed,
   Month,
   MonthCard,
+  MONTH_FOLLOWED,
   MONTH_FORMATS,
   MONTH_KINDS,
   MONTH_PLATFORMS,
@@ -64,6 +65,7 @@ const card = { words: string, points: strings, ordered: { type: 'boolean' }, art
 const cards = listOf({ seconds: { type: 'integer' }, ...card });
 
 export const planSchema = object({
+  followedFor: { type: 'string', enum: MONTH_FOLLOWED.map((f) => f.key) },
   voice: strings,
   ideas: listOf({
     day: { type: 'integer', description: 'Days after the first Monday, from 0.' },
@@ -76,6 +78,7 @@ export const planSchema = object({
     platforms: { type: 'array', items: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) } },
     factIds: strings,
     angle: string,
+    gives: { type: 'string', description: 'What the reader comes away with, or an empty string when it is only good company.' },
     advice: { type: 'string', description: 'The general advice it relies on, or an empty string.' },
     photoWish: { type: 'string', description: 'One easy photo that would make it better, or an empty string.' },
   }),
@@ -183,7 +186,7 @@ export class AnthropicMonthMaker implements MonthMaker {
         askMonthModel<Answer>(this._client, spend, { step, model: this.model, effort, system, content, schema, bill: spend.usages })
       );
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
-    const voice = () => `How this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n`;
+    const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n`;
 
     let month = readMonth(await ask('plan', PLAN_PROMPT, `${about}${planBrief(input)}`, planSchema), input);
     if (!month.ideas.length) {

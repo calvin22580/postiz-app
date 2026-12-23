@@ -5,7 +5,7 @@
 // (demo.month.maker.ts). All three get the same facts and rules, and
 // monthProblems() checks whatever comes back.
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
-import { Month, MonthFact, MonthPhoto, MonthPlatform } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { Month, MonthFact, MonthPastPost, MonthPhoto, MonthPlatform, MonthRefusal } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface MonthMakerInput {
@@ -16,7 +16,9 @@ export interface MonthMakerInput {
   // lessons on how the business sounds (brand memory). Never facts
   voice: string[];
   // its own earlier posts, for the voice only. Never facts
-  pastPosts?: string[];
+  pastPosts?: MonthPastPost[];
+  // posts of ours the owner turned down, which never come back
+  refused?: MonthRefusal[];
   // what earlier months were about, so this one doesn't repeat them
   recentTitles?: string[];
   // its own colour (#RRGGBB), which its drawings will use

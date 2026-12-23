@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
-import { Month, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor, timeOfPost } from './month.plan';
+import { Month, MONTH_FOLLOWED, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropic.month.maker';
@@ -33,6 +33,7 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   like: 0,
   title: 'Blocked gutters',
   angle: 'How to spot one from the pavement',
+  gives: 'three signs to look for',
   format: 'picture',
   platforms: ['facebook', 'instagram'],
   factIds: ['services.0'],
@@ -43,7 +44,9 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   posts: [{ platform: 'facebook', text: 'Green streaks down the wall under a gutter mean water is going over the edge.', factIds: ['services.0'] }],
   ...over,
 });
-const month = (...ideas: MonthIdea[]): Month => ({ voice: [], ideas, drawings: [], questions: [] });
+const month = (...ideas: MonthIdea[]): Month => ({ followedFor: 'company', voice: [], ideas, drawings: [], questions: [] });
+// their own earlier posts, from one channel or from nobody knows where
+const theirs = (texts: string[], platform?: MonthPlatform) => texts.map((text) => ({ text, platform }));
 const hard = (m: Month, r = rules) => monthProblems(m, r).filter((p) => p.hard).map((p) => `${p.key}: ${p.problem}`);
 const soft = (m: Month, r = rules) => monthProblems(m, r).filter((p) => !p.hard).map((p) => `${p.key}: ${p.problem}`);
 const post = (text: string, platform: MonthIdea['posts'][number]['platform'] = 'facebook') => ({ platform, text, factIds: [] });
@@ -181,7 +184,7 @@ describe('hard rules', () => {
     const pastPosts = Array.from({ length: 8 }, () => `What do you think? ${Array.from({ length: 200 }, (_, n) => `#tag${n}`).join('')} 🏡`);
     const posts = Array.from({ length: 6 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`Is window ${'abcdef'[n]} clean? #a#b#c#d#e#f`)] }));
     const started = Date.now();
-    monthProblems(month(...posts), { ...rules, pastPosts });
+    monthProblems(month(...posts), { ...rules, pastPosts: theirs(pastPosts) });
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
@@ -357,11 +360,11 @@ describe('what makes a page dull', () => {
   it('holds a month to how often the business does things in its own posts', () => {
     const own = Array.from({ length: 8 }, (_, n) => `🔥 New boiler number ${n}! The result? Look no further #${n}boilers`);
     const plain = Array.from({ length: 6 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`Job ${n} is done. ${n} more to go, so look no further.`)] }));
-    const found = (pastPosts?: string[]) => soft(month(...plain), { ...rules, pastPosts }).join('\n');
-    expect(habitsOf(own)).toContain('8 of 8 have an emoji');
-    const signed = habitsOf(['A new round starts today! Sally', 'Wet one - Michael', 'Dry at last', 'Two vans now.', 'Mind the hose!', 'Back Monday. Sam #clean']);
+    const found = (pastPosts: string[] = []) => soft(month(...plain), { ...rules, pastPosts: theirs(pastPosts) }).join('\n');
+    expect(habitsOf(theirs(own))).toContain('8 of 8 have an emoji');
+    const signed = habitsOf(theirs(['A new round starts today! Sally', 'Wet one - Michael', 'Dry at last', 'Two vans now.', 'Mind the hose!', 'Back Monday. Sam #clean']));
     expect(signed).toContain('3 of 6 are signed with a first name');
-    expect(habitsOf(['Open Monday - Friday', 'New vans! Thanks', 'We are back! Hurry', 'Dry', 'Wet', 'Cold']).join()).toMatch(/0 of 6 are signed/);
+    expect(habitsOf(theirs(['Open Monday - Friday', 'New vans! Thanks', 'We are back! Hurry', 'Dry', 'Wet', 'Cold'])).join()).toMatch(/0 of 6 are signed/);
     expect(signed).toContain('2 of 6 end without a full stop or other mark');
     expect(found(own)).toMatch(/0 of 6 posts on facebook have an emoji; 8 of 8 of its own do/);
     // its own wording is never called a stock phrase
@@ -374,7 +377,7 @@ describe('what makes a page dull', () => {
     const lines = Array.from({ length: 12 }, (_, n) =>
       idea({ id: `i${n + 10}`, day: n * 2, shape: 'line', posts: [post(`${'abcdefghijkl'[n]} window looks better clean`)] })
     );
-    const found = (pastPosts?: string[]) => soft(month(...lines), { ...rules, pastPosts }).join('\n');
+    const found = (pastPosts: string[] = []) => soft(month(...lines), { ...rules, pastPosts: theirs(pastPosts) }).join('\n');
     const own = Array.from({ length: 8 }, (_, n) => `somebody has cleaned window ${n} and it wasn't the cat`);
     expect(found()).toMatch(/12 ideas have the shape "line"/);
     expect(found()).toMatch(/0 of 12 posts on facebook say how to get in touch/);
@@ -390,7 +393,7 @@ describe('what makes a page dull', () => {
 
   it('gives each idea an earlier post to be typed like, short ones and long ones alike', () => {
     const lengths = [3, 5, 4, 60, 12, 14, 80, 13, 30, 6, 11, 90, 40, 25, 20, 70, 9, 8, 50, 7];
-    const pastPosts = lengths.map((n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' '));
+    const pastPosts = theirs(lengths.map((n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')));
     const models = modelsOf(pastPosts);
     expect(models).toHaveLength(14);
     expect(new Set(models).size).toBe(14);
@@ -400,10 +403,10 @@ describe('what makes a page dull', () => {
     expect(modelsOf(pastPosts.slice(0, 7))).toEqual([2, 3, 4, 5, 6, 7]);
     expect(modelsOf(pastPosts.slice(0, 5))).toEqual([]);
     // nothing can be typed like a post with no words in it
-    expect(modelsOf([...pastPosts.slice(0, 7), '🪟 #windows #gutters #ladders'])).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(modelsOf([...pastPosts.slice(0, 7), { text: '🪟 #windows #gutters #ladders' }])).toEqual([2, 3, 4, 5, 6, 7]);
     // the brief numbers them as the ideas do
     const brief = businessBlock({ ...input, pastPosts });
-    expect(brief).toContain(`<post number="4">${pastPosts[3]}</post>`);
+    expect(brief).toContain(`<post number="4">${pastPosts[3].text}</post>`);
     expect(brief).toContain(`Models: posts ${models.join(', ')} run`);
     expect(brief).toMatch(/each is used once\./);
     expect(businessBlock({ ...input, pastPosts: pastPosts.slice(0, 7) })).toMatch(/each is used at most 3 times\./);
@@ -429,7 +432,7 @@ describe('what makes a page dull', () => {
       'i04:facebook: has 27 words; earlier post 16, which it is typed like, has 70',
     ]);
     // a long model on a channel with no room for it
-    const full = soft(month(idea({ like: 12, posts: [post(`${'leaves and moss '.repeat(17)}.`, 'bluesky')] })), { ...rules, platforms: ['bluesky'], pastPosts: pastPosts.map((p, i) => (i === 11 ? `${p} ${p}` : p)) });
+    const full = soft(month(idea({ like: 12, posts: [post(`${'leaves and moss '.repeat(17)}.`, 'bluesky')] })), { ...rules, platforms: ['bluesky'], pastPosts: pastPosts.map((p, i) => (i === 11 ? { text: `${p.text} ${p.text}` } : p)) });
     expect(full.join()).not.toMatch(/bluesky: has/);
     expect(soft(month(idea())).join()).not.toMatch(/typed like/);
   });
@@ -439,7 +442,7 @@ describe('what makes a page dull', () => {
     const plain = Array.from({ length: 10 }, (_, n) =>
       idea({ id: `i${10 + n}`, day: n * 2, shape: n < 2 ? 'opinion' : 'tip', posts: [post(`Leaf pile number ${'abcdefghij'[n]} came out of a gutter today.`)] })
     );
-    const found = soft(month(...plain), { ...rules, pastPosts: own }).join('\n');
+    const found = soft(month(...plain), { ...rules, pastPosts: theirs(own) }).join('\n');
     expect(found).toMatch(/two or more emoji/);
     expect(found).toMatch(/2 ideas have the shape "opinion"/);
   });
@@ -451,10 +454,56 @@ describe('what makes a page dull', () => {
       const text = `${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} again.`;
       return idea({ id: `i0${n + 1}`, day: n * 3, posts: [post(`${text} #ladders #windows`, 'bluesky'), post(`${text} The usual ${n} buckets. #ladders`, 'instagram')] });
     });
-    const found = soft(month(...ideas), { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: own }).join('\n');
+    const found = soft(month(...ideas), { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: theirs(own) }).join('\n');
     expect(found).toMatch(/0 of 8 posts on instagram have three or more hashtags; 10 of 10 of its own do/);
     expect(found).not.toMatch(/on bluesky have three or more hashtags/);
     expect(found).not.toMatch(/says much the same as/);
+  });
+
+  it('holds a page to the length of its own posts only where it was counted, and only when people follow it for company', () => {
+    const own = Array.from({ length: 10 }, (_, n) => `Window ${n} is clean again`);
+    const ideas = Array.from({ length: 8 }, (_, n) => {
+      const text = (about: string) => `${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} in the gutter ${about} sit there all winter. Then the water comes over the front, and the wall behind it stays wet until March.`;
+      return idea({ id: `i0${n + 1}`, day: n * 3, like: n + 1, posts: [post(text('that nobody sees'), 'bluesky'), post(text('above your door'), 'instagram')] });
+    });
+    const found = (followedFor: Month['followedFor'], from?: MonthPlatform) =>
+      soft({ ...month(...ideas), followedFor }, { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: theirs(own, from) }).filter((p) => /words or fewer|typed like, has/.test(p)).join('\n');
+    expect(found('company')).toMatch(/0 of 8 posts on bluesky are 12 words or fewer[^]*0 of 8 posts on instagram are 12 words or fewer/);
+    expect(found('company', 'bluesky')).toMatch(/i01:bluesky: has 27 words/);
+    expect(found('company', 'bluesky')).toMatch(/on bluesky are 12 words or fewer/);
+    expect(found('company', 'bluesky')).not.toMatch(/instagram/);
+    expect(found('help', 'bluesky')).toBe('');
+    // the brief says where each count comes from
+    const brief = businessBlock({ ...input, pastPosts: [...theirs(own, 'bluesky'), ...theirs(own.slice(0, 6).map((t) => `${t} ✨`), 'instagram')] });
+    expect(brief).toMatch(/on Bluesky, 0 of 10 have an emoji[^]*on Instagram, 6 of 6 have an emoji/);
+    expect(brief).toContain('<post number="11" channel="instagram">');
+  });
+
+  it('wants the useful part in the words when people follow a business for help', () => {
+    const ideas = (gives: string) =>
+      Array.from({ length: 8 }, (_, n) => idea({ id: `i0${n + 1}`, day: n * 3, gives: n < 4 ? 'a thing to try' : gives, posts: [post(`${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} in the gutter again.`)] }));
+    const found = (followedFor: Month['followedFor'], gives = '') => soft({ ...month(...ideas(gives)), followedFor }).join('\n');
+    expect(found('help')).toMatch(/8 of 8 posts on facebook are 12 words or fewer, and people come to this page for the useful part/);
+    expect(found('company')).not.toMatch(/words or fewer/);
+    expect(found('company')).toMatch(/4 of 8 ideas give the reader something/);
+    expect(found('company', 'a price')).not.toMatch(/give the reader something/);
+  });
+
+  it('asks for a last day to be mentioned twice', () => {
+    const ends = (trueUntil: string) => ({ ...rules, facts: [...facts, { id: 'event.0', field: 'event', label: 'Event', value: 'Open morning at the yard', trueUntil } as MonthFact] });
+    const told = (times: number) => month(...Array.from({ length: times }, (_, n) => idea({ id: `i0${n + 1}`, day: n * 4, factIds: ['event.0'] })));
+    expect(soft(told(1), ends('2027-01-20')).join()).toMatch(/event\.0 ends on 2027-01-20, and only i01 mentions it/);
+    expect(soft(told(2), ends('2027-01-20')).join()).not.toMatch(/mentions it/);
+    // the end of the season is too far off to hurry anybody
+    expect(soft(told(1), ends('2027-04-30')).join()).not.toMatch(/mentions it/);
+  });
+
+  it('knows a post that was turned down before, in nearly the same words', () => {
+    const refused = [{ text: 'Pour a kettle over the frozen gutter and it will clear by lunch.', why: 'a kettle on a ladder is dangerous' }];
+    const found = (text: string) => soft(month(idea({ posts: [post(text)] })), { ...rules, refused }).join();
+    expect(found('Pour a kettle over the frozen gutter and wait.')).toMatch(/i01:facebook: says much the same as a post that was turned down: a kettle on a ladder is dangerous/);
+    expect(found('Green streaks down the wall mean the gutter is full.')).not.toMatch(/turned down/);
+    expect(businessBlock({ ...input, refused })).toContain('<post why="a kettle on a ladder is dangerous">Pour a kettle');
   });
 
   it('lets something small that happened go to one channel only', () => {
@@ -474,20 +523,23 @@ describe('reading what a maker returns', () => {
   it('keeps only what it knows, in day order', () => {
     const read = readMonth(
       {
+        followedFor: 'fun',
         voice: ['dry', ''],
         ideas: [
-          { day: 9, kind: 'nonsense', format: 'picture', picture: { words: 'z', ordered: 'yes' }, factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
+          { day: 9, gives: { a: 1 }, kind: 'nonsense', format: 'picture', picture: { words: 'z', ordered: 'yes' }, factIds: ['services.0', 'made.up'], scenes: [{}], posts: [post('Later'), post('No', 'tiktok')] },
           { day: 2, time: 'evening', like: 1, format: 'video', scenes: [{ seconds: '4', shows: 'x', words: 'y' }], posts: [post('Sooner', 'tiktok')] },
           { day: 40, posts: [post('Outside the month')] },
           // 3 isn't one of their two posts
           { id: '"><b>', day: 12, format: 'picture', platforms: ['facebook', 'tiktok'], time: 'midnight', like: 3, posts: [post('Not an id')] },
         ],
       },
-      { ...rules, pastPosts: ['One of theirs', 'Another'] }
+      { ...rules, pastPosts: theirs(['One of theirs', 'Another']) }
     );
     expect(read.ideas.map((i) => [i.time, i.like])).toEqual([['evening', 1], ['teatime', 0], ['teatime', 0]]);
     expect(read.ideas.map((i) => i.platforms)).toEqual([['facebook', 'instagram', 'tiktok'], ['facebook', 'instagram'], ['facebook']]);
     expect(read.voice).toEqual(['dry']);
+    expect([read.followedFor, readMonth({ followedFor: 'company' }, rules).followedFor]).toEqual(['help', 'company']);
+    expect(read.ideas[1].gives).toBe('');
     expect(read.ideas[1].picture?.ordered).toBe(false);
     expect(read.ideas.map((i) => [i.id, i.day, i.kind, i.factIds, i.scenes.length, i.posts.map((p) => p.platform)])).toEqual([
       ['i01', 2, 'useful', [], 1, ['tiktok']],
@@ -574,7 +626,7 @@ describe('our own steps', () => {
     const pastPosts = Array.from({ length: 8 }, (_, n) => `Round number ${n} is done and the van is full of leaves again.`);
     const small = { ...plan, ideas: [{ ...plan.ideas[0], time: 'evening', like: 3, platforms: ['instagram'] }] };
     const { stream, client } = answers([small, { ...written(''), posts: [post('Green streaks mean it is full.', 'instagram')].map((p) => ({ ...p, idea: 'i01' })) }, { problems: [] }, { changes: [] }, { drawings: [] }, { drawings: [] }]);
-    await new AnthropicMonthMaker(client).make({ ...input, pastPosts });
+    await new AnthropicMonthMaker(client).make({ ...input, pastPosts: theirs(pastPosts) });
     const sent = (step: number) => stream.mock.calls[step][0].messages[0].content;
     expect(sent(1)).toMatch(/i01 \| Monday 4 January 2027, evening \(about 19:40\) \|.*typed like earlier post 3 \|.*channels: instagram \|/);
     for (const step of [2, 3]) {
@@ -588,7 +640,8 @@ describe('our own steps', () => {
     expect(stream.mock.calls[2][0].messages[0].content).toContain(`<piece key="i01:facebook" goes-out="${timeOfPost(made.ideas[0], 'facebook')}">`);
     expect(checkSchema.properties.problems.items.properties.kind.enum).toContain('mismatch');
     for (const kind of checkSchema.properties.problems.items.properties.kind.enum) expect(CHECK_PROMPT).toContain(`"${kind}"`);
-    expect((planSchema.properties.ideas as any).items.required).toEqual(expect.arrayContaining(['time', 'like', 'platforms']));
+    expect((planSchema.properties.ideas as any).items.required).toEqual(expect.arrayContaining(['time', 'like', 'platforms', 'gives']));
+    expect((planSchema.properties as any).followedFor.enum).toEqual(MONTH_FOLLOWED.map((f) => f.key));
   });
 
   it('tries once more to put a hard rule right, then leaves the post out', async () => {

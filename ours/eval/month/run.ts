@@ -31,8 +31,10 @@ import {
   MONTH_MAX_PLATFORMS,
   MonthFact,
   monthPlatform,
+  MonthPastPost,
   MonthPhoto,
   MonthPlatform,
+  MonthRefusal,
   timeOfPost,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
@@ -62,7 +64,8 @@ interface Business {
   // its brand colour, for the drawings
   colour?: string;
   voice?: string[];
-  pastPosts?: string[];
+  pastPosts?: MonthPastPost[];
+  refused?: MonthRefusal[];
   photos?: MonthPhoto[];
   platforms?: MonthPlatform[];
   nation?: UkNation;
@@ -264,6 +267,8 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     '',
     ...notes.map((n) => `- ${n}`),
     '',
+    `People follow it for ${month.followedFor}.`,
+    '',
     '**How it sounds**',
     '',
     ...month.voice.map((v) => `- ${v}`),
@@ -273,6 +278,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       '',
       idea.angle && `*${idea.angle}*`,
       '',
+      ...(idea.gives ? [`The reader gets: ${idea.gives}`, ''] : []),
       ...(idea.advice ? [`General advice: ${idea.advice}`, ''] : []),
       ...(idea.photoWish ? [`Photo that would help: ${idea.photoWish}`, ''] : []),
       ...(idea.picture ? [`Picture: ${described(idea.picture)}`, ''] : []),
@@ -318,6 +324,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       tone: business.tone,
       voice: business.voice || [],
       pastPosts: business.pastPosts,
+      refused: business.refused,
       photos: business.photos,
       colour: business.colour,
       platforms: business.platforms || platforms,
