@@ -13,6 +13,8 @@ import { EU_VAT } from './countries';
 import { AutumnRepository, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
+// three tries at a provider that answers
+const DELIVERY_TIMEOUT = 60_000;
 
 // sections: what follows in the email only
 export type PlanNotice = { subject: string; lines: string[]; action: string; email: boolean; sections?: PlanSection[] };
@@ -132,8 +134,8 @@ export class AutumnNotices {
 
   // OURS (2026-12-23): the email before a payment, from the plan just saved.
   // Only for the worker that claimed it, which tries again later when it can't
-  // go yet: the business is closing, has no owner, or it couldn't be queued
-  // (then this throws).
+  // go yet: the business is closing, has no owner, or the email wasn't
+  // accepted (then this throws).
   async remind(organizationId: string) {
     const row = await this.repository.find(organizationId);
     const payment = row && reminderPayment(row, row);
@@ -145,7 +147,7 @@ export class AutumnNotices {
       payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
       monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
     });
-    await this.send(owner.email, notice.subject, emailBody(notice));
+    await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes
     await this.repository.markReminded(organizationId, payment, row.reminderFrom);
     if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
@@ -187,15 +189,25 @@ export class AutumnNotices {
     }
   }
 
-  // Throws when it can't be queued in time.
+  // Throws when it can't be queued in time. What happens to it after that isn't known here.
   private async send(to: string, subject: string, html: string) {
+    if (!(await this.inTime(this.emails.sendEmail(to, subject, html, 'top'), EMAIL_TIMEOUT))) {
+      throw new Error('The sender isn’t connected');
+    }
+  }
+
+  // Sent from here, not queued: throws unless the email provider has accepted
+  // it, for one that has to be tried again until it has.
+  private async deliver(to: string, subject: string, html: string) {
+    if (!this.emails.hasProvider() || !(await this.inTime(this.emails.sendEmailSync(to, subject, html, undefined, true), DELIVERY_TIMEOUT))) {
+      throw new Error('The email wasn’t accepted');
+    }
+  }
+
+  private async inTime<T>(sending: Promise<T>, limit: number) {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const queued = await Promise.race([
-        this.emails.sendEmail(to, subject, html, 'top'),
-        new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
-      ]);
-      if (!queued) throw new Error('The sender isn’t connected');
+      return await Promise.race([sending, new Promise<never>((_, reject) => { timer = setTimeout(reject, limit); })]);
     } finally {
       clearTimeout(timer);
     }

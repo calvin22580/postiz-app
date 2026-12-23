@@ -774,6 +774,28 @@ describe('AutumnRepository', () => {
     expect(await repository.claimReminder(org, at)).toBe(false);
   });
 
+  it('moves a waiting reminder with its payment, and says so when one never went', async () => {
+    const { repository, customers } = setup();
+    const warn = vi.spyOn(repository['logger'], 'warn').mockImplementation(() => undefined);
+    const [ends, sooner] = [new Date(now + 20 * day), new Date(now + 16 * day)];
+    const held = table(customers, ready({ status: 'none' }));
+    await repository.save(org, saved('trialing', { trialEndsAt: ends, periodEnd: ends }), at);
+    // the old time would be only 3 and a half days before the new payment
+    await repository.save(org, saved('trialing', { trialEndsAt: sooner, periodEnd: sooner }), new Date(now + 1000));
+    expect(held.row).toMatchObject({ reminderAt: new Date(+sooner - 7.5 * day) });
+    expect(warn).not.toHaveBeenCalled();
+    // still waiting when the payment's time came, whichever write sees it first
+    const waiting = { status: 'trialing', trialEndsAt: sooner, periodEnd: sooner, reminderFrom: null, reminderAt: at };
+    const after = new Date(+sooner + 1);
+    held.row = ready(waiting);
+    await repository.claimReminder(org, after);
+    await repository.save(org, saved('active', { trialEndsAt: sooner, periodEnd: new Date(+sooner + 30 * day) }), after);
+    expect(warn.mock.calls).toEqual([[`Autumn notices: the payment reminder for ${org} never went out, and the payment's date has passed.`]]);
+    held.row = ready(waiting);
+    await repository.save(org, saved('active', { trialEndsAt: sooner, periodEnd: new Date(+sooner + 30 * day) }), after);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it('finds the reminders that are due, soonest first', async () => {
     const { repository, customers } = setup();
     customers.findMany.mockResolvedValueOnce([{ organizationId: org }]);
