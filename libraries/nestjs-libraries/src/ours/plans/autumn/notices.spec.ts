@@ -336,6 +336,31 @@ describe('AutumnNotices', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it('counts Guernsey, Jersey and the Isle of Man as outside the UK', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
+    const { repository, sender, notices } = setup();
+    for (const country of ['GG', 'JE', 'IM']) {
+      repository.find.mockResolvedValue({ country });
+      await notices.changed('org-1', none, before('trialing', trialEnd, trialEnd));
+      expect(sender.sendEmail.mock.lastCall!.slice(0, 2)).toEqual(['team@kanosena.test', `New customer outside the UK: ${country}`]);
+    }
+  });
+
+  // go-live.md tells us to look for this line
+  it('says which email couldn’t be queued, without the address', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'team@kanosena.test');
+    const { repository, sender, notices, warn } = setup();
+    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    await notices.changed('org-1', before('active'), none);
+    expect(warn.mock.calls).toEqual([['Autumn notices: one email could not be queued (org-1: Your Standard plan has ended).']]);
+    // the note to us can fail the same way
+    repository.find.mockResolvedValue({ country: 'US' });
+    sender.sendEmail.mockResolvedValue(undefined as never);
+    await expect(notices.changed('org-1', none, before('trialing', trialEnd, trialEnd))).resolves.toBeUndefined();
+    expect(warn).toHaveBeenLastCalledWith('Autumn notices: one about a customer abroad could not be sent.');
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/@/);
+  });
+
   it('never throws or waits long, and one failing doesn’t stop the other', async () => {
     const { sender, notices, warn } = setup();
     sender.inAppNotification.mockRejectedValueOnce(new Error('private detail'));

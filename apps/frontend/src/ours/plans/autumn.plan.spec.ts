@@ -25,7 +25,7 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   ending: overrides.status === 'canceling', salesOpen: true, paysWith: null,
   trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
   agreement: {
-    day: '20/12/2026',
+    dates: '20/12/2026',
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
     full: [{ heading: 'How a refund works', lines: ['Within 14 days.'] }],
   },
@@ -81,7 +81,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(button);
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","day":"20/12/2026"}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","dates":"20/12/2026"}' });
   });
 
   it('names the saved card the trial will charge', async () => {
@@ -126,7 +126,7 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-country-closed')).toBeNull();
     request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(screen.getByTestId('plan-start'));
-    await waitFor(() => expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"US","day":"20/12/2026"}' }));
+    await waitFor(() => expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"US","dates":"20/12/2026"}' }));
   });
 
   it('takes up the suggested country once the account is set up, unless one was chosen', async () => {
@@ -190,7 +190,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false,"country":"GB","day":"20/12/2026"}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242","trial":false,"country":"GB","dates":"20/12/2026"}' });
   });
 
   it('reads the plan again when a change is refused, since it has likely changed', async () => {
