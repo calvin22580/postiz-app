@@ -607,7 +607,7 @@ describe('PhotoService', () => {
 
   it('fails a touch-up that comes back looking the same, so it isn’t kept or counted, but its cost is logged', async () => {
     const { service, rows, plans, usage, storage } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     const usages = [{ provider: 'google', model: 'm', inputTokens: 5, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }];
     // a touch lighter, as a photo is when a model only draws it again
@@ -626,7 +626,7 @@ describe('PhotoService', () => {
 
   it('compares a change to a touch-up with that touch-up, and keeps it when nothing changed', async () => {
     const { service, rows, storage, files } = makeService();
-    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
     const row = rows.get('p1');
     const touchedUp = await photo(800, 600, '#3B6EA5');
     const editedPath = await storage.store(touchedUp);
