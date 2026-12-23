@@ -32,6 +32,8 @@ export type AutumnPlanView = {
   // a test key: Stripe's test mode, no real money
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // cancelled, so it ends with its period (also when a payment has failed)
+  ending: boolean;
   // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout or card
   salesOpen: boolean;
   // false: Autumn couldn't be reached, so this is the last saved copy
@@ -155,10 +157,12 @@ export class AutumnSubscription {
     });
   }
 
-  // Ends the plan when the period already paid for (or the trial) ends.
+  // Ends the plan when its period (or the trial) ends, also when the last
+  // payment failed.
   async cancel(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
-      if (plan.status !== 'trialing' && plan.status !== 'active') throw refused('There’s no plan to cancel.');
+      if (plan.status === 'none') throw refused('There’s no plan to cancel.');
+      if (plan.ending) throw refused('Your plan is already set to end.');
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
       return undefined;
     });
@@ -167,7 +171,7 @@ export class AutumnSubscription {
   // Takes a cancellation back before it happens.
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
-      if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
+      if (!plan.ending) throw refused('Your plan isn’t set to end.');
       return this.fenced(organizationId, async () => {
         // set to end after a refund or a dispute (autumn/reversals.ts)
         if (await this.repository.reversalHold(organizationId)) {
@@ -298,7 +302,8 @@ export class AutumnSubscription {
     const row = await this.repository.find(organizationId);
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     const plan = settledPlan(row, {
-      planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
+      planId: row.planId, status: row.status as AutumnPlanState['status'],
+      ending: row.ending || row.status === 'canceling', trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     }, new Date());
@@ -321,6 +326,7 @@ export class AutumnSubscription {
       canManage,
       testPayments,
       status,
+      ending: plan?.ending ?? false,
       salesOpen: !trialOnlyMode(),
       current: true,
       // a trial that is over is no longer news, even if Autumn still lists it

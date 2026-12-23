@@ -36,7 +36,7 @@ export const carriedTrialOver = (
 
 // Autumn's answer, with such a trial read as no plan.
 export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, plan: AutumnPlanState, now: Date): AutumnPlanState =>
-  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none' } : plan;
+  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none', ending: false } : plan;
 
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];

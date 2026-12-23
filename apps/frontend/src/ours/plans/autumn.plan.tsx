@@ -185,7 +185,7 @@ const CurrentPlan: FC<{
   confirming: boolean;
 }> = ({ data, onChanged, onRefused, confirming }) => {
   const { busy, message, run, running } = useAction(data, onChanged, onRefused);
-  const { status, card, trialEndsAt, periodEnd } = data;
+  const { status, ending, card, trialEndsAt, periodEnd } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
   const price = monthly(data);
@@ -200,8 +200,11 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
-          'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
+        status === 'past_due'
+          ? `Standard ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. ` +
+            'Your last payment didn’t go through. It’s for the current month, so we may still try to take it.'
+          : `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
+            'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
         'Cancel my plan',
         'Cancel Standard?',
         'Keep my plan',
@@ -268,7 +271,10 @@ const CurrentPlan: FC<{
       )}
       {status === 'past_due' && (
         <Notice tone="attention" testId="plan-past-due">
-          Your last payment didn’t go through. Update your card on your billing page to keep scheduling.
+          {ending
+            ? `Standard ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. Your last payment ` +
+              'didn’t go through. It’s for the current month, so we may still try to take it.'
+            : 'Your last payment didn’t go through. Update your card on your billing page to keep scheduling.'}
         </Notice>
       )}
       {/* while it is confirmed, nothing that reads like it still has to be started */}
@@ -328,7 +334,7 @@ const CurrentPlan: FC<{
                   : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
-          {status === 'canceling' && (data.trialCharges || !trialEndsAt) && (
+          {ending && (data.trialCharges || !trialEndsAt) && (
             <Button primary disabled={!!busy} onClick={() => run('resume')} testId="plan-resume">
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
             </Button>
@@ -338,7 +344,7 @@ const CurrentPlan: FC<{
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
           )}
-          {(status === 'active' || (status === 'trialing' && data.trialCharges)) && (
+          {!ending && (status === 'active' || status === 'past_due' || (status === 'trialing' && data.trialCharges)) && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
               {busy === 'cancel' ? 'Saving…' : 'Cancel plan'}
             </Button>

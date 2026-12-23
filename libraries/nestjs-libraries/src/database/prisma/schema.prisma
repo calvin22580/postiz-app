@@ -2910,6 +2910,8 @@ model OursAutumnCustomer {
   planId         String?
   // none | trialing | active | past_due | canceling
   status         String    @default("none")
+  // cancelled, so it ends with its period: "canceling", or "past_due" as well
+  ending         Boolean   @default(false)
   trialEndsAt    DateTime?
   periodEnd      DateTime?
   // set when this workspace starts the free trial: unique, so one sign-up

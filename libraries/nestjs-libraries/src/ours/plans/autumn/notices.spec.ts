@@ -8,8 +8,8 @@ vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailServic
 const day = 24 * 60 * 60_000;
 const trialEnd = new Date('2027-01-05T10:00:00Z');
 const later = new Date(+trialEnd + 31 * day);
-const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date | null = later) =>
-  ({ status, trialEndsAt, periodEnd }) as Parameters<typeof planNotice>[0];
+const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date | null = later, ending = status === 'canceling') =>
+  ({ status, ending, trialEndsAt, periodEnd }) as Parameters<typeof planNotice>[0];
 const none = before('none', null, null);
 
 describe('planNotice', () => {
@@ -40,6 +40,35 @@ describe('planNotice', () => {
     expect(planNotice(before('active'), before('active', null, new Date(+later + 30 * day)))).toBeNull();
   });
 
+  it('confirms a cancellation with the day it ends, in the app’s time zone', () => {
+    const trial = planNotice(before('trialing', trialEnd, trialEnd), before('canceling', trialEnd, trialEnd));
+    expect(trial).toMatchObject({ subject: 'Your Standard plan has been cancelled', email: true });
+    expect(trial?.lines[0]).toBe('Your Standard plan has been cancelled. Your free trial ends on 05/01/2027 and you won’t be charged.');
+    const words = (was: string, end: Date | null) => planNotice(before(was), before('canceling', null, end))?.lines[0];
+    // 00:30 on 1 July in London
+    expect(words('active', new Date('2027-06-30T23:30:00Z')))
+      .toBe('Your Standard plan has been cancelled. It ends on 01/07/2027 and you won’t be charged again.');
+    expect(words('active', null)).toContain('It ends at the end of this period');
+  });
+
+  it('confirms cancelling an unpaid plan without promising that nothing more is taken', () => {
+    const unpaid = before('past_due');
+    const cancelled = before('past_due', null, later, true);
+    const notice = planNotice(unpaid, cancelled);
+    expect(notice).toMatchObject({ subject: 'Your Standard plan has been cancelled', email: true });
+    expect(notice?.lines).toEqual([
+      'Your Standard plan has been cancelled. It ends on 05/02/2027 and won’t renew.',
+      'Your last payment didn’t go through. It’s for the current month, so we may still try to take it.',
+    ]);
+    // cancelled and unpaid by the time anyone looked: one email, for the cancellation
+    expect(planNotice(before('active'), cancelled)).toEqual(notice);
+    expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through' });
+    // then paid, or kept
+    expect(planNotice(cancelled, before('canceling'))).toBeNull();
+    expect(planNotice(cancelled, unpaid)).toBeNull();
+    expect(planNotice(cancelled, none)).toMatchObject({ subject: 'Your Standard plan has ended' });
+  });
+
   it('doesn’t send anyone to buy while sales are closed', () => {
     expect(planNotice(before('active'), none)?.action).toContain('choose Standard');
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
@@ -47,8 +76,8 @@ describe('planNotice', () => {
     vi.unstubAllEnvs();
   });
 
-  it('says nothing about what the owner has just done', () => {
-    for (const [was, now] of [['none', 'trialing'], ['none', 'active'], ['trialing', 'canceling'], ['active', 'canceling'],
+  it('says nothing about starting or keeping a plan, or a payment put right', () => {
+    for (const [was, now] of [['none', 'trialing'], ['none', 'active'], ['canceling', 'canceling'],
       ['canceling', 'active'], ['canceling', 'trialing'], ['past_due', 'active'], ['none', 'none']] as const) {
       expect(planNotice(before(was), before(now))).toBeNull();
     }
