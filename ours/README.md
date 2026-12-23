@@ -924,6 +924,7 @@ Writes four weeks of posts, pictures and videos for the owner to approve in
 one go, on the screen "Your month" (`/month`). It is built and off
 (`libraries/nestjs-libraries/src/ours/month`). How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
 Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
+Browser test: `ours/e2e/tests/month.spec.ts`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
