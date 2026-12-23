@@ -2893,7 +2893,8 @@ model OursBillingReview {
   // the provider's subscription id (Stripe: sub_...)
   externalId      String
   // invoice | payment-unconfirmed | refund | partial-refund | dispute |
-  // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped
+  // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped |
+  // refund-asked | refund-late
   kind            String
   // the provider's id for the invoice, charge, dispute or event it is about
   reference       String
@@ -2935,6 +2936,8 @@ model OursAutumnCustomer {
   planId         String?
   // none | trialing | active | past_due | canceling
   status         String    @default("none")
+  // cancelled, so it ends with its period: "canceling", or "past_due" as well
+  ending         Boolean   @default(false)
   trialEndsAt    DateTime?
   periodEnd      DateTime?
   // set when this workspace starts the free trial: unique, so one sign-up
@@ -2943,12 +2946,29 @@ model OursAutumnCustomer {
   trialFingerprint String? @unique
   // lowercase ISO 4217, once Autumn knows it
   currency       String?
+  // where the owner said they are when they last started Standard (ISO 3166-1
+  // alpha-2, countries.ts)
+  country        String?
+  // when its latest plan started, by Autumn's record. Kept when the plan is
+  // gone, so the owner is told once that a plan has started (notices.ts)
+  planStartedAt  DateTime?
   // a workspace from before the move (step 8): when its free trial ends,
   // carried into Autumn when the customer is made. Null: Standard's own trial
   carriedTrialEndsAt DateTime?
   // while the plan screen starts or keeps a plan: account closure waits
   // until it is let go of or lapses (AutumnSubscription.fenced)
   changingUntil  DateTime?
+  // the last payment an email reminder was sent for, or the day a plan with
+  // no trial started: the next reminder is due about six months on
+  reminderFrom   DateTime?
+  // when to send the next one (nextReminder), or null for none due yet
+  reminderAt     DateTime?
+  // the day of the first payment for this plan: a full refund can be had for
+  // 14 days from it (agreement.ts). Null before it; kept until another plan starts
+  paidFrom       DateTime?
+  // when the owner cancelled for that refund: new work stops at once, and a
+  // person refunds them and ends the plan. Kept until another plan starts
+  refundAskedAt  DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)
@@ -2958,6 +2978,7 @@ model OursAutumnCustomer {
   updatedAt      DateTime  @updatedAt
 
   @@index([state, nextAttemptAt])
+  @@index([state, reminderAt])
   @@map("ours_autumn_customer")
 }
 

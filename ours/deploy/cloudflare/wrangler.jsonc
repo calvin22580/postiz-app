@@ -28,7 +28,8 @@
         }
       },
       // With this scheduling policy the setting at the top of the file doesn't
-      // reach the container, so its own logs are asked for here.
+      // reach the container. Cloudflare still keeps nothing this container
+      // prints (seen 23/12/2026), so src/app.logs.ts copies the app's logs.
       "observability": { "enabled": true }
     }
   ],

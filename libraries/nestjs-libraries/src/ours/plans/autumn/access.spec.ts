@@ -157,6 +157,18 @@ describe('PlanService with Autumn', () => {
     expect(await refusal(setup(copy({ status: 'past_due', trialEndsAt: null })).service.assertActive(org))).toBe(
       'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.'
     );
+    // unpaid either way until the period of a cancelled one is over
+    for (const unpaid of [{ ending: false, periodEnd: at(-1) }, { ending: true, periodEnd: at(1) }]) {
+      expect(await refusal(setup(copy({ status: 'past_due', trialEndsAt: null, ...unpaid })).service.assertActive(org)))
+        .toContain('Your last payment didn’t go through');
+    }
+    // cancelled for a full refund: over at once
+    expect(await refusal(setup(copy({ status: 'canceling', refundAskedAt: at(-1) })).service.assertActive(org)))
+      .toBe('You’ve cancelled for a full refund, so new work is paused. You can choose a plan again once the refund is done.');
+    expect(await refusal(setup(copy({ status: 'none', refundAskedAt: at(-1) })).service.assertActive(org))).toBe(ended);
+    // cancelled while unpaid, and its period is over
+    expect(await refusal(setup(copy({ status: 'past_due', ending: true, trialEndsAt: null, periodEnd: at(-1) })).service.assertActive(org)))
+      .toBe(ended);
     expect(await refusal(setup(copy({ state: 'pending', status: 'none', createdAt: at(-60_000) })).service.assertActive(org))).toBe(
       'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.'
     );
@@ -228,6 +240,13 @@ describe('CalendarRepository.save', () => {
 });
 
 describe('CalendarService with Autumn', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const ticket = { metric: 'postsScheduled', period: null, track: vi.fn() };
   const make = () => {
     const posts = {

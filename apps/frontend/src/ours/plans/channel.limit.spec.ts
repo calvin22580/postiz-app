@@ -44,6 +44,8 @@ describe('Calendar and channel plan messages', () => {
   it('still intercepts a refused channel connection to prevent following a missing link', async () => {
     expect(await showChannelLimit(refusal('channels'))).toBe(true);
     expect(deleteDialog).toHaveBeenCalledOnce();
+    // true of a first channel as well as one too many
+    expect(vi.mocked(deleteDialog).mock.calls[0][2]).toBe('Can’t connect this channel');
   });
 
   it('explains a channel outage without suggesting a purchase or hiding unrelated errors', async () => {

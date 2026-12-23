@@ -1078,6 +1078,25 @@ export class PlanRepository {
     }));
   }
 
+  // OURS (2026-12-23): refunds asked for before then that are still open: no
+  // full refund recorded since, not closed by a person, nor reminded already.
+  lateRefunds(paymentProvider: string, askedBefore: Date) {
+    return this._transaction.model.$transaction(async ({ oursBillingReview }) => {
+      const asked = await oursBillingReview.findMany({
+        where: { paymentProvider, kind: 'refund-asked', resolvedAt: null, createdAt: { lte: askedBefore } },
+        orderBy: { createdAt: 'desc' }, take: 50,
+      });
+      if (!asked.length) return [];
+      const since = await oursBillingReview.findMany({
+        where: { paymentProvider, kind: { in: ['refund', 'refund-late'] }, organizationId: { in: asked.map((a) => a.organizationId) } },
+        select: { organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true },
+      });
+      // a refund of another payment isn't this one, when both name theirs
+      return asked.filter((a) => !since.some((s) => s.organizationId === a.organizationId &&
+        (s.kind === 'refund' ? s.createdAt >= a.createdAt && (!s.invoiceId || !a.invoiceId || s.invoiceId === a.invoiceId) : s.reference === a.reference)));
+    });
+  }
+
   // OURS (2026-12-18): keeps something a person must look at, once per
   // provider object (a repeat changes nothing). Only for an organisation
   // that has a plan row, and never under another organisation's entry.

@@ -1,4 +1,5 @@
-// OURS: our terms of service, for business customers in the UK. Covers what
+// OURS: our terms of service, for businesses, organisations and private
+// customers in any country we sell to. Covers what
 // LinkedIn's API Terms (section 5.1 and 8.1), Meta's Platform Terms and
 // TikTok's app review guidelines expect an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
@@ -23,23 +24,24 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
   return (
     <LegalPage title="Terms of service" current={legalPaths.terms} facts={facts}>
       <p>
-        These terms are an agreement between your business and{' '}
+        These terms are an agreement between you and{' '}
         {facts.companyName} (company number{' '}
         <Fact value={facts.companyNumber} label="company number" />,
         registered office{' '}
         <Fact value={facts.registeredAddress} label="registered office address" />
         ), which provides {name}. In these terms, &quot;we&quot; and
         &quot;us&quot; means {facts.companyName}, and &quot;you&quot; means
-        the business that uses {name}. By creating an account you agree to
-        them, so please read them.
+        the person, business or organisation that uses {name}. By creating an
+        account you agree to them, so please read them.
       </p>
 
       <Section id="service" title="1. The service">
         <p>
-          {name} reads your business&apos;s public website, builds a business
-          profile from it, drafts social media posts from that profile, and
-          publishes the posts you approve to the social media accounts you
-          connect, at the times you choose. The app lists the platforms you
+          {name} publishes the posts you approve to the social media accounts
+          you connect, at the times you choose. On plans that include it, it
+          also reads your public website, builds a profile from it and drafts
+          posts from that profile with AI. The app shows what your plan
+          includes. The app lists the platforms you
           can choose. Some, such as LinkedIn and Google Business Profile, may
           not work for every account until that platform has approved {name}.
         </p>
@@ -53,8 +55,30 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="who" title="2. Who can use it">
         <List>
           <li>
-            {name} is for businesses. You must be at least 18 and have the
-            authority to accept these terms for the business you represent.
+            You can use {name} for a business, an organisation or yourself. You
+            must be at least 18.
+          </li>
+          <li>
+            If you use it for a business or organisation, you must have the
+            authority to accept these terms for it.
+          </li>
+          <li>
+            If you use it mainly for purposes outside a trade, business or
+            profession, you are a &quot;private customer&quot;. You keep all
+            the rights the consumer law of the country you live in gives you.
+            Nothing in these terms takes them away.
+          </li>
+          {facts.paidPlans && (
+            <li>
+              We cannot offer our plans, including the free trial, in every
+              country. For now we do not offer them in the EU, Iceland,
+              Liechtenstein or Norway. The Plan page tells you before you give
+              a card, and you can email {email} to ask us to open in yours.
+            </li>
+          )}
+          <li>
+            You must not use {name} where
+            sanctions or other laws forbid us to provide it to you.
           </li>
           <li>
             You must give accurate details when you sign up and keep your
@@ -91,7 +115,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             Drafts are written with the help of AI and are labelled as such.
             We base them only on your business profile: what your website says
             and what you tell us. We do not ask the AI to invent prices,
-            offers, reviews, qualifications or other claims about your
+            offers, reviews, qualifications or other claims about you or your
             business.
           </li>
           <li>
@@ -121,8 +145,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             You must not use {name} to make claims you cannot back up, to post
-            fake reviews or testimonials, or to mislead people. UK advertising
-            and consumer protection rules apply to your posts.
+            fake reviews or testimonials, or to mislead people. The advertising
+            and consumer protection rules of the UK, or of the country you
+            post from, apply to your posts.
           </li>
           <li>
             Please report inaccurate, harmful or offensive AI output to{' '}
@@ -155,7 +180,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             The platforms decide what they accept and can change or withdraw
             their services. We are not responsible for a platform rejecting,
-            removing or limiting a post, or for a platform being unavailable.
+            removing or limiting a post, or for a platform being unavailable,
+            unless that is our fault.
           </li>
           <li>
             All of this applies equally to Threads, YouTube, Pinterest and
@@ -209,8 +235,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             You confirm that you have the right to use everything you upload
             or approve, including other people&apos;s photos, names and words,
-            and that the website you ask us to read is your business&apos;s
-            own.
+            and that the website you ask us to read is your own, or you
+            have permission to use it.
           </li>
         </List>
       </Section>
@@ -246,23 +272,27 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         {facts.paidPlans ? (
           <>
             <p>
-              Every new business can start one 14-day free trial of {name}. You
+              New customers can start one 14-day free trial of {name}. You
               add a payment card to start it and pay nothing during it. When
               the trial ends, your paid plan starts and we charge your card
               automatically, then every month, unless you cancel before the
-              trial ends. We will email you a reminder about 7 days before
-              your first payment. If your trial started without a card, it
+              trial ends. We will email you a reminder 8 to 5
+              days before your first payment, and then before a payment about
+              every six months. If your trial started without a card, it
               ends by itself and we will not charge you.
             </p>
             <p>
               Before you start, the Plan page shows the plan&apos;s price, the
               currency you will pay in, the date of your first payment, how to
               cancel and what the plan includes. When a trial or plan ends,
-              scheduling new posts pauses. Any posts you have already scheduled
-              still go out unless you cancel them. Stripe
+              scheduling new posts and connecting new channels pause. Any posts
+              you have already scheduled still go out unless you cancel them. Stripe
               takes the payments for us. {facts.companyName} is not registered
-              for VAT, so no VAT is added to our prices. Any other taxes due
-              where your business is based are yours to pay.
+              for VAT, so no VAT is added to our prices. If you are a private customer, the
+              price shown is all you pay us. If your card is in another
+              currency, your bank may charge you for converting it. If you use {name} for a business or
+              organisation, any other taxes due where it is based are yours to
+              pay.
             </p>
             <List>
               <li>
@@ -274,9 +304,22 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 later payments stay in that currency.
               </li>
               <li>
-                You can cancel at any time on the Plan page. Your plan then
-                runs to the end of your free trial or of the month you have
-                paid for, and you will not be charged again.
+                You can cancel at any time on the Plan page, or by emailing{' '}
+                {email}. You do not need to give a reason or any notice. Your
+                plan then runs to the end of your free trial or of the month
+                you have paid for, and does not renew. If your last payment
+                failed, we may still try to take it, because it is for the month
+                you are in.
+              </li>
+              <li>
+                <strong>Full refund in the first 14 days:</strong> if you
+                cancel within 14 days of your first payment, we refund it in
+                full. Choose &quot;Cancel for a full refund&quot; on the Plan
+                page, or email {email} and tell us you are cancelling.
+                Your plan ends straight away and the money goes back to the
+                card you paid with, within 14 days. We take nothing off for
+                the days you used. This is for everyone, and for the first payment
+                of a plan only, not later ones.
               </li>
               <li>
                 If a payment fails, is refunded or is disputed, you cannot
@@ -286,16 +329,19 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 already scheduled, unless you cancel them.
               </li>
               <li>
-                Cancelling stops future payments but does not refund the month
-                you are in.
+                After those 14 days, cancelling stops future payments but does
+                not refund the month you are in.
               </li>
               <li>
-                Refunds: if you ask within 120 days of your last payment, we
-                will refund at most one month&apos;s fee, once per account. A
+                <strong>Refunds after those 14 days:</strong> if you ask within
+                120 days of your last payment, we will refund at most one
+                month&apos;s fee, once per account. This one is not available if we
+                have already given you the full refund for the first 14 days. A
                 refund ends your plan. Ask by emailing {email} from the email
                 address on your account. We may give other refunds at our
-                discretion, and nothing here affects your rights in law, for
-                example if we charged you by mistake.
+                discretion, and nothing here affects your rights in law, such as a
+                right to a refund or to withdraw that the consumer law of
+                your country gives you, or if we charged you by mistake.
               </li>
               <li>
                 We may change our prices for future months. We will tell you
@@ -307,7 +353,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         ) : (
           <>
           <p>
-            Every business starts with a 14-day free trial of {name}. You do not
+            New customers start with a 14-day free trial of {name}. You do not
             need a payment card to start it. When the trial ends, we will not
             charge you automatically or move you to a paid plan. At that point,
             writing and scheduling new posts pause. Any posts you have already
@@ -327,9 +373,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           We work to keep {name} running and secure, but we cannot promise it
           will always be available or free of errors. We may need to pause it
-          for maintenance or to fix problems. We may improve or change
-          features, and will tell you in advance about changes that
-          significantly affect you.
+          for maintenance or to fix problems. We may change features to improve
+          them, keep them secure, follow the law or keep up with the platforms.
+          We will email you before a change that significantly affects you, as
+          section 13 describes.
         </p>
       </Section>
 
@@ -339,7 +386,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           use personal data about you and your team.
         </p>
         <p>
-          Where you put other people&apos;s personal data into {name}, such as
+          If you use {name} for a business or organisation and put other
+          people&apos;s personal data into it, such as
           a customer in a photo, you are the controller of that data and we
           process it for you. The details of that processing are:
         </p>
@@ -408,11 +456,14 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             We may suspend or close your account if you seriously or
             repeatedly break these terms, if a platform requires it, or if we
             must do so by law. Where we reasonably can, we will warn you first
-            and give you a chance to put things right.
+            and give you a chance to put things right. If we close your account
+            for a reason that is not your fault, we will refund any part of a
+            month you have paid for and cannot use.
           </li>
           <li>
             We may stop providing {name} altogether by giving you at least 30
-            days&apos; notice.
+            days&apos; notice. If we do, we will refund any part of a month
+            you have paid for and cannot use.
           </li>
           <li>
             When the agreement ends, scheduled posts will not be published and
@@ -423,12 +474,39 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="liability" title="12. Our responsibility to you">
+        <p className="font-[600]">For everyone</p>
         <List>
           <li>
             Nothing in these terms limits our liability for death or personal
             injury caused by our negligence, for fraud, or for anything else
             the law does not allow us to limit.
           </li>
+        </List>
+        <p className="font-[600]">If you are a private customer</p>
+        <List>
+          <li>
+            The law says we must provide {name} with reasonable care and
+            skill, and that digital content must be as described, fit for
+            purpose and of satisfactory quality. If it is not, you may be
+            entitled to have it put right, or to some or all of your money
+            back.
+          </li>
+          <li>
+            If we break these terms or do not use reasonable care and skill,
+            we are responsible for the loss you suffer that we could both have
+            expected. We are not responsible for loss we could not have
+            expected, or for business losses.
+          </li>
+          <li>
+            The limits below do not apply to you. Nothing here limits our
+            responsibility where the law does not allow it, such as for death
+            or injury caused by our negligence, or for fraud.
+          </li>
+        </List>
+        <p className="font-[600]">
+          If you use {name} for a business or organisation
+        </p>
+        <List>
           <li>
             We are not liable for loss of profits, revenue, business, goodwill
             or data, or for any indirect or consequential loss.
@@ -451,21 +529,28 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="changes" title="13. Changes to these terms">
         <p>
-          We may update these terms. We will give you at least 30 days&apos;
-          notice by email or in the app before a significant change takes
-          effect. If you do not agree, you can close your account before then.
+          We may update these terms when our service, the law or a
+          platform&apos;s rules change, or to make them clearer. We will email
+          you at least 30 days before a significant change to these terms or to
+          what your plan includes, unless the law or security means it has to
+          be sooner. If you do not agree, you can cancel your plan and close
+          your account. If you leave because of the change, we will refund any
+          part of a month you have paid for and do not use.
         </p>
       </Section>
 
       <Section id="general" title="14. General">
         <List>
           <li>
-            These terms, together with our privacy policy, are the whole
-            agreement between us about {name}.
+            If you use {name} for a business or organisation, these terms, our
+            privacy policy and the plan details you agreed to are the whole
+            agreement between us about {name}. If you are a private customer,
+            what we told you before you agreed counts as well.
           </li>
           <li>
             We may transfer this agreement to another business that takes over{' '}
-            {name}. You may not transfer it without our written agreement.
+            {name}. If you are a private customer, this will not reduce your
+            rights. You may not transfer it without our written agreement.
           </li>
           <li>
             Nobody else has a right to enforce these terms under the Contracts
@@ -477,8 +562,17 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             These terms are governed by the law of{' '}
-            <Fact value={facts.jurisdiction} label="governing law" />, and its
-            courts have exclusive jurisdiction.
+            <Fact value={facts.jurisdiction} label="governing law" />. If you use {name} for a
+            business or organisation, its courts have exclusive jurisdiction.
+          </li>
+          <li>
+            If you are a private customer, you can also bring a claim in the
+            courts of the country you live in, and you keep any protection its
+            law gives you that a contract cannot take away.
+          </li>
+          <li>
+            If something has gone wrong, please email {email} first. We reply
+            to complaints within 5 working days.
           </li>
         </List>
       </Section>

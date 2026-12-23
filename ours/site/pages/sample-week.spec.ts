@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
 import { site } from './site';
 import { trades } from './trades.mjs';
 import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
@@ -58,7 +59,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
     'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
     'a few trial places at a time']) expect(pricingText).toContain(fact);
-  expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL + '?from=home');
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
@@ -120,6 +121,17 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
+it('says on every trial button which page it is on, with a label the app knows', () => {
+  const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path)).map((path) => {
+    const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
+    expect(new Set(links).size, path).toBe(1);
+    expect(links[0], path).toContain(TRIAL_URL + '?from=');
+    return links[0].split('?from=')[1];
+  });
+  // one for each page, and none on the list for a page that isn't there
+  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+});
+
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
   const marketingPages = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path));
   expect(marketingPages).toContain('index.html');
@@ -149,7 +161,6 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     // every link to sign-up says beside it what it costs, that it charges by
     // itself, how to stop that and that a card is needed
     for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"]'))) {
-      expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
       const beside = link.closest('section')?.textContent;
       expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
       expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);
@@ -258,7 +269,7 @@ it('keeps five readable drafts, the trial and support email without JavaScript',
   const page = html(sample);
   expect(page.body.textContent).toContain('fictional UK roofer');
   expect(page.querySelector('#trial')!.textContent).toContain('support@kanosena.com');
-  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL + '?from=sample-week');
   expect(page.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe('/#pricing');
   expect(page.querySelector('form')).toBeNull();
@@ -321,7 +332,7 @@ describe('sample week', () => {
     expect(get('kept').textContent).toBe('Monday' + own);
     expect(get('kept').querySelector('b')).toBeNull();
     expect(document.querySelector('#results a')?.getAttribute('href')).toBe('#trial');
-    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL + '?from=sample-week');
     for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
       expect(link.getAttribute('href')).not.toContain('Example only');
     }

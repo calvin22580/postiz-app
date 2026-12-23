@@ -22,10 +22,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <p>
         This policy explains what personal data {name} collects, why, how long
         we keep it, who we share it with and the rights you have. {name} is an
-        AI social media service for UK small businesses: it reads your
-        business&apos;s public website, drafts posts for you, and publishes
-        them to the social media accounts you connect, only after you approve
-        them.
+        social media service: it publishes posts to the social media accounts you
+        connect, only after you approve them. On plans that include it, it also
+        reads your public website and drafts posts for you with AI.
       </p>
 
       <div className="rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[14px]">
@@ -96,8 +95,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <List>
           <li>
             <strong>Account details:</strong> your name, email address,
-            password (stored only in scrambled, hashed form), your business or
-            organisation name, and the team members you invite.
+            password (stored only in scrambled, hashed form), the name of your
+            business or organisation (or your own, if you use {name} for
+            yourself), and the team members you invite.
           </li>
           <li>
             <strong>Preferences:</strong> your time zone, date and clock
@@ -401,8 +401,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           You can connect an AI assistant app, such as Claude or ChatGPT, on
           the &quot;AI assistants&quot; page. If you do, we keep the name and
-          return address the app registered with us, which business and
-          person allowed it, the permissions you allowed, and the access code
+          return address the app registered with us, which account and person
+          allowed it, the permissions you allowed, and the access code
           we gave it. With your permission the app can see your connected
           channels and their posting rules, your calendar posts and media,
           and your business profile where the &quot;AI assistants&quot; page
@@ -460,7 +460,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             its own privacy policy
           </a>
           . Stripe also asks for your billing address. We give Stripe your
-          email address and a reference for your business. From what Stripe
+          email address and a reference for your account. Before you add a
+          card we ask which country you are in, because tax and where we can
+          offer plans depend on it. We suggest one from your internet
+          connection, and keep the one you choose. From what Stripe
           and Autumn tell us, we keep only your plan, your usage allowances, the
           currency you pay in, Stripe&apos;s reference numbers for you and your
           subscription, and the status, amounts and dates of your payments,
@@ -482,7 +485,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Read your website and build your business profile',
-              'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing your business accurately',
+              'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing you or your business accurately',
             ],
             [
               'Draft posts and blog posts with AI from your business profile, and check drafts against it',
@@ -507,6 +510,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Take payment for a paid plan and keep billing records',
               'Contract, and legal obligation for the tax records we must keep',
+            ],
+                        [
+              'Ask which country you are in, suggest one from your internet connection, and check that we can offer plans there',
+              'Legitimate interests: charging the right tax and following the law where our customers live',
             ],
             [
               'Send service emails, such as sign-in links, approval reminders and notices about your account',
@@ -566,7 +573,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             and why, and what you ask a rewrite to change) and keeps short
             lessons about your style, such as &quot;no exclamation marks&quot;.
             Lessons are about wording and choice of topics, never facts about
-            your business. You can see every lesson on the &quot;What
+            you or your business. You can see every lesson on the &quot;What
             we&apos;ve learned&quot; page, and change, switch off or delete any
             of them.
           </li>
@@ -583,7 +590,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             Drafts use facts from your business profile only: things your
             website says, or things you have told us. We do not ask the AI to
-            invent prices, offers, reviews or claims about your business.
+            invent prices, offers, reviews or claims about you or your business.
           </li>
           <li>
             AI can still make mistakes. Please check every draft before you
@@ -990,7 +997,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Recase, Inc. (Autumn)',
-              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your account ID, your business name, your email address and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
+              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your account ID, the name on your account, your email address, a one-way code made from that address so that a free trial cannot be started twice, and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
               'United States',
             ],
             [
@@ -1053,6 +1060,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           standard contractual clauses. Email {email} for details of the
           safeguard for a particular provider.
         </p>
+        <p>
+          If you use {name} from outside the UK, your data comes to us in the
+          UK, and to the providers in section 6 in the places listed there.
+        </p>
       </Section>
 
       <Section id="retention" title="8. How long we keep it">
@@ -1081,11 +1092,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'AI assistant apps you connected, and the permissions and access codes you gave them',
-              "While your business's account is open. Disconnecting an app, or leaving or closing your own login, stops its access straight away. Its access codes are deleted when the business's account is closed",
+              "While the account is open. Disconnecting an app, or leaving or closing your own login, stops its access straight away. Its access codes are deleted when the account is closed",
             ],
             [
-              'One-way codes (hashes) left in place of some details when you close your account or disconnect a channel',
-              'Kept with no end date, so that a returning channel is recognised (see the data deletion page)',
+              'One-way codes (hashes) left in place of some details when you close your account or disconnect a channel, and the one made from your email address when you start a free trial',
+              'Kept with no end date, so that a returning channel is recognised and a free trial cannot be started twice (see the data deletion page)',
             ],
             [
               'Records of usage (such as posts scheduled) and of AI use and cost',
@@ -1103,6 +1114,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   ],
                 ]
               : []),
+                        [
+              'The country you chose before starting a plan',
+              'While your account is open, then deleted within 30 days. If you have paid us, it is kept with the billing and tax records',
+            ],
             ['Support messages', '2 years after our last contact with you'],
             [
               'Billing and tax records',
@@ -1121,7 +1136,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="your-customers" title="9. Personal data you put into the service">
         <p>
-          If you put other people&apos;s personal data into {name}, for example
+          If you use {name} for a business or organisation and put other
+          people&apos;s personal data into it, for example
           a customer&apos;s name or photo in a post, or people in a photo you
           touch up, you decide what is shared
           and are the controller of that data. We process it on your behalf,
@@ -1132,7 +1148,16 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             terms of service
           </a>
-          . Please make sure you have the right to share it.
+          .
+        </p>
+        <p>
+          If you use {name} for yourself, we are the controller of the personal
+          data about other people that you put into it. We use it only to
+          provide {name} to you, which is our legitimate interest, and delete it
+          with the rest of your content.
+        </p>
+        <p>
+          Either way, please make sure you have the right to share it.
         </p>
       </Section>
 
@@ -1167,7 +1192,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             ico.org.uk/make-a-complaint
           </a>{' '}
-          or on 0303 123 1113.
+          or on 0303 123 1113. If you live outside the UK, you may also be able to
+          complain to the data protection authority where you live.
         </p>
       </Section>
 
@@ -1216,8 +1242,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="children" title="13. Children">
         <p>
-          {name} is a service for businesses. It is not meant for anyone under
-          18, and we do not knowingly collect children&apos;s data through it.
+          {name} is for adults. It is not meant for anyone under 18, and we do not knowingly collect children&apos;s data through it.
         </p>
       </Section>
 

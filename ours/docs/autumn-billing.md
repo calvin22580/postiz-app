@@ -63,7 +63,8 @@ workspaces from before the move").
 ## The local copy
 
 `ours_autumn_customer` holds the plan (`standard` or none), its status
-(`trialing`, `active`, `past_due`, `canceling` or `none`), trial end, period
+(`trialing`, `active`, `past_due`, `canceling` or `none`), whether it is set to
+end (`ending`: an unpaid plan that was cancelled stays `past_due`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
 source of truth; the copy lets posting carry on when Autumn can't be reached.
 `AutumnCustomers.sync` refreshes it for Autumn's webhooks and the daily
@@ -82,6 +83,74 @@ a renewal is paid or fails). The check takes due rows, soonest first, and
 claims each one, so containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
 at most an hour, and ends that minute's batch; a row that keeps failing
 goes behind the others.
+
+## Telling owners
+
+`notices.ts`. When a save changes the plan's status in the local copy, or takes it from
+its trial into its first paid month, whoever read Autumn first (a webhook, the check a minute after a trial or period ends,
+the daily check or the plan screen), the business is told once:
+
+| What happened | Bell | Our email | Stripe's email (go-live A6) |
+| --- | --- | --- | --- |
+| Standard or its trial started | yes | yes, to the owner, with everything agreed to (below) | receipt, if paid |
+| A free trial or plan ended | yes | yes, to the owner | not relied on |
+| Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
+| A payment failed | yes | no | failed payment |
+| A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
+| A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
+| The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
+
+Nothing is sent about a business that is closing or closed. A note or email that
+fails is logged ("Autumn notices: …") and isn't tried again, except a payment
+reminder, which is ("Reminders", below): don't send that one by hand while it's
+still being tried. Keeping a plan on the plan screen sends nothing.
+
+## What people are told before they start
+
+`agreement.ts` (23/12/2026). Kanosena is open to private customers as well as
+businesses, so the UK's subscription contract rules apply from 01/01/2027
+(Digital Markets, Competition and Consumers Act 2024, Part 4 Chapter 2 and
+Schedule 23). Everyone is told the same thing; nobody is asked which they are.
+
+- **Before you start**: a box above the button, in view without a click, with
+  the key information: what is paid and when, the least they can pay, how to
+  cancel, the two 14-day periods, when reminders come, how the price can change
+  and how to pay.
+- **The full details**, one click away in the same box.
+- **The button** says that starting means paying ("Start free trial, then pay
+  £29 a month"). There is no button without the box.
+- **The email** sent when the plan starts carries both, word for word, but for
+  “today”, which it gives as the date. It is sent once for each plan, told apart
+  by when Autumn says it started (`planStartedAt`).
+
+The server writes all of it from the real price, trial length and dates, so the
+screen and the email can't differ. Every line is a promise: the 14-day refund
+(`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`),
+paying by card and the 5-working-day reply to complaints all have to be true
+before sales open.
+
+## Reminders
+
+23/12/2026. The same rules ask for a reminder before the first payment after a
+free trial, then before the last payment in each six months. `reminderPayment`
+(`autumn.repository.ts`) works out which payment is next; `reminderAt` holds when
+to send it (7 and a half days before) and `reminderFrom` the last payment
+reminded about, or the day a plan without a trial started. So a plan with a trial
+gets one before its first payment, then six months after that, and so on.
+
+Every minute the sweep takes the ones that are due, reads the plan from Autumn
+again, and emails the owner: the payment, the last one, the next one, the least
+they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
+that is cancelled, unpaid or closing, or for a trial from before the move, which
+never charges. One server takes each one (`claimReminder`), and it is due again
+half an hour later unless it was marked as sent, which happens only once the email
+provider has accepted it. So a failure or a restart doesn't lose one while there is
+still time before the payment. After that the tries stop, and it is logged once
+Autumn shows the payment was taken. In a rare case (it was accepted but the answer
+didn't come back in time) it goes twice. One that goes
+later than promised is logged too. **If the price ever goes
+up**, the reminder must say what the last payment was and the difference: change
+`paymentReminder` with it.
 
 ## Autumn's webhooks
 
@@ -179,6 +248,49 @@ The other outcomes:
   sends a dispute's `created` and `funds_withdrawn` together, so one
   workspace's renewal stops run one at a time.
 - A partial refund, an inquiry and a won dispute are recorded only.
+
+### A full refund in the first 14 days
+
+Anyone who cancels within 14 days of their first payment gets all of it back
+(Calvin, 23/12/2026; the law's own period for private customers). The row keeps
+the day of that payment (`paidFrom`: the day the trial ended, or the day it was
+paid if that payment first failed). Until the end of the 14th day the plan screen
+offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
+`subscription.ts`). Pressing it:
+
+- adds a `refund-asked` entry to `ours_billing_review`, emailed to
+  `OURS_BILLING_REVIEW_EMAIL`. First, so a request is never lost;
+- records when (`refundAskedAt`) and stops new work at once;
+- sets the plan not to renew. If Autumn can't be reached the request still
+  counts: every read of the plan tries again to stop the renewal (`keep` in
+  `customers.ts`), after 5 minutes at first, then at most an hour apart;
+- answers the owner by email with the time and the day the money is due back.
+
+**Nothing is refunded by itself.** The person who gets the email, that day if
+they can and always within 14 days:
+
+1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
+   hasn't been taken yet, void the invoice instead. With no invoice in the entry,
+   open the workspace in Autumn's dashboard (its id is in the email, "Organisation"),
+   go to its Stripe customer from there and take this plan's first paid invoice.
+2. Ends the plan there (next section), so they can start again if they want to.
+3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
+
+It isn't offered while a `refund` or `dispute` entry from this plan is open. The days and the request are kept until another plan starts, so a moment
+when Autumn lists no plan can't open a second 14 days.
+
+If a week goes by with no full refund recorded and the entry still open, support
+gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
+
+Someone who emails instead has the same right from the moment they sent it. An
+admin of ours can't press the button for them: do the same steps by hand, and
+reply with the date it ended and the date the money is due back, within 3 working
+days. During a free trial there is nothing to refund, so "Cancel plan" is enough.
+
+For customers in the EU and EEA the buttons add "(withdraw from contract here)" and
+the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
+2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
+turned on: we couldn't open its text on 23/12/2026.
 
 ### Ending access by hand
 
@@ -291,13 +403,13 @@ is set up there and then. Only admins (the same rule as before) see the card
 
 | The plan is | The screen offers | Which calls Autumn's |
 | --- | --- | --- |
-| No plan, free trial not used | Start 14-day free trial, with the price, the date of the first payment and how to cancel | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
-| No plan, free trial used | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
+| No plan, free trial not used | "Start free trial, then pay £29 a month", under the "Before you start" box | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
+| No plan, free trial used | "Choose Standard and pay £29 a month", under the same box | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
 | In the free trial | Cancel, billing page | as for a paid plan |
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Billing page | |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
@@ -333,10 +445,11 @@ How a free trial turns into a paid plan (Calvin's decision, 22/12/2026; Postiz
 does the same): the owner gives a card to start it, Stripe holds a
 subscription in trial, and Standard is charged automatically when the 14 days
 end, unless they cancelled first (`card_required`, `on_end: bill`). The screen,
-the sign-up form and the terms all say so before a card is asked for. Stripe
-sends a reminder about 7 days before the first payment, with a link to cancel:
-a setting in Stripe's dashboard (Settings, Billing, Subscriptions and emails),
-not our code. Turn it on before sign-up opens (`go-live.md`). On the test side
+the sign-up form and the terms all say so before a card is asked for. We
+email a reminder before the first payment ("Reminders"). Stripe can send one too,
+about 7 days before, with a link to cancel: a setting in its dashboard (Settings,
+Billing, Subscriptions and emails). It stays off, so people get one email
+and not two; ours is watched on the first real trial (`go-live.md`, D9). On the test side
 Stripe only sends it to the address of one of the sandbox's own team members.
 
 A trial from before the move was promised no card and no charge. It is carried
@@ -377,6 +490,49 @@ workspaces and says so if there were more. It changes nothing. Check that line i
 handle anything left for a person before opening sales (at launch there
 should be none: hosted Standard has never been sold).
 
+## Customers abroad
+
+23/12/2026: Kanosena is open to anyone, in any country (Calvin's decision), at
+the same £29. The plan screen asks which country someone is in before they give
+a card (`countries.ts`), and the answer is kept in `country`.
+
+- **Closed for good:** Belarus, Cuba, Iran, North Korea, Russia and Syria
+  (sanctions).
+- **The EU, Iceland, Liechtenstein and Norway** stay closed at launch (Calvin,
+  23/12/2026) and open once someone there asks: the screen says to email
+  support@kanosena.com. They open with `OURS_SELL_IN_EEA=true`. Set it only once a data representative in the EU is
+  appointed and named in the privacy policy (GDPR, Article 27), and the EU's
+  "withdraw from contract" button exists. In a closed country the screen says so
+  and there is no button; the server refuses too.
+  Before that, also keep each payment's country with the payment itself: closing an
+  account clears the country on `OursAutumnCustomer` when the last plan was never paid
+  (`paidFrom` is empty), even if an earlier one was (`erasure.repository.ts`). Until then
+  the card's country on each payment in Stripe is the record.
+- **When a customer outside the UK starts**, an email goes to
+  `OURS_BILLING_REVIEW_EMAIL` with their country and the date of the first
+  payment. For a trial that is about 14 days' warning.
+  - **EU, private customer or no valid EU VAT number:** VAT at their country's
+    rate is due from the first payment, out of the £29. Register for the
+    non-Union One Stop Shop (one registration for the whole EU; Ireland's is in
+    English). It can cover the first sale if the country we register in is told
+    by the 10th of the following month. Returns are quarterly and records are
+    kept for 10 years.
+  - **EU business with a valid VAT number** (check it on the EU's VIES site):
+    they account for the VAT themselves.
+  - **The EU's outlying parts** with their own code (Åland, Réunion, Martinique
+    and so on) are outside its VAT area: look up the local rule.
+  - **Norway:** VAT once sales there pass NOK 50,000 in 12 months.
+  - **Anywhere else:** look up that country's rule for foreign sellers of online
+    services before the first payment.
+
+**Before setting `OURS_VAT_REGISTERED=true`:** anyone can buy now, so the price
+shown must include VAT. Change “£29 + VAT” on the plan screen, in
+`standardPrice` and on the plan page to the full amount, and settle with the
+price list what Stripe charges.
+
+The country is what the customer says. Stripe holds the billing address and the
+card's country, which back it up as evidence for tax.
+
 ## Account closure
 
 Step 8. Closing an account (`ours/erasure/account.deletion.ts`, with the
@@ -386,7 +542,9 @@ with Autumn's plan added to each business that would go with the account:
 - **A paid plan or an unpaid renewal** (`active` or `past_due` in the local
   copy) refuses closure, in the preview too: "An organisation you own still
   has a subscription". The owner chooses "Cancel plan" in Plan and usage
-  first. A plan set to end charges nothing more, so it doesn't stop closure.
+  first. A plan set to end charges nothing more, so it doesn't stop closure,
+  unless its last payment failed: Stripe may still take that one, so closure
+  waits until it is paid or the plan has ended.
   This check runs in every mode, since Autumn would keep charging a paid
   plan even with `OURS_BILLING_MODE` switched off. Out of `autumn` mode a
   running free trial refuses too ("We couldn't check billing"): it can't be
@@ -594,8 +752,9 @@ and "Keep my plan" worked; trials ended early took £29; and closing an account
 set its trial to end without a charge.
 Not proven there:
 
-- A trial ending by itself. The trials were ended early instead; those left on the
-  test side end between 22/12/2026 and 23/12/2026 (`go-live.md`, "Not proven").
+- A trial with a card turning into a paid plan by itself while the app is
+  running and sending its notices. Without the app it worked on 23/12/2026
+  (`go-live.md`, "Not proven").
 - Autumn's webhook arriving when a trial that started with a card changes
   (step 5's last part). Part B's webhooks go through the same code.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing

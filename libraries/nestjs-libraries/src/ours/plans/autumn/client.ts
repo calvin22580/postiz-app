@@ -13,10 +13,15 @@ export class AutumnUnavailable extends HttpException {
   }
 }
 
+// Recorded as the provider of billing review entries: Autumn billed them.
+export const AUTUMN_PROVIDER = 'autumn';
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
 // OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)
 export const STANDARD_TRIAL_DAYS = 14;
+// ours/autumn/catalogue.ts STANDARD_MONTHLY, in minor units: the same amount
+// in each currency we sell in (catalogue.spec.ts checks they match).
+export const STANDARD_MONTHLY_MINOR = 2900;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
@@ -43,6 +48,7 @@ const subscription = z.object({
   add_on: z.boolean(),
   scope: z.string().optional(),
   past_due: z.boolean(),
+  started_at: timestamp,
   canceled_at: timestamp.nullish(),
   trial_ends_at: timestamp.nullable(),
   current_period_end: timestamp.nullable(),
@@ -58,7 +64,8 @@ const balance = z.object({
 const customer = z.object({
   id: z.string(),
   env: z.enum(['sandbox', 'live']),
-  currency: z.string().nullish(),
+  // written out in emails and on the plan screen, so never anything but a code
+  currency: z.string().regex(/^[a-z]{3}$/i).nullish().catch(null),
   subscriptions: z.array(subscription),
   balances: z.record(balance),
   // with the same fingerprint, across customers; always asked for, so a

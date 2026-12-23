@@ -37,6 +37,7 @@ import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calenda
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
+import { AutumnNotices } from '@gitroom/nestjs-libraries/ours/plans/autumn/notices';
 import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
@@ -147,6 +148,7 @@ const publicController = [
     // Autumn billing (OURS_BILLING_MODE=autumn): customers, the local plan
     // copy and the usage outbox. Idle in every other mode.
     AutumnCustomers,
+    AutumnNotices,
     AutumnOutbox,
     AutumnRepository,
     AutumnSubscription,

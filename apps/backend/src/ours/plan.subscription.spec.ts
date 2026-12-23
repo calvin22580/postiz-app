@@ -14,6 +14,7 @@ const setup = () => {
     start: vi.fn().mockResolvedValue({ redirect: 'https://checkout.stripe.com/c/1' }),
     cancel: vi.fn().mockResolvedValue({}),
     resume: vi.fn().mockResolvedValue({}),
+    refund: vi.fn().mockResolvedValue({}),
     portal: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/p/1' }),
   };
   const plans = { manageBilling: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/old' }), changePlan: vi.fn() };
@@ -27,32 +28,36 @@ describe('PlanController Autumn routes', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'test');
     const { controller, subscription } = setup();
     expect(controller.getSubscription(admin)).toEqual({ mode: 'other' });
-    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false })).toThrow('Not found');
+    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false, country: 'GB', dates: '20/12/2026' })).toThrow('Not found');
     expect(() => controller.cancelSubscription(admin)).toThrow('Not found');
     expect(() => controller.resumeSubscription(admin)).toThrow('Not found');
+    expect(() => controller.refundSubscription(admin)).toThrow('Not found');
     expect(Object.values(subscription).every((f) => f.mock.calls.length === 0)).toBe(true);
   });
 
   it('passes the business, whether the viewer is an admin and the payment method shown', async () => {
     vi.stubEnv('OURS_BILLING_MODE', 'autumn');
     const { controller, subscription } = setup();
-    await controller.getSubscription(member);
-    expect(subscription.overview).toHaveBeenCalledWith('org-1', false);
-    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true });
-    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true);
+    await controller.getSubscription(member, { headers: { 'cf-ipcountry': 'FR' } } as never);
+    expect(subscription.overview).toHaveBeenCalledWith('org-1', false, 'FR');
+    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true, country: 'GB', dates: '20/12/2026' });
+    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB', '20/12/2026');
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);
     expect(subscription.resume).toHaveBeenCalledWith('org-1', true);
+    await controller.refundSubscription(member);
+    expect(subscription.refund).toHaveBeenCalledWith('org-1', false);
   });
 
   // OURS (2026-12-22): a page opened before this change doesn't say which it showed
-  it('refuses a start that doesn’t say whether the trial or a payment was shown', async () => {
+  it('refuses a start that doesn’t say whether the trial or a payment was shown, which country or which dates', async () => {
     const { ValidationPipe } = await import('@nestjs/common');
     const pipe = new ValidationPipe({ transform: true });
     const read = (body: object) => pipe.transform(body, { type: 'body', metatype: StartSubscriptionDto });
-    await expect(read({ paysWith: null, trial: true })).resolves.toMatchObject({ trial: true });
-    for (const body of [{ paysWith: null }, { paysWith: null, trial: 'yes' }]) {
+    await expect(read({ paysWith: null, trial: true, country: 'GB', dates: '20/12/2026' })).resolves.toMatchObject({ trial: true });
+    for (const body of [{ paysWith: null, country: 'GB', dates: '20/12/2026' }, { paysWith: null, trial: 'yes', country: 'GB', dates: '20/12/2026' }, { paysWith: null, trial: true, dates: '20/12/2026' },
+      { paysWith: null, trial: true, country: 'XX', dates: '20/12/2026' }, { paysWith: null, trial: true, country: 'GB' }]) {
       await expect(read(body)).rejects.toMatchObject({ status: 400 });
     }
   });
