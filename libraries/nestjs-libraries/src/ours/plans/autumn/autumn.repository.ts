@@ -380,7 +380,8 @@ export class AutumnRepository {
       const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
-          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt, planStartedAt: row.planStartedAt,
+          organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
+          planStartedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
           reminderFrom: row.reminderFrom, reminderAt: row.reminderAt, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
         },
         data: {
