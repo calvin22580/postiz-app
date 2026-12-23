@@ -291,6 +291,14 @@ const STAPLES_EACH = 3;
 export const staplesFor = (business: string, from: string) =>
   [...MONTH_STAPLES].sort((a, b) => pick(business, from + a, 1000) - pick(business, from + b, 1000)).slice(0, STAPLES_EACH);
 
+// How many ideas a page with no earlier posts gives to advice and to good
+// company. With the same share for everybody, two garages that start together
+// have the same page.
+export const mixFor = (business: string) => ({
+  advice: 1 + pick(business, 'advice', 3),
+  company: 1 + pick(business, 'company', 3),
+});
+
 // The channels an idea is posted to: a video-only channel takes only videos,
 // and a post of words alone can't go where a picture is needed.
 export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatform[]) =>
