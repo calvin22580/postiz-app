@@ -3,7 +3,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { cleanHtml, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   canonical,
@@ -196,6 +197,7 @@ const pageOnly = ({ title, text, truncated, removedInstructions }: Omit<CrawledP
 @Injectable()
 export class WebsiteCrawler {
   private _logger = new Logger(WebsiteCrawler.name);
+  private _cleaner = new PageCleaner();
 
   // What every read starts with: how to fetch, and the site's own say in it.
   private async begin(start: URL, options: SiteOptions) {
@@ -230,7 +232,9 @@ export class WebsiteCrawler {
       }
     );
     const homeUrl = new URL(home.finalUrl);
-    const homeClean = cleanHtml(home.html, home.finalUrl);
+    const homeClean = await this._cleaner.clean(home.html, home.finalUrl).catch(() => {
+      throw new CrawlError(NOT_OPENED);
+    });
     const pages: CrawledPage[] = [
       {
         url: canonical(homeUrl),
@@ -263,7 +267,7 @@ export class WebsiteCrawler {
         }
         const key = canonical(finalUrl);
         if (pages.some((p) => p.url === key)) continue;
-        const clean = cleanHtml(page.html, page.finalUrl);
+        const clean = await this._cleaner.clean(page.html, page.finalUrl);
         pages.push({
           url: key,
           title: clean.title,
@@ -304,10 +308,10 @@ export class WebsiteCrawler {
 
     const open = async (address: URL) => {
       const url = country ? forOurCountry(address) : address;
-      const clean = (page: { finalUrl: string; html: string }) => {
+      const clean = async (page: { finalUrl: string; html: string }) => {
         const finalUrl = new URL(page.finalUrl);
         if (country) finalUrl.searchParams.delete('country');
-        return { ...cleanHtml(page.html, page.finalUrl, { ownWordsOnly: true }), finalUrl };
+        return { ...(await this._cleaner.clean(page.html, page.finalUrl, { ownWordsOnly: true })), finalUrl };
       };
       const product = products.get(address.pathname.toLowerCase());
       if (product) return clean({ finalUrl: url.toString(), html: product });
@@ -319,7 +323,7 @@ export class WebsiteCrawler {
           if (UNREADABLE.test(e.cause?.code)) return null;
           throw e;
         });
-        const own = page && clean(page);
+        const own = page && (await clean(page));
         if (own && (own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url))) return own;
       }
       return clean(await source.open(url));
