@@ -12,8 +12,12 @@
 import { PrismaClient } from '@prisma/client';
 
 const i = process.argv.indexOf('--days');
-const days = i > -1 ? Number.parseInt(process.argv[i + 1] || '', 10) : NaN;
-const recent = Number.isFinite(days) && days > 0;
+const recent = i > -1;
+const days = Number(process.argv[i + 1]);
+if (recent && !(Number.isInteger(days) && days > 0 && days <= 3650)) {
+  console.error('--days needs a whole number from 1 to 3650, for example --days 30');
+  process.exit(1);
+}
 const since = recent ? { createdAt: { gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000) } } : {};
 
 const prisma = new PrismaClient();

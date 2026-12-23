@@ -28,7 +28,9 @@ To switch off, remove the setting. Rows already saved stay until their business 
 
 ## Labels
 
-Each page and each advert has its own. To add one, add it to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
+Each page and each advert has its own. The site's build makes a page's label from its address (`signUpLabel` in `ours/site/build-pages.mjs`), so `/social-media-for/pubs/` becomes `trade-pubs`. The buttons only exist in the part of the site that goes live when sign-up opens. A test fails if a page has no label on the list, or the list has a label for a page that isn't there. To add a page or advert, add its label to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
+
+The label names the page with the button they pressed. **Free trial** at the top of each page goes to the price on the homepage, so someone who read a guide, went there and started from the homepage counts as `home`.
 
 ## The report
 
