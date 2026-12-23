@@ -573,10 +573,14 @@ describe('AutumnRepository', () => {
     const { repository, customers } = setup();
     const trial = { trialEndsAt: new Date(now - 1000), periodEnd: new Date(now - 1000) };
     const paid = { ...trial, periodEnd: new Date(now + 30 * day) };
-    table(customers, ready({ status: 'active', ...trial }));
+    const held = table(customers, ready({ status: 'active', ...trial }));
     expect(await repository.save(org, saved('active', trial), at)).toBeNull();
     expect(await repository.save(org, saved('active', paid), at)).toEqual({ status: 'active', ending: false, ...trial });
     expect(await repository.save(org, saved('active', { ...paid, periodEnd: new Date(now + 60 * day) }), at)).toBeNull();
+    // two saves that read the same row at the same moment: only one tells
+    held.row = ready({ status: 'active', ...trial, syncedAt: at });
+    held.before = () => { held.row = ready({ status: 'active', ...paid, syncedAt: at }); };
+    expect(await repository.save(org, saved('active', paid), at)).toBeNull();
   });
 
   // OURS (2026-12-23)
