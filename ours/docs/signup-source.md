@@ -16,7 +16,7 @@ Upstream used to keep the first page visited, the website that sent the visitor 
 
 ## Switching it on
 
-It needs the owner's yes to the privacy wording first.
+The owner approved the exact privacy wording (sections 2, 8 and 11) on 23/12/2026, to go live on opening day. If those lines change, ask again.
 
 1. Set `signupSource` to `true` and the new `lastUpdated` date in `apps/frontend/src/ours/legal/legal.defaults.json`. This changes section 2 ("Sign-up source"), section 8 (how long we keep it) and section 11 ("Browser local storage") of the privacy policy. Rebuild the site copies: `node ours/site/build-pages.mjs`.
 2. In the same pull request, add `"OURS_SIGNUP_SOURCE": "true"` to `vars` in `ours/deploy/cloudflare/wrangler.jsonc`. A test fails if this comes before step 1.
