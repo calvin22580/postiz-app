@@ -51,6 +51,13 @@ export interface MonthProblem {
   hard: boolean;
 }
 
+// Something a piece says that came from neither the business nor its plan: a
+// public fact the writer knew. True or not, the owner is told it is there.
+export interface MonthOutside {
+  key: string;
+  says: string;
+}
+
 export interface MonthRules {
   facts: MonthFact[];
   platforms: MonthPlatform[];
@@ -73,8 +80,6 @@ const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
 // the share of a month's ideas that give the reader something: 8 of 14
 const GIVING = 0.55;
-// how many of a helpful month's ideas are people, local words and jokes
-const LIFE = 4;
 const POINTS_MAX = 5;
 const POINT_LENGTH_MAX = 48;
 
@@ -138,6 +143,13 @@ const isHeadline = (post: string, names = new Set<string>()) => {
 const STAND_INS = /\b(?:some|every|no)body\b|\bsomeone\b|\bno one\b/i;
 const JOINED_WITH_SO = /(?<!\bor )\bso (?:i|we|you|he|she|it|they|there|the|this|that['’]s|if|when|your|our|my)\b|[,;] so (?!that|far|much|many|long|good|close)\p{L}/iu;
 
+// "Open till 9 tonight", "we're in from 12 tomorrow"
+const OPEN_TIMES = /\b(?:open|here|in|close[ds]?|shut)\b[^.!?\n]{0,25}\b(?:till|until|from)\s+(?:about\s+)?\d|\d\s?[ap]m\s?(?:till|until|to|-|–)\s?\d|\d (?:till|until) \d/i;
+const EVENING = /\b(?:tonight|this evening|(?:dark|cold) (?:night|evening))\b/i;
+const ONE_FOR = /(?:^|[.!?…]\s+|\n)one (?:for|to)\b/i;
+// a sentence or a line that starts with an order
+const ORDERS =
+  /(?:^|[.!?…:]\s+|\n)(?:\d+[.)]\s*|[^\p{L}\p{N}\n]{1,4})?(?:check|hold|leave|put|keep|take|look|bring|try|note|ask|pick|add|cut|stop|wear|roll|tie|pop|play|turn|stick|tell|read|choose|rinse|store|pour|print|line|find|pull|wrap|dig|make|go|order|send|do not|don['’]t)\b/iu;
 // "That's the salt." after the fact it explains
 const THATS = /(?:^|[.!?…]\s+|\n)that['’]s\b/i;
 const EXPLAINS = /\b(?:because|so|which|that['’]s)\b/i;
@@ -599,7 +611,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   }
 
   const giving = ideas.filter((i) => i.gives).length;
-  if (ideas.length >= 6 && giving < ideas.length * GIVING) add('month', `${giving} of ${ideas.length} ideas give the reader something to use, answer, book or look forward to; aim for ${Math.ceil(MONTH_IDEAS * GIVING)} of ${MONTH_IDEAS}`);
+  if (!past.length && ideas.length >= 6 && giving < ideas.length * GIVING) add('month', `${giving} of ${ideas.length} ideas give the reader something to use, answer, book or look forward to; aim for ${Math.ceil(MONTH_IDEAS * GIVING)} of ${MONTH_IDEAS}`);
 
   const parts = new Set(ideas.map((i) => i.time));
   if (ideas.length >= 6 && parts.size < 3) add('month', `everything goes out in the ${[...parts].join(' or the ')}`);
@@ -609,9 +621,6 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   if (tips.length > enoughTips) add('month', `${tips.length} ideas are advice; ${enoughTips} are enough`);
   const anyones = tips.filter((i) => !about.includes(i));
   if (anyones.length) add('month', `advice that starts from nothing this business does, sells or knows: ${anyones.map((i) => i.id).join(', ')}`);
-  // a page of nothing but tips and services is a manual
-  const life = ideas.filter((i) => i.kind === 'people' || i.kind === 'chat');
-  if (forHelp && ideas.length >= MONTH_IDEAS && life.length < LIFE) add('month', `${life.length} ideas are about people or only for talking; at least ${LIFE} keep a page of help worth following`);
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
   }
@@ -635,12 +644,30 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     .filter((x) => x.count > 2);
   for (const { phrase, count } of worn) add('month', `"${phrase}" is in ${count} ideas`);
 
+  // a turn of phrase of ours, post after post, that nobody there would type
+  const known = [...rules.facts.map((f) => f.value), ...past.map((p) => p.text)].map((t) => ` ${wordsOf(t).join(' ')} `).join('|');
+  const runs = new Map<string, number>();
+  for (const idea of ideas) {
+    const said = idea.posts.flatMap((p) => sentences(withoutTags(p.text))).flatMap((sentence) => {
+      const w = wordsOf(sentence);
+      return w.slice(2).map((x, i) => `${w[i]} ${w[i + 1]} ${x}`);
+    });
+    for (const run of new Set(said)) runs.set(run, (runs.get(run) || 0) + 1);
+  }
+  const ours = [...runs].filter(([run, count]) => count > 2 && !known.includes(` ${run} `));
+  for (const [run, count] of ours) {
+    // "in from 12" is the end of "we're in from"
+    if (ours.some(([other]) => other !== run && other.endsWith(` ${run.split(' ').slice(0, 2).join(' ')}`))) continue;
+    add('month', `"${run}" is in ${count} ideas${past.length ? ' and in none of its own posts' : ''}`);
+  }
+
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
     for (const f of factsOf(idea.factIds.slice(0, 1), rules).filter((f) => f.field !== SEASONAL_FIELD)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
   }
   for (const [id, by] of uses) {
-    if (by.length > 2) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
+    // a page with posts of its own says its main thing again and again
+    if (by.length > (past.length ? 4 : 2)) add('month', `${by.join(', ')} all lead with the same fact (${id})`);
     const [first, second] = by.map((x) => ideas.find((i) => i.id === x)!);
     const fact = factsOf([id], rules)[0];
     // a day that is nearly here is a reason to say it again
@@ -715,6 +742,10 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
     often('talk about "someone", "everybody" or "nobody"', 1 / 6, (p) => STAND_INS.test(p));
     often('join what they say with "so"', 1 / 5, (p) => JOINED_WITH_SO.test(p));
+    often('say when somebody is in or open', 1 / 6, (p) => OPEN_TIMES.test(p));
+    often('are about tonight or the evening', 1 / 6, (p) => EVENING.test(p));
+    often('have a sentence that starts "One for" or "One to"', 1 / 10, (p) => ONE_FOR.test(p));
+    if (!info.videoOnly) often('tell the reader what to do', 1 / 3, (p) => ORDERS.test(p));
     often('explain what they have just said with a sentence that starts "That’s"', 1 / 10, (p) => THATS.test(p));
     if (!info.videoOnly) often('are over 80 words with no steps or list in them', 1 / 4, (p) => wordsOf(withoutTags(p)).length > 80 && !LISTED.test(p));
     for (const p of posts.filter((x) => isHeadline(x.text, names))) add(p.key, 'is typed like a headline, with no article to click');
@@ -760,6 +791,19 @@ export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
       posts: idea.posts.filter((p) => !keys.has(pieceKey(idea, p.platform))),
     }))
     .filter((idea) => idea.posts.length),
+});
+
+// What the posts say that the business never told us goes with the idea's
+// advice, which the owner reads before they approve, and is said there once.
+export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
+  ...month,
+  ideas: month.ideas.map((idea) => ({
+    ...idea,
+    advice: outside
+      .filter((o) => o.key === idea.id || o.key.startsWith(`${idea.id}:`))
+      .map((o) => o.says.trim())
+      .reduce((said, says) => (!says || (said && shareOfWords(says, said) > 0.6) ? said : `${said} ${says}`.trim()), idea.advice),
+  })),
 });
 
 const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];

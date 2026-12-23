@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
-import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_STAPLES, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, staplesFor, timeOfPost, timesFor } from './month.plan';
+import { datesFor, mixFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_STAPLES, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, staplesFor, timeOfPost, timesFor } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput, MonthNewsInput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, newsSchema, planSchema } from './makers/anthropic.month.maker';
@@ -120,7 +120,14 @@ describe('the switch and the channels', () => {
     for (const staple of MONTH_STAPLES) expect((staplesFor('ninepenny', input.from).includes(staple) ? open : left).includes(staple)).toBe(true);
     for (const { time } of timesFor('ninepenny')) expect(brief).toContain(`(about ${time}, `);
     const own = Array.from({ length: 8 }, (_, n) => `Round number ${n} is done and the van is full of leaves again.`);
-    expect(planBrief({ ...input, pastPosts: theirs(own) })).toMatch(/Start with their page\. Sort their earlier posts/);
+    const theirsToo = planBrief({ ...input, pastPosts: theirs(own) });
+    expect(theirsToo).toMatch(/Start with their page\. Sort their earlier posts/);
+    // how much advice and good company: their own share, or one of our choosing
+    const said = /ideas? (?:is|are) advice \("useful" or "answer"\) and/;
+    expect(brief).toMatch(said);
+    expect(theirsToo).not.toMatch(said);
+    expect(theirsToo).toMatch(/Count the tips, the jokes and the questions among their posts/);
+    for (const key of ['advice', 'company'] as const) expect(new Set(Array.from({ length: 60 }, (_, n) => mixFor(`org${n}`)[key]))).toEqual(new Set([1, 2, 3]));
     // its id is ours, and no model sees it
     expect(brief + businessBlock(input)).not.toContain('ninepenny');
   });
@@ -618,16 +625,44 @@ describe('what makes a page dull', () => {
     expect(wrote(() => 'The van that’s outside is ours.')).not.toMatch(/starts "That’s"/);
   });
 
-  it('wants a page of help to have some life in it, and its own advice', () => {
-    const fourteen = (kindOf: (n: number) => MonthIdea['kind'], factIds: string[]) =>
-      month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: kindOf(n), factIds, posts: [{ ...post(`${name} on the roof.`), factIds }] })));
-    const found = (people: number, r: MonthRules = rules, followedFor: Month['followedFor'] = 'help') =>
-      soft({ ...fourteen((n) => (n < people ? 'people' : 'useful'), ['services.0']), followedFor }, r).join('\n');
-    expect(found(3)).toMatch(/3 ideas are about people or only for talking; at least 4/);
-    expect(found(4)).not.toMatch(/about people or only for talking/);
-    expect(found(0, rules, 'company')).not.toMatch(/about people or only for talking/);
-    expect(soft(fourteen(() => 'useful', [])).join('\n')).toMatch(/advice that starts from nothing this business does, sells or knows: i10, .*i23/);
-    expect(found(4)).not.toMatch(/starts from nothing/);
+  it('counts what gave our pages away side by side, unless their own page does it', () => {
+    const wrote = (text: (name: string, n: number) => string, own: string[] = []) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(text(name, n))] }))), { ...rules, pastPosts: theirs(own) }).join('\n');
+    const plain = (name: string) => `${name} on the roof.`;
+    const tail = (many: number, line: string) => (name: string, n: number) => (n < many ? `${plain(name)} ${line}` : plain(name));
+    for (const [many, line, told] of [
+      [3, 'Open till 9.', /3 of 14 posts on facebook say when somebody is in or open/],
+      [3, 'Usual hours, 10am - 4pm.', /3 of 14 posts on facebook say when somebody is in or open/],
+      [3, 'We’re in from 12 tomorrow.', /3 of 14 posts on facebook say when somebody is in or open/],
+      [3, 'Look up tonight.', /3 of 14 posts on facebook are about tonight or the evening/],
+      [2, 'One for the weekend.', /2 of 14 posts on facebook have a sentence that starts "One for"/],
+      [5, 'Check the gutters.', /5 of 14 posts on facebook tell the reader what to do/],
+    ] as const) {
+      expect(wrote(tail(many, line))).toMatch(told);
+      expect(wrote(tail(many - 1, line))).not.toMatch(told);
+      expect(wrote(tail(many, line), NAMES.map((name) => `${plain(name)} ${line}`))).not.toMatch(told);
+    }
+    // not every "in", "one" or "check" is one of them
+    expect(wrote(tail(14, 'The one for the shed is in at 30C, a 2-3 bed job. We check them all.'))).not.toMatch(/in or open|starts "One for"|tell the reader/);
+  });
+
+  it('counts a turn of phrase that none of its own posts would use', () => {
+    const wrote = (line: string, own: string[] = [], many = 3) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(n < many ? `${name} on the roof. ${line}` : `${name} on the roof.`)] }))), { ...rules, pastPosts: theirs(own) }).join('\n');
+    const own = NAMES.map((name) => `${name} on the roof.`);
+    // one flag for one turn of phrase, however many words it runs to
+    expect(wrote('Kettle is on already, pet.', own).match(/is in 3 ideas and in none of its own posts/g)).toHaveLength(1);
+    expect(wrote('Kettle is on already, pet.', own)).toMatch(/"kettle is on" is in 3 ideas and in none of its own posts/);
+    expect(wrote('Kettle is on already, pet.')).toMatch(/"kettle is on" is in 3 ideas\n/);
+    expect(wrote('Kettle is on already, pet.', own, 2)).not.toMatch(/kettle/);
+    expect(wrote('Kettle is on already, pet.', [...own.slice(1), 'Kettle is on already, pet.'])).not.toMatch(/is in 3 ideas/);
+  });
+
+  it('wants advice to start from the business', () => {
+    const fourteen = (factIds: string[]) =>
+      soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: 'useful', factIds, posts: [{ ...post(`${name} on the roof.`), factIds }] })))).join('\n');
+    expect(fourteen([])).toMatch(/advice that starts from nothing this business does, sells or knows: i10, .*i23/);
+    expect(fourteen(['services.0'])).not.toMatch(/starts from nothing/);
   });
 
   it('says when a post is missing, or a channel is left short', () => {
@@ -918,6 +953,33 @@ describe('our own steps', () => {
     ]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook', 'i01', 'month']);
+  });
+
+  it('shows the owner, once, what the posts say that came from neither them nor the plan', async () => {
+    const outside = [
+      { key: 'i01:facebook', says: 'Green streaks on a wall are algae.' },
+      { key: 'i01:picture', says: 'The green streaks on a wall are algae.' },
+      { key: 'i01', says: 'Cast iron gutters were common before 1950.' },
+    ];
+    const steps = (changes: object[], again: object[] = []) => [
+      { ...plan, ideas: [{ ...plan.ideas[0], advice: 'Look up when it rains.' }] },
+      written('Green streaks mean it is full.'), { problems: [], outside }, { changes },
+      ...(changes.length ? [{ problems: [], outside: again }] : []), { drawings: [] }, { drawings: [] },
+    ];
+    const made = async (list: unknown[]) => {
+      const { stream, client } = answers(list);
+      const out = await new AnthropicMonthMaker(client).make(input);
+      // it isn't something for the editor to put right, or a doubt
+      expect(stream.mock.calls[3][0].messages[0].content).not.toContain('algae');
+      expect(out.doubts.filter((d) => d.hard)).toEqual([]);
+      return out.month.ideas[0].advice;
+    };
+    expect(await made(steps([]))).toBe('Look up when it rains. Green streaks on a wall are algae. Cast iron gutters were common before 1950.');
+    // what a changed post no longer says goes, and what it now says is added
+    const change = { key: 'i01:facebook', text: 'Look up at your gutters tonight.', cards: [] };
+    expect(await made(steps([change], [{ key: 'i01:facebook', says: 'Rain is heaviest in January.' }]))).toBe(
+      'Look up when it rains. The green streaks on a wall are algae. Cast iron gutters were common before 1950. Rain is heaviest in January.'
+    );
   });
 
   it('never starts a call its budget can’t pay for', async () => {
