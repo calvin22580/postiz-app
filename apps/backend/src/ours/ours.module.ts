@@ -31,6 +31,7 @@ import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
+import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -184,6 +185,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: OpenAiHelpersGuard,
+    },
+    // Team invitations are off unless OURS_TEAM_INVITES=true
+    {
+      provide: APP_GUARD,
+      useClass: TeamInvitesGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

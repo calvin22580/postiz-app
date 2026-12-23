@@ -28,6 +28,7 @@ import { Provider } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import * as Sentry from '@sentry/nestjs';
 import { newOwnerLanding } from '@gitroom/nestjs-libraries/ours/plans/plans.config'; // OURS (2026-12-22): where a new owner lands
+import { signInRefusal } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable'; // OURS (2026-12-23): only words written for the visitor
 import { FarcasterProvider } from '@gitroom/nestjs-libraries/integrations/social/farcaster.provider';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
@@ -136,7 +137,7 @@ export class AuthController {
         ...track,
       });
     } catch (e: any) {
-      response.status(400).type('text/plain').send(e.message);
+      response.status(400).type('text/plain').send(signInRefusal(e)); // OURS (2026-12-23)
     }
   }
 
@@ -206,7 +207,7 @@ export class AuthController {
         login: true,
       });
     } catch (e: any) {
-      response.status(400).type('text/plain').send(e.message);
+      response.status(400).type('text/plain').send(signInRefusal(e)); // OURS (2026-12-23)
     }
   }
 
@@ -312,7 +313,7 @@ export class AuthController {
     } catch (e: any) {
       return {
         success: false,
-        message: e.message,
+        message: signInRefusal(e), // OURS (2026-12-23)
       };
     }
   }

@@ -3,7 +3,7 @@
 // Needs the stack running without NEXT_PUBLIC_DEFAULT_LOCALE,
 // NEXT_PUBLIC_DEFAULT_TIMEZONE or NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS set.
 import { test, expect } from '@playwright/test';
-import { signUp } from './helpers';
+import { BACKEND, signUp } from './helpers';
 
 test.use({ locale: 'en-US', timezoneId: 'America/New_York' });
 
@@ -59,7 +59,15 @@ test('settings hide the developer screens', async ({ page }) => {
   await signUp(page);
   await page.goto('/settings');
   await expect(page.getByText('Global Settings').first()).toBeVisible();
-  await expect(page.getByText('Teams', { exact: true }).first()).toBeVisible();
+  // Off unless OURS_TEAM_INVITES=true, also by a direct link, and the server
+  // refuses an invitation too.
+  await expect(page.getByText('Teams', { exact: true })).toHaveCount(0);
+  const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+  const invited = await page.request.post(`${BACKEND}/settings/team`, {
+    headers: { auth },
+    data: { email: 'colleague@example.invalid', role: 'USER', sendEmail: false },
+  });
+  expect(invited.status()).toBe(503);
   await expect(page.getByText('Agents / Dev')).toHaveCount(0);
   // Apps stays, showing only Approved Apps (where customers revoke access).
   await page.getByText('Apps', { exact: true }).first().click();
@@ -67,7 +75,10 @@ test('settings hide the developer screens', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Approved Apps' })).toHaveCount(0);
   await expect(page.locator('a[href*="docs.postiz.com"]')).toHaveCount(0);
 
-  // A direct link to the tab falls back to Global Settings.
+  // A direct link to a hidden tab falls back to Global Settings.
+  await page.goto('/settings?tab=teams');
+  await expect(page.getByText('Global Settings').first()).toBeVisible();
+  await expect(page.getByText('Add another member')).toHaveCount(0);
   await page.goto('/settings?tab=agents');
   await expect(page.getByText('Global Settings').first()).toBeVisible();
   await expect(page.getByText('docs.postiz.com')).toHaveCount(0);

@@ -4,6 +4,7 @@
 import { createElement as h } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
 import { keyboardButton } from './keyboard.choice';
 
 const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn(), closeCurrent: vi.fn() }));
@@ -493,7 +494,7 @@ describe('Settings sections (R04-004)', () => {
   const user = { tier: { current: 'STANDARD', team_members: true, autoPost: true }, role: 'ADMIN' } as any;
 
   it('makes every section a Tab stop that Space or Enter opens', () => {
-    render(h(UserContext.Provider, { value: user, children: h(SettingsPopup) }));
+    render(h(VariableContextComponent, { isGeneral: true, teamInvites: true } as any, h(UserContext.Provider, { value: user, children: h(SettingsPopup) })));
     const teams = screen.getByRole('button', { name: 'Teams' });
     expect(teams.tabIndex).toBe(0);
     expect(screen.getByRole('button', { name: 'Global Settings' }).getAttribute('aria-pressed')).toBe('true');

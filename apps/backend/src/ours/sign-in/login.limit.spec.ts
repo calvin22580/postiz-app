@@ -35,7 +35,8 @@ import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TRIAL_ATTEMPT } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
 import { LoginLimitService, loginLimits } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
-import { LOGIN_UNAVAILABLE, LoginLimitInterceptor, TOO_MANY_LOGINS } from './login.limit.interceptor';
+import { LOGIN_UNAVAILABLE } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable';
+import { LoginLimitInterceptor, TOO_MANY_LOGINS } from './login.limit.interceptor';
 
 // TRIAL_ATTEMPT as one atomic step: counts only when every key has room.
 const counters = new Map<string, number>();

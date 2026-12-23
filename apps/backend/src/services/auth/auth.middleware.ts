@@ -9,6 +9,7 @@ import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/excep
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
+import { refuseWhileAway } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable'; // OURS (2026-12-23)
 
 export const removeAuth = (res: Response) => {
   res.cookie('auth', '', {
@@ -243,6 +244,7 @@ export class AuthMiddleware implements NestMiddleware {
         paymentId: setOrg.paymentId,
       });
     } catch (err) {
+      if (refuseWhileAway(err, res)) return; // OURS (2026-12-23): our database being away signs nobody out
       throw new HttpForbiddenException();
     }
     next();

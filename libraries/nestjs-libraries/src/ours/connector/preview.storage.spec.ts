@@ -141,9 +141,11 @@ it.skipIf(!socket)('PostgreSQL allows ordinary sharing and replies before and af
   const link = root.id + '/comments';
   const shared = await call(root.id);
   expect(shared.data).toEqual([expect.objectContaining({ id: root.id }), expect.objectContaining({ id: reply.id })]);
-  for (const field of [hidden.id, other.id, 'childrenPost', 'batchId', 'automationId', 'token']) {
+  for (const field of [hidden.id, other.id, 'token']) {
     expect(JSON.stringify(shared.data)).not.toContain(field);
   }
+  const fields = ['id', 'organizationId', 'creationMethod', 'content', 'image', 'publishDate'];
+  expect((shared.data as object[]).map(post => Object.keys(post).sort())).toEqual([[...fields, 'integration'].sort(), [...fields].sort()]);
   const saved = await call(link, { ...note, postId: reply.id });
   expect(saved.status).toBe(201);
   expect((await call(link)).data).toEqual({ comments: [expect.objectContaining({ content: note.content, postId: reply.id })] });

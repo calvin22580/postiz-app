@@ -149,7 +149,7 @@ export class PublicController {
     // public preview
     // OURS (2026-12-15): only return rows cleared by the shared preview policy.
     return (await this._postsService.getPublicPreview(id)).map(
-      ({ batchId, automationId, ...p }) => ({
+      (p) => ({ // OURS (2026-12-23): the shared policy reads only what the page shows
         ...p,
         ...(p.integration
           ? {
