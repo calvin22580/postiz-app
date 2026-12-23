@@ -44,6 +44,8 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   posts: [{ platform: 'facebook', text: 'Green streaks down the wall under a gutter mean water is going over the edge.', factIds: ['services.0'] }],
   ...over,
 });
+// fourteen things found in a gutter
+const NAMES = ['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap', 'Twigs', 'Grit', 'Feathers', 'Slates', 'Acorns', 'Snow'];
 const month = (...ideas: MonthIdea[]): Month => ({ followedFor: 'company', voice: [], ideas, drawings: [], questions: [] });
 // their own earlier posts, from one channel or from nobody knows where
 const theirs = (texts: string[], platform?: MonthPlatform) => texts.map((text) => ({ text, platform }));
@@ -408,7 +410,7 @@ describe('what makes a page dull', () => {
     const brief = businessBlock({ ...input, pastPosts });
     expect(brief).toContain(`<post number="4">${pastPosts[3].text}</post>`);
     expect(brief).toContain(`Models: posts ${models.join(', ')} run`);
-    expect(brief).toMatch(/each is used once\./);
+    expect(brief).toMatch(/each is used at most 2 times\./);
     expect(businessBlock({ ...input, pastPosts: pastPosts.slice(0, 7) })).toMatch(/each is used at most 3 times\./);
     expect(businessBlock(input)).toMatch(/Models: none/);
 
@@ -419,6 +421,7 @@ describe('what makes a page dull', () => {
         idea({ id: 'i01', day: 0, like: 9, posts: words(49) }),
         idea({ id: 'i02', day: 2, like: 4, posts: words(24) }),
         idea({ id: 'i03', day: 4, like: 9, posts: words(50) }),
+        idea({ id: 'i07', day: 12, like: 9, posts: words(30) }),
         idea({ id: 'i04', day: 6, like: 16, posts: words(27) }),
         idea({ id: 'i05', day: 8, posts: words(20) }),
         idea({ id: 'i06', day: 10, like: 1, posts: words(20) })
@@ -427,7 +430,7 @@ describe('what makes a page dull', () => {
     ).filter((p) => /typed like/.test(p));
     expect(found).toEqual([
       'month: i05, i06 don\'t say which of the models they are typed like',
-      'month: i01, i03 are all typed like earlier post 9',
+      'month: i01, i03, i07 are all typed like earlier post 9',
       'i03:facebook: has 50 words; earlier post 9, which it is typed like, has 30',
       'i04:facebook: has 27 words; earlier post 16, which it is typed like, has 70',
     ]);
@@ -461,49 +464,81 @@ describe('what makes a page dull', () => {
   });
 
   it('holds a page to the length of its own posts only where it was counted, and only when people follow it for company', () => {
-    const own = Array.from({ length: 10 }, (_, n) => `Window ${n} is clean again`);
+    const own = Array.from({ length: 10 }, (_, n) => `Window ${n} is clean again! 🪟`);
     const ideas = Array.from({ length: 8 }, (_, n) => {
-      const text = (about: string) => `${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} in the gutter ${about} sit there all winter. Then the water comes over the front, and the wall behind it stays wet until March.`;
+      const text = (about: string) => `${NAMES[n]} in the gutter ${about} sit there all winter. Then the water comes over the front, and the wall behind it stays wet until March.`;
       return idea({ id: `i0${n + 1}`, day: n * 3, like: n + 1, posts: [post(text('that nobody sees'), 'bluesky'), post(text('above your door'), 'instagram')] });
     });
     const found = (followedFor: Month['followedFor'], from?: MonthPlatform) =>
-      soft({ ...month(...ideas), followedFor }, { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: theirs(own, from) }).filter((p) => /words or fewer|typed like, has/.test(p)).join('\n');
+      soft({ ...month(...ideas), followedFor }, { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: theirs(own, from) }).filter((p) => /words or fewer|typed like, has|an emoji/.test(p)).join('\n');
     expect(found('company')).toMatch(/0 of 8 posts on bluesky are 12 words or fewer[^]*0 of 8 posts on instagram are 12 words or fewer/);
     expect(found('company', 'bluesky')).toMatch(/i01:bluesky: has 27 words/);
     expect(found('company', 'bluesky')).toMatch(/on bluesky are 12 words or fewer/);
-    expect(found('company', 'bluesky')).not.toMatch(/instagram/);
-    expect(found('help', 'bluesky')).toBe('');
-    // the brief says where each count comes from
+    expect(found('company', 'bluesky')).not.toMatch(/i01:instagram|instagram are 12 words/);
+    expect(found('help', 'bluesky')).not.toMatch(/words/);
+    // how lively they are goes with them to every channel
+    expect(found('help', 'bluesky')).toMatch(/0 of 8 posts on instagram have an emoji; 10 of 10 of its own do/);
+  });
+
+  it('tells the writer where each count comes from, and never loses them all', () => {
+    const own = Array.from({ length: 10 }, (_, n) => `Window ${n} is clean again`);
     const brief = businessBlock({ ...input, pastPosts: [...theirs(own, 'bluesky'), ...theirs(own.slice(0, 6).map((t) => `${t} ✨`), 'instagram')] });
     expect(brief).toMatch(/on Bluesky, 0 of 10 have an emoji[^]*on Instagram, 6 of 6 have an emoji/);
     expect(brief).toContain('<post number="11" channel="instagram">');
+    const ours = NAMES.slice(0, 6).map((name, n) => idea({ id: `i0${n + 1}`, day: n * 3, posts: [post(`${name} in the gutter.`, 'instagram')] }));
+    const both = [...theirs(own, 'bluesky'), ...theirs(own.slice(0, 6).map((t) => `${t} ✨`), 'instagram')];
+    expect(soft(month(...ours), { ...rules, pastPosts: both }).join()).toMatch(/0 of 6 posts on instagram have an emoji; 6 of 6 of its own do/);
+    // too few on any one channel are counted together
+    expect(habitsOf([...theirs(own.slice(0, 5), 'bluesky'), ...theirs(own.slice(5), 'instagram')])).toContain('0 of 10 have an emoji');
   });
 
   it('wants the useful part in the words when people follow a business for help', () => {
-    const ideas = (gives: string) =>
-      Array.from({ length: 8 }, (_, n) => idea({ id: `i0${n + 1}`, day: n * 3, gives: n < 4 ? 'a thing to try' : gives, posts: [post(`${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} in the gutter again.`)] }));
-    const found = (followedFor: Month['followedFor'], gives = '') => soft({ ...month(...ideas(gives)), followedFor }).join('\n');
-    expect(found('help')).toMatch(/8 of 8 posts on facebook are 12 words or fewer, and people come to this page for the useful part/);
-    expect(found('company')).not.toMatch(/words or fewer/);
-    expect(found('company')).toMatch(/4 of 8 ideas give the reader something/);
-    expect(found('company', 'a price')).not.toMatch(/give the reader something/);
+    const ideas = (giving: number, short: number, words = (n: number) => `${NAMES[n]} in the gutter again.`) =>
+      NAMES.map((name, n) =>
+        idea({ id: `i${10 + n}`, day: n * 2, gives: n < giving ? 'a thing to try' : '', posts: [post(n < short ? words(n) : `${name} in the gutter again, so have a look up at it from the pavement the next time it rains.`)] })
+      );
+    const found = (m: MonthIdea[], followedFor: Month['followedFor'] = 'help', r = rules) => soft({ ...month(...m), followedFor }, r).join('\n');
+    expect(found(ideas(14, 4))).toMatch(/4 of 14 posts on facebook are 12 words or fewer, and people come to this page for the useful part/);
+    expect(found(ideas(14, 3))).not.toMatch(/words or fewer/);
+    expect(found(ideas(14, 4), 'company')).not.toMatch(/words or fewer/);
+    // however short their own posts are
+    expect(found(ideas(14, 4), 'help', { ...rules, pastPosts: theirs(NAMES.map((name) => `${name} again, up on the roof`)) })).toMatch(/people come to this page for the useful part/);
+    expect(found(ideas(7, 0))).toMatch(/7 of 14 ideas give the reader something to use, answer, book or look forward to; aim for 8 of 14/);
+    expect(found(ideas(8, 0))).not.toMatch(/give the reader something/);
+  });
+
+  it('counts a price and a way to get in touch apart', () => {
+    const facts14 = [...facts, { id: 'price.0', field: 'price', label: 'Price', value: 'A gutter clear is £60' } as MonthFact];
+    const found = (words: string, times: number, followedFor: Month['followedFor']) =>
+      soft({ ...month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} in the gutter${n < times ? words : ''}.`)] }))), followedFor }, { ...rules, facts: facts14 }).join('\n');
+    expect(found(', cleared for £60', 9, 'help')).not.toMatch(/give a price/);
+    expect(found(', cleared for £60', 10, 'help')).toMatch(/10 of 14 posts on facebook give a price/);
+    expect(found(', cleared for £60', 8, 'company')).toMatch(/8 of 14 posts on facebook give a price/);
+    expect(found(' again? 01632 960418', 5, 'help')).toMatch(/5 of 14 posts on facebook give a way to get in touch/);
+    expect(found(' again? 01632 960418', 4, 'help')).not.toMatch(/give a way to get in touch/);
   });
 
   it('asks for a last day to be mentioned twice', () => {
-    const ends = (trueUntil: string) => ({ ...rules, facts: [...facts, { id: 'event.0', field: 'event', label: 'Event', value: 'Open morning at the yard', trueUntil } as MonthFact] });
-    const told = (times: number) => month(...Array.from({ length: times }, (_, n) => idea({ id: `i0${n + 1}`, day: n * 4, factIds: ['event.0'] })));
-    expect(soft(told(1), ends('2027-01-20')).join()).toMatch(/event\.0 ends on 2027-01-20, and only i01 mentions it/);
-    expect(soft(told(2), ends('2027-01-20')).join()).not.toMatch(/mentions it/);
-    // the end of the season is too far off to hurry anybody
-    expect(soft(told(1), ends('2027-04-30')).join()).not.toMatch(/mentions it/);
+    const ends = (trueUntil: string, trueFrom?: string) => ({ ...rules, facts: [...facts, { id: 'event.0', field: 'event', label: 'Event', value: 'Open morning at the yard', trueUntil, trueFrom } as MonthFact] });
+    const told = (times: number) => month(...[0, 1, 2].map((n) => idea({ id: `i0${n + 1}`, day: n * 4, factIds: n < times ? ['event.0'] : [] })));
+    const found = (times: number, r: MonthRules) => soft(told(times), r).filter((p) => /mentions it/.test(p));
+    expect(found(1, ends('2027-01-20')).join()).toMatch(/event\.0 ends on 2027-01-20, and only i01 mentions it/);
+    expect(found(0, ends('2027-01-20')).join()).toMatch(/and no idea mentions it/);
+    expect(found(2, ends('2027-01-20'))).toEqual([]);
+    // over before anybody could act, too far off to hurry them, or small enough to be told once
+    for (const r of [ends('2027-01-06'), ends('2027-02-08'), ends('2027-01-20', '2027-01-04')]) expect(found(1, r)).toEqual([]);
+    expect(found(1, ends('2027-02-07'))).toHaveLength(1);
   });
 
-  it('knows a post that was turned down before, in nearly the same words', () => {
-    const refused = [{ text: 'Pour a kettle over the frozen gutter and it will clear by lunch.', why: 'a kettle on a ladder is dangerous' }];
-    const found = (text: string) => soft(month(idea({ posts: [post(text)] })), { ...rules, refused }).join();
-    expect(found('Pour a kettle over the frozen gutter and wait.')).toMatch(/i01:facebook: says much the same as a post that was turned down: a kettle on a ladder is dangerous/);
-    expect(found('Green streaks down the wall mean the gutter is full.')).not.toMatch(/turned down/);
-    expect(businessBlock({ ...input, refused })).toContain('<post why="a kettle on a ladder is dangerous">Pour a kettle');
+  it('knows a post that was turned down before, wherever its words turn up', () => {
+    const refused = [{ text: 'Pour a kettle over the frozen gutter and it will clear by lunch. #gutters', why: 'a kettle on a ladder is "dangerous"' }];
+    const found = (text: string, picture = card('')) => monthProblems(month(idea({ posts: [post(text)], picture })), { ...rules, refused }).filter((p) => /turned down/.test(p.problem)).map((p) => [p.key, p.hard]);
+    expect(found('Pour a kettle over the frozen gutter and wait.')).toEqual([['i01:facebook', false]]);
+    expect(found('Ice up there? Pour a kettle over the frozen gutter and it will clear by lunch.')).toEqual([['i01:facebook', true]]);
+    expect(found('Green streaks down the wall.', card('Pour a kettle over the frozen gutter', { points: ['It will clear by lunch'] }))).toEqual([['i01:picture', true]]);
+    // a few ordinary words in common are nothing
+    expect(found('A frozen gutter and it will clear by itself, when the sun is out.')).toEqual([]);
+    expect(businessBlock({ ...input, refused: [{ text: 'a <b> kettle', why: 'say "no" <now>' }] })).toContain('<post why="say no now">a b kettle</post>');
   });
 
   it('lets something small that happened go to one channel only', () => {
@@ -624,12 +659,15 @@ describe('our own steps', () => {
 
   it('carries an idea’s time, model and channels from the plan to every later step', async () => {
     const pastPosts = Array.from({ length: 8 }, (_, n) => `Round number ${n} is done and the van is full of leaves again.`);
-    const small = { ...plan, ideas: [{ ...plan.ideas[0], time: 'evening', like: 3, platforms: ['instagram'] }] };
+    const small = { ...plan, followedFor: 'company', ideas: [{ ...plan.ideas[0], time: 'evening', like: 3, gives: 'three signs', platforms: ['instagram'] }] };
     const { stream, client } = answers([small, { ...written(''), posts: [post('Green streaks mean it is full.', 'instagram')].map((p) => ({ ...p, idea: 'i01' })) }, { problems: [] }, { changes: [] }, { drawings: [] }, { drawings: [] }]);
     await new AnthropicMonthMaker(client).make({ ...input, pastPosts: theirs(pastPosts) });
     const sent = (step: number) => stream.mock.calls[step][0].messages[0].content;
     expect(sent(1)).toMatch(/i01 \| Monday 4 January 2027, evening \(about 19:40\) \|.*typed like earlier post 3 \|.*channels: instagram \|/);
+    expect(sent(1)).toContain('the reader gets: three signs');
+    for (const step of [1, 3]) expect(sent(step)).toContain('People follow this business for: company');
     for (const step of [2, 3]) {
+      expect(sent(step)).toContain('The reader gets: three signs');
       expect(sent(step)).toMatch(/<idea id="i01" date="Monday 4 January 2027" typed-like="3"/);
     }
   });
@@ -778,10 +816,14 @@ describe('the Managed Agents version', () => {
   it('caps what a session may spend, checks its month like any other, and deletes it', async () => {
     vi.useFakeTimers();
     const { client, deleted } = session();
-    const making = maker(client).make(input);
+    const known = { colour: '#6B3F2A', photos: [{ id: 'photo.0', shows: 'the van' }], pastPosts: theirs(['One of theirs'], 'facebook'), refused: [{ text: 'Not this one', why: 'too grand' }] };
+    const making = maker(client).make({ ...input, ...known });
     await vi.advanceTimersByTimeAsync(15_000);
     const out = await making;
     vi.useRealTimers();
+    // its check knows everything ours does
+    const given = client.beta.files.upload.mock.calls.map(([{ file }]: any) => file).find((f: File) => f.name === 'rules.json');
+    expect(JSON.parse(await given.text())).toEqual({ ...rules, ...known });
     const asked = client.beta.sessions.create.mock.calls[0][0];
     expect(asked.budget.max_list_cost).toEqual({ amount: '150', currency: 'USD' });
     expect(asked.resources.map((r: any) => r.mount_path)).toEqual(['/brief.md', '/rules.json', '/check.cjs']);

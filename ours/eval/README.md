@@ -176,8 +176,8 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 - Try one business with `--only` before all of them. If you have to stop a run, press Ctrl-C once and wait: it ends and deletes the session it is in. When a session couldn't be read, stopped or deleted, the run prints its id, and it has to be deleted by hand in the Claude Console.
 - `--model` and `--check-model`: other models for writing and for the fact check. `managed` uses `--model` only when it makes a new agent.
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
-- `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape the makers hand in) and saves them like any other run. Free.
-- `--businesses`: another file of the same shape. Months about real companies must be written outside the repository with `--out`.
+- `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape `managed` is asked for, with its `followedFor` and each idea's `gives`) and saves them like any other run. Free.
+- `--businesses`: another file of the same shape. It may also give each business's earlier posts (`pastPosts`, a list of `{ "text", "platform" }`) and posts its owner turned down (`refused`, a list of `{ "text", "why" }`). Months about real companies must be written outside the repository with `--out`.
 - `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
 
 To see a month the way its owner would, draw its pictures and videos (free, needs ffmpeg) and open the page it writes:

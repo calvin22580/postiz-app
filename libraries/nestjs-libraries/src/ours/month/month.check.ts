@@ -97,6 +97,11 @@ const cardText = (card: MonthCard) => [card.words, ...card.points].filter(Boolea
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) || [];
 
+const pairsOf = (s: string) => {
+  const w = wordsOf(s);
+  return new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
+};
+
 const sentences = (s: string) => s.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
 
 const withoutTags = (s: string) =>
@@ -122,12 +127,12 @@ const isShort = (post: string) => wordsOf(unsigned(post)).length <= SHORT;
 
 // How a business types, counted in its own earlier posts. Told only to "sound
 // like them", a writer tones down whatever isn't tidy.
-// A voice goes with a business from channel to channel. The rest belongs to
-// the channel it was counted on, and how short a post is also depends on what
-// the business is followed for.
+// How lively its typing is goes with a business from channel to channel. The
+// rest belongs to the channel it was counted on, and how short a post is also
+// depends on what the business is followed for.
 const HABITS: { what: string; has: (post: string) => boolean; tags?: number; voice?: boolean; length?: boolean; onlyTold?: boolean }[] = [
   { what: 'have an emoji', has: (p) => /\p{Extended_Pictographic}/u.test(p), voice: true },
-  { what: 'have a hashtag', has: (p) => /(?:^|\s)#\w/.test(p), tags: 1, voice: true },
+  { what: 'have a hashtag', has: (p) => /(?:^|\s)#\w/.test(p), tags: 1 },
   { what: 'have an exclamation mark', has: (p) => p.includes('!'), voice: true },
   { what: 'ask something in the first line', has: (p) => p.split('\n')[0].includes('?') },
   { what: 'have two or more emoji', has: (p) => (p.match(/\p{Extended_Pictographic}/gu) || []).length > 1 },
@@ -157,14 +162,18 @@ export const modelsOf = (posts: MonthPastPost[] = []) => {
   return Array.from({ length: count }, (_, i) => byLength[Math.floor(((i + 0.5) * byLength.length) / count)].number).sort((a, b) => a - b);
 };
 
-// how many ideas may share a model, when there are fewer than fourteen
-export const ideasPerModel = (models: number[]) => Math.ceil(MONTH_IDEAS / Math.max(1, models.length));
+// how many ideas may share a model: two, because nobody has fourteen earlier
+// posts that all suit this month, and more when there are few models
+export const ideasPerModel = (models: number[]) => Math.max(2, Math.ceil(MONTH_IDEAS / Math.max(1, models.length)));
 
-// Its habits on each channel its posts came from.
-export const habitsOf = (posts: MonthPastPost[] = []) =>
-  [...new Set(posts.map((p) => p.platform))].flatMap((platform) => {
-    const own = posts.filter((p) => p.platform === platform).map((p) => p.text);
-    if (own.length < ENOUGH_POSTS) return [];
+// Its habits on each channel enough of its posts came from, or on all of them
+// together when no channel has enough.
+export const habitsOf = (posts: MonthPastPost[] = []) => {
+  if (posts.length < ENOUGH_POSTS) return [];
+  const from = (platform?: MonthPlatform) => posts.filter((p) => p.platform === platform);
+  const channels = [...new Set(posts.map((p) => p.platform))].filter((platform) => from(platform).length >= ENOUGH_POSTS);
+  return (channels.length ? channels : [undefined]).flatMap((platform) => {
+    const own = (channels.length ? from(platform) : posts).map((p) => p.text);
     const on = platform ? `on ${monthPlatform(platform)?.label || platform}, ` : '';
     const lengths = own.map((p) => p.length).sort((a, b) => a - b);
     return [
@@ -172,6 +181,7 @@ export const habitsOf = (posts: MonthPastPost[] = []) =>
       `${on}half are shorter than ${lengths[Math.floor(lengths.length / 2)]} characters`,
     ];
   });
+};
 
 const factsOf = (ids: string[], rules: MonthRules) =>
   rules.facts.filter((f) => ids.includes(f.id));
@@ -361,10 +371,21 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
   );
 };
 
-const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
+const pieceProblems = (idea: MonthIdea, rules: MonthRules, refused: { said: Set<string>; why: string }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
     problems.push({ key: pieceKey(idea, part), problem, hard });
+
+  // half the words of a post that was turned down is a second try at it, and
+  // nearly all of them is the same post
+  const pieces = [...idea.posts.map((p) => [p.platform, p.text]), [idea.picture ? PICTURE_KEY : VIDEO_KEY, cardsOf(idea).map(cardText).join('\n')]];
+  for (const [part, words] of refused.length ? pieces : []) {
+    const said = pairsOf(words);
+    for (const r of refused) {
+      const again = [...r.said].filter((pair) => said.has(pair)).length / Math.max(1, r.said.size);
+      if (again > 0.5) add(part, `says much the same as a post that was turned down: ${r.why}`, again > 0.8);
+    }
+  }
 
   for (const post of idea.posts) {
     const info = monthPlatform(post.platform);
@@ -441,11 +462,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
 };
 
 const shareOfWords = (a: string, b: string) => {
-  const pairs = (s: string) => {
-    const w = wordsOf(s);
-    return new Set(w.slice(1).map((x, i) => `${w[i]} ${x}`));
-  };
-  const [x, y] = [pairs(a), pairs(b)];
+  const [x, y] = [pairsOf(a), pairsOf(b)];
   const both = [...x].filter((p) => y.has(p)).length;
   return both / Math.max(1, Math.min(x.size, y.size));
 };
@@ -498,7 +515,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
     for (const idea of forHelp ? [] : ideas.filter((i) => models.includes(i.like))) {
       const model = past[idea.like - 1];
       const theirs = wordsOf(unsigned(model.text)).length;
-      for (const p of idea.posts.filter((x) => !monthPlatform(x.platform)!.videoOnly && [undefined, x.platform].includes(model.platform))) {
+      for (const p of idea.posts.filter((x) => !monthPlatform(x.platform)!.videoOnly && (!model.platform || model.platform === x.platform))) {
         const ours = wordsOf(unsigned(p.text)).length;
         // half as long again is still the same kind of post, and so is one
         // that fills a channel with less room
@@ -529,7 +546,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const tells = (i: MonthIdea, f: MonthFact) => [...i.factIds, ...i.posts.flatMap((p) => p.factIds)].includes(f.id);
   for (const f of news) {
     const first = ideas.find((i) => tells(i, f));
-    if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone or can't be announced yet`);
+    if (!first) add('month', `no post uses ${f.id}, the owner's news, which is right only when it is for us alone, can't be announced yet or is in your questions`);
     const start = f.trueFrom! > rules.from ? f.trueFrom! : rules.from;
     if (first && dateOfDay(rules.from, first.day) > dateOfDay(start, 1)) {
       add('month', `${f.id} is the owner's news from ${f.trueFrom}, and is first told on ${dateOfDay(rules.from, first.day)}: too late for something that happened, fine for something on sale`);
@@ -537,9 +554,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   }
 
   // people act on a last day when they have heard about it more than once
-  for (const f of rules.facts.filter((x) => x.trueUntil && x.trueUntil <= dateOfDay(rules.from, MONTH_DAYS + 6))) {
+  for (const f of rules.facts.filter((x) => x.trueUntil && x.trueUntil > dateOfDay(rules.from, 2) && x.trueUntil <= dateOfDay(rules.from, MONTH_DAYS + 6))) {
     const by = ideas.filter((i) => tells(i, f));
-    if (by.length === 1) add('month', `${f.id} ends on ${f.trueUntil}, and only ${by[0].id} mentions it; twice is better if people have to act on it`);
+    // news small enough for one channel is told once
+    if (by.length > 1 || (f.trueFrom && by[0]?.posts.length === 1)) continue;
+    add('month', `${f.id} ends on ${f.trueUntil}, and ${by.length ? `only ${by[0].id}` : 'no idea'} mentions it; twice is better if people have to act on it`);
   }
 
   const giving = ideas.filter((i) => i.gives).length;
@@ -555,18 +574,23 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   }
 
   // the same few words for a service or a place, post after post
-  const everyPost = ideas.flatMap((i) => i.posts.map((p) => wordsOf(p.text).join(' ')));
+  const everyIdea = ideas.map((i) => i.posts.map((p) => wordsOf(p.text).join(' ')).join(' | '));
   const trade: string[] = wordsOf(rules.facts.filter((f) => ['businessName', 'whatTheyDo'].includes(f.field)).map((f) => f.value).join(' '));
   const phrases = new Set(
     rules.facts.filter((f) => ![...REACH_FIELDS, SEASONAL_FIELD, 'businessName', 'whatTheyDo'].includes(f.field)).flatMap((f) => {
-      const w = wordsOf(f.value.replace(EMAILS, ' ').replace(LINKS, ' '));
-      return w.slice(2).map((x, i) => [w[i], w[i + 1], x]).filter((three) => three.some((y) => !trade.includes(y))).map((three) => three.join(' '));
+      const w = f.value.replace(EMAILS, ' ').replace(LINKS, ' ').match(/[\p{L}\p{N}'’]+/gu) || [];
+      return w
+        .slice(2)
+        .map((x, i) => [w[i], w[i + 1], x])
+        // a name can only be said one way
+        .filter((three) => three.some((y) => !trade.includes(y.toLowerCase())) && three.filter((y) => /^\p{Lu}/u.test(y)).length < 2)
+        .map((three) => three.join(' ').toLowerCase());
     })
   );
   const worn = [...phrases]
-    .map((phrase) => ({ phrase, count: everyPost.filter((p) => ` ${p} `.includes(` ${phrase} `)).length }))
-    .filter((x) => x.count > 3);
-  for (const { phrase, count } of worn) add('month', `"${phrase}" is in ${count} posts`);
+    .map((phrase) => ({ phrase, count: everyIdea.filter((p) => ` ${p} `.includes(` ${phrase} `)).length }))
+    .filter((x) => x.count > 2);
+  for (const { phrase, count } of worn) add('month', `"${phrase}" is in ${count} ideas`);
 
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
@@ -596,10 +620,6 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       const copy = posts.slice(0, i).find((p) => shareOfWords(withoutTags(p.text), withoutTags(post.text)) > 0.4);
       if (copy) add(post.key, `says much the same as ${copy.key}`);
     });
-    for (const post of posts) {
-      const refused = (rules.refused || []).find((r) => shareOfWords(withoutTags(r.text), withoutTags(post.text)) > 0.3);
-      if (refused) add(post.key, `says much the same as a post that was turned down: ${refused.why}`);
-    }
     // too much of one thing, unless the business does it as often itself
     const own = (enough(platform) ? onItsOwn(platform) : past).map((p) => p.text);
     const often = (what: string, limit: number, has: (post: string) => boolean) => {
@@ -619,7 +639,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
         add('month', `${ours} of ${posts.length} posts on ${platform} ${what}; ${theirs} of ${own.length} of its own do`);
       }
     }
-    if (forHelp && !info.videoOnly) often(`are ${SHORT} words or fewer, and people come to this page for the useful part`, 1 / 4, isShort);
+    // their own short posts are no excuse here
+    const short = posts.filter((p) => isShort(p.text)).length;
+    if (forHelp && !info.videoOnly && posts.length >= 6 && short > posts.length / 4) {
+      add('month', `${short} of ${posts.length} posts on ${platform} are ${SHORT} words or fewer, and people come to this page for the useful part`);
+    }
     const endings = new Map<string, number>();
     for (const post of posts) {
       const ending = wordsOf(sentences(withoutTags(post.text)).slice(1).pop() || '').slice(0, 2).join(' ');
@@ -638,7 +662,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     often('give a way to get in touch', 1 / 3, (p) => reach.some((r) => p.includes(r)));
-    often('give a price', 1 / 2, (p) => /[£€$]\s?\d/.test(p));
+    often('give a price', forHelp ? 2 / 3 : 1 / 2, (p) => /[£€$]\s?\d/.test(p));
   }
 
   for (const idea of ideas) {
@@ -657,10 +681,10 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   return problems;
 };
 
-export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] => [
-  ...month.ideas.flatMap((idea) => pieceProblems(idea, rules)),
-  ...wholeMonthProblems(month, rules),
-];
+export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] => {
+  const refused = (rules.refused || []).map((r) => ({ said: pairsOf(withoutTags(r.text)), why: r.why })).filter((r) => r.said.size);
+  return [...month.ideas.flatMap((idea) => pieceProblems(idea, rules, refused)), ...wholeMonthProblems(month, rules)];
+};
 
 // Pieces that still break a hard rule are taken out: a post on its own, a
 // picture's words (its drawing or photo stays), or a whole video idea, because
@@ -793,7 +817,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
       };
     });
   return {
-    followedFor: MONTH_FOLLOWED.find((f) => f.key === raw?.followedFor)?.key || 'help',
+    followedFor: MONTH_FOLLOWED.find((f) => f.key === text(raw?.followedFor).toLowerCase())?.key || 'help',
     voice: list(raw?.voice).map((v) => text(v, 200)).filter(Boolean).slice(0, 8),
     ideas,
     drawings: list(raw?.drawings)

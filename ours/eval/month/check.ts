@@ -68,7 +68,7 @@ if (tiles.length) look.push(`To see the cards and video scenes in order, roughly
 for (let i = 0; i < tiles.length; i += A_PAGE) page(`cards-${i / A_PAGE + 1}`, tiles.slice(i, i + A_PAGE), 6, 230, 400);
 console.log(
   [
-    `${month.ideas.length} ideas, ${month.ideas.reduce((n, i) => n + i.posts.length, 0)} posts, ${month.drawings.length} drawings.`,
+    `${month.ideas.length} ideas, ${month.ideas.reduce((n, i) => n + i.posts.length, 0)} posts, ${month.drawings.length} drawings, for a business people follow for ${month.followedFor}.`,
     ...missing,
     ...problems.map((p) => `${p.key}: ${p.problem}${p.hard ? ' (must be put right)' : ''}`),
     ...(problems.length || missing.length ? [] : ['Nothing to put right.']),
