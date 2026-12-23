@@ -418,15 +418,17 @@ describe('late refunds', () => {
       { organizationId: 'refunded', kind: 'refund', reference: 'ch_1', createdAt: new Date(now) },
       { organizationId: 'reminded', kind: 'refund-late', reference: 'asked_reminded', createdAt: new Date(now) },
       { organizationId: 'again', kind: 'refund', reference: 'ch_0', createdAt: new Date(now - 90 * 86_400_000) },
+      { organizationId: 'same', kind: 'refund', reference: 'ch_2', createdAt: new Date(now), invoiceId: 'in_1' },
+      { organizationId: 'other', kind: 'refund', reference: 'ch_3', createdAt: new Date(now), invoiceId: 'in_0' },
     ];
-    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'late'].map((id) => asked(id)), since);
-    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'late']);
+    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'same', 'other', 'late'].map((id) => asked(id)), since);
+    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'other', 'late']);
     expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
       paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, createdAt: { lte: before },
     });
     // a partial refund doesn't count as sent
     expect(oursBillingReview.findMany.mock.calls[1][0].where).toEqual({
-      paymentProvider: 'autumn', kind: { in: ['refund', 'refund-late'] }, organizationId: { in: ['refunded', 'reminded', 'again', 'late'] },
+      paymentProvider: 'autumn', kind: { in: ['refund', 'refund-late'] }, organizationId: { in: ['refunded', 'reminded', 'again', 'same', 'other', 'late'] },
     });
     const none = setupReviews([], []);
     expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);
