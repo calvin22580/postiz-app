@@ -98,6 +98,12 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | 11/12/2026 | 22/12/2026 | `like.read` is asked for only when `DISABLE_X_ANALYTICS` is unset (only the like-count plugs use it, and our deploy turns them off). `sending` names the requests that publish. |
 | `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 12/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. |
 
+### Shared helpers (`libraries/helpers`)
+
+| File | Since | Last changed | What our patch does |
+|------|-------|--------------|---------------------|
+| `libraries/helpers/src/utils/utm.saver.tsx` | 22/12/2026 | 22/12/2026 | Import plus one line at the top of the two effects that saved the first page, the referrer and the campaign tag in the browser: `if (forgetMarketing()) return;` (`libraries/helpers/src/ours/marketing.storage.ts`), which clears old values and saves nothing. |
+
 ### Shared UI (`libraries/react-shared-libraries`)
 
 | File | Since | Last changed | What our patch does |
