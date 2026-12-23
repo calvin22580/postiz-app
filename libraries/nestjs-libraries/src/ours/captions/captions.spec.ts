@@ -459,8 +459,12 @@ const makeService = () => {
     summaries: vi.fn(async (): Promise<any[]> => []),
     photoForPost: vi.fn(async (): Promise<any> => null),
   };
-  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
-  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos };
+  // Hands-off month: its posts bring a picture or video of their own
+  const monthMedia = {
+    render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN })),
+  };
+  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, monthMedia as never);
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, monthMedia };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -1012,6 +1016,50 @@ describe('CaptionService graphics', () => {
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('no graphic');
     repo.getDraft.mockResolvedValue(null);
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('Caption not found');
+  });
+});
+
+describe('CaptionService with a hands-off month', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    weekId: 'm1',
+    monthIdea: 'i03',
+    status: 'PENDING_APPROVAL',
+    platform: 'instagram',
+    scheduledFor: new Date('2030-01-09T18:30:00Z'),
+    text: 'Cut side down on the board.',
+    facts: [],
+    graphicLayout: null,
+    updatedAt: SAVED_AT,
+    ...over,
+  });
+  beforeEach(() => {
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+  });
+  afterEach(() => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+  });
+
+  it('shows a video as a still, and approves the post with the video itself', async () => {
+    const { service, repo, graphics, monthMedia, posts } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    expect((await service.getGraphic('org-1', 'd1')).mime).toBe('image/png');
+    expect((await service.getGraphic('org-1', 'd1', false)).mime).toBe('video/mp4');
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(monthMedia.render).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ monthIdea: 'i03' }), false);
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('mp4'), 'video/mp4');
+    // never one of the week's graphics as well
+    expect(graphics.render).not.toHaveBeenCalled();
+    expect((posts.createPost.mock.calls[0] as unknown as [string, any])[1].posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('leaves the post waiting when its video can’t be made', async () => {
+    const { service, repo, monthMedia, posts } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    monthMedia.render.mockRejectedValue(new Error('no ffmpeg'));
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toBeTruthy();
+    expect(repo.releaseApproval).toHaveBeenCalledOnce();
+    expect(posts.createPost).not.toHaveBeenCalled();
   });
 });
 

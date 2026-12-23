@@ -314,6 +314,8 @@ export class MonthService {
       demo,
       droppedCount: month.droppedCount,
       minLeadMs,
+      // what we couldn't use yet, and the one thing each is waiting for
+      held: plan?.held || [],
       questions: plan?.questions || [],
       doubts: about('month'),
       ideas: (plan?.ideas || []).map((idea) => ({

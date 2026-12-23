@@ -1,0 +1,347 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@prisma/client';
+
+// Upstream modules open database and Temporal connections when loaded.
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ GraphicService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', async (importOriginal) => {
+  const { captionWriterName, storedFact } = await importOriginal<typeof import('../captions/caption.service')>();
+  return { CaptionService: class {}, captionWriterName, storedFact };
+});
+// a finished video takes ffmpeg and half a minute; month.video.spec makes one
+const makeVideo = vi.hoisted(() => vi.fn(async (_: unknown): Promise<Buffer | null> => Buffer.from('mp4')));
+vi.mock('./month.video', () => ({ ideaVideo: makeVideo }));
+
+import { factsFromProfile } from '../captions/caption.plan';
+import { DemoMonthMaker } from './makers/demo.month.maker';
+import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
+import { MonthMediaService } from './month.media.service';
+import { Month, MonthIdea } from './month.plan';
+import { MonthRepository } from './month.repository';
+import { MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
+
+const claims = (...values: string[]) => ({ claims: values.map((value) => ({ value })) });
+const FIELDS = {
+  businessName: claims('Harbour Lane Bakery'),
+  whatTheyDo: claims('A family bakery in Exampletown'),
+  services: claims('Sourdough loaves', 'Celebration cakes to order'),
+  location: claims('Exampletown'),
+};
+const NOW = new Date('2027-01-06T10:00:00Z');
+const usage = { provider: 'anthropic', model: 'claude-opus-5-6', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+const idea = (over: Partial<MonthIdea> = {}): MonthIdea =>
+  ({
+    id: 'i01', day: 1, time: 'midday', kind: 'useful', shape: 'tip', like: 0, title: 'Keep a loaf', format: 'picture', platforms: ['facebook'],
+    factIds: ['services.0'], angle: '', gives: '', advice: '', photoWish: '',
+    picture: { words: 'Keep a loaf', points: [], ordered: false, art: '', photoId: '' }, scenes: [],
+    posts: [{ platform: 'facebook', text: 'Cut side down on the board.', factIds: ['services.0'] }],
+    ...over,
+  }) as MonthIdea;
+const month = (over: Partial<Month> = {}): Month => ({ followedFor: 'help', voice: [], ideas: [idea()], drawings: [], held: [], questions: [], ...over });
+const made = (over: Partial<Month> = {}, doubts: { key: string; problem: string }[] = []) => ({
+  month: month(over), dropped: [], doubts: doubts.map((d) => ({ ...d, hard: false })), usages: [usage], checkUsages: [usage], steps: [],
+});
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', status: 'READY', errorMessage: null, writer: 'anthropic', attempts: 1,
+  plan: month(), doubts: [], droppedCount: 0, startedAt: NOW, ...over,
+});
+
+const makeService = (months: Record<string, unknown>[] = [], profile: unknown = { status: 'READY', fields: FIELDS, updatedAt: NOW }) => {
+  const repo = {
+    getMonths: vi.fn(async () => months),
+    rejectedPosts: vi.fn(async (): Promise<any[]> => []),
+    claimMonth: vi.fn(async (_org: string, monthStart: string, timezone: string): Promise<any> => ({ ...row({ monthStart, timezone, status: 'WRITING' }) })),
+    finishMonth: vi.fn(async (..._: any[]) => true),
+    failMonth: vi.fn(async (..._: any[]) => ({ count: 1 })),
+  };
+  const captions = {
+    show: vi.fn(async (_org: string, week: any): Promise<any> => ({ captions: [], status: week.status, errorMessage: week.errorMessage, demo: false, minLeadMs: 1 })),
+    getGraphic: vi.fn(async (_org: string, _id: string, _still: boolean) => ({ image: Buffer.from('mp4'), mime: 'video/mp4' })),
+  };
+  const usages = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
+  const channels = { getIntegrationsList: vi.fn(async (): Promise<any[]> => []) };
+  const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
+  const plans = { assertActive: vi.fn(async () => undefined) };
+  const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
+  const service = new MonthService(
+    repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
+    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never
+  );
+  return { service, repo, captions, usages, channels, seasonal, plans, memory };
+};
+const claimed = { id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', startedAt: NOW };
+const FACTS = [{ id: 'services.0', field: 'services' as const, label: 'Services', value: 'Sourdough loaves' }];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  vi.stubEnv('OURS_MONTH', 'true');
+  vi.stubEnv('ANTHROPIC_API_KEY', '');
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  makeVideo.mockClear();
+});
+
+describe('starting a month', () => {
+  it('says it is off, and starts nothing, until it is switched on', async () => {
+    vi.stubEnv('OURS_MONTH', undefined);
+    const { service, repo } = makeService();
+    expect(await service.getMonth('org-1')).toEqual({ enabled: false, organizationId: 'org-1', month: null, next: null, usesTemplates: false });
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 404 });
+    expect(repo.getMonths).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing for another business, an unfinished profile or an ended plan', async () => {
+    const { service, repo, plans } = makeService();
+    await expect(service.startWriting('org-1', 'org-2')).rejects.toMatchObject({ status: 409 });
+    await expect(makeService([], null).service.startWriting('org-1', 'org-1')).rejects.toThrow('Set up your business profile');
+    await expect(makeService([], { status: 'READY', fields: { location: claims('Exampletown') } }).service.startWriting('org-1', 'org-1')).rejects.toThrow('Add your business name');
+    plans.assertActive.mockRejectedValueOnce(new Error('Your plan has ended'));
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toThrow('Your plan has ended');
+    expect(repo.claimMonth).not.toHaveBeenCalled();
+  });
+
+  it('writes from the coming Monday, or after the month already written', async () => {
+    expect(nextMonthStart('Europe/London', undefined, NOW)).toBe('2027-01-11');
+    expect(nextMonthStart('Europe/London', { monthStart: '2027-01-04' }, NOW)).toBe('2027-02-01');
+    // a month long gone doesn't hold the next one back
+    expect(nextMonthStart('Europe/London', { monthStart: '2026-09-07' }, NOW)).toBe('2027-01-11');
+
+    const { service, repo } = makeService();
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1', 'org-1');
+    expect(repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-01-11', 'Europe/London', MONTH_ATTEMPTS);
+    expect(service.runWriting).toHaveBeenCalledWith('org-1', expect.objectContaining({ monthStart: '2027-01-11' }), expect.any(Array), expect.any(String), []);
+  });
+
+  it('writes one month at a time, and the next one only when it is nearly due', async () => {
+    const writing = makeService([row({ status: 'WRITING', plan: null })]);
+    await writing.service.startWriting('org-1', 'org-1');
+    expect(writing.repo.claimMonth).not.toHaveBeenCalled();
+
+    const ready = makeService([row({ monthStart: '2027-01-04' })]);
+    await expect(ready.service.startWriting('org-1', 'org-1')).rejects.toThrow('from 22/01/2027');
+    expect((await ready.service.getMonth('org-1')).next).toEqual({ start: '2027-02-01', from: '2027-01-22' });
+    vi.setSystemTime(new Date('2027-01-22T10:00:00Z'));
+    vi.spyOn(ready.service, 'runWriting').mockResolvedValue(undefined);
+    await ready.service.startWriting('org-1', 'org-1');
+    expect(ready.repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-02-01', 'Europe/London', MONTH_ATTEMPTS);
+  });
+
+  it('stops paying for a month that keeps failing', async () => {
+    const failed = row({ status: 'FAILED', attempts: MONTH_ATTEMPTS, plan: null, errorMessage: 'It broke.' });
+    const { service, repo } = makeService([failed]);
+    repo.claimMonth.mockResolvedValue(null);
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toThrow('get in touch');
+    expect((await service.getMonth('org-1')).month).toMatchObject({ canRetry: false, errorMessage: 'It broke.' });
+  });
+
+  it('gives up on one that a restart left half written', async () => {
+    const { service, repo } = makeService([row({ status: 'WRITING', plan: null })]);
+    await service.getMonth('org-1');
+    expect(repo.failMonth).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(NOW.getTime() + 46 * 60 * 1000));
+    await service.getMonth('org-1');
+    expect(repo.failMonth).toHaveBeenCalledWith('org-1', 'm1', NOW, expect.stringContaining('took too long'));
+  });
+});
+
+describe('writing a month', () => {
+  it('saves every post as a draft waiting for approval, at its own time', async () => {
+    const { service, repo } = makeService();
+    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', [], new DemoMonthMaker());
+    const [orgId, id, startedAt, body] = repo.finishMonth.mock.calls[0];
+    expect([orgId, id, startedAt, body.writer]).toEqual(['org-1', 'm1', NOW, 'demo']);
+    expect(body.plan.ideas.length).toBeGreaterThan(5);
+    expect(body.drafts).toHaveLength(body.plan.ideas.flatMap((i: MonthIdea) => i.posts).length);
+    expect(new Set(body.drafts.map((d: any) => d.monthIdea)).size).toBe(body.plan.ideas.length);
+    expect(repo.failMonth).not.toHaveBeenCalled();
+  });
+
+  it('gives the maker what we know, and keeps the facts, day and idea of each post', async () => {
+    const { service, repo, channels, memory, usages, seasonal } = makeService();
+    channels.getIntegrationsList.mockResolvedValue([
+      { providerIdentifier: 'facebook', disabled: false }, { providerIdentifier: 'instagram-standalone', disabled: false },
+      { providerIdentifier: 'linkedin', disabled: true }, { providerIdentifier: 'sandbox', disabled: false },
+    ]);
+    memory.brief.mockResolvedValue('Keep it short.\n\nNo exclamation marks.');
+    seasonal.factsForMonth.mockResolvedValue([{ id: 'seasonal.pancake-day', field: 'seasonal', label: 'Pancake Day', value: 'Pancake Day' }]);
+    repo.rejectedPosts.mockResolvedValue([
+      { weekId: 'm0', monthIdea: 'i04', text: 'Freeze it twice', rejectReason: null },
+      { weekId: 'm0', monthIdea: 'i04', text: 'Freeze it twice, on Instagram', rejectReason: null },
+      { weekId: 'w1', monthIdea: null, text: 'A weekly post', rejectReason: 'tone' },
+      { weekId: 'w1', monthIdea: null, text: 'Another weekly post', rejectReason: null },
+    ]);
+    const make = vi.fn(async (_: MonthMakerInput) => made({ ideas: [idea(), idea({ id: 'i02', day: 27, format: 'text', time: 'evening' })] }));
+    await service.runWriting('org-1', claimed, FACTS, 'warm', [row({ plan: month({ ideas: [idea({ title: 'Last month’s loaf' })] }) }) as never], { name: 'anthropic', make });
+    const input = make.mock.calls[0][0];
+    expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
+    expect(input.facts.map((f) => f.id)).toEqual(['services.0', 'seasonal.pancake-day']);
+    expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07');
+    // one entry for each idea, however many channels it went to
+    expect(input.refused?.map((r) => r.text)).toEqual(['Freeze it twice', 'A weekly post', 'Another weekly post']);
+    expect(input.refused?.[0].why).toBe('they didn’t say why');
+    expect(input.refused?.[1].why).not.toBe('they didn’t say why');
+
+    const { drafts } = repo.finishMonth.mock.calls[0][3];
+    expect(drafts[0]).toMatchObject({ platform: 'facebook', monthIdea: 'i01', theme: 'Keep a loaf', graphicLayout: null, facts: [{ id: 'services.0', value: 'Sourdough loaves' }] });
+    expect(drafts[0].scheduledFor.toISOString().slice(0, 10)).toBe('2027-01-12');
+    // words alone get no picture
+    expect(drafts[1]).toMatchObject({ monthIdea: 'i02', graphicLayout: 'none' });
+    expect(usages.logCall.mock.calls.map((c: unknown[]) => c.slice(0, 2))).toEqual([['org-1', 'month'], ['org-1', 'month-check']]);
+  });
+
+  it('writes on when the UK dates can’t be read', async () => {
+    const { service, repo, seasonal } = makeService();
+    seasonal.factsForMonth.mockRejectedValue(new Error('no dates'));
+    await service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => made() });
+    expect(repo.finishMonth).toHaveBeenCalledOnce();
+  });
+
+  it('says why in our own words when it fails, and logs what it cost', async () => {
+    const { service, repo, usages } = makeService();
+    const failing = (error: Error) => service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => { throw error; } });
+    await failing(new MonthMakerError('The AI service is busy. Please try again in a few minutes.', [usage], [], 0.12));
+    expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, 'The AI service is busy. Please try again in a few minutes.');
+    expect(usages.logCall).toHaveBeenCalledOnce();
+    expect(usages.logDataCall).toHaveBeenCalledWith('org-1', 'month', expect.objectContaining({ costUsd: 0.12 }));
+    await failing(new Error('connect ECONNREFUSED db:5432'));
+    expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, expect.stringMatching(/^Something went wrong/));
+    // a month with no posts left in it is no month
+    await service.runWriting('org-1', claimed, FACTS, 'warm', [], { name: 'anthropic', make: async () => made({ ideas: [] }) });
+    expect(repo.failMonth).toHaveBeenLastCalledWith('org-1', 'm1', NOW, expect.stringContaining('sure about'));
+    expect(repo.finishMonth).not.toHaveBeenCalled();
+  });
+});
+
+describe('showing a month', () => {
+  it('puts each post under its idea, with what the owner should look at first', async () => {
+    const plan = month({
+      ideas: [idea({ advice: 'How to keep bread' }), idea({ id: 'i02', day: 3, posts: [{ platform: 'facebook', text: 'A loaf is £4', factIds: [] }] })],
+      held: [{ what: 'The January offer', needs: 'What is its last day?' }],
+      questions: ['When are you closed?'],
+    });
+    const { service, captions } = makeService([row({ plan, doubts: [{ key: 'i01:facebook', problem: 'Is that right?' }, { key: 'i02:facebook', problem: 'Old price?' }, { key: 'month', problem: 'Nobody checked it' }] })]);
+    captions.show.mockResolvedValue({
+      captions: [
+        { id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null },
+        { id: 'd2', monthIdea: 'i02', platform: 'facebook', editedAt: NOW },
+      ],
+      status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
+    });
+    const { month: shown } = await service.getMonth('org-1');
+    expect(shown).toMatchObject({ lastDay: '2027-02-07', held: plan.held, questions: plan.questions, doubts: ['Nobody checked it'], canRetry: true });
+    expect(shown?.ideas.map((i) => [i.id, i.date, i.price, i.advice, i.posts.map((p: any) => [p.id, p.doubts])])).toEqual([
+      ['i01', '2027-01-12', false, 'How to keep bread', [['d1', ['Is that right?']]]],
+      // the owner has written that one again since
+      ['i02', '2027-01-14', true, '', [['d2', []]]],
+    ]);
+  });
+
+  it('shows a video, and only a video, where one is asked for', async () => {
+    const { service, captions } = makeService();
+    expect((await service.getVideo('org-1', 'd1')).mime).toBe('video/mp4');
+    expect(captions.getGraphic).toHaveBeenCalledWith('org-1', 'd1', false);
+    captions.getGraphic.mockResolvedValueOnce({ image: Buffer.from('png'), mime: 'image/png' });
+    await expect(service.getVideo('org-1', 'd1')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('a month’s pictures and videos', () => {
+  const scenes = [{ seconds: 3, words: 'Hard crust?', points: [], ordered: false, art: '', photoId: '' }];
+  const video = (id: string) => idea({ id, format: 'video', picture: undefined, scenes });
+  const makeMedia = (ideas: MonthIdea[]) => {
+    const repo = { getMonth: vi.fn(async (orgId: string) => (orgId === 'org-1' ? row({ plan: month({ ideas }) }) : null)) };
+    const profile = { fields: FIELDS, updatedAt: NOW };
+    const media = new MonthMediaService(repo as never, { getProfile: async () => ({ profile }) } as never, { getKit: async () => null } as never);
+    const render = (monthIdea: string, still = false, orgId = 'org-1', platform = 'facebook') => media.render(orgId, { weekId: 'm1', monthIdea, platform }, still);
+    return { render, profile };
+  };
+
+  it('draws a picture in the channel’s own size, and nothing for words alone or another business', async () => {
+    const { render } = makeMedia([idea(), idea({ id: 'i02', format: 'text' })]);
+    const picture = await render('i01');
+    expect(picture).toMatchObject({ mime: 'image/png', drawnFrom: { profile: NOW, brandKit: null } });
+    expect(picture!.image.subarray(1, 4).toString()).toBe('PNG');
+    expect(await render('i02')).toBeNull();
+    expect(await render('i09')).toBeNull();
+    expect(await render('i01', false, 'org-2')).toBeNull();
+  });
+
+  it('makes a video once for all its channels, and again when the profile has changed', async () => {
+    const { render, profile } = makeMedia([video('i01')]);
+    expect(await render('i01', true)).toMatchObject({ mime: 'image/png' });
+    expect(makeVideo).not.toHaveBeenCalled();
+    expect(await Promise.all([render('i01'), render('i01', false, 'org-1', 'instagram')])).toMatchObject([{ mime: 'video/mp4' }, { mime: 'video/mp4' }]);
+    expect(makeVideo).toHaveBeenCalledOnce();
+    profile.updatedAt = new Date('2027-01-07');
+    await render('i01');
+    expect(makeVideo).toHaveBeenCalledTimes(2);
+  });
+
+  it('never makes two at once, and tries again after a failure', async () => {
+    const { render } = makeMedia([video('i01'), video('i02')]);
+    let running = 0;
+    let most = 0;
+    makeVideo.mockImplementation(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return Buffer.from('mp4');
+    });
+    makeVideo.mockRejectedValueOnce(new Error('no ffmpeg'));
+    const [first, second] = await Promise.allSettled([render('i01'), render('i02')]);
+    expect([first.status, second.status]).toEqual(['rejected', 'fulfilled']);
+    expect(await render('i01')).toMatchObject({ mime: 'video/mp4' });
+    expect([most, makeVideo.mock.calls.length]).toEqual([1, 3]);
+  });
+});
+
+describe('MonthRepository', () => {
+  const makeRepo = () => {
+    const db = {
+      oursMonth: {
+        updateManyAndReturn: vi.fn(async (_: any): Promise<any[]> => []),
+        create: vi.fn(async (_: any): Promise<any> => ({ id: 'm1' })),
+        updateMany: vi.fn(async (_: any) => ({ count: 1 })),
+      },
+      oursCaptionDraft: { createMany: vi.fn(async (_: any) => ({ count: 1 })), findMany: vi.fn(async (_: any): Promise<any[]> => []) },
+    };
+    const repo = new MonthRepository({ model: db } as never, { model: db } as never, { model: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } } as never);
+    return { repo, db };
+  };
+  const body = { writer: 'demo', plan: {}, doubts: [], droppedCount: 0, drafts: [{ platform: 'facebook', scheduledFor: NOW, theme: '', text: 'Hi', facts: [], graphicLayout: null, monthIdea: 'i01' }] };
+
+  it('starts a month once, and a failed one again only so many times', async () => {
+    const { repo, db } = makeRepo();
+    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).toEqual({ id: 'm1' });
+    expect(db.oursMonth.updateManyAndReturn.mock.calls[0][0].where).toEqual({ organizationId: 'org-1', monthStart: '2027-01-11', status: 'FAILED', attempts: { lt: 3 } });
+    // somebody else started it a moment ago
+    db.oursMonth.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('taken', { code: 'P2002', clientVersion: '6' }));
+    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).toBeNull();
+    db.oursMonth.create.mockRejectedValueOnce(new Error('database down'));
+    await expect(repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).rejects.toThrow('database down');
+  });
+
+  it('saves posts only for the attempt that is still writing', async () => {
+    const { repo, db } = makeRepo();
+    expect(await repo.finishMonth('org-1', 'm1', NOW, body)).toBe(true);
+    expect(db.oursMonth.updateMany.mock.calls[0][0].where).toEqual({ organizationId: 'org-1', id: 'm1', startedAt: NOW, status: 'WRITING' });
+    expect(db.oursCaptionDraft.createMany.mock.calls[0][0].data[0]).toMatchObject({ organizationId: 'org-1', weekId: 'm1', status: 'PENDING_APPROVAL', monthIdea: 'i01' });
+    db.oursMonth.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repo.finishMonth('org-1', 'm1', NOW, body)).toBe(false);
+    expect(db.oursCaptionDraft.createMany).toHaveBeenCalledOnce();
+  });
+
+  it('reads only this business’s refusals', async () => {
+    const { repo, db } = makeRepo();
+    await repo.rejectedPosts('org-1', 5);
+    expect(db.oursCaptionDraft.findMany.mock.calls[0][0]).toMatchObject({ where: { organizationId: 'org-1', status: 'REJECTED' }, take: 5 });
+  });
+});
