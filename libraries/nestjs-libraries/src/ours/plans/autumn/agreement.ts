@@ -22,6 +22,11 @@ export const REFUND_DAYS = 14;
 // A reminder is sent this many days before a payment, in this window.
 export const REMINDER_DAYS = { first: 8, last: 5 };
 
+// The last moment to cancel for a full refund: the end of the 14th day after
+// the day of the first payment (or of starting).
+export const refundEnds = (from: Date) =>
+  dayjs(from).tz(captionTimezone()).add(REFUND_DAYS, 'day').endOf('day').toDate();
+
 export type PlanSection = { heading: string; lines: string[] };
 export type PlanAgreement = {
   // the key information, always in view next to the button that starts the plan
@@ -46,6 +51,39 @@ export const standardPrice = (currency: string) => {
 };
 
 export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
+
+// OURS (2026-12-23): the notice of the 14 days that start with the first
+// payment after a free trial (section 266). By email the same day, with
+// nothing else in it.
+export function refundNotice({ paidFrom, currency }: { paidFrom: Date; currency: string }) {
+  const until = planDate(refundEnds(paidFrom));
+  return {
+    subject: `You can cancel ${brandName()} Standard for a full refund until ${until}`,
+    lines: [
+      'Your free trial has ended and your Standard plan is carrying on.',
+      `You have ${REFUND_DAYS} days to change your mind, from ${planDate(paidFrom)} to the end of ${until}. You can cancel for any reason, and it costs you nothing.`,
+      `To cancel, choose “Cancel for a full refund” on Plan and usage, or email ${COMPANY.contactEmail} and tell us you’re cancelling.`,
+      `If you do, your plan ends straight away and we refund your ${standardPrice(currency)} payment in full, to the card you paid with, within 14 days. We take nothing off for the days you used.`,
+    ],
+    action: 'Plan and usage:',
+  };
+}
+
+// The answer to someone who cancelled for that refund: when they did, that the
+// plan has ended (section 261) and when the money comes back.
+export function refundAnswer({ askedAt, currency }: { askedAt: Date; currency: string }) {
+  const time = new Intl.DateTimeFormat(pricingDisplay().locale, { timeZone: captionTimezone(), hour: '2-digit', minute: '2-digit' }).format(askedAt);
+  const price = standardPrice(currency);
+  return {
+    subject: `Your ${brandName()} Standard plan has ended, and we’re refunding you`,
+    lines: [
+      `You cancelled your Standard plan on ${planDate(askedAt)} at ${time}, within ${REFUND_DAYS} days of your first payment. It ended then.`,
+      `We’ll refund your ${price} payment in full to the card you paid with, by ${planDate(daysAfter(askedAt, REFUND_DAYS))}. If your bank hadn’t finished taking it yet, we’ll refund it once it has.`,
+      'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+    ],
+    action: 'See your plan on Plan and usage:',
+  };
+}
 
 // OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
 // first: it is the first one, at the end of the free trial. The price has
@@ -81,7 +119,7 @@ export function planAgreement(
   const name = brandName();
   const email = COMPANY.contactEmail;
   const paid = firstPayment ?? starts;
-  const refundUntil = planDate(daysAfter(paid, REFUND_DAYS));
+  const refundUntil = planDate(refundEnds(paid));
   const { channels } = SCHEDULER_STANDARD.limits;
   const today = `today (${planDate(starts)})`;
 
@@ -128,7 +166,7 @@ export function planAgreement(
     {
       heading: `Cancelling in the first ${REFUND_DAYS} days`,
       lines: [
-        `You can cancel for any reason from the day you start until the end of ${planDate(daysAfter(starts, REFUND_DAYS))}.`,
+        `You can cancel for any reason from the day you start until the end of ${planDate(refundEnds(starts))}.`,
         firstPayment
           ? 'You pay nothing during the free trial, so cancelling in it costs nothing.'
           : `We’ll refund your ${price} in full.`,

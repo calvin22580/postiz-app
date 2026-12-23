@@ -147,7 +147,7 @@ const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) =>
   );
 };
 
-type Action = 'start' | 'cancel' | 'resume' | 'billing';
+type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing';
 
 // Runs one action at a time for the business the page was opened for. A
 // redirect goes to Stripe's page; anything else shows the plan as the server
@@ -238,7 +238,7 @@ const CurrentPlan: FC<{
   confirming: boolean;
 }> = ({ data, onChanged, onRefused, confirming }) => {
   const { busy, message, run, running } = useAction(data, onChanged, onRefused);
-  const { status, ending, card, trialEndsAt, periodEnd } = data;
+  const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
   const price = monthly(data);
@@ -249,8 +249,33 @@ const CurrentPlan: FC<{
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
 
+  // OURS (2026-12-23): the EU asks for a function in these words (Directive
+  // (EU) 2023/2673) while someone can withdraw: the trial, and the 14 days
+  // after the first payment
+  const withdraws = EEA.includes(data.country ?? '');
+
+  const refund = async () => {
+    if (running.current) return;
+    running.current = true;
+    let ok = false;
+    try {
+      ok = await deleteDialog(
+        `Your plan ends now and we refund your ${money(data.price.minor, data.price.currency, data.pricing.locale)} payment in full within 14 days. ` +
+          'New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+        withdraws ? 'Confirm withdrawal' : 'Cancel and refund me',
+        'Cancel for a full refund?',
+        ending ? 'Go back' : 'Keep my plan',
+        true
+      );
+    } finally {
+      if (!ok) running.current = false;
+    }
+    if (ok) await run('refund', false);
+  };
+
   const cancel = async () => {
     if (running.current) return;
+    running.current = true;
     running.current = true;
     let ok = false;
     try {
@@ -260,7 +285,7 @@ const CurrentPlan: FC<{
             'Your last payment didn’t go through. It’s for the current month, so we may still try to take it.'
           : `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
             'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
-        'Cancel my plan',
+        withdraws && status === 'trialing' ? 'Confirm withdrawal' : 'Cancel my plan',
         'Cancel Standard?',
         'Keep my plan',
         true
@@ -277,7 +302,7 @@ const CurrentPlan: FC<{
         <div className="flex flex-col gap-[4px]">
           <span className="text-[13px] text-textItemBlur">Your plan</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {status === 'none' || status === 'unavailable' || status === 'setting-up'
+            {refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up'
               ? 'No plan'
               : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
           </h2>
@@ -312,19 +337,30 @@ const CurrentPlan: FC<{
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>
       )}
-      {status === 'active' && periodEnd && (
+      {refundBy && (
+        <Notice testId="plan-refund">
+          You’ve cancelled, and your plan has ended. We’ll refund your payment in full by {formatDate(refundBy)}. You can
+          choose a plan again once it’s done.
+        </Notice>
+      )}
+      {refundUntil && (
+        <p className="text-[14px]" data-testid="plan-refund-until">
+          Changed your mind? Cancel by the end of {formatDate(refundUntil)} for a full refund.
+        </p>
+      )}
+      {status === 'active' && !refundBy && periodEnd && (
         <p className="text-[14px] text-textItemBlur" data-testid="plan-renews">
           Renews on {formatDate(periodEnd)} at {price}
           {pays ? `, paid with ${pays}` : ''}.
         </p>
       )}
-      {status === 'canceling' && (
+      {status === 'canceling' && !refundBy && (
         <Notice testId="plan-canceling">
           Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
           charged{trialEndsAt ? '' : ' again'}. {data.trialCharges || !trialEndsAt ? 'Changed your mind? Keep your plan.' : ''}
         </Notice>
       )}
-      {status === 'past_due' && (
+      {status === 'past_due' && !refundBy && (
         <Notice tone="attention" testId="plan-past-due">
           {ending
             ? `Standard ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. Your last payment ` +
@@ -374,7 +410,7 @@ const CurrentPlan: FC<{
         {!closed && <Agreement agreement={data.agreement} />}
       </>}
 
-      {can && (
+      {can && !refundBy && (
         <div className="flex flex-wrap gap-[10px]">
           {status === 'none' && data.salesOpen && !confirming && data.agreement && !closed && (
             <Button primary disabled={!!busy || !country} onClick={() => run('start', true, country)} testId="plan-start">
@@ -395,9 +431,14 @@ const CurrentPlan: FC<{
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
           )}
-          {!ending && (status === 'active' || status === 'past_due' || (status === 'trialing' && data.trialCharges)) && (
+          {refundUntil && (
+            <Button disabled={!!busy} onClick={refund} testId="plan-refund-cancel">
+              {busy === 'refund' ? 'Saving…' : withdraws ? 'Withdraw from contract here' : 'Cancel for a full refund'}
+            </Button>
+          )}
+          {!ending && !refundUntil && (status === 'active' || status === 'past_due' || (status === 'trialing' && data.trialCharges)) && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
-              {busy === 'cancel' ? 'Saving…' : 'Cancel plan'}
+              {busy === 'cancel' ? 'Saving…' : withdraws && status === 'trialing' ? 'Withdraw from contract here' : 'Cancel plan'}
             </Button>
           )}
         </div>

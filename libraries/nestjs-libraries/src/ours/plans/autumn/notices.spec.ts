@@ -10,7 +10,8 @@ const day = 24 * 60 * 60_000;
 const trialEnd = new Date('2027-01-05T10:00:00Z');
 const later = new Date(+trialEnd + 31 * day);
 const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date | null = later, ending = status === 'canceling') =>
-  ({ status, ending, trialEndsAt, periodEnd }) as Parameters<typeof planNotice>[0];
+  // with no trial on it, a plan paid for already
+  ({ status, ending, trialEndsAt, periodEnd, paidFrom: trialEndsAt || status === 'none' ? null : later }) as Parameters<typeof planNotice>[0];
 const none = before('none', null, null);
 
 describe('planNotice', () => {
@@ -31,7 +32,7 @@ describe('planNotice', () => {
   it('says Standard has started once Stripe has moved it on from the trial, not at the trial’s end', () => {
     const inTrial = before('trialing', trialEnd, trialEnd);
     const pastIt = before('active', trialEnd, trialEnd);
-    const started = { subject: 'Your Standard plan has started', email: false };
+    const started = { subject: 'Your Standard plan has started', email: true };
     expect(planNotice(inTrial, pastIt)).toBeNull();
     expect(planNotice(pastIt, before('active', trialEnd, later))).toMatchObject(started);
     expect(planNotice(inTrial, before('active', trialEnd, later))).toMatchObject(started);
@@ -78,6 +79,26 @@ describe('planNotice', () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     expect(planNotice(before('active'), none)?.action).not.toContain('choose');
     vi.unstubAllEnvs();
+  });
+
+  // OURS (2026-12-23)
+  it('emails the 14-day refund notice on the first payment, on its own, also when that payment came late', () => {
+    const soon = new Date(+trialEnd + 60_000);
+    const notice = planNotice(before('active', trialEnd, trialEnd), before('active', trialEnd, later), soon);
+    expect(notice?.lines).toEqual(['Your free trial has ended and your Standard plan has started.']);
+    expect(notice?.mail?.subject).toBe('You can cancel Kanosena Standard for a full refund until 19/01/2027');
+    expect(notice?.mail?.lines.join(' ')).toContain('from 05/01/2027 to the end of 19/01/2027. You can cancel for any reason, and it costs you nothing.');
+    expect(notice?.mail?.lines.join(' ')).toContain('we refund your £29 payment in full, to the card you paid with, within 14 days');
+    const late = planNotice(before('past_due', trialEnd, later), before('active', trialEnd, later), new Date(+trialEnd + 4 * day));
+    expect(late?.mail?.subject).toContain('until 23/01/2027');
+    // told once: the row now has the day
+    expect(planNotice({ ...before('past_due', trialEnd, later), paidFrom: trialEnd }, before('active', trialEnd, later))).toBeNull();
+  });
+
+  it('says nothing more to someone told their plan ended when they asked for a refund', () => {
+    const asked = { ...before('active'), refundAskedAt: trialEnd };
+    expect(planNotice(asked, before('canceling'))).toBeNull();
+    expect(planNotice({ ...before('canceling'), refundAskedAt: trialEnd }, none)).toBeNull();
   });
 
   it('says nothing about keeping a plan, or a payment put right', () => {
@@ -171,6 +192,16 @@ describe('AutumnNotices', () => {
     expect(sender.inAppNotification.mock.calls[0][2]).not.toContain('Consumer Rights Act');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Your free trial lasts 14 days.');
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
+  });
+
+  it('answers a request for a refund with when it was made and when the money comes back', async () => {
+    const { sender, notices } = setup();
+    await notices.refundAsked('org-1', new Date('2027-01-10T09:05:00Z'), 'GBP');
+    const [to, subject, html] = sender.sendEmail.mock.calls[0];
+    expect([to, subject]).toEqual(['jo@bakery.test', 'Your Kanosena Standard plan has ended, and we’re refunding you']);
+    expect(html).toContain('You cancelled your Standard plan on 10/01/2027 at 09:05');
+    expect(html).toContain('We’ll refund your £29 payment in full to the card you paid with, by 24/01/2027.');
+    expect(sender.inAppNotification).toHaveBeenCalledTimes(1);
   });
 
   it('reminds the owner before a payment, once, and has it due again when the email fails', async () => {

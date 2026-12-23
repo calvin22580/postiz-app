@@ -60,7 +60,8 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // starts the free trial with a card, so waiting for Autumn gives no access;
   // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
-  const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
+  // OURS (2026-12-23): cancelled for a full refund, so it's over already
+  const ended = copy.refundAskedAt ? true : pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
     : savedEnding(copy) ? !!ends && +ends <= +now
     : carriedTrialOver(copy, copy, now);
   const access: AutumnAccess = { status, balances, ended };

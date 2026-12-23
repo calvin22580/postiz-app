@@ -140,6 +140,10 @@ export interface AutumnPlan {
   country: string | null;
   // where Standard can't be started
   closedCountries: string[];
+  // the last day to cancel for a full refund, while there is one
+  refundUntil: string | null;
+  // cancelled for one: it's paid back by this day
+  refundBy: string | null;
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };

@@ -58,6 +58,14 @@ export class PlanController {
     return this._subscription.cancel(orgId, canManagePlan(org));
   }
 
+  // OURS (2026-12-23): within 14 days of the first payment
+  @Post('/subscription/refund')
+  refundSubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.refund(orgId, canManagePlan(org));
+  }
+
   @Post('/subscription/resume')
   resumeSubscription(@GetOrgFromRequest() org: Organization) {
     const orgId = signedInOrgId(org);

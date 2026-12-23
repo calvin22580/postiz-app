@@ -28,7 +28,7 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
     full: [{ heading: 'How a refund works', lines: ['Within 14 days.'] }],
   },
-  country: 'GB', closedCountries: ['FR', 'RU'],
+  country: 'GB', closedCountries: ['FR', 'RU'], refundUntil: null, refundBy: null,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });
@@ -104,6 +104,40 @@ describe('Autumn plan screen', () => {
     mount();
     expect(await screen.findByTestId('plan-none')).toBeTruthy();
     expect(screen.queryByTestId('plan-start')).toBeNull();
+  });
+
+  it('offers a full refund in its 14 days instead of a plain cancel, and says when the money comes back', async () => {
+    const paid = { status: 'active', trialEndsAt: null, periodEnd: '2027-02-03', refundUntil: '2027-01-17' } as const;
+    request.mockResolvedValueOnce(reply(plan(paid)));
+    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mount();
+    expect(text(await screen.findByTestId('plan-refund-until'))).toBe('Changed your mind? Cancel by the end of 17/01/2027 for a full refund.');
+    expect(screen.queryByTestId('plan-cancel')).toBeNull();
+    const button = screen.getByTestId('plan-refund-cancel');
+    expect(text(button)).toBe('Cancel for a full refund');
+    fireEvent.click(button);
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0].slice(0, 2)).toEqual([
+      expect.stringContaining('Your plan ends now and we refund your £29 payment in full within 14 days.'), 'Cancel and refund me']);
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03' })));
+    fireEvent.click(button);
+    expect(text(await screen.findByTestId('plan-refund'))).toContain('your plan has ended. We’ll refund your payment in full by 03/01/2027.');
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/refund', { method: 'POST' });
+    expect(text(screen.getByTestId('plan-current-name'))).toBe('No plan');
+    for (const gone of ['plan-canceling', 'plan-resume', 'plan-manage-billing', 'plan-cancel', 'plan-refund-cancel']) {
+      expect(screen.queryByTestId(gone)).toBeNull();
+    }
+  });
+
+  it('uses the words the EU asks for, for customers there', async () => {
+    request.mockResolvedValueOnce(reply(plan({ country: 'IE' })));
+    confirm.mockResolvedValueOnce(false);
+    mount();
+    const button = await screen.findByTestId('plan-cancel');
+    expect(text(button)).toBe('Withdraw from contract here');
+    fireEvent.click(button);
+    await waitFor(() => expect(confirm.mock.calls[0][1]).toBe('Confirm withdrawal'));
   });
 
   it('asks for the country first, and takes no card where Standard isn’t sold', async () => {

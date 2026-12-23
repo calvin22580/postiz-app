@@ -74,6 +74,8 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
     '(ours/docs/autumn-billing.md, “Ending access by hand”).',
   'head-off-dispute': 'This is an inquiry, not yet a dispute. Replying to the customer’s bank with evidence, ' +
     'or refunding the payment in full, can stop it becoming one.',
+  'refund-in-full': 'This customer cancelled within 14 days of their first payment. Refund it in full in Stripe and end their plan ' +
+    'there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.

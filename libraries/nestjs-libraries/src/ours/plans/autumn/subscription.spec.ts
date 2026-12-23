@@ -54,12 +54,18 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
     create: vi.fn().mockResolvedValue(false),
     keep: vi.fn().mockResolvedValue(undefined),
   };
-  return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
+  const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
+  const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
+  return {
+    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
+    repository, customers, plans, notices,
+  };
 }
 
 beforeEach(() => {
@@ -461,6 +467,69 @@ describe('AutumnSubscription changes', () => {
   });
 
   // OURS (2026-12-23)
+  // OURS (2026-12-23): a full refund within 14 days of the first payment
+  describe('refund', () => {
+    const row = { state: 'ready', planId: 'standard', status: 'active', paidFrom: new Date(now - 3 * day), refundAskedAt: null };
+
+    it('records it, stops the renewal, tells support and answers the owner, and moves no money', async () => {
+      const { subscription, repository, plans, notices } = service(row);
+      request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
+        ? customer([paid()], { invoices: [invoice(), invoice({ stripe_id: 'in_0', total: 0 })] }) : { customer_id: org }));
+      await subscription.refund(org, true);
+      expect(repository.askRefund.mock.calls).toEqual([[org, null, new Date(now)]]);
+      expect(calls().filter((c) => c.method !== 'customers.get')).toEqual([
+        { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } }]);
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', {
+        orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${now}`, reason: 'renewal-stopped',
+        invoiceId: 'in_1', amount: 2900, currency: 'gbp', advice: 'refund-in-full',
+      });
+      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP');
+    });
+
+    it('counts even when Autumn can’t be reached', async () => {
+      const { subscription, plans, notices } = service(row);
+      request.mockRejectedValue(new Error('offline'));
+      expect(await subscription.refund(org, true)).toMatchObject({ current: false });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', expect.objectContaining({ reason: 'renewal-not-stopped' }));
+      expect(notices.refundAsked).toHaveBeenCalledTimes(1);
+    });
+
+    it('isn’t kept when support couldn’t be told, so it can be asked again', async () => {
+      const { subscription, repository, plans, notices } = service(row);
+      request.mockImplementation(async () => reply(customer([paid()])));
+      plans.noteReview.mockRejectedValueOnce(new Error('database'));
+      await expect(subscription.refund(org, true)).rejects.toThrow('database');
+      expect(repository.askRefund).toHaveBeenLastCalledWith(org, new Date(now), null);
+      expect(notices.refundAsked).not.toHaveBeenCalled();
+    });
+
+    it('is only for an admin, once, until the end of the 14th day', async () => {
+      await expect(service(row).subscription.refund(org, false)).rejects.toMatchObject({ status: 403 });
+      const late = { status: 409, response: 'A full refund is only for the 14 days after your first payment.' };
+      await expect(service({ ...row, paidFrom: new Date(now - 15 * day) }).subscription.refund(org, true)).rejects.toMatchObject(late);
+      await expect(service({ ...row, paidFrom: null }).subscription.refund(org, true)).rejects.toMatchObject(late);
+      const asked = service({ ...row, refundAskedAt: new Date(now) });
+      const again = { status: 409, response: 'You’ve already cancelled for a full refund.' };
+      await expect(asked.subscription.refund(org, true)).rejects.toMatchObject(again);
+      await expect(asked.subscription.portal(org, true)).rejects.toMatchObject(again);
+      request.mockImplementation(async () => reply(customer([standard({ canceled_at: now })])));
+      await expect(asked.subscription.resume(org, true)).rejects.toMatchObject(again);
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+      const { subscription, repository, plans } = service(row);
+      repository.askRefund.mockResolvedValueOnce(false);
+      await expect(subscription.refund(org, true)).rejects.toMatchObject(again);
+      expect(plans.noteReview).not.toHaveBeenCalled();
+    });
+
+    it('shows the last day for it, then when the money comes back', async () => {
+      request.mockImplementation(async () => reply(customer([paid()])));
+      expect(await service(row).subscription.overview(org, true)).toMatchObject({ refundUntil: '2026-12-31', refundBy: null });
+      expect(await service({ ...row, paidFrom: new Date(now - 14 * day) }).subscription.overview(org, true)).toMatchObject({ refundUntil: '2026-12-20' });
+      expect(await service({ ...row, paidFrom: new Date(now - 15 * day) }).subscription.overview(org, true)).toMatchObject({ refundUntil: null });
+      expect(await service({ ...row, refundAskedAt: new Date(now) }).subscription.overview(org, true)).toMatchObject({ refundUntil: null, refundBy: '2027-01-03' });
+    });
+  });
+
   it('starts nothing without a country or in a closed one, and keeps the one chosen', async () => {
     const { subscription, repository } = service();
     request.mockImplementation(async () => reply(customer()));

@@ -8,15 +8,19 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { planDate, paymentReminder, planAgreement, planPage, PlanSection, REMINDER_DAYS } from './agreement';
+import { planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EEA, HOME } from './countries';
-import { AutumnRepository, inTrialPeriod, PlanMoment, reminderPayment } from './autumn.repository';
+import { AutumnRepository, firstPaid, inTrialPeriod, PlanMoment, reminderPayment } from './autumn.repository';
 import { STANDARD_TRIAL_DAYS } from './client';
 
 const EMAIL_TIMEOUT = 5000;
 
 // sections: what follows in the email only
-export type PlanNotice = { subject: string; lines: string[]; action: string; email: boolean; sections?: PlanSection[] };
+// mail: the email says this instead of what the bell says
+export type PlanNotice = {
+  subject: string; lines: string[]; action: string; email: boolean; sections?: PlanSection[];
+  mail?: { subject: string; lines: string[]; action: string };
+};
 type PlanNow = PlanMoment & { currency?: string | null };
 
 // What to say when the saved plan moves from one status to another, or null.
@@ -39,6 +43,8 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       sections: [{ heading: 'What you’ve agreed to', lines: key }, ...full],
     };
   }
+  // told when they asked (refunded): the plan was over then
+  if (before.refundAskedAt) return null;
   if (plan.status === 'none' && before.status !== 'none') {
     const subject = inTrialPeriod(before) ? 'Your free trial has ended' : 'Your Standard plan has ended';
     return {
@@ -78,13 +84,16 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       email: false,
     };
   }
-  // once Stripe has moved it on to the first paid month, not at the trial's end
-  if (plan.status === 'active' && !inTrialPeriod(plan) && ['trialing', 'active'].includes(before.status) && inTrialPeriod(before)) {
+  // its first payment: once Stripe has moved it on to the first paid month, not
+  // at the trial's end, or later when that payment first failed
+  const paidFrom = plan.status === 'active' && !before.paidFrom ? firstPaid(plan, now) : null;
+  if (paidFrom) {
     return {
       subject: 'Your Standard plan has started',
       lines: ['Your free trial has ended and your Standard plan has started.'],
       action: 'Your payments are on Plan and usage:',
-      email: false,
+      email: true,
+      mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase() }),
     };
   }
   return null;
@@ -121,6 +130,19 @@ export class AutumnNotices {
     if (notice?.email) await this.email(organizationId, notice);
     // only a plan that starts has sections
     if (notice?.sections) await this.abroad(organizationId, plan);
+  }
+
+  // OURS (2026-12-23): the answer to an owner who cancelled for a full refund.
+  // Never throws: the request is already recorded, and support has been told.
+  async refundAsked(organizationId: string, askedAt: Date, currency: string) {
+    const notice = { ...refundAnswer({ askedAt, currency }), email: true };
+    try {
+      await this.notifications.inAppNotification(
+        organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '));
+    } catch {
+      this.logger.warn('Autumn notices: one could not be added to the bell.');
+    }
+    await this.email(organizationId, notice);
   }
 
   // OURS (2026-12-23): the email before a payment, from the plan just saved.
@@ -174,7 +196,7 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
-      await this.send(owner.email, notice.subject, emailBody(notice));
+      await this.send(owner.email, notice.mail?.subject ?? notice.subject, emailBody(notice.mail ?? notice));
     } catch {
       this.logger.warn('Autumn notices: one email could not be queued.');
     }

@@ -97,7 +97,8 @@ the daily check or the plan screen), the business is told once:
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
-| A free trial became a paid plan | yes | no | receipt |
+| A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
+| The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again. Keeping
@@ -239,6 +240,39 @@ The other outcomes:
   sends a dispute's `created` and `funds_withdrawn` together, so one
   workspace's renewal stops run one at a time.
 - A partial refund, an inquiry and a won dispute are recorded only.
+
+### A full refund in the first 14 days
+
+Anyone who cancels within 14 days of their first payment gets all of it back
+(Calvin, 23/12/2026; the law's own period for private customers). The row keeps
+the day of that payment (`paidFrom`: the day the trial ended, or the day it was
+paid if that payment first failed). Until the end of the 14th day the plan screen
+offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
+`subscription.ts`). Pressing it:
+
+- records when (`refundAskedAt`) and stops new work at once;
+- sets the plan not to renew. If Autumn can't be reached the request still counts;
+- adds a `refund-asked` entry to `ours_billing_review`, emailed to
+  `OURS_BILLING_REVIEW_EMAIL`;
+- answers the owner by email with the time and the day the money is due back.
+
+**Nothing is refunded by itself.** The person who gets the email, that day if
+they can and always within 14 days:
+
+1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
+   hasn't been taken yet, void the invoice instead.
+2. Ends the plan there (next section), so they can start again if they want to.
+3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
+
+Someone who emails instead has the same right from the moment they sent it. An
+admin of ours can't press the button for them: do the same steps by hand, and
+reply with the date it ended and the date the money is due back, within 3 working
+days. During a free trial there is nothing to refund, so "Cancel plan" is enough.
+
+For customers in the EU and EEA the button says "Withdraw from contract here" and
+the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
+2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
+turned on: we couldn't open its text on 23/12/2026.
 
 ### Ending access by hand
 

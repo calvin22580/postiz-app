@@ -595,7 +595,7 @@ describe('AutumnRepository', () => {
     const paid = { ...trial, periodEnd: new Date(now + 30 * day) };
     table(customers, ready({ status: 'active', ...trial }));
     expect(await repository.save(org, saved('active', trial), at)).toBeNull();
-    expect(await repository.save(org, saved('active', paid), at)).toEqual({ status: 'active', ending: false, ...trial });
+    expect(await repository.save(org, saved('active', paid), at)).toMatchObject({ status: 'active', ending: false, ...trial });
     expect(await repository.save(org, saved('active', { ...paid, periodEnd: new Date(now + 60 * day) }), at)).toBeNull();
   });
 
@@ -659,6 +659,35 @@ describe('AutumnRepository', () => {
     expect(await run(Date.UTC(2027, 7, 31, 12), 0)).toEqual(['2028-02-29', '2028-08-31', '2029-02-28', '2029-08-31', '2030-02-28'].slice(0, 4));
     // a trial from before the move never charges at its end
     expect((await run(now, 14, { carriedTrialEndsAt: new Date(now + 14 * day) }))[0]).toBe('2027-07-03');
+  });
+
+  // OURS (2026-12-23)
+  it('keeps the day of the first payment, and tells it once, also when that payment came late', async () => {
+    const { repository, customers } = setup();
+    const ended = new Date(now - 60_000);
+    const trial = { trialEndsAt: ended, periodEnd: ended };
+    const month = { trialEndsAt: ended, periodEnd: new Date(now + 31 * day) };
+    const held = table(customers, ready(trial));
+    await repository.save(org, saved('active', trial), at);
+    expect(held.row).toMatchObject({ paidFrom: null });
+    expect(await repository.save(org, saved('active', month), at)).toBeTruthy();
+    expect(held.row).toMatchObject({ paidFrom: ended });
+    expect(await repository.save(org, saved('active', month), new Date(now + 40 * day))).toBeNull();
+    expect(held.row).toMatchObject({ paidFrom: ended });
+    // unpaid at first: the 14 days run from when it was paid
+    held.row = ready(trial);
+    await repository.save(org, saved('past_due', month), at);
+    expect(held.row).toMatchObject({ paidFrom: null });
+    const later = new Date(now + 5 * day);
+    expect(await repository.save(org, saved('active', month), later)).toMatchObject({ status: 'past_due' });
+    expect(held.row).toMatchObject({ paidFrom: later });
+    // asked for a refund: one request counts, and the end of the plan clears both
+    expect(await repository.askRefund(org, null, later)).toBe(true);
+    expect(await repository.askRefund(org, null, later)).toBe(false);
+    await repository.save(org, saved('canceling', month), later);
+    expect(held.row).toMatchObject({ refundAskedAt: later });
+    expect(await repository.save(org, saved('none'), later)).toMatchObject({ refundAskedAt: later });
+    expect(held.row).toMatchObject({ paidFrom: null, refundAskedAt: null });
   });
 
   it('has no reminder due for a plan that is ending, unpaid or gone, and starts afresh after that', async () => {

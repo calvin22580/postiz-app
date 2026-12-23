@@ -56,11 +56,23 @@ export const reminderPayment = (
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
 const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
-const nextReminder = (plan: AutumnPlanState, row: Parameters<typeof reminderPayment>[1], readAt: Date) => {
+// OURS (2026-12-23): the first payment of a plan, once it isn't in its trial
+// and isn't unpaid. The day the trial ended, unless that payment took longer.
+export const firstPaid = (plan: Pick<PlanMoment, 'status' | 'trialEndsAt' | 'periodEnd'>, readAt: Date) => {
+  if (!['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan)) return null;
+  return plan.trialEndsAt && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
+};
+const planDays = (
+  plan: AutumnPlanState, row: (Parameters<typeof reminderPayment>[1] & { paidFrom?: Date | null }) | null, readAt: Date
+) => {
   const reminderFrom = plan.status === 'none' ? null
     : row?.reminderFrom ?? (inTrialPeriod(plan) ? null : plan.trialEndsAt ?? readAt);
   const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null });
-  return { reminderFrom, reminderAt: payment && new Date(+payment - REMINDER_LEAD) };
+  return {
+    reminderFrom, reminderAt: payment && new Date(+payment - REMINDER_LEAD),
+    // a plan that is gone starts afresh
+    ...(plan.status === 'none' ? { paidFrom: null, refundAskedAt: null } : { paidFrom: row?.paidFrom ?? firstPaid(plan, readAt) }),
+  };
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -69,7 +81,9 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'trialEndsAt' | 'periodEnd'>;
+// paidFrom, refundAskedAt: only what the row said before
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'trialEndsAt' | 'periodEnd'> &
+  { paidFrom?: Date | null; refundAskedAt?: Date | null };
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
@@ -307,7 +321,7 @@ export class AutumnRepository {
       if (!row) {
         try {
           await this.customers.model.oursAutumnCustomer.create({
-            data: { organizationId, ...data, ...nextReminder(plan, null, readAt) }, select: { id: true },
+            data: { organizationId, ...data, ...planDays(plan, null, readAt) }, select: { id: true },
           });
           return null;
         } catch (e) {
@@ -322,18 +336,29 @@ export class AutumnRepository {
           organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
           reminderFrom: row.reminderFrom,
         },
-        data: { ...data, ...nextReminder(plan, row, readAt) },
+        data: { ...data, ...planDays(plan, row, readAt) },
       });
       if (!count) continue;
       const before = {
         status: row.status, ending: savedEnding(row), trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
+        paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
       } as PlanMoment;
-      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan));
+      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan)) ||
+        (plan.status === 'active' && !row.paidFrom && !!firstPaid(plan, readAt));
       return row.state === 'ready' && moved ? before : null;
     }
     // Only if other saves got in first every time: theirs are as fresh, and
     // the daily check reads the plan again.
     return null;
+  }
+
+  // OURS (2026-12-23): the owner cancelled for a full refund. True for the one
+  // request that counts; undone (null) only if it couldn't be recorded.
+  async askRefund(organizationId: string, from: Date | null, to: Date | null) {
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'ready', refundAskedAt: from }, data: { refundAskedAt: to },
+    });
+    return count === 1;
   }
 
   // OURS (2026-12-23): reminders before a payment, soonest due first

@@ -14,6 +14,7 @@ const setup = () => {
     start: vi.fn().mockResolvedValue({ redirect: 'https://checkout.stripe.com/c/1' }),
     cancel: vi.fn().mockResolvedValue({}),
     resume: vi.fn().mockResolvedValue({}),
+    refund: vi.fn().mockResolvedValue({}),
     portal: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/p/1' }),
   };
   const plans = { manageBilling: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/old' }), changePlan: vi.fn() };
@@ -30,6 +31,7 @@ describe('PlanController Autumn routes', () => {
     expect(() => controller.startSubscription(admin, { paysWith: null, trial: false, country: 'GB' })).toThrow('Not found');
     expect(() => controller.cancelSubscription(admin)).toThrow('Not found');
     expect(() => controller.resumeSubscription(admin)).toThrow('Not found');
+    expect(() => controller.refundSubscription(admin)).toThrow('Not found');
     expect(Object.values(subscription).every((f) => f.mock.calls.length === 0)).toBe(true);
   });
 
@@ -44,6 +46,8 @@ describe('PlanController Autumn routes', () => {
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);
     expect(subscription.resume).toHaveBeenCalledWith('org-1', true);
+    await controller.refundSubscription(member);
+    expect(subscription.refund).toHaveBeenCalledWith('org-1', false);
   });
 
   // OURS (2026-12-22): a page opened before this change doesn't say which it showed
