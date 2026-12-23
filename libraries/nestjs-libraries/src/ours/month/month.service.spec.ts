@@ -298,7 +298,7 @@ describe('writing a month', () => {
 describe('showing a month', () => {
   it('puts each post under its idea, with what the owner should look at first', async () => {
     const plan = month({
-      ideas: [idea({ advice: 'How to keep bread' }), idea({ id: 'i02', day: 3, shape: 'notice', picture: { words: 'Six are £24', points: ['£4.50 each'], ordered: false, art: '', photoId: '' } })],
+      ideas: [idea({ advice: 'How to keep bread', added: ['Rye keeps longest.'] }), idea({ id: 'i02', day: 3, shape: 'notice', picture: { words: 'Six are £24', points: ['£4.50 each'], ordered: false, art: '', photoId: '' } })],
       held: [{ what: 'The January offer', needs: 'What is its last day?' }],
       questions: ['When are you closed?'],
     });
@@ -312,10 +312,10 @@ describe('showing a month', () => {
     });
     const { month: shown } = await service.getMonth('org-1');
     expect(shown).toMatchObject({ lastDay: '2027-02-07', held: plan.held, questions: plan.questions, doubts: ['Nobody checked it'] });
-    expect(shown?.ideas.map((i) => [i.id, i.date, i.prices, i.dates, i.advice, i.doubts, i.posts.map((p: any) => [p.id, p.doubts])])).toEqual([
-      ['i01', '2027-01-12', [], [], 'How to keep bread', ['Is that right?'], [['d1', ['We couldn’t find this in your profile: "free delivery". The facts only name collection.']]]],
+    expect(shown?.ideas.map((i) => [i.id, i.date, i.prices, i.dates, i.advice, i.added, i.doubts, i.posts.map((p: any) => [p.id, p.doubts])])).toEqual([
+      ['i01', '2027-01-12', [], [], 'How to keep bread', ['Rye keeps longest.'], ['Is that right?'], [['d1', ['We couldn’t find this in your profile: "free delivery". The facts only name collection.']]]],
       // the owner has written that one again since
-      ['i02', '2027-01-14', ['A loaf is £4.50.', 'Six for £24.'], ['Keep a loaf'], '', [], [['d2', []]]],
+      ['i02', '2027-01-14', ['A loaf is £4.50.', 'Six for £24.'], ['Keep a loaf'], '', [], [], [['d2', []]]],
     ]);
   });
 

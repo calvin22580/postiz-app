@@ -95,6 +95,7 @@ const CHECKS: { title: string; of: (idea: MonthIdea) => string[]; named?: boolea
   // a price or a date is a line from a post, so it also says which one
   { title: 'Prices', of: (idea) => idea.prices, named: true },
   { title: 'News and dates', of: (idea) => idea.dates, named: true },
+  { title: 'Facts we added', of: (idea) => idea.added },
   { title: 'Advice in your name', of: (idea) => (idea.advice ? [idea.advice] : []) },
 ];
 
@@ -108,7 +109,7 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
   return (
     <Card title="Run your eye over these" testId="month-quick-check">
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        These are the likeliest to be out of date, or they’re advice we give in your name. One yes at the end covers them and everything else.
+        These are the likeliest to be out of date, or they didn’t come from you. One yes at the end covers them and everything else.
       </p>
       {lists.map(({ title, named, lines }) => (
         <div key={title} className="flex flex-col gap-[6px]">

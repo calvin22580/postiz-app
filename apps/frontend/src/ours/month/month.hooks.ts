@@ -23,6 +23,8 @@ export interface MonthIdea {
   prices: string[];
   dates: string[];
   advice: string;
+  // what its posts say that the owner never told us
+  added: string[];
   // what our fact check wasn't sure about in its picture or video
   doubts: string[];
   // one for each channel it goes to
