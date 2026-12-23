@@ -20,6 +20,7 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { string } from 'yup';
 import { appUserAgent } from '@gitroom/nestjs-libraries/ours/brand/brand'; // OURS (2026-12-11): our name in requests to the customer's site
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 const WORDPRESS_USER_AGENT = appUserAgent(); // OURS (2026-12-11): was 'Postiz/1.0 (+https://postiz.com)'; our name, not Postiz's, in requests to the customer's site
 
@@ -37,6 +38,7 @@ export class WordpressProvider
   scopes = [] as string[];
   override maxConcurrentJob = 8; // WordPress sites are the customer's own servers
   dto = WordpressDto;
+  override sending: SendRules = { publishes: (url, { method }) => method === 'POST' && !url.endsWith('/media') }; // OURS (2026-12-22): never publish twice
   maxLength() {
     return 100000;
   }

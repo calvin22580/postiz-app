@@ -1,6 +1,7 @@
 import { checkSubmissionExpiry } from '../publishing/calendar.intent';
 import { lockCalendarAccess, type CalendarMember } from './calendar.access';
 import { pageChecks, type PageStore } from '../publishing/facebook.authority'; // OURS (2026-12-17): scoped preflight and edit checks
+import { refuseWhileSending } from '../publishing/post.send';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/scheduler';
 // OURS: the signed-in editor saves each channel before moving to the next.
@@ -39,6 +40,11 @@ export class CalendarRepository {
     private _post: PrismaRepository<keyof PageStore | 'oursCalendarSave'>,
     private _transaction: PrismaTransaction
   ) {}
+
+  // Nothing may be reserved for an edit of a post that is going out now.
+  assertNotSending(orgId: string, ids: string[]) {
+    return refuseWhileSending(this._post.model, orgId, { id: { in: ids } });
+  }
 
   pages(orgId: string, ids: string[], session?: CalendarSession) {
     return pageChecks(this._post.model, orgId, ids, session?.userId);

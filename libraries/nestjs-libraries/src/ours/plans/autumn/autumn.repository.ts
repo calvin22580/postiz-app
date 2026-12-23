@@ -110,8 +110,7 @@ export class AutumnRepository {
   async importLegacy(organizationId: string) {
     // the scheduler sandbox workspace keeps its own Autumn setup
     if (selected(organizationId)) return null;
-    const legacy = await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect });
-    const carried = carriedTrial(legacy);
+    const carried = await this.carried(organizationId);
     if (carried === undefined) return null;
     try {
       await this.customers.model.oursAutumnCustomer.create({
@@ -121,6 +120,16 @@ export class AutumnRepository {
       if (!isUniqueClash(e)) throw e;
     }
     return this.find(organizationId);
+  }
+
+  private async carried(organizationId: string) {
+    return carriedTrial(await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect }));
+  }
+
+  // OURS (2026-12-23): whether importLegacy would bring the workspace over,
+  // without doing it (PlanService.features).
+  async importable(organizationId: string) {
+    return !selected(organizationId) && (await this.carried(organizationId)) !== undefined;
   }
 
   // The dry run of the import: workspaces from before the move with no

@@ -57,7 +57,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    dependencies back. `schema.prisma`: upstream's models stay above our
    `OURS` block, which stays last and unchanged. Never edit a Temporal
    workflow that is already on `main`: if upstream ships a new workflow
-   version, check our activities and callers against it.
+   version, check our activities and callers against it ("Sending a post
+   once" below).
 4. **Update the register.** Change the "Based on upstream release" line (tag,
    commit, dates), rewrite any row whose patch changed, and add a History
    line. `node ours/scripts/upstream-sync.mjs --check` must pass.
@@ -222,6 +223,40 @@ unlock button: each count ends 15 minutes after its first attempt.
 It is on for every installation of this fork and needs Redis (`REDIS_URL`):
 without it every password sign-in is refused. Off Cloudflare a client can
 write `CF-Connecting-IP` itself, so only the account limits hold there.
+
+## When the database is away
+
+Upstream answers any error while reading a session as signed out, so a
+database restart of a second signs out everyone who is using the app.
+`ours/sign-in/unavailable.ts` (`libraries/nestjs-libraries/src`) changes that:
+
+- A signed-in request the database could not check gets an empty 503 and the
+  browser keeps its session, so the next request works again. A session that
+  is really over is signed out as before. The public API answers a key the
+  same way.
+- Signing in, registering and resending the activation email say "Sign-in is
+  not available right now. Please try again in a few minutes." when a
+  database or network error stops them. Refusals written in words, such as a
+  wrong password, read as before.
+
+## Team invitations (off by default)
+
+The Standard plan has no team members (`pricing.ts`), so inviting people into
+a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
+the frontend. While it is off:
+
+- Settings has no Teams tab, unless the business already has other people in
+  it and its plan level includes a team. Then the tab lists them, without the
+  invitation controls, so the owner can still change a role or remove someone
+  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
+- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
+  made or emailed.
+- An invitation link is ignored, including one sent before: it opens the app
+  like any other link, and whoever follows it signs in or up without joining.
+
+People already in a business stay in it, and the routes that list, change and
+remove them are unchanged. The plan itself is unchanged too. The switch lives
+in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
 
 ## Assistant registration limits
 
@@ -425,6 +460,67 @@ The connector lives in
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
+
+## Keyboard, Back and failed posts
+
+- **A ring where the keyboard is.** Upstream hides every outline.
+  `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
+  links, tick boxes and lists, only when they are reached from the keyboard;
+  the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **Back doesn't lose a post.** While the post editor is open, the browser's or
+  phone's Back closes what is on top (a sheet, a picker), and for the editor
+  itself asks first, as its own close button does. Reloading or closing the tab
+  asks when a new post has words or media, or a saved one was changed
+  (`ours/editor/leave.guard.ts`).
+- **Why a post failed** is written in its editor
+  (`ours/calendar/failed.post.notice.tsx`), in the words of the calendar card's
+  hover text, which a phone can't show.
+
+## Sending a post once
+
+A post must not go out twice, go out without the owner knowing, or stay
+missing without a word. Our code for this sits in
+`libraries/nestjs-libraries/src/ours/publishing/` and
+`apps/orchestrator/src/ours/`.
+
+- **A record per send** (`post.send.ts`, table `ours_post_send`). Every send
+  claims its record before the request that publishes. A run that finds a claim
+  it did not finish never sends again. If the platform gave a post ID, it is
+  used. If not, the post is marked as failed and the owner is asked to look at
+  the channel before trying again.
+- **Which requests publish** (`SendRules`, the optional `sending` member of a
+  provider). A lost answer or a server error on one of them is never retried. A
+  clear "too busy" is, by the workflow. Reads and uploads keep upstream's
+  retries. A provider without `sending` is claimed when it is called. Add
+  `sending` when switching on a platform. `starts` is for a platform where that
+  request only starts the post, so a refusal after it is believed. YouTube
+  needs its own rule before it is switched on: an upload that was cut off can
+  be resumed, but now ends with "it may already be live".
+- **Posts in several parts** (stories, albums, threads in one call). Once a
+  part is live, a failure of the rest says so, and never that the post didn't go
+  out. A provider without `sending` calls `partSent()` after each part.
+- **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
+  in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
+  saved from now on. Runs that started on an older version finish on it, and
+  their sends use the same record. A repeating post moves to ours when its
+  owner next saves it, or when the hourly search finds it without a run.
+  Saving a repeating post ends its old series. If the scheduler can't be
+  reached at that moment, that happens as soon as it is back (`post.run.ts`).
+- **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
+  example after a long outage) is not sent. It is marked as failed and the owner is told.
+  A repeating post skips that date and carries on with the next.
+- **Changes while sending.** Moving, editing or deleting a post in the seconds
+  it is being sent is refused, and the owner is asked to check it in a few
+  minutes. A change and a send that start together can't both go through: the
+  change writes the post in a RepeatableRead transaction, and the send touches
+  the same row before it publishes. Keep to that for any new way to change a
+  scheduled post: put the check and the write in `asOneStep` (tested in
+  `post.send.race.spec.ts`).
+
+Once our workflow is on `main` it is frozen, like upstream's: a change needs a
+new version, and `POST_WORKFLOW` pointed at it. When an upstream release
+brings a newer post workflow, keep ours running, read what theirs changed, and
+bring it into our next version if we want it.
 
 ## Sandbox channel
 
@@ -850,6 +946,15 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **Platforms**: a week of posts is written for as many platforms as the plan
   includes (`platforms`: Starter 1, Growth 2, Pro 3, trial 3), taking the ones
   the business has connected first, then Facebook, Instagram, LinkedIn.
+- **What a plan leaves out isn't offered.** `GET /ours/plan/features`
+  (`PlanService.features`, a read that starts nothing) says whether the
+  plan covers weekly posts and website reads. Where it doesn't (Standard),
+  the menu leaves out Weekly posts and What worked, the business profile asks
+  the owner's questions without offering to read a website, and an old link to
+  either page says what the plan covers, with a way to the calendar. The
+  plan's own rules are unchanged, and a plan that covers them shows
+  everything as before (the two menu entries once the plan is known, or
+  can't be read).
 - **Fair use**: AI cost logged in `ours_ai_usage` is capped per plan
   (`aiSpendUsd`). The owner sees a fair-use message, never the amount.
 - **Trial**: starts the first time an organisation is seen, `OURS_TRIAL_DAYS`

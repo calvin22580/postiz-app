@@ -87,10 +87,26 @@ describe('AutumnRepository import', () => {
     expect(customers.create).toHaveBeenCalledTimes(1);
   });
 
+  // OURS (2026-12-23): asked on every page, so it must only read
+  it('says which workspaces it would bring over, without doing it', async () => {
+    const { repository, customers, plans } = setup();
+    const importable = async (row: unknown) => {
+      plans.findUnique.mockResolvedValueOnce(row);
+      return repository.importable(org);
+    };
+    expect(await importable(null)).toBe(true);
+    expect(await importable(trial())).toBe(true);
+    for (const left of [{ trialEndsAt: null }, { billingRevision: 1 }, { externalId: 'x' }, { closingBy: 'x' }, { plan: 'growth' }]) {
+      expect(await importable(trial(left))).toBe(false);
+    }
+    expect(customers.create).not.toHaveBeenCalled();
+  });
+
   it('never brings in the scheduler sandbox workspace', async () => {
     vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', org);
     const { repository, customers, plans } = setup();
     expect(await repository.importLegacy(org)).toBeNull();
+    expect(await repository.importable(org)).toBe(false);
     expect(plans.findUnique).not.toHaveBeenCalled();
     expect(customers.create).not.toHaveBeenCalled();
   });

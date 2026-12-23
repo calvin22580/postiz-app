@@ -6,6 +6,7 @@ import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oa
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
 import { connectorOnlyToken } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-09): assistant connector tokens
+import { refuseWhileAway } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable'; // OURS (2026-12-23)
 
 @Injectable()
 export class PublicAuthMiddleware implements NestMiddleware {
@@ -113,6 +114,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
         );
       }
     } catch (err) {
+      if (refuseWhileAway(err, res)) return; // OURS (2026-12-23): our database being away doesn't refuse a key
       throw new HttpForbiddenException();
     }
 

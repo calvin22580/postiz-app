@@ -31,7 +31,7 @@ it.each(channels)('shows an example and the requirements for %s before asking fo
     'https://app.kanosena.com/auth/login',
   ]) expect(main.querySelector('a[href="' + target + '"]'), target).toBeTruthy();
   expect(main.querySelector('#steps')?.textContent).toContain('varies by workspace');
-  expect(main.querySelector('#steps')?.textContent).toMatch(/Add Channel[\s\S]*Connect [\s\S]*Create Post[\s\S]*Add to Calendar/);
+  expect(main.querySelector('#steps')?.textContent).toMatch(/Add Channel[\s\S]*Connect [\s\S]*Create Post[\s\S]*Schedule/);
   expect(main.querySelector('#draft')?.textContent).toContain('simulated calendar');
   expect(main.querySelector('#draft')?.textContent).toContain('edit or cancel');
   expect(main.querySelector('#first-request')).toBeNull();
