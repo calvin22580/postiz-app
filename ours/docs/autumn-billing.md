@@ -533,6 +533,10 @@ a card (`countries.ts`), and the answer is kept in `country`.
   appointed and named in the privacy policy (GDPR, Article 27), and the EU's
   "withdraw from contract" button exists. In a closed country the screen says so
   and there is no button; the server refuses too.
+  Before that, also keep each payment's country with the payment itself: closing an
+  account clears the country on `OursAutumnCustomer` when the last plan was never paid
+  (`paidFrom` is empty), even if an earlier one was (`erasure.repository.ts`). Until then
+  the card's country on each payment in Stripe is the record.
 - **When a customer outside the UK starts**, an email goes to
   `OURS_BILLING_REVIEW_EMAIL` with their country and the date of the first
   payment. For a trial that is about 14 days' warning.
