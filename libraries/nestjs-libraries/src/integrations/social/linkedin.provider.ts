@@ -25,6 +25,7 @@ import { Readable } from 'stream';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 // The Marketing API version of the /rest endpoints, LinkedIn serves a version
 // for a year: https://learn.microsoft.com/en-us/linkedin/marketing/versioning
@@ -81,6 +82,11 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
   refreshRepeat = true;
   editor = 'normal' as const;
   dto = LinkedinDto;
+  // OURS (2026-12-22): never publish twice (a new post is answered with its id in a header and no body)
+  override sending: SendRules = {
+    publishes: (url, { method }) => method === 'POST' && /\/rest\/(posts|socialActions\/[^/]+\/comments)$/.test(url),
+    confirms: ({ headers }) => headers.has('x-restli-id'),
+  };
   maxLength() {
     return 3000;
   }

@@ -15,9 +15,10 @@ The live site bills through the old Stripe path in test mode
 | | Item | State on 21/12/2026 |
 |---|---|---|
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
-| 2 | **A trial never charges by itself** (PR 213): it ends, and the owner chooses Standard and pays then. The terms, the sign-up form and the site already promise this, so their wording stays | Built, waiting for Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3: a trial keeps the ending it started with |
+| 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
-| 3 | The three trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026, the last after 23:02 London |
+| 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
+| 3 | The trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026 (the last after 23:05 London) and, for the one that should charge, after 08:00 on 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
@@ -27,7 +28,8 @@ posts, that access is by invitation and that checkout isn't open; the trade
 guides, About and the sample week say access is by invitation too. All true
 until launch, none after: under Autumn a trial has Standard's own limits (5
 channels). The terms and the account closure help sent people to "Card, invoices
-and cancelling"; PR 213 names the real button, "Cancel plan".
+and cancelling"; item 2 names the real button, "Cancel plan". The site also says
+"no card needed" and that nobody is charged automatically: both must go.
 
 **Four questions for Calvin**
 
@@ -95,7 +97,7 @@ afterwards, every charge failed with "No such product".
 2. In `ours/autumn`: `npx atmn push -p` and read the preview. It must create
    Standard at £29 a month with the 14-day trial and its two features (channels,
    scheduled posts), in GBP only, and delete nothing. Then apply it, and check
-   that Standard's trial says "Revert" on its end, not "Bill customer", and that
+   that Standard's trial needs a card and says "Bill customer" on its end, and that
    the live side blocks plans with an unpaid renewal
    (`blockOverdueEntitlements`).
 3. Back in Settings, Stripe: Standard must not show a missing product. In
@@ -111,12 +113,20 @@ afterwards, every charge failed with "No such product".
    (`…/api/ours/stripe/webhook`), because its first one was seen by an agent.
    Its extra events are ignored under Autumn and are needed to go back, so
    leave them.
-6. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
+6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
+   email that reminds customers 7 days before a free trial ends, with its link
+   to cancel, and check on the same page that the link is on. The terms promise
+   it. On the test side Stripe sends it only to the confirmed address of a team
+   member of the sandbox, and we haven't tried that, so the first real trial (D7)
+   is the first proof of it. On the same page and under "Customer emails", note
+   whether finalised invoices and receipts are sent: a trial starts with a £0
+   invoice, and a new customer shouldn't get a second email about it.
+7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 
 ## B. The live site on the test side (no real money)
 
-0. Push the pricing to Autumn's test side, so its Standard trial says "Revert"
+0. Push the pricing to Autumn's test side, so its Standard trial needs a card
    too. In `ours/autumn`: `pnpm run preview` first, which must delete nothing,
    then `pnpm run push`, which applies without asking.
 1. Check Stripe's test mode lists no Standard subscription from the old path.
@@ -174,13 +184,14 @@ afterwards, every charge failed with "No such product".
 3. **Deploy `autumn-live`**: `OURS_AUTUMN_ALLOW_LIVE=true`,
    `OURS_STRIPE_ALLOW_LIVE=true`, `OURS_TRIAL_ONLY=true`. `pnpm run deploy`.
    Check our own workspace appears in Autumn's live side on its free trial,
-   and that no payment is offered and no "test mode" notice shows. Check the
+   that the trial says "Revert" on its end (it was promised no charge), and that no payment is offered and no "test mode" notice shows. Check the
    review account again, as in B3.
 
 ## D. Open sales to ourselves, then to everyone
 
 1. Publish the terms first: `"paidPlans": true` and today's date in
-   `legal.defaults.json`, as in `stripe-rollout.md` ("Live on", step 4). Not item 2a's
+   `legal.defaults.json`, as in `stripe-rollout.md` ("Live on", step 4). That
+   also swaps the "no card, no automatic charge" trial wording for the new one. Not item 2a's
    wording yet: sign-up is still closed. Run `node ours/site/build-pages.mjs` and commit what it
    changes. Deploy kanosena.com and see the paid-plan section at
    kanosena.com/terms/.
@@ -218,11 +229,21 @@ afterwards, every charge failed with "No such product".
    It must print `first-five+autumn-live-sales`.
 7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
-   count as the same address and get no trial. The trial starts, a
+   count as the same address and get no trial. Start the trial with a real card:
+   Stripe's page must show nothing due today and £29.00 a month from the date the
+   screen showed, and Stripe must show a subscription in trial and no payment. A
    channel connects, a post goes out (a public post needs Calvin's word). If
-   anything is wrong, close sign-up again.
-8. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
-   deploy kanosena.com and read the homepage.
+   anything is wrong, close sign-up again. If all is well, do D8 straight away:
+   until then the public site still says access is by invitation, with no card.
+8. Publish item 2a's wording, without waiting for D9: bring its branch up to date
+   with `main` (which now has D1's terms), run `node ours/site/build-pages.mjs`,
+   commit what changes, merge it, deploy kanosena.com from `main` and read the
+   homepage.
+9. Keep D7's trial for at least 8 days: it is the only proof that Stripe sends the
+   reminder about 7 days before the first payment. If it doesn't come, email
+   everyone on a trial by hand before theirs charges (few, while places are
+   capped), and don't raise the number of places until it is fixed. After that
+   Calvin cancels it, or keeps it to see the first automatic £29.
 
 Watch daily for the first week:
 
@@ -288,21 +309,34 @@ The local rehearsal passed all 14 steps, on test sides only. These did not get
 proved:
 
 - **A trial ending by itself.** They were ended early instead. Three on the test
-  side end on 22/12/2026: with a working card saved and today's rule (no charge),
-  and from before that rule with no card and with a card that declines.
+  side end on 22/12/2026: one that never charges (as trials from before the move will)
+  with a card saved, one that charges with no card, and one that charges with a
+  card that declines. A fourth ends about 08:00 on 23/12/2026 with a working card
+  and should charge £29, which is what every new trial will do.
+- **Autumn's webhook when a trial that started with a card changes** (step 5's
+  last part). The second rehearsal ran without one and read each plan on Plan
+  and usage. The same webhook was seen working on 21/12/2026 with trials that
+  needed no card, and Part B checks it reaches the live site.
+- **Stripe's reminder email before a trial ends**: on the test side Stripe sends
+  it only to a team member's address, which we haven't tried. A6 turns it on, and
+  D7 is its first proof.
 - **A trial that was cancelled**, then reaching its end. The app does this when an
   account closes during its trial.
 - **Paying twice from two tabs.** An unpaid page was shared by both tabs every
-  time we tried, and an old one was expired. That is what Autumn does today,
-  not a promise in its documentation, and our code has no check of its own.
+  time we tried, also when starting the free trial from two sign-ins at the same
+  moment. Autumn's changelog says it is built that way.
   Pressing "Choose Standard" just after paying in the other tab wasn't tried:
   it needs Calvin at the Mac, or B4. A double payment would show in Stripe as two
   subscriptions for one customer and could be refunded.
 - **Bringing a workspace from before the move into Autumn** with the trial days it
   had left. Tested with a stand-in for Autumn only: B3 is the first real one.
 - **Choosing Standard with a card already saved**, which charges it with no
-  payment page. B4.
-- **A card that asks for the bank's approval** (3D Secure), usual in the UK. B4.
+  payment page. B4. (Starting the free trial on a saved card was tried on
+  22/12/2026.)
+- **A renewal on a card that asks for the bank's approval** (3D Secure), usual
+  in the UK. On 22/12/2026 a free trial started with one, and its £29 test
+  charge went through when collected as Stripe does with the customer away. B4
+  tries the same card for a first payment.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe.
 - **Anything on the live site**: its secrets, and notices reaching it. Part B.

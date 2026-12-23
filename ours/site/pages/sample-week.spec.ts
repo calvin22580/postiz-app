@@ -94,17 +94,16 @@ it('explains scheduling and charges without promising drafts in either trial exp
 
 it('connects a channel before composing the first post in the app', () => {
   const firstAnswer = html(read('index.html')).querySelector('.faq details p');
-  expect(firstAnswer?.textContent).toMatch(/invit.*verify your email.*Add Channel.*Create Post.*Add to Calendar/);
-  expect(firstAnswer?.textContent).toMatch(/saved draft.*Schedule/);
+  expect(firstAnswer?.textContent).toMatch(/invit.*verify your email.*Add Channel.*Create Post.*Schedule/);
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
-    expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Add to Calendar/);
+    expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
   }
   const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
   for (const path of ['index.html', ...guides]) {
     const steps = html(read(path)).querySelectorAll('#how li');
     expect(steps[0]?.textContent, path).toMatch(/invit.*verify your email.*Add Channel.*connect/);
     expect(steps[1]?.textContent, path).toContain('Create Post');
-    expect(steps[steps.length - 1]?.textContent, path).toContain('Add to Calendar');
+    expect(steps[steps.length - 1]?.textContent, path).toContain('Schedule');
   }
 });
 

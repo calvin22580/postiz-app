@@ -35,7 +35,7 @@ fi
 case "$stage" in
   closed|standard-recognise|standard-test-sales|standard-live-sales) ;;
   first-five|first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales) ;;
-  autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live|first-five+autumn-live-sales) ;;
+  autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live-sales) ;;
   *)
     echo "Unknown stage $stage. Deployment refused." >&2
     exit 1 ;;

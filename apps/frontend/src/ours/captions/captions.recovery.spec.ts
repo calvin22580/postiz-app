@@ -549,9 +549,10 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
       expect(sent('/ours/captions/c-1/approve')).toEqual([{
         integrationId: 'sandbox', version: 'v-1',
-        batch: [{ id: 'c-2', version: 'v-2' }, { id: 'c-3', version: 'v-3' }],
+        // no photo on these posts, so no photo version (photo touch-ups)
+        batch: [{ id: 'c-2', version: 'v-2', photoVersion: null }, { id: 'c-3', version: 'v-3', photoVersion: null }],
       }]);
-      expect(sent('/ours/captions/c-2/approve')[0].batch).toEqual([{ id: 'c-3', version: 'v-3' }]);
+      expect(sent('/ours/captions/c-2/approve')[0].batch).toEqual([{ id: 'c-3', version: 'v-3', photoVersion: null }]);
       expect(sent('/ours/captions/c-3/approve')[0]).toMatchObject({ version: 'v-3', batch: [] });
       expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
       expect(screen.queryByTestId('captions-approve-all-changed')).toBeNull();
@@ -777,7 +778,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       fireEvent.click(screen.getByTestId('captions-approve-all'));
       await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-      expect(sent('/ours/captions/c-1/approve')[0].batch).toEqual([{ id: 'c-2', version: 'v-2b' }, { id: 'c-3', version: 'v-3' }]);
+      expect(sent('/ours/captions/c-1/approve')[0].batch).toEqual([{ id: 'c-2', version: 'v-2b', photoVersion: null }, { id: 'c-3', version: 'v-3', photoVersion: null }]);
       expect(sent('/ours/captions/c-2/approve')[0].version).toBe('v-2b');
       expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 3 posts');
     });

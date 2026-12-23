@@ -83,6 +83,8 @@ export class AiUsageRepository {
         model: body.model,
         inputTokens: body.inputTokens,
         outputTokens: body.outputTokens,
+        // image models only; the cost already prices them apart
+        imageOutputTokens: body.imageOutputTokens || 0,
         cacheReadTokens: body.cacheReadTokens,
         cacheWriteTokens: body.cacheWriteTokens,
         costUsd: body.costUsd,

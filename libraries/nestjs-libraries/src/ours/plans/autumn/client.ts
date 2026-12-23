@@ -1,8 +1,9 @@
 // OURS (2026-12-20): the one place Kanosena calls Autumn's API for billing
 // (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md). fetch and zod, no
 // SDK: autumn-js would mean editing upstream's package.json and lockfile.
-// Autumn's replies and errors are never passed on to callers or logs.
-import { HttpException } from '@nestjs/common';
+// Autumn's replies and errors are never passed on to callers; the logs get
+// only the status and error code of a call that failed.
+import { HttpException, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { autumnMode } from '../plans.config';
 
@@ -95,22 +96,42 @@ export const isBillingPage = (url: unknown): url is string => {
 const https = z.string().refine(isBillingPage);
 const page = (customerId: string) => z.object({ customer_id: z.literal(customerId), url: https });
 
+const started = (customerId: string) => z.object({
+  customer_id: z.literal(customerId),
+  payment_url: https.nullish(),
+  // a saved card that couldn't be charged (declined, 3D Secure, …)
+  required_action: z.object({ code: z.string() }).nullish(),
+});
+
 const accepted = z.object({}).passthrough();
 const succeeded = z.object({ success: z.literal(true) });
+
+// OURS (2026-12-22): why a call failed, for our logs only: Autumn's status and
+// its error code, never its message, the body or whose call it was.
+const UNKNOWN_REPLY = 'a reply we don’t recognise';
+const failed = (method: string, reason: string) => {
+  Logger.warn(`Autumn ${method} failed: ${reason}`, 'AutumnClient');
+  return new AutumnUnavailable();
+};
 
 // Refuses a customer other than the one asked for.
 async function customerCall<T extends typeof customer | typeof billingCustomer = typeof customer>(
   method: string, body: { customer_id: string; [field: string]: unknown }, schema: T = customer as T
 ): Promise<z.output<T>> {
   const reply = await call(method, body, schema);
-  if (reply.id !== body.customer_id) throw new AutumnUnavailable();
+  if (reply.id !== body.customer_id) throw failed(method, UNKNOWN_REPLY);
   return reply;
 }
 const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 
+// Autumn's error codes are short words ("rate_limit_exceeded").
+const refusal = z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) });
+
 async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
-  const { key, env } = autumnKey();
+  let reason = 'no usable key';
   try {
+    const { key, env } = autumnKey();
+    reason = 'no answer';
     const response = await fetch(API + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': VERSION },
@@ -123,11 +144,15 @@ async function call<T extends z.ZodTypeAny>(method: string, body: object, schema
       // A customer from the other side (test or live) is never used.
       const side = (parsed.data as { env?: unknown } | undefined)?.env;
       if (parsed.success && (side === undefined || side === env)) return parsed.data as z.output<T>;
+      reason = UNKNOWN_REPLY;
+    } else {
+      const code = refusal.safeParse(data);
+      reason = response.status + (code.success ? ' ' + code.data.code : '');
     }
   } catch {
     // Network errors and Autumn's own messages are not safe to pass on.
   }
-  throw new AutumnUnavailable();
+  throw failed(method, reason);
 }
 
 export const autumn = {
@@ -165,21 +190,22 @@ export const autumn = {
       // It also converts the price for customers abroad (29 GBP became 36.01
       // EUR with a 4% fee, 21/12/2026): charge what the plan screen shows.
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, z.object({
-      customer_id: z.literal(customerId),
-      payment_url: https.nullish(),
-      // a saved card that couldn't be charged (declined, 3D Secure, …)
-      required_action: z.object({ code: z.string() }).nullish(),
-    }));
+    }, started(customerId));
   },
 
-  // Stripe's page for saving a card. During the free trial, Standard is
-  // then paid for when the trial ends (the plan's trial is set to "bill").
-  async setupPayment(customerId: string, successUrl: string) {
-    const reply = await call('billing.setup_payment', {
-      customer_id: customerId, success_url: successUrl,
-    }, page(customerId));
-    return reply.url;
+  // OURS (2026-12-22): Stripe's page for starting the free trial: it takes a
+  // card, charges nothing, and Standard is paid for when the trial ends
+  // unless it is cancelled first. The trial is spelled out here, so a
+  // workspace shown "free trial" can never be charged today instead. With a
+  // card already saved it starts without a page (payment_url null).
+  startTrial(customerId: string, planId: string, successUrl: string) {
+    return call('billing.attach', {
+      customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', success_url: successUrl,
+      customize: { free_trial: {
+        duration_length: STANDARD_TRIAL_DAYS, duration_type: 'day', card_required: true, on_end: 'bill',
+      } },
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
+    }, started(customerId));
   },
 
   // Stripe's billing page: cards, invoices, cancelling.
@@ -197,18 +223,13 @@ export const autumn = {
       z.object({ customer_id: z.literal(customerId) }));
   },
 
-  // Starts a plan. A plan with a no-card trial starts at once; anything
-  // that needs paying for returns a payment page instead ("if_required":
-  // "never" would charge a saved card without asking).
-  // trialDays: a free trial of that many days instead of the plan's own (a
-  // workspace from before the move keeps the days it had left), still with
-  // no card and billing when it ends, as the plan's own does.
-  attach(customerId: string, planId: string, trialDays?: number) {
+  // Carries over the free trial of a workspace from before the move, with the
+  // days it had left. It was promised no card and no charge, so it takes no
+  // card and never charges one when it ends ("revert").
+  carryTrial(customerId: string, planId: string, trialDays: number) {
     return call('billing.attach', {
       customer_id: customerId, plan_id: planId, redirect_mode: 'if_required',
-      ...(trialDays !== undefined && {
-        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'bill' } },
-      }),
+      customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'revert' } },
     }, z.object({ payment_url: z.string().url().nullish() }));
   },
 

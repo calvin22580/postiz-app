@@ -5,8 +5,9 @@ import useSWR from 'swr';
 import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
-// blogPosts: only sent while blog posts are switched on (B1)
-export type MetricKey = 'captionWeeks' | 'postsScheduled' | 'rewrites' | 'profileBuilds' | 'blogPosts';
+// blogPosts: only sent while blog posts are switched on (B1); photoEdits:
+// only while photo touch-ups are
+export type MetricKey = 'captionWeeks' | 'postsScheduled' | 'rewrites' | 'profileBuilds' | 'blogPosts' | 'photoEdits';
 
 export interface PlanCard {
   key: string;
@@ -124,6 +125,10 @@ export interface AutumnPlan {
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
+  // days of free trial that can start now (with a card), or null
+  trialOffer: number | null;
+  // false: a trial from before the move, which ends without charging
+  trialCharges: boolean;
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
@@ -149,6 +154,7 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
   if (
     !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
     typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
+    !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
     typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
   ) throw new Error('Invalid plan');

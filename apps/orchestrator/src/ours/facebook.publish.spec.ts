@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { occurrence } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
-import { client, enrol, pg } from './facebook.test.store';
+import { notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { client, enrol, pg, withoutRecord } from './facebook.test.store';
 import { type Integration, type Post } from '@prisma/client';
 import { Context } from '@temporalio/activity';
 import { ActivityFailure, RetryState, TimeoutFailure, TimeoutType } from '@temporalio/common';
@@ -66,6 +67,8 @@ const held = {
   nonRetryable: true,
   message: expect.stringContaining('reconcile'),
 };
+// OURS (2026-12-22): nothing was claimed or asked, so it is safe to try again
+const notSent = { nonRetryable: true, message: notSentMessage, details: [{ outcome: 'busy' }] };
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -201,7 +204,8 @@ pg('never retries or surfaces a transport failure', async () => {
   const { run } = await fixture();
   send.mockRejectedValue(new Error('sensitive upstream response'));
   const failure = await run().catch((error) => error);
-  expect(failure).toMatchObject(held);
+  // OURS (2026-12-22): Facebook was asked, so the owner is told to look first
+  expect(failure).toMatchObject({ ...held, details: [{ outcome: 'unconfirmed' }] });
   expect(JSON.stringify(failure)).not.toContain('sensitive');
   await expect(run(client())).rejects.toMatchObject(held);
   expect(send).toHaveBeenCalledTimes(1);
@@ -219,6 +223,7 @@ pg('blocks ordinary fallback on the configured Page across businesses without ex
   })).rejects.toMatchObject({ code: 'P2002' });
   const failure = await second.run().catch(e => e);
   expect(failure).toMatchObject(held);
+  expect(failure.details[0].outcome).toBeUndefined(); // OURS (2026-12-22): this one was never asked for
   for (const field of JSON.parse(first.activation)) expect(JSON.stringify(failure)).not.toContain(field);
   const other = await fixture(false, '555');
   await expect(other.run()).resolves.toBeUndefined();
@@ -240,7 +245,7 @@ pg('a failed receipt write leaves a permanent hold, never a success', async () =
 
 pg('fails closed on unavailable storage and tenant, channel or scope mismatch', async () => {
   const { run, post, item, integration, db } = await fixture();
-  await expect(guardedPublish(null!, integration, [post], [item])).rejects.toMatchObject(held);
+  await expect(guardedPublish(null!, integration, [post], [item])).rejects.toMatchObject(notSent);
   await expect(run(db, { ...post, organizationId: 'other' })).rejects.toMatchObject(held);
   await expect(
     guardedPublish(
@@ -294,7 +299,7 @@ pg('a missing ledger row never releases a previously claimed intent', async () =
 pg('a missing Calendar marker or failed read cannot permit either path', async () => {
   const { db, where, run } = await fixture();
   vi.spyOn(db.oursFacebookIntent, 'findFirst').mockRejectedValueOnce(new Error('unavailable'));
-  await expect(run()).rejects.toMatchObject(held);
+  await expect(run()).rejects.toMatchObject(notSent);
   await db.oursCalendarSave.deleteMany({ where: { organizationId: where.organizationId } });
   await expect(run(client())).rejects.toMatchObject(held);
   expect(send).not.toHaveBeenCalled();
@@ -385,7 +390,9 @@ pg.each([
     } else {
       expect(updatePost).not.toHaveBeenCalled();
       expect(changeState.mock.calls[0][1]).toBe('ERROR');
-      expect(changeState.mock.calls[0][2].cause).toMatchObject(held);
+      expect(changeState.mock.calls[0][2].cause).toMatchObject({
+        type: 'bad_body', nonRetryable: true, message: expect.stringContaining('may already be live'),
+      });
     }
   }
 );
@@ -434,16 +441,21 @@ function activities(db: ReturnType<typeof client>) {
     } as never,
     { inAppNotification: notice } as never,
     { getSocialIntegration: () => ({
-      editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
+      identifier: 'example', editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
     }) } as never,
     { decryptTokens: (row: Integration) => row } as never,
     null!, null!, null!, null!
   );
   Object.assign(worker, { publishDb: db });
+  withoutRecord(worker, db);
   return { worker, dispatch, notice };
 }
 
-function routes(worker: PostActivity, { integration, post }: Awaited<ReturnType<typeof fixture>>) {
+function routes(worker: PostActivity, { integration, post, execution }: Awaited<ReturnType<typeof fixture>>) {
+  // OURS (2026-12-22): in the run of this post, not of the last fixture
+  vi.mocked(Context.current).mockReturnValue({
+    info: { workflowType: 'postWorkflowV112', workflowExecution: execution },
+  } as Context);
   return [
     () => worker.postSocial(integration, [post]),
     () => worker.postSocialPending(integration, [post]),
@@ -504,7 +516,7 @@ pg('stale, ambiguous or unreadable destinations cannot authorise ordinary delive
   expect(check).not.toHaveBeenCalled();
   for (const run of routes(worker, second)) {
     const failure = await run().catch(e => e);
-    expect(failure).toMatchObject(held);
+    expect(failure).toMatchObject(notSent);
     expect(JSON.stringify(failure)).not.toContain('private details');
   }
   expect(check).toHaveBeenCalledTimes(4);
@@ -550,7 +562,7 @@ pg.each(['before dispatch', 'in flight', 'after confirmation'])(
         taskQueue: 'facebook', organizationId: post.organizationId, postId: post.id,
       })).toBe(false);
       expect(notice).toHaveBeenCalledExactlyOnceWith(post.organizationId, 'Check your Facebook post',
-        'Check Calendar and the Facebook Page before posting again to avoid a duplicate.',
+        'Check Calendar and the Facebook Page before posting again to avoid a duplicate. The post: “Sample”',
         true, false, 'fail');
       expect(webhook).not.toHaveBeenCalled();
       expect(await db.post.findFirst({ where: root })).toMatchObject({

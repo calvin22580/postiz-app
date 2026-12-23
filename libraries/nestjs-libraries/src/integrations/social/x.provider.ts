@@ -30,6 +30,7 @@ import { XDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/x.
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { isAllowedUploadPath } from '@gitroom/helpers/utils/valid.url.path';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules'; // OURS (2026-12-22): never publish twice
 
 const OAUTH2_TOKEN_PREFIX = 'oauth2:';
 const OAUTH2_SCOPES = [
@@ -101,6 +102,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   // regular tweets are stripped to plain text inside the provider.
   editor = 'html' as const;
   dto = XDto;
+  override sending: SendRules = { publishes: (url, { method }) => method === 'POST' && /\/2\/(tweets|articles\/[^/]+\/publish)$/.test(url) }; // OURS (2026-12-22): never publish twice
 
   maxLength(additionalSettings?: any, settings?: any) {
     // Articles are long-form content, the tweet character limit doesn't apply.

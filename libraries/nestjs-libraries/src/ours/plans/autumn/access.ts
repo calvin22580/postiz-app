@@ -27,6 +27,17 @@ const autumnGranted = (balances: AutumnPlanState['balances'], feature: string, f
   return typeof granted === 'number' && Number.isFinite(granted) && granted >= 0 ? granted : fallback;
 };
 
+// OURS (2026-12-22): a trial from before the move has reached its end. Autumn
+// can still list it for a moment, which would read as a paid plan; it never
+// becomes one. Standard bought later has no trial end.
+export const carriedTrialOver = (
+  row: { carriedTrialEndsAt?: Date | null } | null, plan: { status: string; trialEndsAt: Date | null }, now: Date
+) => !!row?.carriedTrialEndsAt && ['trialing', 'active'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
+
+// Autumn's answer, with such a trial read as no plan.
+export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, plan: AutumnPlanState, now: Date): AutumnPlanState =>
+  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none' } : plan;
+
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
   // a workspace from before the move whose trial is over has no plan to wait for
@@ -38,9 +49,14 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // Autumn reads the plan again just after the trial or period ends (the
   // daily check); until then a running trial or renewal carries on, but a
   // cancelled plan stops when its period does.
+  // OURS (2026-12-22): a trial from before the move never charges, so it
+  // stops at its end too. A new sign-up has nothing to use until its owner
+  // starts the free trial with a card, so waiting for Autumn gives no access;
+  // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
-  const ended = pending ? +copy.createdAt + PENDING_FOR <= +now
-    : status === 'canceling' && !!ends && +ends <= +now;
+  const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
+    : status === 'canceling' ? !!ends && +ends <= +now
+    : carriedTrialOver(copy, copy, now);
   const access: AutumnAccess = { status, balances, ended };
   const plan: PlanDefinition = {
     ...SCHEDULER_STANDARD,
@@ -68,12 +84,13 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
 // Why a workspace billed by Autumn can't start new work.
 export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode()) => {
   if (access.status === 'pending') {
-    return 'We couldn’t finish setting up your free trial. Please get in touch and we’ll sort it out.';
+    return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
   }
   if (access.status === 'past_due') {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';
   }
+  // before the free trial starts, or once a trial or plan has ended
   return trialOnly
-    ? 'Your free trial or plan has ended. New paid plans aren’t available right now, so new work is paused.'
-    : 'Your free trial or plan has ended. Choose Standard on Plan and usage to keep going.';
+    ? 'You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.'
+    : 'You don’t have a plan at the moment. Start one on Plan and usage to schedule posts and connect channels.';
 };

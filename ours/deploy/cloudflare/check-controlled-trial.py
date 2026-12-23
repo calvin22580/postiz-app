@@ -317,7 +317,9 @@ try:
     # stranger could take Standard with a test card.
     # OURS (2026-12-21): nor while Autumn bills on its test side: those
     # customers are cleared before Autumn goes live.
-    if trial == "first-five" and stage in {"standard-test-sales", "autumn-test", "autumn-test-sales"}:
+    # OURS (2026-12-22): nor on "autumn-live", where payments are closed: the
+    # free trial starts with a card, so nobody who signed up could use it.
+    if trial == "first-five" and stage in {"standard-test-sales", "autumn-test", "autumn-test-sales", "autumn-live"}:
         refuse()
     if trial == "first-five" and stage != "closed":
         trial += "+" + stage

@@ -49,6 +49,7 @@ vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
+vi.mock('@gitroom/frontend/ours/photos/photos.panel', () => ({ PhotosPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
   CaptionGraphic: (props: { brandVersion: string | null }) => mocks.graphic(props),
 }));
