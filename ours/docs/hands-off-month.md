@@ -8,15 +8,15 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 
 | Part | File | What it does |
 | --- | --- | --- |
-| Tables | `OursMonth`, and `monthIdea` on `OursCaptionDraft` | One row for each month: its status, its plan (ideas, cards, scenes, drawings, what is held back) and what the Checker still doubts. Its posts are ordinary caption drafts, so editing, turning down, limits, approval and erasure are the ones the weekly posts already have |
+| Tables | `OursMonth`, and `monthIdea` on `OursCaptionDraft` | One row for each month: its status, its plan (ideas, cards, scenes, drawings, what is held back), what the Checker still doubts and what the owner has told us since (`news`). Its posts are ordinary caption drafts, so editing, turning down, limits, approval and erasure are the ones the weekly posts already have |
 | Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends. One that fails leaves this month on the screen, and three failed goes in a week stop there. A plan with a fair-use AI limit stops at that limit |
 | Pictures and videos | `ours/month/month.media.service.ts` | Draws a post's card when it is looked at. A video is made the first time it is played or approved, one at a time, and kept for the idea's other channels. A request waits 40 seconds at most: the video goes on being made, and the screen asks again |
-| Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
+| Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `POST /ours/month/news`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
 | Screen | `apps/frontend/src/ours/month/` | "Your month" (`/month`), on the parts the weekly posts' screen shares (`useReview`, `ApproveAll`, `CaptionCard`) |
 
 A month is for at most three channels. With more connected, the owner picks before it is written, starting from the ones their last month was for; with three or fewer it is for all of them, and the page says which.
 
-What the owner sees, in this order: the whole month at a glance; one list of the prices, dates and advice to run an eye over; the ideas the Checker wasn't sure about; every idea by week, one version of its words with each channel's own underneath; and what was held back and why. A bar at the bottom of the screen approves everything together.
+What the owner sees, in this order: the whole month at a glance; "Anything happened this week?"; one list of the prices, dates and advice to run an eye over; the ideas the Checker wasn't sure about; every idea by week, one version of its words with each channel's own underneath; and what was held back and why. A bar at the bottom of the screen approves everything together.
 
 - Only a Checker doubt keeps an idea out of the one approval, until the owner presses "It looks right". Most ideas name a price, a date or some advice, so asking about each would put the work back on the owner. They go on the one list instead.
 - "It looks right" is about the words the owner saw: the card shows the channel's own wording that was in doubt. If they change, it asks again. The idea stays where it is until the page is next opened, so nothing moves while somebody reads or types.
@@ -38,9 +38,20 @@ With photos switched on (`OURS_PHOTO_EDITS`), "Your photos" is on the month scre
 - A photo AI has touched up asks for the platform's AI label, in a picture or a video.
 - Words the owner has put on a photo ("Words on your photo") aren't drawn in a month, because its cards bring their own.
 
+### The owner's news
+
+A note about something small that happened is what makes a month sound like the owner (see round 3 below), and a day they are closed is what makes it wrong. So on a finished month they can type one line, whenever they like: "Anything happened this week?"
+
+- Our own steps (`addNews` on the makers) write one post about it, check it like any other, and put it right once. It waits for the owner's yes with the rest. When one detail is missing, there is no post and the screen asks for it. When the note is only for us (a bad week, a customer's private business), there is no post and no question.
+- The same step lists the posts still to come that the note makes wrong, each with one plain sentence on why. One that is waiting for a yes says so on its card, and needs its own "It looks right". One that is already approved **comes off the calendar into drafts straight away** (`takeOffCalendar`), because the owner may not open the page again before it is due. It says "Off your calendar", and only the owner can schedule it again, in the calendar.
+- It reads the posts as they stand now: moved or reworded in the calendar, turned down, or already out.
+- One note at a time, 12 a month, and at most a dollar each (`NEWS_BUDGET_USD`), logged as `month` and `month-check` like the rest. One that is still being worked on after ten minutes counts as failed, and can be sent again.
+- What they said in the last six weeks goes to the next month as facts, with the day they said it.
+- A post about news has words alone or one of the owner's photos, never a new drawing, so it is ready in a minute or two.
+
 The app doesn't yet give the maker the business's earlier posts (`pastPosts`) or the ones that did well (`liked`). Only the test runner does. What it does pass on is what the owner turned down.
 
-Still to come: those two lists, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
+Still to come: those two lists, a reminder to answer the weekly question, pausing everything, holding posts when a fact in the profile changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
 
 ## How a month is made
 
@@ -118,7 +129,7 @@ This took several rounds to find, all written for free and marked blind by other
 
    So the app uses our own steps: half the cost, and the only version that checks its facts and puts them right before it finishes. No session passed its own grader before its budget ran out. Managed Agents stays in the test runner, to compare again. Judges picked ours as the AI one 31 times out of 32. The worst mistakes were about time: posts gave a restaurant's email address two weeks before its phones broke, and still asked for cash days after a note that said "today". Tips any firm could post were the weakest part. There are rules for both now.
 
-So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
+So a note from the owner helps when it says something small that happened, and not when it is another offer. The month screen asks for one line a week ("The owner's news", above). It should also ask whether they have posted it already.
 
 The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. What the checks find goes to the editing step as notes. They never remove a post.
 

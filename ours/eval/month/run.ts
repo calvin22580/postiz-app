@@ -29,6 +29,7 @@ import {
   MonthCard,
   MONTH_DAYS,
   MONTH_MAX_PLATFORMS,
+  MONTH_TIMES,
   MonthFact,
   monthPlatform,
   MonthPastPost,
@@ -111,7 +112,7 @@ for (const name of ['model', 'check-model', 'draw-model']) {
   }
 }
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
-if (['file', 'draw'].includes(makerName) && !arg('months')) throw new Error(`--maker ${makerName} needs --months, the folder the months are in.`);
+if (['file', 'draw', 'news'].includes(makerName) && !arg('months')) throw new Error(`--maker ${makerName} needs --months, the folder the months are in.`);
 if (platforms.length > MONTH_MAX_PLATFORMS) throw new Error(`A month has at most ${MONTH_MAX_PLATFORMS} channels.`);
 
 // who draws the small drawings, and how hard it thinks about them
@@ -232,11 +233,53 @@ class DrawnAgain implements Maker {
   }
 }
 
+// What an owner says once their month is written (--news: for each business, a
+// list of { on, text }), one note at a time against the month an earlier run
+// saved. Its posts are the ones the notes became, and its doubts the posts to
+// come that each note makes wrong.
+class NewsAfterwards implements Maker {
+  readonly name = 'news';
+  private _client = recordedClient();
+
+  async make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
+    const month = savedMonth(input, slug);
+    const notes: { on: string; text: string }[] = JSON.parse(readFileSync(path.resolve(arg('news', 'ours/eval/month/news.json')!), 'utf8'))[slug] || [];
+    const out: MonthMakerOutput = { month: { ...month, ideas: [], held: [], questions: [] }, doubts: [], dropped: [], usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
+    for (const [n, { on, text }] of notes.entries()) {
+      const id = `n${String(n + 1).padStart(2, '0')}`;
+      // worded as the app words it, with posts possible from the next morning
+      const news: MonthFact = { id, field: 'news', label: 'Your news', value: `Written by the owner on ${longDate(on)}: ${text}`, trueFrom: on };
+      const day = Math.max(0, dayjs(on).diff(dayjs(input.from), 'day') + 1);
+      const told = { ...input, facts: [...input.facts, news], id, news, month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) }, earliest: { day, time: MONTH_TIMES[0].key } };
+      const started = Date.now();
+      try {
+        // all of a business's notes share --each
+        const maker = new AnthropicMonthMaker(this._client, arg('model'), arg('check-model'), eachUsd - costOf(out));
+        const { idea, needs, clashes, doubts, usages, checkUsages } = await maker.addNews(told);
+        if (idea) out.month.ideas.push(idea);
+        else out.month.questions.push(`${id} (“${text}”) became no post. ${needs}`);
+        out.doubts.push(...doubts, ...clashes.map((c) => ({ key: `${id} makes ${c.key} wrong`, problem: c.why, hard: false })));
+        out.usages.push(...usages);
+        out.checkUsages.push(...checkUsages);
+      } catch (e) {
+        if (!(e instanceof MonthMakerError)) throw e;
+        out.dropped.push({ key: id, problem: `failed: ${e.message}`, hard: true });
+        out.usages.push(...e.usages);
+        out.checkUsages.push(...e.checkUsages);
+        out.extraCostUsd += e.extraCostUsd;
+      }
+      out.steps.push({ name: id, seconds: Math.round((Date.now() - started) / 1000) });
+    }
+    return out;
+  }
+}
+
 const makerFor = async (): Promise<Maker> => {
   if (makerName === 'file') return new WrittenAlready();
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
   if (makerName === 'draw') return new DrawnAgain();
+  if (makerName === 'news') return new NewsAfterwards();
   if (makerName === 'code') return new AnthropicMonthMaker(recordedClient(), arg('model'), arg('check-model'), eachUsd, drawing);
   if (makerName !== 'managed') throw new Error(`Unknown maker: ${makerName}`);
   const client = new Anthropic();
