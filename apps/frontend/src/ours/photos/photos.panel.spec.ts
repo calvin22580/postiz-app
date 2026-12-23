@@ -121,7 +121,10 @@ it('says which photos a month leaves out, and why, but not on the weekly posts',
   expect(dark.getAttribute('aria-label')).toContain('not used in your months');
   fireEvent.click(dark);
   expect(screen.getByTestId('photo-left-out').textContent).toBe('We leave this photo out of your months, because it’s too dark or blurred to make out.');
+  expect(screen.getByTestId('photo-original-used').textContent).toBe('Not used in your months');
   cleanup();
   render(createElement(PhotosPanel));
   expect(screen.getAllByTestId('photo-tile')[0].textContent).toBe('');
+  fireEvent.click(screen.getAllByTestId('photo-tile')[0]);
+  expect(screen.getByTestId('photo-original-used').textContent).toBe('Used in your posts');
 });

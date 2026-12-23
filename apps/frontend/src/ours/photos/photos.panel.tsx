@@ -201,7 +201,7 @@ const Version: FC<{
   title: string;
   src: string | null;
   badge?: string;
-  used: boolean;
+  used: string | false;
   onUse?: () => void;
   busy?: boolean;
   testId: string;
@@ -223,7 +223,7 @@ const Version: FC<{
       {src &&
         (used ? (
           <span className="text-[13px] text-textItemBlur" data-testid={`${testId}-used`}>
-            Used in your posts
+            {used}
           </span>
         ) : onUse ? (
           <button type="button" className="text-[13px] underline disabled:opacity-60" onClick={onUse} disabled={busy} data-testid={`${testId}-use`}>
@@ -255,6 +255,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
   // "Ask for a change" may have been switched off since it was last used
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
+  const usedIn = forMonth && photo.leftOut ? 'Not used in your months' : 'Used in your posts';
 
   const send = async (path: string, init: RequestInit, fallback: string) => {
     setBusy(true);
@@ -311,7 +312,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
         <Version
           title="Your photo"
           src={photo.originalPath}
-          used={!photo.useEdited}
+          used={!photo.useEdited && usedIn}
           onUse={photo.edit?.path ? () => use('original') : undefined}
           busy={busy}
           testId="photo-original"
@@ -320,7 +321,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
           title="Touched up"
           src={photo.edit?.path || null}
           badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
-          used={photo.useEdited}
+          used={photo.useEdited && usedIn}
           onUse={() => use('edited')}
           busy={busy}
           testId="photo-edited"
