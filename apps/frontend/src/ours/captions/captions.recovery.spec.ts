@@ -1280,7 +1280,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       let reads = Infinity;
       request.mockImplementation(async (url: string, init?: RequestInit) => {
         if (url === '/ours/photos') return jsonResponse({
-          on: true, demo: false, kinds: [], allowance: { used: 0, limit: 10, resetsOn: null }, words: null,
+          on: true, organizationId: currentUser.value?.orgId, demo: false, kinds: [], allowance: { used: 0, limit: 10, resetsOn: null }, words: null,
           photos: [{ id: 'p1', originalPath: '/uploads/p1.jpg', edit: null, useEdited: false, words: null, version }],
         });
         if (url === '/ours/captions' && reads-- <= 0) throw new Error('offline');

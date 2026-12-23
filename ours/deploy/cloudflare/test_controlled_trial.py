@@ -367,7 +367,7 @@ class ReleaseTest(unittest.TestCase):
             "SANDBOX_CHANNEL_ENABLED", "OURS_TRIAL_HOURLY_LIMIT", "NOT_SECURED",
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
-            "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED",
+            "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -380,7 +380,7 @@ class ReleaseTest(unittest.TestCase):
             "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CUSTOM_HEADERS",
             "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
             "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
-            "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD",
+            "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD", "OURS_GEMINI_API_KEY",
         ]
         empty = {"WORKER_" + k: "" for k in names}
         incoming = dict.fromkeys(empty, "1")
@@ -558,6 +558,7 @@ esac
         self.check(SOURCE, CLOSED, "", "closed", "--before-inventory")
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
+        self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_PHOTO_EDITS"}], "Controlled trial configuration refused")
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): upstream's AI helper must not report usage to
@@ -600,6 +601,9 @@ esac
         self.check(COMMITTED_SOURCE, {}, "", "standard-recognise", "--before-inventory")
         self.locks(COMMITTED_SOURCE, CLOSED, stored("test"))
         self.locks(COMMITTED_SOURCE, CLOSED, INVENTORY + STRIPE, "does not match the lock")
+        # OURS (2026-12-22): a stored OURS_PHOTO_EDITS would switch photo touch-ups on at this stage
+        self.locks(COMMITTED_SOURCE, CLOSED, stored("test") + [{"name": "OURS_PHOTO_EDITS"}],
+                   "Controlled trial configuration refused")
 
     def test_standard_stages(self):
         for name, cfg, env, mode in STAGES:
