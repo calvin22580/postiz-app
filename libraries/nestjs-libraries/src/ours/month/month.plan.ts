@@ -276,32 +276,6 @@ export const datesFor = <T extends { id: string; name: string; kind: string }>(b
       !pick(business, d.id, 3)
   );
 
-// Posts that suit any business, which is why every page has them. Each
-// business gets a few, different ones each month, and leaves the rest alone
-// unless its own posts already do them.
-export const MONTH_STAPLES = [
-  'a word of the trade or the place, and what it means',
-  'two ways of doing something, and which one people are',
-  'a trick to try at home with what is in the cupboard',
-  'how to choose, wrap or hide a present',
-  'what people always ask, answered',
-  'a date taken literally or turned into a joke',
-  'something people already own, to dig out or photograph',
-  'how a thing is made or done, step by step',
-  'what people remember, or what their first one was',
-] as const;
-const STAPLES_EACH = 3;
-export const staplesFor = (business: string, from: string) =>
-  [...MONTH_STAPLES].sort((a, b) => pick(business, from + a, 1000) - pick(business, from + b, 1000)).slice(0, STAPLES_EACH);
-
-// How many ideas a page with no earlier posts gives to advice and to good
-// company. With the same share for everybody, two garages that start together
-// have the same page.
-export const mixFor = (business: string) => ({
-  advice: 1 + pick(business, 'advice', 3),
-  company: 1 + pick(business, 'company', 3),
-});
-
 // The channels an idea is posted to: a video-only channel takes only videos,
 // and a post of words alone can't go where a picture is needed.
 export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatform[]) =>

@@ -23,7 +23,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { modelsOf, MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -52,6 +52,8 @@ import {
   planBlock,
   PLAN_PROMPT,
   planBrief,
+  VOICE_PROMPT,
+  voiceBlock,
   WRITE_PROMPT,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
 
@@ -103,6 +105,8 @@ export const writeSchema = object({
 export const editSchema = object({
   changes: listOf({ key: string, factIds: strings, text: string, cards }),
 });
+
+const voiceSchema = object({ changes: listOf({ key: string, text: string }) });
 
 export const drawSchema = object({
   drawings: listOf({ number: { type: 'integer' }, svg: string }),
@@ -162,6 +166,11 @@ export const applyChanges = (month: Month, changes?: Change[]) => {
   });
   return { month: { ...month, ideas }, changed };
 };
+
+// What the plan, the writer and the editor all read first.
+const aboutBlock = (input: MonthMakerInput) => `${businessBlock(input)}${channelsBlock(input)}\n\n`;
+const soundsBlock = (month: Month) =>
+  `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
 
 // Some of these quote the business's facts or the posts, so they are data too.
 const problemLines = (problems: MonthProblem[]) =>
@@ -224,16 +233,13 @@ export class AnthropicMonthMaker implements MonthMaker {
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
     const begun = this.begin();
-    const { spend, steps, unfinished, timed, ask, attempt } = begun;
-    const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
-    const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
-
-    let month = readMonth(await ask('plan', PLAN_PROMPT, `${about}${planBrief(input)}`, planSchema), input);
+    const { spend, ask } = begun;
+    let month = readMonth(await ask('plan', PLAN_PROMPT, `${aboutBlock(input)}${planBrief(input)}`, planSchema), input);
     if (!month.ideas.length) {
       throw new MonthMakerError('The plan came back empty.', spend.usages);
     }
 
-    const draft = await ask<Draft>('write', WRITE_PROMPT, `${about}${voice()}${planBlock(month, input)}`, writeSchema);
+    const draft = await ask<Draft>('write', WRITE_PROMPT, `${aboutBlock(input)}${soundsBlock(month)}${planBlock(month, input)}`, writeSchema);
     const of = <T extends { idea: string }>(list: T[] | undefined, id: string) => (list || []).find((x) => x.idea === id);
     month = readMonth(
       {
@@ -248,40 +254,54 @@ export class AnthropicMonthMaker implements MonthMaker {
       input
     );
 
-    // From here on there is a written month that has been paid for, so no step
-    // that fails may lose it.
+    return this.finished(month, input, begun);
+  }
+
+  // The last steps. From here on there is a written month that has been paid
+  // for, so no step that fails may lose it. A month that an earlier run edited
+  // is typed again the way the business types (`retype`).
+  private async finished(month: Month, input: MonthMakerInput, begun: Begun, retype = false): Promise<MonthMakerOutput> {
+    const { spend, steps, unfinished, timed, ask, attempt } = begun;
     const check = (only?: Set<string>) =>
       attempt(
         only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
         { doubts: [], outside: [] } as MonthChecked
       );
-    const edit = (step: string, problems: MonthProblem[], instruction: string) =>
+    const change = (step: string, system: string, content: string, schema: Record<string, unknown>) =>
       attempt(
         `the step "${step}" didn’t finish`,
         async () => {
-          const answer = await ask<{ changes?: Change[] }>(
-            step,
-            EDIT_PROMPT,
-            `${about}${voice()}<month>\n${monthBlock(month, input)}\n</month>\n\n` +
-              `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
-            editSchema
-          );
+          const answer = await ask<{ changes?: Change[] }>(step, system, content, schema);
           const applied = applyChanges(month, answer?.changes);
           month = readMonth(applied.month, input);
           return applied.changed;
         },
         new Set<string>()
       );
+    const edit = (step: string, problems: MonthProblem[], instruction: string) =>
+      change(
+        step,
+        EDIT_PROMPT,
+        `${aboutBlock(input)}${soundsBlock(month)}<month>\n${monthBlock(month, input)}\n</month>\n\n` +
+          `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
+        editSchema
+      );
 
-    let { doubts, outside } = await check();
+    let { doubts, outside } = retype
+      ? { doubts: [], outside: month.ideas.flatMap((i) => (i.added || []).map((says) => ({ key: i.id, says }))) }
+      : await check();
     // a doubt the editor was told about and left alone is still a doubt
     const recheck = async (changed: Set<string>) => {
       const now = changed.size ? await check(changed) : { doubts: [], outside: [] };
       doubts = [...doubts.filter((p) => !changed.has(p.key)), ...now.doubts];
       outside = [...outside.filter((o) => !changed.has(o.key)), ...now.outside];
     };
-    await recheck(await edit('edit', [...monthProblems(month, input), ...doubts], 'Do all four steps.'));
+    await recheck(
+      retype
+        ? await change('their voice', VOICE_PROMPT, voiceBlock(month, input), voiceSchema)
+        : await edit('edit', [...monthProblems(month, input), ...doubts], 'Do all four steps.')
+    );
 
     const broken = [...monthProblems(month, input).filter((p) => p.hard), ...doubts];
     if (broken.length) {
@@ -295,9 +315,18 @@ export class AnthropicMonthMaker implements MonthMaker {
       throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
     }
 
-    month = await this.withDrawings(month, input, begun);
+    if (!retype) month = await this.withDrawings(month, input, begun);
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
     return { month, doubts: [...unfinished, ...doubts], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+  }
+
+  // A finished month's posts, typed again by somebody who has seen only how
+  // this page's own posts are typed. Every step before was told the same things
+  // about good writing, whoever it was for, so side by side its pages sound
+  // alike. Only for a page that has posts of its own. Not part of a month
+  // until the marks say it earns its place (ours/docs/hands-off-month.md).
+  retype(written: Month, input: MonthMakerInput): Promise<MonthMakerOutput> {
+    return this.finished(written, input, this.begin(), true);
   }
 
   // The drawings alone, for a month that is already written.
