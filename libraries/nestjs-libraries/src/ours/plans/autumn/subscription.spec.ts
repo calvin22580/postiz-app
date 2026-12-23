@@ -478,6 +478,7 @@ describe('AutumnSubscription changes', () => {
   // OURS (2026-12-23): a full refund within 14 days of the first payment
   describe('refund', () => {
     const paidFrom = new Date(now - 3 * day);
+    const paid = () => standard({ trial_ends_at: null, current_period_end: now + 30 * day, started_at: +paidFrom });
     const row = { state: 'ready', planId: 'standard', status: 'active', planStartedAt: paidFrom, paidFrom, refundAskedAt: null };
     const late = { status: 409, response: 'A full refund is only for the 14 days after your first payment.' };
     const again = { status: 409, response: 'You’ve already cancelled for a full refund.' };
@@ -510,6 +511,16 @@ describe('AutumnSubscription changes', () => {
         : { customer_id: org }));
       await subscription.refund(org, true);
       expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+    });
+
+    it('is asked again when Autumn has another plan than the one saved', async () => {
+      const { subscription, repository, customers, plans, notices } = service(row);
+      request.mockImplementation(async () => reply(customer([standard({ trial_ends_at: null, started_at: now })], { invoices: [invoice()] })));
+      await expect(subscription.refund(org, true)).rejects.toMatchObject({
+        status: 409, response: 'Your plan has changed. Refresh this page to see it.' });
+      expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ startedAt: new Date(now) }), new Date(now), expect.anything());
+      for (const nothing of [plans.noteReview, repository.askRefund, notices.refundAsked]) expect(nothing).not.toHaveBeenCalled();
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
     });
 
     it('names the first payment when a first payment that came late meets the second', async () => {
@@ -560,6 +571,7 @@ describe('AutumnSubscription changes', () => {
       await service({ ...row, planStartedAt: new Date(now - 60 * day), refundAskedAt: new Date(now) }).subscription.resume(org, true);
       expect(calls().some((c) => c.method !== 'customers.get')).toBe(true);
       const { subscription, repository, notices } = service(row);
+      request.mockImplementation(async () => reply(customer([paid()])));
       repository.askRefund.mockResolvedValueOnce(false);
       await expect(subscription.refund(org, true)).rejects.toMatchObject(again);
       expect(notices.refundAsked).not.toHaveBeenCalled();
