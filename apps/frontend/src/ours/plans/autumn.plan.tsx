@@ -31,9 +31,6 @@ const monthly = (data: AutumnPlan) => {
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
-// The day the first payment is taken if the free trial starts today.
-const firstCharge = (days: number) => formatDate(newDayjs().add(days, 'day').format('YYYY-MM-DD'));
-
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
 
@@ -93,6 +90,29 @@ const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
 // team members can't tell.
 const neverStarted = ({ canManage, current, trialUsed, trialCharges, invoices }: AutumnPlan) =>
   canManage && current && trialCharges && !trialUsed && !invoices.length;
+
+// What starting means, always in view above the button, and the full details
+// one click away: the law asks for both (server: autumn/agreement.ts).
+const Agreement: FC<{ agreement: NonNullable<AutumnPlan['agreement']> }> = ({ agreement }) => (
+  <section className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder p-[16px] text-[14px] leading-[1.6]" data-testid="plan-agreement">
+    <h3 className="text-[15px] font-[600]">Before you start</h3>
+    <ul className="flex list-disc flex-col gap-[6px] ps-[18px]">
+      {agreement.key.map((line) => <li key={line} className="break-words">{line}</li>)}
+    </ul>
+    <details data-testid="plan-agreement-full">
+      <summary className="cursor-pointer font-[500] underline">Read the full details of the plan and your rights</summary>
+      <div className="flex flex-col gap-[14px] pt-[12px]">
+        {agreement.full.map(({ heading, lines }) => (
+          <div key={heading} className="flex flex-col gap-[4px]">
+            <h4 className="font-[600]">{heading}</h4>
+            {lines.map((line) => <p key={line} className="break-words">{line}</p>)}
+          </div>
+        ))}
+        <p>We’ll email you a copy once your plan starts.</p>
+      </div>
+    </details>
+  </section>
+);
 
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
@@ -286,15 +306,6 @@ const CurrentPlan: FC<{
               ? `Your trial starts straight away with ${pays}, and you pay nothing today.`
               : 'You’ll add a card on Stripe’s secure page and pay nothing today.')}
           </p>
-          {canStart && <><p>
-            If you start today, your first payment of{' '}
-            <strong>{money(data.price.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''}</strong>{' '}
-            is taken automatically on <strong>{firstCharge(data.trialOffer)}</strong>
-            {pays ? ` from ${pays}` : ''}, then every month until you cancel.
-          </p>
-          <p>
-            To cancel, choose “Cancel plan” on this page. Cancel before your trial ends and you won’t be charged.
-          </p></>}
         </div>
       )}
       {status === 'none' && !confirming && data.trialOffer === null && (
@@ -323,15 +334,17 @@ const CurrentPlan: FC<{
         </p>
       )}
 
+      {status === 'none' && !confirming && canStart && data.agreement && <Agreement agreement={data.agreement} />}
+
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && data.salesOpen && !confirming && (
+          {status === 'none' && data.salesOpen && !confirming && data.agreement && (
             <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
               {busy === 'start'
                 ? 'Opening…'
                 : data.trialOffer !== null
-                  ? `Start ${data.trialOffer}-day free trial${pays ? ` with ${pays}` : ''}`
-                  : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
+                  ? `Start free trial, then pay ${price}${pays ? ` with ${pays}` : ''}`
+                  : pays ? `Pay ${price} with ${pays}` : `Choose Standard and pay ${price}`}
             </Button>
           )}
           {ending && (data.trialCharges || !trialEndsAt) && (
@@ -350,12 +363,6 @@ const CurrentPlan: FC<{
             </Button>
           )}
         </div>
-      )}
-      {status === 'none' && !confirming && data.trialOffer === null && canStart && (
-        <p className="text-[13px] text-textItemBlur" data-testid="plan-pay-terms">
-          {pays ? 'You’ll be charged today' : 'You’ll pay today on Stripe’s secure page'}, then automatically every month until you
-          cancel. To cancel, choose “Cancel plan” on this page.
-        </p>
       )}
       {message && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">

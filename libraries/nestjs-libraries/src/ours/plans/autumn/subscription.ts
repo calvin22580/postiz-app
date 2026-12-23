@@ -8,7 +8,8 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
-import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_MONTHLY_MINOR, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { PlanAgreement, planAgreement } from './agreement';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { carriedTrialOver, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
@@ -17,9 +18,6 @@ import { AutumnRepository } from './autumn.repository';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-// ours/autumn/catalogue.ts STANDARD_MONTHLY, in minor units: the same amount
-// in each currency we sell in (catalogue.spec.ts checks they match).
-export const STANDARD_MONTHLY_MINOR = 2900;
 // Autumn's default currency for this organisation, used until the customer has one.
 const DEFAULT_CURRENCY = 'gbp';
 
@@ -49,6 +47,8 @@ export type AutumnPlanView = {
   trialOffer: number | null;
   // false for a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // what must be read before starting (agreement.ts), when this person can start
+  agreement: PlanAgreement | null;
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
@@ -277,6 +277,12 @@ export class AutumnSubscription {
       (t) => t.plan_id === STANDARD_PLAN_ID && !!t.customer_id && t.customer_id !== organizationId);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
+    if (plan.status === 'none' && canManage && view.salesOpen) {
+      view.agreement = planAgreement({
+        starts: readAt, currency: view.price.currency,
+        firstPayment: view.trialOffer === null ? null : new Date(+readAt + view.trialOffer * 24 * 60 * 60_000),
+      });
+    }
     if (canManage && 'payment_methods' in customer) {
       const method = savedMethod(customer);
       view.paysWith = method?.key ?? null;
@@ -336,6 +342,7 @@ export class AutumnSubscription {
       trialElsewhere: false,
       trialOffer: null,
       trialCharges: true,
+      agreement: null,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
       // with no plan yet, what Standard comes with

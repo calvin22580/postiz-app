@@ -92,14 +92,37 @@ the daily check or the plan screen), the business is told once:
 
 | What happened | Bell | Our email | Stripe's email (go-live A6) |
 | --- | --- | --- | --- |
+| Standard or its trial started | yes | yes, to the owner, with everything agreed to (below) | receipt, if paid |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A free trial became a paid plan | yes | no | receipt, and the reminder 7 days before |
 
 Nothing is sent about a business that is closing or closed. A note or email that
-fails is logged ("Autumn notices: …") and isn't tried again. Starting or
-keeping a plan on the plan screen sends nothing.
+fails is logged ("Autumn notices: …") and isn't tried again. Keeping
+a plan on the plan screen sends nothing.
+
+## What people are told before they start
+
+`agreement.ts` (23/12/2026). Kanosena is open to private customers as well as
+businesses, so the UK's subscription contract rules apply from 01/01/2027
+(Digital Markets, Competition and Consumers Act 2024, Part 4 Chapter 2 and
+Schedule 23). Everyone is told the same thing; nobody is asked which they are.
+
+- **Before you start**: a box above the button, in view without a click, with
+  the key information: what is paid and when, the least they can pay, how to
+  cancel, the two 14-day periods, when reminders come, how the price can change
+  and how to pay.
+- **The full details**, one click away in the same box.
+- **The button** says that starting means paying ("Start free trial, then pay
+  £29 a month"). There is no button without the box.
+- **The email** sent when the plan starts carries both, word for word.
+
+The server writes all of it from the real price, trial length and dates, so the
+screen and the email can't differ. Every line is a promise: the 14-day refund
+(`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`),
+paying by card and the 5-working-day reply to complaints all have to be true
+before sales open.
 
 ## Autumn's webhooks
 
@@ -309,8 +332,8 @@ is set up there and then. Only admins (the same rule as before) see the card
 
 | The plan is | The screen offers | Which calls Autumn's |
 | --- | --- | --- |
-| No plan, free trial not used | Start 14-day free trial, with the price, the date of the first payment and how to cancel | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
-| No plan, free trial used | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
+| No plan, free trial not used | "Start free trial, then pay £29 a month", under the "Before you start" box | `billing.attach` with the trial spelled out: Stripe's page takes a card and charges nothing. A card already saved is named, and no page opens |
+| No plan, free trial used | "Choose Standard and pay £29 a month", under the same box | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
 | In the free trial | Cancel, billing page | as for a paid plan |
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |

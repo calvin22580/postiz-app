@@ -17,6 +17,9 @@ export class AutumnUnavailable extends HttpException {
 export const STANDARD_PLAN_ID = 'standard';
 // OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)
 export const STANDARD_TRIAL_DAYS = 14;
+// ours/autumn/catalogue.ts STANDARD_MONTHLY, in minor units: the same amount
+// in each currency we sell in (catalogue.spec.ts checks they match).
+export const STANDARD_MONTHLY_MINOR = 2900;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.

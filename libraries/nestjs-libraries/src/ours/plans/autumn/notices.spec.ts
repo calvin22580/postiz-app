@@ -1,5 +1,6 @@
 // OURS (2026-12-22): what a business is told when its plan changes by itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { planAgreement } from './agreement';
 import { AutumnNotices, planNotice } from './notices';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -76,11 +77,62 @@ describe('planNotice', () => {
     vi.unstubAllEnvs();
   });
 
-  it('says nothing about starting or keeping a plan, or a payment put right', () => {
-    for (const [was, now] of [['none', 'trialing'], ['none', 'active'], ['canceling', 'canceling'],
+  it('says nothing about keeping a plan, or a payment put right', () => {
+    for (const [was, now] of [['canceling', 'canceling'],
       ['canceling', 'active'], ['canceling', 'trialing'], ['past_due', 'active'], ['none', 'none']] as const) {
       expect(planNotice(before(was), before(now))).toBeNull();
     }
+  });
+});
+
+// OURS (2026-12-23)
+describe('starting a plan', () => {
+  const start = new Date(+trialEnd - 14 * day);
+  const words = (sections?: { heading: string; lines: string[] }[]) => sections?.map((s) => [s.heading, ...s.lines].join(' ')).join(' ') ?? '';
+
+  it('emails what was agreed when a trial starts, with the same words as the plan screen', () => {
+    const notice = planNotice(none, before('trialing', trialEnd, trialEnd));
+    expect(notice).toMatchObject({ subject: 'Your Standard free trial has started', email: true });
+    expect(notice?.lines).toEqual(['Your free trial of Standard has started. Your first payment is on 05/01/2027 unless you cancel before then.']);
+    const agreed = planAgreement({ starts: start, firstPayment: trialEnd, currency: 'GBP' });
+    expect(notice?.sections).toEqual([{ heading: 'What you’ve agreed to', lines: agreed.key }, ...agreed.full]);
+  });
+
+  it('emails it for a plan paid for straight away', () => {
+    const notice = planNotice(none, { ...before('active', null, later), currency: 'gbp' }, start);
+    expect(notice).toMatchObject({ subject: 'Your Standard plan has started', email: true });
+    expect(words(notice?.sections)).toContain('Your first payment of £29 is taken today (22/12/2026).');
+  });
+
+  it('covers everything the law lists for a free trial', () => {
+    vi.stubEnv('FRONTEND_URL', 'https://app.example.test/');
+    const { key, full } = planAgreement({ starts: start, firstPayment: trialEnd, currency: 'GBP' });
+    vi.unstubAllEnvs();
+    expect(key).toEqual([
+      'Your free trial lasts 14 days. You pay nothing today (22/12/2026).',
+      'Unless you cancel before the trial ends, your first payment of £29 is taken on 05/01/2027.',
+      'After that, £29 is taken every month. The plan carries on, and so do the payments, until you cancel.',
+      'If you don’t cancel during the trial, the least you’ll pay in total is £29.',
+      'To cancel, choose “Cancel plan” on the Plan and usage page (https://app.example.test/plan) or email support@kanosena.com. You don’t need to give any notice.',
+      'Changed your mind? Cancel within 14 days of starting, or within 14 days of your first payment, and we’ll refund anything you’ve paid in full. The full details say more.',
+      'We’ll email you a reminder before your first payment, and then before a payment about every six months. Each one comes 8 to 5 days before the payment.',
+      'We can change the price. We’d email you at least 30 days before a new price applies to you, so you can cancel first.',
+      'You pay by card, on Stripe’s secure page.',
+    ]);
+    const all = words(full);
+    // both 14-day periods, each to the end of its 14th day after
+    expect(all).toContain('until the end of 05/01/2027. You pay nothing during the free trial');
+    expect(all).toContain('If your first payment is taken on 05/01/2027, you can cancel for any reason until the end of 19/01/2027 and we’ll refund your £29 in full.');
+    for (const needed of ['Consumer Rights Act 2015', 'within 5 working days', 'Steady Lamp Ltd', '128 City Road', 'support@kanosena.com', 'to the card you paid with, within 14 days']) {
+      expect(all).toContain(needed);
+    }
+  });
+
+  it('has one 14-day period when there is no trial', () => {
+    const { key, full } = planAgreement({ starts: start, firstPayment: null, currency: 'GBP' });
+    expect(key.join(' ')).not.toContain('trial');
+    expect(words(full)).toContain('until the end of 05/01/2027. We’ll refund your £29 in full.');
+    expect(words(full)).not.toContain('after your first payment');
   });
 });
 
@@ -107,6 +159,14 @@ describe('AutumnNotices', () => {
     // no email from the bell itself: that would go to the whole team
     expect(sender.inAppNotification.mock.calls).toEqual([['org-1', 'Your free trial has ended', expect.stringContaining('https://app.example.test/plan')]]);
     expect(sender.sendEmail.mock.calls).toEqual([['jo@bakery.test', 'Your free trial has ended', expect.stringContaining('href="https://app.example.test/plan"'), 'top']]);
+  });
+
+  it('puts what was agreed in the email, not in the bell', async () => {
+    const { sender, notices } = setup();
+    await notices.changed('org-1', none, before('trialing', trialEnd, trialEnd));
+    expect(sender.inAppNotification.mock.calls[0][2]).not.toContain('Consumer Rights Act');
+    expect(sender.sendEmail.mock.calls[0][2]).toContain('Your free trial lasts 14 days.');
+    expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
   });
 
   it('only uses the bell for a payment that failed', async () => {

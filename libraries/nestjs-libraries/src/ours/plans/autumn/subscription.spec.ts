@@ -5,7 +5,8 @@ import { HttpException } from '@nestjs/common';
 import { autumn, AutumnUnavailable } from './client';
 import { newOwnerLanding } from '../plans.config';
 import { trialFingerprint } from './customers';
-import { AutumnSubscription, STANDARD_MONTHLY_MINOR } from './subscription';
+import { STANDARD_MONTHLY_MINOR } from './client';
+import { AutumnSubscription } from './subscription';
 
 const api = 'https://api.useautumn.com/v1/';
 const request = vi.fn<typeof fetch>();
@@ -449,6 +450,23 @@ describe('AutumnSubscription changes', () => {
   });
 
   // OURS (2026-12-23)
+  it('gives an admin who can start the terms to read first, with the date of the first payment', async () => {
+    const { subscription } = service();
+    request.mockResolvedValue(reply(customer()));
+    const trial = await subscription.overview(org, true);
+    expect(trial).toMatchObject({ status: 'none', trialOffer: 14 });
+    expect(trial.agreement?.key.join(' ')).toContain('your first payment of £29 is taken on 03/01/2027');
+    request.mockResolvedValue(reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
+    expect((await subscription.overview(org, true)).agreement?.key.join(' ')).toContain('is taken today (20/12/2026)');
+    // nothing to agree to: a team member, sales closed, or a plan already running
+    expect((await subscription.overview(org, false)).agreement).toBeNull();
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    expect((await subscription.overview(org, true)).agreement).toBeNull();
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    request.mockResolvedValue(reply(customer([paid()])));
+    expect((await subscription.overview(org, true)).agreement).toBeNull();
+  });
+
   it('cancels and keeps a plan whose last payment failed', async () => {
     const { subscription } = service();
     const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));

@@ -15,6 +15,7 @@ export const COMPANY = {
   companyNumber: '17533499',
   registeredAddress: '128 City Road, London, EC1V 2NX',
   jurisdiction: 'England and Wales',
+  contactEmail: 'support@kanosena.com',
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
