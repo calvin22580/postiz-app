@@ -68,3 +68,4 @@ export class MonthMakerError extends Error {
 
 export const monthModel = () => process.env.OURS_AI_MONTH_MODEL || 'claude-opus-5-6';
 export const monthCheckModel = () => process.env.OURS_AI_MONTH_CHECK_MODEL || 'claude-sonnet-5-6';
+export const monthDrawModel = () => process.env.OURS_AI_MONTH_DRAW_MODEL || 'claude-sonnet-5-6';

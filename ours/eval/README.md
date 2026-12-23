@@ -177,7 +177,7 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 - `--model` and `--check-model`: other models for writing and for the fact check. `managed` uses `--model` only when it makes a new agent.
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
 - `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape `managed` is asked for, with its `followedFor` and each idea's `gives`) and saves them like any other run. Free.
-- `--maker draw --months <a run's folder>`: draws the small drawings of months an earlier run wrote, and leaves their words alone, so the words aren't paid for twice. `--draw-model` and `--draw-effort` (default `medium`) choose who draws, here and with `--maker code`; the model that writes still looks at how the drawings came out.
+- `--maker draw --months <a run's folder>`: draws the small drawings of months an earlier run wrote, and leaves their words alone, so the words aren't paid for twice. `--draw-model` (default Sonnet 5.6) and `--draw-effort` (default `medium`) choose who draws, here and with `--maker code`; the model that writes still looks at how the drawings came out.
 - `--businesses`: another file of the same shape. It may also give each business's earlier posts (`pastPosts`, a list of `{ "text", "platform" }`), posts its owner turned down (`refused`, a list of `{ "text", "why" }`) and posts that went down well (`liked`, a list of texts). Months about real companies must be written outside the repository with `--out`.
 - `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
 
@@ -189,7 +189,7 @@ ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marr
 
 The gallery takes the owner's photos with `--photos <folder>` (`<photo id>.jpg`, or `<photo id>.ai.jpg` for one an AI has changed) and short clips made from them with `--clips <folder>` (`<photo id>.mp4`). The page says which pictures and videos were made with AI.
 
-For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month is added to the tally in full before it starts and put right afterwards. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given or the month couldn't be read. What a session handed in is saved as `<session>.month.json` before anything reads it.
+For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Our own steps also keep every answer as it came, in `answers.jsonl`. Each paid month is added to the tally in full before it starts and put right afterwards. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given or the month couldn't be read. What a session handed in is saved as `<session>.month.json` before anything reads it.
 
 ## Photo touch-ups
 
