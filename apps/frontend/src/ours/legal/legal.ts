@@ -24,6 +24,9 @@ export type LegalFacts = {
   businessLearning: boolean;
   // Firecrawl opens some of those pages for us. Turn on before it.
   firecrawl: boolean;
+  // The new wording for the sign-up source label (section 2 and section 11 of
+  // the privacy policy). Turn on before OURS_SIGNUP_SOURCE, never after.
+  signupSource: boolean;
   // The guided first week is on: it notes how far a new owner gets, asks two
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
@@ -56,6 +59,9 @@ export const legalFacts = (
       String(defaults.businessLearning)) === 'true',
   firecrawl:
     (env.NEXT_PUBLIC_LEGAL_FIRECRAWL || String(defaults.firecrawl)) === 'true',
+  signupSource:
+    (env.NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE || String(defaults.signupSource)) ===
+    'true',
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',

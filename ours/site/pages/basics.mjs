@@ -9,8 +9,8 @@
 //   (BASICS_CHECKED below). Moon-dependent and provisional dates say so.
 // - Other companies' studies are named and linked. We have no timing data of
 //   our own, so never imply that we do.
-// - Kanosena claims match the homepage: access is by invitation, and accounts
-//   vary by workspace.
+// - Kanosena claims match the homepage. The price and trial come from
+//   `access` in build-pages.mjs.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 
 export const BASICS_PATH = '/guides/';
@@ -229,10 +229,9 @@ export function calendarCsv() {
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
+export const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-const hero = (esc, { eyebrow, h1Html, lede, ctas, small }) => `<span class="eyebrow">${esc(eyebrow)}</span>
-      <h1>${h1Html}</h1>
+export const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}
@@ -240,20 +239,20 @@ const hero = (esc, { eyebrow, h1Html, lede, ctas, small }) => `<span class="eyeb
       <p class="small">${esc(small)}</p>`;
 
 export const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
-        <table>
+        <table role="table">
           <caption>${esc(caption)}</caption>
-          <thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
-          <tbody>
-            ${rows.map(([first, ...rest]) => `<tr><th scope="row">${esc(first)}</th>${rest.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
+          <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+          <tbody role="rowgroup">
+            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row">${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
           </tbody>
         </table>
       </div>`;
 
-const steps = (esc, items) => `<ol class="ideas" role="list">
+export const steps = (esc, items) => `<ol class="ideas" role="list">
         ${items.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
       </ol>`;
 
-const faq = (esc, items) => `<section id="questions">
+export const faq = (esc, items) => `<section id="questions">
     <div class="wrap">
       <div class="section-head"><h2>Questions</h2></div>
       <div class="faq">
@@ -269,7 +268,6 @@ function calendarPage(esc, { hubPath }) {
     title: 'UK social media calendar 2027: free download | Kanosena',
     description: 'Every UK bank holiday in 2027, plus big days and key Self Assessment dates, with a post idea for each. Free calendar and spreadsheet, no sign-up.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'UK social media <span class="hl">calendar 2027</span>',
       lede: `${days.length} dates worth planning around, picked for small businesses. Each one comes with a post idea, and we say when a holiday only applies in part of the UK.`,
       ctas: `<a class="btn btn-butter" href="${CALENDAR_PATH}${CALENDAR_FILE}.ics" download>Add to your calendar (.ics)</a>
@@ -327,14 +325,13 @@ function calendarPage(esc, { hubPath }) {
   };
 }
 
-function schedulePage(esc, { accountsPath }) {
+function schedulePage(esc, { accountsPath, access, compared }) {
   return {
     path: SCHEDULE_PATH,
     name: 'How to schedule Facebook and Instagram posts',
     title: 'How to schedule Facebook and Instagram posts | Kanosena',
     description: 'Schedule posts for free with Meta Business Suite or the Instagram app. Clear steps, account types and limits for UK small businesses.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'How to <span class="hl">schedule</span> Facebook and Instagram posts',
       lede: 'Yes, you can schedule posts on both for free. Use Meta Business Suite for a Facebook Page and Instagram together, or the Instagram app for Instagram alone.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
@@ -351,7 +348,7 @@ function schedulePage(esc, { accountsPath }) {
         ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to at least 29 days'],
         ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, and 25 posts a day'],
         ['A scheduling tool', 'Facebook, Instagram and other platforms', 'A Facebook Page. For Instagram, a business or creator account', 'Depends on the tool'],
-      ])}
+      ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
@@ -410,8 +407,8 @@ function schedulePage(esc, { accountsPath }) {
   <section id="kanosena">
     <div class="wrap narrow prose">
       <h2>Do you need a scheduling tool?</h2>
-      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.</p>
-      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what we’re building Kanosena for. Access is by invitation for now and the accounts you can use vary by workspace, so check <a href="${accountsPath}">which accounts are supported</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
+      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
     </div>
   </section>
@@ -431,7 +428,6 @@ function timesPage(esc, { hubPath }) {
     title: 'Best time to post on Instagram and Facebook in the UK',
     description: 'On Instagram, start with Monday to Wednesday, 5pm to 7pm. For Facebook, the big studies disagree. Compare them by day and find your own best time.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'Best time to post on <span class="hl">Instagram and Facebook</span> in the UK',
       lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
       ctas: `<a class="btn btn-butter" href="#instagram">See the times by day</a>

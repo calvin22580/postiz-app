@@ -12,9 +12,9 @@ export const generateMetadata = (): Metadata => ({
   description: `Start a 14-day free trial of ${brand.name}.${trialTakesCard() ? '' : ' No card needed.'}`,
 });
 
-export default async function TrialPage() {
+export default async function TrialPage(params: { searchParams: Promise<{ from?: string | string[] }> }) {
   if (!publicTrialsEnabled()) {
     notFound();
   }
-  return <TrialRegistration />;
+  return <TrialRegistration from={(await params.searchParams).from} />;
 }

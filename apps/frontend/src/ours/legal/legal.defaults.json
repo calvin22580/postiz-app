@@ -11,6 +11,7 @@
   "paidPlans": false,
   "businessLearning": false,
   "firecrawl": false,
+  "signupSource": false,
   "firstWeek": false,
   "reviewed": false
 }

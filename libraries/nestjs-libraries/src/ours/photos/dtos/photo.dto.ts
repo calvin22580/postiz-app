@@ -1,5 +1,5 @@
 // OURS: request bodies for the photo touch-up endpoints.
-import { Equals, IsBoolean, IsIn, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { Equals, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import {
   ASK_NOTE_MAX,
   MAX_PHOTO_BYTES,
@@ -14,6 +14,8 @@ import {
   PhotoWordsStyle,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
+const RELOAD_FIRST = 'Reload this page, then try again, so your photo is added to the right business.';
+
 // A photo as a data URL (JPEG, PNG or WebP). The owner confirms it is theirs
 // to use: Google's terms ask for the rights to any image sent for editing.
 export class PhotoUploadDto {
@@ -24,6 +26,14 @@ export class PhotoUploadDto {
   @IsBoolean()
   @Equals(true, { message: 'Confirm this is your photo to use.' })
   ownPhoto: boolean;
+
+  // the business the photo screen was showing, as GET /ours/photos gave it.
+  // The signed-in session still decides the business; this only stops a
+  // photo landing in another business after a switch in another tab.
+  @IsString({ message: RELOAD_FIRST })
+  @MinLength(1, { message: RELOAD_FIRST })
+  @MaxLength(128, { message: RELOAD_FIRST })
+  organizationId: string;
 }
 
 export class PhotoEditDto {

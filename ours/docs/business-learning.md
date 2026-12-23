@@ -64,7 +64,7 @@ Opus 5.5 cost about twice as much as Sonnet on three other websites, and its lis
 
 ## Switching on
 
-1. **The privacy words first.** They are in the pages already, hidden behind `businessLearning` in `legal.defaults.json`. They need Calvin's yes. Then set `businessLearning` to `true` and `lastUpdated` to that day, update the dates in `legal.spec.ts` and in `lastModified()` (`ours/site/build-pages.mjs`), run `node ours/site/build-pages.mjs` and commit what it changes. A test fails if `wrangler.jsonc` sets `OURS_BUSINESS_LEARNING` before that.
+1. **The privacy words first.** They are in the pages already, hidden behind `businessLearning` in `legal.defaults.json`. The owner approved them on 23/12/2026, word for word, so changed words need a new yes. On the day, set `businessLearning` to `true` and `lastUpdated` to that day, update the dates in `legal.spec.ts` and in `lastModified()` (`ours/site/build-pages.mjs`), run `node ours/site/build-pages.mjs` and commit what it changes. A test fails if `wrangler.jsonc` sets `OURS_BUSINESS_LEARNING` before that.
 2. **The plan.** Reading a website uses `profileBuilds`, so owners on a plan with none can't start one.
 3. Set `OURS_BUSINESS_LEARNING=true` in `ours/deploy/cloudflare/wrangler.jsonc` and deploy.
 

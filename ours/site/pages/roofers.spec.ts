@@ -27,7 +27,10 @@ it('connects the roofing examples to both the sample week and trade guides', () 
   expect(new Set(Array.from(examples, (e) => e.textContent)).size).toBe(5);
   expect(page.querySelector('.lede')?.textContent).toContain('fictional');
   expect(page.querySelector('#reply blockquote')?.textContent).toContain('garage');
-  expect(page.querySelector('form, script:not([type="application/ld+json"])')).toBeNull();
+  expect(page.querySelector('form')).toBeNull();
+  // The posts are there without a script. The one it has only adds the Copy buttons.
+  expect(Array.from(page.querySelectorAll('script:not([type="application/ld+json"])'), (s) => s.getAttribute('src'))).toEqual(['/guide.js']);
+  expect(page.querySelectorAll('[data-copy][hidden]')).toHaveLength(5);
 });
 
 it('publishes a single, consistent URL for each static guide in the sitemap and page metadata', () => {
