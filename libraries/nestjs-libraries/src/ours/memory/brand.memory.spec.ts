@@ -268,6 +268,23 @@ describe('memory keepers', () => {
     expect(workspace.refusals).toHaveLength(1);
   });
 
+  it('the memory tool version reports an answer that was cut off, with its cost', async () => {
+    const replies = [
+      reply([toolUse('tu1', { command: 'create', path: '/memories/voice/calm.md', file_text: file('Keep it calm.') })], 'tool_use'),
+      reply([{ type: 'text', text: 'Added one' }], 'max_tokens'),
+    ];
+    const client = new Anthropic({
+      apiKey: 'test',
+      maxRetries: 0,
+      fetch: (async () => new Response(JSON.stringify(replies.shift()), { status: 200, headers: { 'content-type': 'application/json' } })) as never,
+    });
+    const workspace = new MemoryWorkspace([], [], known);
+    await expect(new AnthropicMemoryKeeper(client, 'claude-haiku-5-5').keep({ signals, workspace })).rejects.toMatchObject({
+      message: 'The memory update stopped early (max_tokens).',
+      usages: [expect.anything(), expect.anything()],
+    });
+  });
+
   it('the plain-call version applies its changes through the same checks', async () => {
     const message = reply(
       [

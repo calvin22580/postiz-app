@@ -14,7 +14,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
    - structured JSON output (`output_config.format`);
    - its own cost feature name, logged through `AiUsageService.logCall` against the organisation;
    - untrusted input (website text, owner notes) passed as data, never as instructions;
-   - only a finished answer is used: anything but `stop_reason: 'end_turn'` is thrown away before it is read, with its cost still logged. Opus 5.6 and Sonnet 5.6 can also stop with `schema_enforcement_failed`, and thinking counts towards `max_tokens`.
+   - only a finished answer is used: anything but `stop_reason: 'end_turn'` is thrown away before it is read, with its cost still logged (the memory tool version of the keeper may also end on `tool_use`, its turn limit). Opus 5.6 and Sonnet 5.6 can also stop with `schema_enforcement_failed`, and thinking counts towards `max_tokens`.
 5. **The cheapest model that passes the test set.** Model choice is per step, set in one place, and only changed after a test-set comparison.
 6. **Hard rules run last.** `groundCaptions` (numbers, links, handles, claim words) checks every caption after any AI check, whatever the AI said.
 7. **Memory is shown to the owner.** Anything the engine learns can be seen, edited, switched off and erased.
@@ -98,5 +98,5 @@ Each entry point requires the owner's decision in the app. The steps before revi
 - Memory tool (E4): https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool
 - Managed Agents, for any future long-running research agent: https://platform.claude.com/docs/en/managed-agents/overview and https://platform.claude.com/docs/en/managed-agents/memory
 - Structured outputs and prompt caching: https://platform.claude.com/docs/en/build-with-claude/structured-outputs and https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-- Before moving a step to Opus 5.6 or Sonnet 5.6: https://claude.dev/blog/getting-the-most-out-of-opus-5-6/ (Opus 5.6 also needs Anthropic's 30-day data retention, so check the privacy policy first)
+- Before moving a step to Opus 5.6 or Sonnet 5.6: https://claude.dev/blog/getting-the-most-out-of-opus-5-6/ (Opus 5.6 also needs Anthropic's 30-day data retention, so check the privacy policy first: https://support.claude.com/en/articles/15425695-covered-models)
 - Pricing: https://platform.claude.com/docs/en/about-claude/pricing
