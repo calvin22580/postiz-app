@@ -138,7 +138,7 @@ h1 em{font-style:normal;color:var(--k-violet)}
   .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
 }
 @media (max-width:640px){
-  .bar{min-height:68px}
+  .bar{column-gap:12px;min-height:68px}
   .start>*{width:100%}
   .note{gap:0 18px}
   .guides{grid-template-columns:minmax(0,1fr);margin-top:24px}
@@ -154,7 +154,6 @@ h1 em{font-style:normal;color:var(--k-violet)}
   .btn{white-space:normal;text-align:center}
 }
 @media (max-width:370px){
-  .bar{column-gap:12px}
   .brand{gap:7px;font-size:16px}
   .brand svg{width:30px;height:30px}
   header .btn,header .btn:hover{padding:0 14px;font-size:15px}
