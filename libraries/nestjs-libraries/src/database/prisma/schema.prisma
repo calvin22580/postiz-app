@@ -2923,6 +2923,9 @@ model OursAutumnCustomer {
   // where the owner said they are when they last started Standard (ISO 3166-1
   // alpha-2, countries.ts)
   country        String?
+  // when its latest plan started, by Autumn's record. Kept when the plan is
+  // gone, so the owner is told once that a plan has started (notices.ts)
+  planStartedAt  DateTime?
   // a workspace from before the move (step 8): when its free trial ends,
   // carried into Autumn when the customer is made. Null: Standard's own trial
   carriedTrialEndsAt DateTime?

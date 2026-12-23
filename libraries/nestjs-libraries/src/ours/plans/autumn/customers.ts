@@ -21,6 +21,7 @@ export type AutumnPlanState = {
   // cancelled, so it ends with its period: always when "canceling", and when
   // an unpaid plan was cancelled too, which "past_due" alone doesn't say
   ending: boolean;
+  startedAt: Date | null;
   trialEndsAt: Date | null;
   periodEnd: Date | null;
   currency: string | null;
@@ -60,7 +61,7 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
     : sub.trial_ends_at != null && sub.trial_ends_at > now ? 'trialing'
     : 'active';
   return {
-    planId: sub ? STANDARD_PLAN_ID : null, status, ending: sub?.canceled_at != null, trialEndsAt: date(sub?.trial_ends_at),
+    planId: sub ? STANDARD_PLAN_ID : null, status, ending: sub?.canceled_at != null, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
     periodEnd: date(sub?.current_period_end), currency: customer.currency ?? null, balances,
   };
 }

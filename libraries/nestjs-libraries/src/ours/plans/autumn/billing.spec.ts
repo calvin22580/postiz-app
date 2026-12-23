@@ -202,6 +202,13 @@ describe('trialFingerprint', () => {
 });
 
 describe('planState', () => {
+  it('reads a currency that isn’t a code as none', async () => {
+    for (const [currency, expected] of [['gbp', 'gbp'], ['pounds', null], [null, null]] as const) {
+      request.mockResolvedValueOnce(reply({ ...customer(), currency }));
+      expect((await autumn.getCustomer(org)).currency).toBe(expected);
+    }
+  });
+
   it('reads trial, paid, unpaid, cancelling and no plan', () => {
     const parse = (sub?: Record<string, unknown>) => planState(customer(sub ? [standard(sub)] : []) as never, now);
     expect(parse({})).toMatchObject({
@@ -545,7 +552,7 @@ describe('AutumnRepository', () => {
   const ready = (extra: Record<string, unknown> = {}) =>
     ({ organizationId: org, state: 'ready', status: 'trialing', ending: false, trialEndsAt: null, periodEnd: null, syncedAt: null, ...extra });
   const saved = (status: AutumnPlanState['status'], extra: Partial<AutumnPlanState> = {}): AutumnPlanState =>
-    ({ planId: status === 'none' ? null : 'standard', status, ending: status === 'canceling', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {}, ...extra });
+    ({ planId: status === 'none' ? null : 'standard', status, ending: status === 'canceling', startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {}, ...extra });
 
   it('never lets an older read of Autumn replace a newer one', async () => {
     const { repository, customers } = setup();
@@ -600,6 +607,19 @@ describe('AutumnRepository', () => {
   });
 
   // OURS (2026-12-23)
+  it('remembers when the latest plan started, also once it is gone', async () => {
+    const { repository, customers } = setup();
+    const held = table(customers, ready({ status: 'none' }));
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none' });
+    expect(await repository.save(org, saved('none'), at)).toMatchObject({ status: 'active', startedAt: at });
+    expect(held.row).toMatchObject({ status: 'none', planStartedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none', startedAt: at });
+    // a second plan straight after the first
+    const next = new Date(now + day);
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toMatchObject({ status: 'active', startedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toBeNull();
+  });
+
   it('also says when an unpaid plan is cancelled, though its status stays the same', async () => {
     const { repository, customers } = setup();
     const dates = { trialEndsAt: null, periodEnd: new Date(now + 20 * day) };
@@ -646,9 +666,9 @@ describe('AutumnRepository', () => {
         const ahead = (+payment - t) / day;
         expect(ahead).toBeGreaterThanOrEqual(5);
         expect(ahead).toBeLessThanOrEqual(8);
-        expect(await repository.markReminded(org, row.reminderFrom, payment)).toBe(true);
+        expect(await repository.markReminded({ ...row, organizationId: org }, payment)).toBe(true);
         // only one worker sends it
-        expect(await repository.markReminded(org, new Date(1), payment)).toBe(false);
+        expect(await repository.markReminded({ ...row, organizationId: org }, payment)).toBe(false);
         sent.push(payment.toISOString().slice(0, 10));
       }
       return sent;
@@ -672,9 +692,35 @@ describe('AutumnRepository', () => {
       await repository.save(org, plan, at);
       expect(held.row).toMatchObject({ reminderAt: null });
     }
-    held.row = ready({ status: 'active', reminderFrom: at });
+    // over, or passed without being sent: nothing more is due
+    await repository.save(org, saved('trialing', trial), new Date(+ends + 1));
+    expect(held.row).toMatchObject({ reminderAt: null });
+    // gone, or only not listed for a moment: the same plan carries on, another starts afresh
+    held.row = ready({ status: 'active', reminderFrom: at, planStartedAt: at });
     await repository.save(org, saved('none'), at);
-    expect(held.row).toMatchObject({ reminderFrom: null, reminderAt: null });
+    expect(held.row).toMatchObject({ reminderFrom: at, reminderAt: null });
+    await repository.save(org, saved('active', { startedAt: at }), at);
+    expect(held.row).toMatchObject({ reminderFrom: at });
+    const next = new Date(now + 40 * day);
+    await repository.save(org, saved('active', { startedAt: next }), next);
+    expect(held.row).toMatchObject({ reminderFrom: next, planStartedAt: next });
+  });
+
+  it('marks a reminder only on the plan it was read from, and tries again only one still due', async () => {
+    const { repository, customers } = setup();
+    const payment = new Date(now + 7 * day);
+    const row = ready({ reminderFrom: null, reminderAt: at }) as never as Parameters<typeof repository.markReminded>[0];
+    const held = table(customers, { ...row, status: 'canceling' });
+    expect(await repository.markReminded(row, payment)).toBe(false);
+    held.row = { ...row };
+    expect(await repository.markReminded(row, payment)).toBe(true);
+    expect(await repository.markReminded(row, payment)).toBe(false);
+    await repository.unmarkReminded(org, payment, null, at);
+    expect(held.row).toMatchObject({ reminderFrom: null, reminderAt: new Date(now + 30 * 60_000) });
+    await repository.retryReminder(org, at);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, state: 'ready', reminderAt: { lte: at } }, data: { reminderAt: new Date(now + 30 * 60_000) },
+    });
   });
 
   it('keeps a reminder sent while Autumn was being read', async () => {
@@ -715,7 +761,7 @@ describe('AutumnRepository', () => {
   });
 
   it('reads a plan again a day on, or a minute after its trial or period ends if sooner', () => {
-    const plan = { planId: 'standard', status: 'trialing', ending: false, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    const plan = { planId: 'standard', status: 'trialing', ending: false, startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     const hour = 60 * 60_000;
     expect(nextCheck(plan, at)).toEqual(new Date(now + day));
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now + hour) }, at)).toEqual(new Date(now + hour + 60_000));

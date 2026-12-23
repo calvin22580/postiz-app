@@ -117,7 +117,9 @@ Schedule 23). Everyone is told the same thing; nobody is asked which they are.
 - **The full details**, one click away in the same box.
 - **The button** says that starting means paying ("Start free trial, then pay
   £29 a month"). There is no button without the box.
-- **The email** sent when the plan starts carries both, word for word.
+- **The email** sent when the plan starts carries both, word for word, but for
+  “today”, which it gives as the date. It is sent once for each plan, told apart
+  by when Autumn says it started (`planStartedAt`).
 
 The server writes all of it from the real price, trial length and dates, so the
 screen and the email can't differ. Every line is a promise: the 14-day refund
@@ -139,7 +141,7 @@ again, and emails the owner: the payment, the last one, the next one, the least
 they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
 that is cancelled, unpaid or closing, or for a trial from before the move, which
 never charges. One that can't be sent is tried again every half hour until the
-payment; one that goes later than promised is logged. **If the price ever goes
+payment, and only one server can send it; one that goes later than promised is logged. **If the price ever goes
 up**, the reminder must say what the last payment was and the difference: change
 `paymentReminder` with it.
 
@@ -462,9 +464,16 @@ a card (`countries.ts`), and the answer is kept in `country`.
     kept for 10 years.
   - **EU business with a valid VAT number** (check it on the EU's VIES site):
     they account for the VAT themselves.
+  - **The EU's outlying parts** with their own code (Åland, Réunion, Martinique
+    and so on) are outside its VAT area: look up the local rule.
   - **Norway:** VAT once sales there pass NOK 50,000 in 12 months.
   - **Anywhere else:** look up that country's rule for foreign sellers of online
     services before the first payment.
+
+**Before setting `OURS_VAT_REGISTERED=true`:** anyone can buy now, so the price
+shown must include VAT. Change “£29 + VAT” on the plan screen, in
+`standardPrice` and on the plan page to the full amount, and settle with the
+price list what Stripe charges.
 
 The country is what the customer says. Stripe holds the billing address and the
 card's country, which back it up as evidence for tax.

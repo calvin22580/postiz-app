@@ -2,7 +2,7 @@
 // OURS (2026-12-20): "Plan and usage" when billing goes through Autumn
 // (OURS_BILLING_MODE=autumn). The plan, the saved card and the invoices.
 // Card details are only ever typed on Stripe's own pages.
-import { FC, useEffect, useMemo, useRef, useState } from 'react';
+import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -95,8 +95,8 @@ const neverStarted = ({ canManage, current, trialUsed, trialCharges, invoices }:
 // What starting means, always in view above the button, and the full details
 // one click away: the law asks for both (server: autumn/agreement.ts).
 const Agreement: FC<{ agreement: NonNullable<AutumnPlan['agreement']> }> = ({ agreement }) => (
-  <section className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder p-[16px] text-[14px] leading-[1.6]" data-testid="plan-agreement">
-    <h3 className="text-[15px] font-[600]">Before you start</h3>
+  <section className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder p-[16px] text-[14px] leading-[1.6]" aria-labelledby="plan-agreement-heading" data-testid="plan-agreement">
+    <h3 id="plan-agreement-heading" className="text-[15px] font-[600]">Before you start</h3>
     <ul className="flex list-disc flex-col gap-[6px] ps-[18px]">
       {agreement.key.map((line) => <li key={line} className="break-words">{line}</li>)}
     </ul>
@@ -123,6 +123,7 @@ const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) =>
     return COUNTRIES.map((code) => ({ code, name: name.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name, locale));
   }, [locale]);
   const closed = data.closedCountries.includes(value);
+  const note = useId();
   return (
     <div className="flex flex-col gap-[8px] text-[14px]">
       <label className="flex flex-col gap-[6px]">
@@ -130,6 +131,9 @@ const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) =>
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          required
+          autoComplete="country"
+          aria-describedby={closed || !value ? note : undefined}
           data-testid="plan-country"
           className="h-[40px] w-full max-w-[320px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]"
         >
@@ -137,12 +141,15 @@ const Country: FC<{ data: AutumnPlan; value: string; onChange: (code: string) =>
           {names.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
         </select>
       </label>
-      {closed && (
-        <Notice tone="attention" testId="plan-country-closed">
-          We can’t offer Standard in {names.find(({ code }) => code === value)?.name} yet, so please don’t give us your card details.
-          {EEA.includes(value) && ' We’re working on opening to the EU, Iceland, Liechtenstein and Norway.'}
-        </Notice>
-      )}
+      <div id={note}>
+        {!value && <p className="text-[13px] text-textItemBlur">Choose it to carry on.</p>}
+        {closed && (
+          <Notice tone="attention" testId="plan-country-closed">
+            We can’t offer Standard in {names.find(({ code }) => code === value)?.name} at the moment.
+            {EEA.includes(value) && ' We’re working on opening to the EU, Iceland, Liechtenstein and Norway.'}
+          </Notice>
+        )}
+      </div>
     </div>
   );
 };
@@ -244,7 +251,9 @@ const CurrentPlan: FC<{
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
-  const [country, setCountry] = useState(data.country ?? '');
+  // what they chose here, else what the server suggests once it can
+  const [chosen, setCountry] = useState<string | null>(null);
+  const country = chosen ?? data.country ?? '';
   const closed = data.closedCountries.includes(country);
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
@@ -333,7 +342,7 @@ const CurrentPlan: FC<{
         </Notice>
       )}
       {/* while it is confirmed, nothing that reads like it still has to be started */}
-      {status === 'none' && !confirming && data.trialOffer !== null && (
+      {status === 'none' && !confirming && !(canStart && closed) && data.trialOffer !== null && (
         <div className="flex flex-col gap-[6px] text-[14px]" data-testid="plan-trial-offer">
           <p>
             Try Standard free for {data.trialOffer} days.{' '}
@@ -349,9 +358,9 @@ const CurrentPlan: FC<{
             ? (data.trialElsewhere
                 ? 'There’s one free trial per owner, and the owner of this business has already used theirs on another account. '
                 : 'There’s no free trial for this business. ') +
-              `Standard costs ${price}.${canStart ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
+              `Standard costs ${price}.${canStart && !closed ? ' Choose Standard to connect your channels and schedule posts.' : ''}`
             : `${whatEnded(data)}New scheduling and channel connections are paused. We’ll still try to publish posts ` +
-              'you’ve already scheduled unless you cancel them. Choose Standard to carry on.'}
+              `you’ve already scheduled unless you cancel them.${canStart && closed ? '' : ' Choose Standard to carry on.'}`}
         </p>
       )}
       {!data.current && (

@@ -20,7 +20,7 @@ const org = 'org-1';
 
 function standard(overrides: Record<string, unknown> = {}) {
   return {
-    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null, started_at: now,
     trial_ends_at: now + 14 * day, current_period_end: now + 14 * day, ...overrides,
   };
 }
@@ -467,8 +467,11 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.start(org, true, null, true)).rejects.toMatchObject({ response: 'Choose your country, then try again.' });
     for (const country of ['FR', 'NO', 'RE', 'RU']) {
       await expect(subscription.start(org, true, null, true, country)).rejects.toMatchObject({
-        status: 409, response: 'We can’t offer Standard in your country yet.',
+        status: 409, response: 'We can’t offer Standard in your country at the moment.',
       });
+    }
+    for (const country of ['fr', 'XX', '']) {
+      await expect(subscription.start(org, true, null, true, country)).rejects.toMatchObject({ response: 'Choose your country, then try again.' });
     }
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
     expect(repository.saveCountry).not.toHaveBeenCalled();
@@ -478,6 +481,9 @@ describe('AutumnSubscription changes', () => {
       ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
     expect(await subscription.start(org, true, null, true, 'FR')).toMatchObject({ redirect: 'https://checkout.stripe.com/c/1' });
     expect(repository.saveCountry).toHaveBeenCalledWith(org, 'FR');
+    // before Autumn starts it, so the email about a customer abroad can say where
+    const attached = request.mock.calls.findIndex(([url]) => String(url).endsWith('billing.attach'));
+    expect(repository.saveCountry.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[attached]);
   });
 
   it('suggests the country chosen before, or where the visitor seems to be', async () => {
