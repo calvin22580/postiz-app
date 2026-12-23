@@ -10,6 +10,7 @@ const stripe = {
   customers: { retrieve: vi.fn() },
   invoicePayments: { list: vi.fn() },
   invoices: { retrieve: vi.fn() },
+  subscriptions: { retrieve: vi.fn() },
   disputes: { retrieve: vi.fn() },
 };
 vi.mock('../plan.stripe', async (original) => ({
@@ -63,7 +64,7 @@ function setup(row: unknown = { state: 'ready' }) {
     noteReview: vi.fn().mockResolvedValue(true),
     resolveReview: vi.fn().mockResolvedValue(undefined),
   };
-  const repository = { find: vi.fn().mockResolvedValue(row), twoPlans: vi.fn().mockResolvedValue(false) };
+  const repository = { find: vi.fn().mockResolvedValue(row) };
   const customers = { sync: vi.fn().mockResolvedValue({}) };
   const reversals = new AutumnReversals(plans as never, repository as never, customers as never);
   const deliver = (type: string, object: unknown, livemode = false) => {
@@ -84,6 +85,7 @@ beforeEach(() => {
   stripe.customers.retrieve.mockReset().mockResolvedValue({ id: 'cus_1', livemode: false, metadata: { autumn_id: org } });
   stripe.invoicePayments.list.mockReset().mockResolvedValue({ has_more: false, data: [{ invoice: 'in_1', livemode: false }] });
   stripe.invoices.retrieve.mockReset().mockResolvedValue(stripeInvoice());
+  stripe.subscriptions.retrieve.mockReset().mockResolvedValue({ id: 'sub_1', status: 'active' });
   stripe.disputes.retrieve.mockReset();
 });
 afterEach(() => {
@@ -95,16 +97,25 @@ afterEach(() => {
 describe('AutumnReversals', () => {
   // OURS (2026-12-23)
   it('after a refund of a second Standard a person ended, leaves the one the customer keeps alone', async () => {
-    const { deliver, plans, customers, repository } = setup();
-    repository.twoPlans.mockResolvedValue(true);
-    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
-    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'refund', reference: 'ch_1' }), 'evt_1');
-    expect(calls()).toEqual([]);
-    expect(customers.sync).not.toHaveBeenCalled();
-    // can't tell: Stripe sends it again rather than the plan being stopped
-    repository.twoPlans.mockRejectedValueOnce(new Error('database away'));
+    const { deliver, plans } = setup();
+    // paid for the same dates as the one that's left
+    stripe.subscriptions.retrieve.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
+    request.mockImplementation(async () => reply(billingCustomer()));
+    // however often Stripe sends it
+    for (let i = 0; i < 2; i++) expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(stripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_1');
+    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', expect.not.objectContaining({ subscriptionId: 'sub_1' }), 'evt_1');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
+    expect(plans.noteReview).not.toHaveBeenCalled();
+  });
+
+  it('asks a person, and Stripe again, when it can’t tell which plan was refunded', async () => {
+    const { deliver, plans } = setup();
+    stripe.subscriptions.retrieve.mockRejectedValue(new Error('no permission'));
+    request.mockImplementation(async () => reply(billingCustomer()));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
-    expect(calls()).toEqual([]);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    expect(plans.noteReview).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'cancel-failed' }), 'evt_1');
   });
 
   it('after a full refund of this period’s Standard payment, records it and stops Standard renewing, moving no money', async () => {

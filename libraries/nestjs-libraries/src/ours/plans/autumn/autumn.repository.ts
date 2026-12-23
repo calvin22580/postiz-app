@@ -189,15 +189,6 @@ export class AutumnRepository {
     return count > 0;
   }
 
-  // OURS (2026-12-23): Standard was found twice (customers.ts), and a person
-  // hasn't finished putting it right.
-  async twoPlans(organizationId: string) {
-    const count = await this.reviews.model.oursBillingReview.count({
-      where: { organizationId, paymentProvider: 'autumn', resolvedAt: null, kind: 'two-plans' },
-    });
-    return count > 0;
-  }
-
   // A workspace with no row yet (made before the move, or by an owner
   // invite), the first time it is used in autumn mode: a pending row that
   // carries its free trial over (carriedTrial). Null when it is left for a

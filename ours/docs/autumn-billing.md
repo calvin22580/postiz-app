@@ -243,8 +243,9 @@ The other outcomes:
   A later try that works closes that entry (`stopped-on-retry`). Stripe
   sends a dispute's `created` and `funds_withdrawn` together, so one
   workspace's renewal stops run one at a time.
-- A full refund while a `two-plans` entry is open: recorded only, so the plan
-  the customer keeps carries on.
+- A full refund of a subscription that has already ended in Stripe: recorded
+  only, so any plan the customer has now carries on. The Stripe key needs read
+  access to Subscriptions for this.
 - A partial refund, an inquiry and a won dispute are recorded only.
 
 ### A full refund in the first 14 days
@@ -308,10 +309,11 @@ says "We couldn’t reach billing" until a person ends one.
    If it is a trial carried over from before the move, it has none in Stripe: use
    Autumn's cancel now.
 4. Check Autumn lists one Standard, and Plan and usage shows it.
-5. With Calvin's word, refund in full what the ended one took. **Leave the
-   `two-plans` entry open until the refund's own `refund` entry has appeared:**
-   while it's open, the app knows not to stop the plan the customer keeps.
-6. Check that plan still renews. Then close both entries. While the `refund` one is open
+5. Only then, with Calvin's word, refund in full anything the ended one took. In
+   this order the app sees from Stripe that the refunded subscription has ended,
+   and leaves the other alone. Refunded first, it is asked again until one ends.
+6. Check that the plan they keep still renews. Then close the `two-plans` entry,
+   the `refund` entry if there was one, and any `renewal-not-stopped` one. While the `refund` one is open
    the customer can't use "Keep my plan" or "Cancel for a full refund".
 7. Tell the customer what happened, and what was refunded.
 

@@ -123,8 +123,8 @@ afterwards, every charge failed with "No such product".
    `balances.limit_reached` and `balances.limit_restored`. Until step C the
    site refuses these, which is harmless.
 5. In live Stripe: switch the ways to pay to the ones chosen. Make a new
-   restricted key with **read** access to Charges, Customers, Disputes and
-   Invoices (the key made on 20/12/2026 was for the old path and can do more
+   restricted key with **read** access to Charges, Customers, Disputes,
+   Invoices and Subscriptions (the key made on 20/12/2026 was for the old path and can do more
    than is needed). Roll the signing secret of the existing webhook
    (`…/api/ours/stripe/webhook`), because its first one was seen by an agent.
    Its extra events are ignored under Autumn and are needed to go back, so
@@ -148,7 +148,7 @@ account, as in the rehearsal. Push the pricing there first: in `ours/autumn`,
 `pnpm run preview`, which must delete nothing, then `pnpm run push`, which applies
 without asking.
 
-1. **The read-only key is enough.** Make a restricted test key with the same four
+1. **The read-only key is enough.** Make a restricted test key with the same
    read permissions as the live one in A5, and use it for the checks below.
 2. **A saved card.** With a card saved and no plan, choose Standard. The button
    names the card, and it is charged with no payment page.
