@@ -30,7 +30,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
   const idOf = (f: string) => path.basename(f).split('.')[0];
   const photos = new Map(filesIn(arg('photos')).map((f) => [idOf(f), readFileSync(f)]));
   const clips = new Map(filesIn(arg('clips')).map((f) => [idOf(f), readFileSync(f)]));
-  const changed = new Set([...filesIn(arg('photos')).filter((f) => /\.ai\.\w+$/.test(f)).map(idOf), ...clips.keys()]);
+  const changed = new Set(filesIn(arg('photos')).filter((f) => /\.ai\.\w+$/.test(f)).map(idOf));
   const dir = file.replace(/\.json$/, '-gallery');
   mkdirSync(dir, { recursive: true });
 
@@ -54,7 +54,7 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
       writeFileSync(path.join(dir, `${idea.id}.mp4`), video);
       media.push(`<video src="${idea.id}.mp4#t=0.01" controls muted playsinline preload="metadata"></video>`);
     }
-    if (cardsOf(idea).some((c) => changed.has(c.photoId))) media.push('<small>Made with AI from the owner’s photo</small>');
+    if (cardsOf(idea).some((c) => changed.has(c.photoId) || (video && clips.has(c.photoId)))) media.push('<small>Made with AI from the owner’s photo</small>');
     console.log(`${idea.id}: ${media.length ? (video ? 'video' : 'picture') : 'words only'}`);
     days.push(
       `<article><h3>${longDate(dateOfDay(input.from, idea.day))}</h3>${media.join('')}` +
