@@ -6,7 +6,7 @@ import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/schedul
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import { STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
-import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   STANDARD_CHANNELS,

@@ -17,7 +17,8 @@ const signedInOrgId = (org: Organization) => {
 };
 
 // OURS (2026-12-19): the visitor's country, as Cloudflare's Worker passes it
-// on (ours/deploy/cloudflare/src/index.ts). Only picks a currency to offer.
+// on (ours/deploy/cloudflare/src/index.ts). Only picks a currency to
+// offer, or the country already chosen on the plan screen.
 const visitorCountry = (request?: Request) => {
   const country = request?.headers['cf-ipcountry'];
   return typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : undefined;
@@ -37,17 +38,17 @@ export class PlanController {
   // OURS (2026-12-20): billing through Autumn (OURS_BILLING_MODE=autumn).
   // The plan screen asks here first; any other mode keeps the screen above.
   @Get('/subscription')
-  getSubscription(@GetOrgFromRequest() org: Organization) {
+  getSubscription(@GetOrgFromRequest() org: Organization, @Req() request?: Request) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) return { mode: 'other' as const };
-    return this._subscription.overview(orgId, canManagePlan(org));
+    return this._subscription.overview(orgId, canManagePlan(org), visitorCountry(request));
   }
 
   @Post('/subscription/start')
   startSubscription(@GetOrgFromRequest() org: Organization, @Body() body: StartSubscriptionDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.start(orgId, canManagePlan(org), body.paysWith, body.trial);
+    return this._subscription.start(orgId, canManagePlan(org), body.paysWith, body.trial, body.country);
   }
 
   @Post('/subscription/cancel')

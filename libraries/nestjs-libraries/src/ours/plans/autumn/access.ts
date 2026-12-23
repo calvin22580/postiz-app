@@ -36,7 +36,13 @@ export const carriedTrialOver = (
 
 // Autumn's answer, with such a trial read as no plan.
 export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, plan: AutumnPlanState, now: Date): AutumnPlanState =>
-  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none' } : plan;
+  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none', ending: false } : plan;
+
+// OURS (2026-12-23): whether a saved plan is set to end. "ending" is only read
+// where the status can't say it, so a row saved before it was kept, or while an
+// older version of the app ran, is never misread.
+export const savedEnding = (row: { status: string; ending: boolean }) =>
+  row.status === 'canceling' || (row.status === 'past_due' && row.ending);
 
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
@@ -55,7 +61,7 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
   const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
-    : status === 'canceling' ? !!ends && +ends <= +now
+    : savedEnding(copy) ? !!ends && +ends <= +now
     : carriedTrialOver(copy, copy, now);
   const access: AutumnAccess = { status, balances, ended };
   const plan: PlanDefinition = {
@@ -86,7 +92,7 @@ export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode())
   if (access.status === 'pending') {
     return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
   }
-  if (access.status === 'past_due') {
+  if (access.status === 'past_due' && !access.ended) {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';
   }
   // before the free trial starts, or once a trial or plan has ended

@@ -53,7 +53,8 @@ export const showChannelLimit = async (response: Response, inform?: Inform) => {
   if (planLimit !== 'channels' || !message) {
     return false;
   }
-  if (await deleteDialog(message, 'Go to Plan and usage', 'Can’t connect another channel', 'Not now')) {
+  // the same title with no channels yet and at the plan's limit
+  if (await deleteDialog(message, 'Go to Plan and usage', 'Can’t connect this channel', 'Not now')) {
     window.location.href = '/plan';
   }
   return true;
