@@ -40,6 +40,7 @@ import {
 import {
   connectorInstructions,
   connectorTools,
+  withPlainErrors,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
 
 // Same two request fixes as upstream's start.mcp.ts (not exported there).
@@ -111,7 +112,7 @@ export const startConnector = async (
     catalogue[access] = catalogueNames(tools);
     servers.set(access, new MCPServer({
       name: connectorName(), version: '2.0.0', protocolVersion: '2026-07-28',
-      instructions: connectorInstructions(tools), tools,
+      instructions: connectorInstructions(tools), tools: withPlainErrors(tools),
     }));
   };
   mount('read', reads);

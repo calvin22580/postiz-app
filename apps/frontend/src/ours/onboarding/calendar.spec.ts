@@ -28,6 +28,7 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: state.connector } }),
 }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: { weeklyPosts: true } }) }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: vi.fn() }));
 vi.mock('@gitroom/frontend/components/launches/web3/web3.list', () => ({ web3List: [] }));
 vi.mock('@gitroom/react/helpers/safe.image', () => ({ default: (): null => null }));

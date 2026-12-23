@@ -1,3 +1,4 @@
+// OURS (2026-12-21): match unclosed blocks, stop looped replies at the first repeat.
 // OURS (2026-12-20): name the business, explain each channel's availability,
 // return an existing copy instead of saving a retry twice, and complete previews.
 // OURS (2026-12-12): the assistant connector lists partial previews,
@@ -63,10 +64,10 @@ const firstImage = (image: string | null) => mediaOf(image)[0]?.path || null;
 
 // The words of a post without markup, links (which shortening or a
 // platform's rules can change at save time) and spacing. Every tag goes,
-// with a space after each closing block, so the same words match whether
-// they were sent as plain text or as editor paragraphs.
+// with a space around each block, closed or not, so the same words match
+// whether they were sent as plain text or as editor paragraphs.
 const plainWords = (html: string) =>
-  stripHtmlValidation('none', (html || '').replace(/<\/(?:p|li|h[1-6]|div)>/gi, '$& '))
+  stripHtmlValidation('none', (html || '').replace(/<\/?(?:p|li|ul|ol|h[1-6]|div|br)\b[^<>]*>/gi, ' $& '))
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -256,9 +257,23 @@ export class ConnectorService {
         },
       ])) as Record<string, { status: ChannelStatus; restriction?: string }>,
       availableToConnect: catalogue.social.map((p) => ({
-        platform: p.identifier, name: p.name, alreadyConnected: taken.has(p.identifier), ...restriction(p.identifier),
+        // some provider names carry a line break for the calendar's layout
+        platform: p.identifier, name: p.name.replace(/\s+/g, ' '), alreadyConnected: taken.has(p.identifier), ...restriction(p.identifier),
       })),
     };
+  }
+
+  // OURS (2026-12-22): the business's channels by ID, checked before a save.
+  async channelPlatforms(orgId: string) {
+    return new Map((await this._integrations.getIntegrationsList(orgId)).map((c) => [c.id, c.providerIdentifier]));
+  }
+
+  // OURS (2026-12-22): the settings an assistant supplied that this platform
+  // doesn't have.
+  unknownSettings(platform: string, keys: string[]) {
+    const settings: any = this.channelRules(platform, false)?.settings;
+    const known = typeof settings === 'object' ? settings.properties : {};
+    return known ? keys.filter((key) => !(key in known)) : [];
   }
 
   // OURS (2026-12-20): whether saving would work right now, without saving.
@@ -296,10 +311,12 @@ export class ConnectorService {
     const details: Record<string, { attachments: ReturnType<typeof mediaOf>; replies: { content: string; attachments: ReturnType<typeof mediaOf> }[] }> = {};
     for (const root of rows.filter((r) => !r.parentPostId)) {
       const replies = [];
-      // Follow the chain the editor saved, one reply under the other. The
-      // length check stops a damaged chain that loops.
+      // Follow the chain the editor saved, one reply under the other. A
+      // damaged chain that loops stops at the first part already listed.
+      const seen = new Set([root.id]);
       let next = rows.find((r) => r.parentPostId === root.id);
-      while (next && replies.length < rows.length) {
+      while (next && !seen.has(next.id)) {
+        seen.add(next.id);
         replies.push({ content: next.content, attachments: mediaOf(next.image) });
         const parent: string = next.id;
         next = rows.find((r) => r.parentPostId === parent);
@@ -316,7 +333,7 @@ export class ConnectorService {
     if (!integration) return null;
     const schema = integration.dto && getValidationSchemas()[integration.dto.name];
     return {
-      rules: this._providers.getAllRulesDescription()[platform] || '',
+      rules: this._providers.getAllRulesDescription()[platform] || 'No extra rules for this platform.',
       maxLength: integration.maxLength(isPremium),
       settings: schema || 'No additional settings required',
     };

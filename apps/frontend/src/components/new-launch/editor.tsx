@@ -71,6 +71,7 @@ import {
   DelayIcon,
 } from '@gitroom/frontend/components/ui/icons';
 import { DelayComponent } from '@gitroom/frontend/components/new-launch/delay.component';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-23): "Edit content" from the keyboard
 
 const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
 
@@ -486,7 +487,8 @@ export const EditorWrapper: FC<{
       {!canEdit && !isCreateSet && (
         <>
           <div
-            onClick={() => {
+            onClick={(e) => {
+              if (e.detail === 0) setFocusIndex(0); // OURS (2026-12-23): from the keyboard, carry on in the text now that the cover is gone
               setLoaded(false);
               addRemoveInternal(current);
             }}
@@ -505,7 +507,7 @@ export const EditorWrapper: FC<{
               )}
             </div>
             <div>
-              <div className="text-white rounded-[8px] h-[44px] px-[20px] bg-[#D82D7E] cursor-pointer flex justify-center items-center">
+              <div className="text-white rounded-[8px] h-[44px] px-[20px] bg-[#D82D7E] cursor-pointer flex justify-center items-center" {...keyboardButton()} /* OURS (2026-12-23): Tab, Space and Enter; its click reaches the cover */>
                 {t('edit_content', 'Edit content')}
               </div>
             </div>
@@ -516,6 +518,7 @@ export const EditorWrapper: FC<{
       {items.map((g, index) => (
         <div
           key={g.id}
+          inert={isCreateSet ? current !== 'global' : !canEdit} // OURS (2026-12-23): text under the cover can't be reached or typed in
           className={clsx(
             'relative flex flex-col gap-[20px] flex-1 bg-newSettings mobile:bg-transparent',
             index !== last && 'mobile:flex-none',

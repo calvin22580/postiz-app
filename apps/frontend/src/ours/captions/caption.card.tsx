@@ -161,6 +161,9 @@ export const CaptionCard: FC<{
   // the picture or video of a post in a hands-off month, which has no
   // layouts to choose from
   media?: React.ReactNode;
+  // OURS (2026-12-23): false when the plan has no weekly posts: a draft
+  // written before can still be edited and approved, not written again
+  covered?: boolean;
   brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
@@ -168,7 +171,7 @@ export const CaptionCard: FC<{
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
-  held = false, media, brandVersion, latestCopy, onChanged, onActivity,
+  held = false, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -199,7 +202,7 @@ export const CaptionCard: FC<{
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
   // A refreshed allowance can run out while the rewrite panel is open.
-  const canRewrite = caption.rewritesLeft > 0;
+  const canRewrite = covered && caption.rewritesLeft > 0;
   // the Approved sticker slaps on only when the owner approves it here, not
   // every time the page loads
   const firstStatus = useRef(caption.status);
@@ -864,7 +867,7 @@ export const CaptionCard: FC<{
               Edit
             </SecondaryButton>
             {/* a month's posts can't be rewritten by AI yet */}
-            {!caption.monthIdea && (
+            {covered && !caption.monthIdea && (
               <SecondaryButton
                 testId="caption-rewrite"
                 disabled={saving || frozen || !canRewrite}

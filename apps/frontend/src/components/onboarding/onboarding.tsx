@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { OnboardingModal } from '@gitroom/frontend/components/onboarding/onboarding.modal';
+import { useFirstWeekArrival } from '@gitroom/frontend/ours/first-week/first.week.return'; // OURS (2026-12-22): a new owner goes to their First week page
 
 export const Onboarding: FC = () => {
-  const query = useSearchParams();
+  const query = useFirstWeekArrival(useSearchParams()); // OURS (2026-12-22): a new owner goes to their First week page instead of this pop-up
   const modal = useModals();
   const router = useRouter();
   const modalOpen = useRef(false);

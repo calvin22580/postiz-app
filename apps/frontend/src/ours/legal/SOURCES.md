@@ -50,6 +50,7 @@ feature is not in `main`.
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
 | PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11). When it merges, update this row and the analytics row below (141 rewrites s.11) |
 | Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |
+| Amazon SES (guided first week reminders) | No: `OURS_FIRST_WEEK_REMINDERS` unset, no key on the Worker | Written in privacy s.2, s.3, s.6, s.8 and the deletion page, shown only when `firstWeek` is true (`ours/docs/guided-first-week.md`) |
 | Amazon SES (email campaigns) | No: PR 39 closed | Draft in `ours/docs/legal-email-campaigns-draft.md` |
 | OpenAI | No: only upstream's AI helper and features use it, and only when `OPENAI_API_KEY` is set (it is not). ChatGPT reaches us only as an assistant app the owner connects | Connected assistants: privacy s.2, s.6. Add OpenAI as a provider before setting `OPENAI_API_KEY` |
 | CopilotKit / Segment / Mastra telemetry | No: off by `COPILOTKIT_TELEMETRY_DISABLED` and `MASTRA_TELEMETRY_DISABLED` (PR 142), and the helper only runs with `OPENAI_API_KEY` | Nothing to add while both stay set |

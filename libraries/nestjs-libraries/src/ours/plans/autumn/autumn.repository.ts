@@ -101,8 +101,7 @@ export class AutumnRepository {
   async importLegacy(organizationId: string) {
     // the scheduler sandbox workspace keeps its own Autumn setup
     if (selected(organizationId)) return null;
-    const legacy = await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect });
-    const carried = carriedTrial(legacy);
+    const carried = await this.carried(organizationId);
     if (carried === undefined) return null;
     try {
       await this.customers.model.oursAutumnCustomer.create({
@@ -112,6 +111,16 @@ export class AutumnRepository {
       if (!isUniqueClash(e)) throw e;
     }
     return this.find(organizationId);
+  }
+
+  private async carried(organizationId: string) {
+    return carriedTrial(await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect }));
+  }
+
+  // OURS (2026-12-23): whether importLegacy would bring the workspace over,
+  // without doing it (PlanService.features).
+  async importable(organizationId: string) {
+    return !selected(organizationId) && (await this.carried(organizationId)) !== undefined;
   }
 
   // The dry run of the import: workspaces from before the move with no
@@ -306,7 +315,8 @@ export class AutumnRepository {
   }
 
   // The business name and the owner's email address: what the privacy
-  // policy says Autumn receives. Never a deleted or unactivated owner.
+  // policy says Autumn receives. Never a deleted or unactivated owner. The id
+  // is for our own use (ours/first-week) and stays here.
   async owner(organizationId: string) {
     const org = await this.organisations.model.organization.findFirst({
       where: { id: organizationId, deletedAt: null },
@@ -315,12 +325,12 @@ export class AutumnRepository {
         users: {
           where: { role: Role.SUPERADMIN, disabled: false, user: { deletedAt: null, activated: true } },
           orderBy: { createdAt: 'asc' }, take: 1,
-          select: { user: { select: { email: true } } },
+          select: { user: { select: { id: true, email: true } } },
         },
       },
     });
-    const email = org?.users[0]?.user.email;
-    return org && email ? { name: org.name, email } : null;
+    const user = org?.users[0]?.user;
+    return org && user?.email ? { id: user.id, name: org.name, email: user.email } : null;
   }
 
   // Usage is written with the work it counts, in the same transaction.

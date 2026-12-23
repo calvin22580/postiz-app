@@ -69,6 +69,13 @@ export class PlanController {
     return this._planService.overview(signedInOrgId(org), canManagePlan(org), visitorCountry(request));
   }
 
+  // OURS (2026-12-23): what the menu and our screens may offer
+  @Get('/features')
+  async getFeatures(@GetOrgFromRequest() org: Organization) {
+    const organizationId = signedInOrgId(org);
+    return { organizationId, ...(await this._planService.features(organizationId)) };
+  }
+
   @Post('/autumn/trial')
   startAutumnTrial(@GetOrgFromRequest() org: Organization) {
     return this._planService.startAutumnTrial(signedInOrgId(org), canManagePlan(org));

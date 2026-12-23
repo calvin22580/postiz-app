@@ -1,0 +1,87 @@
+// OURS (2026-12-22): the settings of the guided first week (ours/docs/guided-first-week.md).
+// Everything is off until OURS_FIRST_WEEK_FROM names a day. Publish the privacy
+// wording before setting any of it (firstWeek in legal.defaults.json).
+import { autumnMode } from '../plans/plans.config';
+
+export const DAY = 24 * 60 * 60 * 1000;
+
+// The first sign-up day that gets the guided week (YYYY-MM-DD). Workspaces
+// from before it never see any of this. It is built around the free trial
+// that starts with a card, so it also needs OURS_BILLING_MODE=autumn.
+// Anything that isn't a real date counts as off.
+export const firstWeekFrom = (env: NodeJS.ProcessEnv = process.env): Date | null => {
+  const raw = (env.OURS_FIRST_WEEK_FROM || '').trim();
+  if (!autumnMode(env) || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const from = new Date(raw + 'T00:00:00.000Z');
+  return !Number.isNaN(+from) && from.toISOString().startsWith(raw) ? from : null;
+};
+
+// The one welcome email, sent when the free trial starts.
+export const welcomeEmailOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_FIRST_WEEK_WELCOME === 'true';
+
+// The two short questions.
+export const questionsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_FIRST_WEEK_QUESTIONS === 'true';
+
+// The email provider that sends the reminders ("ses" or "resend"), or null
+// for no reminders. Named apart from EMAIL_PROVIDER on purpose: reminders
+// count as marketing, and the live app's own sender (Cloudflare Email
+// Service, over SMTP) accepts transactional email only.
+export const reminderProvider = (env: NodeJS.ProcessEnv = process.env): 'ses' | 'resend' | null => {
+  const name = env.OURS_FIRST_WEEK_REMINDERS;
+  return name === 'ses' || name === 'resend' ? name : null;
+};
+
+// The words beside the "Yes, remind me" button. Saved with the answer as the
+// record of what the owner agreed to, so change them here and nowhere else.
+export const REMINDER_WORDING =
+  'Shall we email you a reminder if your first post hasn’t gone out yet? Three at most, in the first week of your trial. You can stop them at any time.';
+
+// How many reminders, and after how many days of the trial. The last one goes
+// before the week that REMINDER_WORDING promises is over.
+export const REMINDER_DAYS = [1, 3, 5];
+export const REMINDERS_END = 7;
+
+// What counts as a full first week.
+export const WEEK_DAYS = 3;
+
+// The two questions, by the key each answer is saved under. The second is
+// "stay" or "leave", never both.
+export const QUESTIONS = {
+  start: {
+    title: 'What nearly stopped you?',
+    choices: [
+      { key: 'nothing', label: 'Nothing, it’s been easy' },
+      { key: 'connecting', label: 'Connecting my channel' },
+      { key: 'ideas', label: 'Knowing what to post' },
+      { key: 'finding', label: 'Finding my way around' },
+      { key: 'card', label: 'Giving my card details' },
+      { key: 'price', label: 'The price' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
+  stay: {
+    title: 'Why did you stay?',
+    choices: [
+      { key: 'time', label: 'It saves me time' },
+      { key: 'easy', label: 'It’s easy to use' },
+      { key: 'regular', label: 'It keeps me posting' },
+      { key: 'value', label: 'It’s good value' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
+  leave: {
+    title: 'Why did you decide not to stay?',
+    choices: [
+      { key: 'unused', label: 'I didn’t use it enough' },
+      { key: 'connecting', label: 'I couldn’t connect my channel' },
+      { key: 'missing', label: 'It didn’t do what I needed' },
+      { key: 'price', label: 'The price' },
+      { key: 'elsewhere', label: 'I’m using something else' },
+      { key: 'other', label: 'Something else' },
+    ],
+  },
+};
+// The first one, for an owner whose first post isn't out yet.
+export const STILL_STARTING = 'What’s making it hard to get started?';
+
+export const NOTE_LENGTH = 500;

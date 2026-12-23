@@ -42,9 +42,10 @@ import {
   MonthMakerError,
   MonthMakerInput,
   MonthMakerOutput,
+  monthModel,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
-import { AnthropicMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
+import { AnthropicMonthMaker, MonthDrawing } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
 import { DemoMonthMaker } from '@gitroom/nestjs-libraries/ours/month/makers/demo.month.maker';
 import {
   ManagedMonthMaker,
@@ -102,14 +103,21 @@ const spentBefore = () =>
 
 if (dayjs(from).day() !== 1) throw new Error('--from must be a Monday.');
 if (paid && !(capUsd > 0 && eachUsd > 0)) throw new Error('A run that uses the AI needs --cap and --each, in US dollars.');
-for (const name of ['model', 'check-model']) {
+for (const name of ['model', 'check-model', 'draw-model']) {
   const model = arg(name);
   if (model && costUsd(model, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }) === null) {
     throw new Error(`There is no price for ${model} in ours/ai/ai.pricing.ts, so its cost can't be held to a limit.`);
   }
 }
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
+if (['file', 'draw'].includes(makerName) && !arg('months')) throw new Error(`--maker ${makerName} needs --months, the folder the months are in.`);
 if (platforms.length > MONTH_MAX_PLATFORMS) throw new Error(`A month has at most ${MONTH_MAX_PLATFORMS} channels.`);
+
+// who draws the small drawings, and how hard it thinks about them
+const drawing: MonthDrawing = {
+  model: arg('draw-model') || arg('model') || monthModel(),
+  effort: arg('draw-effort', 'medium') as MonthDrawing['effort'],
+};
 
 const tokensUsd = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + priced(u.model, u), 0);
 
@@ -179,15 +187,33 @@ class WeeklyFourTimes implements Maker {
   }
 }
 
-// A month somebody has already written, as <--months folder>/<slug>.json in the
-// shape the makers hand in, so it can be checked and marked like the others.
+// <--months folder>/<slug>.json: a month in the shape the makers hand in, or
+// the file an earlier run saved.
+const savedMonth = (input: MonthMakerInput, slug: string) => {
+  const saved = JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8'));
+  return readMonth(saved.output?.month || saved, input);
+};
+
+// A month somebody has already written, so it can be checked and marked like
+// the others.
 class WrittenAlready implements Maker {
   readonly name = 'file';
 
   async make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
-    const month = readMonth(JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8')), input);
+    const month = savedMonth(input, slug);
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     return { month: withoutPieces(month, new Set(dropped.map((p) => p.key))), doubts: [], dropped, usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
+  }
+}
+
+// A month an earlier run wrote, with its small drawings made (again), so its
+// words aren't paid for twice.
+class DrawnAgain implements Maker {
+  readonly name = 'draw';
+  private _maker = new AnthropicMonthMaker(new Anthropic(), arg('model'), undefined, eachUsd, drawing);
+
+  make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
+    return this._maker.draw(savedMonth(input, slug), input);
   }
 }
 
@@ -195,7 +221,8 @@ const makerFor = async (): Promise<Maker> => {
   if (makerName === 'file') return new WrittenAlready();
   if (makerName === 'demo') return new DemoMonthMaker();
   if (makerName === 'today') return new WeeklyFourTimes();
-  if (makerName === 'code') return new AnthropicMonthMaker(new Anthropic(), arg('model'), arg('check-model'), eachUsd);
+  if (makerName === 'draw') return new DrawnAgain();
+  if (makerName === 'code') return new AnthropicMonthMaker(new Anthropic(), arg('model'), arg('check-model'), eachUsd, drawing);
   if (makerName !== 'managed') throw new Error(`Unknown maker: ${makerName}`);
   const client = new Anthropic();
   // made once and reused: pass the ids a first run prints

@@ -11,9 +11,10 @@ vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: async () 
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({
   useModals: () => ({ openModal: vi.fn(), closeAll: vi.fn() }),
 }));
+const address = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.search),
 }));
 // the other sections aren't under test, and their editors don't load in jsdom
 vi.mock('@gitroom/frontend/components/media/media.component', () => ({ showMediaBox: vi.fn() }));
@@ -21,9 +22,9 @@ vi.mock('@gitroom/frontend/components/launches/search.posts.modal', () => ({ Sea
 vi.mock('@gitroom/frontend/components/launches/web3/web3.list', () => ({ web3List: [] }));
 vi.mock('@copilotkit/react-textarea', () => ({ CopilotTextarea: () => null }));
 vi.mock('@gitroom/frontend/components/autopost/autopost', () => ({ Autopost: () => null }));
-vi.mock('@gitroom/frontend/components/settings/global.settings', () => ({ GlobalSettings: () => null }));
+vi.mock('@gitroom/frontend/components/settings/global.settings', () => ({ GlobalSettings: () => 'Global section' }));
 vi.mock('@gitroom/frontend/components/sets/sets', () => ({ Sets: () => null }));
-vi.mock('@gitroom/frontend/components/settings/signatures.component', () => ({ SignaturesComponent: () => null }));
+vi.mock('@gitroom/frontend/components/settings/signatures.component', () => ({ SignaturesComponent: () => 'Signatures section' }));
 
 const server = vi.hoisted(() => ({ users: [] as any[], refuse: 0, asked: [] as string[] }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
@@ -62,6 +63,7 @@ const askedAboutTeam = () => server.asked.filter((r) => r === 'GET /settings/tea
 beforeEach(() => {
   server.users = [owner];
   server.refuse = 0;
+  address.search = '';
   server.asked = [];
 });
 afterEach(cleanup);
@@ -76,8 +78,10 @@ it('lets an owner remove the people already in the business while invitations ar
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
   await waitFor(() => expect(screen.queryByText('Colleague')).toBeNull());
   expect(server.asked).toContain('DELETE /settings/team/u1');
-  // nobody else is left, so the tab goes too
+  // nobody else is left, so the section goes too
   await waitFor(() => expect(teams()).toBeNull());
+  expect(screen.queryByText('Team Members')).toBeNull();
+  expect(screen.getByText('Global section')).toBeTruthy();
 });
 
 it('has no Teams for a business with nobody else in it', async () => {
@@ -99,6 +103,23 @@ it('shows Teams as soon as the server can answer again, and takes a refusal as f
   await settings(false);
   expect(teams()).toBeNull();
   expect(askedAboutTeam()).toBe(1);
+});
+
+it('opens Teams from its own address once the team is known, unless another section was picked meanwhile', async () => {
+  server.users = [owner, colleague];
+  address.search = 'tab=teams';
+  server.refuse = 503;
+  await settings(false);
+  expect(screen.getByText('Global section')).toBeTruthy();
+  server.refuse = 0;
+  expect(await screen.findByText('Team Members')).toBeTruthy();
+  cleanup();
+  server.refuse = 503;
+  await settings(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Signatures' }));
+  server.refuse = 0;
+  await waitFor(() => expect(teams()).toBeTruthy());
+  expect(screen.getByText('Signatures section')).toBeTruthy();
 });
 
 it('asks about the team only for someone who may manage it', async () => {

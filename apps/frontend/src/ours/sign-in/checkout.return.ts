@@ -2,11 +2,13 @@
 // travel through login (the page itself since 22/12/2026: a new sign-up
 // starts its free trial there).
 // Billing and approval still come from the server.
+// OURS (2026-12-22): and the First week page, which our emails link to.
 export function isCheckoutReturn(path: string) {
-  return path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
+  return path === '/first-week' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
 }
 
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {
+  if (url.pathname === '/first-week') return new URL('/auth/login?returnUrl=%2Ffirst-week', url.href);
   if (url.pathname !== '/plan') return null;
   const outcomes = url.searchParams.getAll('checkout');
   const target = outcomes.map(value => '/plan?checkout=' + value).find(isCheckoutReturn);

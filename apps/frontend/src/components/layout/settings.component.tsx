@@ -36,6 +36,7 @@ import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 import { customerSettingsTabs, showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide developer screens
 import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable section tabs
+import { useOpenSection } from '@gitroom/frontend/ours/developer-tools/open.section'; // OURS (2026-12-23)
 import { useTeamsShown } from '@gitroom/frontend/ours/team/team.invites'; // OURS (2026-12-23): Teams while invitations are off
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
@@ -122,12 +123,7 @@ export const SettingsPopup: FC<{
     return customerSettingsTabs(arr, teamsShown); // OURS (2026-11-15): hide the Agents / Dev tab. OURS (2026-12-23): and Teams, while invitations are off, from a business with no one else in it
   }, [user, isGeneral, showLogout, t, teamsShown]); // OURS (2026-12-23)
 
-  const [tab, setTab] = useState(() => {
-    const requested = url.get('tab');
-    return list.some((p) => p.tab === requested)
-      ? requested!
-      : 'global_settings';
-  });
+  const [tab, setTab] = useOpenSection(list, url.get('tab')); // OURS (2026-12-23): follows the sections as they come and go
 
   useEffect(() => {
     loadProfile();

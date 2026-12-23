@@ -10,6 +10,7 @@
 //    classes our own screens use for headings and status stickers.
 // 4. Story Mode's light palette (cloud background, lavender lines) for light
 //    mode, which is our default.
+// 5. A visible ring on the button, link, tick box or list the keyboard is on.
 import { brand, shade } from '@gitroom/frontend/ours/brand/brand';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 import {
@@ -99,6 +100,13 @@ export const storyLightCss = () =>
     .map(([name, value]) => `  ${name}: ${value};`)
     .join('\n')}\n}`;
 
+// global.scss removes every outline with !important, so someone using Tab
+// couldn't see where they were. Same ring as keyboard.choice.ts, only where the
+// browser would show one (never on a mouse click). :where() keeps it weaker than
+// any ring a screen sets itself, and a control with a ring class keeps its own.
+export const focusRingCss = () =>
+  `body :where(button, a[href], summary, select, input[type="checkbox"], input[type="radio"]):where(:not([class*="focus-visible:"])):focus-visible { outline: 2px solid var(--new-btn-text) !important; outline-offset: 2px !important; }`;
+
 // Fonts and status stickers. Stickers are statuses only, never decoration, and
 // never go on a customer's post or graphic.
 // Upstream also puts its font class on the app shell, so we override that too.
@@ -128,6 +136,7 @@ export const BrandStyle = () => (
       __html: [
         brandCss(brand.colour),
         storyLightCss(),
+        focusRingCss(),
         storyCss({
           ui: instrumentSans.style.fontFamily,
           display: delaGothic.style.fontFamily,
