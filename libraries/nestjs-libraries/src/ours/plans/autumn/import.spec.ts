@@ -158,7 +158,7 @@ describe('AutumnCustomers with a carried trial', () => {
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
       save: vi.fn(), retryPending: vi.fn().mockResolvedValue(undefined), closure: vi.fn().mockResolvedValue(null),
     };
-    return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), {} as never) };
+    return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), {} as never, {} as never) };
   };
 
   it('carries the days it had left, rounded up and never more than Standard’s, and never charges at the end', async () => {
@@ -251,7 +251,7 @@ describe('AutumnRepository.closure', () => {
 describe('the start-up report', () => {
   const setup = (report: unknown) => {
     const repository = { importReport: vi.fn().mockImplementation(report as never) };
-    const customers = new AutumnCustomers(repository as never, {} as never, {} as never);
+    const customers = new AutumnCustomers(repository as never, {} as never, {} as never, {} as never);
     const log = vi.spyOn((customers as unknown as { logger: { log: () => void } }).logger, 'log').mockImplementation(() => undefined);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
     return { customers, log, warn };

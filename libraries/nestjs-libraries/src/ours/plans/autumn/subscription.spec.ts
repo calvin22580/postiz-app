@@ -56,12 +56,18 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
     create: vi.fn().mockResolvedValue(false),
-    keep: vi.fn().mockResolvedValue(undefined),
+    keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
   };
-  return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
+  const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
+  const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
+  return {
+    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
+    repository, customers, plans, notices,
+  };
 }
 
 beforeEach(() => {
@@ -160,7 +166,7 @@ describe('AutumnSubscription.overview', () => {
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
-    expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date), expect.objectContaining({ state: 'ready' }));
   });
 
   // OURS (2026-12-22)
@@ -309,6 +315,13 @@ describe('AutumnSubscription changes', () => {
     const carried = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000) });
     request.mockResolvedValueOnce(reply(customer([past], used)));
     expect(await carried.subscription.overview(org, true)).toMatchObject({ status: 'none', trialEndsAt: null, trialOffer: null });
+    // also once Autumn stops listing when the trial ended
+    const kept = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000), trialEndsAt: new Date(now - 1000), planStartedAt: new Date(now) });
+    const unlisted = standard({ trial_ends_at: null, current_period_end: now - 1000 });
+    request.mockResolvedValueOnce(reply(customer([unlisted], used)));
+    expect(await kept.subscription.overview(org, true)).toMatchObject({ status: 'none' });
+    request.mockResolvedValueOnce(reply(customer([unlisted], used)));
+    await expect(kept.subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ message: expect.stringContaining('has just ended') });
     // Autumn still lists it: nothing is changed, and each reason is true
     request.mockClear();
     for (const [act, reason] of [['start', 'has just ended'], ['cancel', 'no plan to cancel'], ['resume', 'isn’t set to end']] as const) {
@@ -351,7 +364,7 @@ describe('AutumnSubscription changes', () => {
     const result = await subscription.start(org, true, null, false, 'GB', today);
     expect(result.redirect).toBe('https://checkout.stripe.com/c/1');
     // the copy is saved as of the read before checkout, not later
-    expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now), expect.anything());
     expect(calls()[1].body).toMatchObject({ success_url: 'https://app.example.test/plan?checkout=success', free_trial: null });
     expect(repository.claimTrial).not.toHaveBeenCalled();
     // off to Stripe: Autumn isn't read a second time
@@ -460,6 +473,124 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply(customer([paid()])));
     expect(await subscription.resume(org, true)).toMatchObject({ status: 'active' });
     expect(calls()[1].body.cancel_action).toBe('uncancel');
+  });
+
+  // OURS (2026-12-23): a full refund within 14 days of the first payment
+  describe('refund', () => {
+    const paidFrom = new Date(now - 3 * day);
+    const row = { state: 'ready', planId: 'standard', status: 'active', planStartedAt: paidFrom, paidFrom, refundAskedAt: null };
+    const late = { status: 409, response: 'A full refund is only for the 14 days after your first payment.' };
+    const again = { status: 409, response: 'You’ve already cancelled for a full refund.' };
+    const note = {
+      orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${+paidFrom}`, reason: 'within-14-days',
+      invoiceId: 'in_1', amount: 2900, currency: 'gbp', advice: 'refund-in-full',
+    };
+
+    it('tells support, records it, stops the renewal and answers the owner, and moves no money', async () => {
+      const { subscription, repository, plans, notices } = service(row);
+      request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
+        ? customer([paid()], { invoices: [invoice(), invoice({ stripe_id: 'in_0', total: 0 })] }) : { customer_id: org }));
+      repository.askRefund.mockImplementationOnce(async () => {
+        repository.find.mockResolvedValue({ ...row, organizationId: org, refundAskedAt: new Date(now) });
+        return true;
+      });
+      expect(await subscription.refund(org, true)).toMatchObject({ refundUntil: null, refundBy: '2027-01-03' });
+      expect(plans.noteReview.mock.calls).toEqual([['autumn', note]]);
+      expect(repository.askRefund.mock.calls).toEqual([[org, paidFrom, new Date(now)]]);
+      expect(plans.noteReview.mock.invocationCallOrder[0]).toBeLessThan(repository.askRefund.mock.invocationCallOrder[0]);
+      expect(calls().filter((c) => c.method !== 'customers.get')).toEqual([
+        { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } }]);
+      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP');
+    });
+
+    it('never names a payment for a plan they had before', async () => {
+      const { subscription, plans } = service(row);
+      request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
+        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_old', created_at: now - 90 * day }), invoice({ status: 'open' })] })
+        : { customer_id: org }));
+      await subscription.refund(org, true);
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+    });
+
+    it('names the first payment when a first payment that came late meets the second', async () => {
+      const { subscription, plans } = service(row);
+      request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
+        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_2', created_at: now + day }), invoice()] })
+        : { customer_id: org }));
+      await subscription.refund(org, true);
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', note);
+    });
+
+    it('counts even when Autumn can’t be reached', async () => {
+      const { subscription, repository, plans, notices } = service(row);
+      request.mockRejectedValue(new Error('offline'));
+      repository.askRefund.mockImplementationOnce(async () => {
+        repository.find.mockResolvedValue({ ...row, organizationId: org, refundAskedAt: new Date(now) });
+        return true;
+      });
+      expect(await subscription.refund(org, true)).toMatchObject({ current: false, refundUntil: null, refundBy: '2027-01-03' });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+      expect(notices.refundAsked).toHaveBeenCalledTimes(1);
+    });
+
+    it('isn’t recorded when support couldn’t be told, so it can be asked again', async () => {
+      const { subscription, repository, plans, notices } = service(row);
+      request.mockImplementation(async () => reply(customer([paid()])));
+      plans.noteReview.mockRejectedValueOnce(new Error('database'));
+      await expect(subscription.refund(org, true)).rejects.toThrow('database');
+      expect(repository.askRefund).not.toHaveBeenCalled();
+      expect(notices.refundAsked).not.toHaveBeenCalled();
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+    });
+
+    it('is only for an admin, once, until the end of the 14th day', async () => {
+      await expect(service(row).subscription.refund(org, false)).rejects.toMatchObject({ status: 403 });
+      for (const other of [{ paidFrom: new Date(now - 15 * day) }, { paidFrom: null }, { status: 'none' }]) {
+        await expect(service({ ...row, ...other }).subscription.refund(org, true)).rejects.toMatchObject(late);
+      }
+      const asked = service({ ...row, refundAskedAt: new Date(now) });
+      await expect(asked.subscription.refund(org, true)).rejects.toMatchObject(again);
+      await expect(asked.subscription.portal(org, true)).rejects.toMatchObject(again);
+      request.mockImplementation(async () => reply(customer([standard({ canceled_at: now, started_at: +paidFrom })])));
+      await expect(asked.subscription.resume(org, true)).rejects.toMatchObject(again);
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+      // a request on an earlier plan doesn't stop them keeping this one
+      request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
+        ? customer([standard({ trial_ends_at: null, canceled_at: now })]) : { customer_id: org }));
+      await service({ ...row, planStartedAt: new Date(now - 60 * day), refundAskedAt: new Date(now) }).subscription.resume(org, true);
+      expect(calls().some((c) => c.method !== 'customers.get')).toBe(true);
+      const { subscription, repository, notices } = service(row);
+      repository.askRefund.mockResolvedValueOnce(false);
+      await expect(subscription.refund(org, true)).rejects.toMatchObject(again);
+      expect(notices.refundAsked).not.toHaveBeenCalled();
+    });
+
+    it('isn’t offered or taken for a payment refunded or disputed already, or a plan that has gone', async () => {
+      const held = service(row);
+      held.repository.reversalHold.mockResolvedValue(true);
+      request.mockImplementation(async () => reply(customer([standard({ trial_ends_at: null, canceled_at: now })])));
+      expect(await held.subscription.overview(org, true)).toMatchObject({ refundUntil: null, refundBy: null });
+      // one from an earlier plan doesn't count
+      expect(held.repository.reversalHold).toHaveBeenLastCalledWith(org, paidFrom);
+      await expect(held.subscription.refund(org, true)).rejects.toMatchObject({ status: 409, response: expect.stringContaining('already a refund') });
+      expect(held.repository.reversalHold.mock.calls.every((call) => call[1] === paidFrom)).toBe(true);
+      const gone = service(row);
+      request.mockImplementation(async () => reply(customer()));
+      await expect(gone.subscription.refund(org, true)).rejects.toMatchObject({ status: 409, response: expect.stringContaining('already ended') });
+      for (const { plans } of [held, gone]) expect(plans.noteReview).not.toHaveBeenCalled();
+    });
+
+    it('shows the last day for it, then when the money comes back', async () => {
+      request.mockImplementation(async () => reply(customer([paid()])));
+      expect(await service(row).subscription.overview(org, true)).toMatchObject({ refundUntil: '2026-12-31', refundBy: null });
+      expect(await service({ ...row, paidFrom: new Date(now - 14 * day) }).subscription.overview(org, true)).toMatchObject({ refundUntil: '2026-12-20' });
+      expect(await service({ ...row, paidFrom: new Date(now - 15 * day) }).subscription.overview(org, true)).toMatchObject({ refundUntil: null });
+      expect(await service({ ...row, refundAskedAt: new Date(now) }).subscription.overview(org, true)).toMatchObject({ refundUntil: null, refundBy: '2027-01-03' });
+      // the saved copy has them too, with the country, whose words differ in the EU
+      request.mockRejectedValue(new Error('offline'));
+      expect(await service({ ...row, country: 'IE' }).subscription.overview(org, true))
+        .toMatchObject({ current: false, refundUntil: '2026-12-31', country: 'IE' });
+    });
   });
 
   // OURS (2026-12-23): a page left open past midnight
@@ -582,6 +713,7 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.resume(org, true)).rejects.toMatchObject({
       status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
     });
+    // whichever plan it was about: a lost dispute ends the one they have now
     expect(repository.reversalHold).toHaveBeenCalledWith(org);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });

@@ -374,3 +374,51 @@ describe('PlanService.noteAutumnReversal', () => {
     expect(repeat.email.sendEmail).not.toHaveBeenCalled();
   });
 });
+
+// OURS (2026-12-23): a refund a person hasn't sent a week after it was asked for
+describe('late refunds', () => {
+  const asked = (id: string, createdAt = new Date(now - 8 * 86_400_000)) => ({
+    organizationId: id, externalId: id, kind: 'refund-asked', reference: `asked_${id}`, reason: 'within-14-days',
+    invoiceId: 'in_1', amount: 2900, currency: 'gbp', createdAt,
+  });
+  const setupReviews = (open: unknown[], since: unknown[]) => {
+    const oursBillingReview = { findMany: vi.fn().mockResolvedValueOnce(open).mockResolvedValueOnce(since) };
+    const model = { $transaction: vi.fn((work: (t: unknown) => unknown) => work({ oursBillingReview })) };
+    return { oursBillingReview, repository: new PlanRepository({} as never, {} as never, {} as never, { model } as never) };
+  };
+
+  it('leaves out one refunded in full since, or reminded already, but not one with an older refund', async () => {
+    const before = new Date(now - 7 * 86_400_000);
+    const since = [
+      { organizationId: 'refunded', kind: 'refund', reference: 'ch_1', createdAt: new Date(now) },
+      { organizationId: 'reminded', kind: 'refund-late', reference: 'asked_reminded', createdAt: new Date(now) },
+      { organizationId: 'again', kind: 'refund', reference: 'ch_0', createdAt: new Date(now - 90 * 86_400_000) },
+    ];
+    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'late'].map((id) => asked(id)), since);
+    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'late']);
+    expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
+      paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, createdAt: { lte: before },
+    });
+    // a partial refund doesn't count as sent
+    expect(oursBillingReview.findMany.mock.calls[1][0].where).toEqual({
+      paymentProvider: 'autumn', kind: { in: ['refund', 'refund-late'] }, organizationId: { in: ['refunded', 'reminded', 'again', 'late'] },
+    });
+    const none = setupReviews([], []);
+    expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);
+    expect(none.oursBillingReview.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('emails support once for each, with what to do', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const repo = { lateRefunds: vi.fn().mockResolvedValue([asked('late')]), noteBillingReview: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false) };
+    const emails = { sendEmail: vi.fn().mockResolvedValue(true) };
+    const service = new PlanService(repo as never, {} as never, emails as never);
+    vi.spyOn((service as unknown as { _logger: { error: () => void } })._logger, 'error').mockImplementation(() => undefined);
+    await service.remindLateRefunds('autumn', new Date(now));
+    await service.remindLateRefunds('autumn', new Date(now));
+    expect(repo.noteBillingReview).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'refund-late', reference: 'asked_late', orgId: 'late' }), undefined);
+    expect(emails.sendEmail).toHaveBeenCalledTimes(1);
+    expect(emails.sendEmail.mock.calls[0].slice(0, 2)).toEqual(['billing@example.invalid', 'Billing review needed: refund-late']);
+    expect(emails.sendEmail.mock.calls[0][2]).toContain('no record of it being sent');
+  });
+});

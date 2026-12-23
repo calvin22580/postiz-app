@@ -334,6 +334,8 @@ the log line are still there.
 | `unapplied` | Paid, but not applied: `checkout-link-unknown`/`checkout-link-conflict` (no or a clashing payment page on record), `held`, `other-organisation`, `closed` (business deleted), `scope-mismatch`, `plan-not-applied`, or `reversal-not-on-record` (a refund or dispute for a subscription not on record). | Decide by hand: refund the customer in Stripe, or apply the plan. |
 | `refund`, `partial-refund`, `dispute`, `dispute-inquiry`, `dispute-won` | Money going back, as recorded. | For information; a won dispute closes itself (`dispute-won`). |
 | `renewal-not-stopped` | After a full refund or lost dispute the subscription couldn't be cancelled (`cancel-failed`) or the money was for an earlier month (`earlier-period`). | Cancel the subscription in Stripe if it shouldn't renew. |
+| `refund-asked` | Autumn billing only: a customer cancelled within 14 days of their first payment. | Refund it in full and end the plan, as in `autumn-billing.md`, "A full refund in the first 14 days". |
+| `refund-late` | Autumn billing only: a week after a `refund-asked` entry, no full refund is recorded and that entry is still open. | Do the refund today, then close both entries. |
 
 While Autumn bills (`OURS_BILLING_MODE=autumn`), refunds and disputes are
 recorded the same way with provider `autumn` and the Stripe customer id

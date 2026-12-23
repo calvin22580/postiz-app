@@ -10,10 +10,12 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
-import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
-import { AutumnRepository } from './autumn.repository';
+import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
+import { REFUND_CHASE_DAYS } from './agreement';
+import { PlanService } from '../plan.service';
 
 export type AutumnPlanState = {
   planId: string | null;
@@ -75,7 +77,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices) {}
+  constructor(
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+  ) {}
 
   onApplicationBootstrap() {
     if (!autumnMode()) return;
@@ -124,6 +128,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     await this.outbox.flush();
     await this.recheck();
     await this.remind();
+    // OURS (2026-12-23): a person sends each refund, so support hears again
+    try {
+      await this.plans.remindLateRefunds(AUTUMN_PROVIDER, new Date(Date.now() - REFUND_CHASE_DAYS * 24 * 60 * 60_000));
+    } catch {
+      this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
+    }
   }
 
   // OURS (2026-12-23): emails a reminder before a payment, when one is due.
@@ -242,7 +252,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   async sync(organizationId: string) {
     const readAt = new Date();
     const read = planState(await autumn.getCustomer(organizationId), +readAt);
-    let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
+    const row = await this.repository.find(organizationId);
+    let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).
     // OURS (2026-12-22): a trial started that way would charge the card at
@@ -256,14 +267,27 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         plan = { ...plan, status: 'canceling', ending: true };
       }
     }
-    await this.keep(organizationId, plan, readAt);
-    return plan;
+    return this.keep(organizationId, plan, readAt, row);
   }
 
   // OURS (2026-12-22): saves the plan to the local copy and, when that
   // changes its status, tells the business (notices.ts).
-  async keep(organizationId: string, plan: AutumnPlanState, readAt: Date) {
+  // Returns the plan as it now is. row: as read just before.
+  async keep(
+    organizationId: string, plan: AutumnPlanState, readAt: Date, row: { refundAskedAt: Date | null; planStartedAt: Date | null } | null
+  ) {
+    // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
+    // reached. A person ends the plan too, so a failure waits for the next read.
+    if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
+      try {
+        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+        plan = { ...plan, status: plan.status === 'past_due' ? 'past_due' : 'canceling', ending: true };
+      } catch {
+        this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
+      }
+    }
     const before = await this.repository.save(organizationId, plan, readAt);
-    if (before) await this.notices.changed(organizationId, before, plan);
+    if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    return plan;
   }
 }

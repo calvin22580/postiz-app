@@ -1,7 +1,8 @@
 // OURS (2026-12-22): what a business is told when its plan changes by itself.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { daysAfter, paymentReminder, planAgreement } from './agreement';
-import { AutumnNotices, planNotice } from './notices';
+import { daysAfter, paymentReminder, planAgreement, refundEnds } from './agreement';
+import { AutumnNotices, paidNotice, planNotice } from './notices';
+import type { PlanMoment } from './autumn.repository';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailService: class {} }));
@@ -11,7 +12,10 @@ const trialEnd = new Date('2027-01-05T10:00:00Z');
 const later = new Date(+trialEnd + 31 * day);
 const start = new Date(+trialEnd - 14 * day);
 const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date | null = later, ending = status === 'canceling') =>
-  ({ status, ending, trialEndsAt, periodEnd, startedAt: status === 'none' ? null : start }) as Parameters<typeof planNotice>[0];
+  // with no trial on it, a plan paid for already
+  ({
+    status, ending, trialEndsAt, periodEnd, startedAt: status === 'none' ? null : start, paidFrom: trialEndsAt || status === 'none' ? null : later,
+  }) as Parameters<typeof planNotice>[0];
 const none = before('none', null, null);
 
 describe('planNotice', () => {
@@ -32,10 +36,11 @@ describe('planNotice', () => {
   it('says Standard has started once Stripe has moved it on from the trial, not at the trial’s end', () => {
     const inTrial = before('trialing', trialEnd, trialEnd);
     const pastIt = before('active', trialEnd, trialEnd);
-    const started = { subject: 'Your Standard plan has started', email: false };
+    const started = { subject: 'Your Standard plan has started', email: true };
     expect(planNotice(inTrial, pastIt)).toBeNull();
-    expect(planNotice(pastIt, before('active', trialEnd, later))).toMatchObject(started);
-    expect(planNotice(inTrial, before('active', trialEnd, later))).toMatchObject(started);
+    const soon = new Date(+trialEnd + 60_000);
+    expect(paidNotice(pastIt, before('active', trialEnd, later), soon)).toMatchObject(started);
+    expect(paidNotice(inTrial, before('active', trialEnd, later), soon)).toMatchObject(started);
     // the first payment failed before anyone looked again
     expect(planNotice(pastIt, before('past_due', trialEnd, later))).toMatchObject({ subject: 'Your payment didn’t go through' });
     // bought later, after a trial
@@ -79,6 +84,40 @@ describe('planNotice', () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     expect(planNotice(before('active'), none)?.action).not.toContain('choose');
     vi.unstubAllEnvs();
+  });
+
+  // OURS (2026-12-23)
+  it('emails the 14-day refund notice on the first payment, on its own, also when that payment came late', () => {
+    const soon = new Date(+trialEnd + 60_000);
+    const paid = before('active', trialEnd, later);
+    const notice = paidNotice(before('active', trialEnd, trialEnd), paid, soon);
+    expect(planNotice(before('active', trialEnd, trialEnd), paid, soon)).toBeNull();
+    expect(notice?.lines).toEqual(['Your free trial has ended and the first month of your Standard plan has started.']);
+    expect(notice?.mail?.subject).toBe('You can cancel Kanosena Standard for a full refund until 19/01/2027');
+    expect(notice?.mail?.lines.join(' ')).toContain('from 05/01/2027 to the end of 19/01/2027. You can cancel for any reason, and it costs you nothing.');
+    expect(notice?.mail?.lines.join(' ')).toContain('we refund your £29 payment in full, to the card you paid with, within 14 days');
+    // it first failed, and was put right the next morning, or days later
+    const failed = before('past_due', trialEnd, later);
+    expect(paidNotice(failed, paid, new Date(+trialEnd + 20 * 3_600_000))?.mail?.subject).toContain('until 20/01/2027');
+    expect(paidNotice(failed, paid, new Date(+trialEnd + 4 * day))?.mail?.subject).toContain('until 23/01/2027');
+    // told once: the row now has the day. And never with no trial, unpaid, or still in it
+    expect(paidNotice({ ...failed, paidFrom: trialEnd }, paid)).toBeNull();
+    expect(paidNotice(before('past_due'), { ...before('active'), paidFrom: null })).toBeNull();
+    expect(paidNotice(before('trialing', trialEnd, trialEnd), failed, soon)).toBeNull();
+    expect(paidNotice(before('trialing', trialEnd, trialEnd), before('active', trialEnd, trialEnd), soon)).toBeNull();
+  });
+
+  it('counts the 14 days by the calendar when the clocks change', () => {
+    for (const [from, until] of [['2027-03-20T12:00:00Z', '2027-04-03T22:59:59.999Z'], ['2027-10-20T12:00:00Z', '2027-11-03T23:59:59.999Z'],
+      ['2027-10-19T23:30:00Z', '2027-11-03T23:59:59.999Z']]) {
+      expect(refundEnds(new Date(from)).toISOString()).toBe(until);
+    }
+  });
+
+  it('says nothing more to someone told their plan ended when they asked for a refund', () => {
+    const asked = { ...before('active'), refundAskedAt: trialEnd };
+    expect(planNotice(asked, before('canceling'))).toBeNull();
+    expect(planNotice({ ...before('canceling'), refundAskedAt: trialEnd }, none)).toBeNull();
   });
 
   it('says nothing about keeping a plan, or a payment put right', () => {
@@ -188,7 +227,8 @@ describe('AutumnNotices', () => {
       closure: vi.fn().mockResolvedValue(null),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
     };
-    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }) };
+    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }),
+      sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: vi.fn(() => true) };
     const notices = new AutumnNotices(repository as never, sender as never, sender as never);
     const warn = vi.spyOn(notices['logger'], 'warn').mockImplementation(() => undefined);
     return { repository, sender, notices, warn };
@@ -215,6 +255,48 @@ describe('AutumnNotices', () => {
     expect(sender.sendEmail.mock.calls[0][2]).toContain('Consumer Rights Act 2015');
   });
 
+  it('sends the notice of the 14 days once it is paid, also when Autumn stopped listing the trial', async () => {
+    const soon = new Date(+trialEnd + 60_000);
+    const { sender, notices } = setup();
+    const told = async (was: PlanMoment, plan: PlanMoment) => {
+      sender.sendEmail.mockClear();
+      await notices.changed('org-1', { ...was, startedAt: start, paidFrom: null }, plan, soon);
+      return sender.sendEmail.mock.calls.map((call) => call[1]);
+    };
+    const notice = ['You can cancel Kanosena Standard for a full refund until 19/01/2027'];
+    // past the trial's end, but Stripe hasn't moved it on to a paid month yet
+    expect(await told(before('trialing', trialEnd, trialEnd), before('active', null, trialEnd))).toEqual([]);
+    expect(await told(before('active', trialEnd, trialEnd), before('active', null, later))).toEqual(notice);
+    expect(await told(before('past_due', trialEnd, later), before('active', null, later))).toEqual(notice);
+    // no plan listed for a moment in between
+    expect(await told(before('none', trialEnd, null), before('active', null, later))).toEqual(notice);
+    // never had a trial
+    expect(await told(before('past_due', null, later), before('active', null, later))).toEqual([]);
+  });
+
+  it('sends that notice for a plan cancelled by the time of its first payment too', async () => {
+    const soon = new Date(+trialEnd + 60_000);
+    const { sender, notices } = setup();
+    await notices.changed('org-1', before('trialing', trialEnd, trialEnd), before('canceling', trialEnd, later), soon);
+    expect(sender.sendEmail.mock.calls.map((call) => call[1])).toEqual([
+      'Your Standard plan has been cancelled', 'You can cancel Kanosena Standard for a full refund until 19/01/2027']);
+    expect(sender.inAppNotification).toHaveBeenCalledTimes(2);
+    // paid at last, after it was cancelled
+    sender.sendEmail.mockClear();
+    await notices.changed('org-1', before('past_due', trialEnd, later, true), before('canceling', trialEnd, later), soon);
+    expect(sender.sendEmail.mock.calls.map((call) => call[1])).toEqual(['You can cancel Kanosena Standard for a full refund until 19/01/2027']);
+  });
+
+  it('answers a request for a refund with when it was made and when the money comes back', async () => {
+    const { sender, notices } = setup();
+    await notices.refundAsked('org-1', new Date('2027-01-10T09:05:00Z'), 'GBP');
+    const [to, subject, html] = sender.sendEmail.mock.calls[0];
+    expect([to, subject]).toEqual(['jo@bakery.test', 'Your Kanosena Standard plan has ended, and we’re refunding you']);
+    expect(html).toContain('You cancelled your Standard plan on 10/01/2027 at 09:05');
+    expect(html).toContain('We’ll refund your £29 payment in full to the card you paid with, by 24/01/2027.');
+    expect(sender.inAppNotification).toHaveBeenCalledTimes(1);
+  });
+
   it('reminds the owner before a payment, once, and has it due again when the email fails', async () => {
     const { repository, sender, notices, warn } = setup();
     vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
@@ -223,17 +305,29 @@ describe('AutumnNotices', () => {
     const row = { ...before('trialing', trialEnd, trialEnd), currency: 'gbp', planStartedAt: start, reminderFrom: null, reminderAt: new Date(+trialEnd - 7.5 * day), carriedTrialEndsAt: null };
     repository.find.mockResolvedValue(row as never);
     await notices.remind('org-1');
-    const [to, subject, html] = sender.sendEmail.mock.calls[0];
-    expect(to).toBe('jo@bakery.test');
+    // straight to the provider, keeping the address out of the logs
+    const [to, subject, html, , privately] = sender.sendEmailSync.mock.calls[0];
+    expect(sender.sendEmail).not.toHaveBeenCalled();
+    expect([to, privately]).toEqual(['jo@bakery.test', true]);
     expect(subject).toBe('Reminder: £29 will be taken on 05/01/2027 for Kanosena Standard');
     for (const words of ['your first payment of £29 is taken that day', 'You haven’t paid anything for this plan so far.',
       'The next payment after this one is on 05/02/2027.', 'the least you’ll pay in total is £29.',
       'cancel by the end of 04/01/2027', 'support@kanosena.com', 'href="https://app.example.test/plan"']) expect(html).toContain(words);
     expect(markReminded.mock.calls).toEqual([['org-1', trialEnd, null]]);
     expect(warn).not.toHaveBeenCalled();
-    // the sender isn't there: not marked as sent, so it is due again
-    sender.sendEmail.mockResolvedValueOnce(undefined as never);
+    // refused by the provider, or none set up: not marked as sent, so it is due again
+    sender.sendEmailSync.mockResolvedValueOnce(undefined as never);
     await expect(notices.remind('org-1')).rejects.toThrow();
+    sender.hasProvider.mockReturnValueOnce(false);
+    await expect(notices.remind('org-1')).rejects.toThrow();
+    expect(sender.sendEmailSync).toHaveBeenCalledTimes(2);
+    // or no answer in time
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000 });
+    sender.sendEmailSync.mockReturnValueOnce(new Promise(() => undefined));
+    const slow = expect(notices.remind('org-1')).rejects.toThrow('It took too long');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await slow;
+    vi.useFakeTimers({ now: +trialEnd - 7 * 86_400_000, toFake: ['Date'] });
     expect(markReminded).toHaveBeenCalledTimes(1);
     // late is better than never, and we're told
     vi.setSystemTime(+trialEnd - 2 * 86_400_000);
@@ -241,7 +335,7 @@ describe('AutumnNotices', () => {
     expect(markReminded).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('later than promised'));
     // nothing to do: too late, already sent, cancelled, unpaid, or not due until later
-    sender.sendEmail.mockClear();
+    sender.sendEmailSync.mockClear();
     vi.setSystemTime(+trialEnd + 1);
     await notices.remind('org-1');
     vi.setSystemTime(+trialEnd - 7 * 86_400_000);
@@ -255,7 +349,7 @@ describe('AutumnNotices', () => {
     repository.owner.mockResolvedValueOnce(null as never);
     await notices.remind('org-1');
     expect(markReminded).toHaveBeenCalledTimes(2);
-    expect(sender.sendEmail).not.toHaveBeenCalled();
+    expect(sender.sendEmailSync).not.toHaveBeenCalled();
   });
 
   it('compares a later payment with the last one', () => {
@@ -300,7 +394,7 @@ describe('AutumnNotices', () => {
     expect(sender.sendEmail.mock.calls[6][2]).toContain('Check when that country starts taxing');
     // first read after the trial was paid for: still the day of that payment
     await notices.changed('org-1', none, before('active', trialEnd, later));
-    expect(sender.sendEmail.mock.calls[8][2]).toContain('First payment: 05/01/2027.');
+    expect(sender.sendEmail.mock.calls[9][2]).toContain('First payment: 05/01/2027.');
     expect(warn).toHaveBeenCalledTimes(4);
     sender.sendEmail.mockClear();
     await notices.changed('org-1', trial, before('canceling', trialEnd, trialEnd));

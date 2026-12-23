@@ -18,7 +18,7 @@ The live site bills through the old Stripe path in test mode
 | 2 | **The free trial starts with a card and charges when it ends**, unless cancelled (Calvin's decision, 22/12/2026; PR 213, which did the opposite, isn't used). The plan screen, the sign-up form and the terms say so | Built, waiting for review and Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3 |
 | 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
-| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | The box, its email and the reminders are built. The refund and the terms are still to come (23/12/2026) |
+| 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, cards are the only way to pay on Stripe's page, and the terms say the same | The box, its email, the reminders and the refund are built. The terms are still to come (23/12/2026) |
 | 2d | **The sign-up source label is switched on** (`signup-source.md`, "Switching it on"): the privacy wording with D1, the setting with D2. An account made before that can never be given a label | Built, off. Calvin approved the wording and the assessment on 23/12/2026 |
 | 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
@@ -264,6 +264,17 @@ Watch daily for the first week:
   says a plan or a free trial has started, that owner hasn't had the terms in
   writing: write them out from `autumn/agreement.ts` with that plan's own dates,
   and send them from support@kanosena.com the same day, with Calvin's word;
+- "the payment reminder for … went out later than promised" or "… never went out"
+  in the logs. Both name the organisation. The owner had less notice than we promise,
+  or none: tell Calvin the same day. If none went, email the owner what was paid,
+  when the next payment is and how to cancel, and ask Calvin about giving the
+  money back;
+- "the payment reminder for … could not be sent yet" in the logs: it is tried again
+  about every half hour. If it is there more than twice for one organisation, email
+  the reminder by hand before the payment. If a payment was refused first and taken
+  later, this line is the only sign that no reminder went;
+- "Email to … failed after 3 attempts" in the logs: the email service refused it, and
+  nothing sends it again. Treat it like the one above that couldn't be queued;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
 - **no customer in Stripe has two subscriptions.** That is a double payment: end
   one and refund it, with Calvin's word. The app shows such a customer "We

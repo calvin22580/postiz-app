@@ -2876,7 +2876,8 @@ model OursBillingReview {
   // the provider's subscription id (Stripe: sub_...)
   externalId      String
   // invoice | payment-unconfirmed | refund | partial-refund | dispute |
-  // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped
+  // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped |
+  // refund-asked | refund-late
   kind            String
   // the provider's id for the invoice, charge, dispute or event it is about
   reference       String
@@ -2945,6 +2946,12 @@ model OursAutumnCustomer {
   reminderFrom   DateTime?
   // when to send the next one (nextReminder), or null for none due yet
   reminderAt     DateTime?
+  // the day of the first payment for this plan: a full refund can be had for
+  // 14 days from it (agreement.ts). Null before it; kept until another plan starts
+  paidFrom       DateTime?
+  // when the owner cancelled for that refund: new work stops at once, and a
+  // person refunds them and ends the plan. Kept until another plan starts
+  refundAskedAt  DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)

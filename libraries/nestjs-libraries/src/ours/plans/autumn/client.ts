@@ -13,6 +13,8 @@ export class AutumnUnavailable extends HttpException {
   }
 }
 
+// Recorded as the provider of billing review entries: Autumn billed them.
+export const AUTUMN_PROVIDER = 'autumn';
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
 // OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)

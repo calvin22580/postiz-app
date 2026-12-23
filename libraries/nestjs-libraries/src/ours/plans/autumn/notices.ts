@@ -8,14 +8,20 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, REMINDER_DAYS } from './agreement';
+import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT } from './countries';
-import { AutumnRepository, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
+import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
+// The sweep waits for it. One still being sent when this runs out can go twice.
+const DELIVERY_TIMEOUT = 10_000;
 
 // sections: what follows in the email only
-export type PlanNotice = { subject: string; lines: string[]; action: string; email: boolean; sections?: PlanSection[] };
+// mail: the email says this instead of what the bell says
+export type PlanNotice = {
+  subject: string; lines: string[]; action: string; email: boolean; sections?: PlanSection[];
+  mail?: { subject: string; lines: string[]; action: string };
+};
 type PlanNow = PlanMoment & { currency?: string | null };
 
 // What to say when the saved plan moves from one status to another, or null.
@@ -46,6 +52,8 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       sections: [{ heading: 'What you’ve agreed to', lines: key }, ...full],
     };
   }
+  // told when they asked (refunded): the plan was over then
+  if (before.refundAskedAt) return null;
   if (plan.status === 'none' && before.status !== 'none') {
     const subject = inTrialPeriod(before) ? 'Your free trial has ended' : 'Your Standard plan has ended';
     return {
@@ -85,16 +93,24 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       email: false,
     };
   }
-  // once Stripe has moved it on to the first paid month, not at the trial's end
-  if (plan.status === 'active' && !inTrialPeriod(plan) && ['trialing', 'active'].includes(before.status) && inTrialPeriod(before)) {
-    return {
-      subject: 'Your Standard plan has started',
-      lines: ['Your free trial has ended and your Standard plan has started.'],
-      action: 'Your payments are on Plan and usage:',
-      email: false,
-    };
-  }
   return null;
+}
+
+// OURS (2026-12-23): the notice of the 14 days that start with the first
+// payment after a free trial, or null. As well as anything planNotice says,
+// because the law wants it whatever else changed: also for a plan cancelled by
+// then. Once Stripe has moved it on to the first paid month, not at the
+// trial's end, or later when that payment first failed.
+export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
+  if (!plan.trialEndsAt || (!isNewPlan(before, plan) && (before.paidFrom || before.refundAskedAt))) return null;
+  const paidFrom = firstPaid(plan, now, before);
+  return paidFrom && {
+    subject: 'Your Standard plan has started',
+    lines: ['Your free trial has ended and the first month of your Standard plan has started.'],
+    action: 'Your payments are on Plan and usage:',
+    email: true,
+    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase() }),
+  };
 }
 
 const emailBody = (notice: Pick<PlanNotice, 'lines' | 'action' | 'sections'>) =>
@@ -114,10 +130,25 @@ export class AutumnNotices {
 
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
-  async changed(organizationId: string, before: PlanMoment, plan: PlanNow) {
+  // readAt: when Autumn was read, so the days told are the days saved.
+  async changed(organizationId: string, before: PlanMoment, read: PlanNow, readAt = new Date()) {
+    // as it was saved (autumn.repository.ts)
+    const plan = withTrialEnd(read, { planStartedAt: before.startedAt, trialEndsAt: before.trialEndsAt }, readAt);
+    await this.tell(organizationId, () => planNotice(before, plan, readAt));
+    await this.tell(organizationId, () => paidNotice(before, plan, readAt));
+    if (isNewPlan(before, plan)) await this.abroad(organizationId, plan);
+  }
+
+  // OURS (2026-12-23): the answer to an owner who cancelled for a full refund.
+  // Never throws: the request is already recorded, and support has been told.
+  async refundAsked(organizationId: string, askedAt: Date, currency: string) {
+    await this.tell(organizationId, () => ({ ...refundAnswer({ askedAt, currency }), email: true }));
+  }
+
+  private async tell(organizationId: string, words: () => PlanNotice | null) {
     let notice: PlanNotice | null = null;
     try {
-      notice = planNotice(before, plan);
+      notice = words();
       if (!notice) return;
       if (await this.repository.closure(organizationId)) return;
       await this.notifications.inAppNotification(
@@ -126,14 +157,12 @@ export class AutumnNotices {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }
     if (notice?.email) await this.email(organizationId, notice);
-    // only a plan that starts has sections
-    if (notice?.sections) await this.abroad(organizationId, plan);
   }
 
   // OURS (2026-12-23): the email before a payment, from the plan just saved.
   // Only for the worker that claimed it, which tries again later when it can't
-  // go yet: the business is closing, has no owner, or it couldn't be queued
-  // (then this throws).
+  // go yet: the business is closing, has no owner, or the email wasn't
+  // accepted (then this throws).
   async remind(organizationId: string) {
     const row = await this.repository.find(organizationId);
     const payment = row && reminderPayment(row, row);
@@ -145,7 +174,7 @@ export class AutumnNotices {
       payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
       monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
     });
-    await this.send(owner.email, notice.subject, emailBody(notice));
+    await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes
     await this.repository.markReminded(organizationId, payment, row.reminderFrom);
     if (left < REMINDER_DAYS.last * 24 * 60 * 60_000) {
@@ -181,21 +210,31 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
-      await this.send(owner.email, notice.subject, emailBody(notice));
+      await this.send(owner.email, notice.mail?.subject ?? notice.subject, emailBody(notice.mail ?? notice));
     } catch {
       this.logger.warn(`Autumn notices: one email could not be queued (${organizationId}: ${notice.subject}).`);
     }
   }
 
-  // Throws when it can't be queued in time.
+  // Throws when it can't be queued in time. What happens to it after that isn't known here.
   private async send(to: string, subject: string, html: string) {
+    if (!(await this.inTime(this.emails.sendEmail(to, subject, html, 'top'), EMAIL_TIMEOUT))) {
+      throw new Error('The sender isn’t connected');
+    }
+  }
+
+  // Sent from here, not queued: throws unless the email provider has accepted
+  // it, for one that has to be tried again until it has.
+  private async deliver(to: string, subject: string, html: string) {
+    if (!this.emails.hasProvider() || !(await this.inTime(this.emails.sendEmailSync(to, subject, html, undefined, true), DELIVERY_TIMEOUT))) {
+      throw new Error('The email wasn’t accepted');
+    }
+  }
+
+  private async inTime<T>(sending: Promise<T>, limit: number) {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const queued = await Promise.race([
-        this.emails.sendEmail(to, subject, html, 'top'),
-        new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
-      ]);
-      if (!queued) throw new Error('The sender isn’t connected');
+      return await Promise.race([sending, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('It took too long')), limit); })]);
     } finally {
       clearTimeout(timer);
     }
