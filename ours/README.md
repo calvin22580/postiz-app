@@ -555,10 +555,13 @@ marked line each in `integration.manager.ts`:
 - `ours/bluesky/bluesky.provider.ts`: the connect form asks for a Bluesky app
   password, with hints, instead of the main password.
 - `ours/wordpress/wordpress.provider.ts`: the same for a WordPress application
-  password.
+  password. Also stops a post with attached media or comments, which upstream
+  leaves out of the article.
 - `ours/devto/dev.to.provider.ts`: the connect form says where to get the key.
 - `ours/listmonk/listmonk.provider.ts`: connects with an API user that can't
-  read the server's settings, and with an address ending in "/".
+  read the server's settings, and with an address ending in "/". Also stops a
+  post with attached media or added posts, which upstream leaves out of the
+  email.
 
 Pinterest is upstream's, unchanged. Which platforms to offer, in what order,
 and the steps for each: `ours/docs/platform-review/more-platforms.md`.
