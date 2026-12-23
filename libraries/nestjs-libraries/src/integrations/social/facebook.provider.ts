@@ -34,6 +34,9 @@ import { automationWebhooksEnabled } from '@gitroom/helpers/utils/automations.en
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 
+import { facebookSending } from '@gitroom/nestjs-libraries/ours/publishing/graph.sending'; // OURS (2026-12-22): never publish twice
+import { assertPostMedia, checkPostMedia } from '@gitroom/nestjs-libraries/ours/publishing/facebook.media'; // OURS (2026-12-22): one video, or photos
+
 export const META_GRAPH_API_VERSION = 'v25.0';
 
 // Graph's reaction keys, in the order and with the names Facebook shows them
@@ -92,6 +95,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return 63206;
   }
   dto = FacebookDto;
+  override sending = facebookSending; // OURS (2026-12-22): never publish twice
 
   override async checkValidity(
     [firstPost]: Array<ValidityMedia[]>,
@@ -101,7 +105,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       if (!firstPost?.length) {
         return 'Story should have at least one media';
       }
-    }
+    } else return checkPostMedia(firstPost); // OURS (2026-12-22): one video, or photos
     return true;
   }
 
@@ -139,7 +143,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       return {
         type: 'refresh-token' as const,
         value:
-          'Postiz is not authorized to publish as this page, please reconnect the channel',
+          'We’re not authorised to publish as this Page. Please reconnect the channel.', // OURS (2026-12-22): shown to customers
       };
     }
 
@@ -314,7 +318,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         value: 'Facebook is temporarily unavailable, please try again later',
       };
     }
-    if (body.indexOf('490') > -1) {
+    if (/"error_subcode":\s*490\b/.test(body)) { // OURS (2026-12-22): '490' inside any id or trace asked the owner to reconnect
       return {
         type: 'refresh-token' as const,
         value: 'Access token expired, please re-authenticate',
@@ -1024,6 +1028,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     postDetails: PostDetails<FacebookDto>[]
   ): Promise<PostResponse[]> {
     const [firstPost] = postDetails;
+    assertPostMedia(firstPost?.media); // OURS (2026-12-22): one video, or photos
 
     let finalId = '';
     let finalUrl = '';

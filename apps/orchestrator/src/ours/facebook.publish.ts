@@ -8,10 +8,13 @@ import type {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   approvedPhoto, occurrence,
-  ordinaryDeliveryAllowed, pageHoldMessage,
-  plainPageSettings,
+  pageHoldMessage,
+  plainPageSettings, unheldPage,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { activePage, lockGrant, ownerWhere, requireValidity } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
+import { isOurWorkflow, sendOutcome } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { NotSentYet } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
+import { dispatching } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sendPageRequest } from './facebook.feed';
 
 // Allow a full transport timeout for each request, including after upload.
@@ -19,20 +22,29 @@ const dispatchMarginMs = 30_000;
 
 // Post workflows whose single-post input and result this guard was reviewed
 // against. V113 (upstream v2.30.0) adds post notes and stops comments on a
-// post with no platform ID. V112 stays for runs already in flight.
+// post with no platform ID. V112 stays for runs already in flight. Ours
+// (2026-12-22) calls the same activity with the same single post.
 const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113'];
 
-function hold(): never {
-  throw new BadBody(
+// `asked`: Facebook may have published it (post.send.ts).
+function hold(asked = false): never {
+  const held = new BadBody(
     'facebook',
     '{}',
     '{}',
     'Facebook publication is on hold. Check the Page and reconcile the attempt before posting again.'
   );
+  if (asked) Object.assign(held.details![0]!, { outcome: 'unconfirmed' });
+  throw held;
 }
 
 export async function requireOrdinaryDelivery(db: PrismaClient, integration: Integration) {
-  if (!await ordinaryDeliveryAllowed(db, integration)) hold();
+  // Our own database failed: not sent, and safe to try again.
+  const allowed = await unheldPage(db, integration).catch(() => {
+    throw new NotSentYet(integration.providerIdentifier);
+  });
+  if (!allowed) hold();
+  await dispatching(); // OURS (2026-12-22): comments and finalizePost are never published twice
 }
 
 function receipt(page: string, id: unknown, url: unknown) {
@@ -66,6 +78,7 @@ function graphId(response: unknown) {
 export async function publishPage(
   db: PrismaClient, integration: Integration, posts: Post[], mapped: PostDetails[]
 ): Promise<PostResponse[] | undefined> {
+  let [ordinary, asked] = [true, false];
   try {
     const { organizationId, id: integrationId, internalId: pageId, token } = integration;
     const [post] = posts;
@@ -89,11 +102,14 @@ export async function publishPage(
       await requireOrdinaryDelivery(db, integration);
       return;
     }
+    ordinary = false;
+    // An earlier attempt got as far as asking.
+    asked = intent?.state === 'HELD';
     const { workflowType, workflowExecution: { workflowId, runId } } = Context.current().info;
     if (!pilot || !intent || !intent.grantId || !token ||
         pilot.integrationId !== integrationId || pilot.pageId !== pageId ||
         intent.ownerId !== pilot.ownerId || intent.integrationId !== integrationId || intent.pageId !== pageId ||
-        !reviewedWorkflows.includes(workflowType) || workflowId !== 'post_' + postId || !runId ||
+        !(isOurWorkflow(workflowType) || reviewedWorkflows.includes(workflowType)) || workflowId !== 'post_' + postId || !runId ||
         posts.length !== 1 || mapped.length !== 1 || item.id !== postId ||
         post.creationMethod !== 'WEB' || post.intervalInDays !== null ||
         !post.group || post.group !== intent.postGroup ||
@@ -188,6 +204,7 @@ export async function publishPage(
       ...(photo && { attached_media: [{ media_fbid: photoId }] }), message: item.message, published: true,
     });
     requireValidity(expiration, dispatchMarginMs);
+    asked = true;
     const result = await sendPageRequest(pageId, token, body);
     const confirmed = receipt(pageId, graphId(result),
       result && typeof result === 'object' && 'permalink_url' in result && result.permalink_url);
@@ -215,8 +232,12 @@ export async function publishPage(
       if (saved.count !== 1 || settled.count !== 1 || published.count !== 1 || cleared.count !== 1) hold();
     });
     return success(confirmed.releaseId, confirmed.releaseURL);
-  } catch {
+  } catch (err) {
+    // OURS (2026-12-22): not an approved post, so nothing was claimed or sent
+    // here. A failed read of our own is tried again.
+    if (ordinary && sendOutcome(err as BadBody)) throw err;
+    if (ordinary && !(err instanceof BadBody)) throw new NotSentYet(integration.providerIdentifier);
     // Never put a raw DB/HTTP failure, provider response or credential into history.
-    hold();
+    hold(asked);
   }
 }
