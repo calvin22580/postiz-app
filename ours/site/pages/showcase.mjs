@@ -6,8 +6,9 @@ import { trades } from './trades.mjs';
 // A business with a guide takes its name, times and full wording from the example
 // week in trades.mjs, and its later weeks from the guide's ideas. The others say
 // so here. A guide that is not on the homepage needs nothing here: its example
-// posts can name a `photo` and its `alt` in trades.mjs. Banks, advisers and law firms have strict advertising rules, so their
-// posts never mention rates, returns, loans or the result of a case.
+// posts name a `photo` and its `alt` themselves. Banks, advisers and law firms
+// have strict advertising rules, so their posts never mention rates, returns,
+// loans or the result of a case.
 const showcase = {
   'restaurants-and-cafes': {
     word: 'cafés',
@@ -213,7 +214,7 @@ const fromGuide = ({ slug, example, ideas }) => ({
   slug,
   business: example.label,
   ideas: ideas.map(([heading]) => heading),
-  posts: example.cards.map(({ day, time, channel, cp, photo, alt, shot }) => ({ day, time, channel, words: cp, photo, alt, shot })),
+  posts: example.cards.map(({ day, time, channel, cp, photo, alt }) => ({ day, time, channel, words: cp, photo, alt })),
 });
 
 export const businesses = Object.entries(showcase).map(([slug, { posts, ...own }]) => {

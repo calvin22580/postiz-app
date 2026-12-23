@@ -217,9 +217,10 @@ no build step:
   guide says its `group` in the list, `one` for the question headings ("a law
   firm"), `also`, the other names people type in the search box, and `related`,
   the two guides its reader would look at next.
-- A guide's three example posts can each name a `photo` in `public/photos/` and
-  its `alt`. Without one, the page shows its `shot`: the photo to take. `lead` is the largest text after the
-  heading, so start it with the advice.
+- Each of a guide's three example posts names a `photo` in `public/photos/` and
+  its `alt`, unless the homepage shows that business and gives them there. The
+  words and the photo must match. `lead` is the largest text after the heading,
+  so start it with the advice.
 - `public/guide.js` adds the Copy buttons and the search box. The guides read
   the same without it.
 - The roofing examples at `/social-media-for/roofers/` use

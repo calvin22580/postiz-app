@@ -1,8 +1,8 @@
 // OURS (2026-12-22): the second set of trade and profession guides. The same
 // two shapes as trades.mjs and industries.mjs, whose rules apply here too, plus:
 // - also: other names people type;
-// - shot: a line describing the photo that suits each example post (no faces,
-//   no seasons).
+// - photo and alt: a picture for each example post, from public/photos (no
+//   faces, no seasons).
 // Example posts stay true all year: no Christmas, no dated deadlines.
 
 const ownSearches = ['Our look at UK Google searches, 2022 to 2025'];
@@ -134,9 +134,9 @@ export const professions = [
     example: {
       label: 'Example day nursery',
       cards: [
-        { day: 0, time: '07:45', channel: 'facebook', cp: 'The toddler room is ready for the morning: play dough on the table, books in the corner and the garden door open. Come and see it on a visit.', shot: 'A tidy playroom with play dough and wooden toys on a low table, no children' },
-        { day: 2, time: '12:15', channel: 'instagram', cp: 'Lentil bolognese today, with carrots the children helped to wash. We’ll talk through any allergies before your child’s first lunch.', shot: 'A small bowl of pasta and carrots on a child-height table' },
-        { day: 4, time: '18:30', channel: 'facebook', cp: 'Not sure if you can get funded hours? Bring your questions when you visit and we’ll go through what’s covered and what costs extra.', shot: 'A row of empty coat pegs with small wellies underneath' },
+        { day: 0, time: '07:45', channel: 'facebook', cp: 'The toddler room is ready for the morning: stacking toys on the table, books in the corner and the garden door open. Come and see it on a visit.', photo: 'nurseries-and-childminders-1', alt: 'Wooden stacking toys and puzzles on a low table' },
+        { day: 2, time: '12:15', channel: 'instagram', cp: 'Pasta bows today, with cheese the children helped to grate. We’ll talk through any allergies before your child’s first lunch.', photo: 'nurseries-and-childminders-2', alt: 'A bowl of pasta bows beside a small pot of grated cheese' },
+        { day: 4, time: '18:30', channel: 'facebook', cp: 'Not sure if you can get funded hours? Bring your questions when you visit and we’ll go through what’s covered and what costs extra.', photo: 'nurseries-and-childminders-3', alt: 'Small coats and a bag on a row of black pegs' },
       ],
     },
     faq: [
@@ -207,9 +207,9 @@ export const professions = [
     example: {
       label: 'Example law firm',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', cp: 'Buying your first home? Our plain-English guide explains what a conveyancer does at each stage.', shot: 'A hand signing a document with a fountain pen' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'Two trainee solicitors join us this week. They start with our family and property teams.', shot: 'A law office with bookshelves and a long table, nobody in view' },
-        { day: 4, time: '16:00', channel: 'facebook', cp: 'Making a will? Before we meet, write down what you own and who you’d like to look after things.', shot: 'An open notebook and a pen on a dark wooden desk' },
+        { day: 0, time: '08:30', channel: 'facebook', cp: 'Buying your first home? Our plain-English guide explains what a conveyancer does at each stage.' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'Two trainee solicitors join us this week. They start with our family and property teams.' },
+        { day: 4, time: '16:00', channel: 'facebook', cp: 'Making a will? Before we meet, write down what you own and who you’d like to look after things.' },
       ],
     },
     faq: [
@@ -280,9 +280,9 @@ export const professions = [
     example: {
       label: 'Example village garage',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', cp: 'Left, the brake pad we took off this morning. Right, a new one. If yours are squealing, bring the car in and we’ll show you what’s left on them.', shot: 'A worn brake pad beside a new one on a workbench' },
-        { day: 2, time: '12:30', channel: 'facebook', cp: 'MOT due soon? You can have it done up to a month, minus a day, before it runs out and keep the same date. Ring us to pick a morning.', shot: 'A car raised on a ramp with the number plate out of frame' },
-        { day: 4, time: '16:30', channel: 'instagram', cp: 'Before you set off this weekend, look at your tyres. Put a 20p in the grooves. If you can see its outer band, get them checked.', shot: 'A coin held in the tread of a tyre' },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'New brake pads going on this morning. If yours are squealing, bring the car in and we’ll show you what’s left on them.', photo: 'garages-1', alt: 'Hands fitting a brake caliper over a disc' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'MOT due soon? You can have it done up to a month, minus a day, before it runs out and keep the same date. Ring us to pick a morning.', photo: 'garages-2', alt: 'The back of a white car raised on a garage lift' },
+        { day: 4, time: '16:30', channel: 'instagram', cp: 'Before you set off this weekend, look at your tyres. Put a 20p in the grooves. If you can see its outer band, get them checked.', photo: 'garages-3', alt: 'The tread of a car tyre, close up' },
       ],
     },
     faq: [
@@ -353,9 +353,9 @@ export const professions = [
     example: {
       label: 'Example counselling practice',
       cards: [
-        { day: 1, time: '19:00', channel: 'instagram', cp: 'You don’t need to know where to start. In a first session I’ll ask what brought you here, and you can say as much or as little as you like.', shot: 'Two empty armchairs by a window with a small table between them' },
-        { day: 3, time: '12:30', channel: 'facebook', cp: 'I have a space on Thursday evenings, in person or online. Sessions are 50 minutes. My fee and cancellation terms are on my website.', shot: 'A quiet consulting room with a lamp on and the door open' },
-        { day: 5, time: '09:30', channel: 'facebook', cp: 'Choosing a counsellor? Ask what they trained in and which register they’re on, then look them up. I’m happy to be checked.', shot: 'A notebook and a cup of tea beside an open laptop' },
+        { day: 1, time: '19:00', channel: 'instagram', cp: 'You don’t need to know where to start. In a first session I’ll ask what brought you here, and you can say as much or as little as you like.', photo: 'therapists-and-counsellors-1', alt: 'Two armchairs either side of a small table with flowers' },
+        { day: 3, time: '12:30', channel: 'facebook', cp: 'I have a space on Thursday evenings, in person or online. Sessions are 50 minutes. My fee and cancellation terms are on my website.', photo: 'therapists-and-counsellors-2', alt: 'A quiet room with a lamp on, a sofa and an armchair' },
+        { day: 5, time: '09:30', channel: 'facebook', cp: 'Choosing a counsellor? Ask what they trained in and which register they’re on, then look them up. I’m happy to be checked.', photo: 'therapists-and-counsellors-3', alt: 'An open notebook and a mug beside a laptop' },
       ],
     },
     faq: [
@@ -426,9 +426,9 @@ export const professions = [
     example: {
       label: 'Example building firm',
       cards: [
-        { day: 0, time: '07:15', channel: 'facebook', cp: 'Week three of a kitchen extension. The trenches are dug, the inspector has been, and the concrete goes in tomorrow.', shot: 'Freshly dug foundation trenches with string lines, no house number in view' },
-        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', shot: 'An old clay drain pipe uncovered in the ground' },
-        { day: 5, time: '10:00', channel: 'facebook', cp: 'Planning an extension? Ask any builder three things: who’ll be on site each day, when payments are due, and what isn’t in the price.', shot: 'Building plans on a trestle table with a tape measure' },
+        { day: 0, time: '07:15', channel: 'facebook', cp: 'Week three of a kitchen extension. The trenches are dug, the inspector has been, and the concrete goes in tomorrow.', photo: 'builders-1', alt: 'Foundation trenches with timber shuttering beside a house' },
+        { day: 3, time: '12:15', channel: 'instagram', cp: 'We found an old drain where the new wall was going. We stopped, showed the owners, agreed the cost in writing and moved it.', photo: 'builders-2', alt: 'An old clay pipe with plants growing round it' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'Planning an extension? Ask any builder three things: who’ll be on site each day, when payments are due, and what isn’t in the price.', photo: 'builders-3', alt: 'A floor plan with a tape measure and a pen on it' },
       ],
     },
     faq: [
@@ -500,9 +500,9 @@ export const professions = [
     example: {
       label: 'Example vet practice',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', cp: 'Back from a walk in long grass? Check between your dog’s toes and inside the ears. If they keep licking one spot or shaking their head, give us a ring.', shot: 'A dog’s paw held gently in a hand, grass behind' },
-        { day: 2, time: '12:45', channel: 'instagram', cp: 'Cats have their own waiting room here, with shelves so carriers stay off the floor. Cover yours with a towel that smells of home.', shot: 'A cat carrier with a towel over it on a shelf' },
-        { day: 4, time: '17:30', channel: 'facebook', cp: 'We’re owned by the vets who work here. Our consultation fee and price list are on our website, so you can see what a visit costs first.', shot: 'The front door of a small veterinary surgery, no name visible' },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'Back from a walk in long grass? Check between your dog’s toes and inside the ears. If they keep licking one spot or shaking their head, give us a ring.', photo: 'vets-1', alt: 'A fluffy white dog giving its paw to someone' },
+        { day: 2, time: '12:45', channel: 'instagram', cp: 'Cats have their own waiting room here, with shelves so carriers stay off the floor. Cover yours with a towel that smells of home.', photo: 'vets-2', alt: 'A ginger cat lying in an open carrier' },
+        { day: 4, time: '17:30', channel: 'facebook', cp: 'We’re owned by the vets who work here. Our consultation fee and price list are on our website, so you can see what a visit costs first.', photo: 'vets-3', alt: 'A brick building with a pale front door' },
       ],
     },
     faq: [
@@ -572,9 +572,9 @@ export const professions = [
     example: {
       label: 'Example bank',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', cp: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.', shot: 'A hand holding a phone' },
-        { day: 2, time: '12:30', channel: 'facebook', cp: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.', shot: 'Inside a public library, nobody in view' },
-        { day: 4, time: '16:00', channel: 'instagram', cp: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.', shot: 'A bright branch with nobody in it' },
+        { day: 0, time: '09:00', channel: 'facebook', cp: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.' },
+        { day: 4, time: '16:00', channel: 'instagram', cp: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.' },
       ],
     },
     faq: [
@@ -646,9 +646,9 @@ export const professions = [
     example: {
       label: 'Example financial adviser',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', cp: 'First meeting with us? Bring your questions and any pension letters you have. There’s nothing else to prepare.', shot: 'Two cups of coffee and some papers on a table' },
-        { day: 2, time: '12:00', channel: 'facebook', cp: 'Before you deal with any financial firm, look it up on the FCA’s Financial Services Register. It’s free to check.', shot: 'A laptop open on a tidy desk' },
-        { day: 4, time: '16:30', channel: 'instagram', cp: 'We’ve moved. You’ll find us above the bakery on Mill Street, with step-free access at the back.', shot: 'A bright, modern office with nobody in it' },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'First meeting with us? Bring your questions and any pension letters you have. There’s nothing else to prepare.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Before you deal with any financial firm, look it up on the FCA’s Financial Services Register. It’s free to check.' },
+        { day: 4, time: '16:30', channel: 'instagram', cp: 'We’ve moved. You’ll find us above the bakery on Mill Street, with step-free access at the back.' },
       ],
     },
     faq: [
@@ -719,9 +719,9 @@ export const professions = [
     example: {
       label: 'Example architecture practice',
       cards: [
-        { day: 0, time: '08:30', channel: 'instagram', cp: 'On site this morning: the roof timbers are going up at the village hall.', shot: 'A timber building frame going up' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'From drawing to model. This one goes to the client on Friday, so they can see how the building sits on the site.', shot: 'An architect’s scale model on a table' },
-        { day: 4, time: '16:00', channel: 'facebook', cp: 'Thinking about an extension? Check whether you need planning permission before you pay for drawings.', shot: 'Building drawings with a pencil on top' },
+        { day: 0, time: '08:30', channel: 'instagram', cp: 'On site this morning: the roof timbers are going up at the village hall.' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'From drawing to model. This one goes to the client on Friday, so they can see how the building sits on the site.' },
+        { day: 4, time: '16:00', channel: 'facebook', cp: 'Thinking about an extension? Check whether you need planning permission before you pay for drawings.' },
       ],
     },
     faq: [
@@ -793,9 +793,9 @@ export const professions = [
     example: {
       label: 'Example recruitment agency',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', cp: 'Interview this week? Check the journey the night before, and take two questions to ask them.', shot: 'Two chairs and a table in a plain meeting room' },
-        { day: 2, time: '12:00', channel: 'facebook', cp: 'Hiring? Put the salary in the advert. It saves time for you and for the people applying.', shot: 'A hand writing notes on a pad' },
-        { day: 3, time: '09:00', channel: 'instagram', cp: 'We’re speaking at the college careers day today from 10am. Bring your CV and we’ll read it with you.', shot: 'A busy hall with stands, seen from the back' },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'Interview this week? Check the journey the night before, and take two questions to ask them.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Hiring? Put the salary in the advert. It saves time for you and for the people applying.' },
+        { day: 3, time: '09:00', channel: 'instagram', cp: 'We’re speaking at the college careers day today from 10am. Bring your CV and we’ll read it with you.' },
       ],
     },
     faq: [
@@ -867,9 +867,9 @@ export const professions = [
     example: {
       label: 'Example manufacturer',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', cp: 'The new milling machine is in. The first parts came off it this morning.', shot: 'A milling machine cutting metal' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'Four apprentices started on the shop floor this week, each with their own mentor.', shot: 'A workbench with tools laid out in order' },
-        { day: 4, time: '15:00', channel: 'facebook', cp: 'Our next open day is on the last Friday of the month. See how a part goes from drawing to finished piece.', shot: 'A clean factory floor' },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'The new milling machine is in. The first parts came off it this morning.' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'Four apprentices started on the shop floor this week, each with their own mentor.' },
+        { day: 4, time: '15:00', channel: 'facebook', cp: 'Our next open day is on the last Friday of the month. See how a part goes from drawing to finished piece.' },
       ],
     },
     faq: [
@@ -940,9 +940,9 @@ export const professions = [
     example: {
       label: 'Example mortgage broker',
       cards: [
-        { day: 0, time: '12:30', channel: 'facebook', cp: 'Buying your first home? Start by finding your last three months of bank statements. Many lenders ask for them, and some want more.', shot: 'A set of keys on a kitchen table' },
-        { day: 2, time: '18:00', channel: 'instagram', cp: 'Self-employed? Keep your tax calculations and your accounts in one folder. It’s the first thing we’ll ask you for.', shot: 'A folder of papers beside a laptop' },
-        { day: 4, time: '10:00', channel: 'facebook', cp: 'Not sure when your mortgage deal ends? Look at your mortgage offer, log in to your lender’s website, or ring and ask them.', shot: 'An envelope and a pair of glasses on a table' },
+        { day: 0, time: '12:30', channel: 'facebook', cp: 'Buying your first home? Start by finding your last three months of bank statements. Many lenders ask for them, and some want more.', photo: 'mortgage-brokers-1', alt: 'A bunch of door keys on a wooden table' },
+        { day: 2, time: '18:00', channel: 'instagram', cp: 'Self-employed? Keep your tax calculations and your accounts in one folder. It’s the first thing we’ll ask you for.', photo: 'mortgage-brokers-2', alt: 'Folders, a calculator and a laptop on a desk' },
+        { day: 4, time: '10:00', channel: 'facebook', cp: 'Not sure when your mortgage deal ends? Look at your mortgage offer, log in to your lender’s website, or ring and ask them.', photo: 'mortgage-brokers-3', alt: 'A pair of glasses beside a yellow envelope' },
       ],
     },
     faq: [
@@ -1014,9 +1014,9 @@ export const professions = [
     example: {
       label: 'Example care home',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'Can you visit at teatime? Yes, and you can stay for it. Tell us by lunchtime and we’ll lay another place.', shot: 'A table laid for tea with a pot and cups' },
-        { day: 3, time: '14:30', channel: 'facebook', cp: 'New rooms can feel bare. Bring the armchair, the lamp and the photos from the hall. We’ll help you put them up.', shot: 'An armchair beside a window with a lamp' },
-        { day: 5, time: '11:00', channel: 'instagram', cp: 'This morning’s job in the kitchen: two trays of cheese scones. They’ll be gone by lunch.', shot: 'A tray of scones cooling in a kitchen' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'Can you visit at teatime? Yes, and you can stay for it. Tell us by lunchtime and we’ll lay another place.', photo: 'care-homes-1', alt: 'A blue and white teapot and cups on a table' },
+        { day: 3, time: '14:30', channel: 'facebook', cp: 'New rooms can feel bare. Bring the armchair, the lamp and the photos from the hall. We’ll help you put them up.', photo: 'care-homes-2', alt: 'A blue armchair and a lamp by a window' },
+        { day: 5, time: '11:00', channel: 'instagram', cp: 'This morning’s job in the kitchen: two trays of cheese scones. They’ll be gone by lunch.', photo: 'care-homes-3', alt: 'Three scones on a wooden board' },
       ],
     },
     faq: [
@@ -1089,9 +1089,9 @@ export const professions = [
     example: {
       label: 'Example optician',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', cp: 'Glasses slipping down your nose? Bring them in. We’ll adjust them while you wait.', shot: 'A pair of glasses and a tiny screwdriver on a cloth' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'New on the shelf: round frames in dark green. Yes, they’ll take varifocals.', shot: 'A row of frames on a wooden shelf' },
-        { day: 4, time: '15:30', channel: 'facebook', cp: 'Your child doesn’t need to read to have an eye test. We use pictures instead.', shot: 'A picture chart for young children on a wall' },
+        { day: 0, time: '09:00', channel: 'facebook', cp: 'Wondering what this is? It’s a trial frame. We slot lenses in and out until the letters are sharp, and that tells us what to order for you.', photo: 'opticians-1', alt: 'A metal trial frame in a case of test lenses' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'New on the shelf: round frames in tortoiseshell and black. Yes, they’ll take varifocals.', photo: 'opticians-2', alt: 'Round glasses on two wooden shelves' },
+        { day: 4, time: '15:30', channel: 'facebook', cp: 'Your child doesn’t need to read to have an eye test. With this chart, they point to where the gap is in each ring.', photo: 'opticians-3', alt: 'A pair of glasses on an eye test chart made of broken rings' },
       ],
     },
     faq: [
@@ -1163,9 +1163,9 @@ export const professions = [
     example: {
       label: 'Example funeral director',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'You don’t have to wear black, and you don’t have to have hymns. Tell us what they were like and we’ll start there.', shot: 'A vase of yellow flowers on a plain table' },
-        { day: 3, time: '14:00', channel: 'facebook', cp: 'When someone dies at home and it was expected, ring their GP surgery first, or 111 if it’s closed. There’s no need to rush. If it wasn’t expected, ring 999. We’re here at any hour after that.', shot: 'A telephone on a hall table in soft light' },
-        { day: 5, time: '10:30', channel: 'instagram', cp: 'The garden behind our chapel is open to anyone who’d like to sit for a while. You don’t need to ask.', shot: 'A bench in a small, quiet garden' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'You don’t have to wear black, and you don’t have to have hymns. Tell us what they were like and we’ll start there.', photo: 'funeral-directors-1', alt: 'Daffodils in a glass jar on a wooden table' },
+        { day: 3, time: '14:00', channel: 'facebook', cp: 'When someone dies at home and it was expected, ring their GP surgery first, or 111 if it’s closed. There’s no need to rush. If it wasn’t expected, ring 999. We’re here at any hour after that.', photo: 'funeral-directors-2', alt: 'A yellow dial telephone on a small wooden cabinet' },
+        { day: 5, time: '10:30', channel: 'instagram', cp: 'The garden behind our chapel is open to anyone who’d like to sit for a while. You don’t need to ask.', photo: 'funeral-directors-3', alt: 'A wooden bench by an old garden wall' },
       ],
     },
     faq: [
@@ -1248,9 +1248,9 @@ export const professions = [
     example: {
       label: 'Example tutor',
       cards: [
-        { day: 0, time: '17:00', channel: 'facebook', cp: 'Dividing fractions, the bit everyone forgets: you only flip the second one. Write “keep, change, flip” at the top of the page.', shot: 'A page of handwritten fractions with a pencil' },
-        { day: 2, time: '19:30', channel: 'instagram', cp: 'What happens in a first lesson? We do five questions together, and I watch how you get there. No marks and no test.', shot: 'A desk with a lamp, a notebook and two chairs' },
-        { day: 6, time: '18:00', channel: 'facebook', cp: 'I have a space for Year 10 maths on Thursdays at 5pm, online or at your kitchen table. Message me with the exam board.', shot: 'A laptop showing a blank whiteboard page' },
+        { day: 0, time: '17:00', channel: 'facebook', cp: 'Factorising, the bit everyone forgets: take out whatever every term shares first. Then look for one square minus another.', photo: 'tutors-1', alt: 'A page of handwritten algebra with a pencil across it' },
+        { day: 2, time: '19:30', channel: 'instagram', cp: 'What happens in a first lesson? We do five questions together, and I watch how you get there. No marks and no test.', photo: 'tutors-2', alt: 'An open notebook on a desk by a window' },
+        { day: 6, time: '18:00', channel: 'facebook', cp: 'I have a space for Year 10 maths on Thursdays at 5pm, online or at your kitchen table. Message me with the exam board.', photo: 'tutors-3', alt: 'An open laptop and a lamp on a wooden desk' },
       ],
     },
     faq: [
@@ -1337,9 +1337,9 @@ export const professions = [
     example: {
       label: 'Example community charity',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. We’re a registered charity.', shot: 'Tins stacked on a table in a hall' },
-        { day: 3, time: '18:30', channel: 'facebook', cp: 'Could you drive a van on alternate Tuesdays? It’s about two hours, we pay for the fuel and there’s always someone with you.', shot: 'The back of a van with crates inside' },
-        { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out milk, cheese and vegetables, not only tins.', shot: 'A fridge with milk and vegetables in it' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. We’re a registered charity.', photo: 'charities-1', alt: 'Unlabelled tins stacked beside bags of food' },
+        { day: 3, time: '18:30', channel: 'facebook', cp: 'Could you drive a van on alternate Tuesdays? It’s about two hours, we pay for the fuel and there’s always someone with you.', photo: 'charities-2', alt: 'The back of a van loaded with boxes and crates of vegetables' },
+        { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out milk, cheese and vegetables, not only tins.', photo: 'charities-3', alt: 'A fridge shelf of fresh vegetables above a bottle of milk' },
       ],
     },
     faq: [
@@ -1421,9 +1421,9 @@ export const professions = [
     example: {
       label: 'Example surveying practice',
       cards: [
-        { day: 1, time: '08:00', channel: 'facebook', cp: 'A mortgage valuation is for your lender. It’s a limited check, and may not mention faults that are costly to fix. A survey is for you.', shot: 'A clipboard and a tape measure on a windowsill' },
-        { day: 3, time: '12:30', channel: 'instagram', cp: 'We carry binoculars so we can look at the chimney from the pavement. Slipped flashing is easy to miss and lets the rain in.', shot: 'A brick chimney against a plain sky' },
-        { day: 4, time: '16:00', channel: 'facebook', cp: 'Got your report and it runs to fifty pages? Start with anything marked 3, then ring the surveyor. Talking it through is part of the job.', shot: 'A printed report with a pen on a kitchen table' },
+        { day: 1, time: '08:00', channel: 'facebook', cp: 'A mortgage valuation is for your lender. It’s a limited check, and may not mention faults that are costly to fix. A survey is for you.', photo: 'surveyors-1', alt: 'A clipboard and pencil beside a tape measure' },
+        { day: 3, time: '12:30', channel: 'instagram', cp: 'We carry binoculars so we can look at the chimney from the pavement. Slipped flashing is easy to miss and lets the rain in.', photo: 'surveyors-2', alt: 'A brick chimney with four pots against a blue sky' },
+        { day: 4, time: '16:00', channel: 'facebook', cp: 'Got your report and it runs to fifty pages? Start with anything marked 3, then ring the surveyor. Talking it through is part of the job.', photo: 'surveyors-3', alt: 'Glasses and a pen on a printed floor plan' },
       ],
     },
     faq: [
@@ -1494,9 +1494,9 @@ export const professions = [
     example: {
       label: 'Example insurance broker',
       cards: [
-        { day: 0, time: '07:45', channel: 'facebook', cp: 'Taking on your first employee? By law, you’ll usually need employers’ liability insurance from the day they start. Tell us before then, not after.', shot: 'A set of keys and a new high-vis vest on a desk' },
-        { day: 2, time: '12:15', channel: 'facebook', cp: '“Average” is a word worth knowing. If you insure £50,000 of stock for £25,000, the insurer may pay only half of a smaller claim too.', shot: 'Shelves of boxed stock' },
-        { day: 4, time: '15:30', channel: 'instagram', cp: 'Take ten minutes today to film a walk round your workshop. If you ever need to claim, you’ll be glad you did.', shot: 'A tidy workshop seen from the doorway' },
+        { day: 0, time: '07:45', channel: 'facebook', cp: 'Taking on your first employee? By law, you’ll usually need employers’ liability insurance from the day they start. Tell us before then, not after.', photo: 'insurance-brokers-1', alt: 'A white hard hat and work gloves on a bench' },
+        { day: 2, time: '12:15', channel: 'facebook', cp: '“Average” is a word worth knowing. If you insure £50,000 of stock for £25,000, the insurer may pay only half of a smaller claim too.', photo: 'insurance-brokers-2', alt: 'Cardboard boxes marked fragile on metal shelves' },
+        { day: 4, time: '15:30', channel: 'instagram', cp: 'Take ten minutes today to film a walk round your workshop. If you ever need to claim, you’ll be glad you did.', photo: 'insurance-brokers-3', alt: 'An empty workshop with a long bench and cupboards' },
       ],
     },
     faq: [
@@ -1575,9 +1575,9 @@ export const professions = [
     example: {
       label: 'Example used car dealer',
       cards: [
-        { day: 1, time: '12:00', channel: 'facebook', cp: 'This one has a kerbed wheel and a small dent by the fuel cap. We’ve photographed both. Ask us for the full list of what we checked.', shot: 'A close-up of a scuffed alloy wheel' },
-        { day: 3, time: '17:30', channel: 'instagram', cp: 'Bring the child seat with you. We’ll help you try it in the car before you decide anything.', shot: 'The back seat of a clean car with the door open' },
-        { day: 5, time: '09:00', channel: 'facebook', cp: 'You can check a car’s MOT history free on GOV.UK. All you need is the number plate. Please look ours up before you come.', shot: 'A phone held next to a car, with nothing readable' },
+        { day: 1, time: '12:00', channel: 'facebook', cp: 'This one has a kerbed wheel and a small dent by the fuel cap. We’ve photographed both. Ask us for the full list of what we checked.', photo: 'car-dealers-1', alt: 'A silver alloy wheel, close up' },
+        { day: 3, time: '17:30', channel: 'instagram', cp: 'Bring the child seat with you. We’ll help you try it in the car before you decide anything.', photo: 'car-dealers-2', alt: 'The back seat of a car, seen through the open door' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'You can check a car’s MOT history free on GOV.UK. All you need is the number plate. Please look ours up before you come.', photo: 'car-dealers-3', alt: 'A hand holding a phone in front of a parked car' },
       ],
     },
     faq: [
@@ -1654,9 +1654,9 @@ export const professions = [
     example: {
       label: 'Example driving school',
       cards: [
-        { day: 0, time: '18:00', channel: 'instagram', cp: 'Stalled at the lights? Clutch down, brake on, start it again. Everyone behind you has done it too.', shot: 'A steering wheel and dashboard with the engine off' },
-        { day: 2, time: '17:00', channel: 'facebook', cp: 'I have Wednesdays at 4pm free from next week, in a manual car. I can pick you up from college or home.', shot: 'A small car with L plates, number plate out of frame' },
-        { day: 5, time: '11:00', channel: 'instagram', cp: 'Practising with a parent? Agree the route before you set off, and keep it to half an hour. You’ll both be in a better mood.', shot: 'Car keys and an L plate on a hall table' },
+        { day: 0, time: '18:00', channel: 'instagram', cp: 'Stalled at the lights? Clutch down, brake on, start it again. Everyone behind you has done it too.', photo: 'driving-instructors-1', alt: 'The dashboard and steering wheel of a right-hand-drive car' },
+        { day: 2, time: '17:00', channel: 'facebook', cp: 'I have Wednesdays at 4pm free from next week, in a manual car. I can pick you up from college or home.', photo: 'driving-instructors-2', alt: 'A red and white L plate on dark tarmac' },
+        { day: 5, time: '11:00', channel: 'instagram', cp: 'Practising with a parent? Agree the route before you set off, and keep it to half an hour. You’ll both be in a better mood.', photo: 'driving-instructors-3', alt: 'A car key resting on a notebook' },
       ],
     },
     faq: [
@@ -1736,9 +1736,9 @@ export const professions = [
     example: {
       label: 'Example skin clinic',
       cards: [
-        { day: 1, time: '12:00', channel: 'instagram', cp: 'Before you book with anyone, ask who’ll treat you, what they’re registered as and what happens if something goes wrong. Ask us too.', shot: 'A tidy treatment room with nobody in it' },
-        { day: 3, time: '18:30', channel: 'instagram', cp: 'A consultation here takes forty minutes and you don’t have to decide on the day. Some people don’t go ahead, and that’s fine.', shot: 'Two chairs and a small table by a window' },
-        { day: 5, time: '10:00', channel: 'facebook', cp: 'One of the simplest things you can do for your skin is wear sun cream. Factor 30 or more, and put it on again after a couple of hours outside.', shot: 'A plain bottle of sun cream on a shelf' },
+        { day: 1, time: '12:00', channel: 'instagram', cp: 'Before you book with anyone, ask who’ll treat you, what they’re registered as and what happens if something goes wrong. Ask us too.', photo: 'aesthetic-clinics-1', alt: 'A tidy treatment room with a couch and a desk' },
+        { day: 3, time: '18:30', channel: 'instagram', cp: 'A consultation here takes forty minutes and you don’t have to decide on the day. Some people don’t go ahead, and that’s fine.', photo: 'aesthetic-clinics-2', alt: 'Two round chairs and a small table by a big window' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'One of the simplest things you can do for your skin is wear sun cream. Factor 30 or more, and put it on again after a couple of hours outside.', photo: 'aesthetic-clinics-3', alt: 'Plain white tubes and bottles beside folded towels' },
       ],
     },
     faq: [
@@ -1813,9 +1813,9 @@ export const professions = [
     example: {
       label: 'Example hearing centre',
       cards: [
-        { day: 0, time: '10:30', channel: 'facebook', cp: 'Is the television louder than it used to be? If someone in your house keeps asking for the remote, it might be time for a hearing test.', shot: 'A television remote on the arm of a sofa' },
-        { day: 2, time: '14:00', channel: 'facebook', cp: 'In a hearing test you sit in a quiet room and press a button when you hear a sound. That’s most of it. Bring someone with you if you like.', shot: 'Headphones hanging in a small quiet room' },
-        { day: 4, time: '11:00', channel: 'facebook', cp: 'Talking to someone with hearing loss? Get their attention first, face them and don’t shout. It helps more than you’d think.', shot: 'Two mugs on a table by a bright window' },
+        { day: 0, time: '10:30', channel: 'facebook', cp: 'Is the television louder than it used to be? If someone in your house keeps asking for the remote, it might be time for a hearing test.', photo: 'audiologists-1', alt: 'A television remote on a grey sofa' },
+        { day: 2, time: '14:00', channel: 'facebook', cp: 'In a hearing test you sit in a quiet room and press a button when you hear a sound. That’s most of it. Bring someone with you if you like.', photo: 'audiologists-2', alt: 'Pink headphones on a stack of books' },
+        { day: 4, time: '11:00', channel: 'facebook', cp: 'Talking to someone with hearing loss? Get their attention first, face them and don’t shout. It helps more than you’d think.', photo: 'audiologists-3', alt: 'Two white mugs side by side in the sun' },
       ],
     },
     faq: [
@@ -1887,9 +1887,9 @@ export const professions = [
     example: {
       label: 'Example village pharmacy',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', cp: 'Sore throat? You can ask the pharmacist. You don’t need an appointment, and if you need a doctor we’ll tell you.', shot: 'A pharmacy counter with nobody at it' },
-        { day: 2, time: '13:00', channel: 'facebook', cp: 'This is our private room. If you’d rather not talk at the counter, just say “can we go somewhere quiet?”', shot: 'A small consulting room with two chairs' },
-        { day: 4, time: '10:00', channel: 'instagram', cp: 'Got a drawer full of old tablets? Bring them in and we’ll get rid of them safely. No needles, please. Ask us about those.', shot: 'A paper bag on a counter, with nothing readable' },
+        { day: 0, time: '09:00', channel: 'facebook', cp: 'Sore throat? You can ask the pharmacist. You don’t need an appointment, and if you need a doctor we’ll tell you.', photo: 'pharmacies-1', alt: 'Shelves of white medicine tubs with orange lids' },
+        { day: 2, time: '13:00', channel: 'facebook', cp: 'This is our private room. If you’d rather not talk at the counter, just say “can we go somewhere quiet?”', photo: 'pharmacies-2', alt: 'A small consulting room with a desk and two chairs' },
+        { day: 4, time: '10:00', channel: 'instagram', cp: 'Got a drawer full of old tablets? Bring them in and we’ll get rid of them safely. No needles, please. Ask us about those.', photo: 'pharmacies-3', alt: 'A plain brown paper bag on a marble counter' },
       ],
     },
     faq: [
@@ -1965,9 +1965,9 @@ export const professions = [
     example: {
       label: 'Example renewables installer',
       cards: [
-        { day: 1, time: '18:00', channel: 'facebook', cp: 'We said no to this roof. There’s a big sycamore to the south, and the panels would’ve been in shade by lunchtime.', shot: 'A tiled roof partly in the shade of a tree' },
-        { day: 3, time: '12:00', channel: 'instagram', cp: 'How loud is a heat pump? We stood next to this one and held a normal conversation. Come and hear it for yourself.', shot: 'A heat pump unit beside a garden wall' },
-        { day: 5, time: '10:30', channel: 'facebook', cp: 'Got a quote and can’t make sense of it? Check that it lists the panels, the inverter, the scaffolding and who’s registering it all.', shot: 'A printed quote and a pen, with nothing readable' },
+        { day: 1, time: '18:00', channel: 'facebook', cp: 'We said no to this roof. There’s a big sycamore to the south, and the panels would’ve been in shade by lunchtime.', photo: 'solar-and-heat-pump-installers-1', alt: 'A tiled roof in the shade of tall trees' },
+        { day: 3, time: '12:00', channel: 'instagram', cp: 'How loud is a heat pump? We stood next to this one and held a normal conversation. Come and hear it for yourself.', photo: 'solar-and-heat-pump-installers-2', alt: 'A dark grey heat pump against a white wall' },
+        { day: 5, time: '10:30', channel: 'facebook', cp: 'Got a quote and can’t make sense of it? Check that it lists the panels, the inverter, the scaffolding and who’s registering it all.', photo: 'solar-and-heat-pump-installers-3', alt: 'A blank sheet of paper with a pen on it' },
       ],
     },
     faq: [
@@ -2041,9 +2041,9 @@ export const professions = [
     example: {
       label: 'Example IT support firm',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', cp: 'If a supplier emails to say their bank details have changed, ring them. Use the number you already have, not the one in the email.', shot: 'A desk phone beside a closed laptop' },
-        { day: 2, time: '12:30', channel: 'facebook', cp: 'When did you last open a file from your backup? Pick one today and restore a copy to a new folder. If you can’t, it’s better to find out now.', shot: 'A small external drive on a tidy desk' },
-        { day: 4, time: '15:00', channel: 'instagram', cp: 'Someone leaving this week? On their last day: email, shared passwords, the alarm code and the company phone. Write the list once and keep it.', shot: 'A set of keys and a lanyard on a desk' },
+        { day: 0, time: '08:30', channel: 'facebook', cp: 'If a supplier emails to say their bank details have changed, ring them. Use the number you already have, not the one in the email.', photo: 'it-support-1', alt: 'A black desk phone in an office' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'When did you last open a file from your backup? Pick one today and restore a copy to a new folder. If you can’t, it’s better to find out now.', photo: 'it-support-2', alt: 'A small blue hard drive plugged into a laptop' },
+        { day: 4, time: '15:00', channel: 'instagram', cp: 'Someone leaving this week? On their last day: email, shared passwords, the alarm code and the company phone. Write the list once and keep it.', photo: 'it-support-3', alt: 'A bunch of keys beside a laptop' },
       ],
     },
     faq: [
@@ -2118,9 +2118,9 @@ export const professions = [
     example: {
       label: 'Example letting agency',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', cp: 'To let: two-bedroom terrace on Alder Road, £950 a month, deposit £1,095, EPC rating C, council tax band B. Bus stop at the end of the street. The second bedroom is small, so measure your bed. Our fees are on our website: link below.', shot: 'A plain brick terrace with a painted door' },
-        { day: 2, time: '12:00', channel: 'facebook', cp: 'Landlords: do you know when each of your gas and electrical checks runs out? Put the dates in your phone today. It takes ten minutes.', shot: 'A calendar and a set of house keys' },
-        { day: 4, time: '16:30', channel: 'instagram', cp: 'Moving out? Take a photo of every room once it’s clean, and one of each meter. It makes getting your deposit back much simpler.', shot: 'An empty, clean kitchen in daylight' },
+        { day: 0, time: '09:00', channel: 'facebook', cp: 'To let: two-bedroom terrace on Alder Road, £950 a month, deposit £1,095, EPC rating C, council tax band B. Bus stop at the end of the street. The second bedroom is small, so measure your bed. Our fees are on our website: link below.', photo: 'letting-agents-1', alt: 'A row of old brick cottages with white doors' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Landlords: do you know when each of your gas and electrical checks runs out? Put the dates in your phone today. It takes ten minutes.', photo: 'letting-agents-2', alt: 'A hand circling a date on a desk calendar' },
+        { day: 4, time: '16:30', channel: 'instagram', cp: 'Moving out? Take a photo of every room once it’s clean, and one of each meter. It makes getting your deposit back much simpler.', photo: 'letting-agents-3', alt: 'A clean, empty kitchen with grey units' },
       ],
     },
     faq: [
@@ -2193,9 +2193,9 @@ export const professions = [
     example: {
       label: 'Example small museum',
       cards: [
-        { day: 1, time: '10:00', channel: 'instagram', cp: 'This tin lunchbox went down the mine every day for thirty-one years. The dent is from the day its owner sat on it.', shot: 'An old dented metal lunchbox on a wooden table' },
-        { day: 4, time: '17:00', channel: 'facebook', cp: 'Coming this weekend? We’re open 10 to 4, parking is free and you can bring your own sandwiches. The top floor is stairs only, sorry.', shot: 'The front of a small brick museum' },
-        { day: 6, time: '08:30', channel: 'facebook', cp: 'It’s raining and we’re indoors. The model railway runs on the hour, and most families stay about two hours.', shot: 'A model railway with a small station' },
+        { day: 1, time: '10:00', channel: 'instagram', cp: 'This toolbox went down the mine every day for thirty-one years. The dent in the lid is from the day its owner sat on it.', photo: 'visitor-attractions-1', alt: 'A battered green metal toolbox with a sagging lid' },
+        { day: 4, time: '17:00', channel: 'facebook', cp: 'Coming this weekend? We’re open 10 to 4, parking is free and you can bring your own sandwiches. The top floor is stairs only, sorry.', photo: 'visitor-attractions-2', alt: 'A red brick building with arched stone doorways' },
+        { day: 6, time: '08:30', channel: 'facebook', cp: 'It’s raining and we’re indoors. The model railway runs on the hour, and most families stay about two hours.', photo: 'visitor-attractions-3', alt: 'A model railway station with tiny passengers' },
       ],
     },
     faq: [
@@ -2271,9 +2271,9 @@ export const professions = [
     example: {
       label: 'Example osteopathy clinic',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', cp: 'First visit? We’ll talk for a while before anything else. Wear something comfortable, bring a list of any medicines and ask us anything.', shot: 'A treatment room with a chair and a couch' },
-        { day: 2, time: '12:30', channel: 'instagram', cp: 'Been at your desk since nine? Stand up, walk to the kettle and look out of the window. Your next position is your best position.', shot: 'A desk with an empty chair and a mug' },
-        { day: 4, time: '18:00', channel: 'facebook', cp: 'You can look up any osteopath on the General Osteopathic Council’s register. It’s free and takes a minute. Please do, before you book with anyone.', shot: 'A hand using a laptop on a table' },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'First visit? We’ll talk for a while before anything else. Wear something comfortable, bring a list of any medicines and ask us anything.', photo: 'osteopaths-and-chiropractors-1', alt: 'A bright treatment room with a blue couch' },
+        { day: 2, time: '12:30', channel: 'instagram', cp: 'Been at your desk since nine? Stand up, walk to the kettle and look out of the window. Your next position is your best position.', photo: 'osteopaths-and-chiropractors-2', alt: 'An empty office chair and a mug on a desk by the window' },
+        { day: 4, time: '18:00', channel: 'facebook', cp: 'You can look up any osteopath on the General Osteopathic Council’s register. It’s free and takes a minute. Please do, before you book with anyone.', photo: 'osteopaths-and-chiropractors-3', alt: 'Hands typing on a laptop' },
       ],
     },
     faq: [
@@ -2345,9 +2345,9 @@ export const professions = [
     example: {
       label: 'Example swim school',
       cards: [
-        { day: 0, time: '19:30', channel: 'facebook', cp: 'We’ve two spaces in Tuesday’s beginners at 4.30pm, for ages five to seven. You can watch from the side for the whole lesson.', shot: 'An empty swimming pool with floats on the side' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'Before anyone swims a stroke, we teach them to float on their back and call for help. It’s the most useful thing they’ll learn.', shot: 'Coloured floats stacked beside a pool' },
-        { day: 5, time: '09:00', channel: 'facebook', cp: 'Grown out of those goggles? There’s a swap box by the door. Leave a pair, take a pair.', shot: 'A box of goggles and swim caps' },
+        { day: 0, time: '19:30', channel: 'facebook', cp: 'We’ve two spaces in Tuesday’s beginners at 4.30pm, for ages five to seven. You can watch from the side for the whole lesson.', photo: 'childrens-classes-1', alt: 'A lane rope across an empty swimming pool' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'Before anyone swims a stroke, we teach them to float on their back and call for help. It’s the most useful thing they’ll learn.', photo: 'childrens-classes-2', alt: 'Three coloured rings at the edge of a pool' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'Grown out of those goggles? There’s a swap box by the door. Leave a pair, take a pair.', photo: 'childrens-classes-3', alt: 'Swimming goggles on a pink towel' },
       ],
     },
     faq: [
@@ -2414,9 +2414,9 @@ export const professions = [
     example: {
       label: 'Example farm shop',
       cards: [
-        { day: 1, time: '09:00', channel: 'facebook', cp: 'In today: beef shin, big bags of carrots and yesterday’s bread at half price. Shin wants stock, a lid and three or four hours in a low oven.', shot: 'A shop counter with vegetables in crates' },
-        { day: 3, time: '16:00', channel: 'instagram', cp: 'Not sure what to do with a ham hock? Simmer it gently for about three hours, pull it apart and put it in soup. Ask for the recipe card at the till.', shot: 'A pan of soup on a hob' },
-        { day: 5, time: '08:00', channel: 'facebook', cp: 'The eggs in this box were laid down the lane at Hill Farm. The shells are different colours because the hens are different breeds.', shot: 'An open box of eggs in different colours' },
+        { day: 1, time: '09:00', channel: 'facebook', cp: 'In today: beef shin, big bags of carrots and yesterday’s bread at half price. Shin wants stock, a lid and three or four hours in a low oven.', photo: 'butchers-and-farm-shops-1', alt: 'Carrots, beetroot, chard and leeks in wooden crates' },
+        { day: 3, time: '16:00', channel: 'instagram', cp: 'Not sure what to do with a ham hock? Simmer it gently for about three hours, pull it apart and put it in soup. Ask for the recipe card at the till.', photo: 'butchers-and-farm-shops-2', alt: 'Leeks and carrots simmering in a pan' },
+        { day: 5, time: '08:00', channel: 'facebook', cp: 'These eggs were laid down the lane at Hill Farm. The shells are different colours because the hens are different breeds.', photo: 'butchers-and-farm-shops-3', alt: 'Six eggs in different colours in a dish' },
       ],
     },
     faq: [
@@ -2485,9 +2485,9 @@ export const professions = [
     example: {
       label: 'Example pub',
       cards: [
-        { day: 1, time: '16:00', channel: 'facebook', cp: 'Quiz tonight at 8. Teams of up to six, and the picture round is all famous bridges. Come at 7 if you want to eat first.', shot: 'Pencils and blank answer sheets on a pub table' },
-        { day: 3, time: '11:30', channel: 'instagram', cp: 'Pie of the day is chicken and leek, with mash and proper gravy. We made fourteen.', shot: 'A pie and mash on a wooden table' },
-        { day: 5, time: '10:00', channel: 'facebook', cp: 'Bringing the dog on Saturday? Use the back bar. The floor is stone, there’s a water bowl by the door and nobody minds mud.', shot: 'A dog lying on a stone floor by a chair' },
+        { day: 1, time: '16:00', channel: 'facebook', cp: 'Quiz tonight at 8. Teams of up to six, and the picture round is all famous bridges. Come at 7 if you want to eat first.', photo: 'pubs-1', alt: 'A pencil on two blank sheets of paper' },
+        { day: 3, time: '11:30', channel: 'instagram', cp: 'Pie of the day is chicken and leek, with chips and roast vegetables. We made fourteen.', photo: 'pubs-2', alt: 'A slice of chicken pie with chips and vegetables' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'Bringing the dog on Saturday? Use the back bar. It has bare floorboards, there’s a water bowl by the door and nobody minds mud.', photo: 'pubs-3', alt: 'A white dog asleep on wooden floorboards under a chair' },
       ],
     },
     faq: [
@@ -2554,9 +2554,9 @@ export const professions = [
     example: {
       label: 'Example travel agent',
       cards: [
-        { day: 1, time: '12:30', channel: 'facebook', cp: 'Check your passport before you look at hotels. For most of Europe it needs to be under ten years old on the day you arrive, with three months left on the day you plan to leave.', shot: 'A closed passport on a desk beside a notebook' },
-        { day: 3, time: '19:00', channel: 'instagram', cp: 'Lisbon with a pushchair: the trams are lovely and the hills are not. Stay near the river, where it’s flat, and take a taxi up to the castle.', shot: 'A yellow tram on a steep street' },
-        { day: 5, time: '10:00', channel: 'facebook', cp: 'A quiet hotel by a loud beach is still a loud hotel. Tell us what time you like to go to sleep and we’ll tell you which resorts to skip.', shot: 'A balcony with two chairs and a sea view' },
+        { day: 1, time: '12:30', channel: 'facebook', cp: 'Check your passport before you look at hotels. For most of Europe it needs to be under ten years old on the day you arrive, with three months left on the day you plan to leave.', photo: 'travel-agents-1', alt: 'A black British passport' },
+        { day: 3, time: '19:00', channel: 'instagram', cp: 'Lisbon with a pushchair: the trams are lovely and the hills are not. Stay near the river, where it’s flat, and take a taxi up to the castle.', photo: 'travel-agents-2', alt: 'A yellow tram climbing a steep street in Lisbon' },
+        { day: 5, time: '10:00', channel: 'facebook', cp: 'A quiet hotel by a loud beach is still a loud hotel. Tell us what time you like to go to sleep and we’ll tell you which resorts to skip.', photo: 'travel-agents-3', alt: 'A balcony table and chairs above a pool and the sea' },
       ],
     },
     faq: [
@@ -2623,9 +2623,9 @@ export const professions = [
     example: {
       label: 'Example kitchen showroom',
       cards: [
-        { day: 1, time: '12:00', channel: 'instagram', cp: 'This corner cupboard used to eat saucepans. Now the shelves swing out and you can see the one at the back.', shot: 'A corner cupboard with its shelves pulled out' },
-        { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', shot: 'A tape measure and a sketch on a worktop' },
-        { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', shot: 'A wooden worktop next to a laminate one' },
+        { day: 1, time: '12:00', channel: 'instagram', cp: 'Plates in a drawer, not a cupboard. One pull and you can see the lot, right to the back. Come and try one with your own plates.', photo: 'kitchen-and-bathroom-showrooms-1', alt: 'An open kitchen drawer with plates and mugs in dividers' },
+        { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', photo: 'kitchen-and-bathroom-showrooms-2', alt: 'Blank paper and a pen on a kitchen worktop' },
+        { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', photo: 'kitchen-and-bathroom-showrooms-3', alt: 'A worktop made of strips of wood, close up' },
       ],
     },
     faq: [
@@ -2693,9 +2693,9 @@ export const professions = [
     example: {
       label: 'Example furniture shop',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'Before you buy a sofa, measure the narrowest door it has to go through, then the turn at the bottom of the stairs. Bring both numbers and we’ll check them with you.', shot: 'A tape measure across a doorway' },
-        { day: 3, time: '12:30', channel: 'instagram', cp: 'Lie on a mattress for ten minutes, on the side you sleep on. Shoes off. Nobody here will hurry you.', shot: 'A made-up bed in a shop, with a pair of shoes beside it' },
-        { day: 5, time: '09:00', channel: 'facebook', cp: 'One left: the green armchair from the window. It has a small scuff on the back leg, so it’s going for less. Come and sit in it.', shot: 'A green armchair in a shop window' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'Before you buy a sofa, measure the narrowest door it has to go through, then the turn at the bottom of the stairs. Bring both numbers and we’ll check them with you.', photo: 'bed-and-furniture-shops-1', alt: 'Two hands holding a tape measure against a wall' },
+        { day: 3, time: '12:30', channel: 'instagram', cp: 'Lie on a mattress for ten minutes, on the side you sleep on. Shoes off. Nobody here will hurry you.', photo: 'bed-and-furniture-shops-2', alt: 'A made-up wooden bed beside a chair and a lamp' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'One left: the green armchair from the window. It has a small scuff on the back leg, so it’s going for less. Come and sit in it.', photo: 'bed-and-furniture-shops-3', alt: 'Green armchairs round a stove in a sitting room' },
       ],
     },
     faq: [
@@ -2767,9 +2767,9 @@ export const professions = [
     example: {
       label: 'Example haulage firm',
       cards: [
-        { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', shot: 'An open trailer with space beside a few pallets' },
-        { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', shot: 'A clean lorry parked in a yard' },
-        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps, two boards and a lot of blanket. This stone fireplace got there without a chip, and yes, the customer said we could show you.', shot: 'A wrapped load strapped down in a van, before it left' },
+        { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', photo: 'hauliers-and-couriers-1', alt: 'Pallets and crates by an open trailer' },
+        { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', photo: 'hauliers-and-couriers-2', alt: 'A plain white refrigerated trailer behind a lorry' },
+        { day: 5, time: '16:00', channel: 'facebook', cp: 'Four straps, two boards and a lot of blanket. This stone fireplace got there without a chip, and yes, the customer said we could show you.', photo: 'hauliers-and-couriers-3', alt: 'Boxes strapped in the back of a van' },
       ],
     },
     faq: [

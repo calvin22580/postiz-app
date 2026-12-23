@@ -1,7 +1,7 @@
 // OURS (2026-12-16): words and photos of the link previews, shared by the artwork
 // (render-share-cards.mjs) and its image descriptions (build-pages.mjs).
 import { trades } from './pages/trades.mjs';
-import { businesses } from './pages/showcase.mjs';
+import { exampleWeeks } from './pages/showcase.mjs';
 
 export const cards = {
   home: { lines: ['Schedule a month', 'of social media posts'], caption: 'For cafés, law firms, shops and more', photos: ['buns', 'chambers', 'mugs'] },
@@ -11,6 +11,6 @@ export const cards = {
   ...Object.fromEntries(trades.map(({ slug, title }) => [slug, {
     lines: ['Social media for', title.replace(/^Social media for |: what to post| \| Kanosena$/g, '')],
     caption: 'What to post, when to start and which rules apply',
-    photos: businesses.find(business => business.slug === slug)?.posts.map(({ photo }) => photo),
+    photos: exampleWeeks.find(week => week.slug === slug).posts.map(({ photo }) => photo),
   }])),
 };

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { businesses } from './showcase.mjs';
+import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
 
 const read = (path: string) => readFileSync(join(__dirname, '..', 'public', path), 'utf8');
@@ -256,8 +256,8 @@ describe('your business', () => {
     vi.unstubAllGlobals();
   });
 
-  it('has three example posts with pictures, and three more weeks, for each business', () => {
-    for (const { business, ideas, posts } of businesses) {
+  it('has three example posts with pictures, and three more weeks, for each business and guide', () => {
+    for (const { business, ideas, posts } of exampleWeeks) {
       expect(business).toMatch(/^Example /);
       expect(ideas).toHaveLength(6);
       expect(posts).toHaveLength(3);

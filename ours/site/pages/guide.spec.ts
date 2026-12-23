@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // OURS (2026-12-22): the layout of the guides, and the page that lists them.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { industries } from './industries.mjs';
@@ -37,6 +37,13 @@ it.each(trades.map(({ slug }) => slug))('gives %s its answer first, one heading 
   expect(more).toContain('/social-media-for/');
   expect(more).not.toContain(`/social-media-for/${slug}/`);
   expect(new Set(more).size).toBe(Math.min(6, trades.length));
+});
+
+it('says where every photo came from', () => {
+  const photos = readdirSync(join(root, 'photos')).filter((file) => file.endsWith('.webp')).map((file) => file.slice(0, -5));
+  const rows = readFileSync(join(root, 'photos', 'photos.csv'), 'utf8').trim().split('\n').slice(1);
+  expect(rows.map((row) => row.split(',')[0]).sort()).toEqual(photos.sort());
+  for (const row of rows) expect(row).toMatch(/^[^,]+,(?:Pexels,.+,https:\/\/www\.pexels\.com\/photo\/|Unsplash,.+,https:\/\/unsplash\.com\/photos\/)/);
 });
 
 it('lists every guide once, in its group', () => {
