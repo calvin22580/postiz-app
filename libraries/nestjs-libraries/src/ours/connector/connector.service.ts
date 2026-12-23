@@ -3,8 +3,10 @@
 // return an existing copy instead of saving a retry twice, and complete previews.
 // OURS (2026-12-12): the assistant connector lists partial previews,
 // manages draft deletion and connections, and checks access to saves.
-// Scheduling belongs to the signed-in calendar editor.
+// Scheduling belongs to the signed-in calendar editor, and to the few
+// connections approved for it (connector.schedule.ts).
 import { reviewHandle } from './connector.review';
+import { canSchedule } from './connector.grant';
 import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -33,6 +35,7 @@ import {
   issuerIfSet,
   RESTRICTED_NOTE,
   restrictedProviders,
+  schedulingAllowed,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 const PREVIEW_CHARS = 280;
@@ -185,11 +188,14 @@ export class ConnectorService {
       url: connectorUrl(),
       installLink: claudeInstallLink(),
       profileShared: connectorProfileOn(),
+      ...(schedulingAllowed(orgId) ? { scheduling: true } : {}),
       connections: connections.map((c) => ({
         id: c.id,
         name: c.name,
         connectedAt: c.createdAt.toISOString(),
-        choice: c.choice,
+        // OURS (2026-12-23): scheduling is an extra on top of the saving choice.
+        choice: c.choice?.replace('-schedule', '') ?? null,
+        ...(c.choice && canSchedule(c.choice) ? { schedule: true } : {}),
         destinationLookups: !!c.choice && c.choice !== 'read' && !!catalogue?.[c.choice]?.some(
           name => name === 'listDiscordChannels' || name === 'listPinterestBoards'
         ),

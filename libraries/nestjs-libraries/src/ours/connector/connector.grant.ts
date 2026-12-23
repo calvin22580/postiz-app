@@ -63,16 +63,20 @@ export function connectorApproval(
       !('allowImport' in choice) || typeof choice.allowImport !== 'boolean') {
     throw new BadRequestException({ error: 'invalid_request' });
   }
+  // OURS (2026-12-23): missing from a consent page opened before this choice.
+  const allowSchedule = 'allowSchedule' in choice ? choice.allowSchedule : false;
+  if (typeof allowSchedule !== 'boolean') throw new BadRequestException({ error: 'invalid_request' });
   validateBinding(body, app);
   checkResource(choice.resource);
   const requested = requestedScope(choice.scope);
   const draft = choice.allowWrite && requested === DRAFT;
-  if (!draft && (choice.allowDelete || choice.allowImport)) {
+  if (!draft && (choice.allowDelete || choice.allowImport || allowSchedule)) {
     throw new BadRequestException({ error: 'invalid_scope' });
   }
-  const connectorAccess: ConnectorAccess = !draft ? 'read'
-    : choice.allowDelete ? (choice.allowImport ? 'both' : 'remove')
+  const saving = choice.allowDelete ? (choice.allowImport ? 'both' : 'remove')
     : choice.allowImport ? 'import' : 'draft';
+  const connectorAccess: ConnectorAccess = !draft ? 'read'
+    : allowSchedule ? `${saving}-schedule` : saving;
   return {
     connectorAccess,
     codeChallenge: body.code_challenge,
@@ -83,8 +87,14 @@ export function connectorApproval(
 
 // OURS (2026-12-15): these are internal catalogue keys, never OAuth scopes.
 // Only mounted combinations can be granted. A code can narrow to read.
-const accessLevels = ['read', 'draft', 'remove', 'import', 'both'] as const;
+// OURS (2026-12-23): scheduling has levels of its own, so the tools it adds
+// never change what an earlier connection was approved for.
+const accessLevels = [
+  'read', 'draft', 'remove', 'import', 'both',
+  'draft-schedule', 'remove-schedule', 'import-schedule', 'both-schedule',
+] as const;
 export type ConnectorAccess = typeof accessLevels[number];
+export const canSchedule = (access: ConnectorAccess) => access.endsWith('-schedule');
 export type ConnectorCatalogue = Partial<Record<ConnectorAccess, readonly string[]>> & {
   read: readonly string[];
 };

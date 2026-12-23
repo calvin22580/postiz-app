@@ -145,6 +145,33 @@ describe('assistant approval belongs to the displayed login', () => {
     expect(createAuthorizationCode).not.toHaveBeenCalled();
   });
 
+  it('offers and accepts scheduling only for a business named for it', async () => {
+    const all = { ...tools, 'draft-schedule': [...tools.draft, 'scheduleApprovedDraft'] };
+    const approve = async (names: string) => {
+      const { controller, createAuthorizationCode } = setup(all);
+      vi.stubEnv('OURS_MCP_CONNECTOR_SCHEDULE', names);
+      const shown = await new ConnectorController({
+        status: () => ({ on: true }), consentCatalogue: () => all, consentRevision: connectorRevision,
+      } as never).status(org, member, { ...first, query: { ...body, scope: choice.scope } } as unknown as Request, '2') as
+        { scheduling?: unknown; consent: { check: string; revision: string } };
+      const { check: consentCheck, revision } = shown.consent;
+      const answer = controller.approveOrDeny(body, member, org,
+        { ...choice, allowWrite: true, allowSchedule: true, consentCheck, revision }, first);
+      return { scheduling: shown.scheduling, answer, createAuthorizationCode };
+    };
+    const named = await approve(`other, ${org.id}`);
+    await named.answer;
+    expect(named.scheduling).toEqual({ leastNoticeMinutes: 15, postsADay: 30 });
+    expect(named.createAuthorizationCode).toHaveBeenCalledExactlyOnceWith('app', user.id, org.id,
+      expect.objectContaining({ connectorAccess: 'draft-schedule' }));
+    for (const names of ['', 'other', 'true', '*']) {
+      const refused = await approve(names);
+      await expect(refused.answer).rejects.toMatchObject({ status: 409 });
+      expect(refused.scheduling).toBeUndefined();
+      expect(refused.createAuthorizationCode).not.toHaveBeenCalled();
+    }
+  });
+
   it('returns an owner rejection without a check or a code, even after a switch', async () => {
     const { controller, createAuthorizationCode } = setup();
     const result = await controller.approveOrDeny({ ...body, action: 'deny', organization_id: undefined },

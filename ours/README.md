@@ -28,6 +28,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `signup-source.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/assistant-scheduling.md` | Letting an assistant schedule after a yes in the chat, for our own workspace only: limits, what the server can't check, how to switch it on and what customers would need first. |
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
@@ -439,6 +440,10 @@ The connector lives in
   gate in `PostsService.createPost` still applies. The old signed-in
   `POST /ours/connector/posts/:group/approve` always returns 410. Only the
   calendar editor handles scheduling and its normal checks.
+- **Scheduling after a yes in the chat (23/12/2026).** Off, and only ever for
+  the workspaces named in `OURS_MCP_CONNECTOR_SCHEDULE`. The server can't see
+  the chat, so it's a standing permission with limits. See
+  [what it does, what it can't check and what customers would need first](docs/assistant-scheduling.md).
 - **Delete an assistant draft.** The separately authorised
   `deleteWaitingAssistantDraft` and the signed-in screen can permanently
   remove a waiting draft saved by any assistant in this business, including

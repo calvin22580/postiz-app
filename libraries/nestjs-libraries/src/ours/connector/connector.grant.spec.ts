@@ -46,6 +46,21 @@ describe('assistant consent', () => {
     }
   });
 
+  it('grants scheduling only as its own extra on top of saving drafts', () => {
+    const base = { scope: draft, resource, allowWrite: true, ...neither };
+    const level = (choice: object) => connectorApproval({ ...base, ...choice }, binding, app).connectorAccess;
+    expect(level({})).toBe('draft');
+    expect(level({ allowSchedule: false })).toBe('draft');
+    expect(level({ allowSchedule: true })).toBe('draft-schedule');
+    expect(level({ allowSchedule: true, allowDelete: true })).toBe('remove-schedule');
+    expect(level({ allowSchedule: true, allowImport: true })).toBe('import-schedule');
+    expect(level({ allowSchedule: true, allowDelete: true, allowImport: true })).toBe('both-schedule');
+    for (const choice of [{ allowSchedule: 'true' }, { allowSchedule: null }, { allowSchedule: true, allowWrite: false },
+      { allowSchedule: true, scope: read }]) {
+      expect(() => level(choice)).toThrow();
+    }
+  });
+
   it('uses only the two supported permission sets and the configured URL', () => {
     for (const scope of ['', 'mcp:write', 'mcp:read email']) {
       expect(() => connectorConsent('1', { resource, scope, ...binding }, app)).toThrow();

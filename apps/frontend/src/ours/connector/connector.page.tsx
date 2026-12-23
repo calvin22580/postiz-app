@@ -261,7 +261,7 @@ function connectionReference(id: string, connections: AssistantConnection[]) {
   return id.slice(0, length);
 }
 
-function connectionChoices({ choice, destinationLookups }: AssistantConnection) {
+function connectionChoices({ choice, destinationLookups, schedule }: AssistantConnection) {
   if (choice === 'read') return ['Read-only'];
   if (choice !== 'draft' && choice !== 'import' && choice !== 'remove' && choice !== 'both') {
     return null;
@@ -272,6 +272,8 @@ function connectionChoices({ choice, destinationLookups }: AssistantConnection) 
     choice === 'remove' || choice === 'both'
       ? 'Permanently delete any assistant’s waiting drafts and their replies'
       : 'No draft deletion',
+    // OURS (2026-12-23): shown only where scheduling was chosen.
+    ...(schedule ? ['Schedule the drafts it saves, without you pressing Schedule'] : []),
   ];
 }
 
@@ -333,8 +335,10 @@ const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = 
       <>
         {connections.some(connectionChoices) && (
           <p className="text-[14px] leading-[1.5]">
-            Assistant read access covers unpublished posts, media links, connected channels and any shared business profile.
-            No assistant permission here allows scheduling or publishing.
+            Assistant read access covers unpublished posts, media links, connected channels and any shared business profile.{' '}
+            {connections.some(c => c.schedule)
+              ? 'Only a connection marked “Schedule the drafts it saves” can schedule. None can post at once.'
+              : 'No assistant permission here allows scheduling or publishing.'}
           </p>
         )}
         <ul aria-labelledby="connections" className="flex flex-col divide-y divide-newBorder">

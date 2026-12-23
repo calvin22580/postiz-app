@@ -39,6 +39,7 @@ export const CONNECTOR_PATH = '/connector';
 export const CONNECTOR_SCOPES = ['mcp:read', 'mcp:write'];
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
+const list = (value?: string) => (value || '').split(',').map((v) => v.trim()).filter(Boolean);
 
 // The backend as the outside world reaches it, e.g. https://app.kanosena.com/api
 export const backendUrl = (env: NodeJS.ProcessEnv = process.env) =>
@@ -126,8 +127,7 @@ export const reviewUrl = (env: NodeJS.ProcessEnv = process.env) =>
 // OURS (2026-12-20): platforms the app shows but a platform review still
 // limits, e.g. "threads,tiktok,linkedin-page", set beside HIDDEN_PROVIDERS. The
 // assistant is told so instead of treating them as ready.
-export const restrictedProviders = (env: NodeJS.ProcessEnv = process.env) =>
-  (env.OURS_RESTRICTED_PROVIDERS || '').split(',').map((p) => p.trim()).filter(Boolean);
+export const restrictedProviders = (env: NodeJS.ProcessEnv = process.env) => list(env.OURS_RESTRICTED_PROVIDERS);
 
 export const RESTRICTED_NOTE =
   'Limited until the platform finishes reviewing this app. Connecting may fail or be limited to test accounts, and posts may stay private until the review passes.';
@@ -139,3 +139,22 @@ const LOOPBACK = /^(http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]))(?::\d{1,5})?(?=
 export const registeredRedirect = (registered: string[], uri?: string) =>
   !!uri && (registered.includes(uri) ||
     (URL.canParse(uri) && LOOPBACK.test(uri) && registered.some((r) => LOOPBACK.test(r) && r.replace(LOOPBACK, '$1') === uri.replace(LOOPBACK, '$1'))));
+
+// OURS (2026-12-23): letting an assistant schedule a draft after the owner
+// says yes in the chat (connector.schedule.ts). The server can't see the chat,
+// so this is a standing permission and only for the businesses named here, by
+// ID. There is no value for every business on purpose: our privacy policy
+// tells customers an assistant can never schedule.
+export const schedulingBusinesses = (env: NodeJS.ProcessEnv = process.env) =>
+  connectorOn(env) ? list(env.OURS_MCP_CONNECTOR_SCHEDULE) : [];
+
+export const schedulingAllowed = (orgId: string, env: NodeJS.ProcessEnv = process.env) =>
+  schedulingBusinesses(env).includes(orgId);
+
+// What the consent screen tells the owner, and connector.schedule.ts enforces.
+export const SCHEDULING_LIMITS = { leastNoticeMinutes: 15, postsADay: 30 };
+
+// The platforms it works on, e.g. "facebook,instagram". None when unset. Never
+// tiktok, whose rules need the owner to use its own posting panel.
+export const schedulingPlatforms = (env: NodeJS.ProcessEnv = process.env) =>
+  list(env.OURS_MCP_CONNECTOR_SCHEDULE_PLATFORMS);

@@ -60,6 +60,8 @@ import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.serv
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+import { ConnectorScheduleService } from '@gitroom/nestjs-libraries/ours/connector/connector.schedule';
+import { ConnectorScheduleRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.schedule.repository';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
 import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
@@ -165,6 +167,8 @@ const publicController = [
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
     ConnectorService,
+    ConnectorScheduleService,
+    ConnectorScheduleRepository,
     ConnectorRepository,
     PhotoService,
     PhotoRepository,

@@ -17,6 +17,7 @@ const status = vi.hoisted(() => ({
   draftSave: true, draftDelete: true, mediaImport: true,
   lookups: { discord: true, pinterest: false },
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
+  scheduling: undefined as { leastNoticeMinutes: number; postsADay: number } | undefined,
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams({ client_id: 'pca_test', response_type: 'code', redirect_uri: 'https://wrong.invalid', ...consent }),
@@ -255,6 +256,42 @@ describe('consent screen permissions', () => {
       } finally { page.unmount(); }
     }
   );
+
+  it('offers scheduling only where the server does, says it can’t see the chat, and clears it on untick', async () => {
+    request.mockReset().mockRejectedValue(new Error('offline'));
+    status.scheduling = { leastNoticeMinutes: 15, postsADay: 30 };
+    const page = render(createElement(ConsentPage, { logged: true }));
+    const cannot = () => screen.getByTestId('consent-cannot').textContent;
+    const sent = async (call: number) => {
+      fireEvent.click(screen.getByTestId('consent-allow'));
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(call));
+      await screen.findByRole('alert');
+      return JSON.parse(request.mock.calls[call - 1][1].body).kanosena_connector;
+    };
+    try {
+      const save = screen.getByRole('checkbox');
+      fireEvent.click(save);
+      const schedule = () => screen.getByRole('checkbox', {
+        name: /Schedule the drafts it saves, without you pressing Schedule.*can’t see that chat, so it can’t check.*email you each time.*15 minutes ahead, up to 30 a day/,
+      }) as HTMLInputElement;
+      expect(schedule().checked).toBe(false);
+      expect(screen.getByRole('status').textContent).toContain('No scheduling.');
+      expect(cannot()).toContain('can’t approve, publish or schedule');
+      fireEvent.click(schedule());
+      expect(screen.getByRole('status').textContent).toContain('Schedule the drafts it saves.');
+      expect(cannot()).toContain('can’t post at once, or change or stop a scheduled post');
+      expect(cannot()).not.toContain('can’t approve, publish or schedule');
+      expect(await sent(1)).toMatchObject({ allowWrite: true, allowSchedule: true });
+      fireEvent.click(save);
+      expect(cannot()).toContain('can’t approve, publish or schedule');
+      fireEvent.click(save);
+      expect(schedule().checked).toBe(false);
+      expect(await sent(2)).not.toHaveProperty('allowSchedule');
+    } finally {
+      status.scheduling = undefined;
+      page.unmount();
+    }
+  });
 
   it('hides unavailable choices after ticking saves', () => {
     status.mediaImport = status.draftDelete = false;

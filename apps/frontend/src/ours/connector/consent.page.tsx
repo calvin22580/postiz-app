@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-23): a separate tick for scheduling, where the server offers it.
 // OURS (2026-12-15): keep the identity, disclosures and current choice together.
 // OURS (2026-12-14): show validated permissions and require a separate choice for writes.
 // OURS (2026-12-12): the consent screen of the assistant connector. Claude (or another MCP
@@ -113,6 +114,7 @@ const SignedIn: FC<{
   const [allowWrite, setAllowWrite] = useState(false);
   const [allowDelete, setAllowDelete] = useState(false);
   const [allowImport, setAllowImport] = useState(false);
+  const [allowSchedule, setAllowSchedule] = useState(false);
   const fetch = useFetch();
   const { data: connector, error: connectorError, recheck } = useConnectorStatus(reviewQuery(params, consent.scope));
   const login = connector?.consent;
@@ -158,6 +160,7 @@ const SignedIn: FC<{
           kanosena_connector: consentChoice(consent, allowWrite && !!connector.draftSave,
             action === 'approve' ? login : undefined, {
               allowDelete: allowDelete && !!connector.draftDelete, allowImport: allowImport && !!connector.mediaImport,
+              allowSchedule: allowSchedule && !!connector.scheduling,
             }),
           ...(action === 'approve' && workspace ? { organization_id: workspace.id } : {}),
           ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
@@ -189,7 +192,7 @@ const SignedIn: FC<{
       setError(problem || 'We couldn’t confirm your choice. Please check Connected apps under AI assistants before trying again.');
       setSubmitting(false);
     },
-    [fetch, params, connector, login, recheck, submitting, switched, workspace, consent, allowWrite, allowDelete, allowImport]
+    [fetch, params, connector, login, recheck, submitting, switched, workspace, consent, allowWrite, allowDelete, allowImport, allowSchedule]
   );
 
   if (connectorError) {
@@ -272,6 +275,7 @@ const SignedIn: FC<{
                     setAllowWrite(event.target.checked);
                     setAllowDelete(false);
                     setAllowImport(false);
+                    setAllowSchedule(false);
                   }} aria-describedby="draft-choice draft-permissions" />
                 Allow draft saves{destinations && ' and destination lookups'}
               </label>
@@ -283,7 +287,7 @@ const SignedIn: FC<{
                 </p>
                 <p>Checks may fetch media links for attachments{connector.mediaImport && ' even without import'}. Shortening links can send the URLs and your business ID to the link service.</p>
               </div>
-              {allowWrite && (connector.draftDelete || connector.mediaImport) && (
+              {allowWrite && (connector.draftDelete || connector.mediaImport || connector.scheduling) && (
                 <fieldset className="mt-3 min-w-0 space-y-2 text-sm">
                   <legend className="pb-1 font-semibold">Optional extras · you can save drafts without these</legend>
                   {connector.mediaImport && (
@@ -302,14 +306,27 @@ const SignedIn: FC<{
                         and all replies on those drafts. You can’t undo this.</span>
                     </label>
                   )}
+                  {connector.scheduling && (
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-2">
+                      <input type="checkbox" className={checkbox} checked={allowSchedule} disabled={locked}
+                        onChange={event => setAllowSchedule(event.target.checked)} />
+                      <span><strong>Schedule the drafts it saves, without you pressing Schedule.</strong> The app is told to show you each post
+                        and wait for your yes in the chat. {brand.name} can’t see that chat, so it can’t check. We’ll email you each time.
+                        Posts must be at least {connector.scheduling.leastNoticeMinutes} minutes ahead, up to {connector.scheduling.postsADay} a day.</span>
+                    </label>
+                  )}
                 </fieldset>
               )}
             </section>
           )}
           <section className={offersDrafts ? 'md:col-start-1 md:row-start-2' : ''} data-testid="consent-cannot">
-            <h2 className="text-lg font-semibold">Scheduling stays with your team</h2>
+            <h2 className="text-lg font-semibold">{allowSchedule ? 'What the app can’t do' : 'Scheduling stays with your team'}</h2>
             <p className="mt-1">
-              <strong>This connection can’t approve, publish or schedule posts.</strong> An authorised team member can schedule drafts in Calendar after review.
+              {allowSchedule ? (
+                <><strong>This connection can’t post at once, or change or stop a scheduled post.</strong> You can stop one in Calendar at any time before it goes out.</>
+              ) : (
+                <><strong>This connection can’t approve, publish or schedule posts.</strong> An authorised team member can schedule drafts in Calendar after review.</>
+              )}
             </p>
             <p className="mt-1">
               It can’t change or delete scheduled or published posts{connector.profileShared && ', change your business profile'} or see your password or payment details.
@@ -337,6 +354,7 @@ const SignedIn: FC<{
                       <strong>{destinations ? 'Read, save drafts and look up destinations.' : 'Read and save drafts.'}</strong>
                       {connector.mediaImport && (allowImport ? ' Import media from public links.' : ' No media import.')}
                       {connector.draftDelete && (allowDelete ? ' Permanently delete any assistant’s waiting drafts and their replies.' : ' No draft deletion.')}
+                      {connector.scheduling && (allowSchedule ? ' Schedule the drafts it saves.' : ' No scheduling.')}
                     </p>
                   ) : (
                     <p><strong>Read-only access.</strong> This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>
