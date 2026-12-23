@@ -909,6 +909,19 @@ describe('Ask for a change', () => {
     }
   });
 
+  it('changes a very wide photo again, though it is under the smallest side for an upload once it fits', async () => {
+    const { service, rows, files } = await started();
+    await service.upload('org-1', dataUrl(await photo(4000, 500)));
+    const wide = [...rows.values()].find((r) => r.width === 2048)!;
+    expect(wide).toMatchObject({ width: 2048, height: 256 });
+    files.set('https://media.example/wide.jpeg', await photo(2048, 256, '#D9D2C0'));
+    Object.assign(wide, { editStatus: 'EDITING', editStartedAt: new Date(), editedPath: 'https://media.example/wide.jpeg' });
+    const edit = editor();
+    await service.runEdit('org-1', { ...wide }, { kind: 'ask', note: 'warmer', from: 'edited' }, TICKET, edit, checker(null));
+    expect(edit.edit).toHaveBeenCalledWith(expect.objectContaining({ width: 2048, height: 256 }));
+    expect(wide.editStatus).toBe('READY');
+  });
+
   it('builds on the touch-up the photo has when it starts, not one replaced a moment before', async () => {
     const { service, repo, row, files, plans } = await started();
     files.set('https://media.example/before.jpeg', await photo(800, 600, '#3B6EA5'));

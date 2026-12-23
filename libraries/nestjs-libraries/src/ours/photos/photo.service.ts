@@ -54,7 +54,7 @@ import {
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForEdit, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -92,9 +92,9 @@ const editKinds = () => PHOTO_EDIT_KINDS.filter((k) => k.key !== 'ask' || isPhot
 
 const labelOf = (kind: string | null) => PHOTO_EDIT_KINDS.find((k) => k.key === kind)?.label || null;
 
-// Made from both times, so an approval can tell every pair apart, even when a
-// change of words and one to the brand kit overlap. 48 bits, so it stays a
-// safe integer.
+// Made from both times, so a change of words and one to the brand kit that
+// overlap still give a new number. A mix of two, not a count: two pairs could
+// share one, at odds of 1 in 2^48. 48 bits, so it stays a safe integer.
 const wordsVersion = (photo: Date, brandKit?: Date | null) =>
   createHash('sha256').update(`${photo.getTime()}:${brandKit?.getTime() ?? ''}`).digest().readUIntBE(0, 6);
 
@@ -370,7 +370,7 @@ export class PhotoService {
       if (request.from === 'edited' && !touchedUp?.editedPath) return; // deleted since
       // a touch-up can be bigger than we send for editing: made to fit again
       const source = touchedUp?.editedPath
-        ? await cleanUpload(await this._photoStorage.read(touchedUp.editedPath))
+        ? await fitForEdit(await this._photoStorage.read(touchedUp.editedPath))
         : { jpeg: await this._photoStorage.read(photo.originalPath), width: photo.width, height: photo.height };
       let output;
       try {

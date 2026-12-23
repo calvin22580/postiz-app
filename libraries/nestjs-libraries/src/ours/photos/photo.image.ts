@@ -21,6 +21,20 @@ const JPEG_QUALITY = 90;
 
 const read = (input: Buffer) => sharp(input, { limitInputPixels: PHOTO_MAX_PIXELS });
 
+// The size we store and send for editing. Used on its own for one of our own
+// touch-ups, which can be bigger than that. The rules for uploads don't apply
+// to it: a very wide photo we accepted has a short side of less than
+// PHOTO_MIN_SIDE once it fits.
+export const fitForEdit = async (input: Buffer): Promise<CleanPhoto> => {
+  const { data, info } = await read(input)
+    .rotate()
+    .resize({ width: PHOTO_MAX_SIDE, height: PHOTO_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#FFFFFF' })
+    .jpeg({ quality: JPEG_QUALITY })
+    .toBuffer({ resolveWithObject: true });
+  return { jpeg: data, width: info.width, height: info.height };
+};
+
 // An upload becomes a JPEG of at most PHOTO_MAX_SIDE, turned the right way up.
 // Re-encoding drops everything else in the file: location, camera details
 // and anything hidden in it never reach storage or Google.
@@ -41,13 +55,7 @@ export const cleanUpload = async (input: Buffer): Promise<CleanPhoto> => {
   if (Math.min(width, height) < PHOTO_MIN_SIDE) {
     throw new PhotoImageError(`too small: ${width}x${height}`);
   }
-  const { data, info } = await read(input)
-    .rotate()
-    .resize({ width: PHOTO_MAX_SIDE, height: PHOTO_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
-    .flatten({ background: '#FFFFFF' })
-    .jpeg({ quality: JPEG_QUALITY })
-    .toBuffer({ resolveWithObject: true });
-  return { jpeg: data, width: info.width, height: info.height };
+  return fitForEdit(input);
 };
 
 // Whatever an editor returns is decoded and saved again by us as a JPEG, so

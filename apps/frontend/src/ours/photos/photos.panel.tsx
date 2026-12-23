@@ -474,18 +474,6 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
     previous.current = fingerprint;
   }, [fingerprint]);
 
-  // Only once photo touch-ups are known to be on: switched off, or before the
-  // first answer, a failed request shows nothing (as the blog panel does)
-  if (error && data?.on) {
-    return (
-      <div className="rounded-[18px] border border-newBorder bg-newBgColor p-[20px] text-[14px]">
-        We couldn’t load your photos.{' '}
-        <button type="button" className="underline" onClick={() => mutate()}>
-          Try again
-        </button>
-      </div>
-    );
-  }
   if (!data?.on) return null;
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
@@ -511,6 +499,18 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
           {data.allowance.resetsOn ? 'this month' : 'in your free trial'}
         </span>
       </div>
+
+      {/* Only once photo touch-ups are known to be on: switched off, or before
+          the first answer, a failed request shows nothing (as the blog panel
+          does). The photos stay, with any words the owner is typing. */}
+      {error && (
+        <div role="alert" className="text-[14px]" data-testid="photos-load-error">
+          We couldn’t load your photos.{' '}
+          <button type="button" className="underline" onClick={() => mutate()}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {data.demo && (
         <Notice tone="demo" testId="photos-demo-notice">
