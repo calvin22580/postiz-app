@@ -59,7 +59,7 @@ This took several rounds to find, all written for free and marked blind by other
 7. The seventh won all 72 votes against the businesses' own posts, beat the sixth by 38 votes to 10 and was ahead of the fifth by 28 to 20, which isn't proven. Of its 196 posts, 83% were fit to go out as they were, nothing was invented and no refused post came back. Two pieces of our own advice were wrong, both in the sums: a present ordered on the last day can't be wrapped and posted on in time, and ten guests and the person booking are eleven. Trades and restaurants had turned into price lists, one firm's habit of typing headlines made ten of its posts look like broken links, and dates mentioned twice cost variety. Now free help is counted apart from prices, headlines aren't copied, and a subject needs something new to come back.
 8. The eighth, written for four of the businesses, beat the seventh by 23 votes to 9 and the fifth by 25 to 7. 86% of its posts were fit to go out as they were, nothing was invented, one piece of advice was loose, and one refused post came back in other words. Judges marked variety and balance highest, then timing. The words with videos were weakest (75% fit), because they made little sense to people who hadn't played them. Tips could have been any firm's, holiday hours and last order days were tucked inside other posts, and one dry voice was starting to show in every business. Now there is a list of posts to do more like, a list of what is held back and why, a floor under people and local posts, and a check for the writer's own habits. The next months are written by the app's own code, not by practice sessions.
 
-9. The first paid month (23/12/2026) was for a made-up greengrocer, three ways from the same facts. None of it has been marked blind yet.
+9. The first paid month (23/12/2026) was for a made-up greengrocer, three ways from the same facts.
 
    | | Our own steps | Managed Agents | Today's weekly writer, four times |
    |---|---|---|---|
@@ -69,6 +69,16 @@ This took several rounds to find, all written for free and marked blind by other
    | Still flagged by the checks | 4 | 3 | 82 |
 
    Read side by side, the first two are close: specific, local, with nothing made up. Each found things the other missed. Ours lost its drawings (one answer held them all and ran out of room) and never said the veg comes from local growers. The session's first try had seven ideas of advice and told people to ring a closed shop; its grader sent it back once, and the $3 budget ran out before it could be graded again, so a session needs about $4. Today's writer gave the opening hours in 12 of its 20 ideas.
+
+10. Then four real businesses, both AI versions, from the same facts and earlier posts (23/12/2026), marked blind by two judges. Both versions won all four against the businesses' own posts, and neither was clearly better than the other.
+
+   | | Our own steps | Managed Agents | The businesses' own posts |
+   |---|---|---|---|
+   | Fit to go out as they were | 71% to 86% | 71% to 93% | 14% to 43% |
+   | Cost of a month | $1.75 to $2.22 | $3.79 to $3.86 | |
+   | Time | 10 to 13 minutes | 14 to 16 minutes | |
+
+   So the app uses our own steps: half the cost, and the only version that checks its facts and puts them right before it finishes. No session passed its own grader before its budget ran out. Managed Agents stays in the test runner, to compare again. Judges picked ours as the AI one 31 times out of 32. The worst mistakes were about time: posts gave a restaurant's email address two weeks before its phones broke, and still asked for cash days after a note that said "today". Tips any firm could post were the weakest part. There are rules for both now.
 
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
 
