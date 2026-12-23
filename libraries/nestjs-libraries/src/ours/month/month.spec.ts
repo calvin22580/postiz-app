@@ -3,8 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
-import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost, timesFor } from './month.plan';
-import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
+import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost, timesFor, videosFor } from './month.plan';
+import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces, withOutside } from './month.check';
 import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
@@ -62,6 +62,10 @@ describe('the switch and the channels', () => {
   it('sends only videos to a channel that takes nothing else', () => {
     expect(platformsFor('picture', rules.platforms)).toEqual(['facebook', 'instagram']);
     expect(platformsFor('video', rules.platforms)).toEqual(['facebook', 'instagram', 'tiktok']);
+    // so a month for one of those alone is all videos
+    expect([['facebook'], ['facebook', 'tiktok'], ['tiktok'], ['tiktok', 'youtube']].map((p) => videosFor(p as MonthPlatform[]))).toEqual([3, 6, 14, 14]);
+    expect(planBrief({ ...input, platforms: ['tiktok'] })).toContain('All of them are videos');
+    expect(planBrief(input)).toContain('Exactly 6 are videos');
   });
 
   it('posts in the part of the day the idea asks for, and never at the same minute every day', () => {
@@ -104,6 +108,8 @@ describe('the switch and the channels', () => {
     }
     // a date the business itself talks about is always its own
     expect(businesses.every((b) => datesFor(b, dates, [{ value: 'Haggis supper for burns night, £24' }]).some((d) => d.name === 'Burns Night'))).toBe(true);
+    const patrick = [{ id: 'st-patricks-day-2027-03-17', name: 'St Patrick’s Day', kind: 'national-day' }];
+    for (const value of ["St Patrick's Day supper, £24", 'St Patrick’s Day supper, £24']) expect(businesses.every((b) => datesFor(b, patrick, [{ value }]).length)).toBe(true);
   });
 
   it('plans for the business’s own times and never shows its id', () => {
@@ -203,6 +209,8 @@ describe('hard rules', () => {
     for (const hours of ['Monday to Friday 09:00-17:00', 'Mon-Fri 9 a.m. to 5 p.m.', '9am to 5pm on weekdays']) {
       expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in from 9 and here until 5pm.'), hours).toBe('');
       expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in from 7.'), hours).toMatch(/7/);
+      for (const open of ['We are open 9 to 5 this week.', 'We are open 9-5, Monday to Friday.']) expect(said(['01632 960418', hours], open), open).toBe('');
+      expect(said(['01632 960418', hours], 'We are open 7 to 5 this week.'), hours).toMatch(/7/);
       expect(said(['01632 960418', hours], 'Ring us tomorrow, we’re in until 9pm.'), hours).toMatch(hours.includes('09') ? /9/ : /^$/);
     }
     expect(said(['01632 960418', 'Monday to Friday 09:00-17:00'], 'Look after your gutters and they are good after 9 years.')).toMatch(/9/);
@@ -403,6 +411,13 @@ describe('what makes a page dull', () => {
     expect(signed).toContain('3 of 6 are signed with a first name');
     expect(habitsOf(theirs(['Open Monday - Friday', 'New vans! Thanks', 'We are back! Hurry', 'Dry', 'Wet', 'Cold'])).join()).toMatch(/0 of 6 are signed/);
     expect(signed).toContain('2 of 6 end without a full stop or other mark');
+    const reasons = habitsOf(theirs(['It froze, so we waited.', 'Shut because it froze.', 'It froze. We waited a bit. Then off we went.', 'Dry', 'Wet', 'Cold']));
+    expect(reasons).toContain('2 of 6 explain themselves ("because", "so", "which", "that’s")');
+    expect(reasons).toContain('1 of 6 end on a sentence of 7 words or fewer, with at least two before it');
+    // how much a page explains belongs to the channel it was counted on
+    const wordy = Array.from({ length: 8 }, (_, n) => idea({ id: `i0${n + 1}`, day: n, posts: [post(`${NAMES[n]} in the gutter, because it froze.`)] }));
+    expect(soft(month(...wordy), { ...rules, pastPosts: theirs(NAMES.map((name) => `${name} again!`), 'x') }).join()).not.toMatch(/explain themselves/);
+    expect(soft(month(...wordy), { ...rules, pastPosts: theirs(NAMES.map((name) => `${name} again!`), 'facebook') }).join()).toMatch(/explain themselves/);
     expect(found(own)).toMatch(/0 of 6 posts on facebook have an emoji; 8 of 8 of its own do/);
     // its own wording is never called a stock phrase
     expect(found(own)).not.toMatch(/stock marketing phrase/);
@@ -638,27 +653,56 @@ describe('what makes a page dull', () => {
     expect(wrote('Kettle is on already, pet.', [...own.slice(1), 'Kettle is on already, pet.'])).not.toMatch(/is in 3 ideas/);
   });
 
-  it('notes a price with VAT left off, in a post or on its card', () => {
-    const wrote = (text: string, words = 'Gutters cleared') => soft(month(idea({ posts: [post(text)], picture: card(words) }))).filter((p) => /VAT/.test(p));
-    for (const price of ['£80 + VAT', '£80 plus VAT', '£80 ex VAT', '£80 (excl. VAT)', '£80 excluding VAT']) expect(wrote(`Gutters cleared, ${price}.`)).toHaveLength(1);
+  it('never lets a price out with VAT left off, in a post or on its card', () => {
+    const wrote = (text: string, words = 'Gutters cleared', values: string[] = []) =>
+      hard(month(idea({ posts: [post(text)], picture: card(words) })), {
+        ...rules,
+        facts: [...facts, ...values.map((value, i) => ({ id: `price.${i}`, field: 'price', label: '', value }))] as MonthFact[],
+      }).filter((p) => /VAT/.test(p));
+    for (const price of ['£80 + VAT', '£80 plus VAT', '£80 before VAT', '£80 ex VAT', '£80 ex. VAT', '£80 ex-VAT', '£80 exc. VAT', '£80 (excl. VAT)', '£80 excluding VAT', '£80, VAT extra', '£80, VAT not included', '£80 not including VAT', '£80 net of VAT', '£50 to £80 + VAT']) {
+      expect(wrote(`Gutters cleared, ${price}.`).length, price).toBeGreaterThan(0);
+    }
     expect(wrote('Gutters cleared.', 'From £80 + VAT')).toHaveLength(1);
-    expect(wrote('Gutters cleared, £96 including VAT.')).toEqual([]);
+    for (const fine of ['Gutters cleared, £96 including VAT.', 'Receipts in before VAT returns are due. £30 a month.', 'Payroll plus VAT returns, £30 a month.', 'A gutter clear is £80, and there is no VAT to pay.']) {
+      expect(wrote(fine), fine).toEqual([]);
+    }
+    // as if it were the whole price, when its own fact leaves VAT off
+    for (const value of ['Gutters cleared from £120 + VAT', 'Gutters £120, roofs £300, excluding VAT', 'Gutters from £120.00 per visit (ex. VAT)']) {
+      expect(wrote('Gutters cleared from £120, front and back.', 'Gutters cleared', [value]), value).toEqual(['i01:facebook: gives £120 with VAT left off: leave the price out and ask for it with VAT in']);
+    }
+    expect(wrote('Gutters cleared from £120, front and back.', 'Gutters cleared', ['Gutters cleared from £120', 'All our prices exclude VAT.'])).toHaveLength(1);
+    expect(wrote('Gutters cleared from £120, front and back.', 'Gutters cleared', ['Gutters from £100 + VAT (£120 inc VAT)'])).toEqual([]);
   });
 
   it('notes a limit that a fact has and a post about the same thing lost', () => {
-    const facts = [
-      { id: 'services.0', field: 'services', label: 'service', value: 'Five grains make the gin and the maturing whiskey.' },
-      { id: 'services.1', field: 'services', label: 'service', value: 'The upstairs room seats up to 40 guests.' },
-      { id: 'services.2', field: 'services', label: 'service', value: 'Most standard swaps take a day.' },
-    ];
-    const lost = (text: string, id: string) => soft(month(idea({ posts: [{ ...post(text), factIds: [id] }] })), { ...rules, facts }).filter((p) => /leaves the limit out/.test(p));
-    expect(lost('The gin and the whiskey start as five grains.', 'services.0')).toHaveLength(1);
-    expect(lost('A room upstairs for 40 guests.', 'services.1')).toHaveLength(1);
-    expect(lost('Standard swaps take a day.', 'services.2')).toHaveLength(1);
-    expect(lost('The whiskey is still maturing, the gin is not.', 'services.0')).toEqual([]);
-    expect(lost('The gin starts as five grains.', 'services.0')).toEqual([]);
-    expect(lost('Room upstairs for up to 40 guests, or six guests and a dog.', 'services.1')).toEqual([]);
-    expect(lost('Six guests rattle about up there.', 'services.1')).toEqual([]);
+    const lost = (value: string, text: string) =>
+      soft(month(idea({ posts: [{ ...post(text), factIds: ['services.0'] }] })), { ...rules, facts: [{ id: 'services.0', field: 'services', label: '', value }] as MonthFact[] }).filter((p) => /leaves the limit out/.test(p)).length;
+    for (const [value, text, without] of [
+      ['Five grains make the gin and the maturing whiskey.', 'The whiskey is still maturing.', 'The gin and the whiskey start as five grains.'],
+      ['We sell ageing cheeses.', 'Two ageing cheeses are out today.', 'Two cheeses are out today.'],
+      ['The upstairs room seats up to 40 guests.', 'Room for up to 40 guests, or six guests and a dog.', 'A room upstairs for 40 guests.'],
+      ['Up to 50% off all coats', 'Up to 50% off, so come in.', 'There is 50% off all coats.'],
+      ['Hedges cut up to 6 ft', 'We cut hedges up to 6 ft.', 'We cut hedges that are 6 ft.'],
+      ['Conversions take up to two days.', 'It can take up to two days.', 'It takes two days.'],
+      ['Most standard swaps take a day.', 'Most standard swaps take a day.', 'Standard swaps almost always take a day.'],
+      ['Some boilers last 20 years.', 'Some boilers go on and on.', 'Boilers are something else.'],
+      ['Selected boots are half price.', 'Half price on selected boots.', 'Half price on boots.'],
+      ['Certain breeds need a hand strip.', 'Certain breeds need a hand.', 'All breeds need a hand.'],
+      ['Pre-order your turkey', 'Time to preorder a turkey.', 'Turkey is on the counter.'],
+      ['An upcoming exhibition of glass', 'There is an upcoming exhibition.', 'Come to the exhibition.'],
+    ]) {
+      expect(lost(value, text), text).toBe(0);
+      expect(lost(value, without), without).toBe(1);
+    }
+    // words that say nothing about what is limited
+    for (const [value, text] of [
+      ['Twelve gins, some from Shropshire', 'Gin from the next village.'],
+      ['Service records up to date', 'Put the service date in your diary.'],
+      ['Most have parts in stock', 'We have the kettle on.'],
+      ['Pre-order your turkey', 'Bring your coat.'],
+    ]) {
+      expect(lost(value, text), value).toBe(0);
+    }
   });
 
   it('wants a page of help to have some life in it, and its own advice', () => {
@@ -804,6 +848,8 @@ describe('the demo month', () => {
     expect(made.ideas.filter((i) => i.format === 'video').length).toBe(6);
     expect(hard(made, full)).toEqual([]);
     expect(usages).toEqual([]);
+    const { month: tall } = await new DemoMonthMaker().make({ ...full, platforms: ['tiktok'] });
+    expect(tall.ideas.map((i) => i.posts.length + i.format)).toEqual(NAMES.map(() => '1video'));
   });
 });
 
@@ -930,6 +976,8 @@ describe('our own steps', () => {
     // whoever draws, the model that writes looks at how it came out
     expect(stream.mock.calls.map(([sent]) => sent.model)).toEqual(['claude-haiku-5-5', 'claude-opus-5-6']);
     expect(out.steps.map((s) => s.name)).toEqual(['draw', 'look']);
+    // a few drawings never need the room a whole month does
+    expect(stream.mock.calls.map(([sent]) => sent.max_tokens)).toEqual([20_000, 20_000]);
   });
 
   it('keeps a written month when a later step fails, and says nobody checked it', async () => {
@@ -947,6 +995,20 @@ describe('our own steps', () => {
     ]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook', 'i01', 'month']);
+  });
+
+  it('says nothing more about a post that was left out, and never loses what it couldn’t place', async () => {
+    const two = { ...plan, ideas: [plan.ideas[0], { ...plan.ideas[0], day: 3 }] };
+    const posts = ['i01', 'i02'].map((id) => ({ idea: id, platform: 'facebook', text: id === 'i01' ? 'Green streaks mean it is full.' : 'Gutters cleared for £40 a visit.', factIds: ['services.0'] }));
+    const { client } = answers([
+      two, { posts, pictures: [], videos: [] },
+      { problems: ['i01', 'i02'].map((id) => ({ key: `${id}:facebook`, words: 'full', kind: 'unsupported', why: 'Not in the facts.' })), outside: [{ key: 'i02:facebook', says: 'Forty is a round number.' }, { key: 'a card', says: 'Algae is a plant.' }] },
+      { changes: [] }, { changes: [] },
+    ]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
+    expect(out.month.ideas.map((i) => [i.id, i.added])).toEqual([['i01', []]]);
+    expect(out.doubts.map((d) => [d.key, d.problem]).slice(0, 2)).toEqual([['i01:facebook', 'unsupported: "full". Not in the facts.'], ['month', 'a post says this, and it isn’t in the facts: Algae is a plant.']]);
   });
 
   it('shows the owner, once, what the posts say that came from neither them nor the plan', async () => {
@@ -974,6 +1036,9 @@ describe('our own steps', () => {
     expect(await made(steps([change], [{ key: 'i01:facebook', says: 'Rain is heaviest in January.' }]))).toEqual(
       ['Look up when it rains.', ['The green streaks on a wall are algae.', 'Cast iron gutters were common before 1950.', 'Rain is heaviest in January.']]
     );
+    // two facts about one thing are two facts
+    const about = ['The song was recorded in Berlin.', 'The song was recorded in 1977.', 'A song was recorded in Berlin.'].map((says) => ({ key: 'i01', says }));
+    expect(withOutside(month(idea()), about).ideas[0].added).toEqual(about.slice(0, 2).map((o) => o.says));
   });
 
   it('never starts a call its budget can’t pay for', async () => {
@@ -1044,11 +1109,11 @@ describe('our own steps', () => {
 });
 
 describe('the Managed Agents version', () => {
-  const session = (over: object = {}) => {
+  const session = (over: object = {}, checked: object = { problems: [] }) => {
     const deleted: string[] = [];
     const client = {
       beta: {
-        messages: answers([{ problems: [] }]).client.beta.messages,
+        messages: answers([checked]).client.beta.messages,
         files: {
           upload: vi.fn(async ({ file }: any) => ({ id: `file_${file.name}` })),
           list: vi.fn(async () => ({ data: [{ id: 'file_out', filename: 'month.json', downloadable: true, created_at: '2027-01-04T10:00:00Z' }] })),
@@ -1084,7 +1149,7 @@ describe('the Managed Agents version', () => {
 
   it('caps what a session may spend, checks its month like any other, and deletes it', async () => {
     vi.useFakeTimers();
-    const { client, deleted } = session();
+    const { client, deleted } = session({}, { problems: [], outside: [{ key: 'i01:facebook', says: 'Green streaks are algae.' }, { key: 'the blog', says: 'Algae is a plant.' }] });
     const known = { colour: '#6B3F2A', photos: [{ id: 'photo.0', shows: 'the van' }], pastPosts: theirs(['One of theirs'], 'facebook'), refused: [{ text: 'Not this one', why: 'too grand' }] };
     const making = maker(client).make({ ...input, ...known });
     await vi.advanceTimersByTimeAsync(15_000);
@@ -1101,7 +1166,8 @@ describe('the Managed Agents version', () => {
     expect(out.extraCostUsd).toBeCloseTo(0.23, 2);
     expect(out.checkUsages.length).toBe(1);
     expect(out.steps?.[0].note).toContain('graded: needs_revision;');
-    expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
+    expect(out.month.ideas.map((i) => [i.id, i.added])).toEqual([['i01', ['Green streaks are algae.']]]);
+    expect(out.doubts.map((d) => d.problem)).toEqual(['a post says this, and it isn’t in the facts: Algae is a plant.']);
     expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
     expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
   });

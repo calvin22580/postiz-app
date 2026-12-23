@@ -99,11 +99,17 @@ const MACHINE_WORDING: [RegExp, string][] = [
 
 // CAP Code 3.18: a price to the public has VAT in it
 // https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html
-const WITHOUT_VAT = /(?:\+|\bplus|\bbefore|\bex(?:cl(?:uding|usive of|\.)?|\.)?)\s*VAT\b/i;
+// "£120 + VAT", "ex. VAT", "VAT is extra", and never "payroll plus VAT returns"
+const VAT_LEFT_OFF =
+  /(?:\+|\b(?:plus|before|without|net of|not includ(?:ing|ed?)|do(?:es)?(?:n['’]?t| not) include|ex(?:c(?:l(?:ud(?:es?|ing|ed)|usive of)?)?)?))[\s.(-]*VAT\b(?! (?:returns?|registration|registered|numbers?|bills?|quarters?|records?|help|advice|is due))|\bVAT(?: is|['’]s)? (?:extra|excluded|added|to be added|on top|not included)\b/i;
+const VAT_IN = /\binc(?:l(?:ud(?:es?|ing|ed)|usive of)?)?[\s.]*VAT\b|\bVAT(?: is|['’]s)? included\b/i;
 
 // A word that limits what comes straight after it in a fact ("maturing
 // whiskey", "up to 40 guests", "selected boots").
-const LIMITED = /\b(up to|selected|most|some|certain|maturing|ageing|pre-?order|upcoming)\s+(?:of |the |our |these )*(£?\d[\d.,]*%?\s+)?([\p{L}'’]{4,})/giu;
+const LIMITED =
+  /\b(up to|selected|most|some|certain|maturing|ageing|pre-?order|upcoming)\s+(?:of |the |our |your |these |an? )*(?:(£?\d[\d.,]*%?|two|three|four|five|six|seven|eight|nine|ten|twelve)(?:\s+([\p{L}'’]+))?|([\p{L}'’]{4,}))/giu;
+// and the words that say nothing about what is limited
+const SMALL_WORDS = ['date', 'from', 'have', 'into', 'just', 'like', 'more', 'only', 'over', 'people', 'that', 'them', 'they', 'things', 'this', 'time', 'times', 'were', 'when', 'will', 'with'];
 
 // Facts that say how to reach a business, and ones that say where and when it
 // is there. Everything else is what it sells, does or is proud of.
@@ -186,7 +192,7 @@ const HABITS: { what: string; has: (post: string) => boolean; tags?: number; voi
   { what: 'have three or more hashtags', has: (p) => (p.match(/(?:^|\s)#\w/g) || []).length > 2, tags: 3 },
   { what: 'are one sentence and nothing more', has: oneSentence, length: true },
   { what: `are ${SHORT} words or fewer`, has: isShort, length: true },
-  { what: 'explain themselves ("because", "so", "which", "that’s")', has: (p) => EXPLAINS.test(p), voice: true },
+  { what: 'explain themselves ("because", "so", "which", "that’s")', has: (p) => EXPLAINS.test(p) },
   { what: `end on a sentence of ${LAST} words or fewer, with at least two before it`, has: (p) => sentences(unsigned(p)).length > 2 && wordsOf(sentences(unsigned(p)).pop()!).length <= LAST },
   { what: 'end without a full stop or other mark', has: (p) => !/[.!?…]["'”’)]*$/.test(unsigned(p)) },
   // never asked for back: a month can't sign a name the facts don't give
@@ -253,7 +259,7 @@ const PHONES = /(?<!\d)(?:(?:\+44\s?(?:\(0\)\s?)?|0044\s?|\(?0)\d(?:[\s()-]{0,2}
 const EMAILS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const LINKS = /(?:https?:\/\/)?\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
 const HANDLES = /(?<![\w.@])@[\w.]{2,}/g;
-const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatrade|which\? trusted|chartered|registered|dbs)\b/gi;
+const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatrade|which\? trusted|chartered|registered(?! with\b)|dbs)\b/gi;
 // everyday phrases that hold a word the weekly check takes for a claim
 const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|dates?|times?) (?:is|are) free\b|\bfirst sale of the day\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
@@ -266,8 +272,9 @@ const otherForms = (s: string) =>
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
 const amounts = (s: string) =>
-  [...s.matchAll(MONEY)].map(([found, sign, amount, thousands, plainAmount, unit]) => ({
+  [...s.matchAll(MONEY)].map(({ 0: found, 1: sign, 2: amount, 3: thousands, 4: plainAmount, 5: unit, index }) => ({
     found,
+    at: index!,
     key: `${sign || '£'}${Number((amount || plainAmount).replace(/,/g, '')) / (/^p/.test(unit || '') && unit !== 'pounds' ? 100 : 1)}${thousands || ''}`,
   }));
 const numberKey = (n: string) => n.replace(/,(?=\d{3})/g, '').replace(/[,:]/g, '.');
@@ -298,7 +305,7 @@ const withoutPhones = (text: string, facts: MonthFact[]) =>
 
 // Opening hours are written "08:00-17:00" and said "from 8" and "5pm".
 const TIMES = /(?<![\d.:£$€])(\d{1,2})(?:[:.](\d{2}))?(?:\s?([ap])\.?m\b\.?)?(?![\d%])/gi;
-const BEFORE_A_TIME = /\b(?:from|until|till|til|by|before|after|at|to)\s$/i;
+const BEFORE_A_TIME = /(?:\b(?:open|from|until|till|til|by|before|after|at|to)\s|\d\s?[–-]\s?)$/i;
 const AFTER_A_TIME = /^\s*(?:$|[.,;:!?)\n–-]|(?:on|today|tomorrow|tonight|every|each|and|or|to|till|until|this|most|in the|weekdays|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?)\b)/i;
 const timeOf = (hour: string, minutes = '00', half = '') => ({
   clock: `${Number(hour) % 12}.${minutes}`,
@@ -423,13 +430,42 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
 
 // Words that limit a fact, and got lost on the way into a post about it.
 const limitProblems = (text: string, ids: string[], rules: MonthRules): string[] => {
-  const said = text.toLowerCase();
-  const words: string[] = wordsOf(said);
+  const said = plain(text).replace(/pre-order/g, 'preorder');
+  const has = (words: string) => new RegExp(`(?<![\\p{L}\\p{N}.,])${words.replace(/[.+]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(said);
   return factsOf(ids, rules).flatMap((f) =>
-    [...f.value.toLowerCase().matchAll(LIMITED)]
-      .filter(([, limit, number, what]) => words.includes(what) && said.includes((number || '').trim()) && !said.includes(limit))
+    [...plain(f.value).matchAll(LIMITED)]
+      .filter(([, limit, number, counted, thing]) => {
+        // a price or a share is the same one whatever it is counted in
+        const same = number ? has(number) && (/[£%]/.test(number) || !counted || has(counted)) : !SMALL_WORDS.includes(thing) && has(thing);
+        return same && !has(limit.replace('-', ''));
+      })
       .map(([whole]) => `${f.id} says "${whole}", and the post leaves the limit out: put it back, or say something else`)
   );
+};
+
+const vatOf = (s: string) => (VAT_LEFT_OFF.test(s) ? 'off' : VAT_IN.test(s) ? 'in' : '');
+const statements = (s: string) => s.split(/\n+|(?<=[!?;])\s+|(?<=\.)\s+(?!VAT)/i);
+// Each price in a text, and what is said about its VAT: beside it, or else in
+// its sentence.
+const pricesIn = (text: string) =>
+  statements(roundPrices(text)).flatMap((s) => {
+    const found = amounts(s);
+    return found.map(({ key, at, found: price }, i) => ({ key, price, vat: vatOf(s.slice(at + price.length, found[i + 1]?.at)) || vatOf(s) }));
+  });
+// "Prices exclude VAT", or "+ VAT" on a line of its own
+const allWithoutVat = (text: string) =>
+  statements(text).some((s) => vatOf(s) === 'off' && !amounts(s).length && (/\b(?:prices?|rates?|fees?|charges|quotes?|costs?)\b/i.test(s) || wordsOf(s).length < 4));
+
+// A price a post gives with VAT left off, or one that its facts leave it off,
+// which would go out as if it were the whole of what people pay.
+const vatProblems = (text: string, rules: MonthRules): string[] => {
+  const facts = rules.facts.filter((f) => f.field !== SEASONAL_FIELD).map((f) => f.value);
+  const known = facts.flatMap(pricesIn);
+  const never = facts.some(allWithoutVat);
+  const whole = known.filter((p) => p.vat === 'in').map((p) => p.key);
+  const off = known.filter((p) => p.vat === 'off' || (never && !whole.includes(p.key))).map((p) => p.key);
+  const left = pricesIn(text).filter((p) => p.vat === 'off' || (!p.vat && allWithoutVat(text)) || (off.includes(p.key) && !whole.includes(p.key)));
+  return [...new Set(left.map((p) => p.price))].map((price) => `gives ${price} with VAT left off: leave the price out and ask for it with VAT in`);
 };
 
 const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
@@ -449,7 +485,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
   }
 
   for (const [part, words] of pieces) {
-    if (WITHOUT_VAT.test(words)) add(part, 'gives a price without VAT: leave the price out and ask for it with VAT in', false);
+    for (const problem of vatProblems(words, rules)) add(part, problem, true);
   }
 
   for (const post of idea.posts) {
@@ -815,6 +851,12 @@ export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
     .filter((idea) => idea.posts.length),
 });
 
+// One says no more than the other: "in Berlin" and "in 1977" are two facts.
+const sameFact = (a: string, b: string) => {
+  const [x, y] = [a, b].map((s) => new Set(wordsOf(s).filter((w) => !['a', 'an', 'the'].includes(w))));
+  return [...x].every((w) => y.has(w)) || [...y].every((w) => x.has(w));
+};
+
 // What the posts say that the business never told us goes with their idea, once
 // each, for the owner to read before they approve.
 export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
@@ -824,9 +866,16 @@ export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
     added: outside
       .filter((o) => o.key === idea.id || o.key.startsWith(`${idea.id}:`))
       .map((o) => o.says.trim())
-      .reduce<string[]>((said, says) => (!says || [idea.advice, ...said].some((x) => x && shareOfWords(says, x) > 0.6) ? said : [...said, says]), []),
+      .reduce<string[]>((said, says) => (!says || [idea.advice, ...said].some((x) => x && sameFact(says, x)) ? said : [...said, says]), []),
   })),
 });
+
+// The doubts about what is left of a month. What the Checker said came from us,
+// but couldn't place, goes with them, so that the owner still sees it.
+export const doubtsLeft = (month: Month, gone: Set<string>, doubts: MonthProblem[], outside: MonthOutside[]): MonthProblem[] => [
+  ...doubts.filter((d) => !gone.has(d.key) && (d.key === 'month' || month.ideas.some((i) => d.key.split(':')[0] === i.id))),
+  ...outside.filter((o) => o.key === 'month').map((o) => ({ key: o.key, problem: `a post says this, and it isn’t in the facts: ${o.says}`, hard: false })),
+];
 
 const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];
 const ART_NUMBERS = [

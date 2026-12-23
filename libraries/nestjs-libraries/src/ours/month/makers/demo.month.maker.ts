@@ -9,7 +9,7 @@ import {
   POSTING_DAYS,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
-import { dateOfDay, MONTH_SHAPES, MONTH_TIMES, monthPlatform, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { dateOfDay, MONTH_IDEAS, MONTH_SHAPES, MONTH_TIMES, monthPlatform, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
@@ -37,7 +37,8 @@ export class DemoMonthMaker implements MonthMaker {
     const name = input.facts.find((f) => f.field === 'businessName')?.value || 'this business';
     for (const [week, days] of WEEKS.entries()) {
       const { raw } = await this._writer.write({
-        facts: input.facts as CaptionFact[],
+        // a UK date that this week's posts would go out after is left alone
+        facts: input.facts.filter((f) => !f.date || f.date >= dateOfDay(input.from, week * 7 + POSTING_DAYS.length - 1)) as CaptionFact[],
         tone: input.tone,
         days: [...POSTING_DAYS],
         dates: POSTING_DAYS.map((_, d) => dateOfDay(input.from, week * 7 + d)),
@@ -47,7 +48,7 @@ export class DemoMonthMaker implements MonthMaker {
         const post = raw.posts?.find((p) => p.day === day);
         if (!post) continue;
         const caption = (platform: string) => post.captions?.find((c) => c.platform === platform);
-        const isVideo = ideas.length % 2 === 1 && ideas.filter((i) => i.format === 'video').length < videos;
+        const isVideo = (ideas.length % 2 === 1 || videos > MONTH_IDEAS / 2) && ideas.filter((i) => i.format === 'video').length < videos;
         const factIds = post.captions?.[0]?.factIds || [];
         const values = input.facts.filter((f) => factIds.includes(f.id)).map((f) => f.value);
         const title = post.theme || '';

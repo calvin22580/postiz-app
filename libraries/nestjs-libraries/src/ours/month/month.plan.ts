@@ -265,6 +265,8 @@ export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: Mont
     (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 3) % 20
   );
 
+const typed = (s: string) => s.toLowerCase().replace(/’/g, "'");
+
 // The UK dates a business is given. Every page says the same thing on a
 // shopping day or a national day, so each business gets about a third of
 // those, and any that its own facts name.
@@ -272,7 +274,7 @@ export const datesFor = <T extends { id: string; name: string; kind: string }>(b
   dates.filter(
     (d) =>
       !['shopping', 'national-day'].includes(d.kind) ||
-      facts.some((f) => f.value.toLowerCase().includes(d.name.toLowerCase())) ||
+      facts.some((f) => typed(f.value).includes(typed(d.name))) ||
       !pick(business, d.id, 3)
   );
 
@@ -284,8 +286,11 @@ export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatf
     return format === 'video' || (!info?.videoOnly && !(format === 'text' && info?.needsPicture));
   });
 
-export const videosFor = (platforms: readonly MonthPlatform[]) =>
-  platforms.some((p) => monthPlatform(p)?.videoOnly) ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_VIDEOS;
+// All of them when nothing else could go out.
+export const videosFor = (platforms: readonly MonthPlatform[]) => {
+  const videoOnly = platforms.filter((p) => monthPlatform(p)?.videoOnly).length;
+  return !videoOnly ? MONTH_VIDEOS : videoOnly < platforms.length ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_IDEAS;
+};
 
 // The cards of an idea, and every drawing the month's cards name.
 export const cardsOf = (idea: MonthIdea): MonthCard[] => [...(idea.picture ? [idea.picture] : []), ...idea.scenes];

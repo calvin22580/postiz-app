@@ -23,7 +23,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { doubtsLeft, MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -297,7 +297,7 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     month = await this.withDrawings(month, input, begun);
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
-    return { month, doubts: [...unfinished, ...doubts], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+    return { month, doubts: [...unfinished, ...doubtsLeft(month, gone, doubts, outside)], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
   }
 
   // The drawings alone, for a month that is already written.

@@ -44,7 +44,6 @@ import {
   MonthMakerInput,
   MonthMakerOutput,
   monthDrawModel,
-  monthModel,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AnthropicMonthMaker, MonthDrawing } from '@gitroom/nestjs-libraries/ours/month/makers/anthropic.month.maker';
@@ -205,12 +204,13 @@ class WeeklyFourTimes implements Maker {
 
 // <--months folder>/<slug>.json: a month in the shape the makers hand in, or
 // the file an earlier run saved.
+const savedFile = (slug: string) => JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8'));
 const savedMonth = (input: MonthMakerInput, slug: string) => {
-  const saved = JSON.parse(readFileSync(path.resolve(arg('months')!, `${slug}.json`), 'utf8'));
-  const from: Month = saved.output?.month || saved;
-  const month = readMonth(from, input);
+  const saved = savedFile(slug);
+  const written: Month = saved.output?.month || saved;
+  const month = readMonth(written, saved.input || input);
   // what we added is our own note beside the month, so it isn't read with it
-  return { ...month, ideas: month.ideas.map((i) => ({ ...i, added: from.ideas.find((x) => x.id === i.id)?.added })) };
+  return { ...month, ideas: month.ideas.map((i) => ({ ...i, added: written.ideas.find((x) => x.id === i.id)?.added })) };
 };
 
 // A month somebody has already written, so it can be checked and marked like
@@ -385,6 +385,12 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       platforms: business.platforms || platforms,
       from,
     };
+    // a month is read again with the days and channels it was written for, and
+    // would lose its posts to any others
+    const was: MonthMakerInput | undefined = arg('months') && savedFile(slug).input;
+    if (was && (was.from !== from || String(was.platforms) !== String(input.platforms))) {
+      throw new Error(`${slug} was written for other days or channels: add --from ${was.from} --platforms ${was.platforms.join(',')}`);
+    }
     const started = Date.now();
     // counted in full before it starts and put right afterwards, so that a run
     // that is cut off is never left out of the total
