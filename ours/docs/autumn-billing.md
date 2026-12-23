@@ -101,8 +101,9 @@ the daily check or the plan screen), the business is told once:
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 Nothing is sent about a business that is closing or closed. A note or email that
-fails is logged ("Autumn notices: …") and isn't tried again. Keeping
-a plan on the plan screen sends nothing.
+fails is logged ("Autumn notices: …") and isn't tried again, except a payment
+reminder, which is ("Reminders", below): don't send that one by hand while it's
+still being tried. Keeping a plan on the plan screen sends nothing.
 
 ## What people are told before they start
 
@@ -142,9 +143,11 @@ again, and emails the owner: the payment, the last one, the next one, the least
 they'll pay and how to cancel by when (`paymentReminder`). Nothing goes to a plan
 that is cancelled, unpaid or closing, or for a trial from before the move, which
 never charges. One server takes each one (`claimReminder`), and it is due again
-half an hour later unless it was marked as sent, so a failure or a restart never
-loses one. In a rare case (the email was queued but the answer didn't come back)
-it goes twice. One that goes later than promised is logged. **If the price ever goes
+half an hour later unless it was marked as sent, which happens only once the email
+provider has accepted it. So a failure or a restart doesn't lose one while there is
+still time before the payment; after that the tries stop and it is logged. In a rare
+case (it was accepted but the answer didn't come back) it goes twice. One that goes
+later than promised is logged too. **If the price ever goes
 up**, the reminder must say what the last payment was and the difference: change
 `paymentReminder` with it.
 

@@ -5,7 +5,7 @@
 // A worker claims a row by pushing its nextAttemptAt to the end of a short
 // lease. Only that worker, holding that exact lease, can then reschedule it,
 // so a slow container can never cut short another container's claim.
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import dayjs from 'dayjs';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -82,7 +82,8 @@ export const firstPaid = (
   return plan.trialEndsAt && before?.status !== 'past_due' && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
 };
 type PlanRow = {
-  status: string; planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
+  status: string; trialEndsAt: Date | null; periodEnd: Date | null;
+  planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
   paidFrom: Date | null; refundAskedAt: Date | null;
 };
 // What the row holds about the plan it last had. Autumn can briefly list no
@@ -108,9 +109,16 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const payment = reminderPayment(plan, { reminderFrom, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null, planStartedAt: plan.startedAt ?? row?.planStartedAt ?? null });
   const days = { reminderFrom, paidFrom: same?.paidFrom ?? firstPaid(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null };
   if (!payment || payment <= readAt) return { ...days, reminderAt: null };
-  // one waiting to be tried again keeps its turn (claimReminder)
+  // one waiting to be tried again keeps its turn (claimReminder), unless the
+  // payment has moved
   const due = new Date(+payment - REMINDER_LEAD);
-  return { ...days, reminderAt: row?.reminderAt && row.reminderAt > due && row.reminderAt < payment ? row.reminderAt : due };
+  const waiting = row?.reminderAt && +(reminderPayment(row, row) ?? 0) === +payment && row.reminderAt > due && row.reminderAt < payment;
+  return { ...days, reminderAt: waiting ? row.reminderAt : due };
+};
+// A reminder still waiting when its payment's time came: it never went out.
+const missedReminder = (row: PlanRow, now: Date) => {
+  const payment = row.reminderAt && reminderPayment(row, row);
+  return !!payment && payment <= now;
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -165,6 +173,8 @@ const legacySelect = {
 
 @Injectable()
 export class AutumnRepository {
+  private readonly logger = new Logger('AutumnRepository');
+
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
     private outbox: PrismaRepository<'oursUsageOutbox'>,
@@ -395,6 +405,7 @@ export class AutumnRepository {
         },
       });
       if (!count) continue;
+      if (missedReminder(row, readAt)) this.reminderMissed(organizationId);
       const before = {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
@@ -419,6 +430,11 @@ export class AutumnRepository {
     return count === 1;
   }
 
+  // Said once, by whichever write drops it. go-live.md says what to do.
+  private reminderMissed(organizationId: string) {
+    this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} never went out, and the payment's date has passed.`);
+  }
+
   // OURS (2026-12-23): reminders before a payment, soonest due first
   async dueReminders(now = new Date(), take = 10) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
@@ -439,6 +455,7 @@ export class AutumnRepository {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: again },
     });
+    if (count && missedReminder(row, now)) this.reminderMissed(organizationId);
     return count === 1;
   }
 
