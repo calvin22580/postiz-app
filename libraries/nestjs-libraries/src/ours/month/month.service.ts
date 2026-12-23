@@ -85,7 +85,7 @@ const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
 
 // the most one month may cost us, in US dollars
-const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 2;
+const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 3;
 
 export const createMonthMaker = (): MonthMaker =>
   captionWriterName() === 'anthropic'
