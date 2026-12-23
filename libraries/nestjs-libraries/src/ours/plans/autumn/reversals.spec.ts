@@ -43,7 +43,7 @@ const stripeInvoice = (end = periodEnd) => ({
 const billingCustomer = (status: Record<string, unknown> = {}, invoices = [{ stripe_id: 'in_1', plan_ids: ['standard'] }]) => ({
   id: org, env: 'sandbox', currency: 'gbp',
   subscriptions: [{
-    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null, started_at: now,
     trial_ends_at: null, current_period_end: periodEnd, ...status,
   }],
   balances: {}, trials_used: [], payment_methods: [],

@@ -46,6 +46,7 @@ const subscription = z.object({
   add_on: z.boolean(),
   scope: z.string().optional(),
   past_due: z.boolean(),
+  started_at: timestamp,
   canceled_at: timestamp.nullish(),
   trial_ends_at: timestamp.nullable(),
   current_period_end: timestamp.nullable(),
@@ -61,7 +62,8 @@ const balance = z.object({
 const customer = z.object({
   id: z.string(),
   env: z.enum(['sandbox', 'live']),
-  currency: z.string().nullish(),
+  // written out in emails and on the plan screen, so never anything but a code
+  currency: z.string().regex(/^[a-z]{3}$/i).nullish().catch(null),
   subscriptions: z.array(subscription),
   balances: z.record(balance),
   // with the same fingerprint, across customers; always asked for, so a

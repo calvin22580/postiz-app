@@ -125,8 +125,8 @@ export class AutumnSubscription {
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null, trial = false, country: string | null = null) {
     return this.change(organizationId, canManage, async (customer, plan, stillListed) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
-      if (!country) throw refused('Choose your country, then try again.');
-      if (closedCountries().includes(country)) throw refused('We can’t offer Standard in your country yet.');
+      if (!country || !COUNTRIES.includes(country)) throw refused('Choose your country, then try again.');
+      if (closedCountries().includes(country)) throw refused('We can’t offer Standard in your country at the moment.');
       if (stillListed) {
         // the screen already says there's no plan, but Autumn still lists the
         // old trial: nothing is bought on top of it
@@ -321,7 +321,7 @@ export class AutumnSubscription {
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     const plan = settledPlan(row, {
       planId: row.planId, status: row.status as AutumnPlanState['status'],
-      ending: savedEnding(row), trialEndsAt: row.trialEndsAt,
+      ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     }, new Date());

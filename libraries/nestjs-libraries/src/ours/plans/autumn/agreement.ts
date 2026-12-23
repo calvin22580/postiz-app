@@ -36,7 +36,13 @@ export const planDate = (date: Date) =>
   new Intl.DateTimeFormat(pricingDisplay().locale, {
     timeZone: captionTimezone(), day: '2-digit', month: '2-digit', year: 'numeric',
   }).format(date);
-const daysAfter = (date: Date, days: number) => dayjs(date).tz(captionTimezone()).add(days, 'day').toDate();
+// By the calendar in the configured time zone. Worked out without a time zone
+// and then read in it, because dayjs keeps the old clock when the clocks change.
+const onCalendar = (date: Date, move: (day: dayjs.Dayjs) => dayjs.Dayjs) => {
+  const clock = 'YYYY-MM-DDTHH:mm:ss.SSS';
+  return dayjs.tz(move(dayjs.utc(dayjs(date).tz(captionTimezone()).format(clock))).format(clock), captionTimezone()).toDate();
+};
+export const daysAfter = (date: Date, days: number) => onCalendar(date, (day) => day.add(days, 'day'));
 
 export const standardPrice = (currency: string) => {
   const { locale, vatRegistered } = pricingDisplay();
@@ -49,8 +55,9 @@ export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/,
 
 // starts: the day it starts. firstPayment: the end of the free trial, or null
 // when there is no trial and the first payment is taken the day it starts.
+// emailed: for the email, which may be read on another day than "today".
 export function planAgreement(
-  { starts, firstPayment, currency }: { starts: Date; firstPayment: Date | null; currency: string }
+  { starts, firstPayment, currency, emailed = false }: { starts: Date; firstPayment: Date | null; currency: string; emailed?: boolean }
 ): PlanAgreement {
   const price = standardPrice(currency);
   const name = brandName();
@@ -58,7 +65,7 @@ export function planAgreement(
   const paid = firstPayment ?? starts;
   const refundUntil = planDate(daysAfter(paid, REFUND_DAYS));
   const { channels } = SCHEDULER_STANDARD.limits;
-  const today = `today (${planDate(starts)})`;
+  const today = emailed ? `on ${planDate(starts)}` : `today (${planDate(starts)})`;
 
   const key = [
     ...(firstPayment
@@ -79,7 +86,7 @@ export function planAgreement(
     `We’ll email you a reminder ${firstPayment ? 'before your first payment, and then ' : ''}before a payment about every six months. ` +
       `Each one comes ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the payment.`,
     'We can change the price. We’d email you at least 30 days before a new price applies to you, so you can cancel first.',
-    'You pay by card, on Stripe’s secure page.',
+    'Stripe takes the payments for us, securely.',
   ];
 
   const full: PlanSection[] = [
@@ -89,14 +96,14 @@ export function planAgreement(
         `${name} Standard: schedule your own posts and publish them to the channels you connect. It includes up to ${channels} connected channels.`,
         'It’s an online service you use in a web browser, with an internet connection and your own accounts on the channels you connect. ' +
           'Each channel sets its own rules, and what it allows can change.',
-        'It starts as soon as your card is accepted, and carries on until your plan ends.',
+        'It starts as soon as your payment method is accepted, and carries on until your plan ends.',
       ],
     },
     {
       heading: 'Paying',
       lines: [
-        `Payments are taken automatically from the card you save, in ${currency.toUpperCase()}. We don’t add any other charges. ` +
-          'If your card is in another currency, your bank may charge you for converting it.',
+        `Payments are taken automatically with the payment method you save, in ${currency.toUpperCase()}. We don’t add any other charges. ` +
+          'If yours is in another currency, your bank may charge you for converting it.',
         'Stripe handles your card details. We never see the full number.',
       ],
     },

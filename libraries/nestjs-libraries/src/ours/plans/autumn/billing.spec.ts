@@ -202,6 +202,13 @@ describe('trialFingerprint', () => {
 });
 
 describe('planState', () => {
+  it('reads a currency that isn’t a code as none', async () => {
+    for (const [currency, expected] of [['gbp', 'gbp'], ['pounds', null], [null, null]] as const) {
+      request.mockResolvedValueOnce(reply({ ...customer(), currency }));
+      expect((await autumn.getCustomer(org)).currency).toBe(expected);
+    }
+  });
+
   it('reads trial, paid, unpaid, cancelling and no plan', () => {
     const parse = (sub?: Record<string, unknown>) => planState(customer(sub ? [standard(sub)] : []) as never, now);
     expect(parse({})).toMatchObject({
@@ -525,7 +532,7 @@ describe('AutumnRepository', () => {
   const ready = (extra: Record<string, unknown> = {}) =>
     ({ organizationId: org, state: 'ready', status: 'trialing', ending: false, trialEndsAt: null, periodEnd: null, syncedAt: null, ...extra });
   const saved = (status: AutumnPlanState['status'], extra: Partial<AutumnPlanState> = {}): AutumnPlanState =>
-    ({ planId: status === 'none' ? null : 'standard', status, ending: status === 'canceling', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {}, ...extra });
+    ({ planId: status === 'none' ? null : 'standard', status, ending: status === 'canceling', startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {}, ...extra });
 
   it('never lets an older read of Autumn replace a newer one', async () => {
     const { repository, customers } = setup();
@@ -580,6 +587,19 @@ describe('AutumnRepository', () => {
   });
 
   // OURS (2026-12-23)
+  it('remembers when the latest plan started, also once it is gone', async () => {
+    const { repository, customers } = setup();
+    const held = table(customers, ready({ status: 'none' }));
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none' });
+    expect(await repository.save(org, saved('none'), at)).toMatchObject({ status: 'active', startedAt: at });
+    expect(held.row).toMatchObject({ status: 'none', planStartedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: at }), at)).toMatchObject({ status: 'none', startedAt: at });
+    // a second plan straight after the first
+    const next = new Date(now + day);
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toMatchObject({ status: 'active', startedAt: at });
+    expect(await repository.save(org, saved('active', { startedAt: next }), next)).toBeNull();
+  });
+
   it('also says when an unpaid plan is cancelled, though its status stays the same', async () => {
     const { repository, customers } = setup();
     const dates = { trialEndsAt: null, periodEnd: new Date(now + 20 * day) };
@@ -630,7 +650,7 @@ describe('AutumnRepository', () => {
   });
 
   it('reads a plan again a day on, or a minute after its trial or period ends if sooner', () => {
-    const plan = { planId: 'standard', status: 'trialing', ending: false, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    const plan = { planId: 'standard', status: 'trialing', ending: false, startedAt: null, trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     const hour = 60 * 60_000;
     expect(nextCheck(plan, at)).toEqual(new Date(now + day));
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now + hour) }, at)).toEqual(new Date(now + hour + 60_000));
