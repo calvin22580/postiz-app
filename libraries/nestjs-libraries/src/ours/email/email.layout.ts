@@ -31,14 +31,16 @@ const UI = `'Instrument Sans', Arial, Helvetica, sans-serif`;
 export const brandColour = (env: NodeJS.ProcessEnv = process.env) =>
   HEX.test(env.NEXT_PUBLIC_BRAND_COLOUR || '') ? (env.NEXT_PUBLIC_BRAND_COLOUR as string) : '#6B3BFF';
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const companyLine = (company = COMPANY) =>
   `${company.companyName}. Registered in ${company.jurisdiction}, company number ${company.companyNumber}. Registered office: ${company.registeredAddress}.`;
 
 export const oursEmailLayout = (
-  email: { subject: string; html: string; settingsUrl: string },
+  // footer: ready-made HTML in place of the notification preferences line,
+  // for an email the account settings don't control
+  email: { subject: string; html: string; settingsUrl: string; footer?: string },
   env: NodeJS.ProcessEnv = process.env
 ): string | null => {
   if (env.OURS_EMAIL_LAYOUT === 'upstream') {
@@ -82,7 +84,7 @@ export const oursEmailLayout = (
         <tr>
           <td style="padding:20px 28px 28px;">
             <div style="border-top:1px solid ${LINE};padding-top:16px;font-family:${UI};font-size:12px;line-height:1.6;color:${MUTED};">
-              You can change your notification preferences in your <a href="${escapeHtml(email.settingsUrl)}" style="color:${violet};">account settings</a>.<br>
+              ${email.footer ?? `You can change your notification preferences in your <a href="${escapeHtml(email.settingsUrl)}" style="color:${violet};">account settings</a>.`}<br>
               ${name} is a service of ${escapeHtml(companyLine())}
             </div>
           </td>
