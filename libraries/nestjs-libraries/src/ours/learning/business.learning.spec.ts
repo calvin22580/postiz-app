@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { eachOnce, enough, factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, factKey, groundFacts, isShut, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
@@ -99,14 +99,31 @@ describe('facts from a website', () => {
     expect(ends('Closed from 14 to 19 December')).toBe('over');
     expect(ends('We reopen on 4 January after closing on 23 December')).toBe('2027-01-04');
     expect(ends('Not taking orders until 2 January 2027')).toBe('2027-01-02');
-    // with only a month, it is until that month is over
-    ['Closed for Christmas from 24 December and back in January', 'Closed on 24 December and back in the new year', 'Fully booked for commissions until January 2027'].forEach((value) =>
-      expect([value, ends(value)]).toEqual([value, '2027-01-31'])
-    );
+    // with only a month or a year, it is until that is over
+    [
+      ['Closed for Christmas from 24 December and back in January', '2027-01-31'],
+      ['Closed on 24 December and back in the new year', '2027-01-31'],
+      ['Fully booked for commissions until January 2027', '2027-01-31'],
+      ['Fully booked until June', '2027-06-30'],
+      ['Fully booked for weddings until December 2027', '2027-12-31'],
+      ['Fully booked for weddings in 2027', '2027-12-31'],
+      ['Booked up until 2028', '2028-01-31'],
+      ['Reopening in March after closing in January', '2027-03-31'],
+      ['We reopen in late February after our January break', '2027-02-28'],
+      // a day in that month says it better, and so does a later one
+      ['Closed for Christmas and New Year, reopening Monday 4th January', '2027-01-04'],
+      ['Closed for Christmas and New Year from 24 December to 3 January', '2027-01-03'],
+      ['March House café is closed until 5 January', '2027-01-05'],
+      ['We closed our Bath shop in May 2024', 'over'],
+      ['Closed for a refit and back in November', 'over'],
+    ].forEach(([value, day]) => expect([value, ends(value)]).toEqual([value, day]));
+    // written in a post, that is still to come
+    expect(ends('Fully booked until August', { kind: 'post', publishedOn: '2026-11-20' })).toBe('2027-08-31');
     // when it only says when that starts, it is news like any other
     [
       'Fully booked for commissions',
       'We closed our market stall in November',
+      'May be closed on Mondays in the holidays',
       'From 5 January we are closed on Mondays',
       'From 5 January we deliver to the old town',
       'Our winter blend is back in stock since Thursday 3 December',
@@ -114,6 +131,10 @@ describe('facts from a website', () => {
   });
 
   it('puts first that the business is shut, wherever it is said', () => {
+    ['Back on 14 January', 'Back on the 4th', 'Booked up until March', 'Our diary is full', 'Not currently taking on new work', 'Not accepting new commissions'].forEach((value) =>
+      expect([value, isShut({ category: 'news', value })]).toEqual([value, true])
+    );
+    expect(isShut({ category: 'news', value: 'Our winter blend is back in stock' })).toBe(false);
     const lines = Array.from({ length: 170 }, (_, i) => `Blend ${i} is back in stock.`);
     const shut = 'We are away until 4 January.';
     const at = (text: string, n: number) => ({ url: `https://a.example/${n}`, text });
@@ -487,6 +508,9 @@ describe('the facts bank', () => {
     expect(await learned('2027-01-01')).toEqual([shut, 'Dogs are welcome']);
     expect(await learned('2027-01-08')).toEqual([`${shut} (only until 7 January 2027)`, 'Dogs are welcome']);
     expect(await learned(null)).toEqual(['Dogs are welcome']);
+    // but not a day that we gave it
+    const ours = bank([stored({ id: 'b', status: 'confirmed', category: 'news', value: 'Back in January', quote: 'Back in January', trueUntil: '2027-01-31' })]);
+    expect(await values(ours.service, '2027-02-05')).toContain('Back in January');
     vi.setSystemTime(new Date('2027-01-08T09:00:00Z'));
     expect(await learned('2027-01-15')).toEqual(['Dogs are welcome']);
   });

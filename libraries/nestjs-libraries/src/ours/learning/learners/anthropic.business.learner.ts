@@ -137,7 +137,7 @@ How to choose:
 4. List each fact once, even when several pages say it. When two pages give a different price, date or time for the same thing, list both, so that the owner can say which is right. A page with little to say gets no facts. The most useful first, and at most eight from one page, or fifteen from a long menu, price list or range.
 5. For an event, a class or a workshop, say when it is, and for anything people buy or book, how to, if the page does ("online", "at the shop"). Leave out phone numbers and email addresses, which we have already.
 6. A page about one town usually describes what the business does everywhere. Name the town only for something the page says is different there.
-7. Each page shows its kind and, for posts, the day it was published. A post is a snapshot. Leave out offers, events and news that are over, on any kind of page. News more than two months old is over too: go by the day beside it when the page lists several.
+7. Each page shows its kind and, for posts, the day it was published. A post is a snapshot. Leave out offers, events and news that are over, on any kind of page. News more than two months old is over too, unless what it says is still to come, such as "fully booked until March": go by the day beside it when the page lists several.
 
 ${UNTRUSTED}`;
 

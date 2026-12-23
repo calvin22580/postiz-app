@@ -108,8 +108,10 @@ const NEWS_DAYS = 60;
 // "Closed for Christmas", "back in January", "not taking orders": a post
 // written without it sends people to a shut door. "Back in stock" isn't that.
 const SHUT = new RegExp(
-  '\\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|away (?:until|till|from)|on holiday|offline|fully booked|not taking (?:(?:any|new|on|more) )*(?:orders|bookings|commissions|work)|' +
-    `back (?:on|in|from) (?:(?:the )?(?:\\d|new year)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|${MONTH}))\\b`,
+  '\\b(?:clos(?:ed|es|ing|ure)|re-?opens?|re-?opening|away (?:until|till|from)|on holiday|offline|' +
+    '(?:fully )?booked (?:up|solid)|fully booked|(?:diary|calendar|books?) (?:is|are) (?:now |currently )?full|' +
+    'not (?:currently |now )?(?:taking|accepting) (?:(?:any|new|on|more|further) )*(?:orders|bookings|commissions|clients|customers|projects|work)|' +
+    `back (?:on|in|from) (?:(?:the )?(?:\\d+(?:st|nd|rd|th)?|new year)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|${MONTH}))\\b`,
   'i'
 );
 export const isShut = (f: { category?: string; value?: string; trueUntil?: string | null }) =>
@@ -140,18 +142,46 @@ const namedDay = (value: string, publishedOn: string | undefined, now: Date) => 
     .sort()
     .pop();
 };
-// "closed on 24 December and back in January" doesn't say on which day, so it
-// is true until that month is over. "Closed in November", read in December, is
-// about the last one.
-const LOOSE_MONTH = new RegExp(`\\b(?:new year|${MONTH})\\b`, 'gi');
-const looseMonthEnds = (value: string, publishedOn: string | undefined, now: Date) => {
-  const month = (value.replace(DAY_AND_MONTH, ' ').match(LOOSE_MONTH) || []).filter((m) => /^[A-Z]|new year/.test(m)).pop();
-  if (!month) return undefined;
+// A month, a year or "the new year" with no day: "back in January", "fully
+// booked for 2027". It is true until that is over. "March House" isn't one.
+const LOOSE = new RegExp(
+  '(?:\\b(until|till?|to|(?:back|again|return(?:s|ing)?|(?:re-?)?open(?:s|ing)?) (?:in|from)|in|for|during|over|and) ' +
+    '(?:the )?(?:(?:early|mid|late|(?:start|beginning|middle|end) of)[ -](?:the )?)?)?' +
+    `\\b(?:(new year)|${MONTH}(?:,?\\s+(\\d{4}))?|(20\\d{2}))\\b`,
+  'gi'
+);
+const looseEnd = (value: string, publishedOn: string | undefined, now: Date) => {
   const from = dayjs(publishedOn || today(now));
-  const start = from.startOf('year').month(/^new/i.test(month) ? 0 : monthNumber(month) - 1);
-  const ends = (start.endOf('month').isBefore(from) ? start.add(1, 'year') : start).endOf('month');
-  return ends.diff(from, 'month') < 6 ? ends.format('YYYY-MM-DD') : undefined;
+  return [...value.replace(DAY_AND_MONTH, ' ').matchAll(LOOSE)]
+    .filter(([, link, newYear, month]) => newYear || (link && (!month || /^[A-Z]/.test(month))))
+    .flatMap(([, link, , month, monthYear, onlyYear]) => {
+      const ahead = !link || !/^(?:in|for|during|over|and)$/i.test(link);
+      const endOf = (year: number) =>
+        dayjs(new Date(year, month ? monthNumber(month) - 1 : onlyYear && !ahead ? 11 : 0, 1)).endOf('month');
+      if (monthYear || onlyYear) return endOf(Number(monthYear || onlyYear));
+      const next = endOf(from.year() + (endOf(from.year()).isBefore(from) ? 1 : 0));
+      // A page still says "back in January" soon after it: that is over.
+      // "Closed in November" may be about the last one, so it tells us nothing.
+      const last = endOf(next.year() - 1);
+      if (ahead) return !publishedOn && from.diff(last, 'month') < 3 ? last : next;
+      return next.diff(from, 'month') < 6 ? next : [];
+    })
+    .map((d) => d.format('YYYY-MM-DD'))
+    .sort()
+    .pop();
 };
+
+// Whether its last day is one the business or its owner gave, and not ours: a
+// post may only name the day in the first case. "Reopens on 4 January" can be
+// true until the 3rd.
+export const saysLastDay = (f: { value: string; quote: string | null; trueUntil: string | null }) =>
+  !f.quote ||
+  [...`${f.value} ${f.quote}`.matchAll(DAY_AND_MONTH)].some((m) =>
+    [0, 1].some((n) => {
+      const day = dayjs(f.trueUntil).add(n, 'day');
+      return day.date() === Number(m[1] || m[5]) && day.month() === monthNumber(m[2] || m[4]) - 1;
+    })
+  );
 
 // The last day of an event or of news, when the page gives none. An event is
 // over after the day it names. So is news that the business is shut, when it
@@ -163,7 +193,11 @@ const endsBy = (category: string | undefined, value: string, page: SitePage | un
   const day = namedDay(value, page?.publishedOn, now);
   const passes = dayjs(page?.publishedOn || today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD');
   if (category === 'event') return day || (page?.kind === 'post' ? passes : undefined);
-  if (isShut({ category, value })) return looseMonthEnds(value, page?.publishedOn, now) || day || passes;
+  if (isShut({ category, value })) {
+    // the later of the two. A day in that same month says it better.
+    const loose = looseEnd(value, page?.publishedOn, now);
+    return loose && (!day || day.slice(0, 7) < loose.slice(0, 7)) ? loose : day || passes;
+  }
   return day && day >= today(now) && day < passes ? day : passes;
 };
 

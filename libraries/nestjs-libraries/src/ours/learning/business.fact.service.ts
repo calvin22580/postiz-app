@@ -12,6 +12,7 @@ import {
   isShut,
   needsOwnYes,
   repeatsFact,
+  saysLastDay,
   similarFacts,
   today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -125,15 +126,16 @@ export class BusinessFactService {
   // has since told us are wrong, and the learned ones they said yes to.
   // goodUntil is the last day the post is for, so an offer that ends before
   // it isn't used. That the business is shut is, first of all and with its last
-  // day: posts for the days before it need to know. Null is for writing that
-  // stays up, such as a blog post: it gets nothing that ends. While learning is
-  // off, or if this fails, posts are written from the profile alone.
+  // day when it gave one: posts for the days before it need to know. Null is
+  // for writing that stays up, such as a blog post: it gets nothing that ends.
+  // While learning is off, or if this fails, posts are written from the profile
+  // alone.
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
       const ended = (f: StoredFact) => (goodUntil ? over(f, isShut(f) ? today() : goodUntil) : !!f.trueUntil);
       const said = (f: StoredFact) =>
-        goodUntil && over(f, goodUntil) ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
+        goodUntil && over(f, goodUntil) && saysLastDay(f) ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
       const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
       const confirmed = facts.filter((f) => f.status === 'confirmed');
       // turned down, changed or ended, and what they didn't pick of two
