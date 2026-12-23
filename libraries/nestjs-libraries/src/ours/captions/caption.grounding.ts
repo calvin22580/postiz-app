@@ -41,6 +41,7 @@ const CLAIM_WORDS = [
   'deal',
   'deals',
   'voucher',
+  'vouchers',
   'cheapest',
   'cheap',
   'award',
@@ -64,6 +65,11 @@ const CLAIM_WORDS = [
   'five-star',
 ];
 
+// "Gift vouchers" in the profile support "a voucher" in a post. The other
+// words stay as written: "we deal with all makes" is no deal, and "shortlisted
+// for two awards" is no award.
+const VOUCHER = /^vouchers?$/;
+
 // "Offer" is a claim only as a noun ("a special offer", "on offer", "offer
 // ends Friday"). As a verb it is how businesses describe what they do ("we
 // offer puncture repairs"), so that use is allowed.
@@ -71,6 +77,8 @@ const OFFER_CLAIM = /\b(?:an|this|our|special|limited|exclusive|introductory|sea
 
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 const lower = (s: string) => s.toLowerCase();
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const claimWord = (pattern: string) => new RegExp(`(^|[^a-z])${pattern}([^a-z]|$)`);
 const trimPunctuation = (s: string) => s.replace(/[.,;:!?)\]}'"’]+$/, '');
 
 // Every specific detail in the text that the facts do not support.
@@ -107,14 +115,13 @@ export const unsupportedDetails = (text: string, facts: Pick<CaptionFact, 'value
   }
   const words = lower(text);
   for (const w of CLAIM_WORDS) {
-    const re = new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`);
-    if (re.test(words) && !re.test(factText)) problems.push(w);
+    const re = claimWord(escapeRegExp(w));
+    const inFacts = VOUCHER.test(w) ? claimWord('vouchers?') : re;
+    if (re.test(words) && !inFacts.test(factText)) problems.push(w);
   }
   if (OFFER_CLAIM.test(words) && !OFFER_CLAIM.test(factText)) problems.push('offer');
   return problems;
 };
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Milestone 6: the text with the names and dates of the UK dates it cites
 // taken out ("Black Friday", "Friday 27 November", "27/11"), so the rest can

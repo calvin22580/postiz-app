@@ -12,6 +12,7 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 // plain .mjs build helper (ours/site has no TypeScript build)
 import { pageBody } from './legal.mjs';
+import { site } from './site';
 
 const PUBLIC = join(__dirname, '..', 'public');
 const committed = (dir: string) => readFileSync(join(PUBLIC, dir, 'index.html'), 'utf8');
@@ -71,16 +72,16 @@ describe('kanosena.com legal pages', () => {
   // every business starts on the app's 14-day trial, so no page may promise
   // early access is free with no end date
   it('every page describes the same 14-day free trial', () => {
-    const pages = [
-      readFileSync(join(PUBLIC, 'index.html'), 'utf8'),
-      committed('about'),
-      committed('terms'),
-      committed('social-media-for/tradespeople'),
-    ];
-    for (const html of pages) {
+    const open = site('open');
+    for (const dir of ['', 'about', 'terms', 'social-media-for/tradespeople']) {
+      const html = readFileSync(join(open, dir, 'index.html'), 'utf8');
       expect(html).toMatch(/14-day free trial|free trial of 14 days/);
-      expect(html).not.toMatch(/free for our first businesses|free during early access|while we test/i);
+      for (const page of [html, committed(dir)]) {
+        expect(page).not.toMatch(/free for our first businesses|free during early access|while we test/i);
+      }
     }
+    // before sign-up opens, the homepage says what an invitation comes with
+    expect(readFileSync(join(site('invitation'), 'index.html'), 'utf8')).toContain('An invitation comes with a 14-day trial');
   });
 
   it('terms section 8 matches the no-card trial launch without placeholder payment or plan-page claims', () => {

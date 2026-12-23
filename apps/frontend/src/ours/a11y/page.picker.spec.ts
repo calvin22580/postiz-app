@@ -17,21 +17,24 @@ const pages = ['Ely Bakery', 'Ely Bakery Cafe'].map((name, id) => ({
 const save = vi.fn(async () => undefined);
 const show = (props: { allowMultiple?: boolean; maxNew?: number }) =>
   render(h(FacebookContinue, { onSave: save, existingId: [], connectedIds: [], initialData: pages, ...props }));
+// waits: the first render is empty until the translations are read
+const shown = (role: string) =>
+  Promise.all(pages.map((page) => screen.findByRole(role, { name: new RegExp(`${page.name}$`) })));
 
 afterEach(cleanup);
 
-it('chooses one page with Enter or Space, as a button that is pressed or not', () => {
+it('chooses one page with Enter or Space, as a button that is pressed or not', async () => {
   show({});
-  const [first, second] = pages.map((page) => screen.getByRole('button', { name: new RegExp(`${page.name}$`) }));
+  const [first, second] = await shown('button');
   fireEvent.keyDown(first, { key: 'Enter' });
   expect(first.getAttribute('aria-pressed')).toBe('true');
   fireEvent.keyDown(second, { key: ' ' });
   expect([first, second].map((page) => page.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
 });
 
-it('ticks several pages where the plan has room, and skips the rest', () => {
+it('ticks several pages where the plan has room, and skips the rest', async () => {
   show({ allowMultiple: true, maxNew: 1 });
-  const [first, second] = pages.map((page) => screen.getByRole('checkbox', { name: new RegExp(`${page.name}$`) }));
+  const [first, second] = await shown('checkbox');
   fireEvent.keyDown(first, { key: ' ' });
   expect(first.getAttribute('aria-checked')).toBe('true');
   expect(second.getAttribute('aria-disabled')).toBe('true');

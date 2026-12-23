@@ -20,7 +20,7 @@ import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
 import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { TrialRegistration } from './trial.registration';
-import { trialTakesCard } from './trial.sign.up';
+import { trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -140,10 +140,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The page as Next calls it, with the address's query.
+const openTrial = (from?: string) => TrialPage({ searchParams: Promise.resolve(from ? { from } : {}) });
+
 describe('flag gating for /auth/trial and /auth', () => {
   it('calls notFound on /auth/trial unless all three server flags are strictly true', async () => {
     enablePublicTrials();
-    render(await TrialPage());
+    render(await openTrial());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
@@ -155,7 +158,7 @@ describe('flag gating for /auth/trial and /auth', () => {
       for (const value of [undefined, '', 'false', '1', 'TRUE']) {
         enablePublicTrials();
         vi.stubEnv(flag, value);
-        await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
+        await expect(openTrial()).rejects.toThrow('NEXT_NOT_FOUND');
       }
     }
   });
@@ -721,6 +724,55 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(trialTakesCard({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
     expect(trialTakesCard({ OURS_BILLING_MODE: 'stripe' })).toBe(false);
     expect(trialTakesCard({})).toBe(false);
+  });
+
+  // OURS (2026-12-22): the label in the link they followed.
+  it('takes a sign-up source from our own list only, and only while it is on', () => {
+    const on = { OURS_SIGNUP_SOURCE: 'true' };
+    expect(trialSource('trade-roofers', on)).toBe('trade-roofers');
+    for (const from of ['owner@example.invalid', '', undefined, ['home', 'about'], 'HOME']) {
+      expect(trialSource(from, on)).toBe('unknown');
+    }
+    expect(trialSource('home', { OURS_SIGNUP_SOURCE: 'false' })).toBeUndefined();
+    expect(trialSource('home', {})).toBeUndefined();
+  });
+
+  it('passes the source from the address to the form', async () => {
+    enablePublicTrials();
+    const source = async () => (await openTrial('home')).type({ from: 'home' }).props.source;
+    expect(await source()).toBeUndefined();
+    vi.stubEnv('OURS_SIGNUP_SOURCE', 'true');
+    expect((await openTrial('home')).props.from).toBe('home');
+    expect(await source()).toBe('home');
+  });
+
+  it.each([['home'], [undefined]])('sends the source %s once, with the account, and keeps it nowhere', async (source) => {
+    window.history.replaceState(null, '', '/auth/trial?from=home');
+    const local = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, removeItem: vi.fn(), setItem: local });
+    const session = vi.spyOn(Storage.prototype, 'setItem');
+    const cookie = vi.spyOn(document, 'cookie', 'set');
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+    render(createElement(TrialRegistration, { source }));
+    expect(window.location.search).toBe('');
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    const [start, complete] = mock.fetch.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(start).toEqual({ email: 'owner@example.invalid' });
+    expect(complete).toEqual({
+      email: 'owner@example.invalid', code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password',
+      ...(source ? { from: source } : {}),
+    });
+    expect(screen.getByTestId('trial-created')).toBeTruthy();
+    for (const write of [local, session, cookie]) expect(write).not.toHaveBeenCalled();
   });
 
   it('scrubs ad click parameters and returnUrl from URL and localStorage on mount without sending them', () => {

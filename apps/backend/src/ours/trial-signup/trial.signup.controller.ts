@@ -56,7 +56,7 @@ export class TrialSignupController {
     @Req() req: Request, @Body() body: TrialCompleteDto,
     @RealIP() ip: string, @UserAgent() userAgent: string
   ) {
-    checkRequest(req, ['email', 'code', 'company', 'password']);
+    checkRequest(req, ['email', 'code', 'company', 'password', 'from']);
     checkTrialSignedOut(req, this.auth);
     return this.service.complete(body, ip, userAgent);
   }

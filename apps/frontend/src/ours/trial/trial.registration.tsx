@@ -44,7 +44,7 @@ type SubmitError = {
 async function postTrial<T>(
   send: ReturnType<typeof useFetch>,
   path: '/auth/trial' | '/auth/trial/complete',
-  payload: TrialStartPayload | TrialCompleteFormValues,
+  payload: TrialStartPayload | (TrialCompleteFormValues & { from?: string }),
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController();
@@ -101,7 +101,9 @@ const serverSnapshot = () => false;
 
 // OURS (2026-12-17): a returning recipient can enter a code without spending another send.
 // takesCard (2026-12-22): the free trial starts on the plan page, with a card.
-export function TrialRegistration({ takesCard = false }: { takesCard?: boolean }) {
+// source (2026-12-22): which page or advert they came from, sent once with the
+// account details and kept nowhere in the browser. Undefined while that is off.
+export function TrialRegistration({ takesCard = false, source }: { takesCard?: boolean; source?: string }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -401,7 +403,7 @@ export function TrialRegistration({ takesCard = false }: { takesCard?: boolean }
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        validation.payload,
+        source ? { ...validation.payload, from: source } : validation.payload,
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
