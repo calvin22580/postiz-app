@@ -1,4 +1,4 @@
-// OURS (2026-12-16): first posts for the current public channels. All examples are fictional.
+// OURS (2026-12-23): first posts for the current public channels. All examples are fictional.
 import { SCHEDULE_PATH } from './basics.mjs';
 
 export const CHANNELS_PATH = '/channels/';
@@ -39,6 +39,22 @@ export const examples = {
       ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
     ],
   },
+  bluesky: {
+    name: 'Bluesky',
+    title: 'Schedule your first Bluesky post',
+    description: 'Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.',
+    heading: 'Schedule a post for <span class="hl">Bluesky</span>',
+    intro: 'You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.',
+    business: 'Saltmarsh Books',
+    art: 'Three books in a stack beside a rainy window',
+    post: 'A reader asked for a book with weather in it. We pulled three off the shelf: one storm, one fog and one very long summer. What would you add to the pile?',
+    guide: 'Start a conversation',
+    steps: [
+      ['Make an app password', 'In Bluesky, go to Settings, Privacy and security, App passwords, and add one. Connect Bluesky in Kanosena with your handle and that password. You can delete it in Bluesky at any time.'],
+      ['Keep it short', 'Choose Create Post and select your Bluesky account. A post can hold up to 300 characters. If you add a picture, describe it for people who can’t see it.'],
+      ['Be there for the replies', 'A question works best when someone can answer. Pick a local time when you can look in on Bluesky. Check the account, then choose Schedule.'],
+    ],
+  },
   discord: {
     name: 'Discord',
     title: 'Schedule your first Discord server post',
@@ -72,6 +88,40 @@ export const examples = {
       ['Find the studio blog', 'Connect Tumblr in Kanosena and choose the blog you write for. If you also keep a personal blog, check the address as well as the title.'],
       ['Give the post a shape', 'Choose Create Post and select your blog. Try a short Title like “A lighter wing”. Put the story in the body. Leave Title empty if your opening line already does the job.'],
       ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you choose Schedule.'],
+    ],
+  },
+  wordpress: {
+    name: 'WordPress',
+    title: 'Schedule your first WordPress article',
+    description: 'Plan a helpful article for your own WordPress site. See a blind maker’s example, connect safely and choose a publishing time in Kanosena.',
+    heading: 'Schedule an article for <span class="hl">WordPress</span>',
+    intro: 'You’ll need your own WordPress site with an https:// address, and a WordPress username that can publish posts.',
+    business: 'Latch & Sill Blinds',
+    art: 'A tape measure stretched across a window with a blind',
+    subject: 'Measure this before you order a blind',
+    post: 'For a blind that sits inside the window recess, measure the width at the top, the middle and the bottom. Write down the smallest. Older walls are rarely straight.',
+    guide: 'Answer a question customers ask',
+    steps: [
+      ['Make an application password', 'In WordPress, go to Users, Profile, Application Passwords, and add one. Connect WordPress in Kanosena with your site’s address, your username and that password, not the one you sign in with.'],
+      ['Write the article', 'Choose Create Post and select your site. Open the site’s own tab to add a Title and a type, usually Posts. Choose Edit content there to place pictures among the words. Attached pictures aren’t published.'],
+      ['Check what goes live', 'The Status setting starts on Publish. Choose Draft if you’d like to finish the article in WordPress. Check the site and local time before you choose Schedule.'],
+    ],
+  },
+  listmonk: {
+    name: 'Listmonk',
+    title: 'Schedule your first Listmonk email',
+    description: 'Plan an email campaign for your own Listmonk server. See a potter’s example, set up a limited API user and choose a sending time in Kanosena.',
+    heading: 'Schedule an email with <span class="hl">Listmonk</span>',
+    intro: 'This one is for businesses that already run their own Listmonk newsletter server. You’ll need its https:// address and an API user.',
+    business: 'Fen Street Pottery',
+    art: 'A kiln beside three mugs with a green glaze',
+    subject: 'The green mugs are ready',
+    post: 'Our winter glaze came out greener than we planned, and we like it. The new mugs go on the shelf on Saturday morning. Come early if you’d like first pick.',
+    guide: 'Send news people asked for',
+    steps: [
+      ['Add an API user', 'In Listmonk, go to Admin, Users, and add a user of type API. Its role needs to read lists and templates, and to read, manage and send campaigns. Connect Listmonk in Kanosena with that username and token.'],
+      ['Write the email', 'Choose Create Post and select your server. Open its own tab to add a Subject and a short Preview, and to pick a list and a template. Choose Edit content there to place pictures among the words. Attached pictures aren’t sent.'],
+      ['Try it on yourself first', 'You can’t take an email back. Send one to a list with only you on it. Then check that everyone on your real list agreed to hear from you, check the local time and choose Schedule.'],
     ],
   },
 };

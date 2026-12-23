@@ -42,11 +42,12 @@ const channelPaths = available.map(channelPath);
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-21',
+  '/': '2026-12-23',
   '/sample-week/': '2026-12-16',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-16'])),
-  [ACCOUNTS_PATH]: '2026-12-21',
-  [UPDATES_PATH]: '2026-12-21',
+  ...Object.fromEntries(['bluesky', 'wordpress', 'listmonk'].map(icon => [channelPath({ icon }), '2026-12-23'])),
+  [ACCOUNTS_PATH]: '2026-12-23',
+  [UPDATES_PATH]: '2026-12-23',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-16'])),
   ...Object.fromEntries(Object.keys(industries).map(slug => [HUB_PATH + slug + '/', '2026-12-22'])),
   [AI_PATH]: '2026-12-16',

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180" fill="none" stroke="#121212" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+  <path fill="#6B3BFF" stroke="none" d="M0 0h480v180H0z"/>
+  <path fill="#FFE15A" d="M-6 140h492v46H-6z"/>
+  <path stroke-width="3" d="M30 160h40m300 6h62m-250 2h44"/>
+  <path fill="#FF806E" d="M60 146V74q0-54 66-54t66 54v72Z"/>
+  <path stroke-width="3" d="M62 66h22m84 0h22M60 94h18m96 0h18M60 121h18m96 0h18M106 22v16m40-16v16"/>
+  <path fill="#121212" d="M84 146V84q0-32 42-32t42 32v62Z"/>
+  <path fill="#FFA83E" stroke="none" d="M96 146V92q0-26 30-26t30 26v54Z"/>
+  <path fill="#FFF9DE" d="M106 108h36v26q0 12-12 12h-12q-12 0-12-12Z"/>
+  <defs><g id="mug">
+    <path d="M27-18h8q10 0 10 10T35 2h-8" stroke-width="5"/>
+    <path fill="#FFF9DE" d="M-29-32h58V8q0 16-16 16h-26q-16 0-16-16Z"/>
+    <path fill="#45CD87" d="M-29-32h58V-8q-7 10-14 0-8 14-15 2-8 10-15-2-7 9-14 0Z"/>
+    <path stroke="#fff" stroke-width="3" d="M-19-22v8"/>
+  </g></defs>
+  <use href="#mug" transform="translate(258 116)"/>
+  <use href="#mug" transform="translate(348 116)"/>
+  <use href="#mug" transform="translate(303 60)"/>
+  <path fill="#fff" stroke="none" d="m424 18 6 14 14 6-14 6-6 14-6-14-14-6 14-6ZM30 24l4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/>
+  <path stroke="#FFE15A" d="m226 40-12-8m18-6-4-14m140 24 12-8m-16-8 6-12"/>
+</svg>
