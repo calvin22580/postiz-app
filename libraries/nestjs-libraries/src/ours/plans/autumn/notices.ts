@@ -13,8 +13,8 @@ import { EU_VAT } from './countries';
 import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
-// three tries at a provider that answers
-const DELIVERY_TIMEOUT = 60_000;
+// The sweep waits for it. One still being sent when this runs out can go twice.
+const DELIVERY_TIMEOUT = 10_000;
 
 // sections: what follows in the email only
 // mail: the email says this instead of what the bell says
@@ -234,7 +234,7 @@ export class AutumnNotices {
   private async inTime<T>(sending: Promise<T>, limit: number) {
     let timer: NodeJS.Timeout | undefined;
     try {
-      return await Promise.race([sending, new Promise<never>((_, reject) => { timer = setTimeout(reject, limit); })]);
+      return await Promise.race([sending, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('It took too long')), limit); })]);
     } finally {
       clearTimeout(timer);
     }
