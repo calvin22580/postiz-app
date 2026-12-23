@@ -89,7 +89,7 @@ const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 // every page says accounts are by invitation, and the price, the trial and the
 // comparison guides stay out. At step D8 of ours/docs/go-live.md, change LIVE
 // to 'open' and build. The specs build both.
-const LIVE = 'invitation';
+const LIVE = 'open';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   out: { type: 'string', default: PUBLIC },
