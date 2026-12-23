@@ -101,7 +101,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
       if (!isSecured) {
         setCookie('auth', '', -10);
       }
-      window.location.href = '/';
+      window.location.href = '/auth/closed'; // OURS (2026-12-23): say the account is closed and what happened to scheduled posts
     } finally {
       setLoading(false);
     }

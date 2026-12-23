@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import DeleteAccount, { useConfirmDeleteAccount } from '@gitroom/frontend/components/settings/delete-account.component';
 import { DeletionBillingHelp, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
+import { AccountClosed } from '@gitroom/frontend/ours/account/account.closed';
 
 const { request, confirm, toast } = vi.hoisted(() => ({ request: vi.fn(), confirm: vi.fn(), toast: vi.fn() }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
@@ -167,6 +168,26 @@ describe('confirmation shared with the deletion-link page', () => {
     fireEvent.click(screen.getByText('Confirm'));
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
     expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+// QA R21-007
+describe('once the account is deleted', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lands on a page that says the account is closed and scheduled posts won’t go out', async () => {
+    const location = { href: 'https://app.test/settings' };
+    vi.stubGlobal('location', location);
+    request.mockImplementation(async (path: string) => (path === '/user/delete-account' ? new Response(null, { status: 201 }) : allowed()));
+    confirm.mockResolvedValue(true);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Account' }));
+    await vi.waitFor(() => expect(location.href).toBe('/auth/closed'));
+    expect(request).toHaveBeenCalledWith('/user/delete-account', { method: 'POST' });
+    cleanup();
+    render(createElement(AccountClosed));
+    expect(screen.getByRole('heading').textContent).toBe('Your account is closed');
+    expect(screen.getByTestId('account-closed').textContent).toContain('none of their scheduled posts will go out');
   });
 });
 
