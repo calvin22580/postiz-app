@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   channels: vi.fn(),
   memory: vi.fn(),
   features: vi.fn(),
+  featuresError: vi.fn(),
   brandKit: vi.fn(() => ({})),
   graphic: vi.fn((_props: { brandVersion: string | null }): null => null),
 }));
@@ -47,7 +48,7 @@ vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
 }));
-vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mocks.features() }) }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mocks.features(), error: mocks.featuresError() }) }));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
@@ -117,6 +118,7 @@ beforeEach(() => {
   mocks.serverFetch.mockReset();
   mocks.brandKit.mockReset().mockReturnValue({});
   mocks.features.mockReset().mockReturnValue({ weeklyPosts: true });
+  mocks.featuresError.mockReset();
   mocks.graphic.mockClear();
   mocks.profile.mockReturnValue({
     data: { profile: { status: 'READY' } },
@@ -826,13 +828,13 @@ describe('graphic previews', () => {
 
 // OURS (2026-12-23): Standard covers scheduling the owner's own posts
 describe('on a plan without weekly posts', () => {
-  const show = (week: CaptionWeek | null) => {
-    mocks.features.mockReturnValue({ weeklyPosts: false });
+  const show = (week: CaptionWeek | null, features: { weeklyPosts: boolean } | null = { weeklyPosts: false }) => {
+    mocks.features.mockReturnValue(features ?? undefined);
     mocks.week.mockReturnValue({
       data: { organizationId: 'org-1', week, nextWeekStart: '2026-12-21' },
       error: undefined, isLoading: false, isValidating: false, mutate: vi.fn(),
     });
-    render(createElement(CaptionsPage));
+    return render(createElement(CaptionsPage));
   };
 
   it.each([
@@ -845,9 +847,21 @@ describe('on a plan without weekly posts', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('still shows a week written before, without offering the next one', () => {
+  it('still shows a week written before, without offering the next one or a new version', () => {
     show(makeWeek([makeCaption('c1', 'facebook', '2026-12-14')]));
     expect(screen.getByTestId('captions-heading').textContent).toContain('14/12/2026');
     expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(screen.getByTestId('caption-edit')).toBeTruthy();
+    expect(screen.queryByTestId('caption-rewrite')).toBeNull();
+  });
+
+  it('waits for the plan before offering anything, and hides nothing when that fails', () => {
+    const week = makeWeek([makeCaption('c1', 'facebook', '2026-12-07')], { weekStart: '2026-12-07' });
+    const view = show(week, null);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    mocks.featuresError.mockReturnValue(new Error('load failed'));
+    view.rerender(createElement(CaptionsPage));
+    expect(screen.getByRole('button', { name: 'Write next week’s posts' })).toBeTruthy();
+    expect(screen.getByTestId('caption-rewrite')).toBeTruthy();
   });
 });

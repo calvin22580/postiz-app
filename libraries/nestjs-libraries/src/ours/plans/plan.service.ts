@@ -447,6 +447,8 @@ export class PlanService {
   // the owner can use. Every page asks, so this only reads: unlike current(),
   // it never starts a trial or brings a workspace over to Autumn.
   async features(orgId: string) {
+    // the scheduler's test workspace only schedules, as in claimUnit()
+    if (selected(orgId)) return { weeklyPosts: false, websiteReads: false };
     if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
     // in Autumn, or brought over at the next plan check: Standard is the only
     // plan there

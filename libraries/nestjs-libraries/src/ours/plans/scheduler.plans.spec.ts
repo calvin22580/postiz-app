@@ -329,6 +329,12 @@ it('says which plans cover weekly posts and website reads, without starting a tr
   expect(await at('growth', { copy: {} })).toEqual(neither);
   // left where it is for a person to decide
   for (const plan of ['trial', 'growth']) expect(await at(plan)).toEqual(both);
+
+  // the scheduler's test workspace, whatever its plan
+  vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'org');
+  expect(await at('growth')).toEqual(neither);
+  vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'another');
+  expect(await at('growth')).toEqual(both);
 });
 
 it('uses the plan bought while the free trial was being started', async () => {

@@ -324,12 +324,15 @@ const OwnerStart: FC<{
 }> = ({ opened, writes, only }) => {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [direct, setDirect] = useState(false);
   const toggle = () => {
     setMounted(true);
     setOpen((was) => !was);
   };
-  // a form already opened keeps its place, and the words in it
-  if (only && !mounted) return <OwnerForm opened={opened} writes={writes} autoFocus={false} />;
+  // a form already shown keeps its place, and the words in it, if the plan
+  // changes meanwhile
+  if (only && !mounted && !direct) setDirect(true);
+  if (direct) return <OwnerForm opened={opened} writes={writes} autoFocus={false} />;
   return (
     <section className="flex flex-col gap-[12px] border-t border-newBorder pt-[24px]">
       <h2 className="text-[18px] font-[600]">No website, or we couldn’t read it?</h2>
@@ -631,7 +634,7 @@ const ReadyView: FC<{
           </button>
         )}
       </div>
-      {!read && websiteOpened && (
+      {covers.websiteReads && !read && websiteOpened && (
         <div
           id="ours-add-website"
           hidden={!addingWebsite}
@@ -717,7 +720,9 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     revalidateOnMount: false,
     poll: ready && !loadFailed && !switchedBusiness,
   });
-  const { data: features } = usePlanFeatures(orgId);
+  // Waits for the answer first; a failed read hides nothing.
+  const { data: features, error: featuresError } = usePlanFeatures(orgId);
+  const planPending = !!orgId && !features && !featuresError;
   const covers = {
     weeklyPosts: features?.weeklyPosts !== false,
     websiteReads: features?.websiteReads !== false,
@@ -856,7 +861,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  if (!ready || isLoading || !data) {
+  if (!ready || isLoading || !data || planPending) {
     return (
       <Shell>
         <LoadingState />

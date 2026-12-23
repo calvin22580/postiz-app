@@ -320,8 +320,11 @@ const Results: FC<{ data: PostResults; weeklyPosts: boolean }> = ({ data, weekly
 
 export const ResultsPage: FC = () => {
   const { data, error, mutate } = usePostResults();
-  // OURS (2026-12-23): Standard has no weekly posts, so none are offered here
-  const { data: features } = usePlanFeatures(useUser()?.orgId);
+  // OURS (2026-12-23): Standard has no weekly posts, so none are offered here.
+  // Waits for the answer first; a failed read hides nothing.
+  const orgId = useUser()?.orgId;
+  const { data: features, error: featuresError } = usePlanFeatures(orgId);
+  const planPending = !!orgId && !features && !featuresError;
 
   return (
     <Shell>
@@ -342,7 +345,7 @@ export const ResultsPage: FC = () => {
             Try again
           </button>
         </Notice>
-      ) : !data ? (
+      ) : !data || planPending ? (
         <div className="flex flex-col gap-[16px]" aria-busy="true">
           <div className="h-[120px] rounded-[18px] bg-newBgLineColor animate-pulse" />
           <div className="h-[220px] rounded-[18px] bg-newBgLineColor animate-pulse" />

@@ -35,9 +35,10 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
 }));
 const features = vi.hoisted(() => ({
   value: undefined as { weeklyPosts: boolean; websiteReads: boolean } | undefined,
+  error: undefined as Error | undefined,
 }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
-  usePlanFeatures: () => ({ data: features.value }),
+  usePlanFeatures: () => ({ data: features.value, error: features.error }),
 }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
@@ -104,6 +105,7 @@ beforeEach(() => {
   toast.mockReset();
   currentUser.value = { orgId: 'org-a' };
   features.value = { weeklyPosts: true, websiteReads: true };
+  features.error = undefined;
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
 
@@ -145,8 +147,43 @@ it.each([
   expect(request).toHaveBeenCalledOnce();
 });
 
+it('offers no start until the plan is known', async () => {
+  features.value = undefined;
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+  const view = renderPage();
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  await act(async () => {});
+  expect(screen.queryByTestId('profile-start')).toBeNull();
+  features.value = { weeklyPosts: true, websiteReads: true };
+  view.rerender(page());
+  expect(screen.getByTestId('profile-start')).toBeTruthy();
+});
+
+it('takes the website form away when the plan stops covering it', async () => {
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', makeProfile())));
+  const view = renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add my website' }));
+  expect(screen.getByTestId('profile-start')).toBeTruthy();
+  features.value = { weeklyPosts: false, websiteReads: false };
+  view.rerender(page());
+  expect(screen.queryByTestId('profile-start')).toBeNull();
+});
+
+it('keeps what the owner is typing when the plan changes to one that reads websites', async () => {
+  features.value = { weeklyPosts: false, websiteReads: false };
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+  const view = renderPage();
+  fireEvent.change(await screen.findByLabelText('Business name'), { target: { value: 'Ferry Lane Bakery' } });
+  features.value = { weeklyPosts: true, websiteReads: true };
+  view.rerender(page());
+  expect(screen.getByTestId('profile-start')).toBeTruthy();
+  expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('Ferry Lane Bakery');
+});
+
+// the first read of the plan failed, and a later one says what it covers
 it('keeps what the owner is typing when the plan is known only afterwards', async () => {
   features.value = undefined;
+  features.error = new Error('load failed');
   request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
   const view = renderPage();
   fireEvent.click(await screen.findByRole('button', { name: 'Enter my details instead' }));

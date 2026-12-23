@@ -130,6 +130,26 @@ describe('Back while the editor is open', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  it('asks nothing in an editor opened while the last one steps back, and Back still works there', async () => {
+    await open();
+    const step = vi.spyOn(history, 'back').mockImplementationOnce(() => {});
+    act(() => modals.closeAll());
+    await settle();
+    expect(step).toHaveBeenCalledTimes(1);
+    // the step is on its way when the next editor opens
+    await open();
+    await back();
+    expect(asked()).toBe(false);
+    expect(editor()).not.toBeNull();
+    expect(next).not.toHaveBeenCalled();
+    // and this one is the owner's
+    await back();
+    expect(asked()).toBe(true);
+    await answer('Yes');
+    await settle();
+    expect(history.state).toEqual({ page: 'calendar' });
+  });
+
   it('leaves the history alone when a new page opened as the editor closed', async () => {
     await open();
     act(() => modals.closeAll());
@@ -156,6 +176,39 @@ describe('reloading or closing the tab', () => {
     act(() => useLaunchStore.getState().reset());
     expect(reload()).toBe(false);
     write('', [{ id: 'm', path: '/photo.jpg' }]);
+    expect(reload()).toBe(true);
+  });
+
+  it('asks about a picture placed among the words', async () => {
+    await open();
+    write('<p></p>');
+    expect(reload()).toBe(false);
+    write('<img src="https://media.example.invalid/loaf.jpg" alt="A loaf">');
+    expect(reload()).toBe(true);
+  });
+
+  it('asks when a saved post has another picture among its words', async () => {
+    const post = (photo: string) => `<p>Our loaves</p><img src="https://media.example.invalid/${photo}.jpg">`;
+    write(post('loaf'));
+    await open({ saved: true });
+    expect(reload()).toBe(false);
+    act(() => useLaunchStore.getState().setGlobalValueText(0, post('roll')));
+    expect(reload()).toBe(true);
+  });
+
+  it("asks about a chosen channel's own words and media", async () => {
+    const integration = { id: 'page', name: 'Ferry Lane Bakery' } as any;
+    const own = (content: string, media: { id: string; path: string }[] = []) =>
+      act(() => {
+        useLaunchStore.getState().addOrRemoveSelectedIntegration(integration, {});
+        useLaunchStore.getState().addInternalValue(0, 'page', [{ id: '1', delay: 0, content, media }]);
+      });
+    await open();
+    own('<p>Only for our Page</p>');
+    expect(reload()).toBe(true);
+    act(() => useLaunchStore.getState().reset());
+    expect(reload()).toBe(false);
+    own('', [{ id: 'm', path: '/photo.jpg' }]);
     expect(reload()).toBe(true);
   });
 

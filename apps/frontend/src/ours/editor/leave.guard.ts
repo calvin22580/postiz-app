@@ -19,12 +19,14 @@ import { topLayer, topModal } from '@gitroom/frontend/ours/modal/modal.focus';
 const MARK = 'oursEditor';
 let guards = 0;
 
-// The words and media the open editor would save.
+// The words and media the open editor would save. Pictures can also sit among
+// the words, where a channel takes them (a blog), and those have no text.
 const written = () => {
   const { global, internal, selectedIntegrations } = useLaunchStore.getState();
-  const media = [...global, ...internal.flatMap((item) => item.integrationValue)]
-    .flatMap((value) => value.media ?? [])
-    .map((item) => item.path);
+  const media = [...global, ...internal.flatMap((item) => item.integrationValue)].flatMap((value) => [
+    ...(value.media ?? []).map((item) => item.path),
+    ...Array.from((value.content || '').matchAll(/<img\b[^>]*?\ssrc="([^"]*)"/gi), ([, src]) => src),
+  ]);
   return [unsavedText({ global, internal, selectedIntegrations }), ...media].join('\n');
 };
 
@@ -66,7 +68,20 @@ export const useOursLeaveGuard = ({ off, saved }: { off: boolean; saved: boolean
       // after anything else that happens as the editor closes: another editor
       // opening in its place keeps the entry, and a new page has its own
       setTimeout(() => {
-        if (!guards && window.history.state?.[MARK]) window.history.back();
+        if (guards || !window.history.state?.[MARK]) return;
+        // This step arrives a moment later. An editor opened by then uses the
+        // entry too, so it gets it back, and doesn't take our step for a press.
+        const onStep = (event: PopStateEvent) => {
+          stop();
+          if (!guards) return;
+          event.stopImmediatePropagation();
+          window.history.pushState(entry, '', href);
+        };
+        const stop = () => window.removeEventListener('popstate', onStep, true);
+        window.addEventListener('popstate', onStep, true);
+        // a step the browser dropped never arrives
+        setTimeout(stop, 1000);
+        window.history.back();
       });
     };
   }, []);
