@@ -51,7 +51,8 @@ export const standardPrice = (currency: string) => {
   }).format(STANDARD_MONTHLY_MINOR / 100) + (vatRegistered ? ' + VAT' : '');
 };
 
-export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
+export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
+export const planPage = () => appPage('/plan');
 
 // OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
 // first: it is the first one, at the end of the free trial. The price has
