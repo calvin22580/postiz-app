@@ -172,8 +172,11 @@ without asking.
 2. With the new image already uploaded, back to back: delete
    `OURS_STANDARD_LOCK_TEST`; store the **live** `AUTUMN_SECRET_KEY`
    (`am_sk_live_`), `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY`,
-   `OURS_STRIPE_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`. Calvin pastes the
-   values, and nothing is saved to a file. Billing is off until step 3 has
+   `OURS_STRIPE_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`. The release
+   script `swap-secrets.mjs live` does all of it in one change and one restart;
+   Calvin pastes the values, hidden, and nothing is saved to a file. The two
+   webhook secrets look alike and it can't tell them apart: a swap shows as
+   refused notices in Autumn and Stripe. Billing is off until step 3 has
    changed over, by design.
 3. **Deploy `autumn-live`**: `OURS_BILLING_MODE=autumn`,
    `OURS_SCHEDULER_STANDARD_MODE` removed, `OURS_AUTUMN_ALLOW_LIVE=true`,
@@ -298,7 +301,8 @@ Watch daily for the first week:
    D8 was, with the output of `node ours/site/build-pages.mjs`.
 5. In one window, back to back: delete `AUTUMN_SECRET_KEY`,
    `OURS_AUTUMN_WEBHOOK_SECRET` and `OURS_AUTUMN_LOCK_LIVE`; store the Stripe
-   **test** key and webhook secret the site used before C (B5), and `OURS_STANDARD_LOCK_TEST`. Then
+   **test** key and webhook secret the site used before C (B5), and
+   `OURS_STANDARD_LOCK_TEST` (`swap-secrets.mjs back` does all of it). Then
    `pnpm run deploy`. It prints `standard-recognise`. If the terms or
    the wording were published, deploy kanosena.com too.
 6. After the change-over, clear `ours_autumn_customer`, `ours_usage_outbox` and
