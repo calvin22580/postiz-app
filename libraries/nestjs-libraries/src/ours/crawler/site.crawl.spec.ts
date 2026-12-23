@@ -2,6 +2,7 @@
 // a sitemap, a blog, reviews and one page that needs JavaScript.
 import { describe, expect, it, vi } from 'vitest';
 import { cleanHtml, pageDate, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   dropRepeatedLines,
@@ -428,6 +429,9 @@ describe('reading a whole site', () => {
   it("leaves a site alone when its robots.txt says so, and says when the homepage won't open", async () => {
     await expect(read({ fetchImpl: blogFetch({ '/robots.txt': 'User-agent: *\nDisallow: /' }) })).rejects.toThrow(/robots\.txt/);
     await expect(read({ fetchImpl: blogFetch({ '/': null }) })).rejects.toThrow(/could not open your homepage/);
+    const unread = vi.spyOn(PageCleaner.prototype, 'clean').mockRejectedValue(new Error('too much to read'));
+    await expect(read()).rejects.toThrow(/opened, but we could not read it/);
+    unread.mockRestore();
     const refused = async (url: string) => (url.endsWith('.txt') ? blogFetch()(url) : new Response('no', { status: 403 }));
     await expect(read({ fetchImpl: refused })).rejects.toThrow(/turned our reader away/);
   });

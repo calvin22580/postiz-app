@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
+import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 
@@ -71,4 +72,29 @@ describe('reading pages outside the app’s own thread', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(await thread()).not.toBe(first);
   });
+
+  it('reads a real page in the real thread', async () => {
+    // beside the packages it needs, as in the app
+    const cache = resolve('node_modules/.cache');
+    mkdirSync(cache, { recursive: true });
+    const outDir = mkdtempSync(join(cache, 'page-cleaner-'));
+    try {
+      await build({
+        configFile: false,
+        logLevel: 'silent',
+        resolve: { alias: [{ find: /^@gitroom\/nestjs-libraries\/(.*)$/, replacement: `${resolve('libraries/nestjs-libraries/src')}/$1` }] },
+        build: {
+          ssr: join(__dirname, 'page.cleaner.worker.ts'),
+          outDir,
+          rollupOptions: { output: { format: 'cjs', entryFileNames: 'worker.cjs' } },
+        },
+      });
+      const html = '<title>Bakery</title><p>We bake bread.</p><a href="mailto:50%off@bakery.example">Write to us</a>';
+      const cleaner = new PageCleaner(join(outDir, 'worker.cjs'));
+      expect(await cleaner.clean(html, url)).toEqual(await new PageCleaner(join(folder, 'missing.js')).clean(html, url));
+      expect((await cleaner.clean(html, url)).text).toContain('Write to us (50%off@bakery.example)');
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

@@ -13,6 +13,8 @@ import type { CleanAnswer, PageToClean } from '@gitroom/nestjs-libraries/ours/cr
 // Only there once the app is built. Tests and scripts do without it.
 const WORKER_FILE = join(__dirname, 'page.cleaner.worker.js');
 const LIMIT_MS = 20_000;
+// Not for a thread of an app that was itself started with
+// --max-old-space-size: Node then gives the thread that limit instead.
 const MEMORY_MB = 512;
 const IDLE_MS = 60_000;
 
@@ -24,7 +26,11 @@ export class PageCleaner {
   private _turn: Promise<unknown> = Promise.resolve();
   private _idle?: NodeJS.Timeout;
 
-  constructor(private _file = WORKER_FILE, private _limitMs = LIMIT_MS, private _idleMs = IDLE_MS) {}
+  constructor(private _file = WORKER_FILE, private _limitMs = LIMIT_MS, private _idleMs = IDLE_MS) {
+    if (process.env.NODE_ENV === 'production' && !existsSync(_file)) {
+      this._logger.error(`${_file} is missing, so everyone waits while a page is read`);
+    }
+  }
 
   async clean(html: string, url: string, options: CleanOptions = {}): Promise<CleanedPage> {
     if (!existsSync(this._file)) return cleanHtml(html, url, options);

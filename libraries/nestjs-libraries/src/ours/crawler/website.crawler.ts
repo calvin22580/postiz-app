@@ -3,7 +3,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { CleanOptions, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
@@ -110,6 +110,7 @@ const ROBOTS = 'robots.txt';
 const NOT_OPENED = 'We could not open your homepage. Please check the address and try again.';
 const NO_WORDS =
   'We opened your website but found hardly any words on it. Some websites only show them once a browser has run the page, and our reader can’t see those. You can tell us about your business yourself instead.';
+const NOT_READ = 'Your homepage opened, but we could not read it. You can tell us about your business yourself instead.';
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -216,6 +217,16 @@ export class WebsiteCrawler {
     return { allowPrivate, fetchImpl, robots };
   }
 
+  private async clean(html: string, url: string, options?: CleanOptions) {
+    try {
+      return await this._cleaner.clean(html, url, options);
+    } catch (e) {
+      const { host, pathname } = new URL(url);
+      this._logger.warn(`Could not read ${host}${pathname} (${html.length} characters): ${(e as Error).message}`);
+      throw new CrawlError(NOT_READ);
+    }
+  }
+
   async crawl(start: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
     const maxExtra = options.maxExtraPages ?? MAX_EXTRA_PAGES;
     const { allowPrivate, fetchImpl, robots } = await this.begin(start, options);
@@ -232,9 +243,7 @@ export class WebsiteCrawler {
       }
     );
     const homeUrl = new URL(home.finalUrl);
-    const homeClean = await this._cleaner.clean(home.html, home.finalUrl).catch(() => {
-      throw new CrawlError(NOT_OPENED);
-    });
+    const homeClean = await this.clean(home.html, home.finalUrl);
     const pages: CrawledPage[] = [
       {
         url: canonical(homeUrl),
@@ -267,7 +276,7 @@ export class WebsiteCrawler {
         }
         const key = canonical(finalUrl);
         if (pages.some((p) => p.url === key)) continue;
-        const clean = await this._cleaner.clean(page.html, page.finalUrl);
+        const clean = await this.clean(page.html, page.finalUrl);
         pages.push({
           url: key,
           title: clean.title,
@@ -311,7 +320,7 @@ export class WebsiteCrawler {
       const clean = async (page: { finalUrl: string; html: string }) => {
         const finalUrl = new URL(page.finalUrl);
         if (country) finalUrl.searchParams.delete('country');
-        return { ...(await this._cleaner.clean(page.html, page.finalUrl, { ownWordsOnly: true })), finalUrl };
+        return { ...(await this.clean(page.html, page.finalUrl, { ownWordsOnly: true })), finalUrl };
       };
       const product = products.get(address.pathname.toLowerCase());
       if (product) return clean({ finalUrl: url.toString(), html: product });
@@ -330,7 +339,7 @@ export class WebsiteCrawler {
     };
 
     let first = await open(start).catch((e) => {
-      if (e instanceof UnsafeUrlError) throw e;
+      if (e instanceof UnsafeUrlError || (e as Error).message === NOT_READ) throw e;
       if ((e as Error).message === ROBOTS) throw new CrawlError(NOT_ALLOWED);
       throw new CrawlError(
         /^HTTP (401|403|429)$/.test((e as Error).message)
