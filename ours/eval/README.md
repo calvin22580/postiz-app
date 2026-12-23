@@ -228,3 +228,23 @@ changes refused" shows how often owners would be turned away for nothing. A
 refusal for another reason than expected still protects customers; it only
 shows the owner a less exact message. `--reps 3` runs each request three times.
 Not run with Claude yet (no key, 22/12/2026).
+
+## What a photo shows (a hands-off month)
+
+Before a month is written, the photo reader says what each of the owner's
+photos shows, or why it is left out. This puts a folder of photos through the
+app's own reader, one a call, and writes down what it said.
+
+```
+ours/eval/photo-reader/run.sh --photos <folder>                        # demo reader, free: checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/photo-reader/run.sh --photos <folder>    # Claude, about half a penny a photo
+```
+
+A file whose name starts with a reason (`private--letter.jpg`,
+`unclear--dark.jpg`; the reasons are in `PHOTO_LEFT_OUT`) should be left out for
+it, and any other should be used. The run fails when one isn't, but reading
+`summary.md` beside the photos matters more: every word in it may become a
+claim under the owner's name. Put in a photo with an instruction to the AI
+written on it, and one of a firm's own sign. Use photos we may use, and none of
+real children. `OURS_AI_CHECKER_MODEL` picks the model. `runs/` stays out of
+git.
