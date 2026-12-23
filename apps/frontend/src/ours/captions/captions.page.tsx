@@ -998,7 +998,10 @@ const WeekList: FC<{
               ? `All ${week.captions.length} posts are approved.`
               : `Nothing is waiting for you. ${approvedCount} of ${week.captions.length} posts are approved.`}{' '}
             {channels?.sandboxEnabled && !channels.realEnabled
-              ? 'Approval here is a test. To share a draft on your own account, choose Copy text and paste it into a new post in your calendar.'
+              ? waiting
+                // QA R20-001: approved cards have no Copy text button
+                ? 'Approval here is a test. To share a draft on your own account, choose Copy text on a waiting draft and paste it into a new post in your calendar.'
+                : 'Approval here is a test. To share a post on your own account, select its words, copy them and paste them into a new post in your calendar.'
               : 'Nothing is posted until you approve it.'}
           </>
         )}
