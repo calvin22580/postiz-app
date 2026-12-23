@@ -3,7 +3,7 @@
 // otherwise a deterministic demo learner runs, and its results are labelled.
 // Whatever a learner returns is checked by groundFacts, groundLessons and lookedOver.
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { FoundFact, LookOver, RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FoundFact, LookOver, RawFact, SettledFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson, VoiceSample } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 
@@ -34,9 +34,10 @@ export interface BusinessLearner {
   readonly name: 'anthropic' | 'demo';
   readFacts(pages: SitePage[]): Promise<FactsOutput>;
   readVoice(input: VoiceInput): Promise<VoiceOutput>;
-  // which facts say again, or against, what another one says, and which have
-  // a quote that doesn't show them
-  lookOver(facts: FoundFact[]): Promise<LookOverOutput>;
+  // which facts say again, or against, what another one or a settled one says,
+  // and which have a quote that doesn't show them. The settled ones are
+  // numbered after the facts.
+  lookOver(facts: FoundFact[], settled: SettledFact[]): Promise<LookOverOutput>;
 }
 
 // Carries the usage of calls that were billed but failed, so it is still logged.

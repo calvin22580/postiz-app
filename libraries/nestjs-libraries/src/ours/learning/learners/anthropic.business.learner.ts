@@ -13,7 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { FACT_CATEGORIES, FACT_CATEGORY_KEYS, FoundFact, LookOver, RawFact, today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FACT_CATEGORIES, FACT_CATEGORY_KEYS, FoundFact, LookOver, RawFact, SettledFact, today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson, VOICE_FOLDERS } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import {
   BusinessLearner,
@@ -125,7 +125,7 @@ How to choose:
 2. Choose what a customer would find useful or interesting. First, anything with a date still to come or only just new: events, new stock, pre-orders, closures. Then what the business knows and teaches, one tip or answer at a time. Then what is sold, what is special about how it is done, stories, prices, places. Name the thing itself, such as the dish, the book or the course, with what makes it worth having. A price on its own says little, so put it in the same fact as what you get for it. Specific beats general: "Sourdough is proved for 24 hours" is worth listing. "We care about quality" is not, and nor is a slogan or a boast, such as "a great price" or "high levels of service".
 3. Leave out how the website works (menus, cookies, accounts), legal small print, deposit and cancellation terms, reviews and praise from customers, product recalls, contact details and usual opening hours.
 4. List each fact once, even when several pages say it. When two pages give a different price, date or time for the same thing, list both, so that the owner can say which is right. A page with little to say gets no facts. The most useful first, and at most eight from one page, or fifteen from a long menu, price list or range.
-5. For an event, a class or a workshop, say when it is and how to book, if the page does. If the page gives no date, end the value with "(no date given)", so that the owner can add one.
+5. For an event, a class or a workshop, say when it is, and for anything people buy or book, how to, if the page does ("online", "at the shop"). Leave out phone numbers and email addresses, which we have already.
 6. A page about one town usually describes what the business does everywhere. Name the town only for something the page says is different there.
 7. Each page shows its kind and, for posts, the day it was published. A post is a snapshot. Leave out offers, events and news that are over, on any kind of page.
 
@@ -154,8 +154,9 @@ export const LOOK_OVER_SYSTEM_PROMPT = `You look over a list of facts from a sma
 - When they say the same, the one that says more. What holds everywhere goes before the same thing said about one town. Here too "disagree" is false.
 - When they can't both be right, such as £250 on one page and £275 on another, either of them. Then "disagree" is true, and the owner is asked which is right.
 Facts about different things all stay, however alike they sound: two events, two products at one price, two rooms, a service and what it costs. If you are not sure, keep both.
+The owner has already said yes to the facts marked "settled". They always stay, even when the new one is better put. A new fact that says the same as a settled one is a repeat of it. When it can't be true beside a settled one, "disagree" is true, because things may have changed since.
 
-2. unproven: the numbers of facts whose quote doesn't show what the value says, because the value names, promises or rules out something the quote doesn't mention. A quote that says it in other words is fine. So is one that only leaves out what the page is about, such as the name of the business, the product or the event.
+2. unproven: the numbers of facts whose quote doesn't show what the value says, because the value names, promises or rules out something the quote doesn't mention. Settled facts are never on this list. A quote that says it in other words is fine. So is one that only leaves out what the page is about, such as the name of the business, the product or the event.
 
 Either list can be empty.
 
@@ -309,7 +310,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     };
   }
 
-  async lookOver(facts: FoundFact[]): Promise<LookOverOutput> {
+  async lookOver(facts: FoundFact[], settled: SettledFact[]): Promise<LookOverOutput> {
     if (!facts.length) return { found: {}, usages: [] };
     const { parsed, used } = await this.call({
       model: this._voiceModel,
@@ -319,7 +320,10 @@ export class AnthropicBusinessLearner implements BusinessLearner {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: lookOverSchema } },
       system: [{ type: 'text', text: LOOK_OVER_SYSTEM_PROMPT }],
       ...withPages(
-        facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, quote: f.quote, address: f.sourceUrl })),
+        [
+          ...facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, quote: f.quote, address: f.sourceUrl })),
+          ...settled.map((f, i) => ({ fact: facts.length + i + 1, kind: f.category, value: f.value, settled: true })),
+        ],
         'These are the facts from its pages. Look them over.'
       ),
     });

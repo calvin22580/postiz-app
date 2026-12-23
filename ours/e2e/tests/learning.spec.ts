@@ -9,7 +9,8 @@ import { startTestSite } from './fixtures/test.site';
 import { BLOG_ORIGIN, BLOG_SITE } from '../../../libraries/nestjs-libraries/src/ours/crawler/__fixtures__/blog.site';
 
 test('reads a whole website, then the owner says what is right', async ({ page }) => {
-  const site = await startTestSite(BLOG_SITE, BLOG_ORIGIN);
+  const pages = { ...BLOG_SITE };
+  const site = await startTestSite(pages, BLOG_ORIGIN);
   try {
     await signUp(page);
     const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
@@ -71,7 +72,7 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     const price = page.getByTestId('learning-group-one-by-one');
     await expect(price.getByTestId('learning-fact')).toHaveCount(1);
     await expect(price.getByTestId('learning-fact-text')).toContainText('£45');
-    await expect(price.getByTestId('learning-other')).toContainText('Another page, About Slow Corner, says: “Classes cost £40 each');
+    await expect(price.getByTestId('learning-other')).toContainText('Another page, About Slow Corner, says: Classes cost £40 each');
     await expect(price.getByRole('button', { name: /are right/ })).toHaveCount(0);
     const { facts } = await overview();
     const bulk = await page.request.post(`${BACKEND}/ours/learning/facts/confirm`, {
@@ -81,6 +82,7 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     expect(bulk.status()).toBe(400);
     await price.getByRole('button', { name: 'The second one' }).click();
     await expect(price).toHaveCount(0);
+    expect((await overview()).facts.confirmed.find((f: { value: string }) => f.value.includes('£40')).sourceUrl).toBe(`${site.url}about`);
 
     // in their own words
     const add = page.getByTestId('learning-add');
@@ -115,7 +117,9 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await voice.getByRole('button', { name: 'Why we think this' }).click();
     await expect(voice.getByTestId('memory-examples').getByRole('link').first()).toHaveAttribute('href', new RegExp(site.url));
 
-    // read again: what they answered stays answered
+    // read again: what they answered stays answered, and a new price is asked
+    // about beside the one they said yes to
+    pages['/classes/latte-art'] = pages['/classes/latte-art'].replace('£45', '£48');
     await page.getByRole('button', { name: 'Read my website again' }).click();
     await start.getByRole('checkbox').check();
     await start.getByRole('button', { name: 'Read it again' }).click();
@@ -124,7 +128,16 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(page.getByTestId('learning-confirmed')).toContainText('We can use 7 facts in your posts');
     await expect(page.getByTestId('learning-turned-down')).toBeVisible();
     const after = await overview();
-    expect(after.facts.suggested.map((f: { value: string }) => f.value).join()).not.toMatch(/2021|twice a month|£4/);
+    expect(after.facts.suggested.map((f: { value: string }) => f.value).join()).not.toMatch(/2021|twice a month|£4[05]/);
+    await page.getByRole('button', { name: 'Prices, offers, dates and awards' }).click();
+    await expect(price.getByTestId('learning-fact-text')).toContainText('£48');
+    await expect(price.getByTestId('learning-other')).toContainText('You told us before: Classes cost £40 each');
+    await expect(price.getByRole('button', { name: 'Neither' })).toHaveCount(0);
+    await price.getByRole('button', { name: 'The first one' }).click();
+    await expect(price).toHaveCount(0);
+    const used = (await overview()).facts.confirmed.map((f: { value: string }) => f.value).join();
+    expect(used).toContain('£48');
+    expect(used).not.toContain('£40');
 
     // the same read filled in the business profile
     await page.goto('/business-profile');

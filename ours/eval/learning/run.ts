@@ -9,7 +9,7 @@ import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecraw
 import { MAX_SITE_PAGES } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
 import { normaliseWebsiteUrl } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { MAX_EXTRA_PAGES, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { groundFacts, lookedOver, needsOwnYes } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { enough, groundFacts, lookedOver, needsOwnYes } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
@@ -112,8 +112,8 @@ const main = async () => {
     ]);
     profile = filled.profile;
     const grounded = groundFacts([...heard.facts, ...listed.facts], pages);
-    const { found, usages } = await learner.lookOver(grounded.facts);
-    const toCheck = lookedOver(grounded.facts, found);
+    const { found, usages } = await learner.lookOver(grounded.facts, []);
+    const toCheck = enough(lookedOver(grounded.facts, found));
     learningCost = spent(listed.usages) + spent(heard.usages) + spent(usages) + filled.cost;
     const lessons = groundLessons(heard.lessons, samples);
     facts = toCheck.map(({ matchKey, ...f }) => ({

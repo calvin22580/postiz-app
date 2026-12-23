@@ -3,7 +3,7 @@
 // the page, so they pass the same checks. What it learns is labelled as a
 // demo in the app.
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { FactCategory, FoundFact, RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FactCategory, FoundFact, RawFact, SettledFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { wordsOf } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import {
@@ -59,12 +59,13 @@ export class DemoBusinessLearner implements BusinessLearner {
     };
   }
 
-  // The same words with another number in them
-  async lookOver(facts: FoundFact[]): Promise<LookOverOutput> {
-    const words = facts.map((f) => [...wordsOf(f.value)].sort().join(' '));
-    const repeats = words.flatMap((w, i) => {
-      const first = words.indexOf(w);
-      return first < i ? [{ fact: i + 1, keep: first + 1, disagree: true }] : [];
+  // Much the same words: again, or with another number in them
+  async lookOver(facts: FoundFact[], settled: SettledFact[]): Promise<LookOverOutput> {
+    const words = (f: { value: string }) => [...wordsOf(f.value.replace(/\d+/g, ' '))].sort().join(' ');
+    const all = [...facts, ...settled];
+    const repeats = facts.flatMap((f, i) => {
+      const at = all.findIndex((k, j) => (j < i || j >= facts.length) && (similarFacts(k, f) || words(k) === words(f)));
+      return at < 0 ? [] : [{ fact: i + 1, keep: at + 1, disagree: !similarFacts(all[at], f) }];
     });
     return { found: { repeats }, usages: [] };
   }

@@ -43,12 +43,13 @@ export class BusinessFactService {
     return { suggested: only('suggested'), confirmed: only('confirmed'), turnedDown: only('turned-down') };
   }
 
-  // What a read of the website found. A fact much like one the owner has
-  // already answered, or read from the same words, isn't asked again. Asked
-  // which of two pages is right, they answered for both.
-  async suggest(orgId: string, found: FoundFact[]) {
+  // What a read of the website found that the owner hasn't answered yet, and
+  // what they have said yes to. A fact much like an answered one, or read from
+  // the same words, isn't asked again. Asked which of two is right, they
+  // answered for both.
+  async unanswered(orgId: string, found: FoundFact[]) {
     const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
-    const fresh = found.filter(
+    const unanswered = found.filter(
       (f) =>
         !answered.some(
           (a) =>
@@ -57,8 +58,12 @@ export class BusinessFactService {
             (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote))
         )
     );
-    await this._businessFactRepository.suggest(orgId, fresh);
-    return fresh.length;
+    const day = today();
+    return { unanswered, settled: answered.filter((a) => a.status === 'confirmed' && !over(a, day)) };
+  }
+
+  async suggest(orgId: string, facts: FoundFact[]) {
+    await this._businessFactRepository.suggest(orgId, facts);
   }
 
   async confirm(orgId: string, ids: string[]) {
@@ -68,7 +73,7 @@ export class BusinessFactService {
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    await this._businessFactRepository.confirm(orgId, ids);
+    await this._businessFactRepository.confirm(orgId, ids, facts[0]?.otherId);
   }
 
   // trueUntil: left out, it stays as it was; null, it doesn't end.
@@ -78,12 +83,19 @@ export class BusinessFactService {
     if (!current || current.status === 'replaced') throw new HttpException('That is no longer here.', 404);
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
-    if (until === current.trueUntil && normaliseForMatch(value) === normaliseForMatch(current.value)) {
-      await this._businessFactRepository.confirm(orgId, [id]);
+    if (until !== current.trueUntil) this.assertNotOver(until);
+    if (normaliseForMatch(value) === normaliseForMatch(current.value)) {
+      if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
+      await this._businessFactRepository.confirm(orgId, [id], current.otherId);
       return;
     }
-    this.assertNotOver(until);
-    await this._businessFactRepository.saveOwnerFact(orgId, { category: current.category, value, trueUntil: until }, id);
+    // they picked what their other page says
+    const picked = !!current.otherUrl && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
+    await this._businessFactRepository.saveOwnerFact(
+      orgId,
+      { category: current.category, value, trueUntil: until, sourceUrl: picked ? current.otherUrl : null },
+      [id, ...(current.otherId ? [current.otherId] : [])]
+    );
   }
 
   async turnDown(orgId: string, id: string) {
@@ -96,7 +108,7 @@ export class BusinessFactService {
   async add(orgId: string, category: FactCategory, text: string, trueUntil: string | null = null) {
     this.assertOn();
     this.assertNotOver(trueUntil);
-    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value: this.clean(text), trueUntil });
+    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value: this.clean(text), trueUntil, sourceUrl: null });
     return { id };
   }
 
@@ -110,11 +122,18 @@ export class BusinessFactService {
     if (!businessLearningOn()) return profileFacts;
     try {
       const facts = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
-      const wrong = facts.filter((f) => f.status !== 'confirmed');
-      return [
-        ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((f) => repeatsFact(p.value, f.value))),
+      const confirmed = facts.filter((f) => f.status === 'confirmed');
+      // turned down or changed, and what they didn't pick of two
+      const wrong = [
+        ...facts.filter((f) => f.status !== 'confirmed').map((f) => f.value),
         ...facts
-          .filter((f) => f.status === 'confirmed' && (goodUntil ? !over(f, goodUntil) : !f.trueUntil))
+          .map((f) => f.otherValue)
+          .filter((value) => value && !confirmed.some((c) => similarFacts(c, { category: c.category, value }))),
+      ];
+      return [
+        ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
+        ...confirmed
+          .filter((f) => (goodUntil ? !over(f, goodUntil) : !f.trueUntil))
           .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: f.value }) as const),
       ];
     } catch (e) {

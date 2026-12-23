@@ -20,7 +20,8 @@ export interface LearnedFact {
   // the date on the page, and the last day it is true (YYYY-MM-DD)
   statedOn: string | null;
   trueUntil: string | null;
-  // what another page says instead, when the two can't both be right
+  // what another page says instead, when the two can't both be right. Without
+  // an address, it is what the owner said yes to before.
   otherValue: string | null;
   otherUrl: string | null;
   otherUntil: string | null;

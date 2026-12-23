@@ -3059,10 +3059,12 @@ model OursBusinessFact {
   // YYYY-MM-DD: when the page said it, and the last day it is true
   statedOn       String?
   trueUntil      String?
-  // what another page says instead, when the two can't both be right
+  // what another page says instead, when the two can't both be right. With an
+  // id, it is what the owner said yes to before.
   otherValue     String?
   otherUrl       String?
   otherUntil     String?
+  otherId        String?
   // suggested | confirmed | turned-down | replaced
   status         String    @default("suggested")
   decidedAt      DateTime?

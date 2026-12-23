@@ -279,8 +279,9 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const [until, setUntil] = useState(fact.trueUntil || '');
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
-  // the website says two things, and the owner knows which is right
-  const other = waiting && fact.otherUrl ? fact.otherValue : null;
+  // the website says two things, or not what they told us before, and the
+  // owner knows which is right
+  const other = waiting ? fact.otherValue : null;
 
   const run = async (path: string, done: string, body?: object, method: 'POST' | 'PUT' = 'POST') => {
     setBusy(true);
@@ -320,11 +321,28 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           </div>
           {other && (
             <p className="border-l-2 border-newBorder pl-[14px] text-[14px] leading-[1.5]" data-testid="learning-other">
-              Another page,{' '}
-              <a href={fact.otherUrl!} target="_blank" rel="noopener noreferrer" className="underline">
-                {pageLabel(fact.otherUrl!, pages)}
-              </a>
-              , says: “{other}” Which is right?
+              {fact.otherUrl === fact.sourceUrl ? (
+                'The same page also says'
+              ) : fact.otherUrl ? (
+                <>
+                  Another page,{' '}
+                  <a href={fact.otherUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                    {pageLabel(fact.otherUrl, pages)}
+                  </a>
+                  , says
+                </>
+              ) : (
+                'You told us before'
+              )}
+              : {other}
+              <span className="block text-textItemBlur">
+                Which is right? If both are, press Change and say when each applies.
+              </span>
+            </p>
+          )}
+          {waiting && fact.category === 'event' && !fact.trueUntil && (
+            <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="learning-no-day">
+              If this is on a set day, press Change and add the date.
             </p>
           )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
@@ -341,7 +359,11 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
               <button
                 type="button"
                 className={outline}
-                onClick={() => run(`/facts/${fact.id}`, 'We’ll use it in your posts', { value: other, trueUntil: fact.otherUntil }, 'PUT')}
+                onClick={() =>
+                  fact.otherUrl
+                    ? run(`/facts/${fact.id}`, 'We’ll use it in your posts', { value: other, trueUntil: fact.otherUntil }, 'PUT')
+                    : run(`/facts/${fact.id}/turn-down`, 'We’ll keep using what you told us')
+                }
               >
                 The second one
               </button>
@@ -349,7 +371,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
             <button type="button" className={quiet} onClick={() => setEditing(true)}>
               Change
             </button>
-            {fact.status !== 'turned-down' && (
+            {fact.status !== 'turned-down' && !(other && !fact.otherUrl) && (
               <button
                 type="button"
                 className={quiet}

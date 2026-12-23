@@ -51,6 +51,8 @@ const MIN_QUOTE = 8;
 const MAX_QUOTE = 400;
 export const MAX_FACTS = 80;
 const MAX_PER_CATEGORY = 12;
+// before the second look, which leaves out those that repeat each other
+const MAX_TO_LOOK_OVER = 150;
 
 // What a learner returns before the checks
 export interface RawFact {
@@ -72,10 +74,12 @@ export interface FoundFact {
   quote: string;
   statedOn: string | null;
   trueUntil: string | null;
-  // what another page says instead, when the two can't both be right
+  // what another page says instead, when the two can't both be right. With an
+  // id, it is what the owner said yes to before.
   otherValue: string | null;
   otherUrl: string | null;
   otherUntil: string | null;
+  otherId: string | null;
   matchKey: string;
 }
 
@@ -211,12 +215,8 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       dropped.push(reason);
       continue;
     }
-    if (
-      facts.length >= MAX_FACTS ||
-      facts.filter((k) => k.category === category).length >= MAX_PER_CATEGORY ||
-      facts.some((k) => k.matchKey === factKey(raw.value) || similarFacts(k, { category, value: raw.value }))
-    ) {
-      dropped.push('already have it, or enough like it');
+    if (facts.length >= MAX_TO_LOOK_OVER || facts.some((k) => k.matchKey === factKey(raw.value))) {
+      dropped.push('already have it, or enough');
       continue;
     }
     facts.push({
@@ -230,11 +230,23 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
       otherValue: null,
       otherUrl: null,
       otherUntil: null,
+      otherId: null,
       matchKey: factKey(raw.value),
     });
   }
   return { facts, dropped };
 };
+
+// As many as an owner will check, and not all of one kind.
+export const enough = (facts: FoundFact[]) =>
+  facts.reduce<FoundFact[]>(
+    (all, f) =>
+      all.length < MAX_FACTS && all.filter((k) => k.category === f.category).length < MAX_PER_CATEGORY ? [...all, f] : all,
+    []
+  );
+
+// The same thing once, by its words alone: for when there is no second look.
+export const eachOnce = (facts: FoundFact[]) => facts.filter((f, i) => !facts.slice(0, i).some((k) => similarFacts(k, f)));
 
 // A second look at the facts, by their numbers in the list: the ones another
 // fact makes unnecessary, and the ones whose quote doesn't show them.
@@ -243,22 +255,47 @@ export interface LookOver {
   unproven?: number[];
 }
 
-// It can only leave facts out. Of facts that say the same one always stays,
-// and when two can't both be right it carries what the other one says.
-export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver) => {
-  const proven = (n?: number) => !!facts[Number(n) - 1] && !unproven.includes(n!);
+// What the owner has said yes to, and is still true. It is numbered after the
+// new facts, and always stays.
+export type SettledFact = { id: string; category: string; value: string; trueUntil: string | null };
+
+// The second look can only leave facts out. When two can't both be right, the
+// one that stays carries what the other says, so that the owner is asked. It
+// asks about one other at most: a third stays a fact of its own.
+export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
+  const all = [...facts, ...settled];
+  const isNew = (n: number) => n <= facts.length;
+  const stands = (n?: number): n is number => !!n && !!all[n - 1] && !(isNew(n) && unproven.includes(n));
+  // of a new one and a settled one, the settled one is kept. Those go first.
+  const pairs = repeats
+    .flatMap(({ fact, keep, disagree }) =>
+      stands(fact) && stands(keep) ? [isNew(fact) ? { fact, keep, disagree } : { fact: keep, keep: fact, disagree }] : []
+    )
+    .filter((p) => isNew(p.fact))
+    .sort((a, b) => Number(isNew(a.keep)) - Number(isNew(b.keep)));
+
   const instead = new Map<number, number>();
   const kept = (n: number): number => (instead.has(n) ? kept(instead.get(n)!) : n);
-  const other = new Map<number, FoundFact>();
-  for (const { fact, keep, disagree } of repeats) {
-    if (!proven(fact) || !proven(keep) || instead.has(fact!) || kept(keep!) === fact) continue;
-    instead.set(fact!, keep!);
-    if (disagree) other.set(kept(keep!), facts[fact! - 1]);
+  for (const { fact, keep } of pairs.filter((p) => !p.disagree)) {
+    if (!instead.has(fact) && kept(keep) !== fact) instead.set(fact, keep);
   }
+  const other = new Map<number, number>();
+  for (const pair of pairs.filter((p) => p.disagree)) {
+    const [fact, keep] = [kept(pair.fact), kept(pair.keep)].sort((a, b) => Number(isNew(b)) - Number(isNew(a)));
+    if (fact === keep || !isNew(fact) || other.has(fact) || other.has(keep)) continue;
+    if (isNew(keep)) {
+      instead.set(fact, keep);
+      other.set(keep, fact);
+    } else {
+      other.set(fact, keep);
+    }
+  }
+
   return facts.flatMap((f, i) => {
-    if (!proven(i + 1) || instead.has(i + 1)) return [];
-    const says = other.get(i + 1);
-    return [says ? { ...f, otherValue: says.value, otherUrl: says.sourceUrl, otherUntil: says.trueUntil } : f];
+    if (!stands(i + 1) || instead.has(i + 1)) return [];
+    const says = all[(other.get(i + 1) || 0) - 1];
+    if (!says) return [f];
+    return [{ ...f, otherValue: says.value, otherUntil: says.trueUntil, ...('id' in says ? { otherId: says.id } : { otherUrl: says.sourceUrl }) }];
   });
 };
 

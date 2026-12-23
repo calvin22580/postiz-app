@@ -14,7 +14,7 @@ import { assertPublicUrl, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/n
 import { CrawlError, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
-import { FoundFact, groundFacts, lookedOver, MAX_FACT_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, FoundFact, groundFacts, lookedOver, MAX_FACT_LENGTH, SettledFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
 import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
@@ -171,11 +171,14 @@ export class BusinessLearningService {
       ]);
 
       const { facts: found, dropped } = groundFacts([...(voice?.facts || []), ...facts], pages);
-      const toCheck = await this.lookOver(orgId, found, learner);
+      const { unanswered, settled } = await this._businessFactService.unanswered(orgId, found);
+      // it moved, so a slow second look doesn't count as stuck
+      await progress(OursReadingStatus.LEARNING, { stage: 'learning', done: pages.length, total: pages.length });
+      const toCheck = await this.lookOver(orgId, unanswered, settled, learner);
 
       // still ours to save?
       await progress(OursReadingStatus.LEARNING, { stage: 'saving', done: pages.length, total: pages.length });
-      const suggested = await this._businessFactService.suggest(orgId, toCheck);
+      await this._businessFactService.suggest(orgId, toCheck);
       const lessons = voice ? await this._brandMemoryService.startWith(orgId, voice.lessons) : 0;
       const { count } = await this._businessReadingRepository.finish(orgId, startedAt, {
         pages: pages.map((p) => ({
@@ -189,7 +192,7 @@ export class BusinessLearningService {
       if (!count) throw new ReadingReplacedError();
       if (ticket?.period === null) await this._planService.confirm(orgId, ticket);
       this._logger.log(
-        `Learned about org=${orgId} from ${pages.length} pages: ${suggested} facts to check (${dropped.length} dropped, ${found.length - toCheck.length} left out on a second look), ${lessons} starting lessons`
+        `Learned about org=${orgId} from ${pages.length} pages: ${toCheck.length} facts to check (${dropped.length} dropped, ${found.length - unanswered.length} already answered, ${unanswered.length - toCheck.length} left out on a second look), ${lessons} starting lessons`
       );
     } catch (e) {
       if (e instanceof ReadingReplacedError) {
@@ -231,14 +234,14 @@ export class BusinessLearningService {
     return facts;
   }
 
-  // The owner checks every fact anyway, so this failing loses nothing.
-  private async lookOver(orgId: string, facts: FoundFact[], learner: BusinessLearner) {
+  // The owner checks every fact anyway, so this failing doesn't end the read.
+  private async lookOver(orgId: string, facts: FoundFact[], settled: SettledFact[], learner: BusinessLearner) {
     try {
-      const { found } = await this.counted(orgId, LEARNING_FACTS_FEATURE, () => learner.lookOver(facts));
-      return lookedOver(facts, found);
+      const { found } = await this.counted(orgId, LEARNING_FACTS_FEATURE, () => learner.lookOver(facts, settled));
+      return enough(lookedOver(facts, found, settled));
     } catch (e) {
       this._logger.error(`Could not look over the facts for org=${orgId}: ${(e as Error)?.message}`);
-      return facts;
+      return enough(eachOnce(facts));
     }
   }
 

@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, factKey, groundFacts, lookedOver, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
 import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
@@ -95,7 +95,7 @@ describe('facts from a website', () => {
     const found = pages.flatMap((p, n) =>
       colours.map((c, i) => raw({ category: kinds[(i + n) % 8], value: `We stock ${c} item${n} cups`, quote: `We stock ${c} item${n} cups`, url: p.url }))
     );
-    const { facts } = groundFacts(found, pages, NOW);
+    const facts = enough(groundFacts(found, pages, NOW).facts);
     expect(facts).toHaveLength(80);
     expect(new Set(facts.map((f) => f.sourceUrl)).size).toBe(20);
   });
@@ -116,7 +116,13 @@ describe('facts from a website', () => {
 
   it('suggests the same thing once', () => {
     const { facts } = groundFacts([raw(), raw({ value: 'Classes cost £45 each.' }), raw({ value: 'Each of the classes cost £45', quote: 'Classes cost £45 each' })], [page()], NOW);
-    expect(facts).toHaveLength(1);
+    // in other words, it is for the second look, or for this when there is none
+    expect(facts).toHaveLength(2);
+    expect(eachOnce(facts)).toEqual([facts[0]]);
+    // an owner won't check them all, nor twenty of one kind
+    const many = (n: number, category: string) => Array.from({ length: n }, () => ({ ...facts[0], category }) as never);
+    expect(enough(many(20, 'price'))).toHaveLength(12);
+    expect(enough(Array.from({ length: 100 }, (_, i) => many(1, `kind ${i}`)).flat())).toHaveLength(80);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
     const shop = { category: 'message', value: 'An independent bookshop, both online and in the heart of the old town' };
@@ -146,6 +152,38 @@ describe('facts from a website', () => {
     expect(left([[1, 2]])[0]).toMatchObject({ value: lines[1], otherValue: null });
     expect(left([[1, 2, true]])[0]).toMatchObject({ value: lines[1], otherValue: lines[0], otherUrl: 'https://a.example/classes', otherUntil: null });
     expect(needsOwnYes({ category: 'service', value: 'Open to all', otherValue: 'Members only' })).toBe(true);
+  });
+
+  it('asks about one other that disagrees, whatever the order, and never drops what is settled', () => {
+    const lines = ['Loaves cost £4.', 'Loaves cost £5.', 'Loaves cost £6.', 'Bread is £4 a loaf.'];
+    const { facts } = groundFacts(
+      lines.map((quote) => raw({ value: quote, quote, until: quote === lines[1] ? '2027-02-01' : undefined })),
+      [page({ text: lines.join(' ') })],
+      NOW
+    );
+    const settled = [{ id: 'old', category: 'price', value: 'A loaf costs £3', trueUntil: null }];
+    const left = (repeats: [number, number, boolean?][], before: typeof settled = []) =>
+      lookedOver(facts, { repeats: repeats.map(([fact, keep, disagree]) => ({ fact, keep, disagree })) }, before).map((f) => [
+        lines.indexOf(f.value) + 1,
+        f.otherValue && lines.indexOf(f.otherValue) + 1,
+        f.otherId,
+      ]);
+    // 4 says the same as 1, and 2 is against it: before or after that is known
+    expect(left([[1, 4], [1, 2, true]])).toEqual([[2, 4, null], [3, null, null]]);
+    expect(left([[1, 2, true], [1, 4]])).toEqual([[2, 4, null], [3, null, null]]);
+    expect(left([[2, 1, true], [4, 1]])).toEqual([[1, 2, null], [3, null, null]]);
+    // three prices: two in one question, and the third by itself
+    expect(left([[1, 2, true], [2, 3, true], [1, 3, true]]).slice(0, 2)).toEqual([[2, 1, null], [3, null, null]]);
+    // when the other one ends comes along
+    expect(lookedOver(facts, { repeats: [{ fact: 2, keep: 1, disagree: true }] })[0].otherUntil).toBe('2027-02-01');
+
+    // what the owner said yes to is number 5 here
+    expect(left([[1, 5], [5, 4]], settled)).toEqual([[2, null, null], [3, null, null]]);
+    expect(left([[5, 1, true]], settled)[0]).toEqual([1, 0, 'old']);
+    // it is asked about before two new ones are put side by side
+    expect(left([[1, 2, true], [1, 5, true], [2, 5, true]], settled).slice(0, 2)).toEqual([[1, 0, 'old'], [2, 0, 'old']]);
+    expect(left([[5, 5, true], [5, 6]], settled)).toHaveLength(4);
+    expect(lookedOver(facts, { unproven: [5] }, settled)).toHaveLength(4);
   });
 
   it('asks for a yes of its own for prices, offers, dates and credentials', () => {
@@ -255,13 +293,15 @@ describe('asking Claude', () => {
     const answer = { repeats: [{ fact: 2, keep: 1, disagree: false }], unproven: [1] };
     const c = client([text(answer)]);
     const learner = new AnthropicBusinessLearner(c, 's', 'b');
+    const settled = [{ id: 'old', category: 'price', value: 'Classes cost £40 each', trueUntil: null }];
     const { facts } = groundFacts([raw(), raw({ category: 'how-it-works', value: 'Beans are roasted twice a week', quote: 'Our beans are roasted twice a week' })], [page()], NOW);
-    expect((await learner.lookOver(facts)).found).toEqual(answer);
+    expect((await learner.lookOver(facts, settled)).found).toEqual(answer);
     expect(c.sent[0].model).toBe('b');
     const [result, ask] = c.sent[0].messages[2].content;
     expect(JSON.parse(result.content)[1]).toMatchObject({ fact: 2, value: 'Beans are roasted twice a week', quote: 'Our beans are roasted twice a week' });
+    expect(JSON.parse(result.content)[2]).toEqual({ fact: 3, kind: 'price', value: 'Classes cost £40 each', settled: true });
     expect(ask.text).not.toContain('Beans');
-    expect((await learner.lookOver([])).found).toEqual({});
+    expect((await learner.lookOver([], settled)).found).toEqual({});
     expect(c.sent).toHaveLength(1);
   });
 
@@ -283,14 +323,15 @@ describe('asking Claude', () => {
 
 describe('the facts bank', () => {
   const stored = (over: object) => ({
-    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, status: 'suggested', ...over,
+    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, otherValue: null, otherUrl: null, otherUntil: null, otherId: null, status: 'suggested', ...over,
   });
   const bank = (facts: object[]) => {
     const repo = {
       list: vi.fn(async (_org: string, statuses: string[]) => facts.filter((f: any) => statuses.includes(f.status))),
       byIds: vi.fn(async (_org: string, ids: string[]) => facts.filter((f: any) => ids.includes(f.id))),
       suggest: vi.fn(async (_org: string, _facts: { value: string }[]) => undefined),
-      confirm: vi.fn(async () => ({ count: 1 })),
+      confirm: vi.fn(async () => undefined),
+      setLastDay: vi.fn(async () => ({ count: 1 })),
       turnDown: vi.fn(async () => ({ count: 0 })),
       saveOwnerFact: vi.fn(async (..._args: unknown[]) => stored({ id: 'new' })),
     };
@@ -348,36 +389,72 @@ describe('the facts bank', () => {
     expect(repeatsFact('Baker of the Year 2021', 'Baker of the Year 2019')).toBe(false);
   });
 
+  it('never uses a price the owner did not pick, also when the profile says it', async () => {
+    const prices: CaptionFact[] = ['£250', '£275', '£300'].map((p, i) => ({ id: `highlights.${i}`, field: 'highlights', value: `A room costs ${p} a night` }));
+    const used = async (...facts: object[]) =>
+      (await bank(facts).service.forPosts('org', prices)).map((f) => `${f.field} ${f.value.match(/£\d+/)}`);
+    const asked = { category: 'price', value: 'A room is £250 a night', otherValue: 'A room is £275 a night' };
+    // not answered yet
+    expect(await used(stored(asked))).toEqual(['highlights £250', 'highlights £275', 'highlights £300']);
+    // the first one
+    expect(await used(stored({ ...asked, status: 'confirmed' }))).toEqual(['highlights £250', 'highlights £300', 'learned £250']);
+    // the second one
+    const second = stored({ id: 'f2', category: 'price', value: asked.otherValue, status: 'confirmed' });
+    expect(await used(stored({ ...asked, status: 'replaced' }), second)).toEqual(['highlights £275', 'highlights £300', 'learned £275']);
+    // neither
+    expect(await used(stored({ ...asked, status: 'turned-down' }))).toEqual(['highlights £300']);
+    // a new price on the website, against the one they said yes to before
+    const before = stored({ id: 'old', category: 'price', value: 'A room is £275 a night' });
+    const now = { ...asked, otherId: 'old' };
+    expect(await used({ ...before, status: 'confirmed' }, stored({ ...now, status: 'turned-down' }))).toEqual(['highlights £275', 'highlights £300', 'learned £275']);
+    expect(await used({ ...before, status: 'replaced' }, stored({ ...now, status: 'confirmed' }))).toEqual(['highlights £250', 'highlights £300', 'learned £250']);
+  });
+
   it('refuses to confirm prices and dates together with others', async () => {
     const { service, repo } = bank([stored({ id: 'a' }), stored({ id: 'b', category: 'price' })]);
     await expect(service.confirm('org', ['a', 'b'])).rejects.toThrow(/own yes/);
     await expect(service.confirm('org', ['a', 'missing'])).rejects.toThrow(/no longer here/);
     expect(repo.confirm).not.toHaveBeenCalled();
     await service.confirm('org', ['b']);
-    expect(repo.confirm).toHaveBeenCalledWith('org', ['b']);
+    expect(repo.confirm).toHaveBeenCalledWith('org', ['b'], null);
   });
 
-  it("makes a new fact when the owner changes the words or the last day, and doesn't when they don't", async () => {
+  it('makes a new fact when the owner changes the words, and not when only the last day changes', async () => {
     vi.useFakeTimers({ now: NOW });
     const { service, repo } = bank([stored({ trueUntil: '2027-01-31' })]);
     await service.change('org', 'f1', '  Latte art  classes ');
-    expect(repo.confirm).toHaveBeenCalledWith('org', ['f1']);
-    expect(repo.saveOwnerFact).not.toHaveBeenCalled();
-    const saved = () => repo.saveOwnerFact.mock.lastCall;
-    await service.change('org', 'f1', 'Latte art classes for beginners');
-    expect(saved()).toEqual(['org', { category: 'service', value: 'Latte art classes for beginners', trueUntil: '2027-01-31' }, 'f1']);
+    expect(repo.confirm).toHaveBeenLastCalledWith('org', ['f1'], null);
+    expect(repo.setLastDay).not.toHaveBeenCalled();
     await service.change('org', 'f1', 'Latte art classes', '2027-01-10');
-    expect(saved()).toEqual(['org', { category: 'service', value: 'Latte art classes', trueUntil: '2027-01-10' }, 'f1']);
+    expect(repo.setLastDay).toHaveBeenLastCalledWith('org', 'f1', '2027-01-10');
     await service.change('org', 'f1', 'Latte art classes', null);
-    expect(saved()?.[1]).toMatchObject({ trueUntil: null });
+    expect(repo.setLastDay).toHaveBeenLastCalledWith('org', 'f1', null);
+    expect(repo.confirm).toHaveBeenCalledTimes(3);
     await expect(service.change('org', 'f1', 'Latte art classes', '2026-12-21')).rejects.toThrow(/already passed/);
+    expect(repo.saveOwnerFact).not.toHaveBeenCalled();
+    await service.change('org', 'f1', 'Latte art classes for beginners');
+    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'service', value: 'Latte art classes for beginners', trueUntil: '2027-01-31', sourceUrl: null }, ['f1']);
+  });
+
+  it('remembers which of two the owner picked, and where that one is from', async () => {
+    const asked = stored({ category: 'price', value: 'Cuts from £20', otherValue: 'Cuts from £25', otherUrl: 'https://a.example/prices' });
+    const { service, repo } = bank([asked, stored({ id: 'f2', category: 'price', value: 'Dry cuts from £15', otherValue: 'Dry cuts from £12', otherId: 'old' })]);
+    await service.change('org', 'f1', 'Cuts from £25', null);
+    expect(repo.saveOwnerFact).toHaveBeenLastCalledWith('org', { category: 'price', value: 'Cuts from £25', trueUntil: null, sourceUrl: 'https://a.example/prices' }, ['f1']);
+    await service.change('org', 'f1', 'Cuts from £30', null);
+    expect(repo.saveOwnerFact.mock.lastCall?.[1]).toMatchObject({ sourceUrl: null });
+    // what they said yes to before makes way for the new one
+    await service.confirm('org', ['f2']);
+    expect(repo.confirm).toHaveBeenLastCalledWith('org', ['f2'], 'old');
+    await service.change('org', 'f2', 'Dry cuts from £16');
+    expect(repo.saveOwnerFact.mock.lastCall?.[2]).toEqual(['f2', 'old']);
   });
 
   it("uses the owner's own words until the day they give", async () => {
     vi.useFakeTimers({ now: NOW });
     const { service, repo } = bank([]);
     expect(await service.add('org', 'offer', ' Free  glaze ', '2027-01-05')).toEqual({ id: 'new' });
-    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'offer', value: 'Free glaze', trueUntil: '2027-01-05' });
+    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'offer', value: 'Free glaze', trueUntil: '2027-01-05', sourceUrl: null });
     await expect(service.add('org', 'offer', 'Free glaze', '2026-12-01')).rejects.toThrow(/already passed/);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     await expect(service.add('org', 'offer', 'Free glaze')).rejects.toThrow(/Not found/);
@@ -385,20 +462,23 @@ describe('the facts bank', () => {
   });
 
   it("doesn't ask again about something the owner already answered", async () => {
-    const { service, repo } = bank([
+    const { service } = bank([
       stored({ id: 'a', status: 'turned-down' }),
       stored({ id: 'b', status: 'replaced', category: 'price', value: 'Cuts from £20', quote: 'Cuts start at £20 for everyone' }),
       stored({ id: 'c', status: 'confirmed', category: 'price', value: 'A room is £250 a night', otherValue: 'A room is £275 a night' }),
+      stored({ id: 'd', status: 'confirmed', category: 'offer', value: 'Two for one', trueUntil: '2020-01-31' }),
     ]);
     const found = (value: string, category = 'service', quote = 'something else entirely') => ({ category, value, quote }) as never;
-    const count = await service.suggest('org', [
+    const { unanswered, settled } = await service.unanswered('org', [
       found('Classes in latte art'),
       found('Haircuts: from £20 a head', 'price', 'Cuts start at £20 for everyone'),
       found('A room is £275 a night', 'price'),
+      found('A room is £290 a night', 'price'),
       found('Private tasting evenings'),
     ]);
-    expect(count).toBe(1);
-    expect(repo.suggest.mock.calls[0][1].map((f) => f.value)).toEqual(['Private tasting evenings']);
+    // a third price is new, and is held against what they said yes to
+    expect(unanswered.map((f) => f.value)).toEqual(['A room is £290 a night', 'Private tasting evenings']);
+    expect(settled.map((f) => f.id)).toEqual(['c']);
   });
 });
 
@@ -431,7 +511,11 @@ describe('a whole read', () => {
       fail: vi.fn(async () => ({ count: 1 })),
       samples: vi.fn(async () => []),
     };
-    const facts = { suggest: vi.fn(async (_org: string, found: object[]) => found.length), overview: vi.fn(async () => ({ suggested: [], confirmed: [], turnedDown: [] })) };
+    const facts = {
+      unanswered: vi.fn(async (_org: string, found: object[]) => ({ unanswered: found, settled: [] as object[] })),
+      suggest: vi.fn(async (_org: string, _facts: object[]) => undefined),
+      overview: vi.fn(async () => ({ suggested: [], confirmed: [], turnedDown: [] })),
+    };
     const profiles = {
       buildFromPages: vi.fn(async (_org: string, _url: URL, _pages: SitePage[]) => undefined),
       getProfile: vi.fn(async () => ({ profile: null })),
@@ -454,7 +538,7 @@ describe('a whole read', () => {
         name: 'demo',
         readFacts: (p) => demo.readFacts(p),
         readVoice: (i) => demo.readVoice(i),
-        lookOver: (f) => demo.lookOver(f),
+        lookOver: (f, s) => demo.lookOver(f, s),
         ...learner,
       });
     return { run, service, readings, facts, profiles, memory, usage, plans, startedAt };
@@ -494,6 +578,17 @@ describe('a whole read', () => {
     const looked = setUp();
     await looked.run();
     expect(prices(looked)).toEqual([expect.objectContaining({ value: expect.stringContaining('£45'), otherValue: expect.stringContaining('£40') })]);
+  });
+
+  it('asks again when the website has a new price for something the owner said yes to', async () => {
+    const t = setUp();
+    t.facts.unanswered.mockImplementation(async (_org, found) => ({
+      unanswered: (found as { value: string }[]).filter((f) => !f.value.includes('£40')),
+      settled: [{ id: 'old', category: 'price', value: 'Classes cost £40 each and run on the first Sunday of the month', trueUntil: null }],
+    }));
+    await t.run();
+    const prices = (t.facts.suggest.mock.calls[0][1] as { category: string; value: string }[]).filter((f) => f.category === 'price');
+    expect(prices).toEqual([expect.objectContaining({ value: expect.stringContaining('£45'), otherValue: expect.stringContaining('£40'), otherUrl: null, otherId: 'old' })]);
   });
 
   it('gives the allowance back and says why when it learned nothing', async () => {
