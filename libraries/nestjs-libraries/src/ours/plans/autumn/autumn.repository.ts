@@ -60,8 +60,12 @@ export const reminderPayment = (
   if (!['trialing', 'active'].includes(plan.status)) return null;
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
-  // a month on in UTC, as Stripe counts
-  return plan.periodEnd && from && dayjs.utc(plan.periodEnd).add(1, 'month').toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
+  if (!plan.periodEnd || !from) return null;
+  // a month on in UTC, as Stripe counts; after 30 June it can be 31 July
+  const end = dayjs.utc(plan.periodEnd);
+  const next = end.add(1, 'month');
+  const latest = end.date() === end.daysInMonth() ? next.date(next.daysInMonth()) : next;
+  return latest.toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
@@ -83,8 +87,20 @@ type PlanRow = {
 };
 // What the row holds about the plan it last had. Autumn can briefly list no
 // plan and then the same one again, so only another plan starts afresh.
-export const samePlan = <Row extends Pick<PlanRow, 'planStartedAt'>>(plan: AutumnPlanState, row: Row | null) =>
+export const samePlan = <Row extends Pick<PlanRow, 'planStartedAt'>>(plan: Pick<PlanMoment, 'startedAt'>, row: Row | null) =>
   row && (!plan.startedAt || !row.planStartedAt || +plan.startedAt === +row.planStartedAt) ? row : null;
+// OURS (2026-12-23): Autumn may stop listing when a trial ended once it is
+// over, or list no plan for a moment, so the plan keeps the end last read.
+// Ended early by us in Stripe, it was over when we read that.
+export const withTrialEnd = <Plan extends PlanMoment>(
+  plan: Plan, row: Pick<PlanRow, 'planStartedAt'> & { trialEndsAt: Date | null } | null, readAt: Date
+): Plan => {
+  const trialEndsAt = plan.trialEndsAt ? null : samePlan(plan, row)?.trialEndsAt;
+  if (!trialEndsAt) return plan;
+  if (trialEndsAt <= readAt) return { ...plan, trialEndsAt };
+  if (plan.status === 'none') return plan;
+  return { ...plan, trialEndsAt: inTrialPeriod({ trialEndsAt, periodEnd: plan.periodEnd }) ? trialEndsAt : readAt };
+};
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const same = samePlan(plan, row);
   const reminderFrom = same?.reminderFrom ??
@@ -339,18 +355,18 @@ export class AutumnRepository {
   // changed its status or took it past its trial's period, so the change is
   // told once (notices.ts), else null. Each write replaces exactly the row
   // just read: if another save got in first, it reads again.
-  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()): Promise<PlanMoment | null> {
-    const data = {
+  async save(organizationId: string, read: AutumnPlanState, readAt = new Date()): Promise<PlanMoment | null> {
+    const copy = (plan: AutumnPlanState) => ({
       state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
       attempts: 0, nextAttemptAt: nextCheck(plan, readAt), ...(plan.startedAt && { planStartedAt: plan.startedAt }),
-    };
+    });
     for (let tries = 0; tries < 5; tries++) {
       const row = await this.find(organizationId);
       if (!row) {
         try {
           await this.customers.model.oursAutumnCustomer.create({
-            data: { organizationId, ...data, ...planDays(plan, null, readAt) }, select: { id: true },
+            data: { organizationId, ...copy(read), ...planDays(read, null, readAt) }, select: { id: true },
           });
           return null;
         } catch (e) {
@@ -360,6 +376,7 @@ export class AutumnRepository {
       }
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
+      const plan = withTrialEnd(read, row, readAt);
       const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
@@ -367,11 +384,11 @@ export class AutumnRepository {
           reminderFrom: row.reminderFrom, reminderAt: row.reminderAt, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
         },
         data: {
-          ...data, ...days,
-          // when a trial ended isn't always listed once it is paid
-          trialEndsAt: plan.trialEndsAt ?? (plan.status === 'none' ? null : samePlan(plan, row)?.trialEndsAt ?? null),
-          // a renewal still to be stopped (customers.ts, sync), however often the plan is read
-          ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && { nextAttemptAt: new Date(+readAt + REFUND_RETRY) }),
+          ...copy(plan), ...days,
+          // a renewal still to be stopped (customers.ts, keep): tried again soon, then less often, at most an hour apart
+          ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && {
+            nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
+          }),
         },
       });
       if (!count) continue;
@@ -379,7 +396,7 @@ export class AutumnRepository {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
       } as PlanMoment;
-      const moved = before.status !== plan.status || before.ending !== plan.ending || (inTrialPeriod(before) && !inTrialPeriod(plan)) ||
+      const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
         isNewPlan(before, plan) || (!!days.paidFrom && +days.paidFrom !== +(row.paidFrom ?? 0));
       return row.state === 'ready' && moved ? before : null;
     }
@@ -408,16 +425,16 @@ export class AutumnRepository {
   }
 
   // True for the one worker that may send it now. It is due again in half an
-  // hour unless it is marked as sent, so one that fails is never lost and never
-  // holds up the others. Once the saved payment has passed, only a new read of
+  // hour, or sooner when the payment is near, unless it is marked as sent, so one
+  // that fails is never lost and never holds up the others. Once the saved payment has passed, only a new read of
   // the plan (save) can make one due.
   async claimReminder(organizationId: string, now = new Date()) {
     const row = await this.find(organizationId);
     if (row?.state !== 'ready' || !row.reminderAt || row.reminderAt > now) return false;
-    const again = new Date(+now + REMINDER_RETRY);
     const payment = reminderPayment(row, row);
+    const again = payment && payment > now ? new Date(Math.min(+now + REMINDER_RETRY, Math.ceil((+now + +payment) / 2))) : null;
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: payment && payment > again ? again : null },
+      where: { organizationId, state: 'ready', reminderAt: row.reminderAt }, data: { reminderAt: again },
     });
     return count === 1;
   }

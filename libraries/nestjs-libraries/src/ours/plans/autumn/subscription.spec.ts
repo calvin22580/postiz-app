@@ -58,7 +58,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   };
   const customers = {
     create: vi.fn().mockResolvedValue(false),
-    keep: vi.fn().mockResolvedValue(undefined),
+    keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
   };
   const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
@@ -164,7 +164,7 @@ describe('AutumnSubscription.overview', () => {
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
-    expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date), expect.objectContaining({ state: 'ready' }));
   });
 
   // OURS (2026-12-22)
@@ -355,7 +355,7 @@ describe('AutumnSubscription changes', () => {
     const result = await subscription.start(org, true, null, false, 'GB');
     expect(result.redirect).toBe('https://checkout.stripe.com/c/1');
     // the copy is saved as of the read before checkout, not later
-    expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
+    expect(customers.keep).toHaveBeenCalledWith(org, expect.anything(), new Date(now), expect.anything());
     expect(calls()[1].body).toMatchObject({ success_url: 'https://app.example.test/plan?checkout=success', free_trial: null });
     expect(repository.claimTrial).not.toHaveBeenCalled();
     // off to Stripe: Autumn isn't read a second time
@@ -564,6 +564,7 @@ describe('AutumnSubscription changes', () => {
       // one from an earlier plan doesn't count
       expect(held.repository.reversalHold).toHaveBeenLastCalledWith(org, paidFrom);
       await expect(held.subscription.refund(org, true)).rejects.toMatchObject({ status: 409, response: expect.stringContaining('already a refund') });
+      expect(held.repository.reversalHold.mock.calls.every((call) => call[1] === paidFrom)).toBe(true);
       const gone = service(row);
       request.mockImplementation(async () => reply(customer()));
       await expect(gone.subscription.refund(org, true)).rejects.toMatchObject({ status: 409, response: expect.stringContaining('already ended') });
@@ -670,7 +671,8 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.resume(org, true)).rejects.toMatchObject({
       status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
     });
-    expect(repository.reversalHold).toHaveBeenCalledWith(org);
+    // one from an earlier plan doesn't count
+    expect(repository.reversalHold).toHaveBeenCalledWith(org, new Date(now));
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 

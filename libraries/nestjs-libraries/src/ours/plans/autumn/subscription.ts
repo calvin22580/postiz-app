@@ -220,7 +220,7 @@ export class AutumnSubscription {
       }
       if (plan?.status === 'none') throw refused('Your plan has already ended. Refresh this page to see it.');
       // this plan's first payment, not a later one or one from a plan they had before
-      const since = +(row.planStartedAt ?? paidFrom) - 60 * 60_000;
+      const since = +(row.planStartedAt ?? paidFrom) - 5 * 60_000;
       const paid = customer?.invoices
         .filter((i) => i.plan_ids.includes(STANDARD_PLAN_ID) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
         .sort((a, b) => a.created_at - b.created_at)[0];
@@ -255,7 +255,7 @@ export class AutumnSubscription {
       return this.fenced(organizationId, async () => {
         if (samePlan(plan, await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
         // set to end after a refund or a dispute (autumn/reversals.ts)
-        if (await this.repository.reversalHold(organizationId)) {
+        if (await this.repository.reversalHold(organizationId, plan.startedAt)) {
           throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
         }
         await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
@@ -350,8 +350,7 @@ export class AutumnSubscription {
     const customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
-    const plan = settledPlan(row, planState(customer, +readAt), readAt);
-    await this.customers.keep(organizationId, plan, readAt);
+    const plan = await this.customers.keep(organizationId, settledPlan(row, planState(customer, +readAt), readAt), readAt, row);
     const view = this.view(organizationId, canManage, plan.status, plan);
     // this workspace's own trial: the list has others with the same sign-up address
     view.trialUsed = customer.trials_used.some(

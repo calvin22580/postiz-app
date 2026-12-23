@@ -10,7 +10,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT, HOME } from './countries';
-import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
+import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
 
@@ -100,10 +100,7 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
 // then. Once Stripe has moved it on to the first paid month, not at the
 // trial's end, or later when that payment first failed.
 export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
-  const isNew = isNewPlan(before, plan);
-  if (!isNew && (before.paidFrom || before.refundAskedAt)) return null;
-  // Autumn may no longer list a trial that is over; the row remembers it
-  if (!plan.trialEndsAt && (isNew || !before.trialEndsAt)) return null;
+  if (!plan.trialEndsAt || (!isNewPlan(before, plan) && (before.paidFrom || before.refundAskedAt))) return null;
   const paidFrom = firstPaid(plan, now, before);
   return paidFrom && {
     subject: 'Your Standard plan has started',
@@ -132,7 +129,9 @@ export class AutumnNotices {
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
   // readAt: when Autumn was read, so the days told are the days saved.
-  async changed(organizationId: string, before: PlanMoment, plan: PlanNow, readAt = new Date()) {
+  async changed(organizationId: string, before: PlanMoment, read: PlanNow, readAt = new Date()) {
+    // as it was saved (autumn.repository.ts)
+    const plan = withTrialEnd(read, { planStartedAt: before.startedAt, trialEndsAt: before.trialEndsAt }, readAt);
     await this.tell(organizationId, () => planNotice(before, plan, readAt));
     await this.tell(organizationId, () => paidNotice(before, plan, readAt));
     if (isNewPlan(before, plan)) await this.abroad(organizationId, plan);

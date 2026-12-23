@@ -541,7 +541,8 @@ describe('AutumnRepository', () => {
       where: { organizationId: 'org-1', paymentProvider: 'autumn', resolvedAt: null, kind: { in: ['refund', 'dispute'] } },
     });
     reviews.count.mockResolvedValueOnce(1);
-    expect(await repository.reversalHold('org-1')).toBe(true);
+    expect(await repository.reversalHold('org-1', at)).toBe(true);
+    expect(reviews.count.mock.calls[1][0].where).toMatchObject({ createdAt: { gte: at } });
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
@@ -701,6 +702,8 @@ describe('AutumnRepository', () => {
     expect(await run(Date.UTC(2027, 7, 31, 12), 0)).toEqual(['2028-02-29', '2028-08-31', '2029-02-28', '2029-08-31', '2030-02-28'].slice(0, 4));
     // a 23:30 winter start: the July payment is taken after midnight, a day too late for the six months
     expect((await run(Date.UTC(2027, 0, 1, 23, 30), 14)).slice(0, 2)).toEqual(['2027-01-15', '2027-06-15']);
+    // the same on the last day of the month, though a month after 30 June looks like 30 July
+    expect((await run(Date.UTC(2027, 0, 17, 23, 30), 14)).slice(0, 2)).toEqual(['2027-01-31', '2027-06-30']);
     // the six months from 29 August end on 28 February
     expect((await run(Date.UTC(2027, 7, 29, 12), 0))[0]).toBe('2028-02-29');
     expect((await run(Date.UTC(2026, 7, 29, 12), 0))[0]).toBe('2027-02-28');
@@ -743,6 +746,11 @@ describe('AutumnRepository', () => {
     expect(held.row).toMatchObject({ nextAttemptAt: again(later) });
     await repository.save(org, saved('active', month), later);
     expect(held.row).toMatchObject({ refundAskedAt: later, nextAttemptAt: again(later) });
+    await repository.save(org, saved('active', month), new Date(+later + 20 * 60_000));
+    expect(held.row).toMatchObject({ nextAttemptAt: new Date(+later + 40 * 60_000) });
+    await repository.save(org, saved('active', month), new Date(+later + 5 * 3_600_000));
+    expect(held.row).toMatchObject({ nextAttemptAt: new Date(+later + 6 * 3_600_000) });
+    held.row = { ...held.row!, syncedAt: later };
     // asked for just as the plan was being saved: not lost
     held.row = { ...held.row!, refundAskedAt: null };
     held.before = () => { held.row = { ...held.row!, refundAskedAt: later }; };
@@ -795,6 +803,20 @@ describe('AutumnRepository', () => {
     expect(held.row).toMatchObject({ status: 'past_due', trialEndsAt: ends });
     await repository.save(org, saved('active', { startedAt: new Date(now + day) }), new Date(now + day));
     expect(held.row).toMatchObject({ trialEndsAt: null });
+    // over, but not paid yet: Stripe hasn't moved it on
+    held.row = ready({ trialEndsAt: ends, periodEnd: ends, planStartedAt: at });
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: ends }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: ends, paidFrom: null, reminderFrom: null });
+    // no plan listed for a moment, then the paid one
+    await repository.save(org, saved('none'), at);
+    expect(held.row).toMatchObject({ status: 'none', trialEndsAt: ends });
+    expect(await repository.save(org, saved('none'), at)).toBeNull();
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: new Date(now + 30 * day) }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: ends, paidFrom: ends, reminderFrom: ends });
+    // ended early in Stripe: over from then, not still in its trial
+    held.row = ready({ trialEndsAt: new Date(now + 9 * day), periodEnd: new Date(now + 9 * day), planStartedAt: at, status: 'trialing' });
+    await repository.save(org, saved('active', { startedAt: at, periodEnd: new Date(now + 31 * day) }), at);
+    expect(held.row).toMatchObject({ trialEndsAt: at, paidFrom: at });
   });
 
   it('gives a reminder to one worker at a time, and again half an hour later until it is sent', async () => {
@@ -818,6 +840,13 @@ describe('AutumnRepository', () => {
     expect(held.row).toMatchObject({ reminderFrom: null });
     await repository.markReminded(org, ends, null);
     expect(held.row).toMatchObject({ reminderFrom: ends, reminderAt: null });
+    // in the last half hour it is tried again sooner, and a read doesn't undo the claim
+    const near = new Date(+ends - 20 * 60_000);
+    held.row = ready({ ...trial, reminderFrom: null, reminderAt: at });
+    expect(await repository.claimReminder(org, near)).toBe(true);
+    await repository.save(org, saved('trialing', trial), near);
+    expect(held.row).toMatchObject({ reminderAt: new Date(+ends - 10 * 60_000) });
+    expect(await repository.claimReminder(org, new Date(+near + 60_000))).toBe(false);
     // never tried again for a payment that has passed, or on a row set aside
     held.row = ready({ ...trial, reminderFrom: null, reminderAt: at });
     expect(await repository.claimReminder(org, new Date(+ends + 1))).toBe(true);

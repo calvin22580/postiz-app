@@ -258,7 +258,8 @@ offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
   `OURS_BILLING_REVIEW_EMAIL`. First, so a request is never lost;
 - records when (`refundAskedAt`) and stops new work at once;
 - sets the plan not to renew. If Autumn can't be reached the request still
-  counts: the plan is read every few minutes until the renewal is stopped (`sync`);
+  counts: every read of the plan tries again to stop the renewal (`keep` in
+  `customers.ts`), after 5 minutes at first, then at most an hour apart;
 - answers the owner by email with the time and the day the money is due back.
 
 **Nothing is refunded by itself.** The person who gets the email, that day if
