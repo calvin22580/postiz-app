@@ -218,7 +218,6 @@ describe('hard rules', () => {
     const told = (day: number) => monthProblems(month(idea({ day, factIds: ['news.0'] })), at).map((p) => p.problem).join('\n');
     expect(told(10)).toMatch(/news\.0 is the owner's news from 2027-01-05, and is first told on 2027-01-14/);
     expect(told(2)).not.toMatch(/first told/);
-    expect(told(2)).toMatch(/none of the owner's news is on tiktok/);
     const tips = [0, 2].map((day, i) => idea({ id: `i0${i + 1}`, day, kind: 'useful' }));
     expect(monthProblems(month(...tips), rules).map((p) => p.problem)).toContain('i01 and i02 are advice one after the other');
     const says = (text: string) => monthProblems(month(idea({ day: 0, posts: [post(text)] })), rules).map((p) => p.problem).join('\n');
@@ -242,6 +241,14 @@ describe('hard rules', () => {
       'Every 4 or 8 weeks', 'Feel free to ask', 'A good deal of moss']) {
       expect([text, refused(text)]).toEqual([text, []]);
     }
+  });
+
+  it('takes the numbers of a list for what they are', () => {
+    const said = (text: string) => hard(month(idea({ posts: [post(text)] }))).join();
+    expect(said('Before we come:\n1. Shut the windows\n2. Move the car\n3. Bring the cat in')).toBe('');
+    expect(said('Before we come:\n1️⃣ Shut the windows\n2️⃣ Move the car')).toBe('');
+    expect(said('Before we come:\n7. Shut the windows')).toMatch(/not in the facts: 7/);
+    expect(said('We have cleaned\n3 castles this year.')).toMatch(/not in the facts: 3/);
   });
 
   it('says whether a post is too short or too long', () => {
@@ -352,6 +359,8 @@ describe('what makes a page dull', () => {
     expect(models.filter((n) => lengths[n - 1] >= 50).length).toBeGreaterThanOrEqual(3);
     expect(modelsOf(pastPosts.slice(0, 7))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(modelsOf(pastPosts.slice(0, 5))).toEqual([]);
+    // nothing can be typed like a post with no words in it
+    expect(modelsOf([...pastPosts.slice(0, 7), '🪟 #windows #gutters #ladders'])).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
     const words = (n: number) => [post(`${Array.from({ length: n }, (_, i) => `leaf${i}`).join(' ')}.`)];
     const found = soft(
@@ -381,6 +390,19 @@ describe('what makes a page dull', () => {
     const found = soft(month(...plain), { ...rules, pastPosts: own }).join('\n');
     expect(found).toMatch(/two or more emoji/);
     expect(found).toMatch(/2 ideas have the shape "opinion"/);
+  });
+
+  it('never asks a channel for more hashtags than it takes, or calls two posts alike for sharing them', () => {
+    const tags = '#windowcleaning #guttercleaning #ladders';
+    const own = Array.from({ length: 10 }, (_, n) => `Round ${n} is done and the ladders are back on the van. ${tags}`);
+    const ideas = Array.from({ length: 8 }, (_, n) => {
+      const text = `${['Leaves', 'Moss', 'Wasps', 'Frost', 'Pigeons', 'Rain', 'Putty', 'Soap'][n]} again.`;
+      return idea({ id: `i0${n + 1}`, day: n * 3, posts: [post(`${text} #ladders #windows`, 'bluesky'), post(`${text} The usual ${n} buckets. #ladders`, 'instagram')] });
+    });
+    const found = soft(month(...ideas), { ...rules, platforms: ['bluesky', 'instagram'], pastPosts: own }).join('\n');
+    expect(found).toMatch(/0 of 8 posts on instagram have three or more hashtags; 10 of 10 of its own do/);
+    expect(found).not.toMatch(/on bluesky have three or more hashtags/);
+    expect(found).not.toMatch(/says much the same as/);
   });
 
   it('lets something small that happened go to one channel only', () => {

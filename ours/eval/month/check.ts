@@ -43,7 +43,7 @@ const page = (name: string, tiles: string[], across: number, width: number, heig
   writeFileSync(
     path.join(folder, `${name}.html`),
     `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:repeat(${across},${width}px);font:18px sans-serif;text-align:center}body>div{height:${height}px;padding:8px}p{margin:4px 0}` +
-      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:${PAPER};color:${DARK_TEXT};text-align:left;overflow:hidden}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card .long{font-size:14px}.card svg{display:block;margin:10px auto 0}</style>${tiles.join('')}`
+      `.card{height:${height - 50}px;padding:16px;border:1px solid #bbb;background:${PAPER};color:${DARK_TEXT};text-align:left;overflow:hidden;display:flex;flex-direction:column}.card b{font-size:25px;line-height:1.1;display:block}.card ol,.card ul{padding-left:22px;margin:12px 0}.card .long{font-size:14px}.card svg{min-height:0;margin:10px auto 0}</style>${tiles.join('')}`
   );
   look.push(
     `${CHROMIUM} --headless --no-sandbox ${OFFLINE} --hide-scrollbars --window-size=${across * width},${Math.ceil(tiles.length / across) * height} --screenshot=${folder}/${name}.png file://${folder}/${name}.html`

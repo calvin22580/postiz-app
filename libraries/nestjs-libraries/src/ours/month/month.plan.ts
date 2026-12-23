@@ -199,7 +199,7 @@ export const dateOfDay = (from: string, day: number) =>
 // channel, because nobody posts at 17:30 sharp every time.
 export const timeOfPost = (idea: Pick<MonthIdea, 'day' | 'time'>, platform: MonthPlatform) => {
   const [hours, minutes] = MONTH_TIMES.find((t) => t.key === idea.time)!.time.split(':').map(Number);
-  const late = (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 5) % 20;
+  const late = (idea.day * 7 + MONTH_PLATFORMS.findIndex((p) => p.key === platform) * 3) % 20;
   return `${String(hours).padStart(2, '0')}:${String(minutes + late).padStart(2, '0')}`;
 };
 

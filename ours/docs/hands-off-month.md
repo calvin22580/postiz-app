@@ -28,13 +28,15 @@ Neither AI version can approve, schedule or publish. That stays with the owner.
 A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
 
 - start with the calendar: what this business's customers are doing, buying or worrying about in each of the four weeks. Each week has a post that would be wrong in any other month;
-- type the way the business types. Its earlier posts are counted (`habitsOf`: emoji, hashtags, exclamation marks, one-liners, names at the end, length), the counts go to the writer, and the month is compared with them. Those habits win over the channel's style notes and over our own rules about shapes. Its facts never come from there;
-- tell what happened to the owner in the days after, in nearly their own words. What is only for sale or announced is one post, never the story of the week, and nothing is announced without its day, its place and a way to get it;
+- type the way the business types, and copy the mix rather than the average. Code picks up to 14 of its earlier posts, from the shortest to the longest (`modelsOf`), and each idea is typed like one of them (`like`): as long, broken into lines the same way, with the same sort of emoji and hashtags. The month is then compared with how often they do each thing (`habitsOf`). Those habits win over the channel's style notes and over our own rules about shapes. Its facts never come from there;
+- tell what happened to the owner on that day or the next, in their own words, and only once when it is small. What is only for sale or announced is one plain post, never the story of the week, and nothing is announced without its day, its place and a way to get it. Every detail in a note is either in a post or in the questions for the owner (`questions`, five at most), with what we need before we can use it;
+- never sign a staff member's name under words that person didn't write;
 - are a mix: what people want from it at this time of year, no more than four ideas of advice out of 14, and good company (the trade, the place, the season). At least five are ones only it could post;
-- say it and stop: a last line that only rounds off or winks goes;
+- say it and stop: a last line that only rounds off or winks goes, and at least five ideas in 14 are one thing said and nothing more;
+- go out at the time of day that suits them (`MONTH_TIMES`), at a slightly different minute every day (`timeOfPost`);
 - give a price or a way to get in touch in at most one post in three on a channel, and never say "ring now" when nobody is in;
 - never give the owner a view or a piece of disputed advice they haven't given. A month asks the owner instead;
-- give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
+- give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running, and only one post a month asks which side people are on;
 - keep to one idea a post, and rewrite any line a competitor could post unchanged.
 
 This took several rounds to find, all written for free and marked blind by other models:
@@ -43,6 +45,7 @@ This took several rounds to find, all written for free and marked blind by other
 2. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones.
 3. The third asked for both, and wrote each month twice: from the facts alone, and with one short note a week from the owner. The months with the notes took 23 of 24 votes. Judges could still tell that a machine had written every month.
 4. The fourth used six real businesses, with their own earlier posts to learn from. Ours won 45 of 48 votes against the posts those businesses had really written, with one invented detail in 394 posts. Three things were still wrong. Small businesses sounded more like themselves in their own posts, because "sound like them" made the writer tone their habits down: now they are counted. Three months never mentioned Christmas: now the calendar comes first. And the months with the owner's notes lost to those without, 31 votes to 17, because real notes were mostly promotions and left holes: now only what happened leads.
+5. The fifth beat the fourth in 66 of 96 votes, and nothing was invented in 396 posts. But when judges saw older posts and then two feeds, they picked the real team 48 times out of 48. Ours copied how a business types on average and lost the spread: every post was finished, all went out at 17:30, and a fifth of one shop's posts are 12 words or fewer when none of ours were. Notes were tidied up, told late, told three times or dropped without a word. Now each idea has a model, times vary, and the owner is asked about whatever was left out.
 
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?"
 
