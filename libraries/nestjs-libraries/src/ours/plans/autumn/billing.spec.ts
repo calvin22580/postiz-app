@@ -532,7 +532,7 @@ describe('AutumnRepository', () => {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0),
     };
     const organization = { findFirst: vi.fn() };
-    const reviews = { count: vi.fn().mockResolvedValue(0) };
+    const reviews = { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) };
     const repository = new AutumnRepository(
       { model: { oursAutumnCustomer: customers } } as never,
       { model: { oursUsageOutbox: outbox } } as never,
@@ -570,6 +570,27 @@ describe('AutumnRepository', () => {
     reviews.count.mockResolvedValueOnce(1);
     expect(await repository.reversalHold('org-1', at)).toBe(true);
     expect(reviews.count.mock.calls[1][0].where).toMatchObject({ createdAt: { gte: at } });
+    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
+  });
+
+  // OURS (2026-12-24): found in user testing. Refunded, bought again, and then
+  // Stripe's notice of the first refund arrived
+  it('doesn’t take a late refund of an earlier plan’s payment for one of this plan', async () => {
+    const { repository, reviews } = setup();
+    reviews.findMany.mockResolvedValue([{ invoiceId: 'in_first' }]);
+    await repository.reversalHold('org-1', at);
+    expect(reviews.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', paymentProvider: 'autumn', kind: 'refund-asked', invoiceId: { not: null }, createdAt: { lt: at } },
+      select: { invoiceId: true },
+    });
+    // a dispute, a refund of this plan's payment, or one that names none still holds
+    expect(reviews.count.mock.calls[0][0].where).toMatchObject({
+      createdAt: { gte: at }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
+    });
+    // "Keep my plan" asks about every open entry
+    await repository.reversalHold('org-1');
+    expect(reviews.findMany).toHaveBeenCalledTimes(1);
+    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
