@@ -127,6 +127,21 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>Messages to us:</strong> what you send when you contact
             support.
           </li>
+          {facts.firstWeek && (
+            <>
+              <li>
+                <strong>Answers to our questions:</strong> what you pick and
+                write if you answer the short questions we ask during and after
+                your free trial. You can skip them. If you do, we note that so
+                we do not ask again.
+              </li>
+              <li>
+                <strong>Your choice about reminders:</strong> whether you asked
+                us to email you about your first post, when, and the words you
+                agreed to.
+              </li>
+            </>
+          )}
         </List>
 
         <p className="font-[600]">Information from your website</p>
@@ -438,6 +453,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>Service records:</strong> logs of errors and of the AI
             requests made for your account, including their size and cost.
           </li>
+          {facts.firstWeek && (
+            <li>
+              <strong>Your first steps:</strong> when you start your free trial,
+              connect a channel, schedule and publish your first posts, and pay
+              or cancel.
+            </li>
+          )}
           <li>
             <strong>Cookies and similar storage:</strong> see section 11.
           </li>
@@ -525,6 +547,22 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Understand which marketing brought you to us, and measure AI costs per account',
               'Legitimate interests: running our business sensibly',
             ],
+            ...(facts.firstWeek
+              ? [
+                  [
+                    'See how far new customers get with their first posts, ask what helped or got in the way and why they stayed or left, and use this to improve the service',
+                    'Legitimate interests: making the service easier to use. Answering our questions is up to you',
+                  ],
+                  [
+                    'Email you up to three reminders about your first post, if you ask for them',
+                    'Consent. You can stop them at any time, from any of the emails or in the app',
+                  ],
+                  [
+                    'Keep your address on a block list if a reminder cannot be delivered or is reported as spam',
+                    'Legitimate interests: not emailing you again',
+                  ],
+                ]
+              : []),
             [
               'Send news and offers',
               'Consent. We only do this if you opt in, and you can opt out at any time',
@@ -1008,6 +1046,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
             ],
+            ...(facts.firstWeek
+              ? [
+                  [
+                    'Amazon Web Services EMEA SARL (Amazon SES)',
+                    'Sends the reminders about your first post, if you ask for them. We send it your email address and the reminder, never your posts. If your address does not work, or your email provider tells it you reported a reminder as spam, it keeps your address on a block list so that you are not emailed again',
+                    'European Union (Sweden)',
+                  ],
+                ]
+              : []),
           ]}
         />
         <p>We also share personal data:</p>
@@ -1100,6 +1147,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Records of usage (such as posts scheduled) and of AI use and cost',
               'While your account is open, then deleted with it, unless they form part of billing records',
             ],
+            ...(facts.firstWeek
+              ? [
+                  [
+                    'Your first steps, your answers to our questions, your choice about reminders and when we sent the last one',
+                    'While your account is open, then deleted with it',
+                  ],
+                  [
+                    'Your email address on the block list for reminders',
+                    'Until you ask us to remove it, so that you are not emailed again by mistake',
+                  ],
+                ]
+              : []),
             ['Support messages', '2 years after our last contact with you'],
             [
               'Billing and tax records',

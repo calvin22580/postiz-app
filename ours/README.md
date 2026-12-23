@@ -31,6 +31,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/docs/business-learning.md` | Reading a new owner's whole website and learning from it: how it works, settings, switching on. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -173,6 +174,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
+| `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -401,7 +403,8 @@ The connector lives in
   returns the signed-in `business` (ID and workspace name only), `saving`
   (whether this connection can save drafts right now: read-only grants and
   lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
-  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  `reconnect_needed`, `setup_incomplete`). Only when asked with
+  `includeAvailable: true`, it adds `availableToConnect`, the same list
   as Add channel for this business, with `alreadyConnected` where it has a
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
@@ -1492,6 +1495,14 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Guided first week (off by default)
+
+Takes a new owner from sign-up to a first published post: five steps at
+`/first-week`, a welcome email, reminders they can ask for, help pages and two
+short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
+`ours/docs/guided-first-week.md`. Who gets how far:
+`DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
 ## Deleting data (pre-launch)
 
 Upstream only marks a deleted account's organisation and a disconnected
@@ -1499,7 +1510,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
   business profile, what we learned about the business, captions, weeks, brand
-  kit, UK date choices, post results and owner signals are deleted; upstream's post text, comments, signatures, sets,
+  kit, UK date choices, post results, owner signals and first-week progress and
+  answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is

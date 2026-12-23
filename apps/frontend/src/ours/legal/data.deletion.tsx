@@ -81,6 +81,11 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             </li>
           )}
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
+          {facts.firstWeek && (
+            <li>
+              your answers to our questions and your choice about reminders;
+            </li>
+          )}
           <li>
             the access tokens, account details, post links and statistics we
             received from Threads, YouTube, Pinterest and Bluesky, including
@@ -130,6 +135,14 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             details, but someone who already knew those details could match
             them. We keep these codes with no end date.
           </li>
+          {facts.firstWeek && (
+            <li>
+              Your email address on a block list, if you asked for reminders
+              about your first post and one could not be delivered or was
+              reported as spam. It is there so that you are not emailed again
+              by mistake. Ask us and we will remove it.
+            </li>
+          )}
           <li>
             Statistics that cannot identify you, such as total numbers of
             posts.
