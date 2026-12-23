@@ -82,7 +82,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
 5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live. The footer's "Source code" link is one: it opens `https://github.com/calvin22580/postiz-app/tree/<commit>`, where `<commit>` is the `git rev-parse HEAD` the deploy ran from.
 6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.
-7. Check the new container's own logs arrive: in the Cloudflare dashboard, Workers → Containers → `tidepost-app-appcontainer` → Logs shows `backend` and `orchestrator` lines with times after the change-over.
+7. Check the app's own logs arrive: in the Cloudflare dashboard, Workers → `tidepost-app` → Observability shows `schema-push |`, `backend-out |` and `orchestrator-out |` lines with times after the change-over.
 
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
 `pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
@@ -190,7 +190,7 @@ Limits of the gate:
 - Setting `OURS_DEPLOY_STAGE` by hand on a bare `wrangler deploy` passes the build-command check while skipping the stored-name check. The `vars` and confirmation checks still run. The workflow's trial stages are accepted at build time only when `GITHUB_ACTIONS=true`.
 - On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard or Autumn stage from the workflow, or keep it holding the key for that stage.
 
-- Logs: `pnpm run logs` for the Worker. Container logs are in the Cloudflare dashboard under Workers → Containers.
+- Logs: `pnpm run logs` for the Worker. The app's own logs are among the Worker's in the Cloudflare dashboard, under Workers → `tidepost-app` → Observability: search for `backend`, `orchestrator` or `frontend` with `-out` or `-error` after it, or `schema-push`. The Worker copies them from the container every minute (`src/app.logs.ts`), because Cloudflare keeps nothing a container in the EU prints. nginx's and Redis's lines aren't copied, nor is what the app prints in the last moments before it stops.
 - Type check after changing `wrangler.jsonc`: `pnpm run types && pnpm run check`
 
 ## Costs (estimate)

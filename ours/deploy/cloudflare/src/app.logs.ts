@@ -1,0 +1,52 @@
+// OURS (2026-12-23): copies the app's own logs into the Worker's. Cloudflare
+// keeps nothing a container in the EU jurisdiction prints (checked on live on
+// 22 and 23/12/2026, with observability on), but it does keep what the Durable
+// Object beside it logs. pm2 writes each app's output to a file, and the Durable
+// Object asks for the lines added since it last asked.
+
+// Cloudflare keeps 256 KB of logs per call, and there are up to 7 files.
+const MOST = 30_000;
+// The script is ended first, so two never run at once and copy a line twice.
+const SCRIPT_SECONDS = 60;
+const GIVE_UP_MS = 90 * 1000;
+
+// How far each file was read is kept in the container, so it goes with it.
+export const newLines = (dir = '/root/.pm2/logs', sentDir = '/tmp') => `
+cd '${dir}' 2>/dev/null || exit 0
+for file in *.log; do
+  [ -f "$file" ] || continue
+  size=$(stat -c %s "$file")
+  sent=$(cat '${sentDir}'/sent-"$file" 2>/dev/null || echo 0)
+  [ "$size" -ge "$sent" ] || sent=0
+  [ "$size" -gt "$sent" ] || continue
+  name=\${file%.log}
+  [ $((size - sent)) -le ${MOST} ] || echo "$name | (earlier lines left out)"
+  tail -c +$((sent + 1)) "$file" | head -c $((size - sent)) | sed -n "/./s/^/$name | /p" | tail -c ${MOST}
+  echo
+  echo "$size" > '${sentDir}'/sent-"$file"
+done`;
+
+// Never fails: the app matters more than its logs. The caller may stop waiting,
+// and what arrives later is still logged.
+export async function copyAppLogs(container: Container): Promise<void> {
+  try {
+    const text = await Promise.race([
+      read(container),
+      scheduler.wait(GIVE_UP_MS).then(() => { throw new Error('No answer from the container'); }),
+    ]);
+    for (const line of text.split('\n')) if (line.trim()) console.log(line);
+  } catch (err) {
+    // A container that has just stopped can't be asked.
+    if (container.running) console.warn('Could not read the app logs', err);
+  }
+}
+
+// Without the colours the app adds.
+async function read(container: Container): Promise<string> {
+  const process = await container.exec(
+    ['timeout', '-k', '5', String(SCRIPT_SECONDS), 'bash', '-c', newLines()],
+    { stderr: 'ignore' }
+  );
+  const { stdout } = await process.output();
+  return new TextDecoder().decode(stdout).replace(/\x1b\[[0-9;]*m/g, '');
+}

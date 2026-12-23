@@ -23,6 +23,7 @@ const fakeContainer = () => {
     }),
     stopped: () => { container.running = false; exit(); },
     signal: vi.fn(),
+    exec: vi.fn(async () => ({ output: async () => ({ stdout: new ArrayBuffer(0) }) })),
     destroy: vi.fn(async () => container.stopped()),
     monitor: vi.fn(() => exited),
     setInactivityTimeout: vi.fn(async () => undefined),
@@ -79,6 +80,24 @@ describe('replacing the running container', () => {
     await app.keepAlive();
     expect(container.signal).not.toHaveBeenCalled();
     expect(container.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces it even when its logs can not be read, and asks for them once at a time', async () => {
+    const { app, container } = await running();
+    container.exec.mockClear();
+    container.exec.mockImplementation(() => new Promise(() => undefined));
+    container.images.base = 'image-2';
+    const tick = app.keepAlive();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const other = app.keepAlive();
+    expect(container.signal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await askedToStop(container);
+    expect(container.exec).toHaveBeenCalledTimes(1);
+    container.stopped();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await Promise.all([tick, other]);
+    expect(container.start).toHaveBeenCalledTimes(2);
   });
 
   it('asks it to stop, serves visitors from it until it has, then starts the new one', async () => {
