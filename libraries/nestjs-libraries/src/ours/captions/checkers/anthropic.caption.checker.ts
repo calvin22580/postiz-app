@@ -23,7 +23,7 @@ export const checkerModel = () =>
   process.env.OURS_AI_CHECKER_MODEL || 'claude-sonnet-5-5';
 
 // Server-side fallback exists for the Opus and Sonnet families, not Haiku.
-const supportsFallback = (model: string) => !model.startsWith('claude-haiku');
+export const supportsFallback = (model: string) => !model.startsWith('claude-haiku');
 
 export const checkSchema = {
   type: 'object',
