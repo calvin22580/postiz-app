@@ -8,7 +8,7 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 export const metadata: Metadata = {
   title: `Terms of service | ${brand.name}`,
   description:
-    'The terms for businesses using our AI social media service.',
+    'The terms for using our social media service.',
 };
 
 export default function Page() {
