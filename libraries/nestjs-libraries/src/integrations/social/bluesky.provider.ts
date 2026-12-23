@@ -37,6 +37,7 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { PlatformBusy } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): never publish twice
 
 async function reduceImageBySize(url: string, maxSizeKB = 976) {
   try {
@@ -698,6 +699,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
           'Bluesky rejected the post, nothing was published, please check the content and try again'
         );
       }
+      if (status === 429) throw new PlatformBusy(this.identifier); // OURS (2026-12-22): not created, so it is tried again later
 
       throw err;
     }

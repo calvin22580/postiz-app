@@ -8,7 +8,7 @@ import { pilotBoot } from './facebook.capability';
 export type Destination = Pick<OursFacebookPilot, 'organizationId' | 'integrationId' | 'pageId' | 'ownerId'>;
 export type PageStore = Pick<Prisma.TransactionClient,
   'integration' | 'oursFacebookControl' | 'oursFacebookScope' | 'oursFacebookGrant' | 'oursFacebookPilot' |
-  'oursFacebookIntent' | 'oursFacebookPublish' | 'oursUsageCounter' | 'userOrganization' | 'post'>;
+  'oursFacebookIntent' | 'oursFacebookPublish' | 'oursPostSend' | 'oursUsageCounter' | 'userOrganization' | 'post'>;
 export type PageChecks = Map<string, string | null>;
 
 export function conflict(): never {
