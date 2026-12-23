@@ -686,7 +686,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
               htmlFor="trial-company"
               className="text-sm font-medium text-white"
             >
-              Business name
+              Business name, or your own
             </label>
             <input
               id="trial-company"
@@ -701,7 +701,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
                 setCompany(event.target.value);
                 clearCompleteFieldError('company');
               }}
-              placeholder="Your business name"
+              placeholder="Your business, organisation or own name"
               aria-invalid={completeFieldErrors.company ? 'true' : undefined}
               aria-describedby={
                 completeFieldErrors.company ? 'trial-company-error' : undefined

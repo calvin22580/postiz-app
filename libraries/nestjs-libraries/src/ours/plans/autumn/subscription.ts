@@ -228,6 +228,11 @@ export class AutumnSubscription {
         // it still counts: the next read stops the renewal (customers.ts)
       }
       if (plan?.status === 'none') throw refused('Your plan has already ended. Refresh this page to see it.');
+      // another plan than the one we saved, whose payment is another one too
+      if (customer && plan && !samePlan(plan, row)) {
+        await this.fresh(organizationId, canManage, { customer, readAt: askedAt });
+        throw refused('Your plan has changed. Refresh this page to see it.');
+      }
       // this plan's first payment, not a later one or one from a plan they had before
       const since = +(row.planStartedAt ?? paidFrom) - 5 * 60_000;
       const paid = customer?.invoices

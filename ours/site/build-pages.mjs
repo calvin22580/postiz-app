@@ -65,9 +65,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-23'])),
   [ROOFERS_PATH]: '2026-12-23',
   [ABOUT_PATH]: '2026-12-23',
-  [PRIVACY_PATH]: '2026-12-20',
-  [TERMS_PATH]: '2026-12-20',
-  [DELETION_PATH]: '2026-12-20',
+  [PRIVACY_PATH]: '2026-12-24',
+  [TERMS_PATH]: '2026-12-24',
+  [DELETION_PATH]: '2026-12-24',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -1022,6 +1022,6 @@ for (const platform of available) {
 write('updates/index.html', updatesPage());
 write('app/index.html', appPage());
 write('privacy/index.html', legalPage({ path: PRIVACY_PATH, name: 'Privacy policy', description: 'What personal data Kanosena collects, why, how long we keep it, who we share it with, how we use data from Google and other platforms, and your rights.', html: legal.privacy, appPath: '/privacy.html' }));
-write('terms/index.html', legalPage({ path: TERMS_PATH, name: 'Terms of service', description: 'The terms for using Kanosena, the AI social media service for UK small businesses run by Steady Lamp Ltd.', html: legal.terms, appPath: '/terms.html' }));
+write('terms/index.html', legalPage({ path: TERMS_PATH, name: 'Terms of service', description: 'The terms for using Kanosena, the social media service run by Steady Lamp Ltd.', html: legal.terms, appPath: '/terms.html' }));
 write('data-deletion/index.html', legalPage({ path: DELETION_PATH, name: 'How to delete your data', description: 'How to disconnect your accounts from Kanosena, remove our access on each platform, and ask us to delete your data.', html: legal.dataDeletion, appPath: '/data-deletion.html' }));
 write('sitemap.xml', sitemap());
