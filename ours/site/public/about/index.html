@@ -21,11 +21,11 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
+<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/pages.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -43,7 +43,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-16",
+   "dateModified": "2026-12-23",
    "breadcrumb": {
     "@id": "https://kanosena.com/about/#breadcrumb"
    }
@@ -76,39 +76,23 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
-      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
-      <div popover class="nav-panel" id="channels-menu">
-        <a href="/connected-accounts/">Channels overview</a>
-        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-      </div>
-      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Early access</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
-      <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#try">Try it out</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
-        <a href="/#try">Try the calendar</a>
-        <a href="/#how">How it works</a>
-        <details><summary>Channels</summary>
-          <a href="/connected-accounts/">All accounts</a>
-          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-        </details>
-        <a href="/social-media-for/">Guides by trade</a>
-        <a href="/sample-week/">Sample week</a>
-        <a href="/#pricing">Early access</a>
-        <a href="/#questions">Questions</a>
-        <a href="/about/">About us</a>
+      <a href="/#how">How it works</a>
+      <a href="/#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Early access</a>
+      <a href="/#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
@@ -117,9 +101,8 @@
   <div class="hero">
     <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">About us</span></li></ol></nav>
-      <span class="eyebrow">About us</span>
       <h1><span class="hl">About</span> Kanosena</h1>
-      <p class="lede">Plan a week of your own social posts. Choose where and when to share each one.</p>
+      <p class="lede">Plan a month of your own social posts. Choose where and when to share each one.</p>
     </div>
   </div>
 
@@ -144,8 +127,8 @@
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
-      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. Check the <a href="/connected-accounts/">account requirements</a> as access varies by workspace. Our <a href="/updates/">updates page</a> says what has changed.</p>
+      <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+      <p>New accounts are by invitation for now. To ask for one, <a href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">email us</a> what your business does and where you work. Check the <a href="/connected-accounts/">account requirements</a> before you start. Our <a href="/updates/">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -156,10 +139,10 @@
         <p>It’s your business and your name. We built Kanosena around that.</p>
       </div>
       <ul class="rules">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
+        <li><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></li>
+        <li><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></li>
+        <li><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></li>
+        <li><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></li>
       </ul>
     </div>
   </section>
@@ -174,11 +157,10 @@
 
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span></h2>
-      <p>For early access, email support@kanosena.com. Tell us what you do and where you work. A website is optional.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
+      <h2>Want to plan your own month?</h2>
+      <div>
+        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
+        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
     </div>
   </section>
@@ -213,7 +195,7 @@
         <a href="/data-deletion/">Data deletion</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 Steady Lamp Ltd. Kanosena is a trading name of Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
   </div>
 </footer>
 </body>
