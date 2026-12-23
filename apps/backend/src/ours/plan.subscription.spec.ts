@@ -27,7 +27,7 @@ describe('PlanController Autumn routes', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'test');
     const { controller, subscription } = setup();
     expect(controller.getSubscription(admin)).toEqual({ mode: 'other' });
-    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false, country: 'GB' })).toThrow('Not found');
+    expect(() => controller.startSubscription(admin, { paysWith: null, trial: false, country: 'GB', day: '20/12/2026' })).toThrow('Not found');
     expect(() => controller.cancelSubscription(admin)).toThrow('Not found');
     expect(() => controller.resumeSubscription(admin)).toThrow('Not found');
     expect(Object.values(subscription).every((f) => f.mock.calls.length === 0)).toBe(true);
@@ -38,8 +38,8 @@ describe('PlanController Autumn routes', () => {
     const { controller, subscription } = setup();
     await controller.getSubscription(member, { headers: { 'cf-ipcountry': 'FR' } } as never);
     expect(subscription.overview).toHaveBeenCalledWith('org-1', false, 'FR');
-    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true, country: 'GB' });
-    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB');
+    await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true, country: 'GB', day: '20/12/2026' });
+    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB', '20/12/2026');
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);
@@ -47,13 +47,13 @@ describe('PlanController Autumn routes', () => {
   });
 
   // OURS (2026-12-22): a page opened before this change doesn't say which it showed
-  it('refuses a start that doesn’t say whether the trial or a payment was shown, or which country', async () => {
+  it('refuses a start that doesn’t say whether the trial or a payment was shown, which country or which day', async () => {
     const { ValidationPipe } = await import('@nestjs/common');
     const pipe = new ValidationPipe({ transform: true });
     const read = (body: object) => pipe.transform(body, { type: 'body', metatype: StartSubscriptionDto });
-    await expect(read({ paysWith: null, trial: true, country: 'GB' })).resolves.toMatchObject({ trial: true });
-    for (const body of [{ paysWith: null, country: 'GB' }, { paysWith: null, trial: 'yes', country: 'GB' }, { paysWith: null, trial: true },
-      { paysWith: null, trial: true, country: 'XX' }]) {
+    await expect(read({ paysWith: null, trial: true, country: 'GB', day: '20/12/2026' })).resolves.toMatchObject({ trial: true });
+    for (const body of [{ paysWith: null, country: 'GB', day: '20/12/2026' }, { paysWith: null, trial: 'yes', country: 'GB', day: '20/12/2026' }, { paysWith: null, trial: true, day: '20/12/2026' },
+      { paysWith: null, trial: true, country: 'XX', day: '20/12/2026' }, { paysWith: null, trial: true, country: 'GB' }]) {
       await expect(read(body)).rejects.toMatchObject({ status: 400 });
     }
   });

@@ -9,7 +9,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, REMINDER_DAYS } from './agreement';
-import { EU_VAT, HOME } from './countries';
+import { EU_VAT } from './countries';
 import { AutumnRepository, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
@@ -160,7 +160,7 @@ export class AutumnNotices {
     try {
       if (await this.repository.closure(organizationId)) return;
       const country = (await this.repository.find(organizationId))?.country;
-      if (!country || HOME.includes(country)) return;
+      if (!country || country === 'GB') return;
       const first = planDate(plan.trialEndsAt ?? plan.startedAt ?? new Date());
       this.logger.warn(`Autumn notices: ${organizationId} started Standard from ${country}; first payment ${first}.`);
       const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
@@ -183,7 +183,7 @@ export class AutumnNotices {
       if (!owner) return;
       await this.send(owner.email, notice.subject, emailBody(notice));
     } catch {
-      this.logger.warn('Autumn notices: one email could not be queued.');
+      this.logger.warn(`Autumn notices: one email could not be queued (${organizationId}: ${notice.subject}).`);
     }
   }
 
