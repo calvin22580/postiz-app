@@ -257,11 +257,11 @@ const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatra
 // everyday phrases that hold a word the weekly check takes for a claim
 const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|dates?|times?) (?:is|are) free\b|\bfirst sale of the day\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
-// "£35" is "£35.00", a fact about vouchers knows what a voucher is, and work
+// "£35" is "£35.00", a fact about sales knows what a sale is, and work
 // with a guarantee is guaranteed
 const roundPrices = (s: string) => s.replace(/([£€$]\s?\d[\d,]*)\.00\b/g, '$1');
 const otherForms = (s: string) =>
-  [s, s.replace(/\bvouchers\b/gi, 'voucher'), s.replace(/\bsales\b/gi, 'sale'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
+  [s, s.replace(/\bsales\b/gi, 'sale'), s.replace(/\bguarantees?\b/gi, 'guaranteed'), s.replace(/\bguaranteed\b/gi, 'guarantee')].join(' | ');
 
 const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[’']/g, "'");
 const all = (s: string, pattern: RegExp) => s.match(pattern) || [];
@@ -339,7 +339,7 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
     for (const found of all(rest, pattern)) need(found, known.includes(found));
   }
 
-  for (const found of all(rest, /\b(?:guarantees|vouchers)\b/gi)) need(found, known.includes(found.slice(0, -1)));
+  for (const found of all(rest, /\bguarantees\b/gi)) need(found, known.includes(found.slice(0, -1)));
 
   const emails = new Set(all(known, EMAILS));
   for (const e of all(rest, EMAILS)) need(e, emails.has(e));

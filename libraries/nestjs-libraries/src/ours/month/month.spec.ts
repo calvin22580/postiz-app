@@ -186,7 +186,7 @@ describe('hard rules', () => {
       expect(said(text, [burns]), text).toMatch(/25/);
     }
     expect(said('Every clean carries our guarantees.')).toBe('');
-    expect(hard(month(idea({ picture: null, posts: [post('Every clean carries our guarantees, and gift vouchers are on the van.')] }))).join()).toMatch(/guarantees, vouchers/);
+    expect(hard(month(idea({ picture: null, posts: [post('Every clean carries our guarantees, and gift vouchers are on the van.')] }))).join()).toMatch(/vouchers, guarantees/);
   });
 
   it('reads phone numbers and opening hours however the facts write them', () => {
