@@ -1274,6 +1274,12 @@ describe('the owner’s news', () => {
     expect(out.doubts).toEqual([expect.objectContaining({ key: 'n01' })]);
   });
 
+  it('shows the owner what the post says that they didn’t', async () => {
+    const { client } = answers([answer({ advice: '' }), { problems: [], outside: [{ key: 'n01:facebook', says: 'An MOT takes about an hour.' }] }]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect([out.idea?.advice, out.doubts]).toEqual(['An MOT takes about an hour.', []]);
+  });
+
   it('keeps a post nobody could check, and says so', async () => {
     const { client } = answers([answer(), new Error('the Checker is down')]);
     const out = await new AnthropicMonthMaker(client).addNews(told);

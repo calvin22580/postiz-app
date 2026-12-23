@@ -377,15 +377,15 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
-    const check = async (own: Month): Promise<MonthProblem[]> => {
-      if (!own.ideas.length) return [];
+    const check = async (own: Month): Promise<MonthChecked> => {
+      if (!own.ideas.length) return { doubts: [], outside: [] };
       try {
         const found = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
         // there is one post here, so whatever the check named is about it
-        return found.map((d) => (d.key === 'month' ? { ...d, key: input.id } : d));
+        return { ...found, doubts: found.doubts.map((d) => (d.key === 'month' ? { ...d, key: input.id } : d)) };
       } catch (e) {
         logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
-        return [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }];
+        return { doubts: [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: [] };
       }
     };
     // what one post does to the balance of a month isn't its problem
@@ -394,7 +394,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const first = await write('news');
     let own = newsMonth(first, input);
     let needs = first?.needs || '';
-    let doubts = await check(own);
+    let { doubts, outside } = await check(own);
     const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
     if (wrong.length) {
       try {
@@ -405,12 +405,12 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         );
         own = newsMonth(again, input);
         needs = again?.needs || '';
-        doubts = await check(own);
+        ({ doubts, outside } = await check(own));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
       }
     }
-    const [idea] = withoutPieces(own, new Set(broken(own).map((p) => p.key))).ideas;
+    const [idea] = withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key))), outside).ideas;
     return {
       idea: idea || null,
       needs: idea ? '' : needs.trim().slice(0, 400),
