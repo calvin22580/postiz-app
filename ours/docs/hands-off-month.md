@@ -68,7 +68,7 @@ This took several rounds to find, all written for free and marked blind by other
    | Ideas, posts, videos | 14, 33, 6 | 14, 33, 6 | 20, 40, 0 |
    | Still flagged by the checks | 4 | 3 | 82 |
 
-   Read side by side, the first two are close: specific, local, with nothing made up. Each found things the other missed. Ours lost its drawings (one answer held them all and ran out of room) and never said the veg comes from local growers. The session's first try had seven ideas of advice and told people to ring a closed shop; its grader sent it back once, and the $3 budget ran out before it could be graded again, so a session needs about $4. Today's writer repeated the opening hours in 12 posts out of 20.
+   Read side by side, the first two are close: specific, local, with nothing made up. Each found things the other missed. Ours lost its drawings (one answer held them all and ran out of room) and never said the veg comes from local growers. The session's first try had seven ideas of advice and told people to ring a closed shop; its grader sent it back once, and the $3 budget ran out before it could be graded again, so a session needs about $4. Today's writer gave the opening hours in 12 of its 20 ideas.
 
 So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
 
