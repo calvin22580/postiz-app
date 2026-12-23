@@ -75,6 +75,19 @@ describe('WordPress provider (application password connect form)', () => {
     });
   });
 
+  it('stops a post with an attachment, which would be left out', async () => {
+    const picture = { path: 'https://media.example/soup.png' };
+    const video = { path: 'https://media.example/soup.mp4' };
+    expect(await provider.checkValidity([[]])).toBe(true);
+    for (const posts of [[[picture]], [[video]]]) {
+      expect(await provider.checkValidity(posts)).toContain('aren’t published');
+    }
+  });
+
+  it('stops a post with more than one part, as only the first is sent', async () => {
+    expect(await provider.checkValidity([[], []])).toContain('Comments aren’t published');
+  });
+
   it('refuses an http address before sending anything', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
