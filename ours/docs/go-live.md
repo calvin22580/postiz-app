@@ -269,6 +269,10 @@ Watch daily for the first week:
   or none: tell Calvin the same day. If none went, email the owner what was paid,
   when the next payment is and how to cancel, and ask Calvin about giving the
   money back;
+- "the payment reminder for … could not be sent yet" in the logs: it is tried again
+  about every half hour. If it is there more than twice for one organisation, email
+  the reminder by hand before the payment. If a payment was refused first and taken
+  later, this line is the only sign that no reminder went;
 - "Email to … failed after 3 attempts" in the logs: the email service refused it, and
   nothing sends it again. Treat it like the one above that couldn't be queued;
 - "Autumn usage: … need a person" and "Autumn customers:" warnings in the logs;
