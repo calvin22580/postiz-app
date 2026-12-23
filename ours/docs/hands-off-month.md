@@ -26,14 +26,21 @@ Neither AI version can approve, schedule or publish. That stays with the owner.
 
 A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
 
-- are a mix: about five of the 14 ideas are about what the business sells, does and is proud of, about five are advice its customers will use, and about four are good company (the trade, the place, the season). At least five are ones only it could post, and at most one is about something it doesn't do;
-- tell the owner's own news in the days after it arrives. One photo and one line a week is worth more than any instruction we write, so the app should ask for that and nothing else;
-- copy the habits of the business's earlier posts (sentence length, emoji, sign-offs), never their facts;
+- are planned round the owner's own news, told in the days after it arrives, in nearly their own words. One photo and one line a week is worth more than any instruction we write, so the app should ask for that and nothing else;
+- are a mix: everything the business sells, does and is proud of turns up, no more than four of the 14 ideas are advice, and the rest are good company (the trade, the place, the season). At least five are ones only it could post, and at most one is about something it doesn't do;
+- copy the habits of the business's earlier posts (sentence length, openings, emoji, sign-offs), never their facts. Those habits win over our own rules about shapes and style;
+- say it and stop: a last line that only rounds off or winks goes;
+- never give the owner a view or a piece of disputed advice they haven't given. A month asks the owner instead;
 - put dated things first, and fill the rest with posts that are good at any time;
 - give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
 - keep to one idea a post, with prices leading only now and then, and rewrite any line a competitor could post unchanged.
 
-The mix took three rounds to find. The first practice months won every blind head-to-head against today's weekly writer, but 55 of 99 posts said nothing about the business. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones. The third asks for both.
+The mix took several rounds to find, all written for free and marked blind on made-up businesses:
+
+1. The first months won all six head-to-heads against today's weekly writer, but 55 of 99 posts said nothing about the business.
+2. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones.
+3. The third asked for both, and wrote each month twice: from the facts alone, and with one short note a week from the owner. The months with the notes took 23 of 24 votes. Judges could still tell that a machine had written every month.
+4. The fourth used real businesses, with their own earlier posts to learn from. The writers found that our general rules pulled a business away from how it really writes, so its own habits now come first.
 
 The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. The checks count shapes, openings, endings, closing questions, prices and posts that say how to get in touch, list the facts no post uses, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
 

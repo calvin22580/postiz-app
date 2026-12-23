@@ -117,7 +117,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Posts stop when they have said it. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
-- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person wrote these.
+- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person wrote these. A habit those posts show, such as opening with a question, an emoji on every line or no hashtags, is right for this business, and doesn't count as a fault above.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.
 - Every drawing named on a card is there, and is recognisable as what it says it shows.
 

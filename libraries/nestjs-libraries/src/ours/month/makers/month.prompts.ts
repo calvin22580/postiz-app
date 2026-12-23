@@ -74,7 +74,7 @@ Before you finish, read the first lines of each channel in a column, then the la
 - last sentences don't start alike or do the same job (a joke, a contact line, a line about the business) post after post;
 - a last sentence that is only there to sound clever goes.
 
-These also give away a machine, so leave them out: em dashes; "whether you're X or Y"; "it's not just X, it's Y" and its cousins; threes for rhythm; a question answered straight away ("The result?"); "did you know", "let's be honest", "here's the thing", "look no further", "say goodbye to", "we've got you covered", "will thank you"; a neat moral at the end; an emoji on every line; the same hashtags every time.
+These also give away a machine, so leave them out: em dashes; "whether you're X or Y"; "it's not just X, it's Y" and its cousins; threes for rhythm; a question answered straight away ("The result?"); "did you know", "let's be honest", "here's the thing", "look no further", "say goodbye to", "we've got you covered", "will thank you"; a neat moral at the end; an emoji on every line and the same hashtags every time, unless the business does that itself.
 
 British English. Use emoji and hashtags only where the channel's notes allow them, and sparingly, unless the earlier posts do otherwise.`;
 
