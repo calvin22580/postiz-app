@@ -240,6 +240,13 @@ describe('CalendarRepository.save', () => {
 });
 
 describe('CalendarService with Autumn', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const ticket = { metric: 'postsScheduled', period: null, track: vi.fn() };
   const make = () => {
     const posts = {
