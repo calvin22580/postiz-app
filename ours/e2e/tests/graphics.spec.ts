@@ -97,6 +97,7 @@ test('weekly posts come with branded graphics, attached only when approved', asy
     await kit.getByRole('button', { name: 'Save colour' }).click();
     await expect(kit.getByRole('button', { name: 'Save colour' })).toHaveCount(0);
     await expect(kit).not.toContainText('Pick your brand colour');
+    await expect(kit.getByTestId('brand-logo-input')).toBeEnabled(); // off until the posts have redrawn
     await kit.getByTestId('brand-logo-input').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: LOGO });
     await expect(kit.getByTestId('brand-logo')).toBeVisible();
     const saved = await (await api('/ours/brand-kit')).json();

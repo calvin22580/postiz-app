@@ -4,6 +4,8 @@
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
 // The menu rail is 64px wide and upstream's MenuItem cuts a label that does
 // not fit (9-10px text), so our labels stay short enough for 64px of
@@ -34,6 +36,13 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "Weekly posts", and "What worked", which counts only those, show only on a
+  // plan that includes them. Standard covers scheduling the owner's own posts.
+  // Hidden rather than left out, so each page keeps its name in the header.
+  // Until the plan is known they wait, so they don't come and go on Standard;
+  // when it can't be read they show, and the pages explain.
+  const { data: features, error } = usePlanFeatures(useUser()?.orgId);
+  const hide = features ? !features.weeklyPosts : !error;
   return [
     ...headerTitles(t),
     {
@@ -77,6 +86,7 @@ export const useOursFirstMenu = (
         </svg>
       ),
       path: '/captions',
+      hide,
     },
     {
       name: t('ours_what_worked', 'What worked'),
@@ -98,6 +108,7 @@ export const useOursFirstMenu = (
         </svg>
       ),
       path: '/results',
+      hide,
     },
     {
       name: t('ours_menu_plan', 'Plan'),

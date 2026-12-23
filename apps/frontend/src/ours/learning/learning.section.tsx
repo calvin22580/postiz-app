@@ -654,12 +654,14 @@ export const LearningFacts: FC = () => {
             <h2 className="text-[19px] font-[600]">
               {reading ? 'We couldn’t read your website' : 'Let us get to know your business'}
             </h2>
-            <p className="text-[15px] leading-[1.6]" data-testid={reading ? 'learning-failed' : undefined}>
-              {reading
-                ? reading.errorMessage
-                : 'Like anyone new to your team, we’d like to start by reading everything on your website: every main page and your blog. Then we’ll show you what we learned, and you put us right.'}
-            </p>
-            {!reading && (
+            {(reading || !!data.allowance.limit) && (
+              <p className="text-[15px] leading-[1.6]" data-testid={reading ? 'learning-failed' : undefined}>
+                {reading
+                  ? reading.errorMessage
+                  : 'Like anyone new to your team, we’d like to start by reading everything on your website: every main page and your blog. Then we’ll show you what we learned, and you put us right.'}
+              </p>
+            )}
+            {!reading && !!data.allowance.limit && (
               <p className="text-[14px] leading-[1.6] text-textItemBlur">
                 We only read pages anyone can see. We skip customer reviews, and leave out people’s names and contact
                 details where we can.
@@ -775,7 +777,9 @@ export const LearningLink: FC = () => {
           ? `We’ve found ${count(waiting, 'thing', 'things')} about your business for you to check. `
           : data.reading
             ? 'Everything else we know about your business is on its own page. '
-            : 'Would you like us to get to know your business properly? We can read your whole website and your blog. '}
+            : data.allowance.limit
+              ? 'Would you like us to get to know your business properly? We can read your whole website and your blog. '
+              : 'You can tell us more about your business on its own page. '}
       <Link href="/learned" className="underline">
         What we’ve learned
       </Link>

@@ -158,6 +158,9 @@ export const CaptionCard: FC<{
   // QA R15-004: a change elsewhere on the page that changes this post's
   // version (the brand kit) is saving, so approving waits for it
   held?: boolean;
+  // OURS (2026-12-23): false when the plan has no weekly posts: a draft
+  // written before can still be edited and approved, not written again
+  covered?: boolean;
   brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
@@ -165,7 +168,7 @@ export const CaptionCard: FC<{
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
-  held = false, brandVersion, latestCopy, onChanged, onActivity,
+  held = false, covered = true, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -196,7 +199,7 @@ export const CaptionCard: FC<{
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
   // A refreshed allowance can run out while the rewrite panel is open.
-  const canRewrite = caption.rewritesLeft > 0;
+  const canRewrite = covered && caption.rewritesLeft > 0;
   // the Approved sticker slaps on only when the owner approves it here, not
   // every time the page loads
   const firstStatus = useRef(caption.status);
@@ -859,17 +862,19 @@ export const CaptionCard: FC<{
             >
               Edit
             </SecondaryButton>
-            <SecondaryButton
-              testId="caption-rewrite"
-              disabled={saving || frozen || !canRewrite}
-              onClick={() => {
-                setError(null);
-                setChangedNotice(null);
-                setMode('rewrite');
-              }}
-            >
-              {canRewrite ? 'Rewrite' : 'No rewrites left'}
-            </SecondaryButton>
+            {covered && (
+              <SecondaryButton
+                testId="caption-rewrite"
+                disabled={saving || frozen || !canRewrite}
+                onClick={() => {
+                  setError(null);
+                  setChangedNotice(null);
+                  setMode('rewrite');
+                }}
+              >
+                {canRewrite ? 'Rewrite' : 'No rewrites left'}
+              </SecondaryButton>
+            )}
             <SecondaryButton
               testId="caption-reject"
               disabled={saving || frozen}

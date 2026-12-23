@@ -28,6 +28,7 @@ import {
 } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { LearningLink } from '@gitroom/frontend/ours/learning/learning.section';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 const GROUPS: {
@@ -190,7 +191,8 @@ const StartForm: FC<{
 const OwnerForm: FC<{
   opened?: string;
   writes: ProfileWrites;
-}> = ({ opened, writes }) => {
+  autoFocus?: boolean;
+}> = ({ opened, writes, autoFocus = true }) => {
   const fetch = useFetch();
   const [businessName, setBusinessName] = useState('');
   const [service, setService] = useState('');
@@ -241,7 +243,7 @@ const OwnerForm: FC<{
         </label>
         <input
           id="ours-owner-name"
-          autoFocus
+          autoFocus={autoFocus}
           required
           maxLength={200}
           disabled={submitting}
@@ -310,13 +312,21 @@ const OwnerForm: FC<{
 const OwnerStart: FC<{
   opened?: string;
   writes: ProfileWrites;
-}> = ({ opened, writes }) => {
+  // OURS (2026-12-23): the plan doesn't cover reading a website, so this form
+  // is the only way to start
+  only?: boolean;
+}> = ({ opened, writes, only }) => {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [direct, setDirect] = useState(false);
   const toggle = () => {
     setMounted(true);
     setOpen((was) => !was);
   };
+  // a form already shown keeps its place, and the words in it, if the plan
+  // changes meanwhile
+  if (only && !mounted && !direct) setDirect(true);
+  if (direct) return <OwnerForm opened={opened} writes={writes} autoFocus={false} />;
   return (
     <section className="flex flex-col gap-[12px] border-t border-newBorder pt-[24px]">
       <h2 className="text-[18px] font-[600]">No website, or we couldn’t read it?</h2>
@@ -472,10 +482,15 @@ const LoadingState = () => (
   </div>
 );
 
+// OURS (2026-12-23): what the plan covers besides scheduling. Standard has
+// neither, so this page doesn't offer them there.
+type Covers = { weeklyPosts: boolean; websiteReads: boolean };
+
 const SetupView: FC<{
   profile: BusinessProfile | null;
   writes: ProfileWrites;
-}> = ({ profile, writes }) => {
+  covers: Covers;
+}> = ({ profile, writes, covers }) => {
   // pinned once when this view opens: even forms expanded later never pick
   // up a background context that arrived afterwards
   const [opened] = useState(writes.context);
@@ -488,8 +503,12 @@ const SetupView: FC<{
         </h1>
         <p className="text-[16px] leading-[1.6] text-textItemBlur">
           {saved
-            ? 'We couldn’t read your website this time. You can try again, or keep the details you saved before.'
-            : 'A business profile is optional. If you’d like help drafting weekly posts, add your website or enter your details below.'}
+            ? covers.websiteReads
+              ? 'We couldn’t read your website this time. You can try again, or keep the details you saved before.'
+              : 'We couldn’t read your website. The details you saved before are still here.'
+            : covers.websiteReads && covers.weeklyPosts
+            ? 'A business profile is optional. If you’d like help drafting weekly posts, add your website or enter your details below.'
+            : 'A business profile is optional. If you’d like one, start with your business name and one thing you do. We only use what you type.'}
         </p>
         {!saved && (
           <Link href="/launches" className="w-fit text-[15px] underline">
@@ -499,13 +518,15 @@ const SetupView: FC<{
       </div>
       <LearningLink />
       {saved && <KeepSaved opened={opened} writes={writes} />}
-      <StartForm
-        initialUrl={profile?.websiteUrl}
-        error={profile?.errorMessage}
-        opened={opened}
-        writes={writes}
-      />
-      {!saved && <OwnerStart opened={opened} writes={writes} />}
+      {covers.websiteReads && (
+        <StartForm
+          initialUrl={profile?.websiteUrl}
+          error={profile?.errorMessage}
+          opened={opened}
+          writes={writes}
+        />
+      )}
+      {!saved && <OwnerStart opened={opened} writes={writes} only={!covers.websiteReads} />}
     </Shell>
   );
 };
@@ -513,7 +534,8 @@ const SetupView: FC<{
 const ReadyView: FC<{
   profile: BusinessProfile;
   writes: ProfileWrites;
-}> = ({ profile, writes }) => {
+  covers: Covers;
+}> = ({ profile, writes, covers }) => {
   const fetch = useFetch();
   // pinned once when this view opens; writes.latest() moves it on only past
   // changes this screen saved itself
@@ -575,12 +597,12 @@ const ReadyView: FC<{
           ) : (
             <p className="text-[15px] leading-[1.6] text-textItemBlur" data-testid="profile-summary">
               Started from the details you gave us. Check them, and add
-              anything else customers should know: the more your profile
-              says, the more we can write about.
+              anything else customers should know
+              {covers.weeklyPosts ? ': the more your profile says, the more we can write about.' : '.'}
             </p>
           )}
         </div>
-        {read ? (
+        {!covers.websiteReads ? null : read ? (
           <button
             type="button"
             onClick={rebuild}
@@ -608,7 +630,7 @@ const ReadyView: FC<{
         )}
       </div>
       <LearningLink />
-      {!read && websiteOpened && (
+      {covers.websiteReads && !read && websiteOpened && (
         <div
           id="ours-add-website"
           hidden={!addingWebsite}
@@ -664,13 +686,15 @@ const ReadyView: FC<{
           Write your own post in Calendar
         </Link>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          If you’d like weekly drafts, check your profile details first. You
-          can also use UK dates for ideas. Saving your profile doesn’t schedule
-          anything.
+          {covers.weeklyPosts &&
+            'If you’d like weekly drafts, check your profile details first. You can also use UK dates for ideas. '}
+          Saving your profile doesn’t schedule anything.
         </p>
-        <Link href="/captions" className="text-[15px] underline w-fit">
-          Go to your weekly posts
-        </Link>
+        {covers.weeklyPosts && (
+          <Link href="/captions" className="text-[15px] underline w-fit">
+            Go to your weekly posts
+          </Link>
+        )}
       </section>
     </Shell>
   );
@@ -692,6 +716,13 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     revalidateOnMount: false,
     poll: ready && !loadFailed && !switchedBusiness,
   });
+  // Waits for the answer first; a failed read hides nothing.
+  const { data: features, error: featuresError } = usePlanFeatures(orgId);
+  const planPending = !!orgId && !features && !featuresError;
+  const covers = {
+    weeklyPosts: features?.weeklyPosts !== false,
+    websiteReads: features?.websiteReads !== false,
+  };
   // The versions saved here and the forms currently open on this page.
   const ownSaves = useRef(new Map<string, string>());
   const [round, setRound] = useState(0);
@@ -826,7 +857,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  if (!ready || isLoading || !data) {
+  if (!ready || isLoading || !data || planPending) {
     return (
       <Shell>
         <LoadingState />
@@ -837,7 +868,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   const profile = data.profile;
 
   if (!profile || profile.status === 'FAILED') {
-    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} />;
+    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} covers={covers} />;
   }
 
   if (isBuilding(profile)) {
@@ -849,5 +880,5 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  return <ReadyView key={`ready-${round}`} profile={profile} writes={writes} />;
+  return <ReadyView key={`ready-${round}`} profile={profile} writes={writes} covers={covers} />;
 };

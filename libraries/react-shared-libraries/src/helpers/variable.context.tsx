@@ -31,6 +31,7 @@ interface VariableContextInterface {
   registrationClosed?: boolean; // OURS (2026-12-12): sign-up is closed (DISABLE_REGISTRATION)
   publicTrials?: boolean; // OURS (2026-12-12): self-service public trial sign-up is on (yes/no only)
   aiHelper?: boolean; // OURS (2026-12-21): upstream's OpenAI helpers can answer (OPENAI_API_KEY is set; yes/no only)
+  teamInvites?: boolean; // OURS (2026-12-23): inviting people into a business is on (OURS_TEAM_INVITES; yes/no only)
   isSecured: boolean;
   disableImageCompression: boolean;
   disableXAnalytics: boolean;
