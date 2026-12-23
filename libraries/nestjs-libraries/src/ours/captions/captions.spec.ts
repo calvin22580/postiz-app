@@ -323,6 +323,15 @@ describe('AnthropicCaptionWriter (fake client)', () => {
     expect(user).not.toContain('<b>');
   });
 
+  it('keeps the & and the quote marks of a fact', () => {
+    const user = buildCaptionMessage({
+      facts: [{ id: 'services.0', field: 'services', value: 'R&D tax credits and 12" records' }],
+      tone: 'warm',
+      days: ['Monday'],
+    });
+    expect(user).toContain('<fact id="services.0" field="services">R&D tax credits and 12" records</fact>');
+  });
+
   it('reports a refusal and keeps the billed usage', async () => {
     const { client } = fakeClient(fakeMessage('', 'refusal'));
     const err = await new AnthropicCaptionWriter(client).write({ facts: FACTS, tone: 'warm', days: ['Monday'] }).catch((e) => e);

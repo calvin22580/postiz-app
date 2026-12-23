@@ -92,9 +92,9 @@ describe('graphic content', () => {
     full.address = { claims: [site('12 Harbour Lane, Exampletown, EX1 2AB')] };
     full.email = { claims: [site('hello@harbourlane.example')] };
     expect(graphicContent('details', [], full)!.details.map((d) => d.label)).toEqual(['Visit', 'Hours', 'Call']);
-    // a closing notice reads properly there too
+    // a closing notice would still be on the picture after it was over
     full.openingHours = { claims: [site('Closed until Tuesday 5 January 2027')] };
-    expect(graphicContent('details', [], full)!.details[1]).toEqual({ label: 'Hours', value: 'Closed until Tuesday 5 January 2027' });
+    expect(graphicContent('details', [], full)!.details.map((d) => d.label)).toEqual(['Visit', 'Call', 'Email']);
   });
 
   it('draws nothing without a business name', () => {
