@@ -105,7 +105,7 @@ updateDayjsLocale();
 
 const convertTimeFormatBasedOnLocality = (time: number) => {
   if (isUSCitizen()) {
-    return `${time === 12 ? 12 : time % 12}:00 ${time >= 12 ? 'PM' : 'AM'}`;
+    return `${time % 12 || 12}:00 ${time >= 12 ? 'PM' : 'AM'}`; // OURS (2026-12-23): midnight is 12:00 AM, not 0:00 AM
   } else {
     return `${time}:00`;
   }
