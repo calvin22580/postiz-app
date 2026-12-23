@@ -110,7 +110,7 @@ export class CaptionRepository {
       where: { organizationId: orgId, id: { in: ids } },
       // with what decides whether each has a graphic (part of its version),
       // a chosen photo included
-      select: { id: true, status: true, updatedAt: true, graphicLayout: true, scheduledFor: true, photoId: true },
+      select: { id: true, status: true, updatedAt: true, graphicLayout: true, scheduledFor: true, photoId: true, monthIdea: true },
     });
   }
 

@@ -31,11 +31,11 @@ export const doubtsOf = (idea: MonthIdea) => [
 // the post that stands for its idea: the first one still going out
 export const leadOf = (idea: MonthIdea) => idea.posts.find((p) => p.status !== 'REJECTED') || idea.posts[0];
 
-// changes whenever the picture would: the profile, the brand kit or the photo
+// changes whenever the picture would: the profile, the brand kit or a photo
 const pictureVersion = (post: MonthPost, brandVersion: string | null) =>
   brandVersion === null
     ? null
-    : [post.graphic.profileVersion, post.graphic.brandVersion, post.graphic.photo?.id, post.graphic.photo?.version, brandVersion].join('-');
+    : [post.graphic.profileVersion, post.graphic.brandVersion, post.graphic.photo?.id, post.graphic.photo?.version, post.graphic.photosVersion, brandVersion].join('-');
 
 const shapeOf = (post: MonthPost) => `${post.graphic.size?.width || 4} / ${post.graphic.size?.height || 5}`;
 

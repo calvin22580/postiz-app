@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
+import sharp from 'sharp';
 
 // Upstream modules open database and Temporal connections when loaded.
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
@@ -67,11 +68,12 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   const plans = { assertCanWriteMonth: vi.fn(async () => undefined) };
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
+  const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
-    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never
+    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never, photos as never
   );
-  return { service, repo, captions, usages, channels, seasonal, plans, memory };
+  return { service, repo, captions, usages, channels, seasonal, plans, memory, photos };
 };
 const claimed = { id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', startedAt: NOW };
 const FACTS = [{ id: 'services.0', field: 'services' as const, label: 'Services', value: 'Sourdough loaves' }];
@@ -240,6 +242,19 @@ describe('writing a month', () => {
     expect(usages.logCall.mock.calls.map((c: unknown[]) => c.slice(0, 2))).toEqual([['org-1', 'month'], ['org-1', 'month-check']]);
   });
 
+  it('gives the maker the owner’s photos, the ones last month used last, and keeps the ones it chose', async () => {
+    const { service, repo, photos } = makeService();
+    photos.forMonth.mockResolvedValue([{ id: 'p2', shows: 'Loaves on a rack.' }, { id: 'p1', shows: 'The shop door.' }]);
+    const before = row({ plan: month({ ideas: [idea({ picture: { words: '', points: [], ordered: false, art: '', photoId: 'p1' } })] }) }) as never;
+    const demo = new DemoMonthMaker();
+    const make = vi.spyOn(demo, 'make');
+    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook', 'instagram'], [before], demo);
+    expect(photos.forMonth).toHaveBeenCalledWith('org-1', ['p1']);
+    expect(make.mock.calls[0][0].photos?.map((p) => p.id)).toEqual(['p2', 'p1']);
+    const { plan } = repo.finishMonth.mock.calls[0][3];
+    expect(plan.ideas.flatMap((i: MonthIdea) => i.picture?.photoId || [])).toEqual(['p2', 'p1']);
+  });
+
   it('writes on when the UK dates can’t be read', async () => {
     const { service, repo, seasonal } = makeService();
     seasonal.factsForMonth.mockRejectedValue(new Error('no dates'));
@@ -326,9 +341,11 @@ describe('a month’s pictures and videos', () => {
   const makeMedia = (ideas: MonthIdea[]) => {
     const repo = { getMonth: vi.fn(async (orgId: string) => (orgId === 'org-1' ? row({ plan: month({ ideas }) }) : null)) };
     const profile = { fields: FIELDS, updatedAt: NOW };
-    const media = new MonthMediaService(repo as never, { getProfile: async () => ({ profile }) } as never, { getKit: async () => null } as never);
+    const photos = new Map<string, { version: number; madeWithAi: boolean; read: () => Promise<Buffer> }>();
+    const chosen = async (_org: string, ids: string[]) => ids.flatMap((id) => (photos.has(id) ? [{ id, ...photos.get(id)! }] : []));
+    const media = new MonthMediaService(repo as never, { getProfile: async () => ({ profile }) } as never, { getKit: async () => null } as never, { chosen } as never);
     const render = (monthIdea: string, still = false, orgId = 'org-1', platform = 'facebook') => media.render(orgId, { weekId: 'm1', monthIdea, platform }, still);
-    return { render, profile };
+    return { render, profile, photos, media };
   };
 
   it('draws a picture in the channel’s own size, and nothing for words alone or another business', async () => {
@@ -339,6 +356,31 @@ describe('a month’s pictures and videos', () => {
     expect(await render('i02')).toBeNull();
     expect(await render('i09')).toBeNull();
     expect(await render('i01', false, 'org-2')).toBeNull();
+  });
+
+  it('uses the owner’s photos, says so when AI touched one up, and does without one that is gone', async () => {
+    const withPhoto = (id: string, words: string) => idea({ id, picture: { words, points: [], ordered: false, art: '', photoId: 'p1' } });
+    const { render, photos, media } = makeMedia([withPhoto('i01', ''), idea({ id: 'i02' }), { ...video('i03'), scenes: [{ ...scenes[0], photoId: 'p1' }] }]);
+    const green = await sharp({ create: { width: 800, height: 1000, channels: 3, background: '#228833' } }).jpeg().toBuffer();
+    photos.set('p1', { version: 5, madeWithAi: true, read: async () => green });
+    const middle = async (image: Buffer) => [...(await sharp(image).extract({ left: 500, top: 500, width: 1, height: 1 }).removeAlpha().raw().toBuffer())];
+
+    const picture = (await render('i01'))!;
+    expect((await middle(picture.image))[1]).toBeGreaterThan(120);
+    expect(picture).toMatchObject({ madeWithAi: true, drawnFrom: { photos: new Map([['i01', '5']]) } });
+    expect(await render('i02')).toMatchObject({ madeWithAi: false, drawnFrom: { photos: new Map([['i02', '']]) } });
+    await render('i03');
+    // a touch-up since is another version, and another video
+    photos.set('p1', { version: 6, madeWithAi: false, read: async () => green });
+    expect(await render('i03')).toMatchObject({ madeWithAi: false });
+    expect(makeVideo).toHaveBeenCalledTimes(2);
+    expect(await media.photoStamps('org-1', 'm1')).toEqual(new Map([['i01', '6'], ['i02', ''], ['i03', '6']]));
+
+    // still there, but it can't be read: never something else in its place
+    photos.set('p1', { version: 6, madeWithAi: false, read: async () => { throw new Error('storage down'); } });
+    await expect(render('i01')).rejects.toThrow('storage down');
+    photos.clear();
+    expect(await render('i01')).toMatchObject({ mime: 'image/png', madeWithAi: false, drawnFrom: { photos: new Map([['i01', '-']]) } });
   });
 
   it('makes a video once for all its channels, and again when the profile has changed', async () => {

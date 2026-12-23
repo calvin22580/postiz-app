@@ -26,9 +26,21 @@ What the owner sees, in this order: the whole month at a glance; one list of the
 - Turning an idea down, and saying why, counts once towards what the brand memory learns, however many channels it was for.
 - "What worked" leaves a month's own pictures out of the comparison of graphic layouts.
 
+### The owner's own photos
+
+With photos switched on (`OURS_PHOTO_EDITS`), "Your photos" is on the month screen, before "Write my month" and under a finished month. Owners can add several at once.
+
+- Before a month is written, Claude looks at each photo it hasn't seen and writes one or two sentences on what can be seen in it (`photos/readers/`, cost feature `photo-read`). The note is kept with the photo, so each version is read once: a new touch-up, or going back to the original, is read again. The makers get the notes, never the photos.
+- A photo that shouldn't be posted is left out: a child's face, somebody's private details, a screenshot, one too dark to make out. Owners confirm, when they add photos, that anyone in them agreed to be shown. The writer never says who they are.
+- Photos an earlier month used are listed last, so new ones are picked first.
+- A photo that couldn't be read is left out, and never stops the month.
+- A post's version includes the version of each photo it uses. If one is touched up or deleted after the owner looked, that post has to be looked at again, and only that one. A deleted photo leaves the card's words, or the business's name.
+- A photo AI has touched up asks for the platform's AI label, in a picture or a video.
+- Words the owner has put on a photo ("Words on your photo") aren't drawn in a month, because its cards bring their own.
+
 The app doesn't yet give the maker the business's earlier posts (`pastPosts`) or the ones that did well (`liked`). Only the test runner does. What it does pass on is what the owner turned down.
 
-Still to come: those two lists, the owner's own photos, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
+Still to come: those two lists, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
 
 ## How a month is made
 
@@ -97,7 +109,7 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 - The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves.
 - Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
 - The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.
-- A photo is left out when its note mentions a customer's face, name, number or screen.
+- A photo is left out when it shows a child's face, or a name, number or screen that is somebody's private business.
 - When the facts don't say something a customer needs (order ahead? what time?), the post says to ask first, and the owner is asked.
 - Every month works with nothing more from the owner. Photos make it better; their absence never leaves a gap.
 
@@ -110,5 +122,7 @@ Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model t
 ## Before it can be switched on
 
 - The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 19-second video took 393 MB for ffmpeg and about 120 MB for Node on 23/12/2026, and about as many seconds as it runs. Make one at a time.
+- Say in the privacy policy that owners' photos go to Anthropic to be described, before both this and photos are on.
+- The Standard plan has no photo touch-up allowance yet, and "Your photos" needs one (see "Photo touch-ups" in `ours/README.md`).
 - Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
 - Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.

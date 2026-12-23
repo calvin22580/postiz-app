@@ -825,9 +825,9 @@ instead of its graphic. Code: `libraries/nestjs-libraries/src/ours/photos/`,
 The rule: AI only ever improves a photo the owner took. It never makes up a
 photo of the business, its work, its premises or its people.
 
-1. **Add**: the owner ticks "This is my photo to use, and anyone in it is
-   happy for it to be posted" and uploads a JPEG, PNG or WebP (up to 12 MB,
-   at least 320 px). It is re-encoded as a JPEG of at most 2048 px with no
+1. **Add**: the owner ticks "These are my photos to use, and anyone in them is
+   happy for them to be posted" and uploads JPEG, PNG or WebP files (up to 12 MB
+   each, at least 320 px), several at once if they like. It is re-encoded as a JPEG of at most 2048 px with no
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain

@@ -1,6 +1,6 @@
 // OURS: hands-off months. Writing one runs in the background, like a week of
-// captions: what the business has confirmed, the UK dates and what its owner
-// has shown us → a month maker (AI or demo) → saved as drafts waiting for
+// captions: what the business has confirmed, the UK dates, its owner's photos
+// and what they have shown us → a month maker (AI or demo) → saved as drafts waiting for
 // approval. The posts are caption drafts, so the owner edits, turns down and
 // approves them through CaptionService, and nothing is scheduled before that.
 // Off unless OURS_MONTH=true.
@@ -33,6 +33,7 @@ import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasona
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import {
   cardsOf,
@@ -114,7 +115,8 @@ export class MonthService {
     private _graphicService: GraphicService,
     private _seasonalService: SeasonalService,
     private _planService: PlanService,
-    private _brandMemoryService: BrandMemoryService
+    private _brandMemoryService: BrandMemoryService,
+    private _photoService: PhotoService
   ) {}
 
   // The month screen: the latest month, which business it belongs to, and
@@ -208,6 +210,7 @@ export class MonthService {
       const facts = [...profileFacts, ...(await this.seasonalFacts(orgId, month.monthStart))];
       const brief = await this._brandMemoryService.brief(orgId);
       const kit = await this._graphicService.getBrandKit(orgId);
+      const photos = await this._photoService.forMonth(orgId, earlier.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []));
       let output: MonthMakerOutput;
       try {
         output = await maker.make({
@@ -218,6 +221,7 @@ export class MonthService {
           recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
           colour: kit.colour,
           platforms,
+          photos,
           from: month.monthStart,
         });
       } catch (e) {

@@ -462,7 +462,8 @@ const makeService = () => {
   };
   // Hands-off month: its posts bring a picture or video of their own
   const monthMedia = {
-    render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN })),
+    render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN, madeWithAi: false })),
+    photoStamps: vi.fn(async (): Promise<Map<string, string>> => new Map()),
   };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, monthMedia as never);
   return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, monthMedia };
@@ -1056,6 +1057,24 @@ describe('CaptionService with a hands-off month', () => {
     // never one of the week's graphics as well
     expect(graphics.render).not.toHaveBeenCalled();
     expect((posts.createPost.mock.calls[0] as unknown as [string, any])[1].posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('approves only the version of the owner’s photo that was seen, and asks for the AI label when it was touched up', async () => {
+    const { service, repo, monthMedia, posts } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    monthMedia.photoStamps.mockResolvedValue(new Map([['i03', '5'], ['i04', '9']]));
+    const drawn = { ...DRAWN, photos: new Map([['i03', '5']]) };
+    monthMedia.render.mockResolvedValue({ image: Buffer.from('mp4'), mime: 'video/mp4', drawnFrom: drawn, madeWithAi: true });
+    // seen before the photo was touched up
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({ status: 409 });
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    await service.approve('org-1', 'd1', 'sbx', undefined, `${SEEN}~5`);
+    expect((posts.createPost.mock.calls[0] as unknown as [string, any])[1].posts[0].settings).toMatchObject({ made_with_ai: true });
+    // touched up while it was being approved: the picture isn't the one seen
+    posts.createPost.mockClear();
+    monthMedia.render.mockResolvedValue({ image: Buffer.from('mp4'), mime: 'video/mp4', drawnFrom: { ...DRAWN, photos: new Map([['i03', '6']]) }, madeWithAi: true });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, `${SEEN}~5`)).rejects.toMatchObject({ status: 409 });
+    expect(posts.createPost).not.toHaveBeenCalled();
   });
 
   it('leaves the post waiting when its video can’t be made', async () => {

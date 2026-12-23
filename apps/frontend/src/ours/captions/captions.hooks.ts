@@ -76,6 +76,8 @@ export interface Caption {
     // QA R11-003: when the brand kit it is drawn with last changed, as of
     // this version of the post (null: none chosen)
     brandVersion: number | null;
+    // the same for the owner's photos in a month's picture or video
+    photosVersion?: string | null;
     // photo touch-ups: the owner's photo this post uses instead of a graphic
     photo: { id: string; edited: boolean; demo: boolean; version: number } | null;
     // the attached image was touched up with AI (the post asked for the label)

@@ -183,11 +183,15 @@ export const EDIT_TIMEOUT_MS = 120 * 1000;
 // and for Claude to check an "ask" request first: a few words take seconds.
 // Together they stay well inside EDIT_STALE_AFTER_MS.
 export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
+// for Claude to say what each photo shows, for a hands-off month
+export const PHOTO_READ_TIMEOUT_MS = 120 * 1000;
 
 // cost feature name in ours_ai_usage
 export const PHOTO_EDIT_FEATURE = 'photo-edit';
 // and for Claude's check of an "ask" request
 export const PHOTO_REQUEST_CHECK_FEATURE = 'photo-request-check';
+// and for Claude reading what a photo shows
+export const PHOTO_READ_FEATURE = 'photo-read';
 
 // The post setting upstream's Facebook, Instagram and Threads providers read
 // to ask the platform for its "AI info" label (dtos/posts/providers-settings).

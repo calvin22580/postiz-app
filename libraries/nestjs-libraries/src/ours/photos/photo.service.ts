@@ -40,6 +40,7 @@ import {
   PHOTO_BACKGROUNDS,
   PHOTO_EDIT_FEATURE,
   PHOTO_EDIT_KINDS,
+  PHOTO_READ_FEATURE,
   PhotoBackground,
   PhotoEditKind,
   photoEditModel,
@@ -53,7 +54,7 @@ import {
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForPost, forReading, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -64,6 +65,9 @@ import {
 } from '@gitroom/nestjs-libraries/ours/photos/checkers/photo.request.checker';
 import { AnthropicPhotoRequestChecker } from '@gitroom/nestjs-libraries/ours/photos/checkers/anthropic.photo.request.checker';
 import { DemoPhotoRequestChecker } from '@gitroom/nestjs-libraries/ours/photos/checkers/demo.photo.request.checker';
+import { PhotoReader, PhotoReaderError } from '@gitroom/nestjs-libraries/ours/photos/readers/photo.reader';
+import { AnthropicPhotoReader } from '@gitroom/nestjs-libraries/ours/photos/readers/anthropic.photo.reader';
+import { DemoPhotoReader } from '@gitroom/nestjs-libraries/ours/photos/readers/demo.photo.reader';
 
 export const photoEditorName = (): PhotoEditor['name'] => (geminiApiKey() ? 'gemini' : 'demo');
 
@@ -74,6 +78,16 @@ export const createPhotoEditor = (): PhotoEditor => {
 
 export const createPhotoRequestChecker = (): PhotoRequestChecker =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicPhotoRequestChecker() : new DemoPhotoRequestChecker();
+
+export const createPhotoReader = (): PhotoReader =>
+  process.env.ANTHROPIC_API_KEY ? new AnthropicPhotoReader() : new DemoPhotoReader();
+
+// the file of the version posts get, and whether AI touched it up (a demo
+// touch-up uses none, so it asks for no "made with AI" label)
+const chosenVersion = (p: Pick<StoredPhoto, 'useEdited' | 'editedPath' | 'originalPath' | 'editProvider'>) =>
+  p.useEdited && p.editedPath
+    ? { path: p.editedPath, madeWithAi: p.editProvider !== 'demo' }
+    : { path: p.originalPath, madeWithAi: false };
 
 const WHITE = '#FFFFFF';
 const BUSINESS_SWITCHED =
@@ -568,10 +582,8 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) return null;
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     if (!photo) return null;
-    const edited = photo.useEdited && !!photo.editedPath;
-    const fitted = await fitForPost(await this._photoStorage.read(edited ? photo.editedPath! : photo.originalPath));
-    // a demo touch-up uses no AI, so it asks for no "made with AI" label
-    const madeWithAi = edited && photo.editProvider !== 'demo';
+    const { path, madeWithAi } = chosenVersion(photo);
+    const fitted = await fitForPost(await this._photoStorage.read(path));
     const words = this.wordsOn(photo);
     if (!words) {
       return { ...fitted, madeWithAi, version: this.present(photo).version };
@@ -594,6 +606,61 @@ export class PhotoService {
       throw new HttpException('Photo not found', 404);
     }
     return photo.jpeg;
+  }
+
+  // For the writer of a hands-off month: the photos it may use and what each
+  // one shows, with any an earlier month used last. Each version of a photo is
+  // read once. A month never waits on this: a photo that couldn't be read is
+  // left out.
+  async forMonth(orgId: string, usedBefore: string[] = [], reader?: PhotoReader) {
+    if (!isPhotoEditingEnabled()) return [];
+    try {
+      const photos = await this._photoRepository.latest(orgId, MAX_PHOTOS);
+      const shows = new Map(photos.filter((p) => p.showsPath === chosenVersion(p).path).map((p) => [p.id, p.shows]));
+      const unread = photos.filter((p) => !shows.has(p.id));
+      if (unread.length) {
+        const read = await this.readPhotos(orgId, unread, reader ?? createPhotoReader());
+        read.forEach((text, i) => shows.set(unread[i].id, text));
+      }
+      return [...photos]
+        .sort((a, b) => Number(usedBefore.includes(a.id)) - Number(usedBefore.includes(b.id)))
+        .flatMap((p) => (shows.get(p.id) ? [{ id: p.id, shows: shows.get(p.id)! }] : []));
+    } catch (e) {
+      this._logger.error(`Could not read the photos for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
+
+  private async readPhotos(orgId: string, photos: StoredPhoto[], reader: PhotoReader) {
+    let output;
+    try {
+      output = await reader.read(
+        await Promise.all(photos.map(async (p) => forReading(await this._photoStorage.read(chosenVersion(p).path))))
+      );
+    } catch (e) {
+      if (e instanceof PhotoReaderError) await this.logUsages(orgId, e.usages, PHOTO_READ_FEATURE);
+      throw e;
+    }
+    await this.logUsages(orgId, output.usages, PHOTO_READ_FEATURE);
+    // what the demo reader says is forgotten, so Claude reads them later
+    if (reader.name !== 'demo') {
+      for (const [i, shows] of output.shows.entries()) {
+        if (shows !== null) await this._photoRepository.setShows(orgId, photos[i], { shows, showsPath: chosenVersion(photos[i]).path });
+      }
+    }
+    return output.shows;
+  }
+
+  // For the pictures and videos of a hands-off month: these photos in the
+  // version posts get, without any words drawn on, because the month brings
+  // its own. One that is gone isn't in the list.
+  async chosen(orgId: string, photoIds: string[]) {
+    if (!isPhotoEditingEnabled() || !photoIds.length) return [];
+    const photos = await this._photoRepository.byIds(orgId, photoIds);
+    return photos.map((p) => {
+      const { path, madeWithAi } = chosenVersion(p);
+      return { id: p.id, version: p.updatedAt.getTime(), madeWithAi, read: () => this._photoStorage.read(path) };
+    });
   }
 
   private async logUsages(orgId: string, usages: AiCallUsage[], feature = PHOTO_EDIT_FEATURE) {

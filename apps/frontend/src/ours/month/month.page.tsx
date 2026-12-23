@@ -33,6 +33,7 @@ import {
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { BRAND_KIT_KEY } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
+import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
@@ -309,6 +310,7 @@ const MonthPosts: FC<{
         </section>
       )}
       {!channelsFirst && where}
+      <PhotosPanel forMonth onPostsChanged={onChanged} />
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
       <Bar onHeight={onBarHeight}>
         <span className="text-[15px] font-[600]">
@@ -594,6 +596,7 @@ export const MonthPage: FC = () => {
         <>
           <StartMonth start={data.next.start} usesTemplates={data.usesTemplates} />
           {isFor}
+          {button && <PhotosPanel forMonth />}
           {problem}
           {button && <div>{button}</div>}
           <UkDatesPanel />

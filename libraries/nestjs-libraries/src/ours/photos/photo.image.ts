@@ -18,6 +18,7 @@ export interface CleanPhoto {
 }
 
 const JPEG_QUALITY = 90;
+const READ_SIDE = 1024;
 
 const read = (input: Buffer) => sharp(input, { limitInputPixels: PHOTO_MAX_PIXELS });
 
@@ -65,6 +66,10 @@ export const cleanResult = async (input: Buffer, background = '#FFFFFF'): Promis
     throw new PhotoImageError('the edited image could not be read');
   }
 };
+
+// Small enough to send several at once, and to see what each one shows.
+export const forReading = (jpeg: Buffer) =>
+  read(jpeg).resize({ width: READ_SIDE, height: READ_SIDE, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
 
 // An editor that won't make a change, or sees nothing to change, sends the
 // photo back as it was. Compared small and in overlapping blocks, because

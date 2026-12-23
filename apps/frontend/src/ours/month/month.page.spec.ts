@@ -41,6 +41,10 @@ vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
 }));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
+vi.mock('@gitroom/frontend/ours/photos/photos.panel', async () => {
+  const { createElement } = await import('react');
+  return { PhotosPanel: () => createElement('p', { 'data-testid': 'photos-panel' }) };
+});
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -169,6 +173,8 @@ describe('Before there is a month', () => {
     show(null);
     expect(screen.getByTestId('month-start').textContent).toContain('It would start on Monday 04/01/2027.');
     const button = screen.getByRole('button', { name: 'Write my month' });
+    // their own photos are asked for before it is written
+    expect(screen.getByTestId('photos-panel').compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await act(async () => { fireEvent.click(button); fireEvent.click(button); });
     expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
     expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG, platforms: ['facebook', 'instagram'] }) });

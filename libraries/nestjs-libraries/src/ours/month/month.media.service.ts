@@ -9,7 +9,8 @@ import { CaptionPlatform } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { MonthRepository } from '@gitroom/nestjs-libraries/ours/month/month.repository';
-import { Month } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { cardsOf, Month, MonthIdea } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { drawCard, flatten, ideaPicture, MediaInput, mediaOf, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
 
@@ -19,6 +20,12 @@ const VIDEOS_KEPT = 8;
 // A request gives up waiting before the servers in front of it would. The
 // video goes on being made, and is kept for whoever asks next.
 const WAIT_MS = 40_000;
+
+const photosIn = (ideas: MonthIdea[]) => [...new Set(ideas.flatMap(cardsOf).map((c) => c.photoId).filter(Boolean))];
+// which versions of the owner's photos an idea is made with ('-': one that is
+// gone); empty for an idea that uses none
+const photoStamp = (idea: MonthIdea, photos: { id: string; version: number }[]) =>
+  photosIn([idea]).map((id) => photos.find((p) => p.id === id)?.version ?? '-').join('.');
 
 export class VideoNotReady extends HttpException {
   constructor() {
@@ -37,8 +44,16 @@ export class MonthMediaService {
   constructor(
     private _monthRepository: MonthRepository,
     private _businessProfileService: BusinessProfileService,
-    private _brandKitRepository: BrandKitRepository
+    private _brandKitRepository: BrandKitRepository,
+    private _photoService: PhotoService
   ) {}
+
+  // By idea, for a month's posts: they change with the photos they use.
+  async photoStamps(orgId: string, monthId: string) {
+    const ideas = ((await this._monthRepository.getMonth(orgId, monthId))?.plan as unknown as Month | null)?.ideas || [];
+    const photos = await this._photoService.chosen(orgId, photosIn(ideas));
+    return new Map(ideas.map((idea) => [idea.id, photoStamp(idea, photos)]));
+  }
 
   // still: a video's first scene, for a list of posts. Null for a post of
   // words alone, or when its idea is no longer there.
@@ -53,29 +68,35 @@ export class MonthMediaService {
     if (!month || !idea || idea.format === 'text' || !profile) {
       return null;
     }
+    // a photo that is still there but can't be read fails, rather than
+    // quietly posting something else
+    const photos = await this._photoService.chosen(orgId, photosIn([idea]));
     const input: MediaInput = {
       month,
       idea,
+      photos: new Map(await Promise.all(photos.map(async (p): Promise<[string, Buffer]> => [p.id, await p.read()]))),
       brand: {
         name: (profile.fields as ProfileFields).businessName?.claims?.[0]?.value || '',
         colour: kit?.colour || DEFAULT_BRAND_COLOUR,
         logo: kit?.logo ? Buffer.from(kit.logo) : null,
       },
     };
-    const drawnFrom = { profile: profile.updatedAt, brandKit: kit?.updatedAt ?? null };
+    const stamp = photoStamp(idea, photos);
+    const drawnFrom = { profile: profile.updatedAt, brandKit: kit?.updatedAt ?? null, photos: new Map([[idea.id, stamp]]) };
+    const madeWithAi = photos.some((p) => p.madeWithAi);
     if (idea.format === 'picture') {
       const image = await ideaPicture({ ...input, ...GRAPHIC_SIZES[draft.platform as CaptionPlatform] });
-      return image && { image, mime: 'image/png', drawnFrom };
+      return image && { image, mime: 'image/png', drawnFrom, madeWithAi };
     }
     if (still) {
       const { width, height, top, bottom } = VIDEO_SIZE;
       const [scene] = idea.scenes;
       const image = await flatten(await drawCard({ card: scene, brand: input.brand, width, height, top, bottom, look: 1, ...mediaOf(input, scene) }));
-      return { image, mime: 'image/png', drawnFrom };
+      return { image, mime: 'image/png', drawnFrom, madeWithAi };
     }
-    const made = [orgId, draft.weekId, idea.id, ...Object.values(drawnFrom).map((at) => (at ? new Date(at).getTime() : '-'))].join(':');
+    const made = [orgId, draft.weekId, idea.id, ...[profile.updatedAt, kit?.updatedAt].map((at) => (at ? new Date(at).getTime() : '-')), stamp].join(':');
     const image = await this.inTime(this.video(made, input));
-    return image && { image, mime: 'video/mp4', drawnFrom };
+    return image && { image, mime: 'video/mp4', drawnFrom, madeWithAi };
   }
 
   // One at a time, so a small server never makes two at once.

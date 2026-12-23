@@ -30,6 +30,8 @@ import { cleanResult, cleanUpload, fitForPost, looksUnchanged, postCrop } from '
 import { ASK_KEEPS_IT_TRUE, editInstruction, IT_ALL_STAYS, KEEP_IT_TRUE, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { finalImage, GeminiPhotoEditor, geminiUsage } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
+import { PhotoReaderError } from '@gitroom/nestjs-libraries/ours/photos/readers/photo.reader';
+import { AnthropicPhotoReader, photoReadSchema } from '@gitroom/nestjs-libraries/ours/photos/readers/anthropic.photo.reader';
 import { cleanAskNote, cleanRemoveNote, createPhotoRequestChecker, PhotoService, UNCHANGED_MESSAGES } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import {
   PhotoRequestCheckerError,
@@ -409,6 +411,8 @@ const makeService = (over: { photos?: any[] } = {}) => {
         wordsPlace: null,
         wordsStyle: null,
         wordsLogo: false,
+        shows: null,
+        showsPath: null,
         createdAt: new Date(),
         updatedAt: new Date(),
         ...body,
@@ -463,6 +467,12 @@ const makeService = (over: { photos?: any[] } = {}) => {
         wordsText: words?.text || null, wordsPlace: words?.place ?? null, wordsStyle: words?.style ?? null,
         wordsLogo: !!words?.logo, updatedAt: new Date(row.updatedAt.getTime() + 1000),
       });
+      return true;
+    }),
+    setShows: vi.fn(async (_org: string, photo: any, body: any) => {
+      const row = rows.get(photo.id);
+      if (!row || row.updatedAt !== photo.updatedAt) return false;
+      Object.assign(row, body);
       return true;
     }),
     // the row's files as it was deleted (null: already gone)
@@ -1030,6 +1040,110 @@ describe('AnthropicPhotoRequestChecker', () => {
       const error = await new AnthropicPhotoRequestChecker(client, 'claude-sonnet-5-5').check('x').catch((e) => e);
       expect(error).toBeInstanceOf(PhotoRequestCheckerError);
       expect(error.usages).toHaveLength(begun ? 1 : 0);
+    }
+  });
+});
+
+describe('photos for a hands-off month', () => {
+  beforeEach(() => {
+    process.env.OURS_PHOTO_EDITS = 'true';
+    delete process.env.ANTHROPIC_API_KEY;
+  });
+  afterEach(() => {
+    delete process.env.OURS_PHOTO_EDITS;
+  });
+  const usage = { provider: 'anthropic', model: 'claude-sonnet-5-6', inputTokens: 1000, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const readerOf = (...shows: (string | null)[]) => ({
+    name: 'anthropic' as const,
+    read: vi.fn(async (_: Buffer[]) => ({ shows, usages: [usage] })),
+  });
+  const three = async () => {
+    const made = makeService();
+    for (const size of [[2000, 1500], [800, 600], [600, 800]]) await made.service.upload('org-1', dataUrl(await photo(size[0], size[1])), 'org-1');
+    return made;
+  };
+
+  it('reads each version of a photo once, leaves out what shouldn’t be posted, and logs the cost', async () => {
+    const { service, rows, usage: log } = await three();
+    const ids = (await service['_photoRepository'].latest('org-1', 24)).map((p: any) => p.id);
+    const first = readerOf('Two loaves.', '', 'A shop door.');
+    const at = rows.get(ids[0]).updatedAt;
+    expect(await service.forMonth('org-1', [], first)).toEqual([{ id: ids[0], shows: 'Two loaves.' }, { id: ids[2], shows: 'A shop door.' }]);
+    // small copies are sent, never the photos as stored
+    for (const sent of first.read.mock.calls[0][0]) {
+      const { width, height } = await sharp(sent).metadata();
+      expect(Math.max(width!, height!)).toBeLessThanOrEqual(1024);
+    }
+    expect(log.logCall).toHaveBeenCalledWith('org-1', 'photo-read', usage);
+    // the photo itself is as it was, so posts that use it haven't changed
+    expect(rows.get(ids[0]).updatedAt).toBe(at);
+
+    const again = readerOf('Two loaves in better light.');
+    Object.assign(rows.get(ids[0]), { editedPath: rows.get(ids[0]).originalPath + '?edited', useEdited: true });
+    service['_photoStorage'].read = vi.fn(async () => photo(400, 300)) as never;
+    // the ones an earlier month used come last
+    expect(await service.forMonth('org-1', [ids[0]], again)).toEqual([{ id: ids[2], shows: 'A shop door.' }, { id: ids[0], shows: 'Two loaves in better light.' }]);
+    expect(again.read.mock.calls[0][0]).toHaveLength(1);
+    const none = readerOf();
+    await service.forMonth('org-1', [], none);
+    expect(none.read).not.toHaveBeenCalled();
+  });
+
+  it('never stops a month: a reader that fails, or photos switched off, gives none', async () => {
+    const { service, usage: log, repo } = await three();
+    const failing = { name: 'anthropic' as const, read: vi.fn(async () => { throw new PhotoReaderError('down', [usage]); }) };
+    expect(await service.forMonth('org-1', [], failing)).toEqual([]);
+    expect(log.logCall).toHaveBeenCalledWith('org-1', 'photo-read', usage);
+    // the demo reader can't see them, so what it says isn't kept for later
+    expect(await service.forMonth('org-1')).toHaveLength(3);
+    // nor is a photo it wasn't told about
+    const missed = readerOf('Two loaves.', null, 'A shop door.');
+    expect(await service.forMonth('org-1', [], missed)).toHaveLength(2);
+    expect(missed.read.mock.calls[0][0]).toHaveLength(3);
+    expect(repo.setShows).toHaveBeenCalledTimes(2);
+    delete process.env.OURS_PHOTO_EDITS;
+    expect(await service.forMonth('org-1', [], readerOf('x'))).toEqual([]);
+    expect(await service.chosen('org-1', ['p1'])).toEqual([]);
+  });
+
+  it('gives a month’s pictures the version posts get, and says when AI touched it up', async () => {
+    const { service, rows, files } = await three();
+    files.set('edited.jpeg', Buffer.from('edited'));
+    Object.assign(rows.get('p2'), { editedPath: 'edited.jpeg', useEdited: true, editProvider: 'gemini' });
+    const [one, two] = await service.chosen('org-1', ['p1', 'p2', 'gone']);
+    expect([one.id, one.madeWithAi, await one.read()]).toEqual(['p1', false, files.get(rows.get('p1').originalPath)]);
+    expect([two.id, two.madeWithAi, String(await two.read())]).toEqual(['p2', true, 'edited']);
+    expect(two.version).toBe(rows.get('p2').updatedAt.getTime());
+  });
+
+  it('shows Claude each photo by its number, and keeps only a finished answer', async () => {
+    const answering = (photos: unknown, stop_reason = 'end_turn') => {
+      const stream = vi.fn((_params: any, _options?: any) => ({
+        finalMessage: async () => ({
+          model: 'claude-sonnet-5-6', stop_reason, content: [{ type: 'text', text: JSON.stringify({ photos }) }],
+          usage: { input_tokens: 2000, output_tokens: 80, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        }),
+      }));
+      return { stream, reader: new AnthropicPhotoReader({ beta: { messages: { stream } } } as unknown as Anthropic, 'claude-sonnet-5-6') };
+    };
+    const { stream, reader } = answering([
+      { number: 2, shows: 'A child on a swing.', post: false },
+      { number: 1, shows: ' Two  loaves. ', post: true },
+      { number: 7, shows: 'Nothing we sent.', post: true },
+    ]);
+    const out = await reader.read([Buffer.from('a'), Buffer.from('b'), Buffer.from('c')]);
+    expect(out).toMatchObject({ shows: ['Two loaves.', '', null], usages: [{ inputTokens: 2000, outputTokens: 80 }] });
+    const [params, options] = stream.mock.calls[0];
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(params.output_config).toEqual({ effort: 'low', format: { type: 'json_schema', schema: photoReadSchema } });
+    expect(params.messages[0].content.map((c: any) => c.text || c.source.data)).toEqual([
+      'Photo 1:', Buffer.from('a').toString('base64'), 'Photo 2:', Buffer.from('b').toString('base64'), 'Photo 3:', Buffer.from('c').toString('base64'),
+      'What does each photo show?',
+    ]);
+    for (const stop of ['refusal', 'max_tokens', 'schema_enforcement_failed']) {
+      const error = await answering([], stop).reader.read([Buffer.from('a')]).catch((e) => e);
+      expect(error).toBeInstanceOf(PhotoReaderError);
+      expect(error.usages).toHaveLength(1);
     }
   });
 });

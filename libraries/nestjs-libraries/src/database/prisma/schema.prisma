@@ -2506,6 +2506,11 @@ model OursPhoto {
   wordsPlace     String?
   wordsStyle     String?
   wordsLogo      Boolean              @default(false)
+  // what can be seen in it, in a sentence or two, for the writer of a
+  // hands-off month: null until it has been read, empty when it shouldn't be
+  // used. showsPath: the version (originalPath or editedPath) that was read
+  shows          String?
+  showsPath      String?
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 

@@ -113,19 +113,23 @@ const BUSINESS_SWITCHED =
 const MIN_LEAD_MS = 5 * 60 * 1000;
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
+// A month's posts also use the owner's photos: which versions, by idea.
 export interface GraphicSource {
   profile: Date | string | null;
   brandKit: Date | string | null;
+  photos?: Map<string, string>;
 }
 const stamp = (at: Date | string | null) => (at ? new Date(at).getTime() : '-');
+const photosOfIdea = (d: { monthIdea?: string | null }, drawnFrom: GraphicSource | null) =>
+  (d.monthIdea && drawnFrom?.photos?.get(d.monthIdea)) || null;
 // QA R11-003: a post's version, as the screen shows it and an approval sends
 // it back. Any change to the post (an edit, a rewrite, its layout) makes a
 // new one. For a post with a graphic, so does a change to the profile or
 // brand kit it is drawn from: the approved post never carries a picture that
 // differs from the one shown.
-export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource | null) =>
+export const captionVersion = (d: { updatedAt: Date; monthIdea?: string | null }, drawnFrom?: GraphicSource | null) =>
   drawnFrom
-    ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
+    ? [d.updatedAt.toISOString(), stamp(drawnFrom.profile), stamp(drawnFrom.brandKit), photosOfIdea(d, drawnFrom)].filter(Boolean).join('~')
     : d.updatedAt.toISOString();
 // QA R13-001: whether a version the screen showed is still the post's own
 // (its updatedAt). Saving an edit replaces only the words, so a change to the
@@ -293,7 +297,7 @@ export class CaptionService {
       ? (await this._businessProfileService.getProfile(orgId)).profile
       : null;
     // QA R11-003: part of the version of each post with a graphic
-    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, profile) : null;
+    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, drafts[0], profile) : null;
     // approved posts as they are in the calendar now (moved, sent, deleted)
     const calendar = await this._performanceService.calendarPosts(
       orgId,
@@ -605,7 +609,7 @@ export class CaptionService {
     }
     // The version first, so a tab showing an older one (even of a post since
     // approved or rejected elsewhere) reloads, and "Approve all" stops.
-    const drawnFrom = await this.drawnFrom(orgId);
+    const drawnFrom = await this.drawnFrom(orgId, draft);
     if (!version || version !== this.versionOf(draft, drawnFrom)) {
       throw changedSinceSeen();
     }
@@ -733,7 +737,7 @@ export class CaptionService {
       // with the owner's photo draws nothing from them.
       const used =
         picture?.drawnFrom ??
-        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId) : null);
+        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId, draft) : null);
       if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
         changed = true;
         throw new Error('the profile or brand kit changed after the version was checked');
@@ -1128,10 +1132,11 @@ export class CaptionService {
     return layoutForDay(draft.graphicLayout, (weekday + 6) % 7);
   }
 
-  // QA R11-003: what graphics are drawn from now. getWeek passes the profile
-  // it has already read.
+  // QA R11-003: what graphics are drawn from now, for this post and the rest
+  // of its week or month. getWeek passes the profile it has already read.
   private async drawnFrom(
     orgId: string,
+    { weekId, monthIdea }: Pick<StoredCaptionDraft, 'weekId' | 'monthIdea'>,
     profile?: { updatedAt: Date | string } | null
   ): Promise<GraphicSource> {
     const current =
@@ -1139,13 +1144,14 @@ export class CaptionService {
     return {
       profile: current?.updatedAt ?? null,
       brandKit: await this._graphicService.brandKitUpdatedAt(orgId),
+      ...(monthIdea ? { photos: await this._monthMedia?.photoStamps(orgId, weekId) } : {}),
     };
   }
 
   // QA R11-003: a post's version. Only a post with a graphic depends on the
   // profile and brand kit.
   private versionOf(
-    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId'>,
+    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId' | 'monthIdea'>,
     drawnFrom: GraphicSource | null
   ) {
     return captionVersion(d, this.graphicLayoutFor(d) && !this.usesPhoto(d) ? drawnFrom : null);
@@ -1171,7 +1177,7 @@ export class CaptionService {
       layout,
       facts: (draft.facts || []) as { field: string; value: string }[],
     });
-    return graphic && { image: graphic.png, mime: 'image/png', drawnFrom: graphic.drawnFrom };
+    return graphic && { image: graphic.png, mime: 'image/png', drawnFrom: graphic.drawnFrom, madeWithAi: false };
   }
 
   // The picture a post gets: the owner's photo when they chose one (photo
@@ -1196,7 +1202,7 @@ export class CaptionService {
       throw changedSinceSeen(PHOTO_CHANGED);
     }
     const graphic = await this.renderDraftGraphic(orgId, draft, still);
-    return graphic ? { ...graphic, madeWithAi: false, photo: false } : null;
+    return graphic ? { ...graphic, photo: false } : null;
   }
 
   // Photo touch-ups: before an approval claims anything, the post's photo is
@@ -1426,6 +1432,8 @@ export class CaptionService {
           // QA R11-003: the same for the brand kit, so a reload that brings a
           // new version always brings the picture it was drawn with
           brandVersion: drawnFrom?.brandKit ? new Date(drawnFrom.brandKit).getTime() : null,
+          // the same for the owner's photos in a month's picture or video
+          photosVersion: photosOfIdea(d, drawnFrom),
         },
       })),
     };
