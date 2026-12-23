@@ -162,14 +162,20 @@ const MIN_TOKENS = 6_000;
 // a model we have no price for counts as the dearest one we know, never as free
 const priced = (model: string, tokens: TokenUsage) => costUsd(model, tokens) ?? costUsd('claude-opus-5', tokens)!;
 
-const roomFor = (spend: MonthSpend, model: string, content: string | Anthropic.Beta.BetaContentBlockParam[], system: string) => {
-  if (!spend.budgetUsd) return MAX_TOKENS;
+// two characters a token is more than English takes, and so is this much for a
+// small picture
+const readTokens = (system: string, content: string | Anthropic.Beta.BetaContentBlockParam[]) =>
+  Math.ceil(
+    (typeof content === 'string' ? [content] : content.map((b) => (b.type === 'text' ? b.text : ' '.repeat(2000)))).reduce(
+      (sum, text) => sum + text.length,
+      system.length
+    ) / 2
+  );
+
+const roomFor = (spend: MonthSpend, model: string, read: number) => {
+  if (spend.budgetUsd === undefined) return MAX_TOKENS;
   const price = (inputTokens: number, outputTokens: number) =>
     priced(model, { inputTokens, outputTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
-  // two characters a token is more than English takes, and so is this much for
-  // a small picture
-  const read = (typeof content === 'string' ? [content] : content.map((b) => (b.type === 'text' ? b.text : ' '.repeat(2000))))
-    .reduce((sum, text) => sum + text.length / 2, system.length / 2);
   const spent = [...spend.usages, ...spend.checkUsages].reduce((sum, u) => sum + priced(u.model, u), 0);
   // the share kept back is for writing to the cache, and for a fallback model
   // that costs more
@@ -193,10 +199,12 @@ export const askMonthModel = async (
 ): Promise<any> => {
   const { step, model, effort, system, content, schema } = request;
   const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages);
+  const bill = step.startsWith('check') ? spend.checkUsages : spend.usages;
+  const read = readTokens(system, content);
   // Structured output can end without matching the schema. The same request
   // again can succeed, so it is asked once more before giving up.
   for (let attempt = 1; ; attempt++) {
-    const maxTokens = roomFor(spend, model, content, system);
+    const maxTokens = roomFor(spend, model, read);
     if (maxTokens < MIN_TOKENS) {
       throw failed(`There isn't enough of the month's budget left for this step (${step}).`);
     }
@@ -224,12 +232,17 @@ export const askMonthModel = async (
       // a connection lost in the middle of an answer isn't an APIError
       if (e instanceof Anthropic.AnthropicError) {
         const status = (e instanceof Anthropic.APIError && e.status) || 'network';
+        // an answer that broke off is still charged for, and nobody says how
+        // much, so it counts as all it could have been
+        if (status === 'network') {
+          bill.push({ provider: 'anthropic', model, inputTokens: read, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+        }
         logger.error(`Month step "${step}" failed (${status}): ${e.message}`);
         throw failed(`The AI service returned an error (${status}). Please try again.`);
       }
       throw e;
     }
-    (step.startsWith('check') ? spend.checkUsages : spend.usages).push(...usagesFrom(message));
+    bill.push(...usagesFrom(message));
     if (message.stop_reason === 'refusal') {
       throw failed('The AI declined to write this month. Please try again.');
     }

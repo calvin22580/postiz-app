@@ -41,8 +41,10 @@ const MAX_WAIT_MS = 60 * 60_000;
 const MAX_MISSES = 10;
 // how long a session gets to stop once it is told to
 const STOP_MS = 2 * 60_000;
-// kept back from the session for the Checker's read of its month
-const CHECK_USD = 0.25;
+// kept back from the session's budget: the request that crosses a budget still
+// finishes, and then the Checker reads the month
+const KEPT_BACK_USD = 1;
+const TITLE = 'Hands-off month';
 
 export const PRODUCER_PROMPT = `You are the head of marketing for a small UK business, and you hand in a finished month of social media posts. The owner approves the whole month with one press, so it has to be ready to go out as it is. You work alone: nobody answers questions while you work.
 
@@ -162,6 +164,8 @@ export interface ManagedMonthOptions {
   iterations?: number;
   // the finished session's events, for looking into how it worked
   onEvents?: (sessionId: string, events: unknown[]) => void;
+  // what it handed in, before anything reads it
+  onResult?: (sessionId: string, text: string) => void;
   // sessions hold the business's facts and are kept until deleted
   keepSession?: boolean;
 }
@@ -171,6 +175,7 @@ type SessionEvent = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
 export class ManagedMonthMaker implements MonthMaker {
   readonly name = 'managed' as const;
   private _logger = new Logger(ManagedMonthMaker.name);
+  private _open: { sessionId: string; uploads: string[] } | null = null;
 
   constructor(
     private _options: ManagedMonthOptions,
@@ -179,34 +184,37 @@ export class ManagedMonthMaker implements MonthMaker {
   ) {}
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
-    const { agent, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, keepSession } = this._options;
+    const { agent, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, onResult, keepSession } = this._options;
     const started = Date.now();
     const spend: MonthSpend = { usages: [], checkUsages: [] };
     const uploads: string[] = [];
     let sessionId = '';
-    let raw: unknown;
+    let raw: unknown = null;
+    let unread = false;
     let ended = '';
     let extraCostUsd = 0;
     const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages, extraCostUsd);
     try {
+      this._open = { sessionId, uploads };
       const mount = async (name: string, content: string) => {
         const { id } = await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) });
         uploads.push(id);
         return { type: 'file' as const, file_id: id, mount_path: `/${name}` };
       };
-      const session = await this._client.beta.sessions.create({
+      const resources = [
+        await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
+        await mount(
+          'rules.json',
+          JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour })
+        ),
+        await mount('check.cjs', checkScript),
+      ];
+      const session = await this.create({
         agent: agent.version ? { type: 'agent', id: agent.id, version: agent.version } : agent.id,
         environment_id: environmentId,
-        title: 'Hands-off month',
-        budget: { type: 'limit', max_list_cost: { amount: String(Math.round((budgetUsd - CHECK_USD) * 100)), currency: 'USD' } },
-        resources: [
-          await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
-          await mount(
-            'rules.json',
-            JSON.stringify({ facts: input.facts, photos: input.photos, platforms: input.platforms, from: input.from, colour: input.colour })
-          ),
-          await mount('check.cjs', checkScript),
-        ],
+        title: TITLE,
+        budget: { type: 'limit', max_list_cost: { amount: String(Math.round(Math.max(0.01, budgetUsd - KEPT_BACK_USD) * 100)), currency: 'USD' } },
+        resources,
         initial_events: [
           {
             type: 'user.define_outcome',
@@ -217,30 +225,43 @@ export class ManagedMonthMaker implements MonthMaker {
         ],
       });
       sessionId = session.id;
-      ended = await this.finished(sessionId);
-      raw = await this.result(sessionId);
+      this._open = { sessionId, uploads };
+      this._logger.log(`Session ${sessionId} started`);
+      ended = (await this.finished(sessionId)) || 'it took too long and was stopped';
     } catch (e) {
       if (!(e instanceof Anthropic.AnthropicError)) throw e;
       const status = (e instanceof Anthropic.APIError && e.status) || 'network';
       this._logger.error(`Managed month failed (${status}): ${e.message}`);
       ended = `The AI service returned an error (${status}). Please try again.`;
     } finally {
-      // whatever happened, the session is stopped, its cost is read, and
-      // nothing about the business stays behind
+      // whatever happened, the session is stopped, what it wrote and what it
+      // cost are read, and nothing about the business stays behind
       if (sessionId) {
-        await this.stop(sessionId);
-        const cost = await this.cost(sessionId, onEvents);
+        const stopped = await this.stop(sessionId);
+        try {
+          const text = await this.result(sessionId);
+          if (text) onResult?.(sessionId, text);
+          raw = text && JSON.parse(text);
+        } catch (e) {
+          // a month that was paid for isn't thrown away because we can't read it
+          unread = true;
+          ended = `${ended}; what it wrote couldn't be read (${(e as Error).message}), so session ${sessionId} is kept: delete it by hand`;
+        }
+        const cost = await this.cost(sessionId, stopped, onEvents);
         spend.usages.push(...cost.usages);
         extraCostUsd = cost.extraCostUsd;
         ended = [ended, cost.grades && `graded: ${cost.grades}`].filter(Boolean).join('; ');
       }
-      if (!keepSession) await this.forget(sessionId, uploads);
+      if (!keepSession && !unread) await this.forget(sessionId, uploads);
+      this._open = null;
     }
     if (!raw) throw failed(`There is no month: ${ended}`);
 
     let month = readMonth(raw, input);
     const writing = Math.round((Date.now() - started) / 1000);
     let doubts: MonthProblem[];
+    // the Checker gets what is left; if that is too little, the month says so
+    spend.budgetUsd = Math.max(0, budgetUsd - extraCostUsd);
     try {
       doubts = await checkMonth(this._client, spend, this.checkModel, input, month);
     } catch (e) {
@@ -255,13 +276,39 @@ export class ManagedMonthMaker implements MonthMaker {
       month,
       doubts,
       dropped,
-      ...spend,
+      usages: spend.usages,
+      checkUsages: spend.checkUsages,
       extraCostUsd,
       steps: [
         { name: 'session', seconds: writing, note: `${ended}; session ${sessionId}` },
         { name: 'check', seconds: Math.round((Date.now() - started) / 1000) - writing },
       ],
     };
+  }
+
+  // For whoever has to stop halfway: ends the session and deletes it, so that
+  // it doesn't go on spending or keep the business's facts.
+  async abandon() {
+    if (!this._open) return;
+    const { sessionId, uploads } = this._open;
+    if (sessionId) await this.stop(sessionId);
+    await this.forget(sessionId, uploads);
+  }
+
+  // Asked once only: a second try after a lost reply would start, and pay for,
+  // a second session.
+  private async create(params: Anthropic.Beta.SessionCreateParams) {
+    try {
+      return await this._client.beta.sessions.create(params, { maxRetries: 0 });
+    } catch (e) {
+      if (e instanceof Anthropic.APIError && e.status && e.status < 500) throw e;
+      throw new MonthMakerError(
+        `We don't know whether a session started. Look for "${TITLE}" in the Claude Console, and stop and delete it there.`,
+        [],
+        [],
+        this._options.budgetUsd
+      );
+    }
   }
 
   // Waits until the session stops for good, and says why it did. There are no
@@ -283,7 +330,7 @@ export class ManagedMonthMaker implements MonthMaker {
         if (!(e instanceof Anthropic.AnthropicError) || ++misses === MAX_MISSES) throw e;
       }
     }
-    return 'it took too long and was stopped';
+    return '';
   }
 
   private async events(sessionId: string) {
@@ -292,21 +339,24 @@ export class ManagedMonthMaker implements MonthMaker {
     return events;
   }
 
-  // A session that is still running can't be deleted and goes on spending.
-  private async stop(sessionId: string) {
+  // A session that is still running can't be deleted and goes on spending. Says
+  // whether it has stopped.
+  private async stop(sessionId: string): Promise<boolean> {
     try {
       const { status } = await this._client.beta.sessions.retrieve(sessionId);
-      if (status === 'idle' || status === 'terminated') return;
+      if (status === 'idle' || status === 'terminated') return true;
       await this._client.beta.sessions.events.send(sessionId, { events: [{ type: 'user.interrupt' }] });
-      await this.finished(sessionId, STOP_MS);
+      if (await this.finished(sessionId, STOP_MS)) return true;
+      throw new Error('it is still running');
     } catch (e) {
-      this._logger.error(`Could not stop session ${sessionId}: ${(e as Error).message}`);
+      this._logger.error(`Could not stop session ${sessionId}: ${(e as Error).message}. Stop and delete it in the Claude Console.`);
+      return false;
     }
   }
 
   // What the session cost: its calls and its grader's as tokens, and the rest
   // of what Anthropic charges for it (running time) on its own.
-  private async cost(sessionId: string, onEvents?: ManagedMonthOptions['onEvents']) {
+  private async cost(sessionId: string, stopped: boolean, onEvents?: ManagedMonthOptions['onEvents']) {
     const usages: AiCallUsage[] = [];
     try {
       const { usage, agent, outcome_evaluations } = await this._client.beta.sessions.retrieve(sessionId);
@@ -325,33 +375,37 @@ export class ManagedMonthMaker implements MonthMaker {
         });
       }
       const tokens = usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+      // one that is still running may yet spend the rest of its budget
+      const total = Math.max(Number(usage.list_cost?.amount || 0) / 100, stopped ? 0 : this._options.budgetUsd);
       return {
         usages,
-        extraCostUsd: Math.max(0, Number(usage.list_cost?.amount || 0) / 100 - tokens),
+        extraCostUsd: Math.max(0, total - tokens),
         grades: outcome_evaluations.map((o) => o.result).join(', '),
       };
     } catch (e) {
-      // it can't have cost more than its budget
+      // about the most it can have cost
       this._logger.error(`Could not read what session ${sessionId} cost: ${(e as Error).message}`);
       return { usages: [], extraCostUsd: this._options.budgetUsd, grades: '' };
     }
   }
 
+  // The text of what it handed in, or nothing when it handed in nothing.
   // Output files are listed a moment after the session stops.
   private async result(sessionId: string) {
     for (let attempt = 0; attempt < 6; attempt++) {
-      const { data } = await this._client.beta.files.list({ scope_id: sessionId, betas: [BETA] });
-      const file = data.filter((f) => f.downloadable && f.filename.endsWith(RESULT)).pop();
-      if (file) {
-        try {
-          return JSON.parse(await (await this._client.beta.files.download(file.id)).text());
-        } catch {
-          return null;
-        }
+      try {
+        const { data } = await this._client.beta.files.list({ scope_id: sessionId, betas: [BETA] });
+        const [file] = data
+          .filter((f) => f.downloadable && f.filename.endsWith(RESULT))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        if (file) return await (await this._client.beta.files.download(file.id)).text();
+      } catch (e) {
+        // a download can break off like anything else
+        if (attempt === 5) throw e;
       }
       await timer(3000);
     }
-    return null;
+    return '';
   }
 
   private async forget(sessionId: string, fileIds: string[]) {

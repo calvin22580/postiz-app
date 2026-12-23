@@ -171,7 +171,9 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 ```
 
 - `--cap`: US dollars a paid run may spend. Required. A business isn't started if `--each` could take the run over it.
-- `--each`: the most one business may cost (default 2, or 4 for `managed`). Our own steps stop before a call the money left can't pay for, and a session has it as its budget. A business that fails counts as the whole of `--each`, because a call that broke off is billed without saying how much.
+- `--each`: the most one business may cost (default 2, or 4 for `managed`). Our own steps stop before a call the money left can't pay for, and a session has it as its budget. A business that fails counts as the whole of `--each`, and a call that broke off as all it could have been, because it is billed without saying how much. A session gets a dollar less than `--each`: the request that crosses its budget still finishes, and then the Checker reads the month. Give `today` 1.4.
+- `--total`: the most every paid run together may spend (default 100, about the £80 agreed for this test), added up from `--tally` (default `runs/tally.csv`). Keep the same tally file for every run.
+- Try one business with `--only` before all of them. If you have to stop a run, press Ctrl-C once and wait: it ends and deletes the session it is in. When a session couldn't be read, stopped or deleted, the run prints its id, and it has to be deleted by hand in the Claude Console.
 - `--model` and `--check-model`: other models for writing and for the fact check. `managed` uses `--model` only when it makes a new agent.
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
 - `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape the makers hand in) and saves them like any other run. Free. `node check.cjs` beside a `rules.json` does the same for one month while it is being written.
@@ -184,7 +186,7 @@ To see a month the way its owner would, draw its pictures and videos (free, need
 ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marrow.json --colour "#6B3F2A"
 ```
 
-For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month also adds a line to `runs/tally.csv`. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given.
+For each business the run writes `<slug>.md` to read, `<slug>.json` with everything, `judge/<slug>.json` in the shape the blind judges mark, and a `summary.md` with cost, time and what the checks found. Each paid month is added to the tally in full before it starts and put right afterwards. Sessions and their files are deleted afterwards, because they hold the business's facts, unless `--keep-sessions` is given or the month couldn't be read. What a session handed in is saved as `<session>.month.json` before anything reads it.
 
 ## Photo touch-ups
 

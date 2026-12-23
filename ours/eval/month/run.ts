@@ -8,13 +8,16 @@
 // A run stops before a business that could take it over --cap US dollars, and
 // no business may cost more than --each: our own steps and a Managed Agents
 // session both stop there. A business that fails counts as the whole of --each.
+// Every paid run adds what it spent to --tally, and none starts that could take
+// all of them together over --total.
 // How to run, and what it costs: ours/eval/README.md.
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import dayjs from 'dayjs';
 import Anthropic from '@anthropic-ai/sdk';
 import { CaptionFact, CaptionPlatform, isCaptionPlatform, longDate, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { CaptionWriterError, CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
 import { momentsForMonth, momentToFact } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { UkNation } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
@@ -81,19 +84,33 @@ const dollars = (name: string, fallback: string) => {
 const capUsd = dollars('cap', '0');
 // what one business may cost at most, for the cap and for a session's budget
 const eachUsd = dollars('each', makerName === 'managed' ? '4' : '2');
+// every paid run together: the £80 agreed for this test, in dollars
+const totalUsd = dollars('total', '100');
 const tally = path.resolve(arg('tally', 'ours/eval/month/runs/tally.csv')!);
 // months about real companies are written outside the repository
 const outDir = path.resolve(arg('out', path.join('ours/eval/month/runs', `${dayjs().format('YYYYMMDD-HHmmss')}-${makerName}`))!);
 const paid = makerName !== 'demo' && makerName !== 'file';
+const spentBefore = () =>
+  existsSync(tally) ? readFileSync(tally, 'utf8').split('\n').reduce((sum, row) => sum + (Number(row.split(',').pop()) || 0), 0) : 0;
 
 if (dayjs(from).day() !== 1) throw new Error('--from must be a Monday.');
 if (paid && !(capUsd > 0 && eachUsd > 0)) throw new Error('A run that uses the AI needs --cap and --each, in US dollars.');
+for (const name of ['model', 'check-model']) {
+  const model = arg(name);
+  if (model && costUsd(model, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }) === null) {
+    throw new Error(`There is no price for ${model} in ours/ai/ai.pricing.ts, so its cost can't be held to a limit.`);
+  }
+}
 for (const p of platforms) if (!monthPlatform(p)) throw new Error(`Unknown platform: ${p}`);
 
 const tokensUsd = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
 
 // The app's makers, and two that only this test has.
-type Maker = { readonly name: string; make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> };
+type Maker = {
+  readonly name: string;
+  make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput>;
+  abandon?(): Promise<void>;
+};
 
 const costOf = (o: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) =>
   tokensUsd([...o.usages, ...o.checkUsages]) + o.extraCostUsd;
@@ -110,11 +127,27 @@ class WeeklyFourTimes implements Maker {
     const dropped: MonthProblem[] = [];
     const ideas: unknown[] = [];
     const started = Date.now();
+    let dearest = 0;
+    let extraCostUsd = 0;
     for (let week = 0; week < MONTH_DAYS / 7; week++) {
+      const before = tokensUsd(usages);
+      if (before + extraCostUsd + dearest > eachUsd) {
+        dropped.push({ key: `week ${week + 1}`, problem: 'not started: it could pass --each', hard: true });
+        continue;
+      }
       const dates = POSTING_DAYS.map((_, d) => dateOfDay(input.from, week * 7 + d));
       const facts = input.facts.filter((f) => !f.date || (f.date >= dates[0] && f.date <= dayjs(dates[4]).add(2, 'day').format('YYYY-MM-DD')));
-      const out = await this._writer.write({ facts: facts as CaptionFact[], tone: input.tone, days: [...POSTING_DAYS], dates, platforms: channels });
+      const out = await this._writer
+        .write({ facts: facts as CaptionFact[], tone: input.tone, days: [...POSTING_DAYS], dates, platforms: channels })
+        .catch((e) => {
+          // the weeks already written are kept, and one that broke off counts
+          // as much as the dearest of them
+          if (!(e instanceof CaptionWriterError)) extraCostUsd += dearest || eachUsd;
+          dropped.push({ key: `week ${week + 1}`, problem: `failed: ${e.message}`, hard: true });
+          return { raw: {}, usages: e instanceof CaptionWriterWithUsageError ? e.usages : [] };
+        });
       usages.push(...out.usages);
+      dearest = Math.max(dearest, tokensUsd(usages) - before);
       const { captions, reasons } = groundCaptions(out.raw, facts as CaptionFact[], POSTING_DAYS.length, channels);
       dropped.push(...reasons.map((problem) => ({ key: `week ${week + 1}`, problem, hard: true })));
       for (const [day] of POSTING_DAYS.entries()) {
@@ -133,7 +166,8 @@ class WeeklyFourTimes implements Maker {
       }
     }
     const month = readMonth({ ideas }, input);
-    return { month, doubts: [], dropped, usages, checkUsages: [], extraCostUsd: 0, steps: [{ name: 'write', seconds: Math.round((Date.now() - started) / 1000) }] };
+    if (!month.ideas.length) throw new MonthMakerError(dropped.map((p) => p.problem).join('; '), usages, [], extraCostUsd);
+    return { month, doubts: [], dropped, usages, checkUsages: [], extraCostUsd, steps: [{ name: 'write', seconds: Math.round((Date.now() - started) / 1000) }] };
   }
 }
 
@@ -169,6 +203,7 @@ const makerFor = async (): Promise<Maker> => {
       iterations: Number(arg('iterations', '3')),
       keepSession: process.argv.includes('--keep-sessions'),
       onEvents: (sessionId, events) => writeFileSync(path.join(outDir, `${sessionId}.events.json`), JSON.stringify(events, null, 1)),
+      onResult: (sessionId, text) => writeFileSync(path.join(outDir, `${sessionId}.month.json`), text),
     },
     client,
     arg('check-model')
@@ -249,6 +284,14 @@ const readable = (b: Business, month: Month, notes: string[]) =>
   mkdirSync(path.join(outDir, 'judge'), { recursive: true });
   mkdirSync(path.dirname(tally), { recursive: true });
   const maker = await makerFor();
+  // stopped by hand or by a time limit: end what is still spending first
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, async () => {
+      console.log('Stopping. The business being written counts as the whole of --each.');
+      await maker.abandon?.();
+      process.exit(1);
+    });
+  }
   const { profiles }: { profiles: Record<string, Business> } = JSON.parse(readFileSync(path.resolve(file), 'utf8'));
   const rows: string[] = [];
   let spent = 0;
@@ -256,6 +299,10 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     if (only && !only.includes(slug)) continue;
     if (paid && spent + eachUsd > capUsd) {
       console.log(`${slug}: not started, $${spent.toFixed(2)} spent and it could take the run over $${capUsd}`);
+      continue;
+    }
+    if (paid && spentBefore() + eachUsd > totalUsd) {
+      console.log(`${slug}: not started, $${spentBefore().toFixed(2)} spent over all runs and it could take them over $${totalUsd}`);
       continue;
     }
     // a date is used on or before the day, so the month ends with its last post
@@ -271,6 +318,10 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       from,
     };
     const started = Date.now();
+    // counted in full before it starts and put right afterwards, so that a run
+    // that is cut off is never left out of the total
+    const count = (usd: number) => paid && appendFileSync(tally, `${new Date().toISOString()},${maker.name},${slug},${usd.toFixed(4)}\n`);
+    count(eachUsd);
     let cost = 0;
     let counted = 0;
     let note: string;
@@ -279,6 +330,8 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       cost = costOf(out);
       counted = cost;
       const seconds = Math.round((Date.now() - started) / 1000);
+      // the month itself first: nothing after this can lose it
+      writeFileSync(path.join(outDir, `${slug}.json`), JSON.stringify({ input, output: out, costUsd: cost, seconds }, null, 2));
       const left = monthProblems(out.month, input);
       const posts = out.month.ideas.reduce((n, i) => n + i.posts.length, 0);
       const videos = out.month.ideas.filter((i) => i.format === 'video').length;
@@ -291,7 +344,6 @@ const readable = (b: Business, month: Month, notes: string[]) =>
         ...undrawn(out.month).map((shows) => `Not drawn: ${shows}`),
       ];
       writeFileSync(path.join(outDir, `${slug}.md`), readable(business, out.month, notes));
-      writeFileSync(path.join(outDir, `${slug}.json`), JSON.stringify({ input, output: out, costUsd: cost, seconds }, null, 2));
       writeFileSync(path.join(outDir, 'judge', `${slug}.json`), JSON.stringify(judgeSet(slug, out.month, Number(cost.toFixed(3)), new Set(business.facts.filter((f) => f.ownYes).map((f) => f.id))), null, 2));
       rows.push(`| ${slug} | ${out.month.ideas.length} | ${posts} | ${videos} | ${out.dropped.length} | ${out.doubts.length} | ${left.length} | ${seconds} | ${cost.toFixed(3)} |`);
       note = `${posts} posts, ${out.dropped.length} left out, ${out.doubts.length} doubts, ${seconds}s, $${cost.toFixed(3)}`;
@@ -303,8 +355,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       note = `failed: ${(e as Error).message}, $${cost.toFixed(3)}`;
     }
     spent += counted;
-    // one line for every paid month, so the total over all runs can be added up
-    if (paid) appendFileSync(tally, `${new Date().toISOString()},${maker.name},${slug},${counted.toFixed(4)}\n`);
+    count(counted - eachUsd);
     console.log(`${slug}: ${note}`);
   }
   const summary = [

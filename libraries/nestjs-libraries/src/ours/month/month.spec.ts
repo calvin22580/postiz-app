@@ -2,9 +2,10 @@
 // an answer or its budget fails it.
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it, vi } from 'vitest';
+import { costUsd } from '../ai/ai.pricing';
 import { Month, MonthCard, MonthFact, MonthIdea, isMonthEnabled, platformsFor } from './month.plan';
 import { monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
-import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
+import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
@@ -357,6 +358,16 @@ describe('our own steps', () => {
     expect(Math.min(...room)).toBeGreaterThanOrEqual(6_000);
   });
 
+  it('counts an answer that broke off as all it could have been', async () => {
+    const { client } = answers([plan, written('Green streaks mean it is full.'), { problems: [] }, new Anthropic.APIConnectionError({ message: 'gone' })]);
+    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', 1).make(input);
+    expect(out.month.ideas.length).toBe(1);
+    expect(out.usages[2].outputTokens).toBeGreaterThan(20_000);
+    const spent = [...out.usages, ...out.checkUsages].reduce((sum, u) => sum + costUsd(u.model, u)!, 0);
+    expect(spent).toBeGreaterThan(0.5);
+    expect(spent).toBeLessThan(1);
+  });
+
   it('gives up at once on an answer that was cut off, and keeps what it cost', async () => {
     const stream = vi.fn((_: any) => ({ finalMessage: async () => ({ model: 'claude-opus-5-6', stop_reason: 'max_tokens', usage, content: [] }) }));
     const error = await new AnthropicMonthMaker({ beta: { messages: { stream } } } as any).make(input).catch((e) => e);
@@ -381,7 +392,7 @@ describe('the Managed Agents version', () => {
         messages: answers([{ problems: [] }]).client.beta.messages,
         files: {
           upload: vi.fn(async ({ file }: any) => ({ id: `file_${file.name}` })),
-          list: vi.fn(async () => ({ data: [{ id: 'file_out', filename: 'month.json', downloadable: true }] })),
+          list: vi.fn(async () => ({ data: [{ id: 'file_out', filename: 'month.json', downloadable: true, created_at: '2027-01-04T10:00:00Z' }] })),
           download: vi.fn(async () => ({ text: async () => JSON.stringify(month(idea(), idea({ id: 'i02', day: 3, posts: [post('Gutters cleared for £40 a visit.')] }))) })),
           delete: vi.fn(async (id: string) => void deleted.push(id)),
         },
@@ -419,7 +430,7 @@ describe('the Managed Agents version', () => {
     const out = await making;
     vi.useRealTimers();
     const asked = client.beta.sessions.create.mock.calls[0][0];
-    expect(asked.budget.max_list_cost).toEqual({ amount: '225', currency: 'USD' });
+    expect(asked.budget.max_list_cost).toEqual({ amount: '150', currency: 'USD' });
     expect(asked.resources.map((r: any) => r.mount_path)).toEqual(['/brief.md', '/rules.json', '/check.cjs']);
     // a dollar of writing and grading, and the rest is running time
     expect(out.usages.map((u) => u.outputTokens)).toEqual([40_000, 10_000]);
@@ -430,7 +441,7 @@ describe('the Managed Agents version', () => {
     expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
   });
 
-  it('stops a session it can no longer follow before deleting it, and says what it may have cost', async () => {
+  it('stops a session it can no longer follow, keeps its month and says what it may have cost', async () => {
     vi.useFakeTimers();
     let asked = 0;
     const lost = new Anthropic.APIConnectionError({ message: 'gone' });
@@ -445,12 +456,37 @@ describe('the Managed Agents version', () => {
     });
     const making = maker(client).make(input).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const out = (await making) as MonthMakerOutput;
+    vi.useRealTimers();
+    expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
+    expect(client.beta.sessions.events.send).toHaveBeenCalledWith('sesn_1', { events: [{ type: 'user.interrupt' }] });
+    expect(out.extraCostUsd).toBe(2.5);
+    // nothing is left for the Checker, and the month says so
+    expect(out.doubts.map((d) => d.problem)).toEqual(['nobody has checked this month against the facts']);
+    expect(deleted[0]).toBe('sesn_1');
+  });
+
+  it('never deletes a session whose month it couldn’t read', async () => {
+    vi.useFakeTimers();
+    const { client, deleted } = session();
+    client.beta.files.download.mockImplementation(async () => ({ text: async () => '{"ideas": [,]}' }));
+    const onResult = vi.fn();
+    const making = new ManagedMonthMaker({ agent: { id: 'agent_1' }, environmentId: 'env_1', checkScript: '//', budgetUsd: 2.5, onResult }, client).make(input).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(60_000);
     const error = (await making) as MonthMakerError;
     vi.useRealTimers();
-    expect(error).toBeInstanceOf(MonthMakerError);
-    expect(client.beta.sessions.events.send).toHaveBeenCalledWith('sesn_1', { events: [{ type: 'user.interrupt' }] });
+    expect(error.message).toMatch(/sesn_1 is kept/);
+    expect(onResult).toHaveBeenCalledWith('sesn_1', '{"ideas": [,]}');
+    expect(deleted).toEqual([]);
+  });
+
+  it('asks for a session once only, and says when one may have started unseen', async () => {
+    const lost = new Anthropic.APIConnectionError({ message: 'gone' });
+    const { client } = session({ create: vi.fn(async () => { throw lost; }) });
+    const error = await maker(client).make(input).catch((e: unknown) => e);
+    expect(client.beta.sessions.create.mock.calls[0][1]).toEqual({ maxRetries: 0 });
+    expect(error.message).toMatch(/Look for "Hands-off month" in the Claude Console/);
     expect(error.extraCostUsd).toBe(2.5);
-    expect(deleted[0]).toBe('sesn_1');
   });
 
   it('has no way to reach the internet, our app or other agents', () => {
