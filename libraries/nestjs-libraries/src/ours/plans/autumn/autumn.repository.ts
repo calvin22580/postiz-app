@@ -295,6 +295,8 @@ export class AutumnRepository {
       }
       // a row set aside for a closed business stays aside
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
+      // two reads at the same moment: the one with the later plan is the newer
+      if (+(row.syncedAt ?? 0) === +readAt && plan.startedAt && row.planStartedAt && row.planStartedAt > plan.startedAt) return null;
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
           organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,

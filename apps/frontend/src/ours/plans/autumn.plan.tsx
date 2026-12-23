@@ -195,7 +195,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
         : action === 'start'
-          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null, country }) })
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith, trial: data.trialOffer !== null, country, day: data.agreement?.day }) })
           : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
