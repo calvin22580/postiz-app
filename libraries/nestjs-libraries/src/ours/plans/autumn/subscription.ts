@@ -14,7 +14,7 @@ import { daysAfter, PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
-import { AutumnRepository, samePlan } from './autumn.repository';
+import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 
@@ -254,8 +254,9 @@ export class AutumnSubscription {
       if (!plan.ending) throw refused('Your plan isn’t set to end.');
       return this.fenced(organizationId, async () => {
         if (samePlan(plan, await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
-        // set to end after a refund or a dispute (autumn/reversals.ts)
-        if (await this.repository.reversalHold(organizationId, plan.startedAt)) {
+        // set to end after a refund or a dispute (autumn/reversals.ts), also a
+        // dispute on an earlier plan's payment, which ends this one too
+        if (await this.repository.reversalHold(organizationId)) {
           throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
         }
         await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
@@ -325,7 +326,7 @@ export class AutumnSubscription {
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
-      const plan = planState(customer, +readAt);
+      const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
       const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt));
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
@@ -350,7 +351,7 @@ export class AutumnSubscription {
     const customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
-    const plan = await this.customers.keep(organizationId, settledPlan(row, planState(customer, +readAt), readAt), readAt, row);
+    const plan = await this.customers.keep(organizationId, settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt), readAt, row);
     const view = this.view(organizationId, canManage, plan.status, plan);
     // this workspace's own trial: the list has others with the same sign-up address
     view.trialUsed = customer.trials_used.some(
