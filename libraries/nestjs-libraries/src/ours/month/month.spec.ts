@@ -939,13 +939,14 @@ describe('the Managed Agents version', () => {
             status: 'idle',
             usage: { list_cost: { amount: '123', currency: 'USD' } },
             agent: { model: { id: 'claude-opus-5-6' } },
-            outcome_evaluations: [{ result: 'satisfied' }],
+            // only the latest, and it never finished
+            outcome_evaluations: [{ result: 'pending' }],
           })),
           delete: vi.fn(async (id: string) => void deleted.push(id)),
           events: {
             list: () => (async function* () {
               yield { type: 'span.model_request_end', model_usage: { ...usage, output_tokens: 40_000 } };
-              yield { type: 'span.outcome_evaluation_end', usage: { ...usage, output_tokens: 10_000 } };
+              yield { type: 'span.outcome_evaluation_end', result: 'needs_revision', usage: { ...usage, output_tokens: 10_000 } };
               yield { type: 'session.status_idle', stop_reason: { type: 'end_turn' } };
             })(),
             send: vi.fn(async () => ({})),
@@ -977,6 +978,7 @@ describe('the Managed Agents version', () => {
     expect(out.usages.map((u) => u.outputTokens)).toEqual([40_000, 10_000]);
     expect(out.extraCostUsd).toBeCloseTo(0.23, 2);
     expect(out.checkUsages.length).toBe(1);
+    expect(out.steps?.[0].note).toContain('graded: needs_revision;');
     expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
     expect(out.dropped.map((p) => p.key)).toEqual(['i02:facebook']);
     expect(deleted).toEqual(['sesn_1', 'file_brief.md', 'file_rules.json', 'file_check.cjs']);
