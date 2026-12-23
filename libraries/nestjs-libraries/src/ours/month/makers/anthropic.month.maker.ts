@@ -329,7 +329,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
           const answer = await ask<{ changes?: Change[] }>(
             step,
             EDIT_PROMPT,
-            `${about}${voice()}<month>\n${monthBlock(month, input.from)}\n</month>\n\n` +
+            `${about}${voice()}<month>\n${monthBlock(month, input)}\n</month>\n\n` +
               `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
             editSchema
           );
@@ -373,7 +373,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const content =
       `${businessBlock(input)}${channelsBlock(input)}\n\n` +
       `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n` +
-      `<posts_still_to_come>\n${monthBlock(month, input.from) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
+      `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
     const check = async (own: Month): Promise<MonthProblem[]> => {
@@ -399,7 +399,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       try {
         const again = await write(
           'put right',
-          `\n\n<your_post>\n${monthBlock(own, input.from)}\n</your_post>\n\n<problems_found>\n${problemLines(wrong)}\n</problems_found>\n\n` +
+          `\n\n<your_post>\n${monthBlock(own, input)}\n</your_post>\n\n<problems_found>\n${problemLines(wrong)}\n</problems_found>\n\n` +
             'Your post has these problems. Return it put right, with nothing else about it changed, or return none and ask for what is missing in "needs".'
         );
         own = newsMonth(again, input);

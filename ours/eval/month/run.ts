@@ -25,6 +25,7 @@ import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import {
   dateOfDay,
+  datesFor,
   Month,
   MonthCard,
   MONTH_DAYS,
@@ -245,21 +246,20 @@ class NewsAfterwards implements Maker {
     const month = savedMonth(input, slug);
     const notes: { on: string; text: string }[] = JSON.parse(readFileSync(path.resolve(arg('news', 'ours/eval/month/news.json')!), 'utf8'))[slug] || [];
     const out: MonthMakerOutput = { month: { ...month, ideas: [], held: [], questions: [] }, doubts: [], dropped: [], usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
-    const profile = input.facts;
     for (const [n, { on, text }] of notes.entries()) {
       const id = `n${String(n + 1).padStart(2, '0')}`;
       // worded as the app words it, with posts possible from the next morning
       const news: MonthFact = { id, field: 'news', label: 'Your news', value: `Written by the owner on ${longDate(on)}: ${text}`, trueFrom: on };
-      // the last checks read these posts against every note
+      // the writer knows every note so far, and so do the last checks
       input.facts = [...input.facts, news];
       const day = Math.max(0, dayjs(on).diff(dayjs(input.from), 'day') + 1);
       const told = {
         ...input,
-        facts: [...profile, news],
         id,
         news,
-        month: { ...month, ideas: month.ideas.filter((i) => i.day >= day) },
-        recentTitles: month.ideas.filter((i) => i.day < day).map((i) => i.title),
+        // and with the posts its earlier notes became
+        month: { ...month, ideas: [...month.ideas, ...out.month.ideas].filter((i) => i.day >= day) },
+        recentTitles: [...month.ideas, ...out.month.ideas].filter((i) => i.day < day).map((i) => i.title),
         earliest: { day, time: MONTH_TIMES[0].key },
       };
       const started = Date.now();
@@ -338,7 +338,7 @@ const judgeSet = (slug: string, month: Month, cost: number, ownYes: Set<string>,
       id: `${idea.id}-${post.platform}`,
       date: dateOfDay(from, idea.day),
       // today's weekly posts go out at each channel's own time
-      time: makerName === 'today' ? monthPlatform(post.platform)!.time : timeOfPost(idea, post.platform),
+      time: makerName === 'today' ? monthPlatform(post.platform)!.time : timeOfPost(idea, post.platform, slug),
       channel: post.platform,
       kind: kindOf(idea.format),
       text: post.text,
@@ -419,8 +419,9 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       continue;
     }
     // a date is used on or before the day, so the month ends with its last post
-    const dates = momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1));
+    const dates = datesFor(slug, momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1)), business.facts);
     const input: MonthMakerInput = {
+      business: slug,
       // a business's own file may bring some of the dates already
       facts: [...business.facts, ...dates.map(momentToFact).filter((d) => !business.facts.some((f) => f.id === d.id))],
       tone: business.tone,

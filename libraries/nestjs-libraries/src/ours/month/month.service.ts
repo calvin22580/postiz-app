@@ -46,7 +46,6 @@ import {
   MONTH_KINDS,
   MONTH_MAX_PLATFORMS,
   MONTH_NEWS,
-  MONTH_TIMES,
   MonthClash,
   MonthFact,
   MonthIdea,
@@ -55,6 +54,7 @@ import {
   PICTURE_KEY,
   pieceKey,
   timeOfPost,
+  timesFor,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { VideoNotReady } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
@@ -120,11 +120,11 @@ const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at }: Mont
 });
 
 // An idea's posts, each at its own time, waiting for approval.
-const draftsOf = (month: Pick<StoredMonth, 'monthStart' | 'timezone'>, idea: MonthIdea, facts: MonthFact[]): MonthDraft[] =>
+const draftsOf = (orgId: string, month: Pick<StoredMonth, 'monthStart' | 'timezone'>, idea: MonthIdea, facts: MonthFact[]): MonthDraft[] =>
   idea.posts.map((post) => ({
     platform: post.platform,
     scheduledFor: dayjs
-      .tz(`${dateOfDay(month.monthStart, idea.day)} ${timeOfPost(idea, post.platform)}`, 'YYYY-MM-DD HH:mm', month.timezone)
+      .tz(`${dateOfDay(month.monthStart, idea.day)} ${timeOfPost(idea, post.platform, orgId)}`, 'YYYY-MM-DD HH:mm', month.timezone)
       .toDate(),
     theme: idea.title,
     text: post.text,
@@ -172,10 +172,10 @@ const madeWrong = (months: StoredMonth[], month: StoredMonth, post: ShownPost) =
 
 // The first day and time a new post in this month can still go out; null once
 // the month is over.
-export const earliestSlot = (monthStart: string, tz: string, now: Date = new Date()): Pick<MonthIdea, 'day' | 'time'> | null => {
+export const earliestSlot = (orgId: string, monthStart: string, tz: string, now: Date = new Date()): Pick<MonthIdea, 'day' | 'time'> | null => {
   const ready = dayjs(now).add(NEWS_LEAD_MINUTES, 'minute');
   for (let day = Math.max(0, dayOfDate(monthStart, ready.tz(tz).format('YYYY-MM-DD'))); day < MONTH_DAYS; day++) {
-    const slot = MONTH_TIMES.find((t) => dayjs.tz(`${dateOfDay(monthStart, day)} ${t.time}`, 'YYYY-MM-DD HH:mm', tz).isAfter(ready));
+    const slot = timesFor(orgId).find((t) => dayjs.tz(`${dateOfDay(monthStart, day)} ${t.time}`, 'YYYY-MM-DD HH:mm', tz).isAfter(ready));
     if (slot) return { day, time: slot.key };
   }
   return null;
@@ -183,9 +183,9 @@ export const earliestSlot = (monthStart: string, tz: string, now: Date = new Dat
 
 // The months whose posts are still going out, the one going out now first: the
 // next one can be written before it ends.
-const stillGoing = (months: StoredMonth[]) =>
+const stillGoing = (orgId: string, months: StoredMonth[]) =>
   months
-    .filter((m) => m.status === OursMonthStatus.READY && earliestSlot(m.monthStart, m.timezone))
+    .filter((m) => m.status === OursMonthStatus.READY && earliestSlot(orgId, m.monthStart, m.timezone))
     .sort((a, b) => a.monthStart.localeCompare(b.monthStart));
 
 // The Monday the next month starts on: after the one already written, or the
@@ -225,7 +225,7 @@ export class MonthService {
     const start = nextMonthStart(captionTimezone(), ready);
     // a next month that couldn't be written doesn't hide the one the owner has
     const failed = months[0]?.status === OursMonthStatus.FAILED ? months[0] : null;
-    const going = stillGoing(months);
+    const going = stillGoing(orgId, months);
     const shown = going.find((m) => m.id === monthId) || (failed && ready) || months[0];
     return {
       enabled: true,
@@ -312,9 +312,8 @@ export class MonthService {
     try {
       maker ??= createMonthMaker();
       await this._brandMemoryService.learn(orgId);
-      const facts = [
+      const known = [
         ...profileFacts,
-        ...(await this.seasonalFacts(orgId, month.monthStart)),
         // told once already, so it only counts for what still holds
         ...earlier.flatMap((m) =>
           newsOf(m)
@@ -322,12 +321,14 @@ export class MonthService {
             .map((n) => newsFact(m, n, month.timezone))
         ),
       ];
+      const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const kit = await this._graphicService.getBrandKit(orgId);
       const photos = await this._photoService.forMonth(orgId, earlier.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []));
       let output: MonthMakerOutput;
       try {
         output = await maker.make({
+          business: orgId,
           facts,
           tone,
           voice: brief ? brief.split('\n\n') : [],
@@ -343,7 +344,7 @@ export class MonthService {
         throw e;
       }
       await this.logCosts(orgId, output);
-      const drafts = output.month.ideas.flatMap((idea) => draftsOf(month, idea, facts));
+      const drafts = output.month.ideas.flatMap((idea) => draftsOf(orgId, month, idea, facts));
       this._logger.log(`Month for org=${orgId} (${maker.name}): ${output.month.ideas.length} ideas, ${drafts.length} posts, left out ${output.dropped.length}, doubts ${output.doubts.length}`);
       if (!drafts.length) {
         throw new MonthMakerError(NOTHING_SURE);
@@ -379,14 +380,14 @@ export class MonthService {
     if (month?.status !== OursMonthStatus.READY) {
       throw new HttpException('Month not found', 404);
     }
-    const earliest = earliestSlot(month.monthStart, month.timezone);
+    const earliest = earliestSlot(orgId, month.monthStart, month.timezone);
     if (!earliest) {
       throw new HttpException('This month is over. Write your next one, then tell us what’s new.', 400);
     }
     if (months[0].status === OursMonthStatus.WRITING) {
       throw new HttpException('We’re writing your next month. Tell us once it’s ready, so we can check that one too.', 409);
     }
-    const [now, ...later] = stillGoing(months);
+    const [now, ...later] = stillGoing(orgId, months);
     if (now !== month) {
       throw new HttpException('Tell us on the month that’s going out now, and we’ll check this one too.', 400);
     }
@@ -429,18 +430,15 @@ export class MonthService {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
       const plan = planOf(month)!;
       const news = { ...newsFact(month, told, month.timezone), trueFrom: dayjs(told.at).tz(month.timezone).format('YYYY-MM-DD') };
-      const facts = [
-        ...profileFacts,
-        ...(await this.seasonalFacts(orgId, month.monthStart)),
-        ...newsOf(month).slice(0, -1).map((n) => newsFact(month, n, month.timezone)),
-        news,
-      ];
+      const known = [...profileFacts, ...newsOf(month).slice(0, -1).map((n) => newsFact(month, n, month.timezone)), news];
+      const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const before = await this.postsIn(orgId, months);
       const coming = this.asTheyStand(months, before);
       let output: MonthNewsOutput;
       try {
         output = await maker.addNews({
+          business: orgId,
           id: told.id,
           news,
           month: coming,
@@ -475,7 +473,7 @@ export class MonthService {
           plan: { ...plan, ideas: [...plan.ideas, idea].sort((a, b) => a.day - b.day) } as unknown as Prisma.InputJsonValue,
           doubts: [...((month.doubts || []) as unknown as MonthProblem[]), ...doubts] as unknown as Prisma.InputJsonValue,
         }),
-        drafts: idea ? draftsOf(month, idea, facts) : [],
+        drafts: idea ? draftsOf(orgId, month, idea, facts) : [],
         wrongIds: wrong.map(({ post }) => post.id),
       });
       if (!saved) {
@@ -636,9 +634,9 @@ export class MonthService {
 
   // UK dates never stop a month being written: if they can't be read, it is
   // written from the profile alone.
-  private async seasonalFacts(orgId: string, monthStart: string) {
+  private async seasonalFacts(orgId: string, monthStart: string, facts: MonthFact[]) {
     try {
-      return await this._seasonalService.factsForMonth(orgId, monthStart, dateOfDay(monthStart, MONTH_DAYS - 1));
+      return await this._seasonalService.factsForMonth(orgId, monthStart, dateOfDay(monthStart, MONTH_DAYS - 1), facts);
     } catch (e) {
       this._logger.error(`Could not read UK dates for org=${orgId}: ${(e as Error)?.message}`);
       return [];
@@ -711,7 +709,7 @@ export class MonthService {
         .map((n, i, { length }) => (i === length - 1 && month.newsStartedAt ? { ...n, status: 'WRITING' as const } : n))
         .reverse(),
       newsChanged: await this.changedBy(orgId, month, months),
-      canAddNews: stillGoing(months)[0] === month && newsOf(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
+      canAddNews: stillGoing(orgId, months)[0] === month && newsOf(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
       ideas: (plan?.ideas || []).map((idea) => {
         const posts = captions
           .filter((c) => c.monthIdea === idea.id)

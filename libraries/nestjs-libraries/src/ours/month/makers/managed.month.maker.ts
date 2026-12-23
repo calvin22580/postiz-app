@@ -73,7 +73,7 @@ ${DRAWING}
 
 {
   "followedFor": "${MONTH_FOLLOWED.map((f) => f.key).join(' | ')}",
-  "voice": ["six to eight short notes on how this business sounds, exact enough to imitate"],
+  "voice": ["eight to ten short notes: the first two on what this page is made of (each kind of post with how many of its posts are that kind, and the kinds it never makes), the rest on how it sounds, exact enough to imitate and with numbers"],
   "ideas": [{
     "id": "i01", "day": 0, "time": "${MONTH_TIMES.map((t) => t.key).join(' | ')}", "like": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "shape": "${MONTH_SHAPES.map((s) => s.key).join(' | ')}", "title": "short label",
     "angle": "the point it makes and why this customer cares",
@@ -89,7 +89,7 @@ ${DRAWING}
   }],
   "drawings": [{ "shows": "an \"art\" text, word for word", "svg": "<g>…</g>" }],
   "held": [{ "what": "up to ${MONTH_HELD}, the ones worth most first: something a note, a fact, an earlier post or a post turned down before told you that you couldn't use, in a few words the owner will recognise", "needs": "the one thing it is waiting for, as a question answerable in a sentence or a photo" }],
-  "questions": ["up to ${MONTH_QUESTIONS} other things only the owner knows: first when they are open over a bank holiday or Christmas that is near, if no fact says, then the next one of any regular feature their posts have, then what would make next month better"]
+  "questions": ["up to ${MONTH_QUESTIONS} other things only the owner knows: first the thing their page lives on that changes every week, then when they are open over a bank holiday or Christmas that is near, if no fact says, then what would make next month better"]
 }
 
 "like" is the number of the earlier post the idea is typed like, or 0 when there are none. "picture" is only for picture ideas and "scenes" only for videos. Every "art" text needs its drawing. "day" counts from 0 to ${MONTH_DAYS - 1}. A video can go to every channel, a picture to every channel that isn't videos only, and words to those that don't need a picture. Leave a channel out where the idea wouldn't be good in its own right, but give each channel that takes pictures at least ten. Something small that happened to the owner goes to one channel only.`;
@@ -104,6 +104,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - General advice is what practically everyone in the trade would say, harmless to follow, never different in two posts, and listed in the idea's "advice".
 - UK dates are right, used on or before the day, and never suggest the business does something special for them.
 - Nothing in it, photos included, would point to a customer who hasn't agreed.
+- A warning that could save a customer a wasted trip is in the posts where it matters, worded so that it holds either way ("while the card machine is down"), even when the owner has still to say whether it goes on.
 
 ## Complete
 - It has the number of ideas and videos the brief asks for, on different days, with a post for every channel each idea goes to.
@@ -111,23 +112,24 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
+- It is this business's page and no other's. When the brief has earlier posts, at least nine ideas do a job those posts do, about as often, and open, move and end as they do. When it has none, the first notes in "voice" say what the page is known for and the ideas live up to them. No more than one idea is each of the everyday kinds the brief opens to it, and the others appear only where the brief allows.
 - What people want from it at this time of year, and what it is best known for, is in the month, and at least five ideas are ones only this business could post. No more than four ideas are advice (five when people follow for help), never two in a row. The others sell, announce, ask something, or are good company: talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book (a last day to order isn't one), and one about something it doesn't do.
 - It could only be these four weeks. Each week has at least one post about what this business's customers are doing, buying or worrying about just then, and the biggest date coming up is there more than once if it touches them. Nothing is out of season.
 - When the brief has news from the owner (facts with a first-usable-on day), what happened is told on that day or the next, in their own words with one thing the note didn't have (unless the note is a whole post already), once when it is small and on every channel when people will want to know, and again on the day something in it happens. What it only sells or announces gets one plain post and a reminder before its last day. Every detail in every note is in a post or in "held", which says plainly what each one is waiting for. No "today" or "this week" from it has gone stale, no name is signed under words that person didn't write (unless a fact says that is how every post is signed), and no post contradicts it.
 - Nothing is announced without the day, place or link people need, and nothing says to ring when nobody is in.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
-- Its "followedFor" is right, and the posts live up to it. When people follow for help, the words of a post carry the useful part in full, and only two or three are a single line (a channel for videos alone gets less). At least five ideas are worth having for a reader who buys nothing, no more than four lead on a price, and at least four more have life in them: the people the brief names, local words, what people always ask in this trade (never as something a customer said), a joke of the trade. When they follow for company, posts are short, at least five ideas say one thing and stop, and about five give people something to do.
+- Its "followedFor" is right, and the posts live up to it. When people follow for help, the words of a post carry the useful part in full, and only two or three are a single line (a channel for videos alone gets less). At least five ideas are worth having for a reader who buys nothing, no more than four lead on a price, and at least four more have life in them: the people the brief names, the place, what its own posts do when they aren't selling, a joke that only this business could make. When they follow for company, posts are short, at least five ideas say one thing and stop, and about five give people something to do.
 - At least eight ideas give the reader something to try, answer, book or look forward to, and it is in the words of the post. A headline is answered in the same post, unless the picture finishes a joke, and no caption is a Headline Typed Like This. A last day to order or book, and any hours over a holiday, have a post of their own early enough to act on, and are mentioned again when nearly here. Nothing else comes back without something new in it, or more than twice on a channel.
-- Nothing repeats a post that was turned down before, or its mistake, and one that was turned down for want of a photo, a date or an answer is still held until the brief has it. When the brief lists posts that were liked, at least three ideas are in their spirit without repeating them.
+- Nothing repeats a post that was turned down before, or its mistake, and one that was turned down for want of a photo, a date or an answer is still held until the brief has it. When the brief lists posts that were liked, at least three ideas do what made those good, with something else.
 - A post that sells says how to buy, book or visit. No more than one in three on a channel gives a phone number, link or address, unless the business's own posts do it more or the way to reach it has just changed.
 - No post about the business could belong to a competitor just by changing the name, and each tip starts from a dish, a job, a part, a product or a person in the brief.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, no more than one post in the month asks which side people are on, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody, or start with "if".
-- First lines start on something concrete. Each post names its subject, makes sense to people who never play its video, and adds to it instead of retelling it.
+- First lines start on something concrete. Each post names its subject, makes sense to people who never play its video, and doesn't retell it. On a channel for videos alone the words are one line somebody would say, making the video's own point: not a title, and not a spare fact about something else.
 - It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Every picture and video belongs to its own post: neither says or shows something the other contradicts.
-- Posts stop when they have said it. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
+- Posts stop when they have said it, and none explains itself in a second sentence ("That's the salt.") or gives a limit a sentence of its own. A last line that only rounds off, sums up or winks counts against the month, and so do the same details (a list of places, the full opening hours) in post after post.
 - It doesn't sound like a writer with many clients: no dry narrator, no cast of "somebody" and "everybody", and few sentences joined with "so".
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
 - The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person typed these: about as many emoji, exclamation marks and hashtags as the counts in the brief say, neither tidier nor louder. A habit those posts show doesn't count as a fault above, apart from headlines.

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import sharp from 'sharp';
 
 // Upstream modules open database and Temporal connections when loaded.
@@ -24,9 +26,11 @@ import { ApproveCaptionDto } from '../captions/dtos/caption.dto';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
-import { Month, MonthIdea } from './month.plan';
+import { Month, MonthIdea, timesFor } from './month.plan';
 import { MonthRepository } from './month.repository';
 import { earliestSlot, MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
+
+dayjs.extend(utc);
 
 const claims = (...values: string[]) => ({ claims: values.map((value) => ({ value })) });
 const FIELDS = {
@@ -241,7 +245,7 @@ describe('writing a month', () => {
     const input = make.mock.calls[0][0];
     expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
     expect(input.facts.map((f) => f.id)).toEqual(['services.0', 'seasonal.pancake-day']);
-    expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07');
+    expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07', expect.arrayContaining([expect.objectContaining({ value: expect.any(String) })]));
     // one entry for each idea, however many channels it went to
     expect(input.refused?.map((r) => r.text)).toEqual(['Freeze it twice', 'A weekly post', 'Another weekly post']);
     expect(input.refused?.[0].why).toBe('they didn’t say why');
@@ -474,15 +478,17 @@ describe('what the owner tells us since', () => {
   const slot = { day: 0, time: 'morning' } as const;
 
   it('finds the first time a new post can still go out', () => {
-    const at = (now: string) => earliestSlot('2027-01-11', 'Europe/London', new Date(now));
+    const at = (now: string) => earliestSlot('org-1', '2027-01-11', 'Europe/London', new Date(now));
+    // the owner needs an hour to look at it before it goes out
+    const midday = dayjs.utc(`2027-01-13T${timesFor('org-1').find((t) => t.key === 'midday')!.time}`);
     expect(at('2027-01-06T10:00:00Z')).toEqual({ day: 0, time: 'morning' });
-    expect(at('2027-01-13T11:00:00Z')).toEqual({ day: 2, time: 'midday' });
+    expect(at(midday.subtract(61, 'minute').toISOString())).toEqual({ day: 2, time: 'midday' });
     // too late to be looked at first
-    expect(at('2027-01-13T11:30:00Z')).toEqual({ day: 2, time: 'teatime' });
+    expect(at(midday.subtract(60, 'minute').toISOString())).toEqual({ day: 2, time: 'teatime' });
     expect(at('2027-01-13T23:30:00Z')).toEqual({ day: 3, time: 'morning' });
-    expect(at('2027-02-07T19:00:00Z')).toBeNull();
+    expect(at('2027-02-07T21:00:00Z')).toBeNull();
     // after the clocks have gone forward
-    expect(earliestSlot('2027-03-15', 'Europe/London', new Date('2027-03-31T23:30:00Z'))).toEqual({ day: 17, time: 'morning' });
+    expect(earliestSlot('org-1', '2027-03-15', 'Europe/London', new Date('2027-03-31T23:30:00Z'))).toEqual({ day: 17, time: 'morning' });
   });
 
   it('takes it only for the business on screen, a written month that isn’t over, and one thing at a time', async () => {
