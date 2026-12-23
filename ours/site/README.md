@@ -49,8 +49,9 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   platforms in `trial.channel.service.ts`.
   Remove "a few trial places at a time" from the homepage once places aren't
   limited.
-- **Buttons** go to `https://app.kanosena.com/auth/trial` with no visitor data
-  or tracking. If sign-up closes for more than a short while, go back to the
+- **Buttons** go to `https://app.kanosena.com/auth/trial`. The link says which
+  page the button is on (`ours/docs/signup-source.md`) and nothing about the
+  visitor. If sign-up closes for more than a short while, go back to the
   invitation wording: the page they open only says it's closed. Log in goes to
   `https://app.kanosena.com/auth/login`, and the footer links our About us,
   Connected accounts and Updates pages, our copies of the legal pages
