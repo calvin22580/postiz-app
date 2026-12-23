@@ -11,7 +11,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
-import { AutumnRepository, samePlan } from './autumn.repository';
+import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
 import { REFUND_CHASE_DAYS } from './agreement';
@@ -253,7 +253,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const readAt = new Date();
     const read = planState(await autumn.getCustomer(organizationId), +readAt);
     const row = await this.repository.find(organizationId);
-    let plan = settledPlan(row, read, readAt);
+    let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).
     // OURS (2026-12-22): a trial started that way would charge the card at

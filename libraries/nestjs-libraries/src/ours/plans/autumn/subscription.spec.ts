@@ -313,6 +313,13 @@ describe('AutumnSubscription changes', () => {
     const carried = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000) });
     request.mockResolvedValueOnce(reply(customer([past], used)));
     expect(await carried.subscription.overview(org, true)).toMatchObject({ status: 'none', trialEndsAt: null, trialOffer: null });
+    // also once Autumn stops listing when the trial ended
+    const kept = service({ state: 'ready', carriedTrialEndsAt: new Date(now - 1000), trialEndsAt: new Date(now - 1000), planStartedAt: new Date(now) });
+    const unlisted = standard({ trial_ends_at: null, current_period_end: now - 1000 });
+    request.mockResolvedValueOnce(reply(customer([unlisted], used)));
+    expect(await kept.subscription.overview(org, true)).toMatchObject({ status: 'none' });
+    request.mockResolvedValueOnce(reply(customer([unlisted], used)));
+    await expect(kept.subscription.start(org, true, null, false, 'GB')).rejects.toMatchObject({ message: expect.stringContaining('has just ended') });
     // Autumn still lists it: nothing is changed, and each reason is true
     request.mockClear();
     for (const [act, reason] of [['start', 'has just ended'], ['cancel', 'no plan to cancel'], ['resume', 'isn’t set to end']] as const) {
@@ -671,8 +678,8 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.resume(org, true)).rejects.toMatchObject({
       status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
     });
-    // one from an earlier plan doesn't count
-    expect(repository.reversalHold).toHaveBeenCalledWith(org, new Date(now));
+    // whichever plan it was about: a lost dispute ends the one they have now
+    expect(repository.reversalHold).toHaveBeenCalledWith(org);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 
