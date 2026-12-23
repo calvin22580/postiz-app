@@ -8,7 +8,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
+import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT, HOME } from './countries';
 import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, reminderPayment } from './autumn.repository';
 
@@ -41,6 +41,8 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
         // changed again before we first read it
         ...(plan.status === 'past_due' ? ['Your payment for it didn’t go through, so new scheduling and channel connections are paused.'] : []),
         ...(plan.ending ? [`It has also been cancelled, so it ends ${end ? `on ${planDate(end)}` : 'at the end of this period'} and won’t renew.`] : []),
+        // where to start: the only email the owner gets then (ours/docs/go-live.md, D6)
+        ...(plan.status !== 'past_due' ? [`Connect your channels and schedule posts here: ${appPage('/launches')}`] : []),
       ],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,

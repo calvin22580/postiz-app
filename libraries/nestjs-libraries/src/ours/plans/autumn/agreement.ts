@@ -57,7 +57,8 @@ export const standardPrice = (currency: string) => {
   }).format(STANDARD_MONTHLY_MINOR / 100) + (vatRegistered ? ' + VAT' : '');
 };
 
-export const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
+export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
+export const planPage = () => appPage('/plan');
 
 // OURS (2026-12-23): the notice of the 14 days that start with the first
 // payment after a free trial (section 266). By email the same day, with
