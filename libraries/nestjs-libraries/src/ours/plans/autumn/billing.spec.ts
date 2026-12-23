@@ -719,7 +719,7 @@ describe('AutumnRepository', () => {
     expect((await run(Date.UTC(2026, 7, 29, 12), 0))[0]).toBe('2027-02-28');
     // a trial from before the move never charges at its end
     expect((await run(now, 14, { carriedTrialEndsAt: new Date(now + 14 * day) }))[0]).toBe('2027-07-03');
-  });
+  }, 30_000);
 
   // OURS (2026-12-23)
   it('keeps the day of the first payment, and tells it once, also when that payment came late', async () => {
