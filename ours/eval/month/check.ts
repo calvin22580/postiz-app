@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { artShapes, monthProblems, readMonth, undrawn } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { accentFor, DARK_TEXT, DEFAULT_BRAND_COLOUR, PAPER } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
-import { ART_SIZE, cardsOf } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { ART_SIZE, cardsOf, MONTH_HELD } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 const rules = JSON.parse(readFileSync(path.join(__dirname, 'rules.json'), 'utf8'));
 let raw: unknown;
@@ -20,9 +20,13 @@ try {
 }
 const month = readMonth(raw, rules);
 const problems = monthProblems(month, rules);
+const held: unknown = (raw as { held?: unknown })?.held;
 const missing = [
   ...month.ideas.filter((idea) => !idea.posts.length).map((idea) => `${idea.id}: has no posts we can read (must be put right)`),
   ...undrawn(month).map((shows) => `drawing "${shows}": named on a card, but not there or nothing in it can be drawn (must be put right)`),
+  ...(Array.isArray(held) && held.length > month.held.length
+    ? [`held: only ${month.held.length} of ${held.length} will reach the owner; each needs "what" and "needs", and there is room for ${MONTH_HELD} (must be put right)`]
+    : []),
 ];
 
 const brand: string = rules.colour || DEFAULT_BRAND_COLOUR;

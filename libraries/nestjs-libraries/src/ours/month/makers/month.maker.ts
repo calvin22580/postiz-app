@@ -19,6 +19,9 @@ export interface MonthMakerInput {
   pastPosts?: MonthPastPost[];
   // posts of ours the owner turned down, which never come back
   refused?: MonthRefusal[];
+  // posts of ours that went down well with the owner or their followers: more
+  // like these, never the same again
+  liked?: string[];
   // what earlier months were about, so this one doesn't repeat them
   recentTitles?: string[];
   // its own colour (#RRGGBB), which its drawings will use

@@ -45,6 +45,7 @@ import {
   channelsBlock,
   DRAW_PROMPT,
   EDIT_PROMPT,
+  heldBlock,
   monthBlock,
   planBlock,
   PLAN_PROMPT,
@@ -82,6 +83,7 @@ export const planSchema = object({
     advice: { type: 'string', description: 'The general advice it relies on, or an empty string.' },
     photoWish: { type: 'string', description: 'One easy photo that would make it better, or an empty string.' },
   }),
+  held: listOf({ what: string, needs: string }),
   questions: strings,
 });
 
@@ -186,7 +188,7 @@ export class AnthropicMonthMaker implements MonthMaker {
         askMonthModel<Answer>(this._client, spend, { step, model: this.model, effort, system, content, schema, bill: spend.usages })
       );
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
-    const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n`;
+    const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
 
     let month = readMonth(await ask('plan', PLAN_PROMPT, `${about}${planBrief(input)}`, planSchema), input);
     if (!month.ideas.length) {
