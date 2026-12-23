@@ -170,7 +170,9 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker code --cap 3 --only the-cro
 ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-crooked-marrow
 ```
 
-- `--cap`: US dollars a paid run may spend. Required. A business isn't started if `--each` (the most one may cost, also a session's hard budget) could take the run over it.
+- `--cap`: US dollars a paid run may spend. Required. A business isn't started if `--each` could take the run over it.
+- `--each`: the most one business may cost (default 2, or 4 for `managed`). Our own steps stop before a call the money left can't pay for, and a session has it as its budget. A business that fails counts as the whole of `--each`, because a call that broke off is billed without saying how much.
+- `--model` and `--check-model`: other models for writing and for the fact check. `managed` uses `--model` only when it makes a new agent.
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
 - `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape the makers hand in) and saves them like any other run. Free. `node check.cjs` beside a `rules.json` does the same for one month while it is being written.
 - `--businesses`: another file of the same shape. Months about real companies must be written outside the repository with `--out`.

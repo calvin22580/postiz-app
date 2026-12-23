@@ -109,6 +109,15 @@ describe('hard rules', () => {
     expect(shown(7)).toEqual([]);
   });
 
+  it('lets a post spell out the date the owner’s own news means, and no other', () => {
+    const news = { id: 'news.0', field: 'news', label: 'News', value: 'new ladders coming next tues', trueFrom: '2027-01-08' } as MonthFact;
+    const said = (text: string, factIds: string[]) =>
+      hard(month(idea({ day: 6, factIds, posts: [{ ...post(text), factIds }] })), { ...rules, facts: [...facts, news] });
+    expect(said('The new ladders come on Tuesday 12 January.', ['news.0'])).toEqual([]);
+    expect(said('The new ladders come on Wednesday 13 January.', ['news.0']).join()).toMatch(/not in the facts: .*13/);
+    expect(said('Something is coming on Tuesday 12 January.', ['services.0']).join()).toMatch(/not in the facts: .*12/);
+  });
+
   it('takes a price, a number, a link and a handle whole', () => {
     const more = { ...rules, facts: [...facts,
       { ...facts[1], id: 'price.0', value: 'Small windows £1.50 each, 80p for a skylight. Book at rounds.example.co.uk or rounds@example.test' },

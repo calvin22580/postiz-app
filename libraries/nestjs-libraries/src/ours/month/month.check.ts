@@ -10,7 +10,7 @@ import {
   unsupportedDetails,
   withoutCitedDates,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
-import { SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { longDate, SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { UK_OCCASIONS } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
 import {
   drawingsNamed,
@@ -160,7 +160,17 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
 // wording. A UK date's own name and day count only where it is cited.
 const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: MonthRules): string[] => {
   const goesOut = dateOfDay(rules.from, idea.day);
-  const cited = factsOf([...idea.factIds, ...ids], rules).filter((f) => f.date && f.date >= goesOut);
+  const used = factsOf([...idea.factIds, ...ids], rules);
+  const cited = [
+    ...used.filter((f) => f.date && f.date >= goesOut),
+    // "next Tuesday" in the owner's news is a date the post may spell out
+    ...used.filter((f) => f.trueFrom).flatMap((f) =>
+      Array.from({ length: 14 }, (_, n) => ({ label: '', date: dateOfDay(f.trueFrom!, n) })).filter(({ date }) => {
+        const day = longDate(date).split(' ')[0];
+        return new RegExp(`\\b(?:${[day, ...[3, 4, 5].map((n) => day.slice(0, n))].join('|')})\\b`, 'i').test(f.value);
+      })
+    ),
+  ];
   const words = withoutCitedDates(text, cited).replace(EVERYDAY, ' ');
   const details = (facts: MonthFact[]) => {
     const rest = withoutPhones(words, facts);

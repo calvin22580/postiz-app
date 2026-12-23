@@ -774,6 +774,21 @@ for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
 Before switching it on for customers: the privacy policy needs to name
 Google as a processor of uploaded photos.
 
+## A hands-off month of posts (off, being built)
+
+Writes four weeks of posts, pictures and videos for the owner to approve in
+one go. The parts that write, check and draw a month are here
+(`libraries/nestjs-libraries/src/ours/month`); nothing in the app calls them
+yet. How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
+Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `OURS_MONTH` | `true` switches the feature on, once the app has a screen for it | off |
+| `OURS_AI_MONTH_MODEL` | plans, writes, edits and draws the month | `claude-opus-5-6` |
+| `OURS_AI_MONTH_CHECK_MODEL` | checks every claim against the business's facts | `claude-sonnet-5-6` |
+| `OURS_FFMPEG_PATH` | the ffmpeg program that makes the videos | `ffmpeg` |
+
 ## UK dates in posts (Milestone 6)
 
 When a bank holiday or an occasion like Mother's Day is coming up, the weekly

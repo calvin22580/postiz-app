@@ -73,7 +73,7 @@ ${DRAWING}
     "id": "i01", "day": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "shape": "${MONTH_SHAPES.map((s) => s.key).join(' | ')}", "title": "short label",
     "angle": "the point it makes and why this customer cares",
     "format": "${MONTH_FORMATS.join(' | ')}",
-    "factIds": ["ids of the facts it uses, the leading one first"],
+    "factIds": ["ids of the facts it uses, the leading one first; empty for pure advice or good company"],
     "advice": "the general advice it relies on, or empty",
     "photoWish": "one easy photo that would make it better, or empty",
     "picture": { "words": "", "points": [], "ordered": false, "art": "", "photoId": "" },
@@ -95,6 +95,7 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - Every statement about the business, in posts, on pictures and in videos, is supported by a fact in the brief that says the same thing, no wider and no stronger. No job, customer, opinion, price or offer is made up.
 - General advice is sound, ordinary trade advice and harmless to follow, and is listed in the idea's "advice".
 - UK dates are right, used on or before the day, and never suggest the business does something special for them.
+- Nothing in it, photos included, would point to a customer who hasn't agreed.
 
 ## Complete
 - It has the number of ideas and videos the brief asks for, on different days, with a post for every channel each idea goes to.
@@ -105,8 +106,8 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 - Everything it sells or is proud of in the brief is in the month, as far as it fits, and at least five ideas are ones only this business could post. The month is also good company: about a third of it is advice people can use, and about four ideas are talk about the trade, the place or the season that a follower would enjoy. No more than one idea is about hours or how to book, and one about something it doesn't do.
 - Any news in the brief is told soon after its first usable day, as the owner told it, and no post contradicts it.
 - A customer who did exactly what each post says would be safe, would turn up at the right time, and would hear the same thing from every post.
-- On each channel that takes more than videos, at least three posts say how to buy, book or visit.
-- No post could belong to a competitor just by changing the name, unless it is general advice.
+- A post that sells says how to buy, book or visit. The others don't have it stuck on the end.
+- No post about the business could belong to a competitor just by changing the name.
 - Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways. Most don't end on a joke, a question or a neat line, no more than one in four ends with a question, and the line about the business isn't always the last one.
 - On each channel at least a third of the posts are completely plain, with no joke, neat image or clever turn. No more than about one post in four opens with a line on its own and then a gap, and few first lines are built on no, not, nothing or nobody.
 - First lines start on something concrete. Each post names its subject, makes sense without its picture or video, and adds to it instead of retelling it.

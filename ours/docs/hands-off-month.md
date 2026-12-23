@@ -12,11 +12,11 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | Makers | `ours/month/makers/` | One adapter (`MonthMaker`) with three versions, below |
 | Checks | `ours/month/month.check.ts` | The same hard rules as weekly captions, on posts, pictures and videos, and notes on what makes a page dull (repeated openings, near copies, machine wording) |
 | Cards | `ours/month/month.card.ts` | Draws a card from its words, a small drawing or the owner's photo, in the business's colours |
-| Videos | `ours/month/month.video.ts` | Joins a video idea's cards into an MP4 with ffmpeg, each part coming in after the last |
+| Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last |
 
 The three makers get the same facts, the same rules on truth and the same notes on writing (`month.prompts.ts`), so comparing them is fair:
 
-- **`code`** (`anthropic.month.maker.ts`): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw, then look at the drawings and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. If the drawings fail, the month goes on with words on its cards.
+- **`anthropic`** (`anthropic.month.maker.ts`, `--maker code` in the test runner): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw, then look at the drawings and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. Once the posts are written and paid for, a later step that fails (the fact check, an edit, the drawings) never loses them: the month goes on and says what wasn't done, as a doubt for the owner. A month with nothing left in it is an error.
 - **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox (`ours/eval/month/check.ts`, which also lays out its drawings, cards and video scenes for it to look at), and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are.
 - **`demo`**: free, labelled, used when there is no key.
 
@@ -26,13 +26,14 @@ Neither AI version can approve, schedule or publish. That stays with the owner.
 
 A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
 
-- start from what the business sells, does and is proud of: at least nine of the 14 ideas lead to one of those, at least five are ones only it could post, and at most one is about something it doesn't do;
+- are a mix: about five of the 14 ideas are about what the business sells, does and is proud of, about five are advice its customers will use, and about four are good company (the trade, the place, the season). At least five are ones only it could post, and at most one is about something it doesn't do;
+- tell the owner's own news in the days after it arrives. One photo and one line a week is worth more than any instruction we write, so the app should ask for that and nothing else;
 - copy the habits of the business's earlier posts (sentence length, emoji, sign-offs), never their facts;
 - put dated things first, and fill the rest with posts that are good at any time;
 - give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
 - keep to one idea a post, with prices leading only now and then, and rewrite any line a competitor could post unchanged.
 
-The first practice months did all but the first of these, won every blind head-to-head against today's weekly writer, and still weren't ready to post: 55 of 99 posts said nothing about the business. That is why it comes first.
+The mix took three rounds to find. The first practice months won every blind head-to-head against today's weekly writer, but 55 of 99 posts said nothing about the business. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones. The third asks for both.
 
 The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. The checks count shapes, openings, endings, closing questions, prices and posts that say how to get in touch, list the facts no post uses, and notice a channel with no post, a missing drawing or a card that repeats its post, and pass what they find to the editing step. These are notes: they never remove a post.
 
@@ -43,10 +44,16 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 - The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves.
 - Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
 - The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.
+- A photo is left out when its note mentions a customer's face, name, number or screen.
+- When the facts don't say something a customer needs (order ahead? what time?), the post says to ask first, and the owner is asked.
 - Every month works with nothing more from the owner. Photos make it better; their absence never leaves a gap.
+
+## What it can cost
+
+Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has the same limit set as its budget when it is created, less a small share kept for our own fact check. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls (logged as `month-check`), and what a session costs beyond its tokens.
 
 ## Before it can be switched on
 
-- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and measure the memory one video takes.
+- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 19-second video took 393 MB for ffmpeg and about 120 MB for Node on 23/12/2026, and about as many seconds as it runs. Make one at a time.
 - Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
 - Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.
