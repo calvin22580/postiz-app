@@ -1339,7 +1339,7 @@ export const professions = [
       cards: [
         { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. We’re a registered charity.', photo: 'charities-1', alt: 'Unlabelled tins stacked beside bags of food' },
         { day: 3, time: '18:30', channel: 'facebook', cp: 'Could you drive a van on alternate Tuesdays? It’s about two hours, we pay for the fuel and there’s always someone with you.', photo: 'charities-2', alt: 'The back of a van loaded with boxes and crates of vegetables' },
-        { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out milk, cheese and vegetables, not only tins.', photo: 'charities-3', alt: 'A fridge shelf of fresh vegetables above a bottle of milk' },
+        { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out fresh fruit and vegetables, not only tins.', photo: 'charities-3', alt: 'An open fridge with jars, fruit, peppers and tomatoes' },
       ],
     },
     faq: [
@@ -1496,7 +1496,7 @@ export const professions = [
       cards: [
         { day: 0, time: '07:45', channel: 'facebook', cp: 'Taking on your first employee? By law, you’ll usually need employers’ liability insurance from the day they start. Tell us before then, not after.', photo: 'insurance-brokers-1', alt: 'A white hard hat and work gloves on a bench' },
         { day: 2, time: '12:15', channel: 'facebook', cp: '“Average” is a word worth knowing. If you insure £50,000 of stock for £25,000, the insurer may pay only half of a smaller claim too.', photo: 'insurance-brokers-2', alt: 'Cardboard boxes marked fragile on metal shelves' },
-        { day: 4, time: '15:30', channel: 'instagram', cp: 'Take ten minutes today to film a walk round your workshop. If you ever need to claim, you’ll be glad you did.', photo: 'insurance-brokers-3', alt: 'An empty workshop with a long bench and cupboards' },
+        { day: 4, time: '15:30', channel: 'instagram', cp: 'Take ten minutes today to film a walk round your workshop. If you ever need to claim, you’ll be glad you did.', photo: 'insurance-brokers-3', alt: 'Rows of hand tools on a workshop wall' },
       ],
     },
     faq: [
@@ -1575,7 +1575,7 @@ export const professions = [
     example: {
       label: 'Example used car dealer',
       cards: [
-        { day: 1, time: '12:00', channel: 'facebook', cp: 'This one has a kerbed wheel and a small dent by the fuel cap. We’ve photographed both. Ask us for the full list of what we checked.', photo: 'car-dealers-1', alt: 'A silver alloy wheel, close up' },
+        { day: 1, time: '12:00', channel: 'facebook', cp: 'This one has a scuffed front bumper and a chip below the headlight. We’ve photographed both. Ask us for the full list of what we checked.', photo: 'car-dealers-1', alt: 'Scuffs and chipped paint on the front bumper of a blue car' },
         { day: 3, time: '17:30', channel: 'instagram', cp: 'Bring the child seat with you. We’ll help you try it in the car before you decide anything.', photo: 'car-dealers-2', alt: 'The back seat of a car, seen through the open door' },
         { day: 5, time: '09:00', channel: 'facebook', cp: 'You can check a car’s MOT history free on GOV.UK. All you need is the number plate. Please look ours up before you come.', photo: 'car-dealers-3', alt: 'Hands holding a phone in front of a parked car' },
       ],
@@ -2554,8 +2554,8 @@ export const professions = [
     example: {
       label: 'Example travel agent',
       cards: [
-        { day: 1, time: '12:30', channel: 'facebook', cp: 'Check your passport before you look at hotels. For most of Europe it needs to be under ten years old on the day you arrive, with three months left on the day you plan to leave.', photo: 'travel-agents-1', alt: 'A black British passport' },
-        { day: 3, time: '19:00', channel: 'instagram', cp: 'Lisbon with a pushchair: the trams are lovely and the hills are not. Stay near the river, where it’s flat, and take a taxi up to the castle.', photo: 'travel-agents-2', alt: 'A yellow tram climbing a steep street in Lisbon' },
+        { day: 1, time: '12:30', channel: 'facebook', cp: 'Check your passport long before you pack. For most of Europe it needs to be under ten years old on the day you arrive, with three months left on the day you plan to leave.', photo: 'travel-agents-1', alt: 'Rolled clothes in bright colours in an open suitcase' },
+        { day: 3, time: '19:00', channel: 'instagram', cp: 'Lisbon with a pushchair: the trams are lovely and the hills are not. Stay near the river, where it’s flat, and take a taxi up to the castle.', photo: 'travel-agents-2', alt: 'A yellow tram on a curve of a cobbled street in Lisbon' },
         { day: 5, time: '10:00', channel: 'facebook', cp: 'A quiet hotel by a loud beach is still a loud hotel. Tell us what time you like to go to sleep and we’ll tell you which resorts to skip.', photo: 'travel-agents-3', alt: 'A balcony table and chairs above a pool and the sea' },
       ],
     },
@@ -2625,7 +2625,7 @@ export const professions = [
       cards: [
         { day: 1, time: '12:00', channel: 'instagram', cp: 'Plates in a drawer, not a cupboard. One pull and you can see the lot, right to the back. Come and try one with your own plates.', photo: 'kitchen-and-bathroom-showrooms-1', alt: 'An open kitchen drawer with plates, bowls and glasses in dividers' },
         { day: 3, time: '18:30', channel: 'facebook', cp: 'Bring three things to a first visit: rough measurements, a photo of the room and a list of what annoys you about it. The list is the useful one.', photo: 'kitchen-and-bathroom-showrooms-2', alt: 'A tape measure beside a notebook and pencil' },
-        { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', photo: 'kitchen-and-bathroom-showrooms-3', alt: 'A worktop made of strips of wood, close up' },
+        { day: 5, time: '10:00', channel: 'instagram', cp: 'Oak or laminate? We’ve had both in the showroom kitchen for six years. The oak has a ring by the kettle. The laminate has a chip by the sink. Come and look at them.', photo: 'kitchen-and-bathroom-showrooms-3', alt: 'A wooden worktop with a sink, mugs and a pot of basil' },
       ],
     },
     faq: [
@@ -2768,7 +2768,7 @@ export const professions = [
       label: 'Example haulage firm',
       cards: [
         { day: 1, time: '07:00', channel: 'facebook', cp: 'We come back from Bristol half empty most Thursdays. If you’ve got a pallet or two heading north, ring the yard before Wednesday lunchtime.', photo: 'hauliers-and-couriers-1', alt: 'Pallets in the back of a van in a yard' },
-        { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', photo: 'hauliers-and-couriers-2', alt: 'A plain white refrigerated trailer behind a lorry' },
+        { day: 3, time: '12:00', channel: 'facebook', cp: 'Class 2 driver wanted, £16.50 an hour. Monday to Friday, 6am start, home every night. Ring the yard and ask for Jo.', photo: 'hauliers-and-couriers-2', alt: 'A plain white box lorry parked in a yard' },
         { day: 5, time: '16:00', channel: 'facebook', cp: 'Every strap gets a second look before we pull out, and another at the first stop. It’s five minutes well spent.', photo: 'hauliers-and-couriers-3', alt: 'Ratchet straps holding timber and a rolled sheet on a lorry bed' },
       ],
     },
