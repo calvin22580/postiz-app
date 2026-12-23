@@ -5,7 +5,7 @@
 // (demo.month.maker.ts). All three get the same facts and rules, and
 // monthProblems() checks whatever comes back.
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
-import { Month, MonthFact, MonthPastPost, MonthPhoto, MonthPlatform, MonthRefusal } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { Month, MonthClash, MonthFact, MonthIdea, MonthPastPost, MonthPhoto, MonthPlatform, MonthRefusal } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
 
 export interface MonthMakerInput {
@@ -50,6 +50,32 @@ export interface MonthMakerOutput {
 export interface MonthMaker {
   readonly name: 'anthropic' | 'managed' | 'demo';
   make(input: MonthMakerInput): Promise<MonthMakerOutput>;
+}
+
+// One piece of news, for a month that is already written.
+export interface MonthNewsInput extends MonthMakerInput {
+  // its id, which the idea written from it gets
+  id: string;
+  // the owner's own words, as a fact of the month (it is in `facts` too)
+  news: MonthFact;
+  // the posts still to come, worded as they are now
+  month: Month;
+  // the first day and time a post can still go out
+  earliest: Pick<MonthIdea, 'day' | 'time'>;
+}
+
+export interface MonthNewsOutput {
+  idea: MonthIdea | null;
+  needs: string;
+  clashes: MonthClash[];
+  doubts: MonthProblem[];
+  usages: AiCallUsage[];
+  checkUsages: AiCallUsage[];
+}
+
+// What takes the owner's news: our own steps, or the demo.
+export interface MonthNewsWriter {
+  addNews(input: MonthNewsInput): Promise<MonthNewsOutput>;
 }
 
 // A call that was billed but failed still carries its usage, so it is logged.

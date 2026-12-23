@@ -3,6 +3,7 @@
 // what the owner can do with it. Each channel's own version opens underneath
 // as the same card the weekly posts use.
 import { FC, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -21,9 +22,12 @@ import { type MonthIdea, type MonthPost, useMonthVideo } from '@gitroom/frontend
 
 export const ideaAnchor = (idea: MonthIdea) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
+// approved, and back in the calendar's drafts since: it won't go out
+export const isOffCalendar = (post: MonthPost) => post.status === 'APPROVED' && approvedState(post).state === 'draft';
 // one about a channel's own wording says which channel
 export const doubtsOf = (idea: MonthIdea) => [
   ...new Set([
+    ...waitingPosts(idea).flatMap((p) => p.madeWrong),
     ...idea.doubts,
     ...waitingPosts(idea).flatMap((p) => p.doubts.map((d) => (idea.posts.length > 1 ? `${PLATFORMS[p.platform].label}: ${d}` : d))),
   ]),
@@ -207,7 +211,7 @@ export const IdeaCard: FC<{
   const going = waiting.length + approved;
   const doubts = waiting.length ? doubtsOf(idea) : [];
   // the words shown are the ones we weren't sure about, when that's the doubt
-  const doubted = waiting.filter((p) => p.doubts.length);
+  const doubted = waiting.filter((p) => p.doubts.length || p.madeWrong.length);
   const wordings = doubted.length ? doubted : [lead];
   const canTurnDown = waiting.filter(inTime);
   const turnDown = useForAllPosts(canTurnDown, review, onChanged);
@@ -216,6 +220,9 @@ export const IdeaCard: FC<{
   const inUse = idea.posts.some((p) => review.activity[p.id]);
   const at = newDayjs(lead.status === 'APPROVED' ? approvedState(lead).at : lead.scheduledFor);
   const shown = idea.posts.filter((p) => p.status !== 'REJECTED');
+  const off = idea.posts.filter(isOffCalendar).length;
+  // approved ones that something they told us since makes wrong
+  const wrong = [...new Set(idea.posts.filter((p) => p.status === 'APPROVED').flatMap((p) => p.madeWrong))];
 
   return (
     <article
@@ -231,7 +238,11 @@ export const IdeaCard: FC<{
           {at.format('dddd DD/MM/YYYY')}
           <span className="ms-[8px] text-[14px] font-[400] text-textItemBlur">{at.format('HH:mm')}</span>
         </h3>
-        {approved > 0 ? (
+        {off > 0 ? (
+          <span className="k-sticker k-sticker-wait" data-testid="month-idea-status">
+            {off === going ? 'Off your calendar' : `${off} of ${going} off your calendar`}
+          </span>
+        ) : approved > 0 ? (
           <span className="k-sticker k-sticker-ok" data-testid="month-idea-status">
             {approved === going ? 'Approved' : `${approved} of ${going} approved`}
           </span>
@@ -258,12 +269,29 @@ export const IdeaCard: FC<{
               {approvedWording(post).text}
             </p>
           ))}
+          {(off > 0 || wrong.length > 0) && (
+            <div
+              data-testid="month-idea-off"
+              className="flex clear-both flex-col items-start gap-[10px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[10px] text-[14px] leading-[1.5]"
+            >
+              <span className="font-[600]">
+                {!off ? 'What you told us makes this wrong, and it’s still going out' : wrong.length ? 'We took this off your calendar' : 'This is back in your drafts'}
+              </span>
+              {wrong.map((why) => <p key={why}>{why}</p>)}
+              <span>
+                {off ? 'It won’t go out unless you schedule it again. ' : 'We couldn’t take it off for you. '}
+                <Link href="/launches" className="underline">{off ? 'Change it in your calendar' : 'Change or remove it in your calendar'}</Link>
+              </span>
+            </div>
+          )}
           {doubts.length > 0 && (
             <div
               data-testid="month-idea-doubts"
               className="flex clear-both flex-col items-start gap-[10px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[10px] text-[14px] leading-[1.5]"
             >
-              <span className="font-[600]">We weren’t sure about this one</span>
+              <span className="font-[600]">
+                {waiting.some((p) => p.madeWrong.length) ? 'What you told us changes this one' : 'We weren’t sure about this one'}
+              </span>
               <ul className="flex list-disc flex-col gap-[4px] ps-[18px]">
                 {doubts.map((doubt) => <li key={doubt}>{doubt}</li>)}
               </ul>

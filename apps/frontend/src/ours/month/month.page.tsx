@@ -37,8 +37,9 @@ import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
-import { isMonthResponse, type Month, type MonthChannels, type MonthIdea, monthKey, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
-import { doubtsOf, IdeaCard, ideaAnchor, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { isMonthResponse, type Month, type MonthChannels, type MonthIdea, monthKey, type MonthPost, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
+import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { NewsPanel } from '@gitroom/frontend/ours/month/month.news';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -69,7 +70,7 @@ const MonthAtAGlance: FC<{ month: Month; brandVersion: string | null }> = ({ mon
           <span key={i} className="flex min-w-0 flex-col gap-[4px]" aria-hidden={!ideas.length}>
             {label}
             {ideas.map((idea) => {
-              const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL');
+              const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL' && !isOffCalendar(p));
               return (
                 <a
                   key={idea.id}
@@ -191,19 +192,22 @@ const HeldBack: FC<{ month: Month }> = ({ month }) => {
 
 const MonthPosts: FC<{
   month: Month;
+  org: string;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: ReturnType<typeof useBatch>;
   onChanged: () => Promise<unknown>;
+  onSwitched: () => void;
   typedOpen: { current: number };
   onBarHeight: (height: number) => void;
   onAddingPhotos: (adding: boolean) => void;
-}> = ({ month, availability, batch, onChanged, typedOpen, onBarHeight, onAddingPhotos }) => {
+}> = ({ month, org, availability, batch, onChanged, onSwitched, typedOpen, onBarHeight, onAddingPhotos }) => {
   const posts = month.ideas.flatMap((idea) => idea.posts);
   const review = useReview({ captions: posts, availability, batch, typedOpen });
   // posts we weren't sure about that the owner says are right, by the version
-  // they saw: a change since asks again
+  // they saw: a change since, or news that makes it wrong, asks again
   const [right, setRight] = useState<Record<string, string | null>>({});
-  const saidRight = (idea: MonthIdea) => waitingPosts(idea).every((p) => right[p.id] === p.version);
+  const seen = (p: MonthPost) => [p.version, ...p.madeWrong].join('\n');
+  const saidRight = (idea: MonthIdea) => waitingPosts(idea).every((p) => right[p.id] === seen(p));
 
   const inTime = (p: { scheduledFor: string }) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs;
   const waitingIn = (idea: MonthIdea) => waitingPosts(idea).filter(inTime);
@@ -213,7 +217,8 @@ const MonthPosts: FC<{
   const waiting = kept.filter((idea) => waitingIn(idea).length);
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
   const ready = waiting.filter((idea) => !unsure.includes(idea)).flatMap(waitingIn);
-  const approved = posts.filter((p) => p.status === 'APPROVED').length;
+  const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
+  const approved = posts.filter((p) => p.status === 'APPROVED' && !isOffCalendar(p)).length;
   const late = posts.filter((p) => p.status === 'PENDING_APPROVAL' && !inTime(p)).length;
   const videos = kept.filter((idea) => idea.format === 'video').length;
   const platforms = Array.from(new Set(posts.map((p) => p.platform)));
@@ -248,7 +253,7 @@ const MonthPosts: FC<{
       inTime={inTime}
       checked={saidRight(idea)}
       onChecked={(yes) =>
-        setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? p.version : null])) }))}
+        setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? seen(p) : null])) }))}
       onChanged={onChanged}
     />
   );
@@ -270,6 +275,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
+      <NewsPanel month={month} org={org} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} onSwitched={onSwitched} />
       {availability.error && (
         <Notice testId="month-channels-error">
           We couldn’t check your channels. You can still look through and edit your month.{' '}
@@ -324,6 +330,12 @@ const MonthPosts: FC<{
             <>
               {(approved > 0 || ready.length > 0) && ' · '}
               <a href={`#${ideaAnchor(unsure[0])}`} className="underline">{unsure.length} {unsure.length === 1 ? 'needs' : 'need'} a yes from you</a>
+            </>
+          )}
+          {offCalendar.length > 0 && (
+            <>
+              {' · '}
+              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{offCalendar.length} off your calendar</a>
             </>
           )}
         </span>
@@ -627,9 +639,11 @@ export const MonthPage: FC = () => {
           <MonthPosts
             key={`${org}:${month.id}`}
             month={month}
+            org={data.organizationId}
             availability={availability}
             batch={batch}
             onChanged={reloadForCard}
+            onSwitched={() => markSwitched(data.organizationId)}
             typedOpen={typedOpen}
             onBarHeight={setBarHeight}
             onAddingPhotos={setAddingPhotos}

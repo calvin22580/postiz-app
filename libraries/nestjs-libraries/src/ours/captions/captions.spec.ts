@@ -427,6 +427,7 @@ const makeService = () => {
     }),
     validatePosts: vi.fn(async () => [{ valid: true, errors: true, tooLong: false, emptyContent: false }]),
     createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'sbx' }]),
+    changePostStatus: vi.fn(async (..._: any[]) => ({ id: 'post-1', state: 'DRAFT' })),
   };
   const graphics = {
     // no graphic unless a test draws one
@@ -1929,6 +1930,27 @@ describe('CaptionService current week and the calendar', () => {
     // the planned time is kept as it was; the screen shows the calendar's
     expect(shown!.captions[0].scheduledFor).toEqual(new Date('2030-01-08T12:30:00Z'));
     expect(shown!.captions[1].calendar).toBeNull();
+  });
+
+  // Hands-off month: the owner's news made an approved post wrong.
+  it('takes an approved post off the calendar only while it is waiting there', async () => {
+    const { service, repo, posts, performance } = makeService();
+    const off = (state: string, over: Record<string, unknown> = {}, post: Record<string, unknown> = {}) => {
+      repo.getDraft.mockResolvedValueOnce(draft(over) as never);
+      performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', { publishDate: new Date('2030-01-03T14:44:00Z'), state, deleted: false, sandbox: true, text: '', ...post }]]));
+      return service.takeOffCalendar('org-1', 'd1');
+    };
+    expect(await off('PUBLISHED')).toBe(false);
+    expect(await off('QUEUE', {}, { deleted: true })).toBe(false);
+    expect(await off('QUEUE', {}, { publishDate: new Date('2020-01-03T14:44:00Z') })).toBe(false);
+    expect(posts.changePostStatus).not.toHaveBeenCalled();
+    expect(await off('QUEUE')).toBe(true);
+    expect(posts.changePostStatus).toHaveBeenCalledWith('org-1', 'post-1', 'draft');
+    // being sent right now, or a Page only the calendar may change
+    posts.changePostStatus.mockRejectedValueOnce(new Error('conflict'));
+    expect(await off('QUEUE')).toBe(false);
+    repo.getDraft.mockResolvedValueOnce(draft({ status: 'PENDING_APPROVAL', postId: null }) as never);
+    expect(await service.takeOffCalendar('org-1', 'd1')).toBe(false);
   });
 
   // QA R12-004: edited in the calendar after approval, the card still showed

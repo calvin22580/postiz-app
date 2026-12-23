@@ -8,6 +8,7 @@ import {
   PrismaRepository,
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { MonthNews } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 const MONTH_SELECT = {
   id: true,
@@ -20,10 +21,23 @@ const MONTH_SELECT = {
   plan: true,
   doubts: true,
   droppedCount: true,
+  news: true,
+  newsStartedAt: true,
   startedAt: true,
 } satisfies Prisma.OursMonthSelect;
 
 export type StoredMonth = Prisma.OursMonthGetPayload<{ select: typeof MONTH_SELECT }>;
+
+// what a month, or a piece of news, saves as posts waiting for approval
+export interface MonthDraft {
+  platform: string;
+  scheduledFor: Date;
+  theme: string;
+  text: string;
+  facts: Prisma.InputJsonValue;
+  graphicLayout: string | null;
+  monthIdea: string;
+}
 
 @Injectable()
 export class MonthRepository {
@@ -108,15 +122,7 @@ export class MonthRepository {
       plan: Prisma.InputJsonValue;
       doubts: Prisma.InputJsonValue;
       droppedCount: number;
-      drafts: {
-        platform: string;
-        scheduledFor: Date;
-        theme: string;
-        text: string;
-        facts: Prisma.InputJsonValue;
-        graphicLayout: string | null;
-        monthIdea: string;
-      }[];
+      drafts: MonthDraft[];
     }
   ) {
     const { drafts, ...month } = body;
@@ -124,6 +130,63 @@ export class MonthRepository {
       const { count } = await tx.oursMonth.updateMany({
         where: { organizationId: orgId, id: monthId, startedAt, status: OursMonthStatus.WRITING },
         data: { ...month, status: OursMonthStatus.READY, errorMessage: null },
+      });
+      if (count !== 1) {
+        return false;
+      }
+      await tx.oursCaptionDraft.createMany({
+        data: drafts.map((d) => ({
+          ...d,
+          organizationId: orgId,
+          weekId: monthId,
+          status: OursCaptionStatus.PENDING_APPROVAL,
+        })),
+      });
+      return true;
+    });
+  }
+
+  // One piece of news at a time: null while another is being worked on. It is
+  // added to the ones before it, so what it changed is kept with it.
+  startNews(orgId: string, monthId: string, startedAt: Date, text: string) {
+    const where = { organizationId: orgId, id: monthId };
+    return this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.oursMonth.updateMany({
+        where: { ...where, status: OursMonthStatus.READY, newsStartedAt: null },
+        data: { newsStartedAt: startedAt },
+      });
+      const month = count === 1 && (await tx.oursMonth.findFirst({ where, select: MONTH_SELECT }));
+      if (!month) {
+        return null;
+      }
+      const before = month.news as unknown as MonthNews[];
+      const told: MonthNews = {
+        id: `n${String(before.length + 1).padStart(2, '0')}`,
+        text,
+        at: startedAt.toISOString(),
+        status: 'WRITING',
+        errorMessage: null,
+        needs: '',
+        clashes: [],
+      };
+      const news = [...before, told] as unknown as Prisma.JsonArray;
+      await tx.oursMonth.updateMany({ where, data: { news: news as Prisma.InputJsonValue } });
+      return { ...month, news };
+    });
+  }
+
+  // As finishMonth: only the news that is still being worked on may finish.
+  finishNews(
+    orgId: string,
+    monthId: string,
+    startedAt: Date,
+    body: { news: Prisma.InputJsonValue; plan?: Prisma.InputJsonValue; doubts?: Prisma.InputJsonValue; drafts?: MonthDraft[] }
+  ) {
+    const { drafts = [], ...month } = body;
+    return this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.oursMonth.updateMany({
+        where: { organizationId: orgId, id: monthId, newsStartedAt: startedAt },
+        data: { ...month, newsStartedAt: null },
       });
       if (count !== 1) {
         return false;

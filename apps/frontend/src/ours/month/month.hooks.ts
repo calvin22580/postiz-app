@@ -8,6 +8,8 @@ import { toDataUrl } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 export type MonthPost = Caption & {
   // what our fact check wasn't sure about in this wording
   doubts: string[];
+  // why something they told us since makes it wrong, until they've dealt with it
+  madeWrong: string[];
 };
 
 export interface MonthIdea {
@@ -27,6 +29,18 @@ export interface MonthIdea {
   posts: MonthPost[];
 }
 
+// Something the owner told us since the month was written. The post about it,
+// if any, is the idea with the same id.
+export interface MonthNews {
+  id: string;
+  text: string;
+  at: string;
+  status: 'WRITING' | 'READY' | 'FAILED';
+  errorMessage: string | null;
+  // what we have to ask before it can be a post
+  needs: string;
+}
+
 export interface Month {
   id: string;
   monthStart: string;
@@ -44,6 +58,9 @@ export interface Month {
   // about the whole month
   doubts: string[];
   ideas: MonthIdea[];
+  // newest first
+  news: MonthNews[];
+  canAddNews: boolean;
 }
 
 // The channels a month can be written for, and the ones it is for unless the
@@ -79,8 +96,9 @@ export const isMonthResponse = (body: unknown): body is MonthResponse => {
   );
 };
 
-// a month takes minutes, not seconds
-const pollMonth = (data: MonthResponse) => (data.month?.status === 'WRITING' ? 5000 : 0);
+// a month takes minutes, not seconds, and so does a piece of news
+const pollMonth = (data: MonthResponse) =>
+  data.month?.status === 'WRITING' || data.month?.news[0]?.status === 'WRITING' ? 5000 : 0;
 
 export const useMonth = (enabled = true) =>
   usePostsToReview({ enabled, key: monthKey, path: '/ours/month', valid: isMonthResponse, pollEvery: pollMonth });

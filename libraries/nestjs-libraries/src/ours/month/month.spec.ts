@@ -5,12 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
 import { Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces } from './month.check';
-import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
-import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropic.month.maker';
+import { MonthMakerError, MonthMakerInput, MonthMakerOutput, MonthNewsInput } from './makers/month.maker';
+import { AnthropicMonthMaker, applyChanges, newsSchema, planSchema } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
-import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock } from './makers/month.prompts';
-import { checkSchema, NOT_CHECKED, NOT_CHECKED_AGAIN } from './checkers/anthropic.month.checker';
+import { CHECK_PROMPT, EDIT_PROMPT, NEWS_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock } from './makers/month.prompts';
+import { checkSchema, NOT_CHECKED, NOT_CHECKED_AGAIN, NOT_CHECKED_NEWS } from './checkers/anthropic.month.checker';
 
 const facts: MonthFact[] = [
   { id: 'businessName.0', field: 'businessName', label: 'Name', value: 'Ninepenny Glass Rounds' },
@@ -1086,9 +1086,71 @@ describe('the Managed Agents version', () => {
   });
 });
 
+describe('the owner’s news', () => {
+  const news: MonthFact = { id: 'news.2027-01-04.n01', field: 'news', label: 'Your news', value: 'Written by the owner on Tuesday 12 January 2027: We are closed on Thursday, the van is in for its MOT', trueFrom: '2027-01-12' };
+  const thursday = idea({ id: 'i05', day: 10, title: 'Ring for a slot', platforms: ['facebook', 'instagram'], posts: [post('Ring us this morning.'), post('Ring us today.', 'instagram')] });
+  const told: MonthNewsInput = { ...input, facts: [...facts, news], id: 'n01', news, month: month(thursday), earliest: { day: 8, time: 'teatime' } };
+  const answer = (over: Partial<MonthIdea> = {}, more = {}) => ({
+    clashes: [],
+    needs: '',
+    ideas: [{ ...idea(), day: 8, time: 'evening', title: 'Van day', factIds: [news.id], picture: card('No rounds on Thursday', { art: '' }), platforms: ['facebook'], posts: [{ platform: 'facebook', text: 'No rounds on Thursday. The van is in for its MOT.', factIds: [news.id] }], ...over }],
+    ...more,
+  });
+
+  it('writes one post from it, checks it, and says which posts it makes wrong', async () => {
+    const { stream, client } = answers([
+      answer({}, { clashes: [{ key: 'i05', why: 'It asks people to ring on Thursday, when you’re closed.' }, { key: 'i09:facebook', why: 'No such post.' }] }),
+      { problems: [] },
+    ]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect(out.idea).toMatchObject({ id: 'n01', day: 8, time: 'evening', posts: [{ platform: 'facebook' }] });
+    // an idea named on its own is every channel's version of it
+    expect(out.clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
+    expect([out.needs, out.doubts, out.usages.length, out.checkUsages.length]).toEqual(['', [], 1, 1]);
+    const [asked] = stream.mock.calls[0];
+    expect([asked.system[0].text, asked.output_config.format.schema]).toEqual([NEWS_PROMPT, newsSchema]);
+    expect(asked.messages[0].content).toMatch(/Ring us this morning\.[^]*the fact "news\.2027-01-04\.n01"[^]*day 8 \(Tuesday 12 January 2027\), "teatime"[^]*already have a post: 10\./);
+    // the Checker reads the new post, not the month again
+    expect(stream.mock.calls[1][0].messages[0].content).not.toContain('Ring us this morning.');
+  });
+
+  it('never plans a post for a time that has gone', async () => {
+    const { client } = answers([answer({ day: 8, time: 'morning' }), { problems: [] }]);
+    expect((await new AnthropicMonthMaker(client).addNews(told)).idea).toMatchObject({ day: 8, time: 'teatime' });
+  });
+
+  it('puts a post right once, then does without it', async () => {
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
+    const { stream, client } = answers([bad, { problems: [] }, bad, { problems: [] }]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect(stream.mock.calls[2][0].messages[0].content).toMatch(/<your_post>[^]*£20 off[^]*<problems_found>\n- n01:facebook/);
+    expect([out.idea, out.doubts]).toEqual([null, []]);
+  });
+
+  it('asks for what is missing when there is no post in it', async () => {
+    const { stream, client } = answers([{ clashes: [], ideas: [], needs: 'What’s the last day of the offer?' }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: 'What’s the last day of the offer?', clashes: [] });
+    expect(stream).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a post nobody could check, and says so', async () => {
+    const { client } = answers([answer(), new Error('the Checker is down')]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect(out.idea?.id).toBe('n01');
+    expect(out.doubts).toEqual([{ key: 'n01', problem: NOT_CHECKED_NEWS, hard: false }]);
+  });
+
+  it('is the owner’s own words in the demo, and finds the posts on a day they are closed', async () => {
+    const out = await new DemoMonthMaker().addNews(told);
+    expect(out.idea).toMatchObject({ id: 'n01', day: 8, format: 'picture', picture: { words: 'We are closed on Thursday, the van is in for its MOT' } });
+    expect(out.idea?.posts.map((p) => p.text)).toEqual(Array(2).fill('We are closed on Thursday, the van is in for its MOT'));
+    expect(out.clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
+  });
+});
+
 it('tells every writer the same rules on truth', () => {
   const rule = 'a made-up detail is the worst mistake you can make';
-  for (const prompt of [PLAN_PROMPT, WRITE_PROMPT, EDIT_PROMPT, PRODUCER_PROMPT]) expect(prompt).toContain(rule);
+  for (const prompt of [PLAN_PROMPT, WRITE_PROMPT, EDIT_PROMPT, NEWS_PROMPT, PRODUCER_PROMPT]) expect(prompt).toContain(rule);
   for (const prompt of [CHECK_PROMPT, PRODUCER_PROMPT, PRODUCER_RUBRIC]) expect(prompt).not.toMatch(/undefined|\[object/);
   // a channel can only be left out on purpose if there is somewhere to say so
   expect(PRODUCER_PROMPT).toMatch(/"platforms": \[/);

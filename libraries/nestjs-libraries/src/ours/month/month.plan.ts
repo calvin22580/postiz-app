@@ -232,6 +232,33 @@ export interface Month {
   questions: string[];
 }
 
+// Something the owner tells us once the month is written: one line, and what
+// it changed. The idea written from it, if any, has the same id.
+export interface MonthNews {
+  id: string;
+  text: string;
+  // when they told us (an ISO time)
+  at: string;
+  status: 'WRITING' | 'READY' | 'FAILED';
+  errorMessage: string | null;
+  // what is missing before it can be a post, for the owner to answer
+  needs: string;
+  // the posts it makes wrong, by piece, and why; off: one already approved
+  // that we took off the calendar
+  clashes: MonthClash[];
+}
+
+export interface MonthClash {
+  key: string;
+  why: string;
+  off?: boolean;
+}
+
+// how long one piece of news may be, and how many one month takes: each is
+// paid for
+export const MONTH_NEWS_LENGTH = 600;
+export const MONTH_NEWS = 12;
+
 export const dateOfDay = (from: string, day: number) =>
   dayjs(from).add(day, 'day').format('YYYY-MM-DD');
 

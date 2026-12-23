@@ -846,6 +846,28 @@ export class CaptionService {
     return this.getWeek(orgId);
   }
 
+  // Takes an approved post off the calendar and back into its drafts, as the
+  // owner can there: something they told us made it wrong (month.service.ts).
+  // False when it can't be: it has gone out, is going out now, or its channel
+  // is one only the calendar may change.
+  async takeOffCalendar(orgId: string, draftId: string) {
+    const draft = await this._captionRepository.getDraft(orgId, draftId);
+    if (draft?.status !== OursCaptionStatus.APPROVED || !draft.postId) {
+      return false;
+    }
+    const post = (await this._performanceService.calendarPosts(orgId, [draft.postId])).get(draft.postId);
+    if (post?.state !== 'QUEUE' || post.deleted || post.publishDate.getTime() <= Date.now()) {
+      return false;
+    }
+    try {
+      await this._postsService.changePostStatus(orgId, draft.postId, 'draft');
+      return true;
+    } catch (e) {
+      this._logger.error(`Could not take post=${draft.postId} off the calendar for org=${orgId}: ${(e as Error)?.message}`);
+      return false;
+    }
+  }
+
   // Milestone 5: the owner rewrites a caption in their own words. It is their
   // claim about their own business, so it is not dropped like AI text, but
   // the screen points out details the profile doesn't have (see present()).
