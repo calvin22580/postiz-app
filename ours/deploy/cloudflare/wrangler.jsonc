@@ -110,10 +110,7 @@
     // Who hears about an outage, late posts or failed posts. Unset: nobody.
     "OURS_ALERT_EMAIL": "support@kanosena.com",
     // Demo environment for platform app reviews: the Sandbox channel is on and
-    // always labelled. Plans are paid through Stripe's sandbox ("Test
-    // payments" on screen, test cards only, no real money). Needs the
-    // OURS_STRIPE_* secrets; without them the plan screen falls back to "email
-    // us". A live Stripe key would also need OURS_STRIPE_ALLOW_LIVE=true.
+    // always labelled.
     "SANDBOX_CHANNEL_ENABLED": "true",
     // X charges per API call (pay-per-use, 11/12/2026). This switches off X
     // statistics and upstream's two X "plugs" (auto repost / auto reply when
@@ -137,11 +134,13 @@
     // code is upstream commit fe070b0af, taken ahead of a release (see
     // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
     "X_OAUTH_VERSION": "2",
-    "OURS_BILLING_MODE": "stripe",
-    // OURS (2026-12-19): recognise hosted Standard subscribers (test mode, for the
-    // supervised rehearsal). Never remove while anyone subscribes: see
-    // ours/docs/stripe-rollout.md and the OURS_STANDARD_LOCK_* secrets.
-    "OURS_SCHEDULER_STANDARD_MODE": "test",
+    // OURS (2026-12-24): plans and payments go through Autumn, with the live
+    // Autumn and Stripe keys (both stored as secrets). Payments stay closed while
+    // OURS_TRIAL_ONLY is "true". Never go back to "stripe" while anyone pays
+    // through Autumn: see "Going back" in ours/docs/go-live.md.
+    "OURS_BILLING_MODE": "autumn",
+    "OURS_AUTUMN_ALLOW_LIVE": "true",
+    "OURS_STRIPE_ALLOW_LIVE": "true",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through
     // a linked Facebook Page instead. See ours/docs/platform-review/meta.md.
