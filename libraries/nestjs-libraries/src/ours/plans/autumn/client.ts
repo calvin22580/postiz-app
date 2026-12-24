@@ -76,6 +76,7 @@ export type AutumnCustomer = z.output<typeof customer>;
 const card = z.object({ brand: z.string(), last4: z.string().regex(/^\d{4}$/) });
 const paymentMethod = z.object({ type: z.string(), is_default: z.boolean(), card: card.nullish() });
 const invoice = z.object({
+  id: z.string().nullish(),
   stripe_id: z.string(),
   plan_ids: z.array(z.string()),
   status: z.string(),
@@ -245,6 +246,12 @@ export const autumn = {
       ...moving(customerId, planId, when), success_url: successUrl,
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
     }, started(customerId), false, CHARGE_TIMEOUT);
+  },
+
+  // OURS (2026-12-24): an invoice that can no longer be paid. Refused by Stripe
+  // once it has been.
+  async voidInvoice(invoiceId: string) {
+    await call('invoices.void', { invoice_id: invoiceId }, z.object({ invoice: z.object({ id: z.literal(invoiceId), status: z.literal('void') }) }));
   },
 
   // Stripe's billing page: cards, invoices, cancelling.

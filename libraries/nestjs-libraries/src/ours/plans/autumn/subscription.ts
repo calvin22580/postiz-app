@@ -262,6 +262,7 @@ export class AutumnSubscription {
             throw refused(OFFER_CHANGED);
           }
           await this.repository.saveCountry(organizationId, country);
+          await this.dropUnpaid(customer);
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
             organizationId, offer.id, appUrl('/plan?checkout=success')).catch((e) => {
             // Autumn may have charged a saved card before its answer was lost
@@ -394,6 +395,7 @@ export class AutumnSubscription {
         if (quote.today !== null && (method?.key ?? null) !== paysWith) throw refused(CHANGED);
         // as when starting: Autumn might charge one the screen didn't name
         if (quote.today !== null && !method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
+        await this.dropUnpaid(customer);
         const reply = await autumn.move(
           organizationId, planId, when, appUrl('/plan?checkout=success')).catch((e) => {
           throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
@@ -435,6 +437,19 @@ export class AutumnSubscription {
     if (!plan || plan.planId !== before.planId || plan.nextPlanId || plan.ending || !['active', 'trialing'].includes(plan.status)) return false;
     await this.notices.stayed(organizationId, before, before.periodEnd ?? before.trialEndsAt);
     return true;
+  }
+
+  // OURS (2026-12-24): a try whose card was declined leaves an invoice that can
+  // still be paid on Stripe's page, until Autumn voids it about ten minutes later.
+  // It goes before the next try, or they could pay for both. One that can't be
+  // voided may have been paid just now, so nothing more is taken.
+  private async dropUnpaid({ invoices }: AutumnBillingCustomer) {
+    for (const { id } of invoices.filter((i) => i.status === 'open' && i.plan_ids.some(isOurPlan) && +dayjs(i.created_at).add(1, 'day') > Date.now())) {
+      if (!id) throw refused(UNSURE);
+      await autumn.voidInvoice(id).catch(() => {
+        throw refused(UNSURE);
+      });
+    }
   }
 
   // taken: what Autumn would take right now, in minor units

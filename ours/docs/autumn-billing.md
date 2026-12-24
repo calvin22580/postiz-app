@@ -328,7 +328,7 @@ refund (`refundable`). Within 14 days of their very first payment too, it asks f
 it. Close that entry by hand; one that was sent isn't chased. An entry
 with no amount means Autumn couldn't be reached and they had moved up since paying:
 refund every invoice paid since the first payment or the renewal.
-Those days count from the day that payment's invoice was made. If it first failed and
+The 14 days after the very first payment count from the day its invoice was made. If it first failed and
 was paid later, check whether they are still in them, and refund the whole month if so.
 
 ### Two plans on one customer
@@ -591,10 +591,11 @@ happen on another day.
   price, or anything at all for a later move) is refused and logged, never charged.
 - A declined card, or a bank that wants the owner's approval: Stripe's page opens to pay
   there, and the plan stays as it was until that is paid. Someone who gives up keeps the
-  plan they had. The invoice stays open but Stripe never tries it again by itself
-  (`auto_advance` is false), and Autumn doesn't call the plan unpaid, although the
-  Stripe subscription says `past_due` until its next payment (seen 24/12/2026). If they
-  ask, void that invoice in Stripe.
+  plan they had: Stripe never tries that invoice again by itself (`auto_advance` is
+  false), Autumn voids it about ten minutes later, and doesn't call the plan unpaid
+  (seen 24/12/2026). If they try again sooner, for any plan, we void it first
+  (`dropUnpaid`), so nobody can pay for both. If it can't be voided, because it may
+  have just been paid, nothing more is taken.
 - A move is one agreement, not two: `planStartedAt` stays and `movedAt` is when
   the new plan began. So a move never gives a second free trial, and a move to a
   plan paid by the month never gives a second 14 days.
