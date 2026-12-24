@@ -8,7 +8,9 @@
 // handlers still do the work: the reset link, its token and the activation
 // link are upstream's. Registered as a global interceptor in ours.module.ts,
 // so no upstream file changes.
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor, Optional, RequestMethod } from '@nestjs/common';
+import {
+  CallHandler, ExecutionContext, Injectable, NestInterceptor, Optional, RequestMethod, ServiceUnavailableException,
+} from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -17,6 +19,8 @@ import { publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owne
 import { checkRequest } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { trialSourceOf } from './trial.signup.controller';
 import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { EMAIL_UNAVAILABLE, mailReady } from '@gitroom/nestjs-libraries/ours/email/mail.ready';
 import { TrialSignupService } from './trial.signup.service';
 
 // Upstream's routes on its '/auth' controller: their counters, the fields
@@ -31,6 +35,7 @@ export class TrialRecoveryInterceptor implements NestInterceptor {
   constructor(
     private _reflector: Reflector,
     private _limits: RecoveryLimitService,
+    private _mail: EmailService,
     // Provided only while the public trial sign-up is on.
     @Optional() private _trials?: TrialSignupService
   ) {}
@@ -45,6 +50,9 @@ export class TrialRecoveryInterceptor implements NestInterceptor {
       checkRequest(request, route.fields);
       this._trials.assertRecoveryReady(request.body.email);
     }
+    // OURS (2026-12-24): the one answer says that an email is on its way. While
+    // none can be sent, everyone is told so instead, and nothing counts.
+    if (!(await mailReady(this._mail.emailService))) throw new ServiceUnavailableException(EMAIL_UNAVAILABLE);
     await this._limits.count(route.kind, request.body?.email, source);
     // "User not found", "already activated", a sent email and a failed one
     // look the same. Upstream's validation errors (400) pass through

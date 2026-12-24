@@ -47,6 +47,7 @@ import {
 } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
+import { EMAIL_UNAVAILABLE, forgetMailCheck } from '@gitroom/nestjs-libraries/ours/email/mail.ready';
 import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -230,7 +231,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   // As Nest builds it: the sign-up service only while sign-up is on.
   const interceptor = new TrialRecoveryInterceptor(
-    new Reflector(), new RecoveryLimitService(attempts), publicTrialsOn() ? service : undefined
+    new Reflector(), new RecoveryLimitService(attempts), mail, publicTrialsOn() ? service : undefined
   );
 
   // The code in the latest email to an address.
@@ -305,6 +306,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   counters.clear();
   hashes.clear();
+  forgetMailCheck();
   redis.status = 'ready';
   redis.eval.mockImplementation(modelRedis);
   const firstLogins = new Set<string>();
@@ -1335,7 +1337,7 @@ describe("upstream's password reset and activation resend", () => {
         controllers: [AuthController],
         providers: [
           { provide: AuthService, useValue: { resendActivationEmail } },
-          { provide: EmailService, useValue: {} },
+          { provide: EmailService, useValue: { emailService: {} } },
           { provide: AttributionService, useValue: {} },
           { provide: TrackService, useValue: {} },
           TrialSignupRepository, RecoveryLimitService,
@@ -2088,13 +2090,14 @@ describe('hosted first-five code attempts', () => {
     expect(f.giveBack).not.toHaveBeenCalled();
   });
 
-  it('never retries or refunds failed or late sends and still accepts a late code', async () => {
+  it('never refunds failed or late sends, never repeats a late one and still accepts a late code', async () => {
     const logs = quiet();
     vi.useFakeTimers();
     vi.stubEnv('OURS_TRIAL_CODE_CAP', '2');
     const f = setup();
     let finish!: () => void;
-    f.sendEmail.mockRejectedValueOnce(new Error(f.email)).mockImplementationOnce(() =>
+    // refused for good, and then one that is slow
+    f.sendEmail.mockRejectedValueOnce(Object.assign(new Error(f.email), { responseCode: 550 })).mockImplementationOnce(() =>
       new Promise(resolve => { finish = () => resolve({ accepted: [f.email] }); })
     );
     await expect(f.send()).resolves.toEqual({ sent: true });
@@ -2107,10 +2110,45 @@ describe('hosted first-five code attempts', () => {
     await vi.advanceTimersByTimeAsync(10_100);
     expect(f.usageRows.get(key)?.used).toBe(2);
     expect(f.giveBack).not.toHaveBeenCalled();
-    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    // OURS (2026-12-24): each failure is in the log, without the address
+    const logged = logs.flatMap(spy => spy.mock.calls.flat());
+    expect(logged).toEqual(Array(2).fill('A sign-up code was asked for but could not be sent.'));
     vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
     await expect(f.complete()).resolves.toEqual({ created: true });
     expect(f.sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  // OURS (2026-12-24)
+  it('says that no email can be sent, alike for every address and before anything counts', async () => {
+    quiet();
+    const f = setup();
+    f.seed({ activated: false });
+    f.mail.emailService.verify = vi.fn(async () => { throw new Error('connection refused'); });
+    for (const email of [f.email, address()]) {
+      await expect(f.send({ email })).rejects.toThrow(EMAIL_UNAVAILABLE);
+      await expect(f.forgot(email)).rejects.toThrow(EMAIL_UNAVAILABLE);
+      await expect(f.resend(email)).rejects.toThrow(EMAIL_UNAVAILABLE);
+    }
+    expect(counters.size).toBe(0);
+    expect(f.usageRows.get(key)).toBeUndefined();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-24)
+  it('sends the same code again after a short email outage', async () => {
+    const logs = quiet();
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '2');
+    const f = setup();
+    const away = Object.assign(new Error('connection refused'), { syscall: 'connect' });
+    f.sendEmail.mockRejectedValueOnce(away).mockRejectedValueOnce(away);
+    await expect(f.send()).resolves.toEqual({ sent: true });
+    await settle();
+    expect(f.sendEmail).toHaveBeenCalledTimes(3);
+    expect(new Set(f.sendEmail.mock.calls.map(call => call[2])).size).toBe(1);
+    expect(f.usageRows.get(key)?.used).toBe(1);
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    await expect(f.complete()).resolves.toEqual({ created: true });
   });
 
   it('never charges recovery mail to verification attempts', async () => {

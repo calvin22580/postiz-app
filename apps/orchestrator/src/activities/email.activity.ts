@@ -3,6 +3,7 @@ import { Activity, ActivityMethod } from 'nestjs-temporal-core';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { deliverEmail } from '../ours/email.delivery'; // OURS (2026-12-24): keep an email that could not be sent
 
 @Injectable()
 @Activity()
@@ -15,7 +16,7 @@ export class EmailActivity {
 
   @ActivityMethod()
   async sendEmail(to: string, subject: string, html: string, replyTo?: string) {
-    return this._emailService.sendEmailSync(to, subject, html, replyTo);
+    return deliverEmail(this._emailService, to, subject, html, replyTo); // OURS (2026-12-24): was sendEmailSync, which drops it after 1.4 seconds
   }
 
   @ActivityMethod()

@@ -15,3 +15,20 @@ export const SERVER_UNAVAILABLE =
 // message (the two answers the API gives, and the two the forms handle).
 export const unusableAnswer = (response: Pick<Response, 'status'> | null | undefined) =>
   !response ? CONNECTION_LOST : response.status === 200 || response.status === 400 ? null : SERVER_UNAVAILABLE;
+
+export const TOO_MANY_RESETS =
+  'Too many reset links have been asked for. Use the latest one we sent you, or try again later.';
+
+// OURS (2026-12-24): "Forgot password" said "we have sent you an email" whatever
+// the server answered. What it should say instead, or null once the request was
+// taken.
+export async function resetNotSent(request: Promise<Pick<Response, 'ok' | 'status' | 'json'>>) {
+  const response = await request.catch((): null => null);
+  if (!response) return CONNECTION_LOST;
+  if (response.ok) return null;
+  if (response.status === 429) return TOO_MANY_RESETS;
+  // our API's own words, such as "We can't send emails right now"; a holding
+  // page has none, and a bare status only repeats its name
+  const { message, error } = await response.json().catch(() => ({}));
+  return typeof message === 'string' && error ? message : SERVER_UNAVAILABLE;
+}

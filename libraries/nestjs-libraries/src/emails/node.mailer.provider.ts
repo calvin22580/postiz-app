@@ -1,8 +1,10 @@
 import nodemailer from 'nodemailer';
 import { EmailInterface } from '@gitroom/nestjs-libraries/emails/email.interface';
 import { emailPlainText } from '@gitroom/nestjs-libraries/ours/email/plain.text'; // OURS (2026-11-26)
+import { mailTimeouts } from '@gitroom/nestjs-libraries/ours/email/mail.ready'; // OURS (2026-12-24)
 
 const transporter = nodemailer.createTransport({
+  ...mailTimeouts, // OURS (2026-12-24): a mail server that isn't there fails in seconds, not minutes
   host: process.env.EMAIL_HOST,
   port: +process.env.EMAIL_PORT!,
   secure: process.env.EMAIL_SECURE === 'true',
@@ -14,6 +16,7 @@ const transporter = nodemailer.createTransport({
 
 export class NodeMailerProvider implements EmailInterface {
   name = 'nodemailer';
+  verify = () => transporter.verify(); // OURS (2026-12-24)
   validateEnvKeys = [
     'EMAIL_HOST',
     'EMAIL_PORT',
