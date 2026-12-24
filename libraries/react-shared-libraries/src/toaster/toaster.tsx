@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import EventEmitter from 'events';
 import clsx from 'clsx';
+import { CloseNotice, NoticeRegion, useNotice } from '@gitroom/react/ours/notice'; // OURS (2026-12-24)
 const toaster = new EventEmitter();
 export const Toaster = () => {
   const [showToaster, setShowToaster] = useState(false);
@@ -10,6 +11,7 @@ export const Toaster = () => {
   const [toasterType, setToasterType] = useState<'success' | 'warning' | ''>(
     ''
   );
+  const { shown, close, held } = useNotice(() => setShowToaster(false)); // OURS (2026-12-24)
   useEffect(() => {
     toaster.on(
       'show',
@@ -18,9 +20,7 @@ export const Toaster = () => {
         setToasterText(text);
         setToasterType(type || 'success');
         setShowToaster(true);
-        setTimeout(() => {
-          setShowToaster(false);
-        }, 4200);
+        shown(text, type || 'success'); // OURS (2026-12-24): long enough to read, was always 4.2 seconds
       }
     );
     return () => {
@@ -28,12 +28,14 @@ export const Toaster = () => {
     };
   }, []);
   if (!showToaster) {
-    return <></>;
+    return <NoticeRegion />; // OURS (2026-12-24): was empty
   }
   return (
+    <NoticeRegion type={toasterType /* OURS (2026-12-24): read out by screen readers */}>
     <div
+      {...held /* OURS (2026-12-24): waits while the mouse is on it */}
       className={clsx(
-        'animate-fadeDown rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[min(319px,calc(100vw-32px))] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] min-h-[56px] max-w-[calc(100vw-32px)] [overflow-wrap:anywhere]', // OURS (2026-12-22): a longer message grows instead of being clipped, inside a phone screen, however narrow (QA R12-006), and a long unbroken word or link wraps
+        'animate-fadeIn rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[min(319px,calc(100vw-32px))] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] min-h-[56px] max-w-[calc(100vw-32px)] [overflow-wrap:anywhere]', // OURS (2026-12-22): a longer message grows instead of being clipped, inside a phone screen, however narrow (QA R12-006), and a long unbroken word or link wraps. OURS (2026-12-24): was animate-fadeDown, which fades it out after 4 seconds
         toasterType === 'success' ? 'shadow-greenToast' : 'shadow-yellowToast'
       )}
     >
@@ -67,6 +69,7 @@ export const Toaster = () => {
         )}
       </div>
       <div className="flex-1 text-textColor">{toasterText}</div>
+      <CloseNotice onClick={close} />{/* OURS (2026-12-24) */}
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="60"
@@ -109,6 +112,7 @@ export const Toaster = () => {
         </defs>
       </svg>
     </div>
+    </NoticeRegion> // OURS (2026-12-24)
   );
 };
 export const useToaster = () => {
