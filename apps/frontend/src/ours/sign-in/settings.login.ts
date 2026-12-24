@@ -38,3 +38,13 @@ export const signedOutSettingsLogin = (
   if (org) login.searchParams.set('org', org);
   return login;
 };
+
+// Upstream's invitation step (signed out on /auth… with ?org=) keeps the
+// invitation in a cookie and redirects to /, which drops the fixed Settings
+// return signedOutSettingsLogin gave. Go on to the sign-in form with that
+// return, and without org so the step doesn't run again (CodeRabbit on PR
+// 265). Anywhere else stays upstream's /.
+export const invitationNext = (url: Pick<URL, 'pathname' | 'searchParams'>) =>
+  url.pathname === '/auth/login' && url.searchParams.get('returnUrl') === '/settings'
+    ? '/auth/login?returnUrl=%2Fsettings'
+    : '/';

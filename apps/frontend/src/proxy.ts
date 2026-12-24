@@ -13,7 +13,7 @@ import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-
 import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23)
-import { signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
+import { invitationNext, signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -134,7 +134,7 @@ export async function proxy(request: NextRequest) {
   }
   if (nextUrl.pathname.startsWith('/auth') && !authCookie) {
     if (org) {
-      const redirect = NextResponse.redirect(new URL(`/`, nextUrl.href));
+      const redirect = NextResponse.redirect(new URL(invitationNext(nextUrl), nextUrl.href)); // OURS (2026-12-24): keeps the Settings return (invitationNext)
       redirect.cookies.set('org', org, {
         ...(!process.env.NOT_SECURED
           ? {

@@ -1,7 +1,7 @@
 // OURS (2026-12-24): QA R29-002, a signed-out settings link opened an empty
 // /auth?provider=GITHUB page. Addresses and codes below are made up.
 import { describe, expect, it } from 'vitest';
-import { oauthSignInShown, signedOutSettingsLogin } from './settings.login';
+import { invitationNext, oauthSignInShown, signedOutSettingsLogin } from './settings.login';
 import { CONNECTION_LOST, SERVER_UNAVAILABLE, unusableAnswer } from './connection.lost';
 
 const at = (path: string) => new URL(path, 'https://app.example.test');
@@ -78,5 +78,20 @@ describe('which answers the sign-in and sign-up forms handle', () => {
     expect(unusableAnswer({ status: 503 })).toBe(SERVER_UNAVAILABLE);
     expect(unusableAnswer({ status: 429 })).toBe(SERVER_UNAVAILABLE);
     expect(unusableAnswer(null)).toBe(CONNECTION_LOST);
+  });
+});
+
+describe('after the invitation step keeps ?org= in a cookie', () => {
+  const at = (path: string) => new URL(path, 'https://app.example.test');
+
+  it('goes on to sign-in with the Settings return, without org', () => {
+    expect(invitationNext(at('/auth/login?returnUrl=%2Fsettings&org=abc'))).toBe('/auth/login?returnUrl=%2Fsettings');
+  });
+
+  it('keeps upstream\'s / everywhere else', () => {
+    expect(invitationNext(at('/auth?org=abc'))).toBe('/');
+    expect(invitationNext(at('/auth/login?org=abc'))).toBe('/');
+    expect(invitationNext(at('/auth/login?returnUrl=https%3A%2F%2Fevil.test&org=abc'))).toBe('/');
+    expect(invitationNext(at('/auth/register?returnUrl=%2Fsettings&org=abc'))).toBe('/');
   });
 });
