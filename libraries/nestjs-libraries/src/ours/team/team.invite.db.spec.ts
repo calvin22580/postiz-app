@@ -7,7 +7,7 @@
 // this machine with this schema pushed (see plan.billing.db.spec.ts).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { PrismaClient, Role } from '@prisma/client';
+import { Prisma, PrismaClient, Role } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
@@ -15,6 +15,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.se
 
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
 import { InviteGone, TeamInviteRepository } from './team.invite.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -226,7 +227,9 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
       expect(await repository.leftSince(month, longAgo)).toContain(userId);
       return { userId, again: await invite(one.email) };
     };
-    const close = (id: string) => vi.fn(() => db.user.update({ where: { id }, data: { deletedAt: new Date() } }));
+    const accountsOf = new UsersRepository({ model: db } as never);
+    const close = (id: string) => vi.fn((tx: Prisma.TransactionClient) => accountsOf.deleteAccount(id, tx as never));
+    const user = (id: string) => db.user.findUniqueOrThrow({ where: { id }, select: { email: true, deletedAt: true } });
 
     // joined after the list was read
     const joined = await leftOne();
@@ -235,25 +238,45 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     expect(await repository.closeLeft(joined.userId, month, never)).toBe(false);
     expect(never).not.toHaveBeenCalled();
 
-    // back in a business some other way
-    const added = await leftOne();
-    await db.userOrganization.create({ data: { organizationId: org, userId: added.userId } });
-    await expect(repository.closeLeft(added.userId, month, never)).rejects.toThrow();
-    expect(never).not.toHaveBeenCalled();
+    // back in a business some other way, just before or while it is deleted:
+    // the deletion is undone
+    for (const when of ['before', 'during']) {
+      const added = await leftOne();
+      const { email } = await user(added.userId);
+      const add = () => db.userOrganization.create({ data: { organizationId: org, userId: added.userId } });
+      if (when === 'before') await add();
+      await expect(repository.closeLeft(added.userId, month, async (tx) => {
+        if (when === 'during') await add();
+        await close(added.userId)(tx);
+      })).rejects.toThrow('In a business again');
+      expect(await user(added.userId)).toEqual({ email, deletedAt: null });
+      expect(await membership(added.userId)).toHaveLength(1);
+    }
 
     // pressed Join while the deletion was running
     const late = await leftOne();
     let joining: Promise<unknown> | undefined;
-    const slow = close(late.userId);
-    await repositories[0].closeLeft(late.userId, month, async () => {
+    await repositories[0].closeLeft(late.userId, month, async (tx) => {
       joining = repositories[1].accept(late.again, { userId: late.userId }).catch((err) => err);
       await new Promise((resolve) => setTimeout(resolve, 200));
-      await slow();
+      await close(late.userId)(tx);
     });
     expect(await joining).toBeInstanceOf(InviteGone);
+    expect((await user(late.userId)).deletedAt).not.toBeNull();
     expect(await membership(late.userId)).toEqual([]);
     expect((await repository.waiting(org)).some((row) => row.id === late.again.id)).toBe(true);
-  });
+
+    // a deletion that takes too long changes nothing, and the person joins
+    const slow = await leftOne();
+    const before = await user(slow.userId);
+    await expect(repositories[0].closeLeft(slow.userId, month, async (tx) => {
+      await close(slow.userId)(tx);
+      await new Promise((resolve) => setTimeout(resolve, 5500));
+    })).rejects.toThrow();
+    expect(await user(slow.userId)).toEqual(before);
+    await repository.accept(slow.again, { userId: slow.userId });
+    expect(await membership(slow.userId)).toHaveLength(1);
+  }, 20_000);
 
   it('gives the API key to the owner alone, and never with another setting', async () => {
     const organisations = new OrganizationRepository({ model: db } as never, { model: db } as never, { model: db } as never, { model: db } as never);

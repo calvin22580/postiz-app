@@ -9,6 +9,7 @@ import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDest
 import { createHash, randomBytes } from 'node:crypto';
 import { Prisma, User } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
@@ -39,6 +40,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     private _repository: TeamInviteRepository,
     private _plans: PlanService,
     private _users: UsersService,
+    private _usersRepository: UsersRepository,
     private _mail: EmailService
   ) {}
 
@@ -270,11 +272,11 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
         }
       }
       // Someone left in no business can't sign in to delete their account, so
-      // it is deleted for them, as they would from Settings.
+      // it is deleted for them, as Settings would. No business is left to deal with.
       const before = new Date(now - LEFT_DAYS * DAY);
       for (const userId of await this._repository.leftSince(before)) {
         try {
-          await this._repository.closeLeft(userId, before, () => this._users.deleteAccount(userId));
+          await this._repository.closeLeft(userId, before, (tx) => this._usersRepository.deleteAccount(userId, tx));
         } catch {
           this._logger.warn(`Team members: could not delete the account ${userId}, which is in no business.`);
         }

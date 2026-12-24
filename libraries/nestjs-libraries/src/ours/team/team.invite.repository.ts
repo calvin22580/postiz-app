@@ -222,17 +222,18 @@ export class TeamInviteRepository {
     return left.map((row) => row.userId);
   }
 
-  // Runs the deletion while holding the account's row, so nobody can join with
-  // it meanwhile (keepUser), and only if it is still in no business. If the
-  // deletion fails the row stays, for the next check.
-  async closeLeft(userId: string, before: Date, close: () => Promise<unknown>) {
+  // Deletes the account in one transaction, or changes nothing. Taking its row
+  // keeps anyone from joining with it meanwhile (keepUser). The look for a
+  // business comes after the deletion, so one joined just before undoes it. If
+  // it fails the row stays, for the next check.
+  async closeLeft(userId: string, before: Date, close: (tx: Prisma.TransactionClient) => Promise<unknown>) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursInvitedAccount.deleteMany({ where: { userId, leftAt: { lt: before } } });
       if (count !== 1) return false;
+      await close(tx);
       const member = await tx.userOrganization.findFirst({ where: { userId, organization: { deletedAt: null } }, select: { id: true } });
       if (member) throw new Error('In a business again.');
-      await close();
       return true;
-    }, { timeout: 30_000 });
+    });
   }
 }

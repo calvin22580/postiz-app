@@ -281,7 +281,7 @@ What a member may do, on top of upstream's own rules, while the setting is on:
 
 - Only the owner and admins turn a channel off or on, or delete it
   (`TeamRolesGuard`, `apps/backend/src/ours/team.roles.guard.ts`). A user can
-  still connect one.
+  still connect one, and connecting an account again turns its channel back on.
 - Only the owner sees the business's API key. A business that had admins before
   the setting was on should renew its key (`POST /user/api-key/rotate`).
 

@@ -6,6 +6,7 @@ import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.repository', () => ({ UsersRepository: class {} }));
 vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
 
@@ -66,12 +67,12 @@ const setup = () => {
     pause: vi.fn(async () => {}),
     forgetExpired: vi.fn(async () => {}),
     leftSince: vi.fn(async () => [] as string[]),
-    closeLeft: vi.fn(async (_: string, __: Date, close: () => Promise<unknown>) => close()),
+    closeLeft: vi.fn(async (_: string, __: Date, close: (tx: unknown) => Promise<unknown>) => close({})),
   };
   const users = {
     getUserByEmail: async (email: string) => people.find((p) => p.email === email) ?? null,
     getUserById: async (id: string) => people.find((p) => p.id === id) ?? null,
-    deleteAccount: vi.fn(async (_: string) => {}),
+    deleteAccount: vi.fn(async (_: string, __: unknown) => {}),
   };
   const mail = {
     hasProvider: () => true,
@@ -82,7 +83,7 @@ const setup = () => {
       },
     },
   };
-  const service = new TeamInviteService(repository as never, { current: async () => plan } as never, users as never, mail as never);
+  const service = new TeamInviteService(repository as never, { current: async () => plan } as never, users as never, users as never, mail as never);
   const as = (id: string) => {
     const { role } = members.find((m) => m.userId === id)!;
     return { id, email: `${id}@example.test`, role: role as 'USER' | 'ADMIN' | 'SUPERADMIN' };
@@ -352,7 +353,7 @@ describe('the sweep', () => {
     f.repository.leftSince.mockResolvedValueOnce(['a', 'b']);
     f.users.deleteAccount.mockRejectedValueOnce(new Error('no'));
     await f.service.sweep();
-    expect(f.users.deleteAccount.mock.calls).toEqual([['a'], ['b']]);
+    expect(f.users.deleteAccount.mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
   });
 
   it('never throws', async () => {
