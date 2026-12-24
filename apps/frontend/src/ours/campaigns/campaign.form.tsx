@@ -29,7 +29,7 @@ export const KINDS: Record<
     label: 'An offer',
     what: 'What’s the offer?',
     example: 'A full boiler service for £75',
-    details: 'What do people get, and how do they get it?',
+    details: 'What people get, and how they get it.',
     starts: 'First day',
     ends: 'Last day',
     endsOptional: false,
@@ -38,7 +38,7 @@ export const KINDS: Record<
     label: 'An event',
     what: 'What’s happening?',
     example: 'Wreath-making evening in the shop',
-    details: 'Times, what happens, who it’s for and how to come along',
+    details: 'Times, what happens, who it’s for and how to come along.',
     starts: 'The day it happens',
     ends: 'Last day, if it’s longer than one',
     endsOptional: true,
@@ -47,7 +47,7 @@ export const KINDS: Record<
     label: 'Something new',
     what: 'What’s new?',
     example: 'Sourdough pizza every Friday night',
-    details: 'What is it like, who is it for and how do people get it?',
+    details: 'What it’s like, who it’s for and how people get it.',
     starts: 'When it starts',
     ends: 'Last day, if there is one',
     endsOptional: true,
@@ -56,7 +56,7 @@ export const KINDS: Record<
     label: 'Quiet days to fill',
     what: 'What would you like people to book or come in for?',
     example: 'Haircuts on weekday mornings',
-    details: 'Which days or times are free, and how do people book?',
+    details: 'Which days or times are free, and how people book.',
     starts: 'First quiet day',
     ends: 'Last quiet day',
     endsOptional: false,
@@ -210,7 +210,7 @@ export const CampaignForm: FC<{
               />
             )}
           </Field>
-          <Field label="Tell us more" optional hint={`${words.details}. The more you say, the better it reads.`}>
+          <Field label="Tell us more" optional hint={`${words.details} The more you say, the better it reads.`}>
             {(props) => (
               <textarea
                 {...props}

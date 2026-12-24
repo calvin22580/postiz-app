@@ -2,8 +2,9 @@
 // OURS: one campaign ("Promote something"): what the owner told us, the posts
 // to approve (the weekly posts' own cards and approve call, one at a time,
 // exactly as the owner saw them) and the pieces to copy out.
-import { FC, useCallback, useEffect, useRef } from 'react';
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import clsx from 'clsx';
 import { useSWRConfig } from 'swr';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -20,13 +21,14 @@ import { CampaignsOff, datesOf, DEMO_NOTE } from '@gitroom/frontend/ours/campaig
 import { type Campaign, useCampaign, useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 import { money } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 
-const JUMPS = [
-  ['campaign-posts', 'Posts'],
-  ['campaign-google', 'Google'],
-  ['campaign-meta', 'Facebook and Instagram'],
-  ['campaign-email', 'Email'],
-  ['campaign-website', 'Website and window'],
+const TABS = [
+  ['posts', 'Posts'],
+  ['google', 'Google advert'],
+  ['meta', 'Facebook advert'],
+  ['email', 'Email'],
+  ['website', 'Website and window'],
 ] as const;
+type Tab = (typeof TABS)[number][0];
 
 const CampaignPosts: FC<{
   week: CaptionWeek;
@@ -45,7 +47,7 @@ const CampaignPosts: FC<{
     return all;
   }, {} as Record<string, CaptionWeek['captions']>);
   return (
-    <section id="campaign-posts" tabIndex={-1} className="flex scroll-mt-[12px] flex-col gap-[14px]" data-testid="campaign-posts">
+    <section className="flex flex-col gap-[14px]" data-testid="campaign-posts">
       <div className="flex flex-col gap-[4px]">
         <h2 className="text-[18px] font-[600]">Posts for your channels</h2>
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
@@ -95,6 +97,7 @@ const About: FC<{ campaign: Campaign }> = ({ campaign: { brief, currency } }) =>
 );
 
 export const CampaignPage: FC<{ id: string }> = ({ id }) => {
+  const [tab, setTab] = useState<Tab>('posts');
   const status = useCampaignsStatus();
   const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useCampaign(id);
   const campaign = data?.campaign;
@@ -176,26 +179,40 @@ export const CampaignPage: FC<{ id: string }> = ({ id }) => {
       {campaign.status === 'READY' && campaign.posts && (
         <>
           {campaign.demo && <Notice tone="demo" testId="campaign-demo">{DEMO_NOTE}</Notice>}
-          <nav aria-label="In this campaign" className="flex flex-wrap gap-[8px]">
-            {JUMPS.map(([anchor, label]) => (
-              <a key={anchor} href={`#${anchor}`} className="flex min-h-[36px] items-center rounded-full border border-newBorder px-[14px] text-[14px] hover:bg-newBgColor">
+          <div role="tablist" aria-label="In this campaign" className="flex flex-wrap gap-[8px]">
+            {TABS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                data-testid={`campaign-tab-${key}`}
+                onClick={() => setTab(key)}
+                className={clsx(
+                  'min-h-[36px] rounded-full border px-[14px] text-[14px] mobile:px-[10px]',
+                  tab === key ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder hover:bg-newBgColor'
+                )}
+              >
                 {label}
-              </a>
+              </button>
             ))}
-          </nav>
-          <CampaignPosts
-            key={`${org}:${campaign.id}`}
-            week={campaign.posts}
-            droppedCount={campaign.droppedCount}
-            availability={availability}
-            batch={batch}
-            onChanged={reloadForCard}
-            typedOpen={typedOpen}
-          />
-          <GooglePiece campaign={campaign} />
-          <MetaPiece campaign={campaign} />
-          <EmailPiece campaign={campaign} />
-          <WebsitePiece campaign={campaign} />
+          </div>
+          {/* hidden, not taken away: a post can hold words the owner is typing */}
+          <div className={clsx(tab !== 'posts' && 'hidden')}>
+            <CampaignPosts
+              key={`${org}:${campaign.id}`}
+              week={campaign.posts}
+              droppedCount={campaign.droppedCount}
+              availability={availability}
+              batch={batch}
+              onChanged={reloadForCard}
+              typedOpen={typedOpen}
+            />
+          </div>
+          {tab === 'google' && <GooglePiece campaign={campaign} />}
+          {tab === 'meta' && <MetaPiece campaign={campaign} />}
+          {tab === 'email' && <EmailPiece campaign={campaign} />}
+          {tab === 'website' && <WebsitePiece campaign={campaign} />}
         </>
       )}
     </Shell>

@@ -9,9 +9,7 @@ import { dayInWords } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.pl
 
 const Piece: FC<{ id: string; title: string; about: string; steps?: ReactNode[]; children: ReactNode }> = ({ id, title, about, steps, children }) => (
   <section
-    id={id}
-    tabIndex={-1}
-    className="flex scroll-mt-[12px] flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px] mobile:p-[16px]"
+    className="flex flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px] mobile:p-[16px]"
     data-testid={id}
   >
     <div className="flex flex-col gap-[4px]">
@@ -70,7 +68,7 @@ export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, li
       about="For people already searching for what you do. Google mixes these lines to suit each search."
       steps={ad ? [
         'In Google Ads, start a Search campaign and choose a responsive search ad.',
-        'Copy in the headlines and descriptions below, and the web address.',
+        'Copy in the headlines, descriptions and web address.',
         ...(pinned ? [<>Pin “{smallPrint}” to Description position 1, so it always shows. Advertising rules ask for that.</>] : []),
         `Set a daily budget you’re happy with, a start date of ${dayInWords(brief.startsOn)}${brief.endsOn ? ` and an end date of ${dayInWords(brief.endsOn)}` : ''}, then publish it.`,
         ...(links.google ? [LABELLED] : []),
