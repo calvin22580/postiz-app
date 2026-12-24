@@ -22,7 +22,7 @@ import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/le
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
 import { BrandMemoryService, brandMemoryOn } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import { BusinessProfileService, PROFILE_FEATURE } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 
 export const LEARNING_FACTS_FEATURE = 'learning-facts';
 export const LEARNING_VOICE_FEATURE = 'learning-voice';
@@ -108,9 +108,9 @@ export class BusinessLearningService {
   // the plan's own counts. Used once a read has finished, however long ago.
   private async firstRead(orgId: string, allowance: Allowance, reading: StoredReading | null) {
     if (allowance.limit || !firstReadOn()) return null;
-    const used =
-      !!reading?.finishedAt ||
-      (await this._aiUsageService.spentUsd(orgId, [LEARNING_FACTS_FEATURE, LEARNING_VOICE_FEATURE, LEARNING_PAGES_FEATURE], new Date(0))) >= FIRST_READ_MAX_USD;
+    // the profile is read from the same pages
+    const features = [LEARNING_FACTS_FEATURE, LEARNING_VOICE_FEATURE, LEARNING_PAGES_FEATURE, PROFILE_FEATURE];
+    const used = !!reading?.finishedAt || (await this._aiUsageService.spentUsd(orgId, features, new Date(0))) >= FIRST_READ_MAX_USD;
     return { used: Number(used), limit: 1, resetsOn: null as string | null };
   }
 

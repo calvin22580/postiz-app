@@ -1048,6 +1048,8 @@ describe('a whole read', () => {
     expect(run).toHaveBeenCalledTimes(2);
     t.usage.spentUsd.mockResolvedValue(2);
     await expect(start()).rejects.toMatchObject({ status: 403 });
+    // what reading the profile on the way cost counts too
+    expect(t.usage.spentUsd.mock.lastCall![1]).toContain('business_profile');
     t.usage.spentUsd.mockResolvedValue(0.8);
     t.readings.get.mockResolvedValue({ status: 'READY', finishedAt: new Date(), startedAt: new Date(), updatedAt: new Date() });
     expect(await t.service.overview('org')).toMatchObject({ allowance: { used: 1, limit: 1 } });
