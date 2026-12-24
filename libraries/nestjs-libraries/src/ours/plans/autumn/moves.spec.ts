@@ -11,7 +11,7 @@ import { AutumnRepository, earlyReminder, PlanMoment, reminderPayment } from './
 import { autumnClosureBlock } from './closure';
 import { planState } from './customers';
 import { AutumnNotices, paidNotice, planNotice, stayNotice } from './notices';
-import { canMoveTo, findOffer, isMoveUp, OFFERS, offersOnSale } from './offers';
+import { findOffer, isMoveUp, OFFERS, offersOnSale, startsYear } from './offers';
 import { AutumnSubscription } from './subscription';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -84,9 +84,10 @@ describe('what is on sale', () => {
     expect([up('team_month', 'standard'), up('standard', 'team_year'), up('team_year', 'pro_month'), up('standard', 'standard')]).toEqual([false, false, false, false]);
   });
 
-  it('moves anyone to any plan, but never from paying by the month to paying by the year', () => {
-    const refused = OFFERS.flatMap((from) => OFFERS.filter((to) => !canMoveTo(from, to)).map((to) => [from.interval, to.interval]));
-    expect(refused).toEqual(Array(16).fill(['month', 'year']));
+  it('knows a change from paying by the month to paying by the year, for any plan', () => {
+    const year = OFFERS.flatMap((from) => OFFERS.filter((to) => startsYear(from, to)).map((to) => [from.interval, to.interval]));
+    expect(year).toEqual(Array(16).fill(['month', 'year']));
+    expect(OFFERS.some((from) => OFFERS.some((to) => startsYear(from, to) && isMoveUp(from, to)))).toBe(false);
   });
 });
 
@@ -315,7 +316,7 @@ describe('reminders', () => {
     for (const paidPlanId of ['team_year', null]) {
       repository.find.mockResolvedValue({ ...row, paidPlanId });
       await notices.remind(org);
-      expect(emails.sendEmailSync.mock.lastCall![2]).toContain('Your last payment was £374 too, so the price hasn’t gone up.');
+      expect(emails.sendEmailSync.mock.lastCall![2]).toContain('A year was £374 last time too, so the price hasn’t gone up.');
     }
   });
 
@@ -378,6 +379,14 @@ describe('what a business is told', () => {
     expect(planNotice(waiting, plan({ planId: 'team_month' }))).toBeNull();
     expect(stayNotice(waiting as never, at(now + 10 * day))).toMatchObject({ subject: 'You’re staying on Team', lines: [
       'You’ve taken back your move to Standard, so you stay on Team.', '£39 is taken on 30/12/2026, and then every month until you cancel.'] });
+    // paying by the year, from today
+    const year = planNotice(plan(), plan({ planId: 'standard_year', periodEnd: at(+dayjs.utc(now).add(1, 'year')) }))!;
+    expect(year.subject).toBe('You now pay for Standard by the year');
+    expect(year.lines).toEqual([
+      'You’ve changed from paying for Standard by the month to paying by the year. It includes up to 5 connected channels.',
+      'You paid for the year today, less the rest of the month you’d already paid for.',
+      '£278 is taken on 20/12/2027, and then every year until you cancel.',
+    ]);
     // put back on the smaller plan by a person: nothing was paid
     expect(planNotice(plan({ planId: 'team_month' }), plan())!.lines.join(' ')).not.toContain('difference');
     // cancelled while a move was booked: one email, about the cancellation
@@ -432,6 +441,8 @@ describe('what a business is told', () => {
     expect(late.mail?.lines[0]).toBe('Your Team plan has renewed for another year, which started on 20/12/2026.');
     const moved = paidNotice(plan({ periodEnd: at(now) }), year, at(now + 60_000))!;
     expect(moved.mail?.lines[0]).toBe('You now pay for Team by the year, and your first year started on 20/12/2026.');
+    expect(moved.mail?.lines[3]).toBe('If you do, your plan ends straight away and we refund everything you’ve paid for the year, with anything taken off it for your last plan, ' +
+      'to the card you paid with, within 14 days. We take nothing off for the days you used.');
     // from one plan to another, both paid by the year
     const other = paidNotice({ ...year, planId: 'pro_year', periodEnd: at(now), paidFrom: at(+dayjs.utc(now).subtract(1, 'year')) }, { ...year, movedAt: at(now) }, at(now + 60_000))!;
     expect(other.mail?.lines[0]).toBe('You now pay for Team by the year, and your first year started on 20/12/2026.');
@@ -452,9 +463,10 @@ describe('what a business is told', () => {
       'We don’t refund the rest of a year once its 14 days are over.', 'Changing your plan']) expect(year).toContain(words);
     for (const words of ['every month', '120 days', 'the month you’ve paid for', '£29']) expect(year).not.toContain(words);
     expect(text('standard')).toContain('120 days');
-    const change = 'To change from paying by the month to paying by the year, cancel your plan, then choose a yearly plan when it ends.';
+    const change = 'you pay the difference for the rest of the month that day. Paying by the year starts straight away too: you pay for the year that day, ' +
+      'less the rest of the month you’ve already paid for, and you have 14 days for a full refund. Any other move happens when the month you’ve paid for ends';
     expect(text('standard')).toContain(change);
-    expect(year).not.toContain(change);
+    expect(year).not.toContain('Paying by the year starts');
     // with nothing left to remind about before a payment taken today
     expect(planAgreement({ starts: at(now), firstPayment: null, currency: 'GBP', offer: offer('pro_year') }).key.join(' ')).toContain('two reminders before each later payment: one');
     vi.stubEnv('OURS_BIGGER_PLANS', '');
@@ -468,10 +480,15 @@ describe('moving', () => {
   const writes = () => calls().filter((c) => !['customers.get', 'billing.preview_attach'].includes(c.method));
   const ends = '2026-12-30';
 
-  const setup = (subs: unknown[], { row = {}, total = 0, extra = {}, channels = 3, attach = {} as object, hold = false } = {}) => {
-    request.mockReset().mockImplementation(async (url) => new Response(JSON.stringify(
+  const setup = (subs: unknown[], { row = {}, total = 0, extra = {}, channels = 3, attach = {} as object, hold = false, next = {} } = {}) => {
+    // what Autumn quotes for a year that starts today
+    const year = (options?: RequestInit) => {
+      const { plan_id, billing_cycle_anchor } = JSON.parse(String(options?.body));
+      return billing_cycle_anchor === 'now' ? { next_cycle: { starts_at: +dayjs.utc(now).add(1, 'year'), total: offer(plan_id).minor / 100, ...next } } : {};
+    };
+    request.mockReset().mockImplementation(async (url, options) => new Response(JSON.stringify(
       String(url).endsWith('customers.get') ? customer(subs, extra)
-        : String(url).endsWith('preview_attach') ? { customer_id: org, currency: 'gbp', total }
+        : String(url).endsWith('preview_attach') ? { customer_id: org, currency: 'gbp', total, ...year(options) }
         : { customer_id: org, payment_url: null, ...attach })));
     vi.stubGlobal('fetch', request);
     const { planId, nextPlanId } = planState(customer(subs) as never, now);
@@ -518,20 +535,73 @@ describe('moving', () => {
     }
   });
 
-  // Stripe would cut the first year short and charge less than we say
-  it('never from paying by the month to paying by the year, and doesn’t offer it', async () => {
-    const why = 'You can’t change from paying by the month to paying by the year. Cancel your plan, then choose a yearly plan when it ends.';
-    for (const [from, to] of [['standard', 'standard_year'], ['standard', 'team_year'], ['pro_month', 'standard_year']] as const) {
-      const { subscription } = setup([sub(from)]);
-      expect(await refused(subscription.quoteMove(org, true, to))).toBe(why);
-      expect(await refused(subscription.move(org, true, to, null, { today: null, on: ends }))).toBe(why);
-      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
-      expect((await subscription.overview(org, true)).offers.map((o) => o.id)).toEqual(['standard', 'team_month', 'pro_month', 'ultimate_month']);
-    }
-    expect((await setup([sub('team_year')]).subscription.overview(org, true)).offers).toHaveLength(8);
-    // what they're told to do instead works: once it has ended, they can choose a year
-    const { subscription } = setup([], { row: { planId: null, status: 'none' } });
-    expect((await subscription.overview(org, true)).offers.map((o) => o.id)).toContain('standard_year');
+  // booked for later, Stripe would cut the first year short and charge less than we say
+  it('to paying by the year: starts a whole year today, for no more than it said', async () => {
+    const yearOn = '2027-12-20';
+    // ten days left of the month: £9.67 of £29
+    const { subscription } = setup([sub('standard')], { total: 268.33 });
+    const quote = await subscription.quoteMove(org, true, 'standard_year');
+    // an hour's worth more, and nothing else about it
+    expect(quote).toEqual({ plan: 'standard_year', today: 26838, currency: 'GBP', on: yearOn, lines: expect.any(Array) });
+    expect(quote.lines).toEqual([
+      'You start paying for Standard by the year straight away. We take up to £268.38 today: £278 for the year, less at least £9.62 for the rest of the month you’ve already paid for. ' +
+        'We work it out to the minute when you confirm, so it can be a few pence less.',
+      'From 20/12/2027, £278 is taken every year. The plan carries on, and so do the payments, until you cancel.',
+      'Standard includes up to 5 connected channels.',
+      'Changed your mind? Choose “Cancel for a full refund” within 14 days. Your plan ends straight away, and we’ll refund everything you’ve paid for the year: what we take today, and what we take off for the rest of the month.',
+      'After those 14 days we don’t refund the rest of the year. You can still cancel, and your plan then ends with the year you’ve paid for.',
+      'We’ll email you two reminders before each later payment for a year: one 35 to 28 days before it, and one 8 to 5 days before it.',
+      expect.stringContaining('To cancel, choose “Cancel plan”'),
+    ]);
+    expect(writes()).toEqual([]);
+    await subscription.move(org, true, 'standard_year', 'card:visa:4242', { today: quote.today, on: yearOn });
+    expect(writes()).toEqual([{ method: 'billing.attach', body: {
+      customer_id: org, plan_id: 'standard_year', redirect_mode: 'if_required', free_trial: null,
+      plan_schedule: 'immediate', proration_behavior: 'prorate_immediately', billing_cycle_anchor: 'now',
+      success_url: 'https://app.example.test/plan?checkout=success',
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } } } }]);
+    // the credit went down while they read: fine up to what they were shown
+    const later = setup([sub('standard')], { total: 268.38 });
+    await later.subscription.move(org, true, 'standard_year', 'card:visa:4242', { today: 26838, on: yearOn });
+    expect(writes()).toHaveLength(1);
+    const over = setup([sub('standard')], { total: 268.39 });
+    expect(await refused(over.subscription.move(org, true, 'standard_year', 'card:visa:4242', { today: 26838, on: yearOn }))).toContain('has changed');
+    expect(writes()).toEqual([]);
+    // nothing left of the month
+    const last = await setup([sub('standard')], { total: 278 }).subscription.quoteMove(org, true, 'standard_year');
+    expect(last.today).toBe(27800);
+    expect(last.lines[0]).toBe('You start paying for Standard by the year straight away. We take £278 today, for the year.');
+    expect(last.lines[3]).toContain('we’ll refund everything you’ve paid for the year.');
+  });
+
+  it('to another plan paid by the year: today as well, and a smaller one only with few enough channels', async () => {
+    const up = await setup([sub('standard')], { total: 364.33 }).subscription.quoteMove(org, true, 'team_year');
+    expect(up.lines[0]).toContain('You move to Team, paid by the year, straight away. We take up to £364.38 today: £374 for the year');
+    const down = await setup([sub('pro_month')], { total: 261.67 }).subscription.quoteMove(org, true, 'standard_year');
+    expect(down.lines[0]).toContain('You move to Standard, paid by the year, straight away.');
+    expect(down.lines).toContain('Standard includes up to 5 connected channels.');
+    expect(await refused(setup([sub('pro_month')], { channels: 7 }).subscription.quoteMove(org, true, 'standard_year'))).toContain('Remove 2 first');
+    // the same refusals as any move
+    const trial = [sub('standard', { trial_ends_at: now + 5 * day, current_period_end: now + 5 * day })];
+    expect(await refused(setup(trial, { row: { trialEndsAt: at(now + 5 * day) } }).subscription.quoteMove(org, true, 'standard_year'))).toContain('once your free trial ends');
+    expect(await refused(setup([sub('team_month'), booked('standard')]).subscription.quoteMove(org, true, 'team_year'))).toContain('Take that back first');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    expect((await setup([sub('standard')]).subscription.overview(org, true)).offers).toHaveLength(8);
+  });
+
+  it('starts one year when the button is pressed twice', async () => {
+    const { subscription } = setup([sub('standard')], { total: 268.33 });
+    const press = () => refused(subscription.move(org, true, 'standard_year', 'card:visa:4242', { today: 26838, on: '2027-12-20' }));
+    expect((await Promise.all([press(), press()])).sort()).toEqual(['We’re already changing your plan. Please wait a moment.', 'went through']);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('goes to Stripe’s page to pay when the card is declined, and changes nothing itself', async () => {
+    const page = 'https://invoice.stripe.com/i/acct_1/test_1';
+    const { subscription, repository } = setup([sub('standard')], { total: 268.33, attach: { payment_url: page, required_action: { code: 'payment_failed', reason: 'Your card was declined.' } } });
+    const reply = await subscription.move(org, true, 'standard_year', 'card:visa:4242', { today: 26838, on: '2027-12-20' });
+    expect(reply).toMatchObject({ redirect: page, planId: 'standard', status: 'active', interval: 'month' });
+    expect(repository.clearChange).toHaveBeenCalled();
   });
 
   it('gives a change that may charge a card longer to answer than the rest', async () => {
@@ -578,9 +648,16 @@ describe('moving', () => {
   });
 
   it('offers nothing Autumn prices in a way we didn’t say', async () => {
-    for (const [from, to, total] of [['standard', 'team_month', -1], ['standard', 'team_month', 39.01], ['team_month', 'standard', 29], ['team_year', 'team_month', -5]] as const) {
+    for (const [from, to, total] of [['standard', 'team_month', -1], ['standard', 'team_month', 39.01], ['team_month', 'standard', 29], ['team_year', 'team_month', -5],
+      // more than the year, or more than a month off it
+      ['standard', 'standard_year', 278.01], ['standard', 'standard_year', 248.99]] as const) {
       const { subscription } = setup([sub(from)], { total });
       expect(await refused(subscription.quoteMove(org, true, to))).toContain('couldn’t work out');
+    }
+    // a first year cut short, a next payment at another price, or none at all
+    for (const next of [{ starts_at: now + 340 * day }, { total: 254.39 }, { starts_at: undefined, total: undefined }]) {
+      const { subscription } = setup([sub('standard')], { total: 268.33, next });
+      expect(await refused(subscription.quoteMove(org, true, 'standard_year'))).not.toContain('went through');
     }
   });
 
@@ -724,6 +801,43 @@ describe('moving', () => {
     expect(await away.subscription.refund(org, true)).toMatchObject({ current: false, refundMinor: null });
     expect(away.plans.noteReview).toHaveBeenCalledWith('autumn', expect.objectContaining({ amount: undefined }));
     expect(away.notices.refundAsked).toHaveBeenCalledWith(org, at(now), 'GBP', offer('team_year'), null);
+  });
+
+  it('refunds all of a year that began with a change from paying by the month, the credit too', async () => {
+    const paidFrom = at(now - 3 * day);
+    const periodEnd = at(+dayjs.utc(+paidFrom).add(1, 'year'));
+    const invoice = (id: string, plan: string, total: number, ago: number, status = 'paid') =>
+      ({ stripe_id: id, plan_ids: [plan], status, total, currency: 'gbp', created_at: now - ago * day, hosted_invoice_url: null });
+    const setupYear = (invoices: unknown[], row = {}) => setup([sub('standard_year', { started_at: +paidFrom, current_period_end: +periodEnd })], { extra: { invoices },
+      row: { planId: 'standard_year', paidPlanId: 'standard_year', paidFrom, periodEnd, planStartedAt: at(now - 80 * day), movedAt: paidFrom, ...row } });
+    const noted = (plans: { noteReview: { mock: { calls: unknown[][] } } }) =>
+      plans.noteReview.mock.calls.map(([, note]) => [(note as { invoiceId: string }).invoiceId, (note as { amount: number }).amount]);
+    const months = [invoice('in_1', 'standard', 29, 66), invoice('in_2', 'standard', 29, 36), invoice('in_3', 'standard', 29, 5)];
+    const year = setupYear([...months, invoice('in_declined', 'standard_year', 250, 4, 'open'), invoice('in_year', 'standard_year', 250.9, 3)]);
+    expect(await year.subscription.overview(org, true)).toMatchObject({ refundUntil: '2026-12-31', refundMinor: 27800 });
+    await year.subscription.refund(org, true);
+    expect(noted(year.plans)).toEqual([['in_3', 2710], ['in_year', 25090]]);
+    expect(year.notices.refundAsked).toHaveBeenCalledWith(org, at(now), 'GBP', offer('standard_year'), 27800);
+
+    // still in the 14 days after their very first payment: all of that too
+    const first = { trialEndsAt: at(now - 5 * day), planStartedAt: at(now - 19 * day) };
+    const early = setupYear([months[2], invoice('in_year', 'standard_year', 250.9, 3)], first);
+    await early.subscription.refund(org, true);
+    expect(noted(early.plans)).toEqual([['in_3', 2900], ['in_year', 25090]]);
+
+    // moved up in the month first: the credit is more than the last payment
+    const twice = setupYear([invoice('in_a', 'standard', 29, 40), months[2], invoice('in_up', 'ultimate_month', 65, 4), invoice('in_year', 'ultimate_year', 860, 3)], { planId: 'ultimate_year', paidPlanId: 'ultimate_year' });
+    request.mockImplementation(async () => new Response(JSON.stringify(customer([sub('ultimate_year', { started_at: +paidFrom, current_period_end: +periodEnd })],
+      { invoices: [invoice('in_a', 'standard', 29, 40), months[2], invoice('in_up', 'ultimate_month', 65, 4), invoice('in_year', 'ultimate_year', 860, 3)] }))));
+    await twice.subscription.refund(org, true);
+    expect(noted(twice.plans)).toEqual([['in_3', 2500], ['in_up', 6500], ['in_year', 86000]]);
+
+    // Autumn away: the year, or no sum while there may be more to give back
+    for (const [row, minor] of [[{}, 27800], [first, null]] as const) {
+      const away = setupYear([], row);
+      request.mockReset().mockRejectedValue(new Error('offline'));
+      expect(await away.subscription.overview(org, true)).toMatchObject({ current: false, refundMinor: minor });
+    }
   });
 
   it('holds up closing an account while a plan is booked with none running', async () => {

@@ -11,7 +11,7 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { COMPANY, companyLine } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { pricingDisplay } from '../plans.config';
 import { STANDARD_TRIAL_DAYS } from './client';
-import { biggerPlansOnSale, Offer, STANDARD_OFFER } from './offers';
+import { biggerPlansOnSale, Offer, STANDARD_OFFER, startsYear } from './offers';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -90,7 +90,8 @@ export function refundNotice(
         : `Your free trial has ended and the first ${offer.interval} of your ${name} plan has started.`,
       `You have ${REFUND_DAYS} days to change your mind, from ${planDate(paidFrom)} to the end of ${until}. You can cancel for any reason, and it costs you nothing.`,
       `To cancel, choose “Cancel for a full refund” on Plan and usage, or email ${COMPANY.contactEmail} and tell us you’re cancelling.`,
-      `If you do, your plan ends straight away and we refund your ${priceOf(offer.minor, currency)} payment in full, to the card you paid with, within 14 days. We take nothing off for the days you used.`,
+      `If you do, your plan ends straight away and we refund ${
+        after === 'move' ? 'everything you’ve paid for the year, with anything taken off it for your last plan' : `your ${priceOf(offer.minor, currency)} payment in full`}, to the card you paid with, within 14 days. We take nothing off for the days you used.`,
     ],
     action: 'Plan and usage:',
   };
@@ -99,7 +100,7 @@ export function refundNotice(
 // The answer to someone who cancelled for that refund: when they did, that the
 // plan has ended (section 261) and when the money comes back.
 // OURS (2026-12-24): paid: everything paid in those days, in minor units: with a
-// move up it is more than one payment. null: not known just now.
+// move up, or a change to paying by the year, it is more than one payment. null: not known just now.
 export function refundAnswer(
   { askedAt, currency, offer = STANDARD_OFFER, paid = offer.minor }: { askedAt: Date; currency: string; offer?: Offer; paid?: number | null }
 ) {
@@ -110,7 +111,7 @@ export function refundAnswer(
     lines: [
       `You cancelled your ${name} plan on ${planDate(askedAt)} at ${time}, within ${REFUND_DAYS} days of ${
         offer.interval === 'year' ? 'paying for the year' : 'your first payment'}. It ended then.`,
-      `We’ll refund ${paid === null ? 'what you’ve paid' : paid === offer.minor ? `your ${priceOf(paid, currency)} payment` : `the ${priceOf(paid, currency)} you’ve paid`} in full to the card you paid with, by ${planDate(daysAfter(askedAt, REFUND_DAYS))}. If your bank hadn’t finished taking it yet, we’ll refund it once it has.`,
+      `We’ll refund ${paid === null ? 'what you’ve paid' : paid === offer.minor && offer.interval === 'month' ? `your ${priceOf(paid, currency)} payment` : `the ${priceOf(paid, currency)} you’ve paid`} in full to the card you paid with, by ${planDate(daysAfter(askedAt, REFUND_DAYS))}. If your bank hadn’t finished taking it yet, we’ll refund it once it has.`,
       'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
     ],
     action: 'See your plan on Plan and usage:',
@@ -146,6 +147,8 @@ export function paymentReminder(
         : paid.minor < offer.minor
           ? `Your last full payment was ${priceOf(paid.minor, currency)}, for ${paid.plan.name}. This one is ${priceOf(offer.minor - paid.minor, currency)} more${!was ? `, because you’ve moved to ${name} since` : offer.minor > was.minor ? ', because of that move' : ''}.`
         : was ? `You now pay ${priceOf(was.minor, currency)} a ${was.interval}.`
+        // they may have paid less that day, with a credit from paying by the month
+        : offer.interval === 'year' ? `A year was ${price} last time too, so the price hasn’t gone up.`
         : `Your last payment was ${price} too, so the price hasn’t gone up.`,
       `After that, ${price} is taken every ${offer.interval} until you cancel. The next payment after this one is on ${next}.`,
       first
@@ -164,8 +167,9 @@ export function paymentReminder(
 export const MOVED_UP_REFUND = `If you change your mind within ${REFUND_DAYS} days of moving to a bigger plan, email ${COMPANY.contactEmail}: we’ll put you back on the plan you had and refund what you paid to move.`;
 
 // What must be read before moving to another plan, and what the email that
-// confirms it repeats. today: what is taken now, in minor units, for a move up;
-// null for one that waits until "on", the end of the period.
+// confirms it repeats. today: what is taken now, in minor units, for a move up,
+// or the most that is, for one that starts a year; null for one that waits until
+// "on", the end of the period.
 export function moveAgreement(
   { from, to, today, on, currency }: { from: Offer; to: Offer; today: number | null; on: Date | null; currency: string }
 ) {
@@ -175,10 +179,17 @@ export function moveAgreement(
   const early = EARLY_REMINDER_DAYS.renewal;
   // only how it is paid for changes
   const same = from.plan === to.plan;
+  const year = startsYear(from, to);
+  const credit = to.minor - (today ?? 0);
   return [
     ...(today !== null
       ? [
-        `You move to ${name} straight away. We take ${priceOf(today, currency)} today: the difference in price for the rest of the ${from.interval} you’ve already paid for.`,
+        !year
+          ? `You move to ${name} straight away. We take ${priceOf(today, currency)} today: the difference in price for the rest of the ${from.interval} you’ve already paid for.`
+          : `${same ? `You start paying for ${name} by the year straight away.` : `You move to ${name}, paid by the year, straight away.`} ${credit > 0
+            ? `We take up to ${priceOf(today, currency)} today: ${price} for the year, less at least ${priceOf(credit, currency)} for the rest of the month you’ve already paid for. ` +
+              'We work it out to the minute when you confirm, so it can be a few pence less.'
+            : `We take ${price} today, for the year.`}`,
         `From ${on ? planDate(on) : `the end of that ${from.interval}`}, ${price} is taken every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]
       : [
@@ -188,9 +199,11 @@ export function moveAgreement(
         `${price} is taken ${when}, and then every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]),
     `${name} includes up to ${limits.channels} connected channels.${
-      limits.channels < from.plan.limits.channels ? ` Until you move, you can’t connect more than ${limits.channels}.` : ''}`,
+      today === null && limits.channels < from.plan.limits.channels ? ` Until you move, you can’t connect more than ${limits.channels}.` : ''}`,
     ...(today === null ? ['You can take this back on the Plan and usage page any time before then.'] : []),
-    today !== null ? MOVED_UP_REFUND
+    year && today !== null
+      ? `Changed your mind? Choose “Cancel for a full refund” within ${REFUND_DAYS} days. Your plan ends straight away, and we’ll refund everything you’ve paid for the year${credit > 0 ? ': what we take today, and what we take off for the rest of the month' : ''}.`
+      : today !== null ? MOVED_UP_REFUND
       : to.interval === 'year'
         ? `Changed your mind once you’ve paid? Choose “Cancel for a full refund” within ${REFUND_DAYS} days of paying for a year and we’ll refund that payment in full.`
         : `The ${REFUND_DAYS} days for a full refund don’t start again when you move to a plan paid by the month.`,
@@ -310,8 +323,8 @@ export function planAgreement(
       heading: 'Changing your plan',
       lines: [
         `You can move to another plan on the Plan and usage page. A bigger plan paid by the ${interval} starts straight away, and you pay the difference for the rest of the ${interval} that day. ` +
+          (yearly ? '' : `Paying by the year starts straight away too: you pay for the year that day, less the rest of the month you’ve already paid for, and you have ${REFUND_DAYS} days for a full refund. `) +
           `Any other move happens when the ${interval} you’ve paid for ends, and that’s when the new price is first taken. You can’t change plan during a free trial, only once it has ended.`,
-        ...(yearly ? [] : ['To change from paying by the month to paying by the year, cancel your plan, then choose a yearly plan when it ends.']),
         'We show you what you’ll pay, and when, before you confirm.',
         MOVED_UP_REFUND,
       ],

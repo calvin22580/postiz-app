@@ -75,10 +75,10 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
     '(ours/docs/autumn-billing.md, “Ending access by hand”).',
   'head-off-dispute': 'This is an inquiry, not yet a dispute. Replying to the customer’s bank with evidence, ' +
     'or refunding the payment in full, can stop it becoming one.',
-  'refund-in-full': 'This customer cancelled within 14 days of their first payment, or of paying for a year. Refund everything they paid since then ' +
-    'in full in Stripe (the amount is below; a move to a bigger plan is a payment of its own) and end their plan there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
+  'refund-in-full': 'This customer cancelled within 14 days of their first payment, or of paying for a year. Refund the amount below in Stripe, ' +
+    'even if it is only part of that invoice (with no amount below, see the guide; an email like this comes for each payment to refund: a move to a bigger plan is one of its own, and so is the month before a change to paying by the year), and end their plan there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
-    'from when they asked, so do it today: refund it in full in Stripe, with anything paid to move to a bigger plan, and end their plan there (ours/docs/autumn-billing.md, ' +
+    'from when they asked, so do it today: refund the amount below in Stripe, with anything else they were emailed about, and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +

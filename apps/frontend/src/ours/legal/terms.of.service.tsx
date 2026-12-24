@@ -320,14 +320,15 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   the Plan page, which shows what you will pay and when before you
                   confirm. A bigger plan paid the same way, by the month or by the
                   year, starts straight away, and you pay the difference in price for the
-                  rest of the month or year that day. Any other move happens when
+                  rest of the month or year that day. If you change from paying by the
+                  month to paying by the year, that starts straight away too: you pay for
+                  the year that day, less the part of the month you have paid for and not
+                  used. Any other move happens when
                   the month or year you have paid for ends, and you pay the new price from
-                  then. To change from paying by the month to paying by the year, cancel
-                  your plan, then choose a yearly plan when it ends. You cannot change
-                  plan during a free trial, only once it has ended. You can take back a
-                  move that has not happened yet. If you move to a bigger plan and change
-                  your mind within 14 days, email {email}: we will put you back on the
-                  plan you had and refund what you paid to move.
+                  then. You cannot change plan during a free trial, only once it has
+                  ended. You can take back a move that has not happened yet. If you move
+                  to a bigger plan paid the same way and change your mind within 14 days,
+                  email {email}: we will put you back on the plan you had and refund what you paid to move.
                 </li>
               )}
               <li>
@@ -352,7 +353,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 the days you used. This is for everyone{facts.biggerPlans
                   ? <>. If you pay by the month, it is for the first payment only, not later ones.
                     If you pay by the year, you have the same 14 days each time you pay for a year:
-                    from your first yearly payment, and from each renewal.</>
+                    from your first yearly payment, and from each renewal. If you were paying by the
+                    month before that, we also refund what we took off the year for the rest of that month.</>
                   : <>, and for the first payment
                     of a plan only, not later ones.</>}
               </li>

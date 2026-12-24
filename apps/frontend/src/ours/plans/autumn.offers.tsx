@@ -27,13 +27,11 @@ export const OfferPicker: FC<{
   // the same plan, paid the other way
   const other = (offer: AutumnOffer, paid: 'month' | 'year') => offers.find(({ name, interval: i }) => name === offer.name && i === paid);
   const shown = offers.filter((offer) => offer.interval === interval);
-  // a plan paid by the month can only move to another one paid that way
-  const intervals = INTERVALS.filter(([paid]) => offers.some((offer) => offer.interval === paid));
   return (
     <fieldset className="flex min-w-0 flex-col gap-[12px]" data-testid="plan-offers">
       <legend className="pb-[10px] text-[15px] font-[600]">{label}</legend>
-      {intervals.length > 1 && <div className="flex flex-wrap gap-[8px]" role="group" aria-label="How to pay">
-        {intervals.map(([paid, words]) => (
+      <div className="flex flex-wrap gap-[8px]" role="group" aria-label="How to pay">
+        {INTERVALS.map(([paid, words]) => (
           <button
             key={paid}
             type="button"
@@ -52,9 +50,9 @@ export const OfferPicker: FC<{
             {words}
           </button>
         ))}
-      </div>}
+      </div>
       <div className="grid grid-cols-2 gap-[10px] mobile:grid-cols-1">
-        {shown.map((offer, i) => {
+        {shown.map((offer) => {
           const monthly = interval === 'year' ? other(offer, 'month') : undefined;
           const saved = monthly ? monthly.minor * 12 - offer.minor : 0;
           return (
@@ -71,7 +69,6 @@ export const OfferPicker: FC<{
                 name={group}
                 value={offer.id}
                 checked={value === offer.id}
-                autoFocus={focus && intervals.length < 2 && i === 0}
                 onChange={() => onChange(offer.id)}
                 className="mt-[4px] accent-btnPrimary"
               />
@@ -152,11 +149,7 @@ export const ChangePlan: FC<{
       <div className="flex flex-wrap items-center justify-between gap-[12px]">
         <div className="flex flex-col gap-[2px]">
           <h2 className="text-[17px] font-[600]">Change plan</h2>
-          <p className="text-[14px] text-textItemBlur">
-            {data.interval === 'year'
-              ? 'Connect more channels or fewer, or pay by the month. We show you the cost first.'
-              : 'Connect more channels or fewer. We show you the cost first. To pay by the year instead, cancel your plan, then choose a yearly plan when it ends.'}
-          </p>
+          <p className="text-[14px] text-textItemBlur">Connect more channels or fewer, or pay by the {data.interval === 'year' ? 'month' : 'year'}. We show you the cost first.</p>
         </div>
         {!open && (
           <Button disabled={busy} onClick={() => setOpen(true)} focus={closed} testId="plan-change-open">
@@ -187,7 +180,7 @@ export const ChangePlan: FC<{
                 {moving
                   ? 'Saving…'
                   : taken
-                    ? `Move to ${to.name} and pay ${taken} today${pays ? ` with ${pays}` : ''}`
+                    ? `${same ? 'Change to paying yearly' : `Move to ${to.name}`} and pay ${to.interval === data.interval ? '' : 'up to '}${taken} today${pays ? ` with ${pays}` : ''}`
                     : `${same ? `Pay for ${to.name} ${PAID[to.interval]}` : `Move to ${to.name}`}${move.on ? ` ${same ? 'from' : 'on'} ${formatDate(move.on)}` : ''}`}
               </Button>
             )}
