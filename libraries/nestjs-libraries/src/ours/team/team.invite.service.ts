@@ -213,7 +213,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     if (!teamInvitesOn()) throw new HttpException(TEAM_INVITES_OFF_MESSAGE, 503);
   }
 
-  private async tellInviter(invite: { organizationId: string; invitedBy: string; email: string; role: string }, business: string) {
+  private async tellInviter(invite: { organizationId: string; invitedBy: string; email: string; role: TeamRole }, business: string) {
     try {
       const inviter = await this._repository.member(invite.organizationId, invite.invitedBy);
       if (inviter) await this.send(inviter.user.email, joinedEmail({ business, email: invite.email, role: invite.role }));
