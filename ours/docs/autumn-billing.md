@@ -104,7 +104,8 @@ the daily check or the plan screen), the business is told once:
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again, except a payment
 reminder, which is ("Reminders", below): don't send that one by hand while it's
-still being tried. Keeping a plan on the plan screen sends nothing.
+still being tried. Keeping a trial from before
+the move sends nothing, because it never charges.
 
 ## What people are told before they start
 

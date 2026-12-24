@@ -73,9 +73,8 @@ describe('planNotice', () => {
     // the first payment failed, and the period hasn't moved on from the trial's
     expect(planNotice(before('trialing', trialEnd, trialEnd), before('past_due', trialEnd, trialEnd, true))?.lines[0])
       .toBe('Your Standard plan has been cancelled. It ends on 05/01/2027 and won’t renew.');
-    // then paid, or kept
+    // then paid
     expect(planNotice(cancelled, before('canceling'))).toBeNull();
-    expect(planNotice(cancelled, unpaid)).toBeNull();
     expect(planNotice(cancelled, none)).toMatchObject({ subject: 'Your Standard plan has ended' });
   });
 
@@ -122,13 +121,26 @@ describe('planNotice', () => {
 
   // OURS (2026-12-24): the email before it said they won't be charged
   it('says when payments start again once a cancelled plan is kept', () => {
-    const trial = planNotice(before('canceling', trialEnd, trialEnd), before('trialing', trialEnd, trialEnd));
+    const cancelled = before('canceling', trialEnd, trialEnd);
+    const trial = planNotice(cancelled, before('trialing', trialEnd, trialEnd));
     expect(trial).toMatchObject({ subject: 'Your Standard plan is no longer cancelled', email: true });
-    expect(trial?.lines).toEqual(['You’ve kept your Standard plan, so it’s no longer cancelled. Your free trial ends on 05/01/2027. Then £29 is taken every month until you cancel.']);
-    const paid = planNotice(before('canceling', trialEnd, new Date('2027-02-05T10:00:00Z')), before('active', trialEnd, new Date('2027-02-05T10:00:00Z')));
-    expect(paid?.lines[0]).toContain('It renews on 05/02/2027. From then £29 is taken every month until you cancel.');
-    // still unpaid: Stripe asks for that payment
-    expect(planNotice(before('past_due', null, later, true), before('past_due', null, later))).toBeNull();
+    expect(trial?.lines).toEqual([
+      'You’ve kept your Standard plan, so it’s no longer cancelled.',
+      'Your free trial ends on 05/01/2027. £29 is taken that day, and then every month until you cancel.',
+    ]);
+    const paid = planNotice(before('canceling', trialEnd), before('active', trialEnd));
+    expect(paid?.lines[1]).toBe('£29 is taken on 05/02/2027, and then every month until you cancel.');
+    // still unpaid
+    expect(planNotice(before('past_due', null, later, true), before('past_due', null, later))?.lines).toEqual([
+      'You’ve kept your Standard plan, so it’s no longer cancelled.',
+      'Your last payment didn’t go through, so new scheduling and channel connections stay paused until it’s paid.',
+      '£29 is taken on 05/02/2027, and then every month until you cancel.',
+    ]);
+    // a trial from before the move never charges; Standard bought after it does
+    expect(planNotice({ ...cancelled, carriedTrialEndsAt: trialEnd }, before('trialing', trialEnd, trialEnd))).toBeNull();
+    expect(planNotice({ ...before('canceling'), carriedTrialEndsAt: trialEnd }, before('active'))?.lines[1]).toContain('£29 is taken on 05/02/2027');
+    // cancelled for a full refund
+    expect(planNotice({ ...cancelled, refundAskedAt: trialEnd }, before('active', trialEnd))).toBeNull();
   });
 
   it('says nothing about a payment put right', () => {
