@@ -423,15 +423,16 @@ describe('late refunds', () => {
       // part of the payment, and only part of it was asked for
       { organizationId: 'part', kind: 'partial-refund', reference: 'ch_4', createdAt: new Date(now), invoiceId: 'in_1', amount: 2900 },
       { organizationId: 'less', kind: 'partial-refund', reference: 'ch_5', createdAt: new Date(now), invoiceId: 'in_1', amount: 2000 },
+      { organizationId: 'before', kind: 'partial-refund', reference: 'ch_6', createdAt: new Date(now - 90 * 86_400_000), invoiceId: 'in_1', amount: 2900 },
     ];
-    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'late'].map((id) => asked(id)), since);
-    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'other', 'less', 'late']);
+    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'before', 'late'].map((id) => asked(id)), since);
+    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'other', 'less', 'before', 'late']);
     expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
       paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, createdAt: { lte: before },
     });
     expect(oursBillingReview.findMany.mock.calls[1][0].where).toEqual({
       paymentProvider: 'autumn', kind: { in: ['refund', 'partial-refund', 'refund-late'] },
-      organizationId: { in: ['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'late'] },
+      organizationId: { in: ['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'before', 'late'] },
     });
     const none = setupReviews([], []);
     expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);

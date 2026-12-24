@@ -928,6 +928,9 @@ describe('AutumnRepository', () => {
       held.row = ready({ ...waiting, ...extra });
       await repository.save(org, plan, after);
     }
+    // changed to paying by the year first, so that payment never came
+    held.row = ready({ ...waiting, status: 'active', trialEndsAt: null, reminderFrom: new Date(+sooner - 200 * day) });
+    await repository.save(org, saved('active', { trialEndsAt: null, periodEnd: new Date(+sooner + 360 * day) }), new Date(+sooner - day));
     expect(warn).not.toHaveBeenCalled();
     held.row = ready(waiting);
     await repository.claimReminder(org, after);

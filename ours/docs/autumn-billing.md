@@ -285,12 +285,15 @@ offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 **Nothing is refunded by itself.** The person who gets the email, that day if
 they can and always within 14 days:
 
-1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
-   hasn't been taken yet, void the invoice instead. With no invoice in the entry,
+1. Refunds the amount in the entry in Stripe (the invoice is in the entry too). For
+   a month taken off a year that is only part of the invoice. If it hasn't been taken
+   yet, void the invoice instead. With no invoice in the entry,
    open the workspace in Autumn's dashboard (its id is in the email, "Organisation"),
    go to its Stripe customer from there and take the paid invoice from the day the
    14 days started: the plan's first one, or for a plan paid by the year the one for
-   the year that has just begun. Refund any move up paid for since then too.
+   the year that has just begun. Refund any move up paid for since then too, and
+   what that year's invoice took off for the month before it, from the month's own
+   invoice. The weekly chase stops at the first refund, so check that every part went.
    Two entries for one customer, one without an invoice id, can be the same payment:
    check in Stripe what has already been refunded before refunding again.
 2. Ends the plan there (next section), so they can start again if they want to.
@@ -325,6 +328,8 @@ refund (`refundable`). Within 14 days of their very first payment too, it asks f
 it. Close that entry by hand; one that was sent isn't chased. An entry
 with no amount means Autumn couldn't be reached and they had moved up since paying:
 refund every invoice paid since the first payment or the renewal.
+Those days count from the day that payment's invoice was made. If it first failed and
+was paid later, check whether they are still in them, and refund the whole month if so.
 
 ### Two plans on one customer
 

@@ -118,6 +118,15 @@ export function refundAnswer(
   };
 }
 
+// The monthly payment after this one, in UTC, as Stripe counts it: one first
+// taken on the 31st goes back to the 31st after a shorter month. first is no
+// guide once they have paid by the year, because that moves the day.
+export const monthAfter = (payment: Date, first: Date) => {
+  const [paid, day] = [dayjs.utc(payment), dayjs.utc(first).date()];
+  const next = paid.add(1, 'month');
+  return paid.date() === Math.min(day, paid.daysInMonth()) ? next.date(Math.min(day, next.daysInMonth())).toDate() : next.toDate();
+};
+
 // OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
 // first: it is the first one, at the end of the free trial. When the price has
 // changed, a reminder must say what the last payment was and how much more this
@@ -125,8 +134,7 @@ export function refundAnswer(
 // OURS (2026-12-24): offer: what the payment is for. was: the plan they have
 // until then, when they move to another one that day. paid: the plan the last
 // full payment was for, which was a smaller one if they have moved up since.
-// monthlyFrom: the first payment. One taken on the 31st goes back to the 31st
-// after a shorter month, in UTC, as Stripe does it.
+// monthlyFrom: the first payment (monthAfter).
 export function paymentReminder(
   { payment, first, currency, monthlyFrom, now = new Date(), offer = STANDARD_OFFER, was, paid = was ?? offer }:
     { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date; offer?: Offer; was?: Offer; paid?: Offer }
@@ -134,8 +142,7 @@ export function paymentReminder(
   const price = priceOf(offer.minor, currency);
   const { name } = offer.plan;
   const on = planDate(payment);
-  const months = Math.round(dayjs.utc(payment).diff(dayjs.utc(monthlyFrom), 'month', true));
-  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate() : dayjs.utc(monthlyFrom).add(months + 1, 'month').toDate());
+  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate() : monthAfter(payment, monthlyFrom));
   return {
     subject: `Reminder: ${price} will be taken on ${on} for ${brandName()} ${name}`,
     lines: [

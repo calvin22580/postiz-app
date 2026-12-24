@@ -1095,7 +1095,7 @@ export class PlanRepository {
       // one is enough when that is all that was asked for (autumn/subscription.ts)
       return asked.filter((a) => !since.some((s) => s.organizationId === a.organizationId &&
         (s.kind === 'refund' ? s.createdAt >= a.createdAt && (!s.invoiceId || !a.invoiceId || s.invoiceId === a.invoiceId)
-          : s.kind === 'partial-refund' ? !!a.amount && !!a.invoiceId && s.invoiceId === a.invoiceId && (s.amount ?? 0) >= a.amount
+          : s.kind === 'partial-refund' ? s.createdAt >= a.createdAt && !!a.amount && !!a.invoiceId && s.invoiceId === a.invoiceId && (s.amount ?? 0) >= a.amount
           : s.reference === a.reference)));
     });
   }

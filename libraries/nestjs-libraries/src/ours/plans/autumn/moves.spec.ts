@@ -808,7 +808,7 @@ describe('moving', () => {
     const periodEnd = at(+dayjs.utc(+paidFrom).add(1, 'year'));
     const invoice = (id: string, plan: string, total: number, ago: number, status = 'paid') =>
       ({ stripe_id: id, plan_ids: [plan], status, total, currency: 'gbp', created_at: now - ago * day, hosted_invoice_url: null });
-    const setupYear = (invoices: unknown[], row = {}) => setup([sub('standard_year', { started_at: +paidFrom, current_period_end: +periodEnd })], { extra: { invoices },
+    const setupYear = (invoices: unknown[], row: { movedAt?: Date; periodEnd?: Date } & object = {}) => setup([sub('standard_year', { started_at: +(row.movedAt ?? paidFrom), current_period_end: +(row.periodEnd ?? periodEnd) })], { extra: { invoices },
       row: { planId: 'standard_year', paidPlanId: 'standard_year', paidFrom, periodEnd, planStartedAt: at(now - 80 * day), movedAt: paidFrom, ...row } });
     const noted = (plans: { noteReview: { mock: { calls: unknown[][] } } }) =>
       plans.noteReview.mock.calls.map(([, note]) => [(note as { invoiceId: string }).invoiceId, (note as { amount: number }).amount]);
@@ -831,6 +831,26 @@ describe('moving', () => {
       { invoices: [invoice('in_a', 'standard', 29, 40), months[2], invoice('in_up', 'ultimate_month', 65, 4), invoice('in_year', 'ultimate_year', 860, 3)] }))));
     await twice.subscription.refund(org, true);
     expect(noted(twice.plans)).toEqual([['in_3', 2500], ['in_up', 6500], ['in_year', 86000]]);
+
+    // paid on Stripe's page later, after a declined card: the year starts then
+    const late = setupYear([...months, invoice('in_year', 'standard_year', 250.9, 4), invoice('in_up', 'pro_year', 191, 1)]);
+    await late.subscription.refund(org, true);
+    expect(noted(late.plans)).toEqual([['in_3', 2710], ['in_year', 25090], ['in_up', 19100]]);
+
+    // a month that began on the last day of February runs to the 31st
+    vi.setSystemTime(new Date('2027-03-30T12:00:00Z'));
+    const [on, at31] = [(date: string) => +new Date(`${date}T12:00:00Z`), (i: object, date: string) => ({ ...i, created_at: +new Date(`${date}T12:00:00Z`) })];
+    const short = setupYear([at31(months[0], '2027-01-31'), at31(months[1], '2027-02-28'), at31(invoice('in_year', 'standard_year', 276.13, 0), '2027-03-29')],
+      { paidFrom: at(on('2027-03-29')), movedAt: at(on('2027-03-29')), periodEnd: at(on('2028-03-29')), planStartedAt: at(on('2027-01-31')) });
+    await short.subscription.refund(org, true);
+    expect(noted(short.plans)).toEqual([['in_2', 187], ['in_year', 27613]]);
+    vi.setSystemTime(now);
+
+    // a renewal: only what the new year took, not a move up at the end of the last one
+    const renewed = setupYear([invoice('in_month', 'standard', 29, 380), invoice('in_first', 'standard_year', 250.9, 368), invoice('in_up', 'pro_year', 10, 10),
+      invoice('in_again', 'pro_year', 470, 3)], { planStartedAt: at(now - 400 * day), movedAt: at(now - 368 * day) });
+    await renewed.subscription.refund(org, true);
+    expect(noted(renewed.plans)).toEqual([['in_again', 47000]]);
 
     // Autumn away: the year, or no sum while there may be more to give back
     for (const [row, minor] of [[{}, 27800], [first, null]] as const) {

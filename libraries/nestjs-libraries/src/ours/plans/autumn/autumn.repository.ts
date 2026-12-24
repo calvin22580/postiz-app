@@ -12,7 +12,7 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
 import { savedEnding } from './access';
-import { onCalendar } from './agreement';
+import { monthAfter, onCalendar } from './agreement';
 import { offerOf } from './offers';
 import { selected } from './scheduler.api';
 
@@ -66,11 +66,7 @@ export const reminderPayment = (
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
   if (!plan.periodEnd || !from) return null;
   if (plan.nextPlanId || offerOf(plan.planId).interval === 'year') return from < plan.periodEnd ? plan.periodEnd : null;
-  // a month on as Stripe counts: in UTC, on the day of the month of the first
-  // payment, or the last day of a shorter month
-  const next = dayjs.utc(plan.periodEnd).add(1, 'month');
-  const first = dayjs.utc(plan.trialEndsAt ?? row.planStartedAt ?? from).date();
-  return next.date(Math.min(first, next.daysInMonth())).toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
+  return monthAfter(plan.periodEnd, plan.trialEndsAt ?? row.planStartedAt ?? from) >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
 // Sent 7 and a half days before, so inside the "8 to 5 days" we promise
 // (REMINDER_DAYS) whatever the time of day, with two days to spare.
@@ -196,11 +192,12 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
 };
 // A reminder still waiting when its payment was taken: the same plan has moved
-// on to a later period. Not one that ended, or whose payment failed or moved:
-// customers.ts logs every try that fails, so those are seen there.
-const missedReminder = (plan: AutumnPlanState, row: PlanRow) => {
+// on to a later period. Not one that ended, or whose payment failed or moved
+// (to paying by the year too): customers.ts logs every try that fails, so those
+// are seen there.
+const missedReminder = (plan: AutumnPlanState, row: PlanRow, readAt: Date) => {
   const payment = row.reminderAt && samePlan(plan, row) && reminderPayment(row, row);
-  return !!payment && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
+  return !!payment && payment <= readAt && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
     !!plan.periodEnd && plan.periodEnd > payment;
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -507,7 +504,7 @@ export class AutumnRepository {
         },
       });
       if (!count) continue;
-      if (missedReminder(plan, row)) this.reminderMissed(organizationId);
+      if (missedReminder(plan, row, readAt)) this.reminderMissed(organizationId);
       const before = {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,

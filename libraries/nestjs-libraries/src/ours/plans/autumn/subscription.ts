@@ -139,11 +139,16 @@ const refundable = (
   const all = invoices
     .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
     .sort((a, b) => a.created_at - b.created_at);
-  const paid = yearFrom ? all.filter((i) => i.created_at >= +yearFrom && boughtIn(i)) : all;
+  // the invoice that began paying by the year. One whose card was declined is only
+  // paid later, on Stripe's page, and the year starts then, after the invoice.
+  const began = yearFrom && all.filter((i, n) => boughtIn(i) && (!n || !boughtIn(all[n - 1]))).pop()?.created_at;
+  const from = began && began >= +yearFrom.subtract(1, 'month') ? Math.min(began, +yearFrom) : +(yearFrom ?? 0);
+  const paid = yearFrom ? all.filter((i) => i.created_at >= from && boughtIn(i)) : all;
   const covered = paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
   const payments = covered.map((i) => ({ ...i, minor: minorOf(i) }));
   const monthly = yearFrom && covered.length ? all.filter((i) => !boughtIn(i) && i.created_at < covered[0].created_at &&
-    +dayjs.utc(i.created_at).add(1, 'month').add(1, 'hour') > covered[0].created_at) : [];
+    // a month paid for on the last day of a shorter one runs to the 31st
+    +dayjs.utc(i.created_at).add(31, 'day').add(1, 'hour') > covered[0].created_at) : [];
   let credit = monthly.length ? boughtIn(covered[0])!.minor - minorOf(covered[0]) : 0;
   if (credit > 0 && refundEnds(new Date(all[0].created_at)) >= new Date()) credit = Infinity;
   for (const i of monthly.reverse()) {
