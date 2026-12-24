@@ -231,7 +231,7 @@ describe('starting a plan', () => {
     expect(all).toContain('If your first payment is taken on 05/01/2027, you can cancel for any reason until the end of 19/01/2027 and we’ll refund your £29 in full.');
     // the last day: the trial ends part of the way through it
     expect(all).toContain('If your first payment has already been taken when you cancel, we’ll refund it in full.');
-    for (const needed of ['Choose “Cancel for a full refund” on the Plan and usage page', 'we may still try to take it', 'within 120 days of your last payment', 'Consumer Rights Act 2015', 'within 5 working days', 'Steady Lamp Ltd', '128 City Road', 'support@kanosena.com', 'to the card you paid with, within 14 days']) {
+    for (const needed of ['Choose “Cancel for a full refund” on the Plan and usage page', 'we may still try to take it', 'within 120 days of your last payment', 'once per account, unless we’ve already given you the 14-day refund', 'How the 14-day refund works', 'Consumer Rights Act 2015', 'within 5 working days', 'Steady Lamp Ltd', '128 City Road', 'support@kanosena.com', 'to the card you paid with, within 14 days']) {
       expect(all).toContain(needed);
     }
   });

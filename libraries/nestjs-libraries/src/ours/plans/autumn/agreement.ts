@@ -217,7 +217,7 @@ export function planAgreement(
         'Your plan carries on until the end of the month you’ve paid for, then ends. You won’t be charged for another month. ' +
           'If your last payment failed, we may still try to take it, because it’s for the month you’re in.',
         // the terms, section 8
-        `If you ask within 120 days of your last payment, we’ll refund at most one month’s fee, once per account, unless we’ve already refunded your first payment in full. ` +
+        `If you ask within 120 days of your last payment, we’ll refund at most one month’s fee, once per account, unless we’ve already given you the ${REFUND_DAYS}-day refund. ` +
           `Email ${email} from the email address on your account. A refund ends your plan.`,
       ],
     },

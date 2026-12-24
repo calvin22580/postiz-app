@@ -193,6 +193,15 @@ describe('Autumn plan screen', () => {
     }
   });
 
+  it('names no day to cancel by once it has passed in the UK', async () => {
+    // 02:00 in the UK on the trial's last day, still the day before in New York
+    setUserTimezone('America/New_York');
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 3, 2), toFake: ['Date'] });
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    expect(text(await screen.findByTestId('plan-trial'))).toContain('Cancel before it ends and you won’t be charged.');
+  });
+
   it('lets an admin cancel during the trial, without a charge', async () => {
     request.mockResolvedValueOnce(reply(plan()));
     mount();

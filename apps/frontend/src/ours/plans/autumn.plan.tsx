@@ -32,6 +32,9 @@ const monthly = (data: AutumnPlan) => {
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
+// OURS (2026-12-24): the server's dates are UK dates, wherever this is read
+const ukToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
 
@@ -348,7 +351,7 @@ const CurrentPlan: FC<{
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
             ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
-              (remaining > 0
+              (trialEndsAt > ukToday()
                 ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
                 : 'Cancel before it ends and you won’t be charged.')
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
