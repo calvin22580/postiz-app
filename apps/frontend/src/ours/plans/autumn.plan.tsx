@@ -32,6 +32,9 @@ const monthly = (data: AutumnPlan) => {
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
+// OURS (2026-12-24): the server's dates are UK dates, wherever this is read
+const ukToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
 
@@ -309,18 +312,20 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
+  const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
+
   return (
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
           <span className="text-[13px] text-textItemBlur">Your plan</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up'
+            {noPlan
               ? 'No plan'
               : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            Schedule your own posts in Calendar
+            {noPlan ? 'Standard lets you schedule your own posts in Calendar' : 'Schedule your own posts in Calendar'}
             {data.channels ? `, with up to ${data.channels} connected channels` : ''}.
           </p>
         </div>
@@ -346,7 +351,9 @@ const CurrentPlan: FC<{
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
             ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
-              'Cancel before then and you won’t be charged.'
+              (trialEndsAt > ukToday()
+                ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
+                : 'Cancel before it ends and you won’t be charged.')
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>
       )}

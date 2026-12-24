@@ -102,7 +102,7 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
         trial
           ? `Your free trial ends on ${planDate(plan.trialEndsAt!)}. ${price} is taken that day, and then every month until you cancel.`
           : next
-            ? `${price} is taken on ${planDate(next)}, and then every month until you cancel.`
+            ? `${unpaid ? 'Your next payment of ' : ''}${price} is taken on ${planDate(next)}, and then every month until you cancel.`
             : `${price} is taken every month until you cancel.`,
       ],
       action: 'See or cancel your plan on Plan and usage:',
