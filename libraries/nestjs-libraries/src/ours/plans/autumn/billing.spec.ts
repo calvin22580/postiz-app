@@ -223,7 +223,7 @@ describe('planState', () => {
     expect(parse({ canceled_at: now }).status).toBe('canceling');
     expect(parse({ past_due: true }).status).toBe('past_due');
     expect(parse()).toMatchObject({ planId: null, status: 'none', trialEndsAt: null });
-    expect(parse({ status: 'scheduled' }).status).toBe('none');
+    expect(parse({ status: 'scheduled', started_at: now + 14 * day }).status).toBe('none');
     expect(parse({ plan_id: 'ks_scheduler_standard_v1' }).status).toBe('none');
   });
 

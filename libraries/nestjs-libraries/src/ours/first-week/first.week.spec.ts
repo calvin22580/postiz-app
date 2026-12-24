@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstWeekFrom, REMINDER_WORDING, reminderProvider } from './first.week.config';
 import { FirstWeekEmails, reminderEmail, remindersDue, welcomeEmail } from './first.week.emails';
 import { FirstWeekService, stopToken } from './first.week.service';
-import { STANDARD_MONTHLY_MINOR } from '../plans/autumn/client';
+import { STANDARD_OFFER } from '../plans/autumn/offers';
 
 const org = 'org-1';
 const DAY = 24 * 60 * 60_000;
@@ -354,7 +354,7 @@ describe('the emails', () => {
   it('states the charge the way the plan screen does, and sells nothing', () => {
     const { subject, html } = welcomeEmail(at(12), 'gbp');
     expect(subject + html).not.toMatch(/offer|discount|upgrade|Postiz/i);
-    expect(html).toContain(`£${STANDARD_MONTHLY_MINOR / 100} a month`);
+    expect(html).toContain(`£${STANDARD_OFFER.minor / 100} a month`);
     // before Autumn has said which currency, and in another one
     expect(welcomeEmail(at(12), null).html).toContain('£29 a month');
     expect(welcomeEmail(at(12), 'eur').html).toContain('€29 a month');
