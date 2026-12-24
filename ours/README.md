@@ -288,11 +288,19 @@ when they sign in with their email and password.
 An account made by accepting an invitation has no business of its own, so once
 its last one goes nobody can sign in to close it. The same check notes the day
 (`OursInvitedAccount`) and deletes the account 30 days later, as Settings would
-(`LEFT_DAYS`). Being back in a business, or paused in one, stops that.
+(`LEFT_DAYS`). Being back in a business, or paused in one, stops that. Until
+then the address still has an account, so its owner can't sign up for a business
+of their own: support can delete the account sooner, or an owner can invite
+them again. An administrator who swaps two people's logins should first check
+that neither row is in `ours_invited_account`.
 
 Switching `OURS_TEAM_INVITES` off again stops the check too: people who are
 paused stay paused, and old invitations and left accounts are kept until it is
-back on. Move everyone back first, or remove them in Settings, Teams.
+back on. Move everyone back first, or remove them in Settings, Teams. Before
+switching it on again, clear every `leftAt` in `ours_invited_account`, so nobody's
+30 days include the time it was off.
+
+Whatever the setting says, a disabled member gets no emails from the business.
 
 Tests: `team.invite.*.spec.ts` beside the code (`team.invite.db.spec.ts` needs
 `OURS_PLAN_TEST_DATABASE_URL`), and `apps/frontend/src/ours/team/*.spec.ts`.

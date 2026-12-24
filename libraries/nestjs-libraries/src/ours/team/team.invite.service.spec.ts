@@ -66,7 +66,7 @@ const setup = () => {
     pause: vi.fn(async () => {}),
     forgetExpired: vi.fn(async () => {}),
     leftSince: vi.fn(async () => [] as string[]),
-    forgetAccount: vi.fn(async () => {}),
+    closeLeft: vi.fn(async (_: string, __: Date, close: () => Promise<unknown>) => close()),
   };
   const users = {
     getUserByEmail: async (email: string) => people.find((p) => p.email === email) ?? null,
@@ -353,7 +353,6 @@ describe('the sweep', () => {
     f.users.deleteAccount.mockRejectedValueOnce(new Error('no'));
     await f.service.sweep();
     expect(f.users.deleteAccount.mock.calls).toEqual([['a'], ['b']]);
-    expect(f.repository.forgetAccount.mock.calls).toEqual([['b']]);
   });
 
   it('never throws', async () => {

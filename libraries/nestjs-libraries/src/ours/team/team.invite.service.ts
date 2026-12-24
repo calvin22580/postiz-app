@@ -271,10 +271,10 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
       }
       // Someone left in no business can't sign in to delete their account, so
       // it is deleted for them, as they would from Settings.
-      for (const userId of await this._repository.leftSince(new Date(now - LEFT_DAYS * DAY))) {
+      const before = new Date(now - LEFT_DAYS * DAY);
+      for (const userId of await this._repository.leftSince(before)) {
         try {
-          await this._users.deleteAccount(userId);
-          await this._repository.forgetAccount(userId);
+          await this._repository.closeLeft(userId, before, () => this._users.deleteAccount(userId));
         } catch {
           this._logger.warn(`Team members: could not delete the account ${userId}, which is in no business.`);
         }

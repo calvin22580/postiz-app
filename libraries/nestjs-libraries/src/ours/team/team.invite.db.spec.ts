@@ -187,7 +187,11 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     expect(await left(longAgo)).toBe(false);
     await db.userOrganization.deleteMany({ where: { userId } });
     expect(await left(longAgo)).toBe(true);
-    await repository.forgetAccount(userId);
+    // a deletion that fails is tried again; one that works is done once
+    await expect(repository.closeLeft(userId, month, async () => { throw new Error('no'); })).rejects.toThrow('no');
+    expect(await left()).toBe(true);
+    expect(await repository.closeLeft(userId, month, async () => {})).toBe(true);
+    expect(await repository.closeLeft(userId, month, async () => {})).toBe(false);
     expect(await left()).toBe(false);
     // an account that existed before is never one of these
     const friend = await person();
@@ -207,6 +211,46 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     await repository.pause(org, true);
     expect([(await emailed()).includes(userId), await paused()]).toEqual([false, true]);
     expect(await emailed()).toContain(owner);
+  });
+
+  it('never deletes an account that has just joined again, nor joins one being deleted', async () => {
+    const longAgo = new Date(Date.now() - 31 * DAY);
+    const month = new Date(Date.now() - 30 * DAY);
+    const leftOne = async () => {
+      const one = await invite();
+      const { userId } = await repository.accept(one, NEW);
+      users.push(userId);
+      await db.userOrganization.deleteMany({ where: { userId } });
+      expect(await repository.leftSince(month, longAgo)).toContain(userId);
+      return { userId, again: await invite(one.email) };
+    };
+    const close = (id: string) => vi.fn(() => db.user.update({ where: { id }, data: { deletedAt: new Date() } }));
+
+    // joined after the list was read
+    const joined = await leftOne();
+    await repository.accept(joined.again, { userId: joined.userId });
+    const never = close(joined.userId);
+    expect(await repository.closeLeft(joined.userId, month, never)).toBe(false);
+    expect(never).not.toHaveBeenCalled();
+
+    // back in a business some other way
+    const added = await leftOne();
+    await db.userOrganization.create({ data: { organizationId: org, userId: added.userId } });
+    await expect(repository.closeLeft(added.userId, month, never)).rejects.toThrow();
+    expect(never).not.toHaveBeenCalled();
+
+    // pressed Join while the deletion was running
+    const late = await leftOne();
+    let joining: Promise<unknown> | undefined;
+    const slow = close(late.userId);
+    await repositories[0].closeLeft(late.userId, month, async () => {
+      joining = repositories[1].accept(late.again, { userId: late.userId }).catch((err) => err);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await slow();
+    });
+    expect(await joining).toBeInstanceOf(InviteGone);
+    expect(await membership(late.userId)).toEqual([]);
+    expect((await repository.waiting(org)).some((row) => row.id === late.again.id)).toBe(true);
   });
 
   it('forgets an unanswered invitation, never who joined', async () => {

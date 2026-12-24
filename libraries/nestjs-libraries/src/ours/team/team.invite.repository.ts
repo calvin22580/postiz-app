@@ -138,7 +138,7 @@ export class TeamInviteRepository {
         select: { role: true },
       });
       if (!mayInvite(inviter?.role, role)) throw new InviteGone();
-      const userId = 'userId' in joining ? joining.userId : await this.createUser(tx, email, joining);
+      const userId = 'userId' in joining ? await this.keepUser(tx, joining.userId) : await this.createUser(tx, email, joining);
       const member = await tx.userOrganization.findFirst({ where: { organizationId, userId }, select: { id: true } });
       if (!member) {
         // as upstream does when someone joins: nothing allowed on an earlier
@@ -149,6 +149,15 @@ export class TeamInviteRepository {
       }
       return { userId };
     });
+  }
+
+  // Joining again stops the account being deleted (closeLeft). The write waits
+  // for a deletion already under way, so the read after it sees the result.
+  private async keepUser(tx: Prisma.TransactionClient, userId: string) {
+    await tx.oursInvitedAccount.updateMany({ where: { userId }, data: { leftAt: null } });
+    const user = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: { id: true } });
+    if (!user) throw new InviteGone();
+    return userId;
   }
 
   // The link reached this address, so it is proved, as a sign-up code proves
@@ -213,7 +222,17 @@ export class TeamInviteRepository {
     return left.map((row) => row.userId);
   }
 
-  async forgetAccount(userId: string) {
-    await this._accounts.model.oursInvitedAccount.deleteMany({ where: { userId } });
+  // Runs the deletion while holding the account's row, so nobody can join with
+  // it meanwhile (keepUser), and only if it is still in no business. If the
+  // deletion fails the row stays, for the next check.
+  async closeLeft(userId: string, before: Date, close: () => Promise<unknown>) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.oursInvitedAccount.deleteMany({ where: { userId, leftAt: { lt: before } } });
+      if (count !== 1) return false;
+      const member = await tx.userOrganization.findFirst({ where: { userId, organization: { deletedAt: null } }, select: { id: true } });
+      if (member) throw new Error('In a business again.');
+      await close();
+      return true;
+    }, { timeout: 30_000 });
   }
 }
