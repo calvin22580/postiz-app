@@ -64,14 +64,17 @@ export const SecondaryButton: FC<{
   disabled?: boolean;
   testId?: string;
   ref?: Ref<HTMLButtonElement>;
+  // the id of the question the button answers, read with its name
+  describedBy?: string;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children, ref }) => (
+}> = ({ onClick, disabled, testId, children, ref, describedBy }) => (
   <button
     ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
     data-testid={testId}
+    aria-describedby={describedBy}
     className={clsx(
       'min-h-[38px] py-[6px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',
       disabled && 'opacity-60'
@@ -86,14 +89,17 @@ export const PrimarySmallButton: FC<{
   disabled?: boolean;
   testId?: string;
   ref?: Ref<HTMLButtonElement>;
+  // the id of the question the button answers, read with its name
+  describedBy?: string;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children, ref }) => (
+}> = ({ onClick, disabled, testId, children, ref, describedBy }) => (
   <button
     ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
     data-testid={testId}
+    aria-describedby={describedBy}
     className={clsx(
       'min-h-[38px] py-[6px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600] [overflow-wrap:anywhere]',
       disabled && 'opacity-60'

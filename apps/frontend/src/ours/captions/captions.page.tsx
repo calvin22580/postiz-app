@@ -5,7 +5,7 @@
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
 // until they approve it: on a Sandbox channel, or with OURS_REAL_CHANNEL_POSTS
 // on, on the business's own channel for each platform.
-import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FC, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSWRConfig } from 'swr';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
@@ -647,6 +647,23 @@ const ApproveAll: FC<{
   const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0).length;
   const { progress } = batch;
 
+  // QA R22-004: the question takes focus when it appears, so a keyboard or
+  // screen reader user hears how many posts go where before answering. Cancel
+  // hands focus back to "Approve all".
+  const questionId = useId();
+  const question = useRef<HTMLSpanElement>(null);
+  const approveAll = useRef<HTMLButtonElement>(null);
+  const backToApprove = useRef(false);
+  const asking = confirming !== null;
+  useEffect(() => {
+    if (asking) {
+      question.current?.focus();
+    } else if (backToApprove.current) {
+      backToApprove.current = false;
+      approveAll.current?.focus();
+    }
+  }, [asking]);
+
   const run = async () => {
     const confirmed = current.current;
     if (!confirmed || confirmed.running || batch.busy || confirming !== plan || hold.current.held) return;
@@ -726,7 +743,7 @@ const ApproveAll: FC<{
     <div className="flex flex-col gap-[10px]">
       {!batch.busy && waiting.length > 0 && (confirming ? (
         <div className="flex flex-wrap items-center gap-[10px]" data-testid="captions-approve-all-confirm">
-          <span className="text-[14px]">
+          <span className="text-[14px] outline-none" id={questionId} ref={question} tabIndex={-1}>
             Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
             {real && ' Posts on your own accounts will be published for real at the times shown.'}
             {toCheck > 0 &&
@@ -734,14 +751,15 @@ const ApproveAll: FC<{
             {leftOut > 0 &&
               ` ${leftOut} ${leftOut === 1 ? 'post has' : 'posts have'} nowhere to go yet and will keep waiting.`}
           </span>
-          <PrimarySmallButton testId="captions-approve-all-yes" onClick={run}>
+          <PrimarySmallButton testId="captions-approve-all-yes" onClick={run} describedBy={questionId}>
             Yes, approve {waiting.length === 1 ? 'it' : 'all'}
           </PrimarySmallButton>
-          <SecondaryButton onClick={() => setConfirming(null)}>Cancel</SecondaryButton>
+          <SecondaryButton onClick={() => { backToApprove.current = true; setConfirming(null); }}>Cancel</SecondaryButton>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-[10px]">
           <PrimarySmallButton
+            ref={approveAll}
             testId="captions-approve-all"
             disabled={held}
             onClick={() => { if (!hold.current.held) setConfirming(plan); }}

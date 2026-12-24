@@ -582,6 +582,22 @@ describe('CaptionsPage channel and manual draft states', () => {
 
   // QA R11-003: a brand kit saved on this page redraws the pictures at once,
   // before the posts' versions reload
+  // QA R22-004: focus fell to the page, and Tab reached "Yes, approve all"
+  // without the count or the destination
+  it('focuses the "Approve all" question, reads it with Yes, and hands focus back on Cancel', () => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    const question = document.activeElement as HTMLElement;
+    expect(question.textContent).toMatch(/^Schedule 2 posts on .+\?/);
+    expect(screen.getByTestId('captions-approve-all-yes').getAttribute('aria-describedby')).toBe(question.id);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(screen.getByTestId('captions-approve-all'));
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
   it('closes an open "Approve all" confirmation when the brand kit changes', () => {
     const kit = { colour: '#123456', chosen: true, hasLogo: false, updatedAt: '2026-12-01T09:00:00Z' };
     mocks.brandKit.mockReturnValue({ data: kit });
