@@ -483,4 +483,37 @@ describe('using the forms', () => {
     expect(submit.className).not.toContain('pointer-events-none');
     expect(document.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe(values.email);
   });
+
+  // QA R22-001: the errors were static text, neither announced nor tied to their fields
+  it('announces the sign-up errors and ties each to its field', async () => {
+    act(() => view.render(withVars(SignUp, signInVars({ FRONTEND_URL: hosted }))));
+    const email = document.querySelector<HTMLInputElement>('input[name="email"]')!;
+    expect(email.hasAttribute('aria-invalid')).toBe(false);
+    expect(email.hasAttribute('aria-describedby')).toBe(false);
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    await vi.waitFor(() => expect(email.getAttribute('aria-invalid')).toBe('true'));
+    for (const name of ['email', 'password', 'company']) {
+      const field = document.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      const message = document.getElementById(field.getAttribute('aria-describedby')!)!;
+      expect(message.getAttribute('aria-live')).toBe('polite');
+      expect(message.textContent!.trim()).not.toBe('');
+    }
+    expect(mock.fetch).not.toHaveBeenCalled();
+  });
+
+  it('announces a refused sign-in under Email while focus stays on the button', async () => {
+    mock.fetch.mockResolvedValue({ status: 400, text: async () => 'Invalid user name or password' });
+    act(() => view.render(withVars(Login, signInVars({ FRONTEND_URL: hosted }))));
+    await act(async () => {
+      type('email', 'owner@example.invalid');
+      type('password', crypto.randomUUID());
+    });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    const email = document.querySelector<HTMLInputElement>('input[name="email"]')!;
+    await vi.waitFor(() => expect(email.getAttribute('aria-invalid')).toBe('true'));
+    const message = document.getElementById(email.getAttribute('aria-describedby')!)!;
+    expect(message.getAttribute('aria-live')).toBe('polite');
+    expect(message.textContent).toBe('Invalid user name or password');
+    expect(document.querySelector('input[name="password"]')!.hasAttribute('aria-invalid')).toBe(false);
+  });
 });

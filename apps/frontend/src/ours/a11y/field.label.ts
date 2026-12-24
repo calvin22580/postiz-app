@@ -29,3 +29,27 @@ export const fieldLabelProps = (id: string, label: unknown, own: Own = {}) => {
 
 export const useFieldLabel = (label: unknown, own: Own = {}) =>
   fieldLabelProps(useId(), label, own);
+
+// OURS (2026-12-24): the error under upstream's Input is announced when it
+// appears and read with the field it belongs to (QA R22-001). Sign-up and
+// sign-in show their refusals there ("Invalid user name or password" under
+// Email), and focus often stays on the button, so the message is read out
+// when it appears.
+// The field is marked invalid and described by the message only while one
+// shows; a screen's own aria-describedby or aria-invalid still wins.
+export const fieldErrorProps = (id: string, error: unknown) => {
+  const shown = typeof error === 'string' ? error.trim() !== '' : !!error;
+  return {
+    // spread on the div that shows the error: a live region from the start,
+    // so its text is read out when it appears (an empty line under every
+    // field, so no role="alert" that other alerts on the page are mistaken for)
+    message: { id, 'aria-live': 'polite' as const },
+    // spread on the input, before the screen's own props
+    field: shown
+      ? { 'aria-invalid': true as const, 'aria-describedby': id }
+      : {},
+  };
+};
+
+export const useFieldError = (error: unknown) =>
+  fieldErrorProps(useId(), error);

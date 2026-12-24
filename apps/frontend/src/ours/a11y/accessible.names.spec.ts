@@ -36,7 +36,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
 import { Input } from '@gitroom/react/form/input';
 import { Select } from '@gitroom/react/form/select';
 import { Textarea } from '@gitroom/react/form/textarea';
-import { fieldLabelProps } from './field.label';
+import { fieldErrorProps, fieldLabelProps } from './field.label';
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
 
 // a calendar card's own button, named by its text, not one of its hover
@@ -108,6 +108,13 @@ describe('shared form fields (R05-001)', () => {
     expect(fieldLabelProps('x', 'Title')).toEqual({ label: { id: 'x' }, field: { 'aria-labelledby': 'x' } });
     expect(fieldLabelProps('x', '  ')).toEqual({ label: {}, field: {} });
     expect(fieldLabelProps('x', 'Title', { 'aria-labelledby': 'y' })).toEqual({ label: {}, field: {} });
+  });
+
+  // QA R22-001
+  it('marks a field invalid and described by its error only while one shows', () => {
+    expect(fieldErrorProps('e', 'Required')).toEqual({ message: { id: 'e', 'aria-live': 'polite' }, field: { 'aria-invalid': true, 'aria-describedby': 'e' } });
+    expect(fieldErrorProps('e', undefined)).toEqual({ message: { id: 'e', 'aria-live': 'polite' }, field: {} });
+    expect(fieldErrorProps('e', ' ').field).toEqual({});
   });
 
   it('names the Sandbox channel name field, shown beside its hint', () => {
