@@ -441,7 +441,9 @@ Each read fetches the customer from Autumn with its saved cards and invoices
 and refreshes the local copy; when Autumn can't be reached it shows the saved
 copy, marked out of date, and offers no changes. A workspace still `pending`
 is set up there and then. Only admins (the same rule as before) see the card
-(brand and last four digits) and invoices, and only they can change anything:
+(brand and last four digits) and invoices. Autumn goes on calling a
+refunded invoice paid, so the list goes by its `refunded_amount`: "Refunded",
+or "Partly refunded" with how much. Only admins can change anything:
 
 | The plan is | The screen offers | Which calls Autumn's |
 | --- | --- | --- |

@@ -352,6 +352,24 @@ describe('Autumn plan screen', () => {
     expect(location.href).toBe('');
   });
 
+  // OURS (2026-12-25)
+  it('says when a paid invoice was refunded, in full or in part', async () => {
+    const invoice = (id: string, extra: object) => ({ id, date: '2026-12-19', minor: 2900, currency: 'GBP', status: 'paid', url: null, ...extra });
+    request.mockResolvedValueOnce(reply(plan({
+      status: 'none', trialUsed: true, trialOffer: null,
+      invoices: [
+        invoice('in_4', { refund: { minor: 2900, full: true } }), invoice('in_3', { refund: { minor: 935, full: false } }),
+        // nothing refunded, and an answer from before the server knew
+        invoice('in_2', { refund: null }), invoice('in_1', {}),
+      ],
+    })));
+    mount();
+    const rows = Array.from((await screen.findByTestId('plan-invoices')).querySelectorAll('li')).map(text);
+    expect(rows).toEqual(['19/12/2026£29Refunded', '19/12/2026£29Partly refunded (£9.35)', '19/12/2026£29Paid', '19/12/2026£29Paid']);
+    // it was paid for once, so the plan ended rather than never started
+    expect(text(document.body)).toContain('Your Standard plan has ended.');
+  });
+
   it('lists invoices for admins and never sends anyone to a page that is not https', async () => {
     request.mockResolvedValueOnce(reply(plan({
       status: 'active', paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },

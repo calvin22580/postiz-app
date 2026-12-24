@@ -151,7 +151,11 @@ export interface AutumnPlan {
   // the payment method Standard would be charged to, sent back with "start"
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
-  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+  invoices: {
+    id: string; date: string; minor: number; currency: string; status: string; url: string | null;
+    // given back on a paid one: all of it, or part
+    refund?: { minor: number; full: boolean } | null;
+  }[];
   // Stripe's page to go to next
   redirect?: string;
 }
