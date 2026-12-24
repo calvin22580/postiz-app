@@ -214,6 +214,7 @@ export const updates = [
     date: '23/12/2026',
     iso: '2026-12-23',
     title: 'Guides for 49 trades and professions',
+    photo: 'surveyors-2',
     bodyHtml:
       'Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.',
   },
@@ -222,6 +223,7 @@ export const updates = [
     iso: '2026-12-23',
     anchor: 'channels',
     title: 'Bluesky, WordPress and Listmonk are open',
+    icons: ['bluesky', 'wordpress', 'listmonk'],
     bodyHtml:
       'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
@@ -236,6 +238,7 @@ export const updates = [
     date: '11/12/2026',
     iso: '2026-12-11',
     title: 'Discord is open',
+    icons: ['discord'],
     bodyHtml:
       'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
@@ -244,6 +247,7 @@ export const updates = [
     iso: '2026-12-11',
     anchor: 'tumblr',
     title: 'Tumblr is open',
+    icons: ['tumblr'],
     bodyHtml:
       'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
@@ -259,6 +263,7 @@ export const updates = [
     date: '10/12/2026',
     iso: '2026-12-10',
     title: 'Facebook and Instagram are open',
+    icons: ['facebook', 'instagram'],
     bodyHtml:
       'Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
@@ -266,6 +271,7 @@ export const updates = [
     date: '27/11/2026',
     iso: '2026-11-27',
     title: 'Free guides for six trades',
+    photo: 'hair',
     bodyHtml:
       'We have published <a href="/social-media-for/">guides for restaurants and cafés, hair and beauty salons, tradespeople, estate agents, accountants and dental practices</a>: what to post, the UK dates worth planning around, and the advertising rules that apply, each with a link to its source.',
   },

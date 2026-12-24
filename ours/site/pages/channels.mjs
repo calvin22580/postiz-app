@@ -121,51 +121,71 @@ export const examples = {
   },
 };
 
-export function channelPage(platform, esc, accountsPath, more) {
+const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
   const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools } = example;
+  const others = available.filter(other => other !== platform);
+  const mark = (of, size) => `<img src="/platforms/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
+  // One drawing of the app for each step, with this page's example in it.
+  const drawings = [
+    `<div class="connect">${[platform, ...others.slice(0, 2)].map((p, i) => `<p>${mark(p.icon, 32)}<span>${esc(examples[p.icon].name)}</span><b${i ? '' : ' class="on"'}>${i ? 'Connect' : 'Connected'}</b></p>`).join('')}</div>`,
+    `<div class="compose"><p>${mark(icon, 24)}<b>${esc(business)}</b></p>${photo ? `<img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="">` : ''}<p>${esc(post)}</p></div>`,
+    `<div class="pick"><p><b>February 2027</b></p><div>${DAY.map((day, i) => `<span${i === 2 ? ' class="on"' : ''}><small>${day}</small>${i + 1}</span>`).join('')}</div><p><span class="time">12:00</span><b class="go">Schedule</b></p></div>`,
+  ];
   return {
     path: channelPath(platform),
     name,
     parents: [['Connected accounts', accountsPath]],
     title: title + ' | Kanosena',
     description,
-    heroContent: `<div class="channel-intro">
-        <div>
-          <h1>${heading}</h1>
-          <p class="lede">${esc(intro)}</p>
-        </div>
-        <figure class="post-example">
-          <figcaption><img src="/platforms/${icon}.png" width="32" height="32" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
-          <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
-          <blockquote>${subject ? `
-            <strong>${esc(subject)}</strong>` : ''}
-            <p>${esc(post)}</p>${tags ? `
-            <small>Tags · ${esc(tags)}</small>` : ''}
-          </blockquote>
-        </figure>
-        <div class="ctas">
-          <a class="btn btn-butter" href="/?example=${icon}#try">Plan this post in the demo</a>
-          <a href="#steps">How to schedule</a>
-        </div>
+    heroContent: `<h1>${heading}</h1>
+      <p class="lede">${esc(intro)}</p>
+      <div class="ctas">
+        <a class="btn btn-butter" href="/?example=${icon}#try">Plan this post in the demo</a>
+        <a href="#steps">How to schedule</a>
       </div>`,
-    body: `<section id="steps" class="wrap">
-    <div class="section-head">
-      <h2>${esc(guide)}</h2>
-      <p>New to Kanosena? <a href="/#pricing">${more}</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+    panel: `<figure class="single post-example">
+        <figcaption><img src="/platforms/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
+        <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
+        <blockquote>${subject ? `
+          <strong>${esc(subject)}</strong>` : ''}
+          <p>${esc(post)}</p>${tags ? `
+          <small>Tags · ${esc(tags)}</small>` : ''}
+        </blockquote>
+      </figure>`,
+    body: `<section id="steps">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>${esc(guide)}</h2>
+        <p>New to Kanosena? <a href="/#pricing">${more}</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+      </div>
+      <ol class="ideas drawn" role="list">
+        ${steps.map(([label, text], i) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p><div aria-hidden="true">${drawings[i]}</div></li>`).join('\n        ')}
+      </ol>
+      <p class="fine">Simplified drawings of Kanosena, with a made-up business.</p>
     </div>
-    <ol class="ideas" role="list">
-      ${steps.map(([label, text]) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p></li>`).join('\n      ')}
-    </ol>
   </section>
 
-  <section id="draft" class="wrap narrow prose">
-    <h2>Before you schedule</h2>
-    <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
-    <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-    <p>Only need Facebook and Instagram? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
+  <section id="draft" class="band butter">
+    <div class="wrap split">
+      <h2>Before you schedule</h2>
+      <div class="say">
+        <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
+        <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
+        <p>Only need Facebook and Instagram? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
+      </div>
+    </div>
+  </section>
+
+  <section id="others">
+    <div class="wrap">
+      <h2>Other accounts you can connect</h2>
+      <ul class="logos plain">${others.map(p => `<li><a href="${channelPath(p)}">${mark(p.icon, 56)}<span>${esc(examples[p.icon].name)}</span></a></li>`).join('')}</ul>
+    </div>
   </section>`,
   };
 }

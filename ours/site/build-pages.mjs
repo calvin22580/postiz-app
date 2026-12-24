@@ -169,8 +169,7 @@ const REVIEWED = [APP_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH];
 function head({ title, description, path, type = 'article' }) {
   const url = ORIGIN + path;
   const reviewed = REVIEWED.includes(path);
-  const guide = path.startsWith(HUB_PATH) && path !== ROOFERS_PATH;
-  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', guide ? 'guide' : 'pages'];
+  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', ...(path === ROOFERS_PATH ? ['guide', 'pages'] : [path.startsWith(HUB_PATH) ? 'guide' : 'pages'])];
   const prompt = path.startsWith(AI_PATH) ? '\n<link rel="stylesheet" href="/assistants.css">\n<link rel="alternate" type="text/plain" title="Connection prompt" href="' + path + 'prompt.txt">' : '';
   const script = path.startsWith(HUB_PATH) ? 'guide' : prompt || path === ACCOUNTS_PATH ? 'marketing' : '';
   return `<!doctype html>
@@ -500,11 +499,11 @@ const showcasePreviews = () => {
 const connectRows = () => available.slice(0, 5).map(({ icon }, i) =>
   `<li><img src="/platforms/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
 
-const cafe = () => {
+const cafe = (more = 2) => {
   const [week] = exampleWeeks;
   return [
     ...week.posts.map(({ day, time, channel, words, photo }) => ({ at: day + 1, time, channel, words, photo })),
-    ...months[week.slug].slice(0, 2).map(([words, photo], i) => ({ at: 8 + 2 * i, time: ['12:00', '17:00'][i], channel: photo ? 'instagram' : 'facebook', words, photo })),
+    ...months[week.slug].slice(0, more).map(([words, photo], i) => ({ at: [8, 10, 12, 15, 17, 19, 22, 24, 26][i], time: ['12:00', '17:00'][i % 2], channel: photo ? 'instagram' : 'facebook', words, photo })),
   ];
 };
 // February 2027 starts on a Monday, so the days fill four whole weeks.
@@ -568,6 +567,7 @@ function companyPage({
   body,
   parents = [],
   heroContent,
+  panel,
   pageType = 'WebPage',
   pageHeader = siteHeader(),
   pageClosing = siteClosing(),
@@ -604,13 +604,15 @@ ${ld(graph)}
 ${pageHeader}
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero${panel ? ' side' : ''}">
+    <div class="${panel ? 'top' : 'wrap'}">
       ${bc.html}
       ${heroContent ?? `${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>
       ` : ''}<h1>${h1Html}</h1>
-      <p class="lede">${esc(lede)}${path.startsWith(AI_PATH) ? ' <a href="#connect">Setup and permissions</a>' : ''}</p>`}
-    </div>
+      <p class="lede">${esc(lede)}</p>${path.startsWith(AI_PATH) ? `
+      <p class="ctas"><a class="btn" href="#connect">Setup and permissions</a> <a class="btn-line" href="#chat-only">Draft in chat</a></p>` : ''}`}
+    </div>${panel ? `
+    <div class="panel">${panel}</div>` : ''}
   </div>
 
   ${body}
@@ -635,43 +637,51 @@ function aboutPage() {
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
-  const body = `<section id="who">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Who <span class="hl">we are</span></h2>
-        <p>Kanosena is a trading name of ${esc(COMPANY.legalName)}, a UK software company. These details match our entry at Companies House.</p>
-      </div>
-      <div class="year facts"><dl>
-        ${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('\n        ')}
-      </dl></div>
-    </div>
-  </section>
-
-  <section id="what">
-    <div class="wrap narrow prose">
+  const body = `<section id="what">
+    <div class="wrap split">
       <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
-      <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <div class="say">
+        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      </div>
+    </div>
+    <div class="wrap">
+      <ul class="run">
+        ${cafe(9).filter((post) => post.photo).slice(0, 8).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
+      </ul>
+      <p class="fine">Part of a month planned for a made-up café. <a href="/#try">Try the calendar</a> without signing up.</p>
     </div>
   </section>
 
-  <section id="promises">
+  <section id="promises" class="band butter">
     <div class="wrap">
       <div class="section-head">
         <h2>What we <span class="hl">promise</span></h2>
         <p>It’s your business and your name. We built Kanosena around that.</p>
       </div>
-      <ul class="rules">
+      <ul class="helps">
         ${promiseList()}
       </ul>
     </div>
   </section>
 
   <section id="open">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Open about how it works</h2>
-      <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
-      <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+      <div class="say">
+        <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
+        <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap split">
+      <div><h2>Who <span class="hl">we are</span></h2>
+        <p>Kanosena is a trading name of ${esc(COMPANY.legalName)}, a UK software company. These details match our entry at Companies House.</p></div>
+      <dl class="rows">
+        ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n        ')}
+      </dl>
     </div>
   </section>`;
   return companyPage({
@@ -682,42 +692,33 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
+    panel: `<div class="badge">${LOGO('#121212')}</div>`,
     body,
   });
 }
 
-function platformCard(p) {
-  const sticker = p.review
-    ? '<span class="stk wait">Limited until review</span>'
-    : p.limitedAccess
-    ? '<span class="stk wait">Older accounts only</span>'
-    : p.status === 'now'
-      ? '<span class="stk ok">Open to new accounts</span>'
-      : '<span class="stk wait">On the way</span>';
+const logo = (p, size = 48) => p.icon ? `<img src="/platforms/${p.icon}.png" width="${size}" height="${size}" loading="lazy" alt="">` : '';
+const shared = (p) => {
   const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
-  return `<li${p.icon ? ` id="${p.icon}"` : ''}>
-          <div class="acct-top"><h3>${esc(p.name)}</h3>${sticker}</div>${p.note ? `
+  return `<dl><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></dl>`;
+};
+const platformCard = (p) => `<li id="${p.icon}">
+          <div class="acct-top">${logo(p)}<h3>${esc(p.name)}</h3></div>${p.note ? `
           <p class="acct-note">${esc(p.note)}</p>` : ''}
-          <dl><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></dl>${available.includes(p) ? `
-          <a class="route" href="${channelPath(p)}">Scheduling guide for ${esc(p.name)}</a>` : ''}
+          ${shared(p)}
+          <a class="route" href="${channelPath(p)}">Scheduling guide for ${esc(p.name)}</a>
         </li>`;
-}
+// The ones new accounts can't connect fold away, so the page starts with the ones they can.
+const platformRow = (p) => `<details><summary><span>${esc(p.name)}</span><small>${p.review ? 'Limited until review' : p.limitedAccess ? 'Older accounts only' : 'On the way'}</small></summary>
+          <div>${p.note ? `<p>${esc(p.note)}</p>` : ''}${shared(p)}</div></details>`;
 
 function accountsPage() {
   // Fully working platforms first, then those still limited by a review.
   const earlier = platforms.filter((p) => p.limitedAccess).sort((a, b) => Number(!!a.review) - Number(!!b.review));
   const next = platforms.filter((p) => p.status === 'next');
-  const body = `<section id="promises">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Before you connect</h2>
-        <nav aria-label="Account information">${links([['Current accounts', '#now'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}</nav>
-      </div>
-      <ul class="rules">
-        ${promiseList()}
-      </ul>
-    </div>
-  </section>
+  const body = `<nav class="jump" aria-label="Account information"><div class="wrap">
+    ${links([['Accounts you can connect', '#now'], ['Our promises', '#promises'], ['For some older accounts', '#earlier'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}
+  </div></nav>
 
   <section id="now">
     <div class="wrap">
@@ -731,43 +732,52 @@ function accountsPage() {
     </div>
   </section>
 
-  <section id="earlier">
+  <section id="promises" class="band butter">
     <div class="wrap">
-      <div class="section-head">
-        <h2>For some older accounts</h2>
-        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
-      </div>
-      <ul class="accts">
-        ${earlier.map(platformCard).join('\n        ')}
+      <h2>Before you connect</h2>
+      <ul class="helps">
+        ${promiseList()}
       </ul>
+    </div>
+  </section>
+
+  <section id="earlier">
+    <div class="wrap split">
+      <div><h2>For some older accounts</h2>
+        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p></div>
+      <div class="faq">
+        ${earlier.map(platformRow).join('\n        ')}
+      </div>
     </div>
   </section>
 
   <section id="next">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>On <span class="hl">the way</span></h2>
-        <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p>
+    <div class="wrap split">
+      <div><h2>On <span class="hl">the way</span></h2>
+        <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p></div>
+      <div class="faq">
+        ${next.map(platformRow).join('\n        ')}
       </div>
-      <ul class="accts">
-        ${next.map(platformCard).join('\n        ')}
-      </ul>
     </div>
   </section>
 
   <section id="google">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Google and YouTube</h2>
+      <div class="say">
       <p>We use Google data only to manage the Business Profiles and YouTube channels you connect. Kanosena’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
       <p>Kanosena uses YouTube API Services. By connecting a YouTube channel you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> applies to the data YouTube holds.</p>
+      </div>
     </div>
   </section>
 
   <section id="disconnect">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Disconnecting and deleting</h2>
+      <div class="say">
       <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
+      </div>
     </div>
   </section>`;
   return companyPage({
@@ -777,6 +787,7 @@ function accountsPage() {
     description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it and how to disconnect it.',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Schedule on supported connected accounts only. Check which accounts you can connect and what each connection shares.',
+    panel: `<ul class="logos">${available.map((p) => `<li><a href="#${p.icon}">${logo(p, 72).replace(' loading="lazy"', '')}<span>${esc(examples[p.icon].name)}</span></a></li>`).join('')}</ul>`,
     body,
   });
 }
@@ -844,32 +855,34 @@ function appPage() {
   });
 }
 
+const updateId = (u) => `u-${u.iso}${u.anchor ? '-' + u.anchor : ''}`;
 function updatesPage() {
   const body = `<section id="updates">
-    <div class="wrap narrow">
-      <p class="history">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">${access.updates}</a>.</p>
+    <div class="wrap">
       <ol class="updates">
         ${updates
           .map(
-            (u) => `<li id="u-${u.iso}${u.anchor ? '-' + u.anchor : ''}">
+            (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
-          <h2>${esc(u.title)}</h2>
-          <p>${u.bodyHtml}</p>
+          <div><h2>${esc(u.title)}</h2>
+          <p>${u.bodyHtml}</p></div>
+          ${u.icons ? `<p class="icons">${u.icons.map((icon) => logo({ icon }, 56)).join('')}</p>` : u.photo ? `<img class="photo" src="/photos/${u.photo}.webp" width="840" height="600" loading="lazy" alt="">` : ''}
         </li>`,
           )
           .join('\n        ')}
       </ol>
+      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">${access.updates}</a>.</p>
     </div>
   </section>
 
-  <section id="coming">
-    <div class="wrap narrow prose">
+  <section id="coming" class="band">
+    <div class="wrap split">
       <h2>Coming next</h2>
-      <p>${platforms
+      <div class="say"><p>${platforms
         .filter((p) => p.status === 'next')
         .map((p) => esc(p.name))
         .join(', ')
-        .replace(/, ([^,]*)$/, ' and $1')}. There are no dates yet: each one goes live once the platform has approved our app and we have tested it. <a href="${ACCOUNTS_PATH}">What we will do with each one</a>.</p>
+        .replace(/, ([^,]*)$/, ' and $1')}. There are no dates yet: each one goes live once the platform has approved our app and we have tested it. <a href="${ACCOUNTS_PATH}">What we will do with each one</a>.</p></div>
     </div>
   </section>`;
   return companyPage({
@@ -879,6 +892,7 @@ function updatesPage() {
     description: 'What’s new at Kanosena: new platforms, new guides and other changes that matter to the businesses we work with.',
     h1Html: 'What’s <span class="hl">new</span>',
     lede: 'We add a note here whenever something changes that matters to the businesses we work with.',
+    panel: `<ul class="answers latest">${updates.slice(0, 2).map((u) => `<li><a href="#${updateId(u)}"><time datetime="${u.iso}">${esc(u.date)}</time><b>${esc(u.title)}</b></a></li>`).join('')}</ul>`,
     body,
   });
 }
@@ -941,14 +955,12 @@ ${renderFooter(true)}`;
 
 // Reuse the shared guide layout so every example works without scripts.
 function roofersPage() {
-  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<section id="${id}">
-    <div class="wrap narrow prose">
-      <h2>${i + 1}. ${esc(title)}</h2>
-      <blockquote class="example-post"><p id="post-${i + 1}" tabindex="-1">${esc(post)}</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-${i + 1}" aria-label="Copy “${esc(title)}”" hidden>Copy</button><p role="status"></p></div>
-      <p>${esc(note)}</p>
-    </div>
-  </section>`).join('\n\n  ');
+  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<li id="${id}">
+          <h2>${esc(title)}</h2>
+          <blockquote><p id="post-${i + 1}" tabindex="-1">${esc(post)}</p></blockquote>
+          <div class="copy-row"><button data-copy="post-${i + 1}" aria-label="Copy “${esc(title)}”" hidden>Copy</button><p role="status"></p></div>
+          <p>${esc(note)}</p>
+        </li>`).join('\n        ');
 
   return companyPage({
     path: ROOFERS_PATH,
@@ -958,23 +970,34 @@ function roofersPage() {
     description: roofers.description,
     h1Html: '5 Facebook posts for <span class="hl">roofers</span>',
     lede: 'Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.',
-    body: `${examples}
+    panel: `<div class="single">${socialPost({ business: 'Example roofer', channel: 'facebook', when: 'Monday 08:00', photo: 'surveyors-2', alt: 'A brick chimney on a tiled roof', words: roofers.examples[0].post })}</div>`,
+    body: `<section id="posts">
+    <div class="wrap">
+      <ol class="drafts five" role="list">
+        ${examples}
+      </ol>
+    </div>
+  </section>
 
-  <section id="reply">
-    <div class="wrap narrow prose">
-      <h2>What to send back in a private message</h2>
-      <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
-      <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
-      <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+  <section id="reply" class="band butter">
+    <div class="wrap split">
+      <div><h2>What to send back in a private message</h2></div>
+      <div class="say">
+        <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
+        <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
+        <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+      </div>
     </div>
   </section>
 
   <section id="next">
-    <div class="wrap narrow prose">
-      <h2>Turn one roofing job into a week of posts</h2>
-      <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
-      <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
-      <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+    <div class="wrap split">
+      <div><h2>Turn one roofing job into a week of posts</h2></div>
+      <div class="say">
+        <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
+        <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
+        <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+      </div>
     </div>
   </section>`,
   });
@@ -1061,7 +1084,7 @@ write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {
-  const page = channelPage(platform, esc, ACCOUNTS_PATH, access.more);
+  const page = channelPage(platform, esc, ACCOUNTS_PATH, access.more, available);
   write(page.path.slice(1) + 'index.html', companyPage(page));
 }
 write('updates/index.html', updatesPage());
