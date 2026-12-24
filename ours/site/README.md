@@ -35,6 +35,12 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
   comments in `home.html` and `sample-week.html`. The specs build and check both
   (`pages/site.ts`, `pages/access.spec.ts`).
+- **The bigger plans (second part, off).** `LIVE_PLANS` in `build-pages.mjs` is
+  `one` while Standard by the month is all we sell. Change it to `all` when Team,
+  Pro, Ultimate and paying by the year go on sale (`ours/docs/autumn-billing.md`,
+  "Putting them on sale"). To look first, add `--plans all` to the command above.
+  The plans live once, in `TIERS`; the words that differ sit between
+  `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
