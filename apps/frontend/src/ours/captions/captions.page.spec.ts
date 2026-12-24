@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   memory: vi.fn(),
   features: vi.fn(),
   featuresError: vi.fn(),
+  overview: vi.fn(),
   brandKit: vi.fn(() => ({})),
   graphic: vi.fn((_props: { brandVersion: string | null }): null => null),
 }));
@@ -49,7 +50,10 @@ vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
 }));
-vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mocks.features(), error: mocks.featuresError() }) }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
+  usePlanFeatures: () => ({ data: mocks.features(), error: mocks.featuresError() }),
+  usePlanOverview: () => ({ data: mocks.overview() }),
+}));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
@@ -120,6 +124,7 @@ beforeEach(() => {
   mocks.serverFetch.mockReset();
   mocks.brandKit.mockReset().mockReturnValue({});
   mocks.features.mockReset().mockReturnValue({ weeklyPosts: true });
+  mocks.overview.mockReset().mockReturnValue(undefined);
   mocks.featuresError.mockReset();
   mocks.graphic.mockClear();
   mocks.profile.mockReturnValue({
@@ -884,6 +889,18 @@ describe('on a plan without weekly posts', () => {
     show(week);
     expect(screen.getByTestId('captions-not-covered').textContent).toContain('Your plan covers scheduling your own posts');
     expect(screen.getByRole('link', { name: 'Open Calendar' }).getAttribute('href')).toBe('/launches');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  // QA R27-002: a new owner with no plan was told their plan covers scheduling
+  it.each(['ended', 'trial-ended'])('says there is no plan yet and points to Plan and usage (%s)', (status) => {
+    mocks.overview.mockReturnValue({ plan: { status } });
+    show(null);
+    const text = screen.getByTestId('captions-not-covered').textContent!;
+    expect(text).toContain('You don’t have a plan at the moment, so you can’t schedule posts yet.');
+    expect(text).not.toContain('Your plan covers');
+    expect(screen.getByRole('link', { name: 'Open Plan and usage' }).getAttribute('href')).toBe('/plan');
+    expect(screen.queryByRole('link', { name: 'Open Calendar' })).toBeNull();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 

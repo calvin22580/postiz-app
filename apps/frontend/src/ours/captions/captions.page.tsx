@@ -38,7 +38,7 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
-import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
+import { usePlanFeatures, usePlanOverview } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -1218,6 +1218,10 @@ export const CaptionsPage: FC = () => {
   const { data: features, error: featuresError } = usePlanFeatures(viewedOrg);
   const covered = features?.weeklyPosts !== false;
   const planPending = !!viewedOrg && !features && !featuresError;
+  // OURS (2026-12-24): read only. Without a plan nothing can be scheduled
+  // yet, so the page doesn't say the plan covers scheduling (QA R27-002).
+  const { data: overview } = usePlanOverview(viewedOrg);
+  const noPlan = overview?.plan.status === 'ended' || overview?.plan.status === 'trial-ended';
   // The week may recover before the profile. Only a change of business or
   // a failed week read with no retry in flight should prevent this check.
   const canRefreshWeek = !switchedBusiness && (isValidating || !error);
@@ -1352,15 +1356,16 @@ export const CaptionsPage: FC = () => {
         <div className="flex flex-col gap-[10px]" data-testid="captions-not-covered">
           <h1 className="k-display text-[28px] leading-[1.15]">Weekly posts</h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            Your plan covers scheduling your own posts, so we don’t write any
-            for you. You can write and schedule them in Calendar.
+            {noPlan
+              ? 'You don’t have a plan at the moment, so you can’t schedule posts yet. Start your free trial on Plan and usage, then write and schedule your own posts in Calendar. We don’t write weekly posts for you on that plan.'
+              : 'Your plan covers scheduling your own posts, so we don’t write any for you. You can write and schedule them in Calendar.'}
           </p>
         </div>
         <Link
-          href="/launches"
+          href={noPlan ? '/plan' : '/launches'}
           className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
         >
-          Open Calendar
+          {noPlan ? 'Open Plan and usage' : 'Open Calendar'}
         </Link>
       </Shell>
     );
