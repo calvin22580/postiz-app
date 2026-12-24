@@ -279,8 +279,17 @@ they can and always within 14 days:
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
-It isn't offered while a `refund` or `dispute` entry from this plan is open. The days and the request are kept until another plan starts, so a moment
-when Autumn lists no plan can't open a second 14 days.
+Someone who then buys again has the same 14 days on the new plan, from its first
+payment.
+
+It isn't offered while a `refund` entry from this plan is open, or while a
+`dispute` entry noted since this plan started is open, whatever payment that was
+for. A refund they had asked for on an earlier plan isn't from this one, even
+when Stripe tells us about it after the new plan started. That needs the invoice
+in the earlier `refund-asked` entry: without one, the late refund hides the offer
+until a person closes its `refund` entry. The days and the request are kept until
+another plan starts, so a moment when Autumn lists no plan can't open a second
+14 days.
 
 If a week goes by with no full refund recorded and the entry still open, support
 gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
@@ -338,6 +347,8 @@ moves money. Our code never calls `cancel_immediately`.
    open its Standard subscription.
 2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
    the summary shows no refund and no credit before confirming.
+   If the subscription has an unpaid invoice (status "Open"), void it: nobody
+   owes it once the plan has ended, and Plan and usage shows it as "Due" until then.
 3. In Autumn's dashboard (same side), open the customer whose id is the
    workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
    has ended. The plan screen reads Autumn directly, so it then shows no plan.
