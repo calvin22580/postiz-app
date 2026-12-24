@@ -395,6 +395,9 @@ export class AutumnSubscription {
   ) {
     return this.change(organizationId, canManage, (customer, plan) =>
       this.fenced(organizationId, async () => {
+        // before the price is checked: Autumn works out another one while a
+        // declined try's invoice is still open (24/12/2026)
+        await this.dropUnpaid(customer);
         const { quote, when, taken } = await this.quote(organizationId, plan, planId);
         if ((quote.today === null) !== (shown.today === null) || quote.on !== shown.on || taken > (shown.today ?? 0)) {
           throw refused(PRICE_CHANGED);
@@ -403,7 +406,6 @@ export class AutumnSubscription {
         if (quote.today !== null && (method?.key ?? null) !== paysWith) throw refused(CHANGED);
         // as when starting: Autumn might charge one the screen didn't name
         if (quote.today !== null && !method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
-        await this.dropUnpaid(customer);
         const reply = await autumn.move(
           organizationId, planId, when, appUrl('/plan?checkout=success')).catch((e) => {
           throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
