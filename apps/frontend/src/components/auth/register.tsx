@@ -29,6 +29,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import useCookie from 'react-use-cookie';
 import { useAttribution } from '@gitroom/frontend/components/auth/attribution.component';
 import { OursIfGoogleSignIn, OursIfSocialSignIn } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With"
+import { CONNECTION_LOST } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24): what to say when the request got no answer
 const WalletProvider = dynamic(
   () => import('@gitroom/frontend/components/auth/providers/wallet.provider'),
   {
@@ -156,12 +157,10 @@ export function RegisterAfter({
           });
         }
       })
-      .catch((e) => {
+      .catch(() => {
+        setLoading(false); // OURS (2026-12-24): no answer (offline): stop the spinner and say so, the fields stay as typed
         form.setError('email', {
-          message:
-            'General error: ' +
-            e.toString() +
-            '. Please check your browser console.',
+          message: CONNECTION_LOST, // OURS (2026-12-24): instead of "General error: TypeError: Failed to fetch"
         });
       });
   };

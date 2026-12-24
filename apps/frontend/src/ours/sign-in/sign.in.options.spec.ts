@@ -464,4 +464,23 @@ describe('using the forms', () => {
     expect(mock.fetch.mock.calls[0][0]).toBe('/auth/register');
     expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toMatchObject({ ...values, provider: 'LOCAL' });
   });
+
+  // QA R23-001: offline, the button kept spinning and ignored clicks once the
+  // connection came back
+  it.each(screens)('the %s form stops its spinner and says to check the connection when the request gets no answer', async (_name, screen) => {
+    mock.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    act(() => view.render(withVars(screen, signInVars({ FRONTEND_URL: hosted }))));
+    const values: Record<string, string> = { email: 'owner@example.invalid', password: crypto.randomUUID(), company: 'Test business' };
+    await act(async () => {
+      for (const [name, value] of Object.entries(values)) {
+        if (document.querySelector(`input[name="${name}"]`)) type(name, value);
+      }
+    });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Check your connection and try again.'));
+    expect(document.body.textContent).not.toContain('Failed to fetch');
+    const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.className).not.toContain('pointer-events-none');
+    expect(document.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe(values.email);
+  });
 });
