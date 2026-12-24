@@ -5,6 +5,7 @@
 # Build context is the repo root (see wrangler.jsonc). Details: README.md here.
 FROM node:22.24.0-bookworm-slim
 
+# ffmpeg makes the videos of a hands-off month (ours/docs/hands-off-month.md).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     make \
@@ -12,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     nginx \
     redis-server \
+    ffmpeg \
     ca-certificates \
 && rm -rf /var/lib/apt/lists/*
 

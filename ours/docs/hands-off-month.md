@@ -211,8 +211,8 @@ Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model t
 ## Before it can be switched on
 
 - `OURS_REAL_CHANNEL_POSTS=true` goes on with it, or nobody can approve a month onto a real channel.
-- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 20-second video took about 350 MB for ffmpeg and up to 160 MB for Node on 23/12/2026. On one processor a 20-second video took 12 seconds with words only, and 24 with five of the owner's photos. Make one at a time.
+- The container's build installs ffmpeg (`ours/deploy/cloudflare/Dockerfile`), which is 5.1 on Debian 12. Checked on 24/12/2026 with ffmpeg 5.1 held to one processor and 400 MB: a 20-second video took 21 seconds with words only and 37 with five large photos, and ffmpeg never used more than 325 MB. Node needs up to 160 MB more while it draws the cards. One video is made at a time. That image hasn't been built yet (the cloud machine can't reach Debian's packages), so build it, look at its size and play a video on it, before the release.
 - Say in the privacy policy that owners' photos go to Anthropic to be described, before both this and photos are on.
-- The Standard plan has no photo touch-up allowance yet, and "Your photos" needs one (see "Photo touch-ups" in `ours/README.md`).
+- Photos need `OURS_PHOTO_EDITS=true` too. A plan without touch-ups can still add photos for its months; it is never offered a touch-up.
 - Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
 - Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.
