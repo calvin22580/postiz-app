@@ -108,19 +108,22 @@ const started = (customerId: string) => z.object({
 });
 
 // OURS (2026-12-24): what a move to another plan would cost today, in major
-// units, as Autumn quotes it.
+// units, as Autumn quotes it, and the payment after that.
 const quoted = (customerId: string) => z.object({
   customer_id: z.literal(customerId), currency: z.string().regex(/^[a-z]{3}$/i), total: z.number().finite(),
+  next_cycle: z.object({ starts_at: z.number().int(), total: z.number().finite() }).nullish(),
 });
+type MoveWhen = 'now' | 'year' | 'later';
 // now: the rest of the period is paid for at the new price today, less what
-// was paid for it at the old one, and the period stays as it is. later: the
-// new plan starts, and is paid for, when the period ends.
+// was paid for it at the old one, and the period stays as it is. year: a
+// year starts and is paid for today, less the rest of the month they had paid
+// for. later: the new plan starts, and is paid for, when the period ends.
 // free_trial null: a move never starts another free trial.
-const moving = (customerId: string, planId: string, when: 'now' | 'later'): object => ({
+const moving = (customerId: string, planId: string, when: MoveWhen): object => ({
   customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', free_trial: null,
-  ...(when === 'now'
-    ? { plan_schedule: 'immediate', proration_behavior: 'prorate_immediately' }
-    : { plan_schedule: 'end_of_cycle' }),
+  ...(when === 'later'
+    ? { plan_schedule: 'end_of_cycle' }
+    : { plan_schedule: 'immediate', proration_behavior: 'prorate_immediately', ...(when === 'year' && { billing_cycle_anchor: 'now' }) }),
 });
 
 const accepted = z.object({}).passthrough();
@@ -233,11 +236,11 @@ export const autumn = {
   },
 
   // OURS (2026-12-24): moving to another plan. Changes nothing.
-  quoteMove(customerId: string, planId: string, when: 'now' | 'later') {
+  quoteMove(customerId: string, planId: string, when: MoveWhen) {
     return call('billing.preview_attach', moving(customerId, planId, when), quoted(customerId));
   },
 
-  move(customerId: string, planId: string, when: 'now' | 'later', successUrl: string) {
+  move(customerId: string, planId: string, when: MoveWhen, successUrl: string) {
     return call('billing.attach', {
       ...moving(customerId, planId, when), success_url: successUrl,
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },

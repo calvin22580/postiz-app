@@ -12,7 +12,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, EARLY_REMINDER_DAYS, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planPage, PlanSection, priceOf, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT } from './countries';
-import { biggerPlansOnSale, isMoveUp, offerOf, Offer } from './offers';
+import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
 
 dayjs.extend(utc);
@@ -166,12 +166,14 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date):
     const from = before.planId ? offerOf(before.planId) : null;
     const same = from?.plan === offer.plan;
     // not a move back that a person made for them (autumn-billing.md)
-    const paidToday = !!from && before.nextPlanId !== plan.planId && isMoveUp(from, offer);
+    const today = !!from && before.nextPlanId !== plan.planId;
     return {
       subject: same ? `You now pay for ${name} by the ${offer.interval}` : `You’re now on ${name}`,
       lines: [
         `${same ? `You’ve changed from paying for ${name} by the ${from!.interval} to paying by the ${offer.interval}` : `You’ve moved ${from ? `from ${from.plan.name} ` : ''}to ${name}, paid by the ${offer.interval}`}. It includes up to ${limits.channels} connected channels.`,
-        ...(!paidToday ? [] : [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`]),
+        ...(today && isMoveUp(from!, offer) ? [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`] : []),
+        // its 14 days are in an email of their own (paidNotice)
+        ...(today && startsYear(from!, offer) ? ['You paid for the year today, less the rest of the month you’d already paid for.'] : []),
         charged(offer, plan.periodEnd),
       ],
       action: 'See or cancel your plan on Plan and usage:',

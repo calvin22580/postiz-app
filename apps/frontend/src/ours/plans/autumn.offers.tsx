@@ -180,7 +180,7 @@ export const ChangePlan: FC<{
                 {moving
                   ? 'Saving…'
                   : taken
-                    ? `Move to ${to.name} and pay ${taken} today${pays ? ` with ${pays}` : ''}`
+                    ? `${same ? 'Change to paying yearly' : `Move to ${to.name}`} and pay ${to.interval === data.interval ? '' : 'up to '}${taken} today${pays ? ` with ${pays}` : ''}`
                     : `${same ? `Pay for ${to.name} ${PAID[to.interval]}` : `Move to ${to.name}`}${move.on ? ` ${same ? 'from' : 'on'} ${formatDate(move.on)}` : ''}`}
               </Button>
             )}

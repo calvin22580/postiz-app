@@ -163,8 +163,7 @@ and one 8 to 5 days before. The rules ask for two when a plan renews for 12 mont
 or more. `earlyReminder` works out the first and `earlyReminderFor` holds the
 payment it has been sent for. A booked move to another plan is reminded about like
 any payment, at the new plan's price: twice when that one is paid by the year. Booked
-too late for a reminder, the email that confirms it takes that reminder's place. So
-from paying by the month to paying by the year it is always the first of the two.
+too late for a reminder, the email that confirms it takes that reminder's place.
 
 ## Autumn's webhooks
 
@@ -286,12 +285,15 @@ offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 **Nothing is refunded by itself.** The person who gets the email, that day if
 they can and always within 14 days:
 
-1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
-   hasn't been taken yet, void the invoice instead. With no invoice in the entry,
+1. Refunds the amount in the entry in Stripe (the invoice is in the entry too). For
+   a month taken off a year that is only part of the invoice. If it hasn't been taken
+   yet, void the invoice instead. With no invoice in the entry,
    open the workspace in Autumn's dashboard (its id is in the email, "Organisation"),
    go to its Stripe customer from there and take the paid invoice from the day the
    14 days started: the plan's first one, or for a plan paid by the year the one for
-   the year that has just begun. Refund any move up paid for since then too.
+   the year that has just begun. Refund any move up paid for since then too, and
+   what that year's invoice took off for the month before it, from the month's own
+   invoice. The weekly chase stops at the first refund, so check that every part went.
    Two entries for one customer, one without an invoice id, can be the same payment:
    check in Stripe what has already been refunded before refunding again.
 2. Ends the plan there (next section), so they can start again if they want to.
@@ -319,9 +321,15 @@ first and each renewal (Calvin, 24/12/2026: "Full refund for 14 days, every year
 After them nothing is refunded: the plan runs to the end of the year. `paidSince`
 moves `paidFrom` on at each renewal, and once more if that renewal's payment failed
 first, to the day it was paid. A move to a bigger plan inside the 14 days is
-a second payment, with a `refund-asked` entry of its own: refund both. An entry
+a second payment, with a `refund-asked` entry of its own: refund both. So is the month
+before a change to paying by the year. The year cost less by the credit for the rest of
+that month, so the entry for the month's invoice asks for that much of it back: a partial
+refund (`refundable`). Within 14 days of their very first payment too, it asks for all of
+it. Close that entry by hand; one that was sent isn't chased. An entry
 with no amount means Autumn couldn't be reached and they had moved up since paying:
 refund every invoice paid since the first payment or the renewal.
+Those days count from the day that payment's invoice was made. If it first failed and
+was paid later, check whether they are still in them, and refund the whole month if so.
 
 ### Two plans on one customer
 
@@ -553,13 +561,24 @@ happen on another day.
 | The move | When | What is taken |
 | --- | --- | --- |
 | To a bigger plan paid the same way (month to month, year to year) | At once | The difference for the rest of the period, that day, to the card the screen named. The period stays as it is |
-| To a smaller plan, or between monthly and yearly | When the period already paid for ends | Nothing until then, then the new price |
+| To a smaller plan, or from yearly to monthly | When the period already paid for ends | Nothing until then, then the new price |
+| From monthly to yearly, to any plan | At once | The full price of the year, less a credit for the rest of the month they had paid for. A new year starts that day |
 | Any move in the free trial | Refused until the trial has ended | Nothing |
 
 - No moves in the free trial. On Autumn's test side (24/12/2026) booking Pro during a
   trial of Standard ended the trial there and then and opened an invoice for Standard,
   although the preview said 0. The screen says so and offers the other way: cancel,
   then choose another plan when the trial ends.
+- Monthly to yearly (`startsYear` in `offers.ts`) is attached with `billing_cycle_anchor:
+  now`, so Stripe starts a whole year that day. Tried on Autumn's test side on 24/12/2026:
+  Standard £250.90, then £278 on 24/12/2027. Never book one for the end of the month, in
+  the app or by hand: Stripe then keeps the day the monthly plan started, so the first
+  year is cut short (£254.39 for Standard where we say £278).
+- The credit goes down by the minute, so the screen says "up to": what it would cost an
+  hour later (`PRICE_HOLDS`). `move` asks again and never takes more than that; after the
+  hour it shows the new price first. A first year that isn't a whole one at its full
+  price, less a month at most, is refused and logged.
+- A new 14 days for a full refund starts with the year (above).
 - A booked move can be taken back until it happens ("Stay on …"). One move at a
   time. Cancelling takes a booked move back first (`stop` in `client.ts`), then
   sets the plan to end.
@@ -570,8 +589,12 @@ happen on another day.
   the plan is next read, because cancelling takes a booked move back on its way.
 - A price Autumn quotes that makes no sense (below nothing, more than the full
   price, or anything at all for a later move) is refused and logged, never charged.
-- A declined card changes nothing. If the bank wants the owner's approval, Stripe's
-  page opens for it.
+- A declined card, or a bank that wants the owner's approval: Stripe's page opens to pay
+  there, and the plan stays as it was until that is paid. Someone who gives up keeps the
+  plan they had. The invoice stays open but Stripe never tries it again by itself
+  (`auto_advance` is false), and Autumn doesn't call the plan unpaid, although the
+  Stripe subscription says `past_due` until its next payment (seen 24/12/2026). If they
+  ask, void that invoice in Stripe.
 - A move is one agreement, not two: `planStartedAt` stays and `movedAt` is when
   the new plan began. So a move never gives a second free trial, and a move to a
   plan paid by the month never gives a second 14 days.

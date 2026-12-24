@@ -522,9 +522,10 @@ describe('launch wording', () => {
     expect(off).toContain('unless you cancel before the trial ends. We will email you a reminder 8 to 5 days before your first payment, and then before a payment about every six months. If your trial');
     expect(on).toContain('already scheduled, unless you cancel them. This does not apply when we refund only what you paid to move to a bigger plan.');
     expect(on).toContain('Your plan renews automatically each month or each year until you cancel it.');
-    expect(on).toContain('from your first yearly payment, and from each renewal.');
+    expect(on).toContain('from your first yearly payment, and from each renewal. If you were paying by the month before that, we also refund what we took off the year for the rest of that month.');
     expect(on).toContain('not refund the month or year you are in');
     expect(on).toContain('if you pay by the month and ask within 120 days');
+    expect(on).toContain('If you change from paying by the month to paying by the year, that starts straight away too: you pay for the year that day, less the part of the month you have paid for and not used. Any other move happens when the month or year you have paid for ends, and you pay the new price from then. You cannot change plan during a free trial, only once it has ended. You can take back a move that has not happened yet.');
     expect(on).toContain('we will put you back on the plan you had and refund what you paid to move');
     expect(on.match(/any part of a month or year you have paid for/g)).toHaveLength(3);
     // no space lost or doubled where the words change

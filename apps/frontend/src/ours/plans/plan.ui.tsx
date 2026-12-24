@@ -32,7 +32,7 @@ export const Button: FC<{
     onClick={onClick}
     data-testid={testId}
     className={clsx(
-      'h-[40px] px-[16px] rounded-[10px] text-[14px] font-[500] focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2',
+      'min-h-[40px] px-[16px] py-[8px] rounded-[10px] text-[14px] font-[500] focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2',
       primary ? 'bg-btnPrimary text-white' : 'border border-newBorder',
       disabled && 'opacity-60'
     )}

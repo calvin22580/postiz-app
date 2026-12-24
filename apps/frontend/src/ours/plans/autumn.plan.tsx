@@ -257,7 +257,7 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        `Your plan ends now and we refund ${data.refundMinor === null ? 'what you’ve paid' : data.refundMinor !== data.price.minor
+        `Your plan ends now and we refund ${data.refundMinor === null ? 'what you’ve paid' : data.refundMinor !== data.price.minor || data.interval === 'year'
           ? `the ${money(data.refundMinor, data.price.currency, data.pricing.locale)} you’ve paid`
           : `your ${money(data.price.minor, data.price.currency, data.pricing.locale)}${data.pricing.vatRegistered ? ' + VAT' : ''} payment`} in full within 14 days. ` +
           'New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
