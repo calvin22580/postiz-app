@@ -37,8 +37,10 @@ const features = vi.hoisted(() => ({
   value: undefined as { weeklyPosts: boolean; websiteReads: boolean } | undefined,
   error: undefined as Error | undefined,
 }));
+const overview = vi.hoisted(() => ({ value: undefined as { plan: { status: string } } | undefined }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
+  usePlanOverview: () => ({ data: overview.value }),
 }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
@@ -106,6 +108,8 @@ beforeEach(() => {
   currentUser.value = { orgId: 'org-a' };
   features.value = { weeklyPosts: true, websiteReads: true };
   features.error = undefined;
+  overview.value = undefined;
+  sessionStorage.clear();
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
 
@@ -192,6 +196,75 @@ it('keeps what the owner is typing when the plan is known only afterwards', asyn
   view.rerender(page());
   expect(screen.queryByTestId('profile-start')).toBeNull();
   expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('Ferry Lane Bakery');
+});
+
+// QA R27-001: without a plan Save is refused, and Back from Plan and usage
+// found both boxes empty
+describe('without a plan', () => {
+  const refused = () =>
+    jsonResponse({ message: 'You don’t have a plan at the moment. Start one on Plan and usage to schedule posts and connect channels.' }, 403);
+
+  it.each(['ended', 'trial-ended'])('says saving needs a plan before the owner types (%s)', async (status) => {
+    features.value = { weeklyPosts: false, websiteReads: false };
+    overview.value = { plan: { status } };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    renderPage();
+    const notice = await screen.findByTestId('profile-needs-plan');
+    expect(notice.textContent).toContain('Saving your details needs a plan. If you haven’t started your free trial yet');
+    expect(within(notice).getByRole('link', { name: 'Plan and usage' }).getAttribute('href')).toBe('/plan');
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('');
+  });
+
+  it.each(['trial', 'active'])('says nothing about plans on a %s plan', async (status) => {
+    overview.value = { plan: { status } };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    renderPage();
+    await screen.findByTestId('profile-start');
+    expect(screen.queryByTestId('profile-needs-plan')).toBeNull();
+  });
+
+  it('keeps both answers after a refused save, when the owner comes back to the page', async () => {
+    features.value = { weeklyPosts: false, websiteReads: false };
+    overview.value = { plan: { status: 'ended' } };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    request.mockResolvedValueOnce(refused());
+    const first = renderPage();
+    fireEvent.change(await screen.findByLabelText('Business name'), { target: { value: 'Ferry Lane Bakery' } });
+    fireEvent.change(screen.getByLabelText('One thing you do or sell'), { target: { value: 'Sourdough loaves' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+    await screen.findByTestId('profile-owner-error');
+    // off to Plan and usage, then Back: a new page
+    first.unmount();
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    renderPage();
+    expect(((await screen.findByLabelText('Business name')) as HTMLInputElement).value).toBe('Ferry Lane Bakery');
+    expect((screen.getByLabelText('One thing you do or sell') as HTMLInputElement).value).toBe('Sourdough loaves');
+  });
+
+  it('forgets the kept answers once they are saved', async () => {
+    features.value = { weeklyPosts: false, websiteReads: false };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-2', makeProfile())));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Business name'), { target: { value: 'Ferry Lane Bakery' } });
+    fireEvent.change(screen.getByLabelText('One thing you do or sell'), { target: { value: 'Sourdough loaves' } });
+    expect(sessionStorage.getItem('kanosena.profileDraft')).toContain('Ferry Lane Bakery');
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+    await waitFor(() => expect(screen.queryByTestId('profile-owner-form')).toBeNull());
+    expect(sessionStorage.getItem('kanosena.profileDraft')).toBeNull();
+  });
+
+  it('keeps the answers only for the business they were typed for', async () => {
+    features.value = { weeklyPosts: false, websiteReads: false };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    const first = renderPage();
+    fireEvent.change(await screen.findByLabelText('Business name'), { target: { value: 'Ferry Lane Bakery' } });
+    first.unmount();
+    currentUser.value = { orgId: 'org-b' };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b', null)));
+    renderPage();
+    expect(((await screen.findByLabelText('Business name')) as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('business-switch isolation (fail closed)', () => {

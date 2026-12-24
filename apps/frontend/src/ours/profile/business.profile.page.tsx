@@ -26,7 +26,7 @@ import {
   SaveProblemNotice,
 } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
-import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
+import { usePlanFeatures, usePlanOverview } from '@gitroom/frontend/ours/plans/plans.hooks';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 const GROUPS: {
@@ -83,6 +83,47 @@ const hasSavedDetails = (p: BusinessProfile) =>
   Object.values(p.fields).some(
     (field) => field.claims.length > 0 || !!field.ownerEdited
   );
+
+// OURS (2026-12-24): what the owner typed into the two boxes, kept in this
+// tab until it is saved (QA R27-001). Without a plan Save is refused, and the
+// refusal links to Plan and usage; coming back used to find both boxes empty.
+// Only for the business it was typed for.
+const DRAFT_KEY = 'kanosena.profileDraft';
+type OwnerDraft = { businessName: string; service: string };
+export const readOwnerDraft = (orgId: string | undefined): OwnerDraft | null => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
+    return orgId && saved?.orgId === orgId &&
+      typeof saved.businessName === 'string' && typeof saved.service === 'string'
+      ? { businessName: saved.businessName, service: saved.service }
+      : null;
+  } catch {
+    return null;
+  }
+};
+export const keepOwnerDraft = (orgId: string | undefined, draft: OwnerDraft | null) => {
+  try {
+    if (!orgId || !draft || (!draft.businessName && !draft.service)) sessionStorage.removeItem(DRAFT_KEY);
+    else sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ orgId, ...draft }));
+  } catch {
+    // storage may be blocked; the boxes still work
+  }
+};
+
+// OURS (2026-12-24): without a plan the server refuses to save a profile, so
+// say so before the owner types (QA R27-001). The plan's rules stay on the
+// server; this only reads the plan's status.
+const NeedsPlanNotice: FC = () => (
+  <div
+    className="rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px] leading-[1.6]"
+    data-testid="profile-needs-plan"
+  >
+    Saving your details needs a plan. If you haven’t started your free trial
+    yet, start it on{' '}
+    <Link href="/plan" className="underline">Plan and usage</Link> first.
+    Anything you type here is kept while you do.
+  </div>
+);
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
@@ -200,8 +241,11 @@ const OwnerForm: FC<{
   autoFocus?: boolean;
 }> = ({ opened, writes, autoFocus = true }) => {
   const fetch = useFetch();
-  const [businessName, setBusinessName] = useState('');
-  const [service, setService] = useState('');
+  const user = useUser();
+  const orgId = typeof user?.orgId === 'string' ? user.orgId : undefined;
+  const [businessName, setBusinessName] = useState(() => readOwnerDraft(orgId)?.businessName ?? '');
+  const [service, setService] = useState(() => readOwnerDraft(orgId)?.service ?? '');
+  useEffect(() => keepOwnerDraft(orgId, { businessName, service }), [orgId, businessName, service]);
   const [pinned] = useState(opened ?? writes.context);
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -233,7 +277,7 @@ const OwnerForm: FC<{
       return;
     }
     // the saved profile takes over the screen; nothing more is sent for them
-    writes.onSaved(sent, result.saved);
+    if (writes.onSaved(sent, result.saved)) keepOwnerDraft(orgId, null);
   };
 
   return (
@@ -496,7 +540,8 @@ const SetupView: FC<{
   profile: BusinessProfile | null;
   writes: ProfileWrites;
   covers: Covers;
-}> = ({ profile, writes, covers }) => {
+  needsPlan?: boolean;
+}> = ({ profile, writes, covers, needsPlan = false }) => {
   // pinned once when this view opens: even forms expanded later never pick
   // up a background context that arrived afterwards
   const [opened] = useState(writes.context);
@@ -522,6 +567,7 @@ const SetupView: FC<{
           </Link>
         )}
       </div>
+      {needsPlan && <NeedsPlanNotice />}
       {saved && <KeepSaved opened={opened} writes={writes} />}
       {covers.websiteReads && (
         <StartForm
@@ -722,6 +768,9 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   });
   // Waits for the answer first; a failed read hides nothing.
   const { data: features, error: featuresError } = usePlanFeatures(orgId);
+  // OURS (2026-12-24): read only, to say before typing that saving needs a plan
+  const { data: overview } = usePlanOverview(orgId);
+  const needsPlan = overview?.plan.status === 'ended' || overview?.plan.status === 'trial-ended';
   const planPending = !!orgId && !features && !featuresError;
   const covers = {
     weeklyPosts: features?.weeklyPosts !== false,
@@ -872,7 +921,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   const profile = data.profile;
 
   if (!profile || profile.status === 'FAILED') {
-    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} covers={covers} />;
+    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} covers={covers} needsPlan={needsPlan} />;
   }
 
   if (isBuilding(profile)) {
