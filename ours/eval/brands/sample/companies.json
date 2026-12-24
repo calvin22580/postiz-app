@@ -1,0 +1,16 @@
+[
+ {
+  "slug": "pennywhistle-bakes",
+  "name": "Pennywhistle Bakes (fictional)",
+  "website": "https://pennywhistle.example",
+  "industry": "bakery",
+  "size": "small"
+ },
+ {
+  "slug": "copper-lane-plumbing",
+  "name": "Copper Lane Plumbing (fictional)",
+  "website": "https://copperlane.example",
+  "industry": "plumber",
+  "size": "small"
+ }
+]

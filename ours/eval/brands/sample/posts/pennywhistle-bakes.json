@@ -1,0 +1,31 @@
+{
+ "handle": "pennywhistle-bakes.example",
+ "readAt": "2026-12-22T00:00:00.000Z",
+ "past": [],
+ "heldOut": [
+  {
+   "uri": "sample-1",
+   "date": "2026-11-25",
+   "time": "09:10",
+   "text": "Tray one of the custard tarts lasted eleven minutes this morning. Tray two is cooling. No promises."
+  },
+  {
+   "uri": "sample-2",
+   "date": "2026-12-02",
+   "time": "09:10",
+   "text": "Someone asked if our scones are 'cheesy enough'. Madam, we have a cheese budget and we exceed it weekly."
+  },
+  {
+   "uri": "sample-3",
+   "date": "2026-12-09",
+   "time": "09:10",
+   "text": "Snow on the Whitcliffe side so the stall will be late setting up on Saturday. Bread won't be, it's already in."
+  },
+  {
+   "uri": "sample-4",
+   "date": "2026-12-16",
+   "time": "09:10",
+   "text": "The big mixer has been fixed. Thank you to everyone who asked after it as if it were a relative."
+  }
+ ]
+}

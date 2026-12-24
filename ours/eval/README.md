@@ -174,6 +174,49 @@ With the key set, the five touch-ups cost about $0.30 in all. The run fails
 if any touch-up errors, which is how a wrong request shape would show up. Run
 it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
 
+## Against real brands (brands)
+
+<!-- OURS (2026-12-22) -->
+Writes posts for real companies with the app's own pipeline and has them
+marked blind beside the posts those companies published themselves. It answers
+two questions the other sets can't: are our posts as good as a real team's,
+and what is missing when they aren't.
+
+Real companies' names, their posts and posts written in their names are never
+committed: they live in a folder given with `--data`, outside the repository.
+Nothing is published and no company is contacted. `brands/sample` holds two
+made-up firms for checking the plumbing, free:
+
+```
+ours/eval/brands/run.sh sample
+```
+
+A real round, one step at a time (`companies.json` lists `slug`, `name`,
+`website`, `bluesky`, `industry` and `size`, `known` or `small`):
+
+```
+ours/eval/brands/run.sh posts --data DIR
+ours/eval/brands/run.sh read --data DIR
+ANTHROPIC_API_KEY=… ours/eval/brands/run.sh today --data DIR --paid --cap 5 --weeks 2026-12-14
+ANTHROPIC_API_KEY=… ours/eval/brands/run.sh rate --data DIR --paid --batch --cap 10 --sets today --round first
+ours/eval/brands/run.sh report --data DIR --round first
+```
+
+- `posts` reads each company's posts from Bluesky's open public API (accounts that ask for signed-in readers only are left alone). Posts from the weeks compared (`--from`, `--to`) go in `heldOut` and must never reach a writer; older ones go in `past` and may teach the voice. Never add a site that has to be scraped.
+- `read` uses the app's crawler, so robots.txt is respected.
+- `today` is the live system: extractor, writer, UK dates and hard rules. Other versions put their posts in `sets/<version>/<slug>.json` in the same shape and are marked with `--sets`.
+- `today --version week-2` keeps a changed writer's posts apart from the first ones, and `--voice` also shows the writer the company's older posts, as if its owner had connected a channel and let us read them.
+- `today --facts DIR` adds facts the profile doesn't hold (`DIR/<slug>.json`: learned from the rest of the website, or a note from the owner; `source`, `quote`, `statedOn`, `trueUntil` and `otherValue` are used when present), and `--profiles DIR` reads the websites again into another folder, to try a changed reader.
+- `today --lessons "Write as I, not we."` puts words in the brand memory, to see whether the writer follows the owner over its own taste.
+- `today --channels linkedin,x,threads` writes for those channels instead, to see what the hard rules drop there. Only Bluesky posts are marked.
+- `rate` asks one question a call, in shuffled order, with posts for the wrong company, bland filler and a planted made-up claim mixed in. If those don't come out badly, don't trust the round. The judges (`--judges`) must not be the model that wrote the posts. An answer that was declined or cut short is `unscored`, never a low mark.
+- `--repeat 3` asks each question three times, in a new order each time, and `--versus older` also sets our versions side by side (`sets/older/`).
+- `report` shows well-known brands and small firms apart: Claude already knows the famous ones.
+- `--cap` is the most the folder may ever spend, in US dollars, counted from `spend.jsonl`. `--batch` halves the price of the marking and usually takes under an hour. A step that stops carries on where it left off.
+
+Claude marking Claude can lean its own way, so a person should mark a blind
+sample too before the figures are used for a decision.
+
 ## Photo requests ("Ask for a change")
 
 `photo-requests/sets/first/cases.json` holds 50 changes owners might type: 15
