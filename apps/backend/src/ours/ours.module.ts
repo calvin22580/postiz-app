@@ -36,6 +36,9 @@ import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
 import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
 import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
 import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
+import { UnfinishedChannelController } from '@gitroom/backend/ours/unfinished.channel.controller';
+import { UnfinishedChannelService } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.service';
+import { UnfinishedChannelRepository } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -102,6 +105,7 @@ const authenticatedController = [
   FirstWeekController,
   PhotosController,
   TeamInvitesController,
+  UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -179,6 +183,8 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    UnfinishedChannelService,
+    UnfinishedChannelRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
