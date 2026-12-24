@@ -17,7 +17,7 @@ import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/f
 import WalletProvider from '@gitroom/frontend/components/auth/providers/wallet.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { OursIfGoogleSignIn, OursIfSocialSignIn, OursSignUpLabel, OursSignUpLink } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With", early access while sign-up is closed
-import { CONNECTION_LOST } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24): what to say when the request got no answer
+import { CONNECTION_LOST, unusableAnswer } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24): what to say when the request got no usable answer
 type Inputs = {
   email: string;
   password: string;
@@ -56,7 +56,7 @@ export function Login() {
         provider: 'LOCAL',
       }),
     }).catch(() => null); // OURS (2026-12-24): no answer (offline)
-    if (!login) { setLoading(false); form.setError('email', { message: CONNECTION_LOST }); return; } // OURS (2026-12-24): stop the spinner and say so, the fields stay as typed
+    const problem = unusableAnswer(login); if (!login || problem) { setLoading(false); form.setError('email', { message: problem || CONNECTION_LOST }); return; } // OURS (2026-12-24): offline or an answer that isn't the form's (a 503 during a release): stop the spinner and say so, the fields stay as typed
     if (login.status === 400) {
       const errorMessage = await login.text();
       if (errorMessage === 'User is not activated') {

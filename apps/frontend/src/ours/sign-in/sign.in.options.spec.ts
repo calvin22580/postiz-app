@@ -467,8 +467,13 @@ describe('using the forms', () => {
 
   // QA R23-001: offline, the button kept spinning and ignored clicks once the
   // connection came back
-  it.each(screens)('the %s form stops its spinner and says to check the connection when the request gets no answer', async (_name, screen) => {
-    mock.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
+  // and a 503 while a release starts kept the sign-in spinner going too
+  const failures: [string, () => void, string][] = [
+    ['no answer', () => mock.fetch.mockRejectedValue(new TypeError('Failed to fetch')), 'Check your connection and try again.'],
+    ['a 503 holding page', () => mock.fetch.mockResolvedValue(new Response('<html>Back in a moment</html>', { status: 503 })), 'Please try again in a moment.'],
+  ];
+  it.each(screens.flatMap(([name, screen]) => failures.map(([kind, fail, message]) => [name, kind, screen, fail, message] as const)))('the %s form stops its spinner and says what to do after %s', async (_name, _kind, screen, fail, message) => {
+    fail();
     act(() => view.render(withVars(screen, signInVars({ FRONTEND_URL: hosted }))));
     const values: Record<string, string> = { email: 'owner@example.invalid', password: crypto.randomUUID(), company: 'Test business' };
     await act(async () => {
@@ -477,8 +482,9 @@ describe('using the forms', () => {
       }
     });
     await act(async () => { document.querySelector('form')!.requestSubmit(); });
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Check your connection and try again.'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain(message));
     expect(document.body.textContent).not.toContain('Failed to fetch');
+    expect(document.body.textContent).not.toContain('Back in a moment');
     const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(submit.className).not.toContain('pointer-events-none');
     expect(document.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe(values.email);
