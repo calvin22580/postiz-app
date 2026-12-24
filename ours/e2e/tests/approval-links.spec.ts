@@ -34,7 +34,12 @@ test('someone without an account approves a post by a link, and only by saying y
     const share = page.getByTestId('share-for-approval');
     await share.getByTestId('share-open').click();
     await share.getByTestId('share-name').fill('Sam from the café');
-    await expect(share.getByTestId('share-summary')).toContainText('the 12 posts waiting for Sandbox · Harbour Lane');
+    // nothing is chosen for them
+    await expect(share.getByTestId('share-make')).toBeDisabled();
+    await share.getByTestId('share-all').click();
+    await share.getByTestId('share-post').last().getByRole('checkbox').uncheck();
+    await expect(share.getByTestId('share-summary')).toContainText('without asking you again');
+    await expect(share.getByTestId('share-make')).toHaveText('Let them approve these 11 posts');
     await share.screenshot({ path: 'test-results/approval-links-make.png' });
     await share.getByTestId('share-make').click();
     const url = await share.getByTestId('share-url').inputValue();
@@ -64,8 +69,8 @@ test('someone without an account approves a post by a link, and only by saying y
     await visitor.getByTestId('entry-code').fill(code.toLowerCase());
     await visitor.getByTestId('entry-open').click();
     const posts = visitor.getByTestId('shared-post');
-    await expect(posts).toHaveCount(12);
-    await expect(visitor.getByTestId('shared-summary')).toContainText('12 posts are waiting for you');
+    await expect(posts).toHaveCount(11);
+    await expect(visitor.getByTestId('shared-summary')).toContainText('11 posts are waiting for you');
     // the business's own time, wherever the phone is
     await expect(posts.first()).toContainText(/Monday \d{2}\/\d{2}\/\d{4} at 08:30/);
     await expect(posts.first().locator('img')).toBeVisible();
@@ -95,8 +100,24 @@ test('someone without an account approves a post by a link, and only by saying y
     await posts.first().getByTestId('shared-approve').click();
     await posts.first().getByTestId('shared-yes').click();
     await expect(posts.first().getByRole('alert')).toContainText('changed after you opened it');
-    await expect(posts.first().getByTestId('shared-text')).toHaveText('Fresh rolls from 9am.');
     expect(await approved()).toBe(0);
+    // nor can they approve the new words, or read them, until the owner shares them
+    await expect(posts.first()).toHaveAttribute('data-state', 'changed');
+    await expect(posts.first().getByTestId('shared-text')).toHaveCount(0);
+    await expect(posts.first().getByTestId('shared-approve')).toHaveCount(0);
+    await posts.first().screenshot({ path: 'test-results/approval-links-changed.png' });
+    await page.reload();
+    const again = page.getByTestId('approval-changed');
+    await expect(again).toContainText('Fresh rolls from 9am.');
+    await share.screenshot({ path: 'test-results/approval-links-share-again.png' });
+    await again.getByTestId('approval-share-again').click();
+    await expect(again).toHaveCount(0);
+    expect(await approved()).toBe(0);
+    await visitor.reload();
+    await visitor.getByTestId('entry-name').fill('Sam Lee');
+    await visitor.getByTestId('entry-code').fill(code);
+    await visitor.getByTestId('entry-open').click();
+    await expect(posts.first().getByTestId('shared-text')).toHaveText('Fresh rolls from 9am.');
 
     // now a yes to what is on screen
     await expect(posts.first().locator('img')).toBeVisible();

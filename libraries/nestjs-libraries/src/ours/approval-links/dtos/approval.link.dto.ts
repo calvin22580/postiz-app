@@ -47,14 +47,9 @@ export class ApprovalLinkDto {
   organizationId: string;
 }
 
-export class CreateApprovalLinkDto extends ApprovalLinkDto {
-  // who it is for, as the owner knows them
-  @Transform(trimmed)
-  @IsString({ message: WHO })
-  @MinLength(1, { message: WHO })
-  @MaxLength(NAME_LENGTH, { message: WHO })
-  name: string;
-
+// The exact posts the owner chose, as they saw them. Also sent on its own, to
+// share posts again that changed since.
+export class SharePostsDto extends ApprovalLinkDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
@@ -62,6 +57,15 @@ export class CreateApprovalLinkDto extends ApprovalLinkDto {
   @ValidateNested({ each: true })
   @Type(() => SharedPostDto)
   posts: SharedPostDto[];
+}
+
+export class CreateApprovalLinkDto extends SharePostsDto {
+  // who it is for, as the owner knows them
+  @Transform(trimmed)
+  @IsString({ message: WHO })
+  @MinLength(1, { message: WHO })
+  @MaxLength(NAME_LENGTH, { message: WHO })
+  name: string;
 }
 
 // The person with the link. approval.link.middleware.ts has already checked

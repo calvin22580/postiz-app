@@ -25,6 +25,16 @@ const working = () => ({
   wrongCodes: { lt: MAX_WRONG_CODES },
 });
 
+// A post on a link: where it goes, and the version the owner shared.
+export type SharedAs = {
+  draftId: string;
+  integrationId: string;
+  choice: string | null;
+  choiceName: string | null;
+  sharedVersion: string;
+  sharedPhoto: number | null;
+};
+
 @Injectable()
 export class ApprovalLinkRepository {
   constructor(
@@ -44,7 +54,7 @@ export class ApprovalLinkRepository {
   create(
     orgId: string,
     link: Omit<Prisma.OursApprovalLinkCreateManyInput, 'organizationId'> & { id: string },
-    posts: { draftId: string; integrationId: string; choice: string | null; choiceName: string | null }[]
+    posts: SharedAs[]
   ) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.organization.updateMany({ where: { id: orgId, deletedAt: null }, data: { deletedAt: null } });
@@ -70,6 +80,14 @@ export class ApprovalLinkRepository {
     return this._posts.model.oursApprovalLinkPost.findMany({
       where: { organizationId: orgId, linkId: { in: linkIds } },
     });
+  }
+
+  async shareAgain(orgId: string, linkId: string, posts: SharedAs[]) {
+    await this._transaction.model.$transaction(
+      posts.map(({ draftId, ...data }) =>
+        this._posts.model.oursApprovalLinkPost.updateMany({ where: { organizationId: orgId, linkId, draftId }, data })
+      )
+    );
   }
 
   async stop(orgId: string, id: string) {

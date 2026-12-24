@@ -19,6 +19,7 @@ const NAME = String.raw`\s*[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]*`;
 const NOT_NOW = 'We couldn’t schedule this post, so it isn’t approved. Please tell the person who sent you the link.';
 // the answer may have arrived, so this never says it didn't
 const UNSURE = 'We couldn’t check whether that went through. Check your internet connection, then open the link again to see.';
+const CHANGED = 'This post changed after you opened it, so your answer wasn’t sent.';
 const TOO_LATE = 'Your request wasn’t sent, because this post has been approved already. Please tell the person who sent you the link.';
 const field =
   'min-h-[44px] w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[16px] outline-none focus:border-btnPrimary';
@@ -109,7 +110,7 @@ const PostCard: FC<{
       }
       const text =
         res.status === 409
-          ? 'This post changed after you opened it. This is the latest version. Check it, then answer again.'
+          ? CHANGED
           : res.status === 408 || res.status >= 500
           ? UNSURE
           : res.status === 402
@@ -150,20 +151,22 @@ const PostCard: FC<{
           <span className="text-[14px] text-textItemBlur">{post.when}</span>
         </div>
         <span className={clsx('k-sticker', post.state === 'approved' ? 'k-sticker-ok' : post.state === 'closed' ? 'k-sticker-off' : 'k-sticker-wait')}>
-          {post.state === 'approved' ? 'Approved' : post.state === 'closed' ? 'Not going out' : 'Waiting for you'}
+          {post.state === 'approved' ? 'Approved' : post.state === 'closed' ? 'Not going out' : post.state === 'changed' ? 'Being changed' : 'Waiting for you'}
         </span>
       </div>
       <Picture entry={entry} post={post} />
-      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[16px] leading-[1.6]" data-testid="shared-text">
-        {post.text}
-      </p>
+      {post.text !== null && (
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[16px] leading-[1.6]" data-testid="shared-text">
+          {post.text}
+        </p>
+      )}
       {post.state === 'waiting' && post.checkFirst.length > 0 && (
         <p className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[14px] leading-[1.5]">
           Check before approving: {describeDetails(post.checkFirst)}{' '}
           {post.checkFirst.length === 1 ? 'isn’t' : 'aren’t'} in the business’s details. That’s fine if it’s true.
         </p>
       )}
-      {changeAsked && post.state === 'waiting' && (
+      {changeAsked && (post.state === 'waiting' || post.state === 'changed') && (
         <div className="rounded-[8px] border border-newBorder px-[12px] py-[8px] text-[14px] leading-[1.5]" data-testid="shared-change">
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
             {changeAsked.by} asked for a change: “{changeAsked.note}”
@@ -174,6 +177,12 @@ const PostCard: FC<{
         </div>
       )}
       <div role="status" className="empty:hidden">
+        {post.state === 'changed' && (
+          <p className="text-[14px] leading-[1.5]" data-testid="shared-being-changed">
+            This post has been changed since it was shared with you. You can approve it once the person who sent the
+            link has shared the new version. Open the link again later to see it.
+          </p>
+        )}
         {post.state === 'approved' && (
           <p className="text-[14px]" data-testid="shared-approved">
             {post.answer?.kind === 'APPROVED' && post.answer.by ? `Approved by ${post.answer.by}. ` : 'Approved. '}
@@ -182,6 +191,7 @@ const PostCard: FC<{
               : post.sent
               ? 'It has gone out.'
               : 'It goes out by itself at the time above.'}
+            {post.edited && ' The business has changed the words since it was approved.'}
           </p>
         )}
       </div>

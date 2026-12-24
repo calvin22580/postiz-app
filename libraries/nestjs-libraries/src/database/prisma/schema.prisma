@@ -3125,6 +3125,10 @@ model OursApprovalLinkPost {
   // board), and its name there, to show the person what they say yes to
   choice         String?
   choiceName     String?
+  // the post and its photo as the owner last shared them. Changed since, it
+  // can't be approved by the link until the owner shares it again.
+  sharedVersion  String
+  sharedPhoto    Int?
   answer         OursApprovalAnswer?
   // the name they typed, what they asked for, and the version they saw
   answeredBy     String?

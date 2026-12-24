@@ -1,7 +1,8 @@
 // OURS (2026-12-24): approving a week's posts by a link, for someone without
 // an account (ours/docs/approval-links.md). The owner picks the posts, their
 // channels and the person. The link shows those posts and nothing else, and
-// only with its code. Approving goes through CaptionService.approve, as in
+// only with its code. A post that changes can't be approved by the link until
+// the owner shares it again. Approving goes through CaptionService.approve, as in
 // the app: the same checks, the same plan, and only the version they saw.
 import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
@@ -21,9 +22,9 @@ import {
   approvalLinksOn, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, MAX_WRONG_CODES,
 } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import {
-  ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto,
+  ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, SharedPostDto, SharePostsDto,
 } from '@gitroom/nestjs-libraries/ours/approval-links/dtos/approval.link.dto';
-import { ApprovalLinkRepository } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.repository';
+import { ApprovalLinkRepository, type SharedAs } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.repository';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -33,12 +34,13 @@ type Caption = Week['captions'][number];
 
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was changed. Reload this page first.';
-const CHANGED_SINCE_SEEN = 'A post changed after you opened this page, so no link was made. Check your posts, then try again.';
+const CHANGED_SINCE_SEEN = 'A post changed after you opened this page, so nothing was shared. Check your posts, then try again.';
 // The same words whether a link never existed, ran out or was switched off
 const ENDED = 'This link doesn’t work any more. Ask the person who sent it for a new one.';
 const NOT_SCHEDULED =
   'We couldn’t schedule this post, so it isn’t approved. Please tell the person who sent you the link.';
 
+const CHANGED = 'This post has changed since you opened it. Check it again first.';
 // The answer may have been taken: never say that it wasn't
 const UNSURE = 'We couldn’t check whether this post was scheduled. Open the link again to see.';
 
@@ -54,6 +56,23 @@ const cleanCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const waiting = (caption: Caption, minLeadMs: number) =>
   caption.status === OursCaptionStatus.PENDING_APPROVAL &&
   new Date(caption.scheduledFor).getTime() > Date.now() + minLeadMs;
+
+const photoOf = (caption: Caption) => caption.graphic.photo?.version ?? null;
+// exactly as the owner shared it: its words, picture, channel and time
+const asShared = (caption: Caption, post: OursApprovalLinkPost) =>
+  caption.version === post.sharedVersion && photoOf(caption) === post.sharedPhoto;
+// the owner hasn't shared what it says now (approving a post ends this)
+const unshared = (caption: Caption, post: OursApprovalLinkPost) =>
+  caption.status !== OursCaptionStatus.APPROVED && !asShared(caption, post);
+
+const stateOf = (link: Pick<OursApprovalLink, 'stoppedAt' | 'wrongCodes' | 'expiresAt'>) =>
+  link.stoppedAt
+    ? ('stopped' as const)
+    : link.wrongCodes >= MAX_WRONG_CODES
+    ? ('locked' as const)
+    : link.expiresAt.getTime() <= Date.now()
+    ? ('ended' as const)
+    : ('working' as const);
 
 const platformLabel = (key: string) => CAPTION_PLATFORMS.find((p) => p.key === key)?.label || key;
 
@@ -85,16 +104,18 @@ export class ApprovalLinkService {
         createdAt: link.createdAt,
         expiresAt: link.expiresAt,
         openedAt: link.openedAt,
-        state: link.stoppedAt
-          ? ('stopped' as const)
-          : link.wrongCodes >= MAX_WRONG_CODES
-          ? ('locked' as const)
-          : link.expiresAt.getTime() <= Date.now()
-          ? ('ended' as const)
-          : ('working' as const),
+        state: stateOf(link),
         posts: posts
           .filter((post) => post.linkId === link.id && captions.has(post.draftId))
-          .map((post) => ({ id: post.draftId, answer: this.answerOf(post, captions.get(post.draftId)!) })),
+          .map((post) => {
+            const caption = captions.get(post.draftId)!;
+            return {
+              id: post.draftId,
+              // it waits for the owner to share it again
+              changed: waiting(caption, week.minLeadMs) && unshared(caption, post),
+              answer: this.answerOf(post, caption),
+            };
+          }),
       })),
     };
   }
@@ -102,39 +123,10 @@ export class ApprovalLinkService {
   // The token and code are shown this once: only their hashes are kept.
   async create(orgId: string, canManage: boolean, userId: string, body: CreateApprovalLinkDto) {
     this.assertOwner(orgId, canManage, body.organizationId);
-    const [{ week }, { channels }] = await Promise.all([
-      this._captionService.getWeek(orgId),
-      this._captionService.getChannels(orgId),
-    ]);
-    if (!week || new Set(body.posts.map((post) => post.id)).size !== body.posts.length) {
-      throw changedSinceSeen(CHANGED_SINCE_SEEN);
-    }
+    const { week, posts, lastAt } = await this.toShare(orgId, body.posts);
     if ((await this._repository.countWorking(orgId, week.id)) >= MAX_LINKS) {
       throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
     }
-    const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
-    const times: number[] = [];
-    const posts = body.posts.map((post) => {
-      const caption = captions.get(post.id);
-      // only what the owner has just looked at, and could approve themselves
-      if (
-        !caption || !waiting(caption, week.minLeadMs) || caption.version !== post.version ||
-        (caption.graphic.photo?.version ?? null) !== (post.photoVersion ?? null)
-      ) {
-        throw changedSinceSeen(CHANGED_SINCE_SEEN);
-      }
-      const channel = channels.find((c) => c.id === post.integrationId);
-      if (!channel || (channel.platform && channel.platform !== caption.platform) || (channel.choose && !post.choice?.trim())) {
-        throw new BadRequestException(`Choose a channel for your ${platformLabel(caption.platform)} posts first.`);
-      }
-      times.push(new Date(caption.scheduledFor).getTime());
-      return {
-        draftId: post.id,
-        integrationId: channel.id,
-        choice: (channel.choose && post.choice?.trim()) || null,
-        choiceName: (channel.choose && post.choiceName?.trim()) || null,
-      };
-    });
     const token = makeSecureId(43);
     const code = makeCode();
     const made = await this._repository.create(
@@ -146,7 +138,7 @@ export class ApprovalLinkService {
         name: body.name,
         tokenHash: hash(token),
         codeHash: codeHash(token, code),
-        expiresAt: new Date(Math.max(...times)),
+        expiresAt: lastAt,
       },
       posts
     );
@@ -158,6 +150,20 @@ export class ApprovalLinkService {
       code: `${code.slice(0, CODE_LENGTH / 2)}-${code.slice(CODE_LENGTH / 2)}`,
       ...(await this.overview(orgId, canManage)),
     };
+  }
+
+  // A post changed since it was shared, and the owner has looked at it again.
+  async shareAgain(orgId: string, canManage: boolean, id: string, body: SharePostsDto) {
+    this.assertOwner(orgId, canManage, body.organizationId);
+    const { week, posts } = await this.toShare(orgId, body.posts);
+    const link = (await this._repository.ofWeek(orgId, week.id)).find((made) => made.id === id);
+    if (!link || stateOf(link) !== 'working') {
+      throw new BadRequestException('This link has stopped working. Make a new one to share these posts.');
+    }
+    const onLink = new Set((await this._repository.postsOf(orgId, [id])).map((post) => post.draftId));
+    if (posts.some((post) => !onLink.has(post.draftId))) throw changedSinceSeen(CHANGED_SINCE_SEEN);
+    await this._repository.shareAgain(orgId, id, posts);
+    return this.overview(orgId, canManage);
   }
 
   async stop(orgId: string, canManage: boolean, id: string, shownOrgId: string) {
@@ -204,6 +210,13 @@ export class ApprovalLinkService {
         const choiceName = channelId === post.integrationId && post.choiceName;
         // approved, then deleted, put back to a draft or failed in the calendar
         const pulled = !!calendar && (calendar.deleted || calendar.state === 'DRAFT' || calendar.state === 'ERROR');
+        const state =
+          caption.status === OursCaptionStatus.APPROVED
+            ? pulled ? ('closed' as const) : ('approved' as const)
+            : !waiting(caption, week!.minLeadMs) || !channel
+            ? ('closed' as const)
+            : asShared(caption, post) ? ('waiting' as const) : ('changed' as const);
+        const hidden = unshared(caption, post);
         return {
           id: caption.id,
           version: caption.version,
@@ -213,17 +226,14 @@ export class ApprovalLinkService {
           test: calendar?.sandbox ?? (channel ? !channel.platform : false),
           sent: calendar?.state === 'PUBLISHED',
           when: this.when(calendar?.publishDate ?? caption.scheduledFor, week!.timezone),
-          text: calendar?.edited ? calendar.text : caption.text,
+          text: hidden ? null : calendar?.edited ? calendar.text : caption.text,
+          // the owner changed the words in the calendar after it was approved
+          edited: !!calendar?.edited,
           // the picture itself comes from picture() until the post has its own
-          picture: caption.graphic.path || !!(caption.graphic.photo || caption.graphic.layout),
-          photoVersion: caption.graphic.photo?.version ?? null,
-          checkFirst: caption.notInProfile,
-          state:
-            caption.status === OursCaptionStatus.APPROVED
-              ? pulled ? ('closed' as const) : ('approved' as const)
-              : waiting(caption, week!.minLeadMs) && channel
-              ? ('waiting' as const)
-              : ('closed' as const),
+          picture: !hidden && (caption.graphic.path || !!(caption.graphic.photo || caption.graphic.layout)),
+          photoVersion: photoOf(caption),
+          checkFirst: hidden ? [] : caption.notInProfile,
+          state,
           answer: this.answerOf(post, caption),
         };
       }),
@@ -231,12 +241,16 @@ export class ApprovalLinkService {
   }
 
   async picture(link: OursApprovalLink, id: string) {
-    await this.sharedPost(link, id);
+    const { caption, post } = await this.sharedPost(link, id);
+    if (unshared(caption, post)) throw changedSinceSeen(CHANGED);
     return this._captionService.getGraphic(link.organizationId, id);
   }
 
   async approve(link: OursApprovalLink, businessName: string, body: ApproveSharedDto) {
     const { caption, post, week } = await this.sharedPost(link, body.id);
+    // The version the owner shared, the one this person saw and (checked again
+    // as it is approved) the post as it is now are all the same one.
+    if (body.version !== post.sharedVersion || (body.photoVersion ?? null) !== post.sharedPhoto) throw changedSinceSeen(CHANGED);
     const wasWaiting = caption.status === OursCaptionStatus.PENDING_APPROVAL;
     try {
       await this._captionService.approve(
@@ -276,8 +290,8 @@ export class ApprovalLinkService {
 
   async askForChange(link: OursApprovalLink, businessName: string, body: AskForChangeDto) {
     const { caption, post, week } = await this.sharedPost(link, body.id);
-    if (!waiting(caption, week.minLeadMs) || caption.version !== body.version) {
-      throw changedSinceSeen('This post has changed since you opened it. Check the latest version first.');
+    if (!waiting(caption, week.minLeadMs) || !asShared(caption, post) || caption.version !== body.version) {
+      throw changedSinceSeen(CHANGED);
     }
     await this._repository.answer(link.organizationId, link.id, post.draftId, {
       answer: OursApprovalAnswer.CHANGE,
@@ -295,6 +309,41 @@ export class ApprovalLinkService {
       throw new ConflictException({ statusCode: 409, message: BUSINESS_SWITCHED, businessSwitched: true });
     }
     if (!canManage) throw new ForbiddenException('Only the owner or an admin can share posts for approval.');
+  }
+
+  // The posts the owner chose, exactly as they saw them on the screen.
+  private async toShare(orgId: string, seen: SharedPostDto[]) {
+    const [{ week }, { channels }] = await Promise.all([
+      this._captionService.getWeek(orgId),
+      this._captionService.getChannels(orgId),
+    ]);
+    if (!week || new Set(seen.map((post) => post.id)).size !== seen.length) throw changedSinceSeen(CHANGED_SINCE_SEEN);
+    const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
+    const times: number[] = [];
+    const posts = seen.map((post): SharedAs => {
+      const caption = captions.get(post.id);
+      // only what the owner has just looked at, and could approve themselves
+      if (
+        !caption || !waiting(caption, week.minLeadMs) || caption.version !== post.version ||
+        photoOf(caption) !== (post.photoVersion ?? null)
+      ) {
+        throw changedSinceSeen(CHANGED_SINCE_SEEN);
+      }
+      const channel = channels.find((c) => c.id === post.integrationId);
+      if (!channel || (channel.platform && channel.platform !== caption.platform) || (channel.choose && !post.choice?.trim())) {
+        throw new BadRequestException(`Choose a channel for your ${platformLabel(caption.platform)} posts first.`);
+      }
+      times.push(new Date(caption.scheduledFor).getTime());
+      return {
+        draftId: post.id,
+        integrationId: channel.id,
+        choice: (channel.choose && post.choice?.trim()) || null,
+        choiceName: (channel.choose && post.choiceName?.trim()) || null,
+        sharedVersion: post.version,
+        sharedPhoto: post.photoVersion ?? null,
+      };
+    });
+    return { week, posts, lastAt: new Date(Math.max(...times)) };
   }
 
   // The link's posts that the weekly screen still has. A week written since

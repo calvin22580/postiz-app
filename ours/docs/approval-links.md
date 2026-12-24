@@ -4,7 +4,7 @@ Lets an owner send a client, partner or manager a private link to the week's wai
 
 ## What people see
 
-1. **The owner**, on the weekly posts screen, "Ask someone else to approve": types who it's for and makes a link. The link and its code are shown once. Below, each link says whether it has been opened, how many posts were approved, and what the person asked to change. "Switch off" stops a link straight away.
+1. **The owner**, on the weekly posts screen, "Ask someone else to approve": types who it's for, ticks the posts that person may approve (none is ticked for them) and makes a link. The button says how many, and the line above it says that a yes publishes without asking the owner again. The link and its code are shown once. Below, each link says whether it has been opened, how many posts were approved, what the person asked to change, and which posts changed since they were shared, with "Share the new version". "Switch off" stops a link straight away.
 2. **The person with the link**, on `/p/approve`: types their name and the code, then sees the posts on that link: picture, words, channel and time. **Approve** asks "Publish this on … on …?" and only "Yes, approve it" approves. **Ask for a change** sends a note.
 3. **The owner again**: a notification in the app for each answer (no email), and the notes beside the link.
 
@@ -14,10 +14,12 @@ Lets an owner send a client, partner or manager a private link to the week's wai
 - **Two things are needed**, sent apart: a link nobody can guess (43 random characters) and an 8-character code. Ten wrong codes stop the link for good. The table keeps only hashes, and the code's hash needs the token, so a copy of the table opens nothing.
 - **The token is after the `#`**, so browsers don't send it to any server when the page opens. After that it goes in the body of each request, never in an address, so it isn't in our logs. Sentry isn't set up on the live site. If it ever is, it can keep request bodies: leave these addresses out of it first.
 - **A post at a time, with a question first**, naming the channel and time. The button waits until the picture has loaded.
-- **Only what they saw.** Approving goes through `CaptionService.approve`, the same call as the app's own button: the version shown is sent back, and a post changed since (words, picture, brand kit) is shown again instead of approved. The plan's limits apply too, by the same policy on the route.
+- **Only what the owner shared.** The link keeps the version of each post the owner ticked. Any change afterwards (words, picture, brand kit, by anyone, the owner included) means it can't be approved by the link, and the person can't read the new words, until the owner or an admin shares the new version.
+- **Only what they saw.** Approving goes through `CaptionService.approve`, the same call as the app's own button: the version shown is sent back, and a post changed since is refused. The plan's limits apply too, by the same policy on the route.
 - **Only the posts on the link**, on the channels the owner chose when making it. Nothing else about the business can be read. A rejected post, or a week that has been replaced, disappears from the link.
 - **It ends by itself** when the last of its posts is due, when it is switched off, and when the person who made it leaves the team, closes their account or stops being an admin. Every dead link gives the same answer.
-- **The owner decides who.** Only an owner or admin can make a link. Making one is their approval for that person to say yes on their behalf, and the screen says that approved posts are published.
+- **The owner decides who, and for which posts.** Only an owner or admin can make a link. Making one is their approval for that person to say yes to those exact posts on their behalf. The owner isn't asked again when that person says yes: they get a notification, and can still delete the post in Calendar before its time. We can't check that the person is who they say: whoever has both the link and the code can answer, under any name.
+- **After a yes, Calendar works as it does for any approved post.** Someone in the team can still edit it there, and the edited post goes out without asking the person with the link again. Their page says the words have changed.
 
 When the plan or a channel refuses a post, the visitor is told only that it couldn't be scheduled. The owner gets the notification, unless upstream's own plan check (`STRIPE_PUBLISHABLE_KEY`, which we don't set) stops it before it reaches our code. If something fails after a post is scheduled, nobody is told it wasn't: we look again first.
 

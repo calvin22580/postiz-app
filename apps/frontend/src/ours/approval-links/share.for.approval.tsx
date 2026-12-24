@@ -15,6 +15,23 @@ import { type ApprovalLink, useApprovalLinks } from '@gitroom/frontend/ours/appr
 const NAME_MAX = 60;
 const ENDED = { stopped: 'Switched off', locked: 'Stopped after too many wrong codes', ended: 'Finished' };
 
+// A post that could be approved now, and where it would go
+interface Ready {
+  caption: Caption;
+  to: Destination;
+}
+const placeOf = (to: Destination) => [to.channelName, to.choiceName].filter(Boolean).join(', ');
+// a tick is for the post as it is on the screen: a change takes it off
+const tickOf = ({ id, version }: Caption) => `${id} ${version}`;
+const asSeen = ({ caption, to }: Ready) => ({
+  id: caption.id,
+  version: caption.version,
+  photoVersion: caption.graphic.photo?.version ?? null,
+  integrationId: to.channelId,
+  choice: to.choice,
+  choiceName: to.choiceName,
+});
+
 // Shown this once: the server keeps neither.
 export interface MadeLink {
   weekId: string;
@@ -56,12 +73,27 @@ const CopyLine: FC<{ label: string; value: string; testId: string }> = ({ label,
   );
 };
 
+// Which post it is: its day, platform, where it goes, and how it starts
+const PostLine: FC<{ caption: Caption; to: Destination }> = ({ caption, to }) => (
+  <span className="flex min-w-0 flex-col">
+    <span className="font-[600]">
+      {newDayjs(caption.scheduledFor).format('dddd DD/MM [at] HH:mm')}, {PLATFORMS[caption.platform].label}, to {placeOf(to)}
+    </span>
+    <span className="line-clamp-2 text-textItemBlur [overflow-wrap:anywhere]">{caption.text}</span>
+  </span>
+);
+
 const LinkRow: FC<{
   link: ApprovalLink;
   captions: Map<string, Caption>;
   stopping: boolean;
   onStop: () => void;
-}> = ({ link, captions, stopping, onStop }) => {
+  // posts changed since they were shared, as they are on this screen now
+  changed: Ready[];
+  sharing: boolean;
+  disabled: boolean;
+  onShareAgain: () => void;
+}> = ({ link, captions, stopping, onStop, changed, sharing, disabled, onShareAgain }) => {
   const count = (kind: 'APPROVED' | 'CHANGE') => link.posts.filter((p) => p.answer?.kind === kind).length;
   const approved = count('APPROVED');
   const answers = [
@@ -87,6 +119,21 @@ const LinkRow: FC<{
           </SecondaryButton>
         )}
       </div>
+      {link.state === 'working' && changed.length > 0 && (
+        <div className="flex flex-col items-start gap-[10px] rounded-[8px] border border-newBorder p-[12px] text-[14px] leading-[1.5]" data-testid="approval-changed">
+          <p>
+            {changed.length === 1 ? 'This post has' : 'These posts have'} changed since you shared{' '}
+            {changed.length === 1 ? 'it' : 'them'}, so {link.name} can’t approve {changed.length === 1 ? 'it' : 'them'} until
+            you share the new {changed.length === 1 ? 'version' : 'versions'}.
+          </p>
+          <ul className="flex flex-col gap-[8px]">
+            {changed.map(({ caption, to }) => <li key={caption.id}><PostLine caption={caption} to={to} /></li>)}
+          </ul>
+          <SecondaryButton testId="approval-share-again" onClick={onShareAgain} disabled={disabled || sharing}>
+            {sharing ? 'Sharing…' : `Share the new ${changed.length === 1 ? 'version' : 'versions'}`}
+          </SecondaryButton>
+        </div>
+      )}
       {link.posts.some((p) => p.answer?.kind === 'CHANGE') && (
         <ul className="flex flex-col gap-[8px]">
           {link.posts.map(({ id, answer }) => {
@@ -127,6 +174,7 @@ export const ShareForApproval: FC<{
   const { data, error, mutate } = useApprovalLinks();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
+  const [ticks, setTicks] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -141,6 +189,15 @@ export const ShareForApproval: FC<{
     if (behind) onChanged().catch(() => setProblem('Some posts have been approved. Reload this page to see them.'));
   }, [behind]);
 
+  // an edit on this screen can leave a shared post behind its new version
+  const versions = week.captions.map(tickOf).join();
+  const shownVersions = useRef(versions);
+  useEffect(() => {
+    if (shownVersions.current === versions) return;
+    shownVersions.current = versions;
+    void mutate();
+  }, [versions, mutate]);
+
   if (error && !data && !made) {
     return (
       <p className="text-[14px]">
@@ -154,7 +211,7 @@ export const ShareForApproval: FC<{
   if (!data?.on && !made) return null;
   const links = data?.links ?? [];
 
-  const ready = week.captions.flatMap((caption) => {
+  const ready = week.captions.flatMap((caption): Ready[] => {
     const to = destinationFor(caption);
     return caption.status === 'PENDING_APPROVAL' &&
       new Date(caption.scheduledFor).getTime() > Date.now() + week.minLeadMs &&
@@ -162,10 +219,8 @@ export const ShareForApproval: FC<{
       ? [{ caption, to }]
       : [];
   });
-  const real = ready.some(({ to }) => to.real);
-  const channels = Array.from(
-    new Set(ready.map(({ to }) => [to.channelName, to.choiceName].filter(Boolean).join(', ')))
-  );
+  const chosen = ready.filter(({ caption }) => ticks.includes(tickOf(caption)));
+  const real = Array.from(new Set(chosen.filter(({ to }) => to.real).map(({ to }) => placeOf(to))));
   if (!ready.length && !links.length && !made) return null;
 
   const send = async (doing: string, path: string, body: object, failed: string) => {
@@ -200,20 +255,14 @@ export const ShareForApproval: FC<{
       '/ours/approval-links',
       {
         name: name.trim(),
-        posts: ready.map(({ caption, to }) => ({
-          id: caption.id,
-          version: caption.version,
-          photoVersion: caption.graphic.photo?.version ?? null,
-          integrationId: to.channelId,
-          choice: to.choice,
-          choiceName: to.choiceName,
-        })),
+        posts: chosen.map(asSeen),
       },
       'We couldn’t make the link.'
     );
     if (!answer) return;
     setMade({ weekId: week.id, name: name.trim(), url: answer.url, code: answer.code });
     setName('');
+    setTicks([]);
     setOpen(false);
   };
 
@@ -226,8 +275,8 @@ export const ShareForApproval: FC<{
         <div className="flex max-w-[560px] flex-col gap-[4px]">
           <h2 className="text-[17px] font-[600]">Ask someone else to approve</h2>
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            Send a client or partner a private link to your waiting posts. They can approve each one or ask for a
-            change, without an account.
+            Choose waiting posts and send a client or partner a private link to them. They can approve each one or ask
+            for a change, without an account.
           </p>
         </div>
         {!open && !made && ready.length > 0 && (
@@ -257,19 +306,49 @@ export const ShareForApproval: FC<{
               className="min-h-[42px] max-w-[320px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[15px] outline-none focus:border-btnPrimary"
             />
           </label>
-          <p className="text-[14px] leading-[1.6]" data-testid="share-summary">
-            They’ll see {ready.length === 1 ? 'the post' : `the ${ready.length} posts`} waiting for {listOf(channels)}.
-            Each one they approve is scheduled straight away
-            {real ? ', and published on your own account at its planned time.' : '.'}
-          </p>
+          <fieldset className="flex flex-col gap-[10px]">
+            <div className="flex flex-wrap items-center justify-between gap-[10px]">
+              <legend className="float-left text-[14px] font-[600]">Which posts can they approve?</legend>
+              <button type="button" className="text-[14px] underline" data-testid="share-all"
+                onClick={() => setTicks(chosen.length === ready.length ? [] : ready.map(({ caption }) => tickOf(caption)))}>
+                {chosen.length === ready.length ? 'Clear all' : `Choose all ${ready.length}`}
+              </button>
+            </div>
+            {ready.map((post) => {
+              const tick = tickOf(post.caption);
+              return (
+                <label key={post.caption.id} className="flex cursor-pointer items-start gap-[10px] text-[14px] leading-[1.5]" data-testid="share-post">
+                  <input
+                    type="checkbox"
+                    checked={ticks.includes(tick)}
+                    onChange={() => setTicks((all) => (all.includes(tick) ? all.filter((t) => t !== tick) : [...all, tick]))}
+                    className="mt-[3px] h-[18px] w-[18px] shrink-0"
+                  />
+                  <PostLine caption={post.caption} to={post.to} />
+                </label>
+              );
+            })}
+          </fieldset>
+          {chosen.length > 0 && (
+            <p className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[14px] leading-[1.6]" data-testid="share-summary">
+              {real.length
+                ? `When they approve a post, it’s published on ${listOf(real)} at its planned time, without asking you again.`
+                : 'When they approve a post, it’s scheduled without asking you again. These go to a test channel, so nothing is published.'}{' '}
+              If a post changes after you share it, they can’t approve it until you share the new version.
+            </p>
+          )}
           <div className="flex flex-wrap gap-[10px]">
             <button
               type="submit"
               data-testid="share-make"
-              disabled={disabled || !!busy || !name.trim() || !ready.length}
+              disabled={disabled || !!busy || !name.trim() || !chosen.length}
               className="min-h-[38px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
             >
-              {busy === 'make' ? 'Making the link…' : 'Make the link'}
+              {busy === 'make'
+                ? 'Making the link…'
+                : chosen.length
+                ? `Let them approve ${chosen.length === 1 ? 'this post' : `these ${chosen.length} posts`}`
+                : 'Choose at least one post'}
             </button>
             <SecondaryButton onClick={() => setOpen(false)} disabled={!!busy}>Cancel</SecondaryButton>
           </div>
@@ -294,15 +373,24 @@ export const ShareForApproval: FC<{
 
       {links.length > 0 && (
         <ul className="flex flex-col gap-[14px]">
-          {links.map((link) => (
-            <LinkRow
-              key={link.id}
-              link={link}
-              captions={captions}
-              stopping={busy === link.id}
-              onStop={() => void send(link.id, `/ours/approval-links/${link.id}/stop`, {}, 'We couldn’t switch the link off.')}
-            />
-          ))}
+          {links.map((link) => {
+            const changed = ready.filter(({ caption }) => link.posts.some((p) => p.id === caption.id && p.changed));
+            return (
+              <LinkRow
+                key={link.id}
+                link={link}
+                captions={captions}
+                stopping={busy === link.id}
+                changed={changed}
+                sharing={busy === `share ${link.id}`}
+                disabled={disabled || !!busy}
+                onShareAgain={() =>
+                  void send(`share ${link.id}`, `/ours/approval-links/${link.id}/share`, { posts: changed.map(asSeen) }, 'We couldn’t share the new version.')
+                }
+                onStop={() => void send(link.id, `/ours/approval-links/${link.id}/stop`, {}, 'We couldn’t switch the link off.')}
+              />
+            );
+          })}
         </ul>
       )}
     </section>

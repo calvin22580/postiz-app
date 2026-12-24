@@ -9,7 +9,7 @@ import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permis
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { ApprovalLinkService } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.service';
 import {
-  ApprovalLinkDto, ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, SharedPictureDto,
+  ApprovalLinkDto, ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, SharedPictureDto, SharePostsDto,
 } from '@gitroom/nestjs-libraries/ours/approval-links/dtos/approval.link.dto';
 
 // The signed-in user's role in this organisation is users[0], as in
@@ -31,6 +31,11 @@ export class ApprovalLinksController {
   @Post('/')
   create(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Body() body: CreateApprovalLinkDto) {
     return this._approvalLinkService.create(org.id, canManage(org), user.id, body);
+  }
+
+  @Post('/:id/share')
+  shareAgain(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: SharePostsDto) {
+    return this._approvalLinkService.shareAgain(org.id, canManage(org), id, body);
   }
 
   @Post('/:id/stop')

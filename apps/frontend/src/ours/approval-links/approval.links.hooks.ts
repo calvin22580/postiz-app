@@ -25,7 +25,9 @@ export interface ApprovalLink {
   openedAt: string | null;
   // stopped: switched off. locked: too many wrong codes. ended: out of time.
   state: 'working' | 'stopped' | 'locked' | 'ended';
-  posts: { id: string; answer: ApprovalAnswer | null }[];
+  // changed: it was changed since the owner shared it, so it can't be
+  // approved by this link until they share it again
+  posts: { id: string; changed: boolean; answer: ApprovalAnswer | null }[];
 }
 
 export interface ApprovalLinks {
@@ -63,13 +65,16 @@ export interface SharedPost {
   // its time has come and it went out
   sent: boolean;
   when: string;
-  text: string;
+  // null: changed since the owner shared it, and not shared again yet
+  text: string | null;
+  // approved, then changed in the calendar
+  edited: boolean;
   // the address of the picture on an approved post; true: fetch it (useSharedPicture)
   picture: string | boolean;
   photoVersion: number | null;
   // details the business profile doesn't have
   checkFirst: string[];
-  state: 'waiting' | 'approved' | 'closed';
+  state: 'waiting' | 'changed' | 'approved' | 'closed';
   answer: ApprovalAnswer | null;
 }
 

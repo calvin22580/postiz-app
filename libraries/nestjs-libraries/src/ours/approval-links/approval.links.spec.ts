@@ -15,11 +15,13 @@ import { ApproveSharedDto, AskForChangeDto } from './dtos/approval.link.dto';
 import { ApprovalLinkService } from './approval.link.service';
 
 const ORG = 'org-1';
+// every made-up post starts at this version
+const SEEN = '2026-12-24T09:00:00.000Z~1~2';
 const soon = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
 
 const caption = (id: string, over: object = {}) => ({
   id,
-  version: `2026-12-24T09:00:00.000Z~1~2`,
+  version: SEEN,
   platform: 'facebook',
   scheduledFor: soon(48),
   theme: 'Private theme',
@@ -51,6 +53,9 @@ const setup = () => {
     },
     ofWeek: async (org: string, weekId: string) => links.filter((l) => l.organizationId === org && l.weekId === weekId),
     postsOf: async (org: string, ids: string[]) => posts.filter((p) => p.organizationId === org && ids.includes(p.linkId)),
+    shareAgain: async (org: string, linkId: string, items: any[]) => {
+      for (const { draftId, ...data } of items) Object.assign(posts.find((p) => p.organizationId === org && p.linkId === linkId && p.draftId === draftId), data);
+    },
     stop: async (org: string, id: string) => {
       const link = links.find((l) => l.organizationId === org && l.id === id);
       if (link) link.stoppedAt = new Date();
@@ -292,14 +297,61 @@ describe('approving', () => {
   it('approves the version they saw, on the owner’s channel, and says who', async () => {
     const { link } = await make('a', 'b');
     const version = t.week.captions[0].version;
-    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam Lee', version, photoVersion: 3 });
-    expect(t.captions.approve.mock.calls).toEqual([[ORG, 'a', 'ch-1', undefined, version, null, 3]]);
+    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam Lee', version });
+    expect(t.captions.approve.mock.calls).toEqual([[ORG, 'a', 'ch-1', undefined, version, null, undefined]]);
     // only the link's own posts come back, never the week
     expect(view.posts.map((p) => [p.id, p.state])).toEqual([['a', 'approved'], ['b', 'waiting']]);
     expect(view.posts[0].answer).toMatchObject({ kind: 'APPROVED', by: 'Sam Lee' });
     expect(t.told.mock.calls[0][2]).toMatch(/^Sam Lee approved your Facebook post for \w+day /);
     // in the app only: no email is asked for
     expect(t.told.mock.calls[0]).toHaveLength(3);
+  });
+
+  it('never approves a post that changed since the owner shared it, until they share it again', async () => {
+    const { link, id } = await make('a', 'b').then((made) => ({ ...made, id: made.links[0].id }));
+    const newer = '2026-12-24T10:00:00.000Z~1~2';
+    Object.assign(t.week.captions[0], { version: newer, text: 'Half finished', notInProfile: ['£5'] });
+    // the visitor sees that it's changing, and nothing of what it says now
+    const view = await t.service.view(link, 'x');
+    expect(view.posts.map((p) => p.state)).toEqual(['changed', 'waiting']);
+    expect(view.posts[0]).toMatchObject({ text: null, picture: false, checkFirst: [] });
+    expect(await status(t.service.picture(link, 'a'))).toBe(409);
+    // neither the old version nor the new one can be approved or answered
+    for (const version of [SEEN, newer]) {
+      if (version === newer) expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version }))).toBe(409);
+      expect(await status(t.service.askForChange(link, 'x', { id: 'a', name: 'Sam', version, note: 'No' }))).toBe(409);
+    }
+    expect(t.captions.approve).not.toHaveBeenCalled();
+    const changed = async () => (await t.service.overview(ORG, true)).links[0].posts.map((p) => p.changed);
+    expect(await changed()).toEqual([true, false]);
+
+    // only an owner or admin, only what is on their screen now, only this link's posts
+    const again = (over: object, canManage = true, org = ORG) =>
+      status(t.service.shareAgain(ORG, canManage, id, { organizationId: org, posts: [{ ...seen(t.week, 'a')[0], ...over }] } as any));
+    expect(await again({}, false)).toBe(403);
+    expect(await again({}, true, 'org-2')).toBe(409);
+    expect(await again({ version: SEEN })).toBe(409);
+    expect(await again(seen(t.week, 'c')[0])).toBe(409);
+    expect(await changed()).toEqual([true, false]);
+    expect(await again({})).toBe(200);
+    expect(await changed()).toEqual([false, false]);
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }))).toBe(409);
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: newer }))).toBe(200);
+
+    await t.service.stop(ORG, true, id, ORG);
+    expect(await status(t.service.shareAgain(ORG, true, id, { organizationId: ORG, posts: seen(t.week, 'b') } as any))).toBe(400);
+  });
+
+  it('counts another photo as a change', async () => {
+    t.week.captions[0].graphic.photo = { version: 1 };
+    const posts = [{ ...seen(t.week, 'a')[0], photoVersion: 1 }];
+    const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
+    const { link } = await t.service.enter(made.url.split('#')[1], made.code);
+    t.week.captions[0].graphic.photo = { version: 2 };
+    expect((await t.service.view(link, 'x')).posts[0].state).toBe('changed');
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: 2 }))).toBe(409);
+    t.week.captions[0].graphic.photo = { version: 1 };
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: 1 }))).toBe(200);
   });
 
   it('never approves a post that isn’t on the link', async () => {
@@ -311,7 +363,7 @@ describe('approving', () => {
   it('asks them to look again when the post changed, and saves no approval', async () => {
     const { link } = await make('a');
     t.captions.approve.mockRejectedValueOnce(new HttpException({ message: 'changed', changedSinceSeen: true }, 409));
-    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'older' }))).toBe(409);
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }))).toBe(409);
     expect(t.posts[0].answer).toBeNull();
     expect(t.told).not.toHaveBeenCalled();
   });
@@ -319,7 +371,7 @@ describe('approving', () => {
   it('tells the owner, not the visitor, when the plan or channel refuses it', async () => {
     const { link } = await make('a');
     t.captions.approve.mockRejectedValueOnce(new HttpException('You’ve used all 30 posts on your plan', 403));
-    const error = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' }).catch((e) => e);
+    const error = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }).catch((e) => e);
     expect(error.getStatus()).toBe(400);
     expect(error.message).not.toContain('plan');
     expect(t.told.mock.calls[0][2]).toContain('couldn’t schedule it');
@@ -332,7 +384,7 @@ describe('approving', () => {
       Object.assign(t.week.captions[0], { status: 'APPROVED', postId: 'post-1' });
       throw new Error('database away');
     });
-    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' });
+    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN });
     expect(view.posts[0]).toMatchObject({ state: 'approved', answer: { kind: 'APPROVED', by: 'Sam' } });
     expect(t.told.mock.calls[0][2]).toContain('It’s scheduled');
     // and when it can't look, or can't tell yet, it says it doesn't know
@@ -340,13 +392,13 @@ describe('approving', () => {
       t.week.captions[1].status = 'APPROVED';
       throw new Error('database away');
     });
-    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: 'v' }))).toBe(503);
+    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: SEEN }))).toBe(503);
     t.week.captions[1].status = 'PENDING_APPROVAL';
     t.captions.approve.mockImplementationOnce(async () => {
       t.captions.getWeek.mockRejectedValueOnce(new Error('database away'));
       throw new Error('database away');
     });
-    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: 'v' }))).toBe(503);
+    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: SEEN }))).toBe(503);
     expect(t.told.mock.calls[1][2]).toContain('couldn’t check whether it was scheduled');
     expect(t.told.mock.calls[2][2]).toContain('couldn’t check whether it was scheduled');
   });
@@ -357,7 +409,7 @@ describe('approving', () => {
       Object.assign(t.week.captions[0], { status: 'APPROVED', postId: 'post-1' });
       throw new HttpException('You’ve used all 30 posts on your plan', 402);
     });
-    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' }))).toBe(400);
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }))).toBe(400);
     expect(t.posts[0].answer).toBeNull();
   });
 
@@ -365,7 +417,7 @@ describe('approving', () => {
     const { link } = await make('a');
     t.repository.answer = async () => { throw new Error('database away'); };
     t.told.mockRejectedValueOnce(new Error('away'));
-    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' });
+    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN });
     expect(view.posts[0].state).toBe('approved');
   });
 });
