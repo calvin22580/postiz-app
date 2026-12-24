@@ -26,6 +26,7 @@ h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;c
 #pick{display:contents}
 .chips button{min-height:44px;padding:0 14px;border-radius:10px;font-size:15px;font-weight:500;transition:background .15s}
 .stage button:focus-visible{outline-color:var(--k-violet-deep)}
+:is(#week button,#guide):focus-visible{outline-offset:-3px}
 .chips button:hover{background:rgba(255,255,255,.7)}
 .chips [aria-pressed=true],.chips [aria-pressed=true]:hover{background:var(--k-butter)}
 #more{font-weight:600;text-decoration:underline;text-underline-offset:4px}
@@ -46,6 +47,7 @@ h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;c
 .works p{text-align:center;font-size:15px;color:var(--muted)}
 .networks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 clamp(14px,1.6vw,22px);margin-top:6px}
 .networks a{display:flex;align-items:center;gap:9px;min-height:44px;font-size:15px;font-weight:600;letter-spacing:-.01em;text-decoration:none}
+@media (min-width:921px) and (max-width:1180px){.networks{max-width:760px;margin-inline:auto}}
 .networks a:hover{text-decoration:underline}
 .networks img{width:24px;height:24px;border-radius:6px}
 
@@ -64,7 +66,6 @@ h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;c
 .feature p{font-size:18px;line-height:1.5;color:var(--muted)}
 .feature h3+p{margin-top:12px}
 .feature>div>p+p{margin-top:14px;font-size:16px}
-.feature>div:not(.panel) a{color:var(--k-ink);font-weight:600}
 .phone{display:grid;place-items:end center;padding:44px 24px 0}
 .phone.panel img{width:min(76%,310px);border:7px solid var(--k-ink);border-bottom:0;border-radius:34px 34px 0 0}
 .previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start;padding:clamp(20px,3.4vw,44px)}
@@ -79,10 +80,10 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
 .mock .acts{display:flex;gap:16px;padding:12px 16px 14px;color:var(--muted)}
 .tall .photo{height:240px}
 .mock.tall .acts{padding-bottom:10px;color:var(--k-ink)}
-.stand-in{margin-top:14px}
+.stand-in{margin-top:14px;font-weight:400}
 
 /* the calendar to try */
-.planner{display:flex;flex-direction:column;scroll-margin-top:12px}
+.planner{display:flex;flex-direction:column;scroll-margin-top:84px}
 .planner:focus{outline:0}
 .demo-top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:14px 18px 14px 20px}
 .demo-top>p{margin-right:auto}
@@ -122,12 +123,12 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
   #calendar .words button{inset:0;width:auto;height:auto;border-radius:inherit;background:none}
   #calendar .words button :is(svg),#calendar .words button::after{display:none}
 }
-.demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;margin-top:auto;padding:12px 20px;border-top:1px solid var(--line)}
+.demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin-top:auto;padding:12px 20px;border-top:1px solid var(--line)}
 :is(.demo-top,.demo-actions) .btn{min-height:44px;padding:0 18px;font-size:16px}
 :is(#reset,#remove){min-height:44px;padding:0 6px;font-size:16px;font-weight:500;color:var(--muted)}
 :is(#reset,#remove):hover{color:var(--k-ink);text-decoration:underline;text-underline-offset:4px}
 #calendar>p{grid-column:1/-1;padding:20px 14px}
-#feedback:not(:empty){font-size:15px;font-weight:600;color:var(--k-violet-deep)}
+#feedback:not(:empty){margin-right:22px;font-size:15px;font-weight:600;color:var(--k-violet-deep)}
 noscript .cap{padding:0 24px 20px}
 #writer{width:min(92vw,500px);max-height:90dvh;padding:24px;border:0;border-radius:22px;background:#fff;color:inherit;overscroll-behavior:contain;box-shadow:0 40px 90px -30px rgba(18,18,18,.6)}
 #writer::backdrop{background:rgba(18,18,18,.55)}
@@ -151,6 +152,7 @@ noscript .cap{padding:0 24px 20px}
   .chips #pick:not(.all) button:nth-child(n+10){display:none}
 }
 .planner article h3 i{font-style:normal}
+@media (scripting:none){.planner article h3 i{display:inline}}
 
 /* guides by trade */
 .guides{grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px;border:0}
@@ -261,8 +263,8 @@ noscript .cap{padding:0 24px 20px}
   .networks a{font-size:15px;line-height:1.25}
   .panel{border-radius:18px}
   /* The writing side of the screen, close enough to read. */
-  .screen{place-items:start;padding:24px 0 0 20px}
-  .screen.panel img{width:230%;max-width:none;border-radius:12px 0 0 0}
+  .screen{place-items:start;padding:20px 0 20px 20px}
+  .screen.panel img{width:164%;max-width:none;border-radius:12px 0 0 12px}
   .previews{gap:12px;padding:20px 12px}
   .previews .copy{min-height:0;font-size:13px!important;-webkit-line-clamp:4;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;padding:0;margin:0 12px 12px}
   .mock .by{gap:8px;padding:12px 12px 10px;font-size:13px!important;line-height:1.25}
@@ -291,4 +293,7 @@ noscript .cap{padding:0 24px 20px}
   #week button{flex-direction:column;justify-content:center;gap:3px;min-height:64px;padding:0;font-size:13px}
   #calendar article{grid-template-columns:84px minmax(0,1fr)}
 }
-@media (max-width:360px){#calendar h3 span:last-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}
+@media (max-width:360px){
+  .planner>.demo-top>p{flex-basis:100%}
+  #reset{padding:0}
+  #calendar h3 span:last-child{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}
