@@ -22,14 +22,17 @@ export const Button: FC<{
   disabled?: boolean;
   primary?: boolean;
   testId?: string;
-}> = ({ children, onClick, disabled, primary, testId }) => (
+  // focused when it appears, after the button that was pressed has gone
+  focus?: boolean;
+}> = ({ children, onClick, disabled, primary, testId, focus }) => (
   <button
     type="button"
+    autoFocus={focus}
     disabled={disabled}
     onClick={onClick}
     data-testid={testId}
     className={clsx(
-      'h-[40px] px-[16px] rounded-[10px] text-[14px] font-[500]',
+      'h-[40px] px-[16px] rounded-[10px] text-[14px] font-[500] focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2',
       primary ? 'bg-btnPrimary text-white' : 'border border-newBorder',
       disabled && 'opacity-60'
     )}

@@ -10,8 +10,9 @@ import { planState } from './customers';
 export type AutumnClosureBlock = 'subscription' | 'unverified';
 
 // Anything planState doesn't read as one of our plans or a move between them
-// (another plan, an add-on): a person checks it.
+// (another plan, an add-on), or a move from no plan at all: a person checks it.
 const unexplained = (customer: AutumnCustomer) =>
+  (customer.subscriptions.some((s) => s.status === 'scheduled') && !customer.subscriptions.some((s) => s.status === 'active')) ||
   customer.subscriptions.some((s) =>
     !isOurPlan(s.plan_id) || s.add_on || !['active', 'scheduled'].includes(s.status) || (s.scope ?? 'customer') !== 'customer');
 

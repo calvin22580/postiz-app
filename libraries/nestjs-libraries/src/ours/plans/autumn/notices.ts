@@ -5,13 +5,17 @@
 // after a refund or a dispute). The reminder before a payment comes from here
 // too (remind); other emails about payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, EARLY_REMINDER_DAYS, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planPage, PlanSection, priceOf, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT } from './countries';
-import { biggerPlansOnSale, offerOf, Offer } from './offers';
+import { biggerPlansOnSale, isMoveUp, offerOf, Offer } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
+
+dayjs.extend(utc);
 
 const EMAIL_TIMEOUT = 5000;
 // The sweep waits for it. One still being sent when this runs out can go twice.
@@ -126,8 +130,8 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   return moveNotice(before, plan, offer);
 }
 
-// OURS (2026-12-24): moving between our plans: done, booked for later, or taken
-// back. The one about a move that is booked is also its first reminder.
+// OURS (2026-12-24): moving between our plans: done, or booked for later. When
+// it is booked late, that email takes the place of a reminder (planDays).
 function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice | null {
   if (plan.status === 'none' || plan.ending) return null;
   const { name, limits } = offer.plan;
@@ -138,7 +142,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
     const to = offerOf(plan.nextPlanId);
     const smaller = to.plan.limits.channels < limits.channels;
     return {
-      subject: `You’re moving to ${to.plan.name}${on ? ` on ${planDate(on)}` : ''}`,
+      subject: `${to.plan === offer.plan ? `You’re changing to paying for ${name} by the ${to.interval}` : `You’re moving to ${to.plan.name}`}${on ? ` on ${planDate(on)}` : ''}`,
       lines: [
         `You keep ${plan.status === 'trialing' ? `your free trial of ${name}` : `${name}, paid by the ${offer.interval},`} until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
         charged(to, on),
@@ -150,27 +154,40 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
     };
   }
   if (movedPlan(before, plan)) {
-    const booked = before.nextPlanId === plan.planId;
+    const from = offerOf(before.planId);
+    const same = from.plan === offer.plan;
+    // not a move back that a person made for them (autumn-billing.md)
+    const paidToday = before.nextPlanId !== plan.planId && isMoveUp(from, offer);
     return {
-      subject: `You’re now on ${name}`,
+      subject: same ? `You now pay for ${name} by the ${offer.interval}` : `You’re now on ${name}`,
       lines: [
-        `You’ve moved from ${offerOf(before.planId).plan.name} to ${name}, paid by the ${offer.interval}. It includes up to ${limits.channels} connected channels.`,
-        ...(booked ? [] : [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`]),
+        `${same ? `You’ve changed from paying for ${name} by the ${from.interval} to paying by the ${offer.interval}` : `You’ve moved from ${from.plan.name} to ${name}, paid by the ${offer.interval}`}. It includes up to ${limits.channels} connected channels.`,
+        ...(!paidToday ? [] : [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`]),
         charged(offer, plan.periodEnd),
       ],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,
     };
   }
-  if (before.nextPlanId && !plan.nextPlanId) {
-    return {
-      subject: `You’re staying on ${name}`,
-      lines: [`You’ve taken back your move to ${offerOf(before.nextPlanId).plan.name}, so you stay on ${name}.`, charged(offer, plan.periodEnd ?? plan.trialEndsAt)],
-      action: 'See or cancel your plan on Plan and usage:',
-      email: true,
-    };
-  }
   return null;
+}
+
+// OURS (2026-12-24): a move taken back on the plan screen. Said when they do it,
+// not when the plan is read: cancelling takes a move back too, on its way.
+export function stayNotice(plan: { planId: string | null; nextPlanId: string | null; currency?: string | null }, on: Date | null): PlanNotice {
+  const offer = offerOf(plan.planId);
+  const to = offerOf(plan.nextPlanId);
+  const { name } = offer.plan;
+  const same = to.plan === offer.plan;
+  return {
+    subject: same ? `Your ${name} plan stays paid by the ${offer.interval}` : `You’re staying on ${name}`,
+    lines: [
+      same ? `You’ve taken back your change, so ${name} stays paid by the ${offer.interval}.` : `You’ve taken back your move to ${to.plan.name}, so you stay on ${name}.`,
+      `${priceOf(offer.minor, (plan.currency || 'gbp').toUpperCase())} is taken ${on ? `on ${planDate(on)}, and then ` : ''}every ${offer.interval} until you cancel.`,
+    ],
+    action: 'See or cancel your plan on Plan and usage:',
+    email: true,
+  };
 }
 
 // OURS (2026-12-23): the notice of the 14 days that start with the first
@@ -188,7 +205,9 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   if (!paidFrom || (later && +paidFrom === +before.paidFrom!)) return null;
   const offer = offerOf(plan.planId);
   const { name } = offer.plan;
-  const after = !later ? 'trial' : offerOf(before.planId).interval === 'year' ? 'year' : 'move';
+  // a move that was booked for the day this year began
+  const moved = plan.movedAt && plan.periodEnd && +plan.movedAt > +dayjs.utc(plan.periodEnd).subtract(1, 'year').subtract(1, 'day');
+  const after = !later ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
   return {
     subject: after === 'year' ? `Your ${name} plan has renewed` : `Your ${name} plan has started`,
     lines: [
@@ -230,8 +249,13 @@ export class AutumnNotices {
 
   // OURS (2026-12-23): the answer to an owner who cancelled for a full refund.
   // Never throws: the request is already recorded, and support has been told.
-  async refundAsked(organizationId: string, askedAt: Date, currency: string, offer?: Offer, paid?: number) {
+  async refundAsked(organizationId: string, askedAt: Date, currency: string, offer?: Offer, paid?: number | null) {
     await this.tell(organizationId, () => ({ ...refundAnswer({ askedAt, currency, offer, paid }), email: true }));
+  }
+
+  // OURS (2026-12-24): never throws, as above: the move is already taken back.
+  async stayed(organizationId: string, plan: Parameters<typeof stayNotice>[0], on: Date | null) {
+    await this.tell(organizationId, () => stayNotice(plan, on));
   }
 
   private async tell(organizationId: string, words: () => PlanNotice | null) {
@@ -265,6 +289,7 @@ export class AutumnNotices {
       payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
       monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
       offer: offerOf(row.nextPlanId ?? row.planId), ...(row.nextPlanId && { was: offerOf(row.planId) }),
+      ...(!row.nextPlanId && { paid: offerOf(row.paidPlanId ?? row.planId) }),
     });
     await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes

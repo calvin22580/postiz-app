@@ -258,7 +258,7 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        `Your plan ends now and we refund ${data.refundMinor !== null && data.refundMinor !== data.price.minor
+        `Your plan ends now and we refund ${data.refundMinor === null ? 'what you’ve paid' : data.refundMinor !== data.price.minor
           ? `the ${money(data.refundMinor, data.price.currency, data.pricing.locale)} you’ve paid`
           : `your ${money(data.price.minor, data.price.currency, data.pricing.locale)}${data.pricing.vatRegistered ? ' + VAT' : ''} payment`} in full within 14 days. ` +
           'New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
@@ -334,11 +334,11 @@ const CurrentPlan: FC<{
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
-            ? `Then ${next ? `you move to ${next.name}` : `${name} continues`} at ${nextPrice}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
+            ? `Then ${next && next.name !== name ? `you move to ${next.name}` : `${name} continues`} at ${nextPrice}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
               (trialEndsAt > ukToday()
                 ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
                 : 'Cancel before it ends and you won’t be charged.')
-            : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
+            : `You won’t be charged. When it ends, new scheduling and channel connections pause until you choose ${data.offers.length ? 'a plan' : 'Standard'}.`}
         </p>
       )}
       {next && !refundBy && (

@@ -10,6 +10,7 @@ import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../au
 
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open');
+const all = site('open', 'all');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const sample = read('sample-week/index.html');
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
@@ -106,7 +107,6 @@ it('shows the price and channels Autumn sells', () => {
 
 // OURS (2026-12-24): what goes live once the bigger plans are on sale
 it('shows all four plans, by the month and by the year, once they are on sale', () => {
-  const all = site('open', 'all');
   const page = (file: string) => html(readFileSync(join(all, file), 'utf8'));
   const home = page('index.html');
   const rows = [...home.querySelectorAll('#pricing .tiers tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));

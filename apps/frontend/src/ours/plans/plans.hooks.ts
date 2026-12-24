@@ -185,6 +185,14 @@ const AUTUMN_STATUSES: AutumnPlanStatus[] = [
 export const readAutumnPlan = async (res: Response, orgId: string): Promise<AutumnPlan | null> => {
   const data = await res.json();
   if (data?.mode === 'other') return null;
+  // OURS (2026-12-24): from a server that isn't on this version yet
+  if (data) {
+    data.offers ??= [];
+    data.interval ??= 'month';
+    data.next ??= null;
+    data.planName ??= null;
+    if (data.refundMinor === undefined) data.refundMinor = data.price?.minor;
+  }
   if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
   if (

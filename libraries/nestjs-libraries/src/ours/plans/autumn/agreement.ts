@@ -97,19 +97,18 @@ export function refundNotice(
 // The answer to someone who cancelled for that refund: when they did, that the
 // plan has ended (section 261) and when the money comes back.
 // OURS (2026-12-24): paid: everything paid in those days, in minor units: with a
-// move up it is more than one payment.
+// move up it is more than one payment. null: not known just now.
 export function refundAnswer(
-  { askedAt, currency, offer = STANDARD_OFFER, paid = offer.minor }: { askedAt: Date; currency: string; offer?: Offer; paid?: number }
+  { askedAt, currency, offer = STANDARD_OFFER, paid = offer.minor }: { askedAt: Date; currency: string; offer?: Offer; paid?: number | null }
 ) {
   const time = new Intl.DateTimeFormat(pricingDisplay().locale, { timeZone: captionTimezone(), hour: '2-digit', minute: '2-digit' }).format(askedAt);
-  const price = priceOf(paid, currency);
   const { name } = offer.plan;
   return {
     subject: `Your ${brandName()} ${name} plan has ended, and we’re refunding you`,
     lines: [
       `You cancelled your ${name} plan on ${planDate(askedAt)} at ${time}, within ${REFUND_DAYS} days of ${
         offer.interval === 'year' ? 'paying for the year' : 'your first payment'}. It ended then.`,
-      `We’ll refund ${paid === offer.minor ? `your ${price} payment` : `the ${price} you’ve paid`} in full to the card you paid with, by ${planDate(daysAfter(askedAt, REFUND_DAYS))}. If your bank hadn’t finished taking it yet, we’ll refund it once it has.`,
+      `We’ll refund ${paid === null ? 'what you’ve paid' : paid === offer.minor ? `your ${priceOf(paid, currency)} payment` : `the ${priceOf(paid, currency)} you’ve paid`} in full to the card you paid with, by ${planDate(daysAfter(askedAt, REFUND_DAYS))}. If your bank hadn’t finished taking it yet, we’ll refund it once it has.`,
       'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
     ],
     action: 'See your plan on Plan and usage:',
@@ -117,16 +116,17 @@ export function refundAnswer(
 }
 
 // OURS (2026-12-23): the reminder before a payment (Schedule 23, Part 3).
-// first: it is the first one, at the end of the free trial. The prices have
-// never changed; when one does, a reminder must say what the last payment was
-// and how much more this one is.
+// first: it is the first one, at the end of the free trial. When the price has
+// changed, a reminder must say what the last payment was and how much more this
+// one is.
 // OURS (2026-12-24): offer: what the payment is for. was: the plan they have
-// until then, when they move to another one that day.
+// until then, when they move to another one that day. paid: the plan the last
+// full payment was for, which was a smaller one if they have moved up since.
 // monthlyFrom: the first payment. One taken on the 31st goes back to the 31st
 // after a shorter month, in UTC, as Stripe does it.
 export function paymentReminder(
-  { payment, first, currency, monthlyFrom, now = new Date(), offer = STANDARD_OFFER, was }:
-    { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date; offer?: Offer; was?: Offer }
+  { payment, first, currency, monthlyFrom, now = new Date(), offer = STANDARD_OFFER, was, paid = offer }:
+    { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date; offer?: Offer; was?: Offer; paid?: Offer }
 ) {
   const price = priceOf(offer.minor, currency);
   const { name } = offer.plan;
@@ -141,7 +141,10 @@ export function paymentReminder(
         ? `Your free trial ends on ${on}. Unless you cancel before then, your plan carries on and your first payment of ${price} is taken that day.`
         : `Your plan renews on ${on}. Unless you cancel before then, ${price} is taken that day.`,
       first ? 'You haven’t paid anything for this plan so far.'
-        : was ? `You now pay ${priceOf(was.minor, currency)} a ${was.interval}.` : `Your last payment was ${price} too, so the price hasn’t gone up.`,
+        : was ? `You now pay ${priceOf(was.minor, currency)} a ${was.interval}.`
+        : paid.minor < offer.minor
+          ? `Your last full payment was ${priceOf(paid.minor, currency)}, for ${paid.plan.name}. This one is ${priceOf(offer.minor - paid.minor, currency)} more, because you’ve moved to ${name} since.`
+        : `Your last payment was ${price} too, so the price hasn’t gone up.`,
       `After that, ${price} is taken every ${offer.interval} until you cancel. The next payment after this one is on ${next}.`,
       first
         ? `If you don’t cancel in time, the least you’ll pay in total is ${price}.`
@@ -156,7 +159,7 @@ export function paymentReminder(
 
 // OURS (2026-12-24): a move up is paid for the day it's made, so it can be
 // taken back like a first payment; a person does it, because the plan carries on.
-export const MOVED_UP_REFUND = `If you move up and change your mind within ${REFUND_DAYS} days, email ${COMPANY.contactEmail}: we’ll put you back on the plan you had and refund what you paid to move.`;
+export const MOVED_UP_REFUND = `If you change your mind within ${REFUND_DAYS} days of moving to a bigger plan, email ${COMPANY.contactEmail}: we’ll put you back on the plan you had and refund what you paid to move.`;
 
 // What must be read before moving to another plan, and what the email that
 // confirms it repeats. today: what is taken now, in minor units, for a move up;
@@ -168,6 +171,8 @@ export function moveAgreement(
   const { name, limits } = to.plan;
   const when = on ? `on ${planDate(on)}` : `when the ${from.interval} you’ve paid for ends`;
   const early = EARLY_REMINDER_DAYS.renewal;
+  // only how it is paid for changes
+  const same = from.plan === to.plan;
   return [
     ...(today !== null
       ? [
@@ -175,7 +180,9 @@ export function moveAgreement(
         `From ${on ? planDate(on) : `the end of that ${from.interval}`}, ${price} is taken every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]
       : [
-        `Nothing is taken today. You keep ${from.plan.name} until ${trial ? 'your free trial ends' : `the ${from.interval} you’ve paid for ends`}, and move to ${name} ${when}.`,
+        same
+          ? `Nothing is taken today. ${trial ? 'Your free trial carries on until it ends' : `You keep paying by the ${from.interval} until the ${from.interval} you’ve paid for ends`}, and you start paying for ${name} by the ${to.interval} ${when}.`
+          : `Nothing is taken today. You keep ${from.plan.name} until ${trial ? 'your free trial ends' : `the ${from.interval} you’ve paid for ends`}, and move to ${name} ${when}.`,
         `${price} is taken ${when}, and then every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]),
     `${name} includes up to ${limits.channels} connected channels.${
@@ -231,7 +238,7 @@ export function planAgreement(
       firstPayment ? 'your first payment' : 'starting'}${yearly ? ', or of the day your plan renews for another year' : ''}, and we’ll refund ${
       yearly ? 'that payment' : 'anything you’ve paid'} in full. ${yearly ? 'After that we don’t refund the rest of the year. ' : ''}The full details say more.`,
     yearly
-      ? `We’ll email you two reminders before each payment: one ${early.renewal.first} to ${early.renewal.last} days before it${
+      ? `We’ll email you two reminders before each ${firstPayment ? '' : 'later '}payment: one ${early.renewal.first} to ${early.renewal.last} days before it${
         firstPayment ? ` (${early.trial.first} to ${early.trial.last} days before your first payment)` : ''}, and one ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before it.`
       : `We’ll email you a reminder ${firstPayment ? 'before your first payment, and then ' : ''}before a payment about every six months. ` +
         `Each one comes ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the payment.`,

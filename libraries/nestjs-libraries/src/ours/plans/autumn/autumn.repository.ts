@@ -77,13 +77,13 @@ export const reminderPayment = (
 export const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
 // OURS (2026-12-24): a payment that starts a year has an earlier reminder too
 // (section 259 of the Act): how long before it, inside EARLY_REMINDER_DAYS, or
-// null when that one has gone or there's only time for the other. A move is
-// confirmed by email when it is booked, which is its earlier one.
+// null when that one has gone or there's only time for the other. For a move
+// to paying by the year too, unless it was booked too late for one (planDays).
 export const earlyReminder = (
   plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd' | 'planId' | 'nextPlanId'>,
   row: { earlyReminderFor?: Date | null } | null, payment: Date, now: Date
 ) => {
-  if (plan.nextPlanId || offerOf(plan.planId).interval !== 'year' || +(row?.earlyReminderFor ?? 0) === +payment) return null;
+  if (offerOf(plan.nextPlanId ?? plan.planId).interval !== 'year' || +(row?.earlyReminderFor ?? 0) === +payment) return null;
   if (+payment - +now < REMINDER_LEAD + RECHECK_AFTER) return null;
   return (inTrialPeriod(plan) ? 11 : 32.5) * RECHECK_AFTER;
 };
@@ -101,19 +101,26 @@ export const firstPaid = (
 // OURS (2026-12-24): when the payment a full refund can be had for was made: a
 // plan's first one, then each one that starts another year, from the day that
 // year began, unless it took longer to go through. A move up keeps the year.
+const PAID_LATE = 35 * RECHECK_AFTER;
 export const paidSince = (
-  plan: Pick<PlanMoment, 'status' | 'trialEndsAt' | 'periodEnd' | 'planId'>, readAt: Date,
+  plan: Pick<PlanMoment, 'status' | 'startedAt' | 'trialEndsAt' | 'periodEnd' | 'planId'>, readAt: Date,
   before?: { status: string; paidFrom?: Date | null } | null
 ) => {
   const from = before?.paidFrom;
   if (!from) return firstPaid(plan, readAt, before);
   if (!plan.periodEnd || !['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan) || offerOf(plan.planId).interval !== 'year') return from;
   const began = dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate();
-  if (from >= began) return from;
+  if (from >= began) {
+    // renewed, seen as paid, and only then did the payment fail: from when it is
+    // paid. Once, and only for the renewal, not for a later payment that failed.
+    const first = plan.trialEndsAt ?? plan.startedAt;
+    const renewal = !!first && +began - +first > RECHECK_AFTER;
+    return renewal && before.status === 'past_due' && +from - +began < RECHECK_AFTER && +readAt - +began < PAID_LATE ? readAt : from;
+  }
   return before.status !== 'past_due' && +readAt - +began < RECHECK_AFTER ? began : readAt;
 };
 type PlanRow = {
-  planId?: string | null; nextPlanId?: string | null; movedAt?: Date | null; earlyReminderFor?: Date | null;
+  planId?: string | null; nextPlanId?: string | null; movedAt?: Date | null; earlyReminderFor?: Date | null; paidPlanId?: string | null;
   status: string; trialEndsAt: Date | null; periodEnd: Date | null;
   planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
   paidFrom: Date | null; refundAskedAt: Date | null;
@@ -145,6 +152,11 @@ export const withTrialEnd = <Plan extends PlanMoment>(
   if (plan.status === 'none') return plan;
   return { ...plan, trialEndsAt: inTrialPeriod({ trialEndsAt, periodEnd: plan.periodEnd }) ? trialEndsAt : readAt };
 };
+// OURS (2026-12-24): the plan the period they are in was paid for in full. A
+// move up in it pays only the difference, so this stays until the next period.
+const paidPlan = (plan: AutumnPlanState, row: PlanRow) =>
+  plan.planId && row.planId && samePlan(plan, row) && plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER
+    ? row.paidPlanId ?? row.planId : plan.planId;
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const same = samePlan(plan, row);
   const reminderFrom = same?.reminderFrom ??
@@ -158,9 +170,12 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const waiting = payment && row?.reminderAt && +(reminderPayment(row, row) ?? 0) === +payment ? row.reminderAt : null;
   // its time has come, but Autumn doesn't say yet whether it was taken
   if (!payment || payment <= readAt) return { ...days, reminderAt: waiting };
-  const due = new Date(+payment - (earlyReminder(plan, same, payment, readAt) ?? REMINDER_LEAD));
+  const early = earlyReminder(plan, same, payment, readAt);
+  const due = new Date(+payment - (early ?? REMINDER_LEAD));
   // booked with less notice than that: the email that confirms it says the same
-  if (plan.nextPlanId && plan.nextPlanId !== same?.nextPlanId && due <= readAt) return { ...days, reminderFrom: payment, reminderAt: null };
+  if (plan.nextPlanId && plan.nextPlanId !== same?.nextPlanId && due <= readAt) {
+    return early ? { ...days, earlyReminderFor: payment, reminderAt: new Date(+payment - REMINDER_LEAD) } : { ...days, reminderFrom: payment, reminderAt: null };
+  }
   return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
 };
 // A reminder still waiting when its payment was taken: the same plan has moved
@@ -253,6 +268,15 @@ export class AutumnRepository {
       },
     });
     return count > 0;
+  }
+
+  // OURS (2026-12-24): invoices we know were refunded in full, so a later full
+  // refund never counts them again. Autumn goes on listing them as paid.
+  async refundedInvoices(organizationId: string) {
+    const rows = await this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'refund', invoiceId: { not: null } }, select: { invoiceId: true },
+    });
+    return rows.map((row) => row.invoiceId);
   }
 
   // A workspace with no row yet (made before the move, or by an owner
@@ -433,7 +457,7 @@ export class AutumnRepository {
       if (!row) {
         try {
           await this.customers.model.oursAutumnCustomer.create({
-            data: { organizationId, ...copy(read), ...planDays(read, null, readAt) }, select: { id: true },
+            data: { organizationId, ...copy(read), ...planDays(read, null, readAt), paidPlanId: read.planId }, select: { id: true },
           });
           return null;
         } catch (e) {
@@ -455,7 +479,7 @@ export class AutumnRepository {
           earlyReminderFor: row.earlyReminderFor,
         },
         data: {
-          ...copy(plan), ...days,
+          ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
           // a renewal still to be stopped (customers.ts, keep): tried again soon, then less often, at most an hour apart
           ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
