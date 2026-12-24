@@ -163,8 +163,7 @@ and one 8 to 5 days before. The rules ask for two when a plan renews for 12 mont
 or more. `earlyReminder` works out the first and `earlyReminderFor` holds the
 payment it has been sent for. A booked move to another plan is reminded about like
 any payment, at the new plan's price: twice when that one is paid by the year. Booked
-too late for a reminder, the email that confirms it takes that reminder's place. So
-from paying by the month to paying by the year it is always the first of the two.
+too late for a reminder, the email that confirms it takes that reminder's place.
 
 ## Autumn's webhooks
 
@@ -553,13 +552,21 @@ happen on another day.
 | The move | When | What is taken |
 | --- | --- | --- |
 | To a bigger plan paid the same way (month to month, year to year) | At once | The difference for the rest of the period, that day, to the card the screen named. The period stays as it is |
-| To a smaller plan, or between monthly and yearly | When the period already paid for ends | Nothing until then, then the new price |
+| To a smaller plan, or from yearly to monthly | When the period already paid for ends | Nothing until then, then the new price |
+| From monthly to yearly, to any plan | Refused. The screen says how: cancel, then choose a yearly plan when it ends | Nothing |
 | Any move in the free trial | Refused until the trial has ended | Nothing |
 
 - No moves in the free trial. On Autumn's test side (24/12/2026) booking Pro during a
   trial of Standard ended the trial there and then and opened an invoice for Standard,
   although the preview said 0. The screen says so and offers the other way: cancel,
   then choose another plan when the trial ends.
+- No moves from monthly to yearly (`canMoveTo` in `offers.ts`). On Autumn's test side
+  (24/12/2026) one booked for the end of the paid month kept the day the monthly plan
+  started in Stripe, so the first year was cut short: £254.39 for Standard where we say
+  £278, and the next payment about a month before the date we give. A possible fix,
+  only previewed: attach with `starts_at` (the end of the paid month) and
+  `billing_cycle_anchor` a year after it, in place of `plan_schedule: end_of_cycle`.
+  Don't book one by hand in Autumn either.
 - A booked move can be taken back until it happens ("Stay on …"). One move at a
   time. Cancelling takes a booked move back first (`stop` in `client.ts`), then
   sets the plan to end.

@@ -11,7 +11,7 @@ import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
 import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
-import { biggerPlansOnSale, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
+import { biggerPlansOnSale, canMoveTo, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
@@ -70,8 +70,9 @@ export type AutumnPlanView = {
   interval: 'month' | 'year';
   // the plan they've asked to move to, and the day they do
   next: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; on: string | null } | null;
-  // what they can choose from, or empty while Standard is the only one on
-  // sale. agreement: what must be read before starting it, as above
+  // what they can start or move to (and the one they have), or empty while
+  // Standard is the only one on sale. agreement: what must be read before
+  // starting it, as above
   offers: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; agreement: PlanAgreement | null }[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
@@ -147,6 +148,7 @@ const trialEnds = (from: Date) => new Date(+from + STANDARD_TRIAL_DAYS * 24 * 60
 const DATES_CHANGED = 'The dates have changed since you opened this page. Check them below and try again.';
 const NOT_ON_SALE = 'That plan isn’t on sale at the moment.';
 const PRICE_CHANGED = 'What you’d pay has changed since you opened this page. Check it below and try again.';
+const NOT_TO_A_YEAR = 'You can’t change from paying by the month to paying by the year. Cancel your plan, then choose a yearly plan when it ends.';
 const OFFER_CHANGED = 'What you can start has changed. Check the details below and try again.';
 
 @Injectable()
@@ -332,8 +334,9 @@ export class AutumnSubscription {
   // OURS (2026-12-24): what moving to another plan would cost, and when.
   // Changes nothing. A bigger plan paid at the same interval starts today, for
   // the difference in price until the period ends. Any other move waits until
-  // then and costs nothing today. None during a free trial: Autumn ends the
-  // trial and bills the old plan as soon as a move is booked (24/12/2026).
+  // then and costs nothing today. None from a month to a year (canMoveTo), and
+  // none during a free trial: Autumn ends the trial and bills the old plan as
+  // soon as a move is booked (24/12/2026).
   async quoteMove(organizationId: string, canManage: boolean, planId: string): Promise<AutumnMove> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     const row = await this.repository.find(organizationId);
@@ -412,6 +415,7 @@ export class AutumnSubscription {
         : 'Your free trial has just ended. Please wait a few minutes, then try again.');
     }
     if (from === to) throw refused(`You already have ${to.plan.name}, paid by the ${to.interval}.`);
+    if (!canMoveTo(from, to)) throw refused(NOT_TO_A_YEAR);
     if (plan.ending) throw refused('Your plan is set to end. Keep it first, then change it.');
     if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
     const booked = offerOf(plan.nextPlanId);
@@ -625,7 +629,7 @@ export class AutumnSubscription {
     const { locale, vatRegistered, vatRate } = pricingDisplay();
     const offer = offerOf(plan?.planId);
     const next = plan?.nextPlanId ? offerOf(plan.nextPlanId) : null;
-    const onSale = offersOnSale();
+    const onSale = offersOnSale().filter((o) => status === 'none' || canMoveTo(offer, o));
     let testPayments = false;
     try {
       testPayments = autumnKey().env === 'sandbox';

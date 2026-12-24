@@ -524,6 +524,7 @@ describe('launch wording', () => {
     expect(on).toContain('from your first yearly payment, and from each renewal.');
     expect(on).toContain('not refund the month or year you are in');
     expect(on).toContain('if you pay by the month and ask within 120 days');
+    expect(on).toContain('and you pay the new price from then. To change from paying by the month to paying by the year, cancel your plan, then choose a yearly plan when it ends. You cannot change plan during a free trial, only once it has ended. You can take back a move that has not happened yet.');
     expect(on).toContain('we will put you back on the plan you had and refund what you paid to move');
     expect(on.match(/any part of a month or year you have paid for/g)).toHaveLength(3);
     // no space lost or doubled where the words change

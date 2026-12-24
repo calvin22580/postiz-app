@@ -311,6 +311,7 @@ export function planAgreement(
       lines: [
         `You can move to another plan on the Plan and usage page. A bigger plan paid by the ${interval} starts straight away, and you pay the difference for the rest of the ${interval} that day. ` +
           `Any other move happens when the ${interval} you’ve paid for ends, and that’s when the new price is first taken. You can’t change plan during a free trial, only once it has ended.`,
+        ...(yearly ? [] : ['To change from paying by the month to paying by the year, cancel your plan, then choose a yearly plan when it ends.']),
         'We show you what you’ll pay, and when, before you confirm.',
         MOVED_UP_REFUND,
       ],

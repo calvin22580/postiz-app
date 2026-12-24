@@ -38,6 +38,11 @@ export const biggerPlansOnSale = (env: NodeJS.ProcessEnv = process.env) => env.O
 export const offersOnSale = (env: NodeJS.ProcessEnv = process.env) => (biggerPlansOnSale(env) ? OFFERS : [STANDARD_OFFER]);
 
 // Moving up, to a bigger plan paid at the same interval, happens today. Every
-// other move waits for the end of what is paid for: to a smaller plan, or
-// between paying by the month and by the year.
+// other move waits for the end of what is paid for: to a smaller plan, or from
+// paying by the year to paying by the month.
 export const isMoveUp = (from: Offer, to: Offer) => from.interval === to.interval && to.minor > from.minor;
+
+// Not from paying by the month to paying by the year: Stripe keeps the day the
+// monthly plan started, so the first year is cut short and costs less than we
+// say (found on Autumn's test side, 24/12/2026).
+export const canMoveTo = (from: Offer, to: Offer) => from.interval === 'year' || to.interval === 'month';

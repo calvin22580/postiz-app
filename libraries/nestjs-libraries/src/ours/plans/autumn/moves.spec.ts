@@ -11,7 +11,7 @@ import { AutumnRepository, earlyReminder, PlanMoment, reminderPayment } from './
 import { autumnClosureBlock } from './closure';
 import { planState } from './customers';
 import { AutumnNotices, paidNotice, planNotice, stayNotice } from './notices';
-import { findOffer, isMoveUp, OFFERS, offersOnSale } from './offers';
+import { canMoveTo, findOffer, isMoveUp, OFFERS, offersOnSale } from './offers';
 import { AutumnSubscription } from './subscription';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -82,6 +82,11 @@ describe('what is on sale', () => {
     const up = (from: string, to: string) => isMoveUp(offer(from), offer(to));
     expect([up('standard', 'team_month'), up('team_year', 'pro_year')]).toEqual([true, true]);
     expect([up('team_month', 'standard'), up('standard', 'team_year'), up('team_year', 'pro_month'), up('standard', 'standard')]).toEqual([false, false, false, false]);
+  });
+
+  it('moves anyone to any plan, but never from paying by the month to paying by the year', () => {
+    const refused = OFFERS.flatMap((from) => OFFERS.filter((to) => !canMoveTo(from, to)).map((to) => [from.interval, to.interval]));
+    expect(refused).toEqual(Array(16).fill(['month', 'year']));
   });
 });
 
@@ -447,6 +452,9 @@ describe('what a business is told', () => {
       'We don’t refund the rest of a year once its 14 days are over.', 'Changing your plan']) expect(year).toContain(words);
     for (const words of ['every month', '120 days', 'the month you’ve paid for', '£29']) expect(year).not.toContain(words);
     expect(text('standard')).toContain('120 days');
+    const change = 'To change from paying by the month to paying by the year, cancel your plan, then choose a yearly plan when it ends.';
+    expect(text('standard')).toContain(change);
+    expect(year).not.toContain(change);
     // with nothing left to remind about before a payment taken today
     expect(planAgreement({ starts: at(now), firstPayment: null, currency: 'GBP', offer: offer('pro_year') }).key.join(' ')).toContain('two reminders before each later payment: one');
     vi.stubEnv('OURS_BIGGER_PLANS', '');
@@ -497,8 +505,8 @@ describe('moving', () => {
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } } } }]);
   });
 
-  it('to a smaller plan or to paying by the year: takes nothing today', async () => {
-    for (const [from, to] of [['team_month', 'standard'], ['standard', 'team_year'], ['team_year', 'team_month']] as const) {
+  it('to a smaller plan or to paying by the month: takes nothing today', async () => {
+    for (const [from, to] of [['team_month', 'standard'], ['team_year', 'standard_year'], ['team_year', 'team_month'], ['standard_year', 'pro_month']] as const) {
       const { subscription } = setup([sub(from)]);
       const quote = await subscription.quoteMove(org, true, to);
       expect(quote).toMatchObject({ today: null, on: ends });
@@ -508,6 +516,22 @@ describe('moving', () => {
       expect(writes()[0].body).toMatchObject({ plan_id: to, plan_schedule: 'end_of_cycle', free_trial: null });
       expect(writes()[0].body).not.toHaveProperty('proration_behavior');
     }
+  });
+
+  // Stripe would cut the first year short and charge less than we say
+  it('never from paying by the month to paying by the year, and doesn’t offer it', async () => {
+    const why = 'You can’t change from paying by the month to paying by the year. Cancel your plan, then choose a yearly plan when it ends.';
+    for (const [from, to] of [['standard', 'standard_year'], ['standard', 'team_year'], ['pro_month', 'standard_year']] as const) {
+      const { subscription } = setup([sub(from)]);
+      expect(await refused(subscription.quoteMove(org, true, to))).toBe(why);
+      expect(await refused(subscription.move(org, true, to, null, { today: null, on: ends }))).toBe(why);
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+      expect((await subscription.overview(org, true)).offers.map((o) => o.id)).toEqual(['standard', 'team_month', 'pro_month', 'ultimate_month']);
+    }
+    expect((await setup([sub('team_year')]).subscription.overview(org, true)).offers).toHaveLength(8);
+    // what they're told to do instead works: once it has ended, they can choose a year
+    const { subscription } = setup([], { row: { planId: null, status: 'none' } });
+    expect((await subscription.overview(org, true)).offers.map((o) => o.id)).toContain('standard_year');
   });
 
   it('gives a change that may charge a card longer to answer than the rest', async () => {
@@ -554,7 +578,7 @@ describe('moving', () => {
   });
 
   it('offers nothing Autumn prices in a way we didn’t say', async () => {
-    for (const [from, to, total] of [['standard', 'team_month', -1], ['standard', 'team_month', 39.01], ['team_month', 'standard', 29], ['standard', 'team_year', -5]] as const) {
+    for (const [from, to, total] of [['standard', 'team_month', -1], ['standard', 'team_month', 39.01], ['team_month', 'standard', 29], ['team_year', 'team_month', -5]] as const) {
       const { subscription } = setup([sub(from)], { total });
       expect(await refused(subscription.quoteMove(org, true, to))).toContain('couldn’t work out');
     }
