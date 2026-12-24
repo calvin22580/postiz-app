@@ -58,6 +58,7 @@ function table(row: Record<string, unknown>) {
 beforeEach(() => {
   vi.stubEnv('OURS_BILLING_MODE', 'autumn');
   vi.stubEnv('OURS_BIGGER_PLANS', 'true');
+  vi.stubEnv('OURS_TEAM_INVITES', '');
   vi.stubEnv('OURS_TRIAL_ONLY', '');
   vi.stubEnv('OURS_VAT_REGISTERED', '');
   vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_fake');

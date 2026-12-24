@@ -280,7 +280,9 @@ How an invitation works:
   business or lacks a role above the one it gives, and isn't listed then. The database keeps a digest of the
   link, and the address only until they join (or 30 days after it runs out).
 - Emails: 20 a day for a business, 3 a day to one address, 100 an hour in all,
-  counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business.
+  counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business,
+  counted before sending, so invitations sent at the same moment can pass it by
+  a few. The emails a day are the firm limit.
 - The person who sent it gets an email when someone joins.
 
 What a member may do, on top of upstream's own rules, while the setting is on:
