@@ -339,9 +339,8 @@ describe('what a business is told', () => {
     expect(done.lines[0]).toContain('You’ve changed from paying for Standard by the month to paying by the year.');
     expect(stayNotice(waiting as never, null)).toMatchObject({ subject: 'Your Standard plan stays paid by the month', lines: [
       'You’ve taken back your change, so Standard stays paid by the month.', '£29 is taken every month until you cancel.'] });
-    const said = (trial: boolean) => moveAgreement({ from: offer('standard'), to: offer('standard_year'), today: null, on: at(now + 10 * day), currency: 'GBP', trial })[0];
-    expect(said(false)).toBe('Nothing is taken today. You keep paying by the month until the month you’ve paid for ends, and you start paying for Standard by the year on 30/12/2026.');
-    expect(said(true)).toBe('Nothing is taken today. Your free trial carries on until it ends, and you start paying for Standard by the year on 30/12/2026.');
+    expect(moveAgreement({ from: offer('standard'), to: offer('standard_year'), today: null, on: at(now + 10 * day), currency: 'GBP' })[0]).toBe(
+      'Nothing is taken today. You keep paying by the month until the month you’ve paid for ends, and you start paying for Standard by the year on 30/12/2026.');
   });
 
   it('names the plan that ended', () => {
@@ -431,11 +430,9 @@ describe('moving', () => {
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } } } }]);
   });
 
-  it('to a smaller plan, to paying by the year, or during a trial: takes nothing today', async () => {
-    const trial = { trial_ends_at: now + 10 * day };
-    for (const [subs, to, row] of [[[sub('team_month')], 'standard', {}], [[sub('standard')], 'team_year', {}], [[sub('team_year')], 'team_month', {}],
-      [[sub('standard', trial)], 'ultimate_month', { status: 'trialing', trialEndsAt: at(now + 10 * day), paidFrom: null }]] as const) {
-      const { subscription } = setup([...subs], { row });
+  it('to a smaller plan or to paying by the year: takes nothing today', async () => {
+    for (const [from, to] of [['team_month', 'standard'], ['standard', 'team_year'], ['team_year', 'team_month']] as const) {
+      const { subscription } = setup([sub(from)]);
       const quote = await subscription.quoteMove(org, true, to);
       expect(quote).toMatchObject({ today: null, on: ends });
       expect(quote.lines[0]).toContain('Nothing is taken today.');
@@ -444,6 +441,30 @@ describe('moving', () => {
       expect(writes()[0].body).toMatchObject({ plan_id: to, plan_schedule: 'end_of_cycle', free_trial: null });
       expect(writes()[0].body).not.toHaveProperty('proration_behavior');
     }
+  });
+
+  it('gives a change that may charge a card longer to answer than the rest', async () => {
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    const { subscription } = setup([sub('standard')], { total: 3.27 });
+    await subscription.move(org, true, 'team_month', 'card:visa:4242', { today: 327, on: ends });
+    expect(calls().map(({ method }, i) => [method, limit.mock.calls[i][0]])).toEqual([
+      ['customers.get', 8000], ['billing.preview_attach', 8000], ['billing.attach', 25_000], ['customers.get', 8000]]);
+    limit.mockRestore();
+  });
+
+  it('waits for a free trial to end: Autumn would end it there and then', async () => {
+    const ending = at(now + 10 * day);
+    for (const to of ['ultimate_month', 'standard_year']) {
+      const { subscription } = setup([sub('standard', { trial_ends_at: +ending })], { row: { status: 'trialing', trialEndsAt: ending, paidFrom: null } });
+      const why = 'You can change plan once your free trial ends on 30/12/2026.';
+      expect(await refused(subscription.quoteMove(org, true, to))).toBe(why);
+      expect(await refused(subscription.move(org, true, to, null, { today: null, on: ends }))).toBe(why);
+      expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+    }
+    // over, but Stripe hasn't started the first paid month yet
+    const over = at(now - 60_000);
+    const { subscription } = setup([sub('standard', { trial_ends_at: +over, current_period_end: +over })], { row: { trialEndsAt: over, periodEnd: over, paidFrom: null } });
+    expect(await refused(subscription.quoteMove(org, true, 'team_month'))).toContain('has just ended');
   });
 
   it('takes nothing when it would cost more than was shown, on another day or with another card', async () => {
@@ -481,7 +502,7 @@ describe('moving', () => {
       ['already asked to move to Standard', [sub('team_month'), booked('standard')], 'pro_month', {}],
       ['already cancelled for a full refund', [sub('standard')], 'team_month', { row: { refundAskedAt: at(now) } }],
       ['a refund or a payment dispute', [sub('standard')], 'team_month', { hold: true }],
-      ['ends without charging you', [sub('standard', { trial_ends_at: now + 10 * day })], 'team_month', { row: { status: 'trialing', trialEndsAt: at(now + 10 * day), carriedTrialEndsAt: at(now + 10 * day) } }],
+      ['once your free trial ends', [sub('standard', { trial_ends_at: now + 10 * day })], 'team_month', { row: { status: 'trialing', trialEndsAt: at(now + 10 * day), carriedTrialEndsAt: at(now + 10 * day) } }],
       ['Standard includes 5 connected channels and you have 7. Remove 2 first', [sub('team_month')], 'standard', { channels: 7 }],
       ['isn’t on sale', [sub('standard')], 'starter', {}],
     ];
@@ -645,7 +666,7 @@ describe('at the channel limit', () => {
   it('names a bigger plan only when moving to it helps, and says when', () => {
     expect(said('standard')).toContain('Remove one to connect another, or move to Team (10 channels) on Plan and usage.');
     expect(said('standard', { status: 'trialing', trialEndsAt: at(now + 9 * day) })).toContain(
-      'Remove one to connect another. Team includes 10: choose it on Plan and usage, and it starts when your free trial ends.');
+      'Remove one to connect another. Team includes 10: you can move to it on Plan and usage once your free trial ends.');
     expect(said('standard', { nextPlanId: 'pro_year', nextStartsAt: at(now + 10 * day) })).toContain(
       'Remove one to connect another, or wait until you move to Pro (30 channels) on 30/12/2026.');
     expect(said('ultimate_year', {}, 100)).toMatch(/Remove one to connect another\.$/);
@@ -656,11 +677,10 @@ describe('at the channel limit', () => {
 
 describe('moveAgreement', () => {
   it('says when the 14 days start again and when they don’t', () => {
-    const said = (from: string, to: string, today: number | null, trial = false) =>
-      moveAgreement({ from: offer(from), to: offer(to), today, on: at(now + 10 * day), currency: 'GBP', trial }).join(' ');
+    const said = (from: string, to: string, today: number | null) =>
+      moveAgreement({ from: offer(from), to: offer(to), today, on: at(now + 10 * day), currency: 'GBP' }).join(' ');
     expect(said('standard', 'team_year', null)).toContain('within 14 days of paying for a year');
     expect(said('team_month', 'standard', null)).toContain('don’t start again');
-    expect(said('standard', 'team_month', null, true)).toContain('within 14 days of your first payment');
     expect(said('standard', 'team_month', 327)).toContain('refund what you paid to move');
     expect(said('standard', 'team_month', null)).not.toContain('two reminders');
   });

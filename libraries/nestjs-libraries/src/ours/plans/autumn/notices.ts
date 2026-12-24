@@ -144,7 +144,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
     return {
       subject: `${to.plan === offer.plan ? `You’re changing to paying for ${name} by the ${to.interval}` : `You’re moving to ${to.plan.name}`}${on ? ` on ${planDate(on)}` : ''}`,
       lines: [
-        `You keep ${plan.status === 'trialing' ? `your free trial of ${name}` : `${name}, paid by the ${offer.interval},`} until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
+        `You keep ${name}, paid by the ${offer.interval}, until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
         charged(to, on),
         `${to.plan.name} includes up to ${to.plan.limits.channels} connected channels.${
           smaller ? ` Until you move, you can’t connect more than ${to.plan.limits.channels}.` : ''}`,

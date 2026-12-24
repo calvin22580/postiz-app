@@ -233,9 +233,8 @@ const CurrentPlan: FC<{
   const agreement = offer ? offer.agreement : data.agreement;
   const { interval } = offer ?? data;
   const price = priced(data, offer ?? { minor: data.price.minor, interval });
-  // what is charged next: another plan's price once they've asked to move
+  // the plan they've asked to move to
   const { next } = data;
-  const nextPrice = next ? priced(data, next) : price;
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
   // what they chose here, else what the server suggests once it can
@@ -334,11 +333,16 @@ const CurrentPlan: FC<{
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
-            ? `Then ${next && next.name !== name ? `you move to ${next.name}` : `${name} continues`} at ${nextPrice}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
+            ? `Then ${name} continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
               (trialEndsAt > ukToday()
                 ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
                 : 'Cancel before it ends and you won’t be charged.')
             : `You won’t be charged. When it ends, new scheduling and channel connections pause until you choose ${data.offers.length ? 'a plan' : 'Standard'}.`}
+        </p>
+      )}
+      {can && data.salesOpen && data.offers.length > 0 && status === 'trialing' && data.trialCharges && !ending && (
+        <p className="text-[14px] text-textItemBlur" data-testid="plan-change-later">
+          You can change plan once your free trial ends. If you don’t want to pay for {name} first, cancel it before then and choose another plan when the trial ends.
         </p>
       )}
       {next && !refundBy && (
@@ -461,7 +465,7 @@ const CurrentPlan: FC<{
         </div>
       )}
     </Card>
-    {can && data.salesOpen && data.offers.length > 0 && !refundBy && !ending && !next && (status === 'active' || (status === 'trialing' && data.trialCharges)) && (
+    {can && data.salesOpen && data.offers.length > 0 && !refundBy && !ending && !next && status === 'active' && (
       <ChangePlan
         data={data}
         pays={pays}

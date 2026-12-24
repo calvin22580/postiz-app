@@ -550,8 +550,12 @@ happen on another day.
 | --- | --- | --- |
 | To a bigger plan paid the same way (month to month, year to year) | At once | The difference for the rest of the period, that day, to the card the screen named. The period stays as it is |
 | To a smaller plan, or between monthly and yearly | When the period already paid for ends | Nothing until then, then the new price |
-| Any move in the free trial | When the trial ends | Nothing until then, then the new price. The trial is neither lost nor started again |
+| Any move in the free trial | Refused until the trial has ended | Nothing |
 
+- No moves in the free trial. On Autumn's test side (24/12/2026) booking Pro during a
+  trial of Standard ended the trial there and then and opened an invoice for Standard,
+  although the preview said 0. The screen says so and offers the other way: cancel,
+  then choose another plan when the trial ends.
 - A booked move can be taken back until it happens ("Stay on …"). One move at a
   time. Cancelling takes a booked move back first (`stop` in `client.ts`), then
   sets the plan to end.

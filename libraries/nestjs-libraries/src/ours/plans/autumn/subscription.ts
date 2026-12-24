@@ -10,11 +10,11 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
-import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from './agreement';
+import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
 import { biggerPlansOnSale, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
-import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
+import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 
@@ -333,8 +333,9 @@ export class AutumnSubscription {
 
   // OURS (2026-12-24): what moving to another plan would cost, and when.
   // Changes nothing. A bigger plan paid at the same interval starts today, for
-  // the difference in price until the period ends. Any other move, and any
-  // during a free trial, waits until then and costs nothing today.
+  // the difference in price until the period ends. Any other move waits until
+  // then and costs nothing today. None during a free trial: Autumn ends the
+  // trial and bills the old plan as soon as a move is booked (24/12/2026).
   async quoteMove(organizationId: string, canManage: boolean, planId: string): Promise<AutumnMove> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     const row = await this.repository.find(organizationId);
@@ -407,6 +408,11 @@ export class AutumnSubscription {
     if (trialOnlyMode() || !to) throw refused(NOT_ON_SALE);
     if (plan.status === 'none' || !plan.planId) throw refused('You don’t have a plan to change. Refresh this page to see what you can start.');
     const from = offerOf(plan.planId);
+    if (inTrialPeriod(plan)) {
+      throw refused(plan.trialEndsAt! > new Date()
+        ? `You can change plan once your free trial ends on ${planDate(plan.trialEndsAt!)}.`
+        : 'Your free trial has just ended. Please wait a few minutes, then try again.');
+    }
     if (from === to) throw refused(`You already have ${to.plan.name}, paid by the ${to.interval}.`);
     if (plan.ending) throw refused('Your plan is set to end. Keep it first, then change it.');
     if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
@@ -417,14 +423,12 @@ export class AutumnSubscription {
     if (await this.repository.reversalHold(organizationId)) {
       throw refused('After a refund or a payment dispute your plan can’t be changed this way. Please get in touch and we’ll sort it out.');
     }
-    const trial = plan.status === 'trialing';
-    if (trial && row?.carriedTrialEndsAt) throw refused('Your free trial ends without charging you. You can choose any plan once it does.');
     const { channels } = to.plan.limits;
     const used = channels < from.plan.limits.channels ? await this.plans.channelsUsed(organizationId) : 0;
     if (used > channels) {
       throw refused(`${to.plan.name} includes ${channels} connected channels and you have ${used}. Remove ${used - channels} first, then change your plan.`);
     }
-    const up = !trial && isMoveUp(from, to);
+    const up = isMoveUp(from, to);
     const { total, currency: quotedIn } = await autumn.quoteMove(organizationId, to.id, up ? 'now' : 'later');
     const minor = Math.round(total * 100);
     const currency = quotedIn.toUpperCase();
@@ -435,7 +439,7 @@ export class AutumnSubscription {
     }
     const on = plan.periodEnd ?? plan.trialEndsAt;
     const today = up ? minor : null;
-    return { plan: to.id, today, currency, on: day(on), lines: moveAgreement({ from, to, today, on, currency, trial }) };
+    return { plan: to.id, today, currency, on: day(on), lines: moveAgreement({ from, to, today, on, currency }) };
   }
 
   // Takes a cancellation back before it happens.

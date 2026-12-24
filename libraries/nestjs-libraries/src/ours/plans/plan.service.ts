@@ -342,8 +342,8 @@ export const fairUseMessage = (
       ? `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}.`
       : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
 
-// OURS (2026-12-24): billedBy: with Autumn (autumn/access.ts), a move made in the
-// free trial waits for its end, and one already booked for its day
+// OURS (2026-12-24): billedBy: with Autumn (autumn/access.ts), nobody can move in
+// the free trial, and one already booked waits for its day
 export const channelLimitMessage = (
   plan: PlanDefinition,
   used: number,
@@ -355,7 +355,7 @@ export const channelLimitMessage = (
   const ask = up
     ? `Remove one to connect another, or wait until you move to ${up.name} (${up.channels} channels)${up.on ? ` on ${formatDay(up.on)}` : ''}.`
     : next && billedBy?.status === 'trialing'
-    ? `Remove one to connect another. ${next.name} includes ${next.limits.channels}: choose it on Plan and usage, and it starts when your free trial ends.`
+    ? `Remove one to connect another. ${next.name} includes ${next.limits.channels}: you can move to it on Plan and usage once your free trial ends.`
     : next
     ? `Remove one to connect another, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : 'Remove one to connect another.';

@@ -76,7 +76,7 @@ export class FirstWeekRepository {
   plan(orgId: string) {
     return this._plans.model.oursAutumnCustomer.findUnique({
       where: { organizationId: orgId },
-      select: { status: true, trialEndsAt: true, periodEnd: true, carriedTrialEndsAt: true, currency: true, planId: true, nextPlanId: true },
+      select: { status: true, trialEndsAt: true, periodEnd: true, carriedTrialEndsAt: true, currency: true, planId: true },
     });
   }
 

@@ -193,7 +193,8 @@ const missedReminder = (plan: AutumnPlanState, row: PlanRow) => {
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // OURS (2026-12-21): the longest a plan change on the plan screen can hold
-// off account closure: well past the few Autumn calls it makes (8 s each).
+// off account closure: well past the few Autumn calls it makes (8 s each, or 25 s
+// for one that may charge a card).
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save

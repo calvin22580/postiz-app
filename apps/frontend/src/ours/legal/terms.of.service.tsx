@@ -322,8 +322,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   year, starts straight away, and you pay the difference in price for the
                   rest of the month or year that day. Any other move happens when
                   the month or year you have paid for ends, and you pay the new price from
-                  then. During a free trial, every move waits until the trial
-                  ends. You can take back a move that has not happened yet. If you move
+                  then. You cannot change plan during a free trial, only once it has
+                  ended. You can take back a move that has not happened yet. If you move
                   to a bigger plan and change your mind within 14 days, email {email}: we
                   will put you back on the plan you had and refund what you paid to move.
                 </li>
