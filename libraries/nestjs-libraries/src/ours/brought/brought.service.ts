@@ -8,12 +8,13 @@ import { randomInt } from 'node:crypto';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { BUSINESS_SWITCHED } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { taggedLink, validLink } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
+import { slug, taggedLink, today, validLink } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { calendarText, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { broughtOn, isClick, linkBase, LINKS_MAX, MonthAnswer, Visit } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
-import { dayOf, isMonth, monthOf, monthPlus, monthRange, outIn } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
+import { isMonth, monthOf, monthPlus, monthRange } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
+import { ClickLimit } from '@gitroom/nestjs-libraries/ours/brought/brought.limit';
 import { BroughtRepository, StoredLink } from '@gitroom/nestjs-libraries/ours/brought/brought.repository';
 
 // posts the screen lists; the rest are counted, and are in the calendar
@@ -38,7 +39,8 @@ export class BroughtService {
   constructor(
     private _broughtRepository: BroughtRepository,
     private _performanceService: PerformanceService,
-    private _planService: PlanService
+    private _planService: PlanService,
+    private _clickLimit: ClickLimit
   ) {}
 
   // The menu asks this on every page, so it reads nothing.
@@ -66,10 +68,14 @@ export class BroughtService {
     if (asked && (!isMonth(asked) || asked > current)) {
       throw new HttpException('Pick a month that has started.', 400);
     }
-    const [firstOut, links] = await Promise.all([
+    const [firstOut, all, clicked] = await Promise.all([
       this._broughtRepository.firstOut(orgId),
       this._broughtRepository.links(orgId),
+      this._broughtRepository.clicked(orgId),
     ]);
+    // A campaign's own link is made when the campaign is opened. Until someone
+    // clicks it we can't say it was ever sent, so a 0 for it would mean nothing.
+    const links = all.filter((link) => !link.campaignId || clicked.has(link.id));
     // the first month with anything in it
     const first = [firstOut, links[0]?.createdAt]
       .flatMap((date) => (date ? [monthOf(date, tz)] : []))
@@ -93,7 +99,7 @@ export class BroughtService {
     const real = posts.filter((p) => !p.sandbox);
     const { from, to } = monthRange(month, tz);
     const [failed, clicks, answer] = await Promise.all([
-      this._broughtRepository.failed(orgId, from, to < now ? to : now),
+      this._broughtRepository.failed(orgId, from, to < now ? to : now, posts.map((p) => p.id)),
       this._broughtRepository.clicks(orgId, month),
       this._broughtRepository.answer(orgId, month),
     ]);
@@ -106,36 +112,54 @@ export class BroughtService {
       later: month < current ? monthPlus(month, 1) : null,
       posts: await this.postsSummary(orgId, real, failed, posts.length - real.length),
       clicks: this.clicksSummary(links, clicks, from, to),
-      question: { answer: answer?.answer as MonthAnswer | undefined ?? null, note: answer?.note ?? null, canAnswer: isOwner && real.length > 0 },
+      question: {
+        answer: (answer?.answer as MonthAnswer | undefined) ?? null,
+        // the owner's own words, for the owner only
+        note: isOwner ? answer?.note ?? null : null,
+        isOwner,
+        canAnswer: isOwner && real.length > 0,
+        // answered before the month was over: worth asking once more
+        early: isOwner && real.length > 0 && month !== current && this.early(answer, month, tz),
+      },
       askAbout,
-      links: links.map((link) => ({ ...this.shown(link), createdAt: link.createdAt })),
-      linksLeft: this.linksLeft(links),
+      links: links.map((link) => this.shown(link)),
+      linksLeft: this.linksLeft(all),
     };
   }
 
-  // The posts that went out in a month, newest first.
+  // Every time a post went out in a month, newest first.
   private async posts(orgId: string, month: string, tz: string) {
-    const range = monthRange(month, tz);
-    const rows = await this._broughtRepository.published(orgId, range.from, range.to);
+    const { from, to } = monthRange(month, tz);
+    const sends = (await this._broughtRepository.sends(orgId, from, to)).filter((send) => send.postId === send.rootId);
+    const rows = await this._broughtRepository.posts(orgId, sends.map((send) => send.postId), from, to);
+    // The calendar only knows the last time a post went out. It counts for
+    // posts from before the sender kept its record.
+    const recorded = await this._broughtRepository.recorded(orgId, rows.map((row) => row.id));
     return rows
-      .flatMap(({ integration, ...post }) => {
-        const at = outIn(post, range);
-        return at
-          ? [{
-              ...post,
-              at,
-              channelId: integration.id,
-              channel: integration.customName || integration.name,
-              platform: integration.providerIdentifier,
-              sandbox: integration.providerIdentifier === SANDBOX_IDENTIFIER,
-            }]
-          : [];
+      .flatMap(({ integration, publishDate, publishedAt, intervalInDays, ...post }) => {
+        const times = recorded.has(post.id)
+          ? sends.filter((send) => send.postId === post.id).map((send) => ({ at: send.createdAt, releaseURL: send.releaseURL }))
+          : [{ at: publishedAt ?? publishDate, releaseURL: post.releaseURL }];
+        return times.map((time) => ({
+          ...post,
+          ...time,
+          repeats: !!intervalInDays || times.length > 1,
+          channelId: integration.id,
+          channel: integration.customName || integration.name,
+          sandbox: integration.providerIdentifier === SANDBOX_IDENTIFIER,
+        }));
       })
       .sort((a, b) => b.at.getTime() - a.at.getTime());
   }
 
+  // "No" or "not sure", said while there was still some of the month to go.
+  private early(answer: { answer: string; updatedAt: Date } | null, month: string, tz: string) {
+    return !!answer && answer.answer !== 'yes' && answer.updatedAt < monthRange(month, tz).to;
+  }
+
   private async unanswered(orgId: string, month: string, tz: string) {
-    if (await this._broughtRepository.answer(orgId, month)) return false;
+    const answer = await this._broughtRepository.answer(orgId, month);
+    if (answer && !this.early(answer, month, tz)) return false;
     return (await this.posts(orgId, month, tz)).some((p) => !p.sandbox);
   }
 
@@ -146,11 +170,14 @@ export class BroughtService {
     sandbox: number
   ) {
     if (posts.length) await this._performanceService.refresh(orgId);
-    const reported = await this._performanceService.reported(orgId, posts.map((p) => p.id));
+    // what a platform reports is about the last time a post went out, so a
+    // repeating post has no figures of its own for each time
+    const once = posts.filter((p) => !p.repeats).map((p) => p.id);
+    const reported = await this._performanceService.reported(orgId, once);
     const withInteractions = [...reported.values()].flatMap((r) => (r.interactions === null ? [] : [r.interactions]));
-    const channels = new Map<string, { id: string; name: string; platform: string; posts: number }>();
+    const channels = new Map<string, { name: string; posts: number }>();
     for (const p of posts) {
-      const channel = channels.get(p.channelId) || { id: p.channelId, name: p.channel, platform: p.platform, posts: 0 };
+      const channel = channels.get(p.channelId) || { name: p.channel, posts: 0 };
       channel.posts += 1;
       channels.set(p.channelId, channel);
     }
@@ -159,7 +186,7 @@ export class BroughtService {
       failed,
       // test posts, which never went anywhere
       sandbox,
-      channels: [...channels.values()].sort((a, b) => b.posts - a.posts),
+      channels: [...channels.values()].sort((a, b) => b.posts - a.posts).map((c) => c.name),
       // posts whose numbers we ask the platforms for (the ones we wrote), how
       // many have some, and what those add up to. Views are never added up:
       // one platform counts people and another counts times.
@@ -167,13 +194,12 @@ export class BroughtService {
       reported: withInteractions.length,
       interactions: withInteractions.length ? withInteractions.reduce((sum, n) => sum + n, 0) : null,
       list: posts.slice(0, SHOWN).map((p) => ({
-        id: p.id,
+        id: `${p.id}:${p.at.getTime()}`,
         at: p.at,
         channel: p.channel,
-        platform: p.platform,
         text: shorten(calendarText(p.content)),
         url: /^https:\/\//.test(p.releaseURL || '') ? p.releaseURL : null,
-        repeats: !!p.intervalInDays,
+        repeats: p.repeats,
         reach: reported.get(p.id)?.reach ?? null,
         interactions: reported.get(p.id)?.interactions ?? null,
       })),
@@ -260,10 +286,18 @@ export class BroughtService {
     if (!validLink(url)) {
       throw new HttpException('Check the web address. It should look like www.yourbusiness.co.uk.', 400);
     }
-    if (url.toLowerCase().startsWith(`${linkBase().toLowerCase()}/`)) {
+    if (this.isCountedLink(url)) {
       throw new HttpException('That’s already a counted link. Put in the page people should land on.', 400);
     }
     return url;
+  }
+
+  // One of ours, under any address it answers on: it would send people round
+  // in circles.
+  private isCountedLink(url: string) {
+    const ours = [linkBase(), process.env.NEXT_PUBLIC_BACKEND_URL].flatMap((base) => (base && URL.canParse(base) ? [new URL(base).host] : []));
+    const { host, pathname } = new URL(url);
+    return ours.includes(host) && /(^|\/)go\/[^/]*\/?$/i.test(pathname);
   }
 
   private async create(orgId: string, data: { label: string; url: string; campaignId?: string }) {
@@ -298,16 +332,22 @@ export class BroughtService {
   // Someone opened a counted link: the page to send them to, or null. A click
   // that couldn't be counted never keeps them waiting.
   async open(code: string, visit: Visit, now = new Date()) {
+    if (!/^[a-z0-9]{1,16}$/i.test(code)) return null;
     const link = await this._broughtRepository.linkByCode(code.toLowerCase());
     if (!link) return null;
     if (isClick(visit)) {
-      this._broughtRepository.addClick(link.organizationId, link.id, dayOf(now, captionTimezone())).catch((e) => {
+      this.count(link, visit, today(captionTimezone(), now)).catch((e) => {
         this._logger.error(`Could not count a click on link=${link.id}: ${(e as Error)?.message}`);
       });
     }
     // labelled for the website's own statistics, unless the owner did that
     if (/[?&]utm_source=/i.test(link.url)) return link.url;
-    const source = link.label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'link';
-    return taggedLink(link.url, source, 'link', { headline: link.label, startsOn: dayOf(link.createdAt, captionTimezone()) });
+    return taggedLink(link.url, slug(link.label) || 'link', 'link', { headline: link.label, startsOn: today(captionTimezone(), link.createdAt) });
+  }
+
+  private async count(link: { id: string; organizationId: string }, { source }: Visit, day: string) {
+    if (await this._clickLimit.allow(link.id, source)) {
+      await this._broughtRepository.addClick(link.organizationId, link.id, day);
+    }
   }
 }

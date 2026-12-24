@@ -52,7 +52,7 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await page.goto('/launches');
   await page.locator('a[href="/what-this-brought-you"]').first().click();
   await expect(page.getByTestId('brought-heading')).toHaveText('What this brought you');
-  await expect(page.getByTestId('brought-posts-out')).toContainText('0');
+  await expect(page.getByTestId('brought-posts-out')).toHaveText('0posts went out');
   await expect(page.getByTestId('brought-clicks-total')).toContainText('We don’t know');
   await expect(page.getByTestId('brought-posts')).toContainText('Nothing went out');
   await expect(page.getByTestId('brought-question')).toHaveCount(0);
@@ -137,7 +137,7 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await page.getByTestId('brought-answer-save').click();
   await expect(page.getByTestId('brought-answer')).toContainText('You said: Yes. “A table of eight who saw the mince pies”');
   await page.reload();
-  await expect(page.getByTestId('brought-said')).toContainText('You told us a post brought you work');
+  await expect(page.getByTestId('brought-said')).toContainText('You told us a post brought in work');
   await page.screenshot({ path: 'test-results/brought-full.png', fullPage: true });
   await page.getByTestId('brought-answer-change').click();
   await page.getByTestId('brought-answer-no').check({ force: true });
@@ -148,6 +148,7 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await expect(page.getByTestId('brought-ask-about')).toContainText(`Did a post bring you work in ${last.name}?`);
   await page.getByRole('button', { name: `Tell us about ${last.name}` }).click();
   await expect(page.getByTestId('brought-month')).toContainText(last.name);
+  await expect(page.getByTestId('brought-month')).toBeFocused();
   await expect(page.getByTestId('brought-posts')).toContainText('The new autumn menu is on the board.');
   await expect(page.getByTestId('brought-clicks-total')).toContainText('We don’t know');
   await expect(page.getByTestId('brought-clicks')).toContainText(`You had no counted links in ${last.name}`);
@@ -155,6 +156,11 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await expect(page.getByTestId('brought-earlier')).toHaveCount(0);
   await page.getByTestId('brought-later').click();
   await expect(page.getByTestId('brought-month')).toContainText('so far');
+
+  // one network can't run the number up: everyone is still sent on, but no more than 30 an hour count
+  for (let i = 0; i < 35; i++) expect((await open(PHONE)).status).toBe(302);
+  await page.reload();
+  await expect(page.getByTestId('brought-link-clicks')).toHaveText('30 clicks');
 
   // on a phone nothing runs off the side
   await page.setViewportSize({ width: 390, height: 844 });
@@ -181,7 +187,8 @@ test('nobody else sees or changes a business’s month, and it is out of sight w
     await expect(page.locator('a[href="/launches"]').first()).toBeVisible();
     await expect(page.locator('a[href="/what-this-brought-you"]')).toHaveCount(0);
     await page.goto('/what-this-brought-you');
-    await expect(page.getByText('What this brought you', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('campaigns-off')).toBeVisible();
+    await expect(page.getByTestId('brought-posts-out')).toHaveCount(0);
     return;
   }
 

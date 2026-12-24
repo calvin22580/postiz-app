@@ -8,6 +8,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import { SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { isBusinessSwitchedRefusal } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { Card } from '@gitroom/frontend/ours/plans/plan.ui';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import type { Brought, CountedLink } from '@gitroom/frontend/ours/brought/brought.hooks';
@@ -17,8 +18,9 @@ const FIELD =
   'h-[44px] w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[12px] text-[15px] outline-none focus:border-btnPrimary';
 const PLACES = ['Instagram bio', 'Facebook Page', 'TikTok bio', 'Email signature'];
 
-// One save at a time, with what went wrong in words. True once it is saved.
-export const useSave = (onSwitched: () => void) => {
+// One save at a time, until the page shows it, with what went wrong in words.
+// True once it is saved.
+export const useSave = (onSaved: () => Promise<unknown>, onSwitched: () => void) => {
   const fetch = useFetch();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,7 +32,10 @@ export const useSave = (onSwitched: () => void) => {
     setError(null);
     try {
       const res = await fetch(path, { method, body: JSON.stringify(body) });
-      if (res.ok) return true;
+      if (res.ok) {
+        await onSaved().catch(() => setError('That’s saved, but we couldn’t show it here. Please reload the page.'));
+        return true;
+      }
       if (await isBusinessSwitchedRefusal(res)) onSwitched();
       else setError((await readError(res)) || failed);
       return false;
@@ -59,17 +64,23 @@ const NewLink: FC<Edits & { first: boolean }> = ({ organizationId, onSaved, onSw
   const [open, setOpen] = useState(first);
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
-  const { save, busy, error, clear } = useSave(onSwitched);
+  const { save, busy, error, clear } = useSave(onSaved, onSwitched);
   const make = async () => {
     if (await save('/ours/brought/links', 'POST', { organizationId, label, url }, 'We couldn’t make the link. Please try again.')) {
       setLabel('');
       setUrl('');
       setOpen(false);
-      await onSaved().catch(() => undefined);
     }
   };
   if (!open) {
-    return <span className="self-start"><SecondaryButton testId="brought-link-new" onClick={() => setOpen(true)}>Make another counted link</SecondaryButton></span>;
+    return (
+      <>
+        <SaveError error={error} testId="brought-link-error" />
+        <span className="self-start">
+          <SecondaryButton testId="brought-link-new" onClick={() => { setOpen(true); clear(); }}>Make another counted link</SecondaryButton>
+        </span>
+      </>
+    );
   }
   return (
     <form
@@ -123,10 +134,9 @@ const NewLink: FC<Edits & { first: boolean }> = ({ organizationId, onSaved, onSw
 const LinkRow: FC<Edits & { link: CountedLink; clicks: number | null }> = ({ link, clicks, organizationId, onSaved, onSwitched }) => {
   const id = useId();
   const [url, setUrl] = useState<string | null>(null);
-  const { save, busy, error, clear } = useSave(onSwitched);
+  const { save, busy, error, clear } = useSave(onSaved, onSwitched);
   const change = async () => {
     if (await save(`/ours/brought/links/${link.id}`, 'PUT', { organizationId, url }, 'We couldn’t save that. Please try again.')) {
-      await onSaved().catch(() => undefined);
       setUrl(null);
     }
   };
@@ -143,7 +153,7 @@ const LinkRow: FC<Edits & { link: CountedLink; clicks: number | null }> = ({ lin
             </button>
           </span>
         </div>
-        <span className="flex items-center gap-[14px]">
+        <span role="group" aria-label={link.label} className="flex items-center gap-[14px]">
           {clicks !== null && (
             <span className="text-[15px] tabular-nums" data-testid="brought-link-clicks">
               {clicks.toLocaleString('en-GB')} {clicks === 1 ? 'click' : 'clicks'}
@@ -152,7 +162,7 @@ const LinkRow: FC<Edits & { link: CountedLink; clicks: number | null }> = ({ lin
           <CopyButton label="Copy" text={link.address} testId="brought-link-copy" />
         </span>
       </div>
-      {url !== null && (
+      {url === null ? <SaveError error={error} testId="brought-link-change-error" /> : (
         <form
           className="flex flex-col gap-[8px]"
           onSubmit={(e) => {
@@ -184,7 +194,7 @@ export const LinksCard: FC<Edits & { data: Brought; since: string | null; monthN
   // most clicked first, then the ones made since
   const shown = [...(clicks?.links || []), ...links.filter((link) => !counted.has(link.id))];
   return (
-    <section className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px] mobile:p-[16px]" data-testid="brought-clicks">
+    <Card testId="brought-clicks">
       <div className="flex flex-col gap-[4px]">
         <h2 className="text-[17px] font-[600]">Clicks on your links</h2>
         <p className={clsx('text-[15px] leading-[1.6]', links.length > 0 && 'text-textItemBlur')}>
@@ -194,7 +204,7 @@ export const LinksCard: FC<Edits & { data: Brought; since: string | null; monthN
             ? `You had no counted links in ${monthName}, so we don’t know if anyone clicked.`
             : since
             ? `Your first counted link was made on ${since}, so earlier clicks aren’t in here.`
-            : 'How many times each one was clicked this month.'}
+            : `How many times each one was clicked in ${monthName}.`}
         </p>
       </div>
       {shown.length > 0 && (
@@ -206,9 +216,9 @@ export const LinksCard: FC<Edits & { data: Brought; since: string | null; monthN
       {links.length > 0 && (
         <p className="text-[13px] leading-[1.6] text-textItemBlur">
           We count clicks, not people: someone who clicks twice counts twice, and so do your own clicks. We leave out the robots we
-          can recognise, and keep nothing about who clicked. Your links stop working if you delete your account.
+          can recognise and a link opened over and over from one place, and don’t record who clicked. Your links stop working if you delete your account.
         </p>
       )}
-    </section>
+    </Card>
   );
 };

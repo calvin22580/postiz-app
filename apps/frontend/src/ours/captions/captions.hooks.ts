@@ -223,7 +223,8 @@ export type Loaded<T> = T & { read?: number };
 const nextWeekRead = () => weekReads + 1;
 
 // The posts of the business this page is on (the user's orgId): a week of
-// them, or a campaign's (campaigns.hooks.ts). An answer for another business
+// them, a campaign's (campaigns.hooks.ts) or a month of what went out
+// (brought.hooks.ts). An answer for another business
 // is never shown or kept as this one's: the page asks for a reload instead,
 // as the profile screen does.
 export const usePostsToReview = <T extends { organizationId: string }>({ enabled, key, path, valid, pollEvery }: {

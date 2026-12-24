@@ -22,28 +22,46 @@ export type StoredLink = Prisma.OursCountedLinkGetPayload<{ select: typeof LINK_
 export class BroughtRepository {
   constructor(
     private _post: PrismaRepository<'post'>,
+    private _send: PrismaRepository<'oursPostSend'>,
     private _link: PrismaRepository<'oursCountedLink'>,
     private _clicks: PrismaRepository<'oursLinkClicks'>,
     private _answer: PrismaRepository<'oursMonthAnswer'>
   ) {}
 
-  // Whole posts (never a comment under one) that went out, or could have, in
-  // this time. A repeating post is one row, so it is read whenever its first
-  // date is before the end and it last went out after the start.
-  published(orgId: string, from: Date, to: Date) {
+  // Every time a post really went out in this time, from the record the sender
+  // keeps (ours/publishing/post.send.ts): a repeating post has one for each.
+  sends(orgId: string, from: Date, to: Date) {
+    return this._send.model.oursPostSend.findMany({
+      where: { organizationId: orgId, state: 'SENT', createdAt: { gte: from, lt: to } },
+      orderBy: { createdAt: 'desc' },
+      select: { rootId: true, postId: true, releaseURL: true, createdAt: true },
+    });
+  }
+
+  // Which of these posts have a record of being sent, at any time.
+  async recorded(orgId: string, postIds: string[]) {
+    const rows = await this._send.model.oursPostSend.findMany({
+      where: { organizationId: orgId, state: 'SENT', postId: { in: postIds } },
+      distinct: ['postId'],
+      select: { postId: true },
+    });
+    return new Set(rows.map((row) => row.postId));
+  }
+
+  // Whole posts (never a comment under one): those with these ids, and those
+  // the calendar says went out in this time.
+  posts(orgId: string, ids: string[], from: Date, to: Date) {
     return this._post.model.post.findMany({
       where: {
         organizationId: orgId,
         deletedAt: null,
         parentPostId: null,
-        state: 'PUBLISHED',
         OR: [
-          { publishedAt: { gte: from, lt: to } },
-          { publishedAt: null, publishDate: { gte: from, lt: to } },
-          { intervalInDays: { gte: 1 }, publishDate: { lt: to }, publishedAt: { gte: to } },
+          { id: { in: ids } },
+          { state: 'PUBLISHED', publishedAt: { gte: from, lt: to } },
+          { state: 'PUBLISHED', publishedAt: null, publishDate: { gte: from, lt: to } },
         ],
       },
-      orderBy: { publishDate: 'desc' },
       select: {
         id: true,
         publishDate: true,
@@ -56,34 +74,38 @@ export class BroughtRepository {
     });
   }
 
-  // Posts due in this time that had a problem.
-  failed(orgId: string, from: Date, to: Date) {
+  // Posts that had a problem in this time and didn't go out. A repeating post
+  // keeps its first date, so for that one the day of the problem counts.
+  failed(orgId: string, from: Date, to: Date, sentIds: string[]) {
     return this._post.model.post.count({
       where: {
         organizationId: orgId,
         deletedAt: null,
         parentPostId: null,
         state: 'ERROR',
-        publishDate: { gte: from, lt: to },
         integration: { providerIdentifier: { not: SANDBOX_IDENTIFIER } },
+        OR: [
+          { intervalInDays: null, publishDate: { gte: from, lt: to }, id: { notIn: sentIds } },
+          { intervalInDays: { not: null }, errors: { some: { createdAt: { gte: from, lt: to } } } },
+        ],
       },
     });
   }
 
-  // When the first post ever went out for real.
+  // When the first post was due that went out, or had a problem.
   async firstOut(orgId: string) {
     const post = await this._post.model.post.findFirst({
       where: {
         organizationId: orgId,
         deletedAt: null,
         parentPostId: null,
-        state: 'PUBLISHED',
+        state: { in: ['PUBLISHED', 'ERROR'] },
         integration: { providerIdentifier: { not: SANDBOX_IDENTIFIER } },
       },
       orderBy: { publishDate: 'asc' },
-      select: { publishDate: true, publishedAt: true, intervalInDays: true },
+      select: { publishDate: true },
     });
-    return post && (post.intervalInDays ? post.publishDate : post.publishedAt ?? post.publishDate);
+    return post?.publishDate ?? null;
   }
 
   links(orgId: string) {
@@ -148,6 +170,16 @@ export class BroughtRepository {
       _sum: { clicks: true },
     });
     return new Map(rows.map((r) => [r.linkId, r._sum.clicks || 0]));
+  }
+
+  // Which links were ever clicked.
+  async clicked(orgId: string) {
+    const rows = await this._clicks.model.oursLinkClicks.findMany({
+      where: { organizationId: orgId },
+      distinct: ['linkId'],
+      select: { linkId: true },
+    });
+    return new Set(rows.map((row) => row.linkId));
   }
 
   answer(orgId: string, month: string) {

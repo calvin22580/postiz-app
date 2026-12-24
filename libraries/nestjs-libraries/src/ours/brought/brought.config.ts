@@ -14,6 +14,10 @@ export const LABEL_MAX = 60;
 export const NOTE_MAX = 300;
 export const URL_MAX = LINK_MAX;
 
+// Clicks on one link we count from one network in an hour. More than that is
+// a program, not people; it is still sent on.
+export const CLICKS_PER_HOUR = 30;
+
 export const ANSWERS = ['yes', 'no', 'unsure'] as const;
 export type MonthAnswer = (typeof ANSWERS)[number];
 
@@ -22,7 +26,7 @@ const BROWSER = /^(Mozilla|Opera)\//;
 // Search engines, link previews, scanners and monitors that say who they are
 // (a Cubot is a phone).
 const ROBOT =
-  /(?<!cu)bot(?![a-z])|crawl|spider|slurp|externalhit|externalagent|externalfetcher|facebookcatalog|preview|scanner|monitor|headless|lighthouse|pagespeed|inspectiontool|googleother|google-read-aloud|feedfetcher|embedly|whatsapp|telegram|iframely|validator/i;
+  /(?<!cu)bot(?![a-z])|crawl|spider|slurp|externalhit|externalagent|externalfetcher|facebookcatalog|preview|scanner|monitor|headless|lighthouse|pagespeed|inspectiontool|googleother|google-read-aloud|feedfetcher|embedly|whatsapp|iframely|validator/i;
 const AHEAD = /prefetch|prerender|preview/i;
 
 export interface Visit {
@@ -31,6 +35,8 @@ export interface Visit {
   // what a browser or an app says when it fetches a page before anyone taps
   // it: Purpose, X-Purpose, Sec-Purpose, X-Moz
   purposes?: (string | undefined)[];
+  // the network it came from, only to stop one from being counted endlessly
+  source?: string;
 }
 
 // Whether a visit to a counted link is counted as a click: someone's browser

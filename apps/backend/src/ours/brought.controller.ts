@@ -5,6 +5,7 @@ import { Body, Controller, Get, Param, Post, Put, Query, Req, Res } from '@nestj
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import { Request, Response } from 'express';
+import { trialSourceOf } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
 import { CountedLinkDto, LinkAddressDto, MonthAnswerDto } from '@gitroom/nestjs-libraries/ours/brought/dtos/brought.dto';
@@ -64,6 +65,7 @@ export class CountedLinkController {
       method: req.method,
       userAgent: req.get('user-agent'),
       purposes: ['purpose', 'x-purpose', 'sec-purpose', 'x-moz'].map((name) => req.get(name)),
+      source: trialSourceOf(req, req.ip),
     });
     // every click has to reach us to be counted, and search engines should
     // list the owner's page, not this address

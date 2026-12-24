@@ -27,7 +27,8 @@ export interface Brought {
     out: number;
     failed: number;
     sandbox: number;
-    channels: { id: string; name: string; platform: string; posts: number }[];
+    // names, the busiest first
+    channels: string[];
     // posts we ask the platforms about, how many have numbers, and their sum
     checked: number;
     reported: number;
@@ -36,7 +37,6 @@ export interface Brought {
       id: string;
       at: string;
       channel: string;
-      platform: string;
       text: string;
       url: string | null;
       repeats: boolean;
@@ -46,10 +46,17 @@ export interface Brought {
   };
   // null: there was no counted link that month, so nothing to count with
   clicks: { total: number; since: string | null; links: (CountedLink & { clicks: number })[] } | null;
-  question: { answer: MonthAnswer | null; note: string | null; canAnswer: boolean };
+  question: {
+    answer: MonthAnswer | null;
+    note: string | null;
+    isOwner: boolean;
+    canAnswer: boolean;
+    // answered before the month was over, so it is asked once more
+    early: boolean;
+  };
   // last month, when its question is still open
   askAbout: string | null;
-  links: (CountedLink & { createdAt: string })[];
+  links: CountedLink[];
   linksLeft: number;
 }
 

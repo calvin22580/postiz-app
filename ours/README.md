@@ -1548,19 +1548,25 @@ With `OURS_WHAT_IT_BROUGHT=true`, the menu gets "Results"
 
 - **Posts that went out**: every published post on a connected channel, also
   the ones made in the calendar. Sandbox posts and posts with a problem are
-  named apart. A repeating post counts once a month. Likes and views come from
-  "What worked" and only exist for posts we wrote. Views are never added up,
-  because platforms count them differently.
+  named apart. Each time a post went out comes from the sender's own record
+  (`ours_post_send`), so a repeating post counts every time, also after it is
+  stopped or changed. Sending a post again from the calendar starts its record
+  afresh. Likes and views come from "What worked", for posts we wrote that go
+  out once. Views are never added up, because platforms count them differently.
 - **Counted links**: an address of ours the owner puts in one place (a bio, an
   email signature) that counts the click and sends the person on (302) to the
   owner's page, with `utm_` labels. We keep a number a day, nothing about who
-  clicked. Robots, link previews and prefetches we recognise aren't counted.
+  clicked. Robots, link previews and prefetches we recognise aren't counted,
+  nor are more than 30 clicks an hour on one link from one network (Redis holds
+  a keyed digest for that hour, never an address).
   We never change a link inside an owner's post. A campaign's email link
-  becomes a counted one. Adverts keep the page's own address, because Google
+  becomes a counted one, and shows up on the page after its first click.
+  Upstream's own link shorteners aren't used: they need an account elsewhere
+  and change the links inside posts. Adverts keep the page's own address, because Google
   turns down an advert whose link goes through another site
   (https://support.google.com/adspolicy/answer/16428020).
-- **"Did a post bring you work?"**: only the owner can answer, once a month,
-  and can change it.
+- **"Did a post bring you work?"**: only the owner can answer, and can change
+  it. A "no" given before the month was over is asked about once more.
 - **A number we don't have is `null` in the API and "We don't know" on the
   screen, never 0.** Clicks are only a number once a counted link existed.
 
@@ -1580,7 +1586,8 @@ Before it is turned on: back up the database (three new tables,
 `OURS_LINK_BASE_URL` (links already handed out keep the old address, so that
 one must go on working), and check the privacy policy covers the click counts.
 Anyone who reports a counted link as spam reports our domain, so think about a
-separate one. Links stop working when the account is deleted.
+separate one. An X article saved as a draft on X counts as a post that went
+out, as it does in the calendar. Links stop working when the account is deleted.
 
 ## How people find you: searches that matter (D1)
 

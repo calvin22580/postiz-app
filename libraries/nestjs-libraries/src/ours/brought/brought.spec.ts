@@ -4,11 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
 import { isClick, linkBase } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
-import { isMonth, monthOf, monthPlus, monthRange, outIn } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
+import { isMonth, monthOf, monthPlus, monthRange } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
 
 vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', () => ({ BUSINESS_SWITCHED: 'switched', CaptionService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/brought/brought.limit', () => ({ ClickLimit: class {} }));
 
 const TZ = 'Europe/London';
 const NOW = new Date('2026-12-24T12:00:00Z');
@@ -26,28 +27,6 @@ describe('months', () => {
     expect(monthOf(new Date('2026-06-30T23:30:00Z'), TZ)).toBe('2026-07');
     expect(monthRange('2026-10', TZ).to).toEqual(new Date('2026-11-01T00:00:00Z'));
   });
-
-  const post = (publishDate: string, publishedAt: string | null, intervalInDays: number | null = null) => ({
-    publishDate: new Date(publishDate), publishedAt: publishedAt ? new Date(publishedAt) : null, intervalInDays,
-  });
-  const december = monthRange('2026-12', TZ);
-
-  it('puts a post in the month it really went out', () => {
-    expect(outIn(post('2026-11-30T23:58:00Z', '2026-12-01T00:01:00Z'), december)).toEqual(new Date('2026-12-01T00:01:00Z'));
-    expect(outIn(post('2026-12-05T10:00:00Z', null), december)).toEqual(new Date('2026-12-05T10:00:00Z'));
-    expect(outIn(post('2026-12-31T23:59:00Z', '2027-01-01T00:00:00Z'), december)).toBeNull();
-  });
-
-  it('counts a repeating post once in each month one of its dates falls in, until it last went out', () => {
-    // every four weeks from 10 October, last out on 2 January
-    const monthly = post('2026-10-10T09:00:00Z', '2027-01-02T09:00:00Z', 28);
-    const [oct, nov, dec, jan, feb] = ['2026-10', '2026-11', '2026-12', '2027-01', '2027-02'].map((m) => outIn(monthly, monthRange(m, TZ))?.toISOString().slice(0, 10));
-    expect([oct, nov, dec, jan, feb]).toEqual(['2026-10-10', '2026-11-07', '2026-12-05', '2027-01-02', undefined]);
-    // every 60 days: nothing in November
-    expect(outIn(post('2026-10-10T09:00:00Z', '2026-12-09T09:00:00Z', 60), monthRange('2026-11', TZ))).toBeNull();
-    // not before it started
-    expect(outIn(post('2027-01-05T09:00:00Z', '2027-02-05T09:00:00Z', 7), december)).toBeNull();
-  });
 });
 
 describe('what counts as a click', () => {
@@ -56,6 +35,7 @@ describe('what counts as a click', () => {
     ['a computer', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'],
     ['Instagram’s own browser', `${PHONE} Instagram 400.0.0.0.0 (iPhone17,1)`],
     ['Facebook’s own browser', `${PHONE} [FBAN/FBIOS;FBAV/500.0]`],
+    ['Telegram’s own browser', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 Telegram-Android/11.4 (Google Pixel 8; Android 14; SDK 34; HIGH)'],
     ['a Cubot phone', 'Mozilla/5.0 (Linux; Android 14; CUBOT P80) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36'],
   ])('counts %s', (_who, userAgent) => {
     expect(isClick({ method: 'GET', userAgent })).toBe(true);
@@ -69,6 +49,7 @@ describe('what counts as a click', () => {
     ['Meta’s preview as a browser', 'Mozilla/5.0 (compatible; meta-externalagent/1.1)'],
     ['LinkedIn’s preview', 'LinkedInBot/1.0 (compatible; Mozilla/5.0)'],
     ['X’s preview', 'Mozilla/5.0 (compatible; Twitterbot/1.0)'],
+    ['Telegram’s preview', 'TelegramBot (like TwitterBot)'],
     ['WhatsApp’s preview', 'WhatsApp/2.23.20.0'],
     ['a browser without a screen', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/140.0 Safari/537.36'],
     ['Bing', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/140 Safari/537.36'],
@@ -96,12 +77,17 @@ describe('the service', () => {
     id: 'l1', code: 'abc2345', label: 'Instagram bio', url: 'https://kett.test/', campaignId: null as string | null,
     createdAt: new Date('2026-11-20T09:00:00Z'), ...over,
   });
-  const make = (rows: ReturnType<typeof row>[] = [], links: ReturnType<typeof link>[] = []) => {
+  // each time the sender's record says a post went out
+  const send = (postId: string, at: string, rootId = postId) => ({ postId, rootId, releaseURL: `https://social.test/${postId}/${at.slice(0, 10)}`, createdAt: new Date(at) });
+  const make = (rows: ReturnType<typeof row>[] = [], links: ReturnType<typeof link>[] = [], sends: ReturnType<typeof send>[] = []) => {
+    const within = (date: Date, from: Date, to: Date) => date >= from && date < to;
     const repo = {
-      // as the query does it: this org's posts that could be in the range
-      published: vi.fn(async (_org: string, from: Date, to: Date) =>
-        rows.filter((r) => (r.publishedAt ?? r.publishDate) >= from && ((r.publishedAt ?? r.publishDate) < to || !!r.intervalInDays))),
-      failed: vi.fn(async () => 0),
+      // as the queries do it
+      sends: vi.fn(async (_org: string, from: Date, to: Date) => sends.filter((x) => within(x.createdAt, from, to))),
+      recorded: vi.fn(async (_org: string, ids: string[]) => new Set(sends.map((x) => x.postId).filter((id) => ids.includes(id)))),
+      posts: vi.fn(async (_org: string, ids: string[], from: Date, to: Date) =>
+        rows.filter((r) => ids.includes(r.id) || within(r.publishedAt ?? r.publishDate, from, to))),
+      failed: vi.fn(async (..._args: unknown[]) => 0),
       firstOut: vi.fn(async () => (rows.length ? rows[rows.length - 1].publishDate : null) as Date | null),
       links: vi.fn(async () => links),
       linkByCode: vi.fn(async (code: string) => {
@@ -114,6 +100,7 @@ describe('the service', () => {
       changeLink: vi.fn(async () => true),
       addClick: vi.fn(async () => ({ id: 'x' })),
       clicks: vi.fn(async () => new Map<string, number>()),
+      clicked: vi.fn(async () => new Set<string>()),
       answer: vi.fn(async (_org: string, _month: string) => null as { answer: string; note: string | null; updatedAt: Date } | null),
       saveAnswer: vi.fn(async () => ({ id: 'a' })),
     };
@@ -122,7 +109,8 @@ describe('the service', () => {
       reported: vi.fn(async () => new Map<string, { reach: number | null; interactions: number | null }>()),
     };
     const plan = { assertActive: vi.fn(async () => undefined) };
-    return { service: new BroughtService(repo as never, performance as never, plan as never), repo, performance, plan };
+    const limit = { allow: vi.fn(async () => true) };
+    return { service: new BroughtService(repo as never, performance as never, plan as never, limit as never), repo, performance, plan, limit };
   };
 
   beforeEach(() => {
@@ -142,7 +130,7 @@ describe('the service', () => {
     expect(await service.campaignAddress('o1', 'c1', 'Offer', 'https://kett.test/')).toBeNull();
     expect(repo.addLink).not.toHaveBeenCalled();
     expect(await service.open('abc2345', { method: 'GET', userAgent: PHONE }, NOW)).toContain('https://kett.test/');
-    expect(repo.addClick).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(repo.addClick).toHaveBeenCalledTimes(1));
   });
 
   it('says it doesn’t know, rather than 0, for a new business', async () => {
@@ -168,13 +156,47 @@ describe('the service', () => {
     const { posts, question } = await service.overview('o1', true, undefined, NOW);
     expect(performance.reported).toHaveBeenCalledWith('o1', ['a', 'b', 'c']);
     expect(posts).toMatchObject({ out: 3, sandbox: 1, failed: 1, checked: 2, reported: 1, interactions: 0 });
-    expect(posts.channels.map((c) => [c.name, c.posts])).toEqual([['Kett Plumbing', 2], ['Our Instagram', 1]]);
-    expect(posts.list.map((p) => [p.id, p.text, p.url, p.reach, p.interactions])).toEqual([
+    expect(posts.channels).toEqual(['Kett Plumbing', 'Our Instagram']);
+    expect(repo.failed).toHaveBeenCalledWith('o1', new Date('2026-12-01T00:00:00Z'), NOW, ['a', 'b', 'c', 't']);
+    expect(posts.list.map((p) => [p.id.split(':')[0], p.text, p.url, p.reach, p.interactions])).toEqual([
       ['a', 'Post a', 'https://social.test/a', 90, 0],
       ['b', 'Post b', null, null, null],
       ['c', 'Post c', 'https://social.test/c', null, null],
     ]);
     expect(question.canAnswer).toBe(true);
+  });
+
+  it('counts each time a repeating post really went out, whatever became of it since', async () => {
+    // every four weeks from 10 October, stopped after 5 December: the row
+    // itself only remembers its last time, and no longer that it repeated
+    const stopped = row('r', '2026-12-05T10:00:00Z');
+    const failing = row('f', '2026-10-01T09:00:00Z', { publishedAt: null, intervalInDays: 7 });
+    const sends = [
+      send('r', '2026-12-05T10:00:00Z'), send('r', '2026-11-07T10:00:00Z'), send('r', '2026-10-10T09:00:00Z'),
+      // twice in November, then it had a problem
+      send('f', '2026-11-12T09:00:00Z'), send('f', '2026-11-05T09:00:00Z'),
+      // a comment under it isn't a post
+      send('comment', '2026-11-12T09:00:05Z', 'f'),
+    ];
+    const { service, performance } = make([stopped, failing], [], sends);
+    const days = async (month: string) =>
+      (await service.overview('o1', true, month, NOW)).posts.list.map((p) => [p.id.split(':')[0], p.at.toISOString().slice(0, 10), p.url, p.repeats]);
+    expect(await days('2026-10')).toEqual([['r', '2026-10-10', 'https://social.test/r/2026-10-10', false]]);
+    expect(await days('2026-11')).toEqual([
+      ['f', '2026-11-12', 'https://social.test/f/2026-11-12', true],
+      ['r', '2026-11-07', 'https://social.test/r/2026-11-07', false],
+      ['f', '2026-11-05', 'https://social.test/f/2026-11-05', true],
+    ]);
+    // a platform's figures are about its last time only, so none are shown
+    expect(performance.reported).toHaveBeenLastCalledWith('o1', ['r']);
+    expect(await days('2026-12')).toEqual([['r', '2026-12-05', 'https://social.test/r/2026-12-05', false]]);
+  });
+
+  it('puts a post sent around midnight in one month only', async () => {
+    const late = row('m', '2026-11-30T23:59:00Z', { publishedAt: new Date('2026-12-01T00:00:20Z') });
+    const { service } = make([late], [], [send('m', '2026-11-30T23:59:58Z')]);
+    expect((await service.overview('o1', true, '2026-11', NOW)).posts.out).toBe(1);
+    expect((await service.overview('o1', true, '2026-12', NOW)).posts.out).toBe(0);
   });
 
   it('asks nothing about a month with only test posts', async () => {
@@ -195,8 +217,33 @@ describe('the service', () => {
     const { service, repo } = make([row('b', '2026-12-10T09:00:00Z'), row('a', '2026-11-20T09:00:00Z')]);
     expect((await service.overview('o1', true, undefined, NOW)).askAbout).toBe('2026-11');
     expect(await service.overview('o1', false, undefined, NOW)).toMatchObject({ askAbout: null, question: { canAnswer: false } });
-    repo.answer.mockImplementation(async (_org, month) => (month === '2026-11' ? { answer: 'no', note: null, updatedAt: NOW } : null));
+    const said = (answer: string, at: string) =>
+      repo.answer.mockImplementation(async (_org, month) => (month === '2026-11' ? { answer, note: null, updatedAt: new Date(at) } : null));
+    said('no', '2026-12-03T09:00:00Z');
     expect((await service.overview('o1', true, undefined, NOW)).askAbout).toBeNull();
+    // said on 2 November, with most of the month to come: asked once more
+    said('no', '2026-11-02T09:00:00Z');
+    expect((await service.overview('o1', true, undefined, NOW)).askAbout).toBe('2026-11');
+    expect((await service.overview('o1', true, '2026-11', NOW)).question).toMatchObject({ answer: 'no', early: true });
+    expect((await service.overview('o1', false, '2026-11', NOW)).question.early).toBe(false);
+    said('yes', '2026-11-02T09:00:00Z');
+    expect((await service.overview('o1', true, undefined, NOW)).askAbout).toBeNull();
+  });
+
+  it('keeps what the owner wrote from anyone else in the business', async () => {
+    const { service, repo } = make([row('a', '2026-12-10T09:00:00Z')]);
+    repo.answer.mockResolvedValue({ answer: 'yes', note: 'Two boilers for Mrs Kett', updatedAt: NOW });
+    expect((await service.overview('o1', true, undefined, NOW)).question).toMatchObject({ answer: 'yes', note: 'Two boilers for Mrs Kett', isOwner: true });
+    expect((await service.overview('o1', false, undefined, NOW)).question).toMatchObject({ answer: 'yes', note: null, isOwner: false });
+  });
+
+  it('doesn’t take a campaign’s unused link for one that was counting', async () => {
+    const { service, repo } = make([row('a', '2026-12-10T09:00:00Z')], [link({ campaignId: 'c1' })]);
+    expect(await service.overview('o1', true, undefined, NOW)).toMatchObject({ clicks: null, links: [], linksLeft: 20 });
+    // its first click shows that the email went out with it
+    repo.clicked.mockResolvedValue(new Set(['l1']));
+    repo.clicks.mockResolvedValue(new Map([['l1', 1]]));
+    expect((await service.overview('o1', true, undefined, NOW)).clicks).toMatchObject({ total: 1, links: [{ id: 'l1', clicks: 1 }] });
   });
 
   it('gives clicks for the links that existed, and says from when it counted', async () => {
@@ -233,7 +280,7 @@ describe('the service', () => {
     const made = await service.addLink('o1', 'o1', ' Email  signature ', 'www.kett.test/book');
     expect(repo.addLink).toHaveBeenCalledWith('o1', { code: expect.stringMatching(/^[a-hjkmnp-z2-9]{7}$/), label: 'Email signature', url: 'https://www.kett.test/book' });
     expect(made.address).toMatch(/^https:\/\/app\.example\.test\/go\/[a-z2-9]{7}$/);
-    for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'ftp://kett.test/x', 'https://user:pw@kett.test', 'kett', '', 'https://app.example.test/go/abc2345']) {
+    for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'ftp://kett.test/x', 'https://user:pw@kett.test', 'kett', '', 'https://app.example.test/go/abc2345', 'http://APP.example.test/api/ours/go/abc2345/', 'app.example.test/go/abc2345?x=1']) {
       await expect(service.addLink('o1', 'o1', 'Bio', url), url).rejects.toMatchObject({ status: 400 });
     }
     await expect(service.addLink('o1', 'o1', ' ', 'kett.test')).rejects.toMatchObject({ status: 400 });
@@ -265,11 +312,24 @@ describe('the service', () => {
     const page = new URL((await service.open('ABC2345', { method: 'GET', userAgent: PHONE }, new Date('2026-06-30T23:30:00Z')))!);
     expect([page.origin + page.pathname, ...['day', 'utm_source', 'utm_medium', 'utm_campaign'].map((k) => page.searchParams.get(k))])
       .toEqual(['https://kett.test/book', 'mon', 'instagram-bio', 'link', 'instagram-bio-2026-11-20']);
-    expect(repo.addClick).toHaveBeenCalledWith('o1', 'l1', '2026-07-01');
+    await vi.waitFor(() => expect(repo.addClick).toHaveBeenCalledWith('o1', 'l1', '2026-07-01'));
     // a robot is sent on too, and not counted
     expect(await service.open('abc2345', { method: 'GET', userAgent: 'Twitterbot/1.0' }, NOW)).toContain('kett.test');
-    expect(repo.addClick).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(repo.addClick).toHaveBeenCalledTimes(1));
     expect(await service.open('nothere', { method: 'GET', userAgent: PHONE }, NOW)).toBeNull();
+    // nothing that can't be a code reaches the database
+    repo.linkByCode.mockClear();
+    for (const code of ['\0', 'a'.repeat(17), '../x', 'ab-c']) expect(await service.open(code, { method: 'GET', userAgent: PHONE }, NOW)).toBeNull();
+    expect(repo.linkByCode).not.toHaveBeenCalled();
+  });
+
+  it('sends everyone on, but stops counting one network that keeps opening the link', async () => {
+    const { service, repo, limit } = make([], [link()]);
+    limit.allow.mockResolvedValue(false);
+    expect(await service.open('abc2345', { method: 'GET', userAgent: PHONE, source: '203.0.113.9' }, NOW)).toContain('https://kett.test/');
+    expect(limit.allow).toHaveBeenCalledWith('l1', '203.0.113.9');
+    await new Promise((done) => setTimeout(done));
+    expect(repo.addClick).not.toHaveBeenCalled();
   });
 
   it('keeps an owner’s own label, and sends people on even when the click can’t be saved', async () => {

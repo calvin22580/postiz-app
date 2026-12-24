@@ -1,5 +1,5 @@
-// OURS: request bodies for "What this brought you". They only cap sizes; the
-// service checks what they say.
+// OURS: request bodies for "What this brought you". They check shapes and
+// sizes; the service checks what they say.
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { ANSWERS, LABEL_MAX, MonthAnswer, NOTE_MAX, URL_MAX } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
 

@@ -60,6 +60,7 @@ import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campai
 import { CampaignRepository } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
 import { BroughtController, CountedLinkController } from '@gitroom/backend/ours/brought.controller';
 import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
+import { ClickLimit } from '@gitroom/nestjs-libraries/ours/brought/brought.limit';
 import { BroughtRepository } from '@gitroom/nestjs-libraries/ours/brought/brought.repository';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
@@ -175,6 +176,7 @@ const publicController = [
     CampaignRepository,
     BroughtService,
     BroughtRepository,
+    ClickLimit,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
