@@ -74,17 +74,19 @@ export const planPage = () => appPage('/plan');
 // payment after a free trial (section 266). By email the same day, with
 // nothing else in it.
 // OURS (2026-12-24): and those that start with each payment for a year.
-// after: what has just ended, a free trial, a year, or another plan.
+// after: what has just ended, a free trial, a year, or another plan. began: when
+// the year did, if its payment came later.
 export function refundNotice(
-  { paidFrom, currency, offer = STANDARD_OFFER, after = 'trial' }: { paidFrom: Date; currency: string; offer?: Offer; after?: 'trial' | 'year' | 'move' }
+  { paidFrom, currency, offer = STANDARD_OFFER, after = 'trial', began = paidFrom }:
+    { paidFrom: Date; currency: string; offer?: Offer; after?: 'trial' | 'year' | 'move'; began?: Date }
 ) {
   const until = planDate(refundEnds(paidFrom));
   const { name } = offer.plan;
   return {
     subject: `You can cancel ${brandName()} ${name} for a full refund until ${until}`,
     lines: [
-      after === 'year' ? `Your ${name} plan has renewed for another year, which started on ${planDate(paidFrom)}.`
-        : after === 'move' ? `You now pay for ${name} by the year, and your first year started on ${planDate(paidFrom)}.`
+      after === 'year' ? `Your ${name} plan has renewed for another year, which started on ${planDate(began)}.`
+        : after === 'move' ? `You now pay for ${name} by the year, and your first year started on ${planDate(began)}.`
         : `Your free trial has ended and the first ${offer.interval} of your ${name} plan has started.`,
       `You have ${REFUND_DAYS} days to change your mind, from ${planDate(paidFrom)} to the end of ${until}. You can cancel for any reason, and it costs you nothing.`,
       `To cancel, choose “Cancel for a full refund” on Plan and usage, or email ${COMPANY.contactEmail} and tell us you’re cancelling.`,
@@ -163,9 +165,9 @@ export const MOVED_UP_REFUND = `If you change your mind within ${REFUND_DAYS} da
 
 // What must be read before moving to another plan, and what the email that
 // confirms it repeats. today: what is taken now, in minor units, for a move up;
-// null for one that waits until "on", the end of the period (or the trial).
+// null for one that waits until "on", the end of the period.
 export function moveAgreement(
-  { from, to, today, on, currency, trial }: { from: Offer; to: Offer; today: number | null; on: Date | null; currency: string; trial: boolean }
+  { from, to, today, on, currency }: { from: Offer; to: Offer; today: number | null; on: Date | null; currency: string }
 ) {
   const price = priceOf(to.minor, currency);
   const { name, limits } = to.plan;
@@ -181,16 +183,16 @@ export function moveAgreement(
       ]
       : [
         same
-          ? `Nothing is taken today. ${trial ? 'Your free trial carries on until it ends' : `You keep paying by the ${from.interval} until the ${from.interval} you’ve paid for ends`}, and you start paying for ${name} by the ${to.interval} ${when}.`
-          : `Nothing is taken today. You keep ${from.plan.name} until ${trial ? 'your free trial ends' : `the ${from.interval} you’ve paid for ends`}, and move to ${name} ${when}.`,
+          ? `Nothing is taken today. You keep paying by the ${from.interval} until the ${from.interval} you’ve paid for ends, and you start paying for ${name} by the ${to.interval} ${when}.`
+          : `Nothing is taken today. You keep ${from.plan.name} until the ${from.interval} you’ve paid for ends, and move to ${name} ${when}.`,
         `${price} is taken ${when}, and then every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]),
     `${name} includes up to ${limits.channels} connected channels.${
       limits.channels < from.plan.limits.channels ? ` Until you move, you can’t connect more than ${limits.channels}.` : ''}`,
     ...(today === null ? ['You can take this back on the Plan and usage page any time before then.'] : []),
     today !== null ? MOVED_UP_REFUND
-      : trial || to.interval === 'year'
-        ? `Changed your mind once you’ve paid? Choose “Cancel for a full refund” within ${REFUND_DAYS} days of ${to.interval === 'year' ? 'paying for a year' : 'your first payment'} and we’ll refund that payment in full.`
+      : to.interval === 'year'
+        ? `Changed your mind once you’ve paid? Choose “Cancel for a full refund” within ${REFUND_DAYS} days of paying for a year and we’ll refund that payment in full.`
         : `The ${REFUND_DAYS} days for a full refund don’t start again when you move to a plan paid by the month.`,
     ...(to.interval === 'year' ? [
       `After those ${REFUND_DAYS} days we don’t refund the rest of the year. You can still cancel, and your plan then ends with the year you’ve paid for.`,
@@ -308,7 +310,7 @@ export function planAgreement(
       heading: 'Changing your plan',
       lines: [
         `You can move to another plan on the Plan and usage page. A bigger plan paid by the ${interval} starts straight away, and you pay the difference for the rest of the ${interval} that day. ` +
-          `Any other move happens when the ${interval} you’ve paid for ends, and that’s when the new price is first taken. During a free trial, every move waits until the trial ends.`,
+          `Any other move happens when the ${interval} you’ve paid for ends, and that’s when the new price is first taken. You can’t change plan during a free trial, only once it has ended.`,
         'We show you what you’ll pay, and when, before you confirm.',
         MOVED_UP_REFUND,
       ],

@@ -10,11 +10,11 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
-import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from './agreement';
+import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
 import { biggerPlansOnSale, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
-import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
+import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 
@@ -98,6 +98,7 @@ const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/
 const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).format('YYYY-MM-DD') : null);
 const refused = (message: string) => new HttpException(message, 409);
 const REFUND_ASKED = 'You’ve already cancelled for a full refund.';
+const REFUNDED = 'There’s already a refund or a payment dispute on your plan. Please get in touch and we’ll sort it out.';
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'other';
 
@@ -116,7 +117,8 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
 // What a full refund covers: what they've paid since this plan started, not
 // on one they had before. OURS (2026-12-24): or since this year of it began. A
 // move to a bigger plan is a second payment, and goes back too; the next
-// month's isn't. Oldest first.
+// month's isn't. Oldest first. refunded: those already given back, left out.
+// settled: that was all of them.
 const refundable = (
   invoices: AutumnBillingCustomer['invoices'],
   row: { planId: string | null; planStartedAt: Date | null; periodEnd: Date | null; paidFrom: Date | null },
@@ -126,9 +128,11 @@ const refundable = (
   const yearFrom = interval === 'year' && row.periodEnd ? dayjs.utc(row.periodEnd).subtract(1, 'year').subtract(1, 'hour') : null;
   const since = Math.max(+(row.planStartedAt ?? row.paidFrom ?? 0) - 5 * 60_000, +(yearFrom ?? 0));
   const paid = invoices
-    .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since && !refunded.includes(i.stripe_id))
+    .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
     .sort((a, b) => a.created_at - b.created_at);
-  return paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
+  const covered = paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
+  const payments = covered.filter((i) => !refunded.includes(i.stripe_id));
+  return { payments, settled: covered.length > 0 && !payments.length };
 };
 const sumOf = (invoices: AutumnBillingCustomer['invoices']) => invoices.reduce((sum, i) => sum + Math.round(i.total * 100), 0);
 // what it was when Autumn can't say: a plan they have moved up to since paying
@@ -252,7 +256,11 @@ export class AutumnSubscription {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status === 'none') throw refused('There’s no plan to cancel.');
       if (plan.ending) throw refused('Your plan is already set to end.');
-      await autumn.stop(organizationId, plan);
+      await autumn.stop(organizationId, plan).catch(async (e) => {
+        // the move they had booked may be gone although the plan isn't stopped
+        await this.movedBack(organizationId, plan);
+        throw e;
+      });
       return undefined;
     });
   }
@@ -276,7 +284,7 @@ export class AutumnSubscription {
       const { paidFrom, refundAskedAt } = row;
       if (refundAskedAt) throw refused(REFUND_ASKED);
       if (await this.repository.reversalHold(organizationId, row.planStartedAt)) {
-        throw refused('There’s already a refund or a payment dispute on your plan. Please get in touch and we’ll sort it out.');
+        throw refused(REFUNDED);
       }
       let customer: AutumnBillingCustomer | undefined;
       let plan: AutumnPlanState | undefined;
@@ -293,8 +301,9 @@ export class AutumnSubscription {
         throw refused('Your plan has changed. Refresh this page to see it.');
       }
       const offer = offerOf(plan?.planId ?? row.planId);
-      const payments = refundable(
+      const { payments, settled } = refundable(
         customer?.invoices ?? [], { ...row, planId: offer.id }, await this.repository.refundedInvoices(organizationId));
+      if (settled) throw refused(REFUNDED);
       const currency = (payments[0]?.currency || row.currency || DEFAULT_CURRENCY).toUpperCase();
       const amount = payments.length ? sumOf(payments) : paidMinor(row);
       // Support first, once for each payment to refund (a move up is a second
@@ -324,8 +333,9 @@ export class AutumnSubscription {
 
   // OURS (2026-12-24): what moving to another plan would cost, and when.
   // Changes nothing. A bigger plan paid at the same interval starts today, for
-  // the difference in price until the period ends. Any other move, and any
-  // during a free trial, waits until then and costs nothing today.
+  // the difference in price until the period ends. Any other move waits until
+  // then and costs nothing today. None during a free trial: Autumn ends the
+  // trial and bills the old plan as soon as a move is booked (24/12/2026).
   async quoteMove(organizationId: string, canManage: boolean, planId: string): Promise<AutumnMove> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     const row = await this.repository.find(organizationId);
@@ -369,11 +379,28 @@ export class AutumnSubscription {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (!plan.nextPlanId || !plan.planId) throw refused('You haven’t asked to move to another plan.');
       return this.fenced(organizationId, async () => {
-        await autumn.cancel(organizationId, plan.planId!, 'uncancel');
+        try {
+          await autumn.cancel(organizationId, plan.planId!, 'uncancel');
+        } catch (e) {
+          // taken back all the same when only the answer was lost
+          if (await this.movedBack(organizationId, plan)) return undefined;
+          throw e;
+        }
         await this.notices.stayed(organizationId, plan, plan.periodEnd ?? plan.trialEndsAt);
         return undefined;
       });
     });
+  }
+
+  // OURS (2026-12-24): after a change that failed: whether the move they had
+  // booked is gone and their plan carries on. Then they're told, because the
+  // last email said they would move. Never throws.
+  private async movedBack(organizationId: string, before: AutumnPlanState) {
+    if (!before.nextPlanId) return false;
+    const plan = await autumn.billingCustomer(organizationId).then((customer) => planState(customer, Date.now())).catch(() => null);
+    if (!plan || plan.planId !== before.planId || plan.nextPlanId || plan.ending || !['active', 'trialing'].includes(plan.status)) return false;
+    await this.notices.stayed(organizationId, before, before.periodEnd ?? before.trialEndsAt);
+    return true;
   }
 
   private async quote(organizationId: string, plan: AutumnPlanState, planId: string): Promise<AutumnMove> {
@@ -381,6 +408,11 @@ export class AutumnSubscription {
     if (trialOnlyMode() || !to) throw refused(NOT_ON_SALE);
     if (plan.status === 'none' || !plan.planId) throw refused('You don’t have a plan to change. Refresh this page to see what you can start.');
     const from = offerOf(plan.planId);
+    if (inTrialPeriod(plan)) {
+      throw refused(plan.trialEndsAt! > new Date()
+        ? `You can change plan once your free trial ends on ${planDate(plan.trialEndsAt!)}.`
+        : 'Your free trial has just ended. Please wait a few minutes, then try again.');
+    }
     if (from === to) throw refused(`You already have ${to.plan.name}, paid by the ${to.interval}.`);
     if (plan.ending) throw refused('Your plan is set to end. Keep it first, then change it.');
     if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
@@ -391,14 +423,12 @@ export class AutumnSubscription {
     if (await this.repository.reversalHold(organizationId)) {
       throw refused('After a refund or a payment dispute your plan can’t be changed this way. Please get in touch and we’ll sort it out.');
     }
-    const trial = plan.status === 'trialing';
-    if (trial && row?.carriedTrialEndsAt) throw refused('Your free trial ends without charging you. You can choose any plan once it does.');
     const { channels } = to.plan.limits;
     const used = channels < from.plan.limits.channels ? await this.plans.channelsUsed(organizationId) : 0;
     if (used > channels) {
       throw refused(`${to.plan.name} includes ${channels} connected channels and you have ${used}. Remove ${used - channels} first, then change your plan.`);
     }
-    const up = !trial && isMoveUp(from, to);
+    const up = isMoveUp(from, to);
     const { total, currency: quotedIn } = await autumn.quoteMove(organizationId, to.id, up ? 'now' : 'later');
     const minor = Math.round(total * 100);
     const currency = quotedIn.toUpperCase();
@@ -409,7 +439,7 @@ export class AutumnSubscription {
     }
     const on = plan.periodEnd ?? plan.trialEndsAt;
     const today = up ? minor : null;
-    return { plan: to.id, today, currency, on: day(on), lines: moveAgreement({ from, to, today, on, currency, trial }) };
+    return { plan: to.id, today, currency, on: day(on), lines: moveAgreement({ from, to, today, on, currency }) };
   }
 
   // Takes a cancellation back before it happens.
@@ -540,8 +570,11 @@ export class AutumnSubscription {
       view.paysWith = method?.key ?? null;
       view.card = method?.card ?? null;
       const now = view.refundUntil && (await this.repository.find(organizationId));
-      const payments = now ? refundable(customer.invoices, now, await this.repository.refundedInvoices(organizationId)) : [];
-      if (payments.length) view.refundMinor = sumOf(payments);
+      if (now) {
+        const { payments, settled } = refundable(customer.invoices, now, await this.repository.refundedInvoices(organizationId));
+        if (settled) Object.assign(view, { refundUntil: null, refundMinor: null });
+        else if (payments.length) view.refundMinor = sumOf(payments);
+      }
       view.invoices = customer.invoices
         .filter((i) => i.plan_ids.some(isOurPlan) && i.status !== 'draft')
         .sort((a, b) => b.created_at - a.created_at)

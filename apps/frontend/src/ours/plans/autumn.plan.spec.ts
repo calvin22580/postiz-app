@@ -518,11 +518,23 @@ describe('Autumn plan screen', () => {
     expect(await screen.findByTestId('plan-renews')).toBeTruthy();
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/stay', { method: 'POST' });
     cleanup();
-    // a smaller plan's channels count from now on, and the trial says the new price
-    request.mockResolvedValueOnce(reply(plan({ planId: 'pro_month', planName: 'Pro', channels: 30, offers: [...offers], next: { ...next, id: 'standard', name: 'Standard', minor: 2900, interval: 'month', channels: 5 } })));
+    // a smaller plan's channels count from now on
+    request.mockResolvedValueOnce(reply(plan({ ...paying, planId: 'pro_month', planName: 'Pro', channels: 30, offers: [...offers], next: { ...next, id: 'standard', name: 'Standard', minor: 2900, interval: 'month', channels: 5 } })));
     mount();
     expect(text(await screen.findByTestId('plan-next'))).toContain('£29 is charged then, and every month after that until you cancel. Until then you can’t connect more than 5 channels.');
-    expect(text(screen.getByTestId('plan-trial'))).toContain('Then you move to Standard at £29 a month');
+  });
+
+  it('says when they can change plan while the free trial runs, and offers no move', async () => {
+    request.mockResolvedValueOnce(reply(plan({ offers: [...offers] })));
+    mount();
+    expect(text(await screen.findByTestId('plan-change-later'))).toBe('You can change plan once your free trial ends. If you don’t want to pay for Standard first, cancel it before then and choose another plan when the trial ends.');
+    expect(screen.queryByTestId('plan-change')).toBeNull();
+    cleanup();
+    // nothing to change to while Standard is the only one
+    request.mockResolvedValueOnce(reply(plan({})));
+    mount();
+    await screen.findByTestId('plan-trial');
+    expect(screen.queryByTestId('plan-change-later')).toBeNull();
   });
 
   it('names everything they get back when they have paid more than once', async () => {

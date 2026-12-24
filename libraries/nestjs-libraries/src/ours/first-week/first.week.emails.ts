@@ -193,7 +193,7 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
     if (!row.startedAt || !row.trialEndsAt || +now - +row.startedAt > 2 * DAY || row.trialEndsAt <= now) return;
     const owner = await this._plans.owner(orgId);
     if (!owner || !(await this._repository.claimWelcome(orgId, now))) return;
-    await this.deliver(this._mail.emailService, owner.email, welcomeEmail(row.trialEndsAt, trial.currency, trial.nextPlanId ?? trial.planId));
+    await this.deliver(this._mail.emailService, owner.email, welcomeEmail(row.trialEndsAt, trial.currency, trial.planId));
   }
 
   private async remind(orgId: string, { row, next }: Week, now: Date) {

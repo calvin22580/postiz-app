@@ -114,7 +114,7 @@ const quoted = (customerId: string) => z.object({
 });
 // now: the rest of the period is paid for at the new price today, less what
 // was paid for it at the old one, and the period stays as it is. later: the
-// new plan starts, and is paid for, when the period (or the trial) ends.
+// new plan starts, and is paid for, when the period ends.
 // free_trial null: a move never starts another free trial.
 const moving = (customerId: string, planId: string, when: 'now' | 'later'): object => ({
   customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', free_trial: null,
@@ -147,13 +147,17 @@ const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 // Autumn's error codes are short words ("rate_limit_exceeded").
 const refusal = z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) });
 
-async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
+const ANSWER_TIMEOUT = 8000;
+// OURS (2026-12-24): one that may charge a card, which takes about 7 seconds:
+// giving up sooner would leave someone who has paid unsure of it
+const CHARGE_TIMEOUT = 25_000;
+async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false, timeout = ANSWER_TIMEOUT) {
   let reason = 'no usable key';
   try {
     const { key, env } = autumnKey();
     reason = 'no answer';
     const response = await fetch(API + method, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': VERSION },
       body: JSON.stringify(body),
     });
@@ -210,7 +214,7 @@ export const autumn = {
       // It also converts the price for customers abroad (29 GBP became 36.01
       // EUR with a 4% fee, 21/12/2026): charge what the plan screen shows.
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, started(customerId));
+    }, started(customerId), false, CHARGE_TIMEOUT);
   },
 
   // OURS (2026-12-22): Stripe's page for starting the free trial: it takes a
@@ -225,7 +229,7 @@ export const autumn = {
         duration_length: STANDARD_TRIAL_DAYS, duration_type: 'day', card_required: true, on_end: 'bill',
       } },
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, started(customerId));
+    }, started(customerId), false, CHARGE_TIMEOUT);
   },
 
   // OURS (2026-12-24): moving to another plan. Changes nothing.
@@ -237,7 +241,7 @@ export const autumn = {
     return call('billing.attach', {
       ...moving(customerId, planId, when), success_url: successUrl,
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, started(customerId));
+    }, started(customerId), false, CHARGE_TIMEOUT);
   },
 
   // Stripe's billing page: cards, invoices, cancelling.

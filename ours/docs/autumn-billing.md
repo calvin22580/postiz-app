@@ -293,7 +293,8 @@ they can and always within 14 days:
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
-It isn't offered while a `refund` or `dispute` entry from this plan is open. The days and the request are kept until another plan starts, so a moment
+It isn't offered while a `refund` or `dispute` entry from this plan is open, or once
+every payment it would cover has been refunded in full. The days and the request are kept until another plan starts, so a moment
 when Autumn lists no plan can't open a second 14 days.
 
 If a week goes by with no full refund recorded and the entry still open, support
@@ -549,8 +550,12 @@ happen on another day.
 | --- | --- | --- |
 | To a bigger plan paid the same way (month to month, year to year) | At once | The difference for the rest of the period, that day, to the card the screen named. The period stays as it is |
 | To a smaller plan, or between monthly and yearly | When the period already paid for ends | Nothing until then, then the new price |
-| Any move in the free trial | When the trial ends | Nothing until then, then the new price. The trial is neither lost nor started again |
+| Any move in the free trial | Refused until the trial has ended | Nothing |
 
+- No moves in the free trial. On Autumn's test side (24/12/2026) booking Pro during a
+  trial of Standard ended the trial there and then and opened an invoice for Standard,
+  although the preview said 0. The screen says so and offers the other way: cancel,
+  then choose another plan when the trial ends.
 - A booked move can be taken back until it happens ("Stay on …"). One move at a
   time. Cancelling takes a booked move back first (`stop` in `client.ts`), then
   sets the plan to end.

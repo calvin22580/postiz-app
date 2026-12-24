@@ -144,7 +144,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
     return {
       subject: `${to.plan === offer.plan ? `You’re changing to paying for ${name} by the ${to.interval}` : `You’re moving to ${to.plan.name}`}${on ? ` on ${planDate(on)}` : ''}`,
       lines: [
-        `You keep ${plan.status === 'trialing' ? `your free trial of ${name}` : `${name}, paid by the ${offer.interval},`} until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
+        `You keep ${name}, paid by the ${offer.interval}, until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
         charged(to, on),
         `${to.plan.name} includes up to ${to.plan.limits.channels} connected channels.${
           smaller ? ` Until you move, you can’t connect more than ${to.plan.limits.channels}.` : ''}`,
@@ -206,6 +206,7 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   const offer = offerOf(plan.planId);
   const { name } = offer.plan;
   // a move that was booked for the day this year began
+  const began = plan.periodEnd && offer.interval === 'year' ? dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate() : paidFrom;
   const moved = plan.movedAt && plan.periodEnd && +plan.movedAt > +dayjs.utc(plan.periodEnd).subtract(1, 'year').subtract(1, 'day');
   const after = !later ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
   return {
@@ -217,7 +218,7 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
     ],
     action: 'Your payments are on Plan and usage:',
     email: true,
-    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase(), offer, after }),
+    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase(), offer, after, began }),
   };
 }
 
