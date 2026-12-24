@@ -66,7 +66,7 @@ export const OfferPicker: FC<{
                 value={offer.id}
                 checked={value === offer.id}
                 onChange={() => onChange(offer.id)}
-                className="mt-[4px]"
+                className="mt-[4px] accent-btnPrimary"
               />
               <span className="flex min-w-0 flex-col gap-[2px]">
                 <span className="font-[600]">{offer.name}</span>
@@ -89,16 +89,15 @@ export const OfferPicker: FC<{
 export const BookedMove: FC<{
   data: AutumnPlan;
   next: NonNullable<AutumnPlan['next']>;
-  price: string;
   busy: boolean;
   staying: boolean;
   onStay?: () => void;
-}> = ({ data, next, price, busy, staying, onStay }) => (
+}> = ({ data, next, busy, staying, onStay }) => (
   <Notice testId="plan-next">
     <div className="flex flex-wrap items-center justify-between gap-[12px]">
       <span>
-        You’re moving to {next.name}{next.on ? ` on ${formatDate(next.on)}` : ' when this period ends'}. {price} is charged then, and every {next.interval} after
-        that until you cancel.
+        You’re moving to {next.name}{next.on ? ` on ${formatDate(next.on)}` : ' when this period ends'}.{' '}
+        {money(next.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''} is charged then, and every {next.interval} after that until you cancel.
         {data.channels !== null && next.channels < data.channels && ` Until then you can’t connect more than ${next.channels} channels.`}
       </span>
       {onStay && (

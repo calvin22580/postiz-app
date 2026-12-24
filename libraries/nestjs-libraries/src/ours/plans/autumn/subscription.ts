@@ -129,7 +129,7 @@ const refundable = (
     .sort((a, b) => a.created_at - b.created_at);
   return paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
 };
-const sumOf = (invoices: { total: number }[]) => invoices.reduce((sum, i) => sum + Math.round(i.total * 100), 0);
+const sumOf = (invoices: AutumnBillingCustomer['invoices']) => invoices.reduce((sum, i) => sum + Math.round(i.total * 100), 0);
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
 const UNSURE = 'We didn’t get a clear answer from billing. Refresh this page in a minute and check your plan before you try again.';
 // as Stripe counts it: whole days of 24 hours
