@@ -20,7 +20,10 @@ h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;c
 /* When the business changes, the old month blends into the new one (trade.js). */
 :root{view-transition-name:none}
 header{view-transition-name:header}
+/* The words before it glide along as the last one gets longer or shorter, and nothing waits for them. */
+@media (min-width:641px){.outcome>span:nth-child(2){display:inline-block;view-transition-name:posts}}
 #word{display:inline-block;view-transition-name:word}
+::view-transition{pointer-events:none}
 .desk{view-transition-name:desk}
 
 /* the example month: pick a business, see its calendar and one post, in one window */
@@ -37,23 +40,24 @@ header{view-transition-name:header}
 #more{font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .desk{display:grid;grid-template-columns:minmax(0,1fr) 344px;margin-top:12px;border-radius:16px;background:#fff;color:var(--k-ink);overflow:hidden}
 .opened{grid-area:1/2;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--tint)}
-.opened article{flex:1;display:flex;flex-direction:column;margin:18px 18px 0;border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.opened article{flex:1;display:flex;flex-direction:column;margin:18px 18px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
 .opened .photo{flex:1 1 0;min-height:200px}
 .opened .copy{min-height:6em;padding:0 18px 18px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .opened .slot{display:block;font-size:14px;color:var(--muted)}
 .opened .when{margin:0 0 0 auto}
 .opened .when img{width:24px;height:24px;border-radius:6px}
 /* A post with no picture is all words. */
+.opened article:has(.photo[hidden]){flex:none}
 .opened .photo[hidden]~.copy{font-size:23px;line-height:1.35;letter-spacing:-.015em}
-#guide{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:72px;margin-top:18px;padding:12px 20px;border-top:1px solid var(--line);font-size:16px;font-weight:600;line-height:1.3;text-decoration:none}
+#guide{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:72px;margin-top:auto;padding:12px 20px;border-top:1px solid var(--line);font-size:16px;font-weight:600;line-height:1.3;text-decoration:none}
 #guide::after{content:"→";font-size:20px;font-weight:400;color:var(--muted);transition:transform .15s}
 #guide:hover::after{color:inherit;transform:translateX(4px)}
-.stage .note{justify-content:center;min-height:44px;margin-top:2px;color:#fff}
+.stage .note{justify-content:center;min-height:44px;margin-top:4px;color:#fff}
 .stage .note button{color:#fff}
 
 /* the accounts it works with */
 .works{padding-top:clamp(28px,3vw,40px)}
-.works p{text-align:center;font-size:15px;color:var(--muted)}
+.works>p{text-align:center;font-size:15px;color:var(--muted)}
 .networks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 clamp(16px,2vw,28px);margin-top:6px}
 .networks a{display:flex;align-items:center;gap:9px;min-height:44px;font-size:16px;font-weight:600;letter-spacing:-.01em;text-decoration:none}
 @media (min-width:921px) and (max-width:1240px){.networks{max-width:760px;margin-inline:auto}}
@@ -153,6 +157,7 @@ noscript .cap{padding:0 24px 20px}
 #cancel{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;font-size:28px;line-height:1}
 #writer label{display:block;flex:1;min-width:0;margin-top:16px;font-size:15px;font-weight:600}
 #writer :is(textarea,select,input){display:block;width:100%;min-width:0;min-height:48px;margin-top:6px;padding:11px 12px;border:1px solid #8C879C;border-radius:10px;background:#fff;color:inherit;font:400 16px/1.45 var(--k-font-ui);resize:vertical}
+#writer select{appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") right 13px center no-repeat;text-overflow:ellipsis}
 #error:not(:empty){margin-top:8px;font-size:15px;font-weight:600;color:#B3261E}
 .timing{display:flex;flex-wrap:wrap;gap:0 14px}
 
@@ -164,9 +169,10 @@ noscript .cap{padding:0 24px 20px}
   .weeks>*{border-top:1px solid var(--line)}
   .week-no{padding:12px 4px 0 11px;border-right:1px solid var(--line);font-size:12px;line-height:1.3;white-space:nowrap;background:none}
   .planner article h3 i{display:none}
-  /* Two lines that end on a whole word. */
-  .planner article p{display:block;max-height:2.8em}
-  .planner .words p{max-height:5.6em}
+  .planner article p{-webkit-line-clamp:2}
+  .planner .words p{-webkit-line-clamp:4}
+  /* A click on an empty day adds a post to it. */
+  @media (scripting:enabled){:is(#calendar,#later>div){cursor:pointer}}
   .chips #pick:not(.all) button:nth-child(n+10){display:none}
 }
 .planner article h3 i{font-style:normal}
@@ -192,10 +198,10 @@ noscript .cap{padding:0 24px 20px}
 /* what we promise, and what anyone can check */
 .yours{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(28px,5vw,76px)}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(24px,3vw,44px)}
-.facts div{padding-top:18px;border-top:2px solid var(--k-ink)}
+.facts div{padding-top:18px;border-top:1px solid var(--rule)}
 .facts dt{font-size:22px;font-weight:600;letter-spacing:-.022em;line-height:1.25}
 .facts dd{margin-top:8px}
-.proof{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px clamp(24px,3vw,44px);margin-top:clamp(40px,5vw,72px);padding-top:26px;border-top:1px solid var(--line);font-size:15px;line-height:1.55;color:var(--muted)}
+.proof{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px clamp(24px,3vw,44px);margin-top:clamp(28px,3vw,40px);padding-top:28px;border-top:1px solid var(--line);font-size:15px;line-height:1.55;color:var(--muted)}
 .proof b{display:block;margin-bottom:4px;font-size:17px;font-weight:600;color:var(--k-ink)}
 .proof a{color:var(--k-ink);font-weight:600}
 
@@ -208,10 +214,10 @@ noscript .cap{padding:0 24px 20px}
 .plan :focus-visible{outline-color:var(--k-ink)}
 .plan .cap{max-width:32em;margin-top:14px;font-size:15px;color:var(--k-ink)}
 .included{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0 24px;padding-top:26px;border-top:1px solid rgba(18,18,18,.2)}
-.included li{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:500;line-height:1.3;letter-spacing:-.01em}
+.included li{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500;line-height:1.3;letter-spacing:-.01em}
 .included li::before{content:"";flex:none;width:8px;height:14px;margin:0 4px 3px;border:solid;border-width:0 2.5px 2.5px 0;transform:rotate(42deg)}
 /* What happens and when. */
-.stops div{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 20px;padding:20px 0;border-top:2px solid var(--k-ink)}
+.stops div{display:grid;grid-template-columns:7em minmax(0,1fr);gap:4px 20px;padding:20px 0;border-top:1px solid var(--k-ink)}
 .stops div:last-child{padding-bottom:0}
 .stops dt{font-size:20px;font-weight:600;letter-spacing:-.018em}
 .stops dd{font-size:17px;line-height:1.5}
@@ -227,7 +233,8 @@ noscript .cap{padding:0 24px 20px}
 .promises p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--muted)}
 #google .fine{max-width:none}
 
-@media (min-width:1280px){.included li{white-space:nowrap}}
+@media (min-width:1280px){.included li{font-size:15.5px;white-space:nowrap}}
+@media (min-width:1401px){.plan{margin-inline:-60px;padding-inline:128px}}
 @media (max-width:1400px){.stage{margin-inline:20px}}
 @media (max-width:1279px){
   .stage{padding-inline:18px}
@@ -237,10 +244,14 @@ noscript .cap{padding:0 24px 20px}
   .opened .acts{display:none}
   .opened .photo{grid-area:1/1/3/2;aspect-ratio:auto;height:100%;min-height:240px;max-height:300px}
   .opened .photo[hidden]~*,.opened .by:has(+.photo[hidden]){grid-column:1/-1}
-  .proof{grid-template-columns:repeat(2,minmax(0,1fr))}
   .promises{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width:921px) and (max-width:1060px){.chips button{padding:0 9px}}
+@media (max-width:1100px){
+  .proof{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .steps>li.bold{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .bold .phone{display:none}
+}
 @media (max-width:920px){
   .stage{padding:10px 12px 8px}
   .chips{display:block}
@@ -250,8 +261,6 @@ noscript .cap{padding:0 24px 20px}
   .chips button{flex:none}
   #more{display:none}
   .steps>li:nth-child(n){grid-column:1/-1}
-  .steps>li.bold{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
-  .bold .phone{display:none}
   .included{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}
   .yours,.plan{grid-template-columns:minmax(0,1fr)}
   #week button{padding:0 8px}
@@ -271,16 +280,18 @@ noscript .cap{padding:0 24px 20px}
   .hero .lede{font-size:18px}
   .outcome{font-size:clamp(35px,11vw,50px);line-height:1.04;text-wrap:balance}
   .outcome .trade{display:block}
-  .fix{padding-top:.86em}
+  .fix{padding-top:1em}
   .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:22px}
   #pick{margin:0 -8px;padding:3px 56px 3px 8px}
-  .opened article{display:flex;margin:12px 12px 0;flex-direction:column}
+  .opened article{display:flex;margin:12px;flex-direction:column}
   .opened .photo{height:210px;min-height:0;flex:none}
   .opened .copy{min-height:0}
-  #guide{min-height:54px;margin-top:14px;padding:8px 18px}
+  #guide{min-height:54px;padding:8px 18px}
   .opened .acts{display:flex}
-  .stage .note{gap:0;text-align:center}
-  .networks{display:grid;grid-template-columns:auto auto;gap:0 24px}
+  .stage .note{gap:0;margin-top:0;padding-top:12px;text-align:center}
+  .networks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin-top:10px}
+  /* The longest name has a row to itself. */
+  .networks li:nth-child(2){grid-column:1/-1;order:-1}
   .networks a{font-size:15px;line-height:1.25}
   .steps{gap:14px}
   .steps>li{padding:24px 18px;gap:24px;border-radius:20px}

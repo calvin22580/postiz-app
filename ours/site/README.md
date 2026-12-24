@@ -8,11 +8,12 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** mostly white pages with purple buttons like the app's, one solid
-  button and one outlined button together, and pale purple behind what matters
-  most on the page (the example calendar and the app's own screens on the
-  homepage). Yellow is an accent: the logo, the chosen tab and the button in
-  the purple panel at the end. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+- **Design:** white pages, big quiet headings in Instrument Sans, and one strong
+  colour. A purple panel carries the product: the calendar on the
+  homepage, a post on each guide. Pale purple bands and thin rules separate the
+  rest, yellow marks the promises, the chosen tab and the last button, and every
+  page ends on purple and a black footer. Show the product or a real photo, never
+  a cartoon or flat-colour drawing. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
   tokens are the `--k-*` names from `ours/design-language/tokens.css`.
@@ -100,13 +101,11 @@ need an entry: add one only for a profession the homepage should show.
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
-The two pictures of the app in `public/screens/` are real, taken from a local
-copy with a made-up café. Take them again when Create Post or the calendar
-changes, and leave out previews that show likes or comments.
-
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
 café month remains readable without scripts. `public/demo.js` adds a
-local editor with day, time and channel selection. The offline demo
+local editor with day, time and channel selection. Choosing an empty day opens
+it there. Changes to one business are kept while visitors look at another, and
+the examples stop moving until Reset month. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.
 On phones, open the Post menu to find that action. A reopened draft uses

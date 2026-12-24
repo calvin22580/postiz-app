@@ -18,7 +18,7 @@
 #short .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(24px,3.4vw,48px) clamp(24px,5vw,76px)}
 #short .wrap>p{font-size:clamp(23px,2.5vw,34px);font-weight:500;line-height:1.25;letter-spacing:-.028em;text-wrap:pretty}
 #short dl{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px clamp(24px,3.4vw,48px)}
-#short dl>div{padding-top:18px;border-top:2px solid var(--k-ink)}
+#short dl>div{padding-top:18px;border-top:1px solid var(--rule)}
 #short dt{font-size:20px;letter-spacing:-.015em}
 #short dd{margin-top:8px}
 .section-head p{color:var(--k-ink)}
@@ -40,6 +40,8 @@
 .drafts button:hover{background:var(--k-violet)}
 .drafts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-content:start;padding-top:18px;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
 mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#every{display:none;width:100%;margin-top:14px}
+@media (max-width:640px){.short-list+#every{display:block}}
 .more{margin-top:28px;font-size:18px}
 .more a{display:inline-block;padding:8px 0;font-weight:600}
 
@@ -111,6 +113,7 @@ a.src{color:var(--k-ink)}
 .find{max-width:480px;margin-top:32px}
 .find label{display:block;margin-bottom:8px;font-weight:600}
 .find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:14px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
+.find input::-webkit-search-cancel-button{appearance:none}
 .find input::placeholder{color:#6F6A80}
 /* The box needs guide.js, so its place is kept until that arrives. */
 @media (scripting:enabled){.find[hidden]{display:block!important;visibility:hidden}}
@@ -145,8 +148,10 @@ main:has(.finding) .jump{display:none}
 }
 
 @media (min-width:921px) and (max-width:1100px){
-  .posts{gap:0 14px}
-  .posts .by{gap:8px;padding:12px 12px 10px;font-size:15px}
+  /* There is room for one post here. */
+  .posts:not(.wall){grid-template-columns:minmax(0,340px);justify-content:center}
+  .posts:not(.wall) article+article{display:none}
+  .posts .photo{aspect-ratio:5/4}
 }
 @media (max-width:1100px){
   .five li:nth-child(n){grid-column:span 3}
@@ -175,8 +180,15 @@ main:has(.finding) .jump{display:none}
   .drafts li{padding:22px 20px}
   .findings{gap:32px}
   #ideas article{position:static}
-  #year dl{gap:12px}
-  #year dl>div{padding:20px}
+  /* The year is one list, and the later posts wait for a tap. */
+  #year dl{gap:0;padding:4px 20px;border-radius:18px;background:#fff}
+  #year dl>div{padding:16px 0;border-radius:0;box-shadow:none}
+  #year dl>div+div{border-top:1px solid var(--line)}
+  #year dt{font-size:19px}
+  #year dd{margin-top:4px}
+  .short-list li:nth-child(n+4){display:none}
+  #ideas ul{gap:20px}
+  #ideas li p{margin-top:4px}
   .tiles,#other-trades .tiles,.finding{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}
   .tiles img{margin-bottom:10px;border-radius:12px}
   .tiles h3{font-size:17px}

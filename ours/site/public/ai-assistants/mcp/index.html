@@ -49,7 +49,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-16",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/ai-assistants/mcp/#breadcrumb"
    }
@@ -115,7 +115,7 @@
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/ai-assistants/">AI assistants</a></li><li><span aria-current="page">Other MCP apps</span></li></ol></nav>
       <span class="eyebrow">Gemini CLI and compatibility checks</span>
       <h1>Connect via <span class="hl">MCP</span></h1>
-      <p class="lede">Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. VS Code and Cursor desktop can’t register with their current web callbacks. Skip installation and draft in chat.</p>
+      <p class="lede">Connect Gemini CLI or another MCP app, or draft in chat. VS Code and Cursor desktop can’t connect yet. Assistant access may be unavailable. You can schedule your own posts without it.</p>
       <p class="ctas"><a class="btn" href="#connect">Setup and permissions</a> <a class="btn-line" href="#chat-only">Draft in chat</a></p>
     </div>
     <div class="panel"><figure class="chat">
@@ -125,7 +125,34 @@
       </figure></div>
   </div>
 
-  <section>
+  <section id="how">
+      <div class="wrap">
+        <div class="section-head"><h2>How it works</h2>
+          <p>Connecting is optional. You can stop after the first step and copy the post.</p></div>
+        <ol class="ideas" role="list">
+          <li><h3>Draft in the chat</h3><p>Tell your assistant what you’d like customers to do. It asks for the facts, then writes a post you can copy.</p></li>
+          <li><h3>Connect Kanosena</h3><p>Check what the app can read, then sign in yourself and choose what to allow.</p></li>
+          <li><h3>Review in Calendar</h3><p>A saved draft waits for you in Kanosena. Read it, change it and schedule it yourself.</p></li>
+        </ol>
+      </div>
+    </section>
+    <section class="band butter" id="chat-only">
+      <div class="wrap split">
+        <div>
+          <h2>Draft in chat</h2>
+          <p>For chat only, copy just this prompt. Turn tools off. No Kanosena login needed. Your assistant and its provider see your answers. Leave out personal details.</p>
+        </div>
+        <div>
+          <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
+          <div class="prompt-actions">
+            <button class="btn" id="copy-chat" hidden>Copy chat prompt</button>
+            <a class="btn-line" href="/#try">Try the calendar</a>
+          </div>
+          <p role="status" id="chat-status"></p>
+        </div>
+      </div>
+    </section>
+    <section>
       <div class="wrap prompt-card" id="connect">
         <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Use the connection prompt on its own. Start with a post in chat. Connecting is optional.</p>
@@ -210,22 +237,6 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
         <p role="status" id="address-status"></p>
       </div>
         <details class="help"><summary>Trouble connecting?</summary><p>If registration fails, stop. Never edit callbacks, use a relay or share secrets. Check with your administrator or draft in chat.</p></details>
-      </div>
-    </section>
-    <section class="band butter" id="chat-only">
-      <div class="wrap split">
-        <div>
-          <h2>Draft in chat</h2>
-          <p>For chat only, copy just this prompt. Turn tools off. No Kanosena login needed. Your assistant and its provider see your answers. Leave out personal details.</p>
-        </div>
-        <div>
-          <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
-          <div class="prompt-actions">
-            <button class="btn" id="copy-chat" hidden>Copy chat prompt</button>
-            <a class="btn-line" href="/#try">Try the calendar</a>
-          </div>
-          <p role="status" id="chat-status"></p>
-        </div>
       </div>
     </section>
     <section class="owner-checks" id="checks">

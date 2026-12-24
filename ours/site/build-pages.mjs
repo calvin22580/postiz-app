@@ -26,7 +26,7 @@ import { calendar, otherMonths } from './pages/calendar.mjs';
 import { businesses, exampleWeeks } from './pages/showcase.mjs';
 import { months } from './pages/months.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, answers, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, answers, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
@@ -48,24 +48,22 @@ const channelPaths = available.map(channelPath);
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 // The legal pages keep the header Google's branding review saw (legalFrame below).
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+// The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-24',
-  '/sample-week/': '2026-12-23',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
-  [ACCOUNTS_PATH]: '2026-12-23',
-  [UPDATES_PATH]: '2026-12-23',
-  // Every guide gained its list of accounts on 23/12/2026.
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-23'])),
-  [AI_PATH]: '2026-12-16',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
-  [AI_PATH + 'chatgpt/']: '2026-12-20',
-  [HUB_PATH]: '2026-12-23',
-  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
-  [SCHEDULE_PATH]: '2026-12-22',
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-23'])),
-  [ROOFERS_PATH]: '2026-12-23',
-  [ABOUT_PATH]: '2026-12-23',
+  '/': '2026-12-25',
+  '/sample-week/': '2026-12-25',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-25'])),
+  [ACCOUNTS_PATH]: '2026-12-25',
+  [UPDATES_PATH]: '2026-12-25',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-25'])),
+  [AI_PATH]: '2026-12-25',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-25'])),
+  [HUB_PATH]: '2026-12-25',
+  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-25'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
+  [ROOFERS_PATH]: '2026-12-25',
+  [ABOUT_PATH]: '2026-12-25',
   [PRIVACY_PATH]: '2026-12-24',
   [TERMS_PATH]: '2026-12-24',
   [DELETION_PATH]: '2026-12-24',
@@ -647,12 +645,6 @@ function aboutPage() {
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
     </div>
-    <div class="wrap">
-      <ul class="run">
-        ${cafe(9).filter((post) => post.photo).slice(0, 4).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
-      </ul>
-      <p class="fine">Part of a month planned for a made-up café. <a href="/#try">Try the calendar</a> without signing up.</p>
-    </div>
   </section>
 
   <section id="promises" class="band butter">
@@ -694,7 +686,10 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
-    panel: '<img class="photo" src="/photos/laptop.webp" width="840" height="600" alt="">',
+    panel: `<ul class="run">
+          ${cafe(9).filter((post) => post.photo).slice(0, 4).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
+      </ul>
+      <p class="note">Part of a month planned for a made-up café.</p>`,
     body,
   });
 }
@@ -711,7 +706,7 @@ const platformCard = (p) => `<li id="${p.icon}">
           ${shared(p)}
         </li>`;
 // The ones new accounts can't connect fold away, so the page starts with the ones they can.
-const platformRow = (p) => `<details><summary><span>${esc(p.name)}</span><small>${p.review ? 'Limited until review' : p.limitedAccess ? 'Older accounts only' : 'On the way'}</small></summary>
+const platformRow = (p) => `<details><summary><span>${esc(p.name)}</span>${p.limitedAccess ? `<small>${p.review ? 'Limited until review' : 'Older accounts only'}</small>` : ''}</summary>
           <div>${p.note ? `<p>${esc(p.note)}</p>` : ''}${shared(p)}</div></details>`;
 
 function accountsPage() {
@@ -757,7 +752,7 @@ function accountsPage() {
     <div class="wrap split">
       <div><h2>On <span class="hl">the way</span></h2>
         <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p></div>
-      <div class="faq">
+      <div class="faq pairs">
         ${next.map(platformRow).join('\n        ')}
       </div>
     </div>
@@ -868,12 +863,12 @@ function updatesPage() {
           <time datetime="${u.iso}">${esc(u.date)}</time>
           <div><h2>${esc(u.title)}</h2>
           <p>${u.bodyHtml}</p></div>
-          ${u.icons ? `<p class="icons">${u.icons.map((icon) => logo({ icon }, 56)).join('')}</p>` : u.photo ? `<img class="photo" src="/photos/${u.photo}.webp" width="840" height="600" loading="lazy" alt="">` : ''}
+          ${u.icons ? `<p class="icons">${u.icons.map((icon) => logo({ icon }, 48)).join('')}</p>` : ''}
         </li>`,
           )
           .join('\n        ')}
       </ol>
-      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">${access.updates}</a>.</p>
+      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a>, <a href="${ACCOUNTS_PATH}">what we do with each one</a> and <a href="/#pricing">${access.updates}</a>.</p>
     </div>
   </section>
 

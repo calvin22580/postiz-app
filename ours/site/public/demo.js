@@ -18,6 +18,7 @@
   let editing;
   let edited = false;
   let moved = false;
+  const kept = new Map(); // edited months, for when somebody comes back to one
   let guide; // the month of a guide that isn't one of the homepage's businesses
 
   function render(message, selected) {
@@ -59,6 +60,8 @@
       calendar.append(empty);
     }
     get('reset').hidden = !edited;
+    // The examples would only move on without the visitor's own month.
+    get('pause').hidden = edited;
     // Some examples only have a first week.
     const whole = get('whole');
     if (whole) whole.hidden = !posts.some(({ week }) => week);
@@ -67,7 +70,7 @@
     get('feedback').replaceChildren(...(message ? [said] : []));
   }
 
-  function openEditor(post, day) {
+  function openEditor(post, day, week = 0) {
     editing = post;
     get('edit-title').textContent = post ? 'Edit post' : 'Add a post';
     get('remove').hidden = !post;
@@ -76,7 +79,7 @@
     get('error').textContent = '';
     get('channel').value = post?.channel ?? sample.posts[0].channel;
     get('channel').onchange();
-    get('in-week').value = post?.week ?? 0;
+    get('in-week').value = post?.week ?? week;
     get('day').value = day;
     get('time').value = post?.time ?? '09:00';
     dialog.showModal();
@@ -93,12 +96,17 @@
   // trade.js shows one of the example's own posts beside the calendar.
   const restore = () => dispatchEvent(new CustomEvent(sample === guide ? 'month' : 'restored', { detail: { key, posts: sample.posts } }));
 
-  function reset(message) {
-    edited = false;
-    posts = sample.posts.slice();
+  function show(message) {
+    edited = kept.has(sample);
+    posts = kept.get(sample) ?? sample.posts.slice();
     get('business').textContent = sample.name;
     render(message);
     if (sample === guide) restore();
+  }
+
+  function keep() {
+    edited = true;
+    kept.set(sample, posts);
   }
 
   caption.oninput = () => {
@@ -124,7 +132,7 @@
     const post = { ...editing, week, day, time, channel, copy };
     posts = posts.filter(old => old !== editing);
     posts.push(post);
-    edited = true;
+    keep();
     dialog.close();
     if (week) unfold();
     dispatchEvent(new CustomEvent('posted', { detail: post }));
@@ -133,12 +141,21 @@
   get('cancel').onclick = () => dialog.close();
   get('remove').onclick = () => {
     posts = posts.filter(post => post !== editing);
-    edited = true;
+    keep();
     dialog.close();
-    restore();
     render('Post removed from the demo.');
+    // The preview moves on to a post that is still there.
+    if (posts.length) dispatchEvent(new CustomEvent('posted', { detail: posts[0] }));
+    else dispatchEvent(new CustomEvent('emptied'));
     get('add').focus();
   };
+  // An empty day opens the same box as the button at the top of its column.
+  [calendar, ...later].forEach((week, at) => {
+    week.addEventListener('click', ({ target, clientX }) => {
+      const { left, width } = week.getBoundingClientRect();
+      if (target === week && getComputedStyle(week).display === 'grid') openEditor(null, Math.min(6, Math.floor((clientX - left) / width * 7)), at);
+    });
+  });
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
   get('later').classList.add('folded');
@@ -147,8 +164,9 @@
     get('later').querySelector('button').focus();
   };
   get('reset').onclick = () => {
-    reset('Example month restored.');
-    restore();
+    kept.delete(sample);
+    show('Example month restored.');
+    if (sample !== guide) restore();
     get('add').focus();
   };
   // trade.js shows another trade's week. An open post or an edit is only replaced when the visitor picked it.
@@ -156,17 +174,18 @@
     if ((edited || dialog.open) && !detail.picked) return;
     moved = true;
     sample = weeks[detail.slug];
-    reset('');
+    show('');
   });
   for (const id of ['week', 'add', 'instructions', 'how-to']) get(id).hidden = false;
-  reset('');
+  show('');
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
       if (moved || !Object.hasOwn(months, key)) return;
-      sample = guide = months[key];
       // an open post or an edit stays; "Reset month" then shows the guide's month
-      if (!edited && !dialog.open) reset('');
+      const busy = edited || dialog.open;
+      sample = guide = months[key];
+      if (!busy) show('');
     }).catch(() => {});
   }
 })();

@@ -35,7 +35,7 @@ h2+.client-list{margin-top:clamp(28px,3.6vw,52px)}
 .prompt-card>:not(h2){max-width:44em}
 .prompt-card p{margin-top:12px;font-size:18px;text-wrap:pretty}
 .prompt-card h2+p{margin-top:0}
-.prompt-card h3{margin-top:36px;padding-top:26px;border-top:2px solid var(--k-ink);font-size:24px;letter-spacing:-.025em}
+.prompt-card h3{margin-top:36px;padding-top:26px;border-top:1px solid var(--rule);font-size:24px;letter-spacing:-.025em}
 .prompt-card :is(a,b),.guide-pair :is(a,b,strong),.helps p :is(a,b),.section-head b{font-weight:600}
 .permissions{display:grid;gap:10px;margin-top:18px}
 .permissions li{position:relative;padding:14px 18px 14px 50px;border-radius:14px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line);font-size:17px}
@@ -51,7 +51,7 @@ h2+.client-list{margin-top:clamp(28px,3.6vw,52px)}
   .prompt-card>:not(h2){max-width:none}
   .prompt-card>h2{grid-area:1/1/span 2}
   .prompt-card>h3{grid-column:1}
-  .prompt-card>:is(h3,h3+p){align-self:stretch;margin-top:44px;padding-top:24px;border-top:2px solid var(--k-ink)}
+  .prompt-card>:is(h3,h3+p){align-self:stretch;margin-top:44px;padding-top:24px;border-top:1px solid var(--rule)}
 }
 
 /* setting it up */
@@ -76,9 +76,7 @@ main>.wrap>.server{margin-top:clamp(36px,4vw,60px)}
 .help p{max-width:44em;padding-bottom:18px}
 
 /* checks before and after */
-#checks{padding-bottom:var(--gap)}
-.owner-checks+.band{margin-top:0}
-.helps>div{padding-top:18px;border-top:2px solid var(--k-ink)}
+.helps>div{padding-top:18px;border-top:1px solid var(--rule)}
 .helps p+p{margin-top:12px}
 .guide-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(48px,7vw,112px);align-items:start}
 .guide-pair p{margin-top:14px;font-size:18px}

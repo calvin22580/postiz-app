@@ -54,15 +54,15 @@ const showcase = {
         copy: 'Thinking about a move this year? Book a free valuation.' },
     ],
   },
-  banks: {
-    word: 'banks',
+  tradespeople: {
+    word: 'plumbers',
     posts: [
-      { photo: 'phone', alt: 'Hands holding a bank card and a phone',
-        copy: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.' },
-      { photo: 'library', alt: 'Inside a library reading room',
-        copy: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.' },
-      { photo: 'branch', alt: 'A wooden reception desk with two pot plants',
-        copy: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.' },
+      { photo: 'boiler', alt: 'Gloved hands fitting a pipe to a radiator',
+        copy: 'Radiator cold at the top? It probably needs bleeding. If that doesn’t fix it, give us a call.' },
+      { photo: 'sink', alt: 'Hands working on the pipes under a sink',
+        copy: 'Do you know where your stopcock is? It’s often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.' },
+      { photo: 'tools', alt: 'Spanners and pliers on a workbench',
+        copy: 'No heating, or a burst pipe? Our emergency number is on our website, weekends included.' },
     ],
   },
   'hair-and-beauty-salons': {
@@ -87,15 +87,15 @@ const showcase = {
         copy: 'Thinking about an extension? Check whether you need planning permission before you pay for drawings.' },
     ],
   },
-  tradespeople: {
-    word: 'plumbers',
+  banks: {
+    word: 'banks',
     posts: [
-      { photo: 'boiler', alt: 'Gloved hands fitting a pipe to a radiator',
-        copy: 'Radiator cold at the top? It probably needs bleeding. If that doesn’t fix it, give us a call.' },
-      { photo: 'sink', alt: 'Hands working on the pipes under a sink',
-        copy: 'Do you know where your stopcock is? It’s often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.' },
-      { photo: 'tools', alt: 'Spanners and pliers on a workbench',
-        copy: 'No heating, or a burst pipe? Our emergency number is on our website, weekends included.' },
+      { photo: 'phone', alt: 'Hands holding a bank card and a phone',
+        copy: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.' },
+      { photo: 'library', alt: 'Inside a library reading room',
+        copy: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.' },
+      { photo: 'branch', alt: 'A wooden reception desk with two pot plants',
+        copy: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.' },
     ],
   },
   accountants: {

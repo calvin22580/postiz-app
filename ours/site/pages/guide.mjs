@@ -89,6 +89,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
             <dl><dt>Photo</dt><dd>${esc(photo)}</dd><dt>When</dt><dd>${esc(when)}</dd><dt>Check</dt><dd>${esc(check)}</dd></dl>
           </li>`).join('\n          ')}
         </ul>
+        <button class="btn-line" id="every">Show all ${page.drafts.length} posts</button>
       </div>
     </section>
     <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>

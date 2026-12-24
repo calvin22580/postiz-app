@@ -8,7 +8,7 @@
 :root{
   color-scheme:light;
   --k-violet:#6B3BFF;--k-violet-deep:#4F23D9;--k-butter:#FFE15A;--k-ink:#121212;--k-white:#FFFFFF;
-  --muted:#5B5868;--line:#E7E5EE;--tint:#F8F7FB;--lilac:#F1EEFF;--edge:#D5D1E0;
+  --muted:#5B5868;--line:#E7E5EE;--tint:#F8F7FB;--lilac:#F1EEFF;--edge:#D5D1E0;--rule:#BDB8CC;
   --card:0 0 0 1px rgba(18,18,18,.07),0 1px 2px rgba(18,18,18,.04),0 10px 24px -14px rgba(18,18,18,.14);
   --k-font-display:"Dela Gothic One","Dela stand-in","Arial Black",sans-serif;--k-font-ui:"Instrument Sans","Instrument stand-in",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --gap:clamp(76px,10vw,152px);
@@ -164,12 +164,13 @@ main [open]>summary::after{transform:rotate(45deg)}
 
 /* closing and footer: one block of colour at the end of every page */
 .closing{margin-top:var(--gap);padding:clamp(64px,8vw,120px) 0;background:var(--k-violet);color:#fff;scroll-margin-top:0}
-.closing .wrap>div{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:end}
+.closing .wrap>div>div{display:grid;grid-template-columns:auto minmax(0,34em);gap:16px clamp(24px,2.6vw,36px);align-items:center;justify-content:start;margin-top:clamp(28px,3.4vw,48px)}
 .closing :focus-visible,footer :focus-visible{outline-color:#fff}
-.closing .btn{background:var(--k-butter);color:var(--k-ink)}
+.closing .btn{min-height:60px;padding:0 32px;font-size:19px;background:var(--k-butter);color:var(--k-ink)}
 .closing .btn:hover{background:#FFEA8A}
 .closing h2{font-size:clamp(40px,6vw,84px);line-height:1.02;letter-spacing:-.04em}
-.closing p{margin-top:16px;font-size:16px}
+.closing p{font-size:16px;line-height:1.5}
+.closing p+p{grid-column:2}
 .closing p a{color:#fff}
 footer{background:var(--k-ink);color:#fff}
 footer a:hover{color:#fff}
@@ -195,7 +196,7 @@ footer a:hover{color:#fff}
   }
   .foot a:not(.brand){min-height:44px}
   .guides{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .split,.closing .wrap>div{grid-template-columns:minmax(0,1fr)}
+  .split{grid-template-columns:minmax(0,1fr)}
   .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
   /* More to the right. */
   .jump .wrap{padding-right:56px;mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
@@ -218,6 +219,8 @@ footer a:hover{color:#fff}
   .faq details p{padding-right:12px}
   .foot{grid-template-columns:1fr 1fr;gap:28px 20px}
   .foot>div{grid-column:1/-1}
+  .closing .wrap>div>div{grid-template-columns:minmax(0,1fr)}
+  .closing p+p{grid-column:1}
   .hero .btn,.closing .btn{width:100%}
   .btn,.btn-line,.start a{padding-block:10px;white-space:normal;text-align:center}
   header .btn{padding-block:0;white-space:nowrap}

@@ -20,6 +20,17 @@
     };
   }
 
+  // A phone starts with three posts to copy (guide.css).
+  const every = get('every');
+  if (every) {
+    const drafts = every.previousElementSibling;
+    drafts.classList.add('short-list');
+    every.onclick = () => {
+      drafts.classList.remove('short-list');
+      drafts.children[3].querySelector('button').focus();
+    };
+  }
+
   const find = get('find');
   if (!find) return;
   const items = [...document.querySelectorAll('[data-find]')];

@@ -143,8 +143,9 @@
   // The visitor's own post from the calendar, as it would look.
   const preview = post => open({ ...post, photo: post.art, alt: '', when: get('day').options[post.day].text + ' ' + post.time }, post.copy);
   addEventListener('posted', ({ detail }) => preview(detail));
-  // Reset or removed: back to this business's own post.
+  // Reset: back to this business's own post.
   addEventListener('restored', () => { if (at === shown) draw(); });
+  addEventListener('emptied', () => open({ channel: 'facebook', alt: '', when: 'Nothing planned' }, 'Add a post to see it here.'));
 
   // demo.js opened the month of a guide that isn't one of the businesses here.
   addEventListener('month', ({ detail: { key, posts } }) => {

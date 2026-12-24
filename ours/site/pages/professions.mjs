@@ -3146,7 +3146,7 @@ export const professionResearch = {
   opticians: {
     lead: 'Tell people what you can help with besides glasses. Only four in ten would come to you first with an eye problem, and a third shop around before they choose.',
     facts: [
-      ['Many still go to the GP', 'In a survey of 2,014 UK people in early 2026, 41% said they’d go to an optician first with an eye problem. 23% would go to their GP and 13% to a pharmacy.', opticalSurvey],
+      ['Many still go to the GP', 'In a survey of 2,014 UK people in early 2026, 41% said they’d go to an optician first with an eye problem. 23% would go to their GP and 13% to a pharmacy.', opticalSurvey, '23%'],
       ['Younger people shop around', 'In the same survey, 33% of people who’d had a recent sight test compared practices first. Among 16 to 44 year olds it was 49%. Of those who bought glasses, 83% did so where they had the test.', opticalSurvey],
       ['New year, new glasses', 'January is about 30% above average for “eye test near me”. If you’d like to talk about contact lenses, October is their top month.', ownSearches, 'January'],
     ],
@@ -3418,7 +3418,7 @@ export const professionResearch = {
     lead: 'Tell people what you can treat, one problem at a time. Nearly three in ten of those unlikely to use a pharmacy didn’t know it could help.',
     facts: [
       ['They don’t know you can treat it', 'In a spring 2025 poll of 7,029 adults in England, some said they’d be unlikely to go to a pharmacy for the seven Pharmacy First conditions. 29% of them didn’t know it could treat them, though more said they’d rather see a doctor.', pharmacyFirst],
-      ['Those who come are glad', 'In the same poll, 44% had been to a pharmacy for at least one of the seven, and 86% of those said it went well.', pharmacyFirst],
+      ['Those who come are glad', 'In the same poll, 44% had been to a pharmacy for at least one of the seven, and 86% of those said it went well.', pharmacyFirst, '86%'],
       ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches, 'October'],
     ],
     plan: [
@@ -3758,7 +3758,7 @@ export const professionResearch = {
     facts: [
       ['Driving appeals, long hours don’t', 'In a September 2025 survey of 1,001 people in the UK aged 16 to 25, 58% found a driving career in transport appealing. Flexibility was the biggest draw at 47%, and long hours the biggest worry at 45%.', youngDrivers],
       ['Social media has a say', 'Asked what influences their choice of career, 33% of the same group said social media. Parents came first with 50%, so write a post a parent could forward.', youngDrivers],
-      ['People want to know where it is', 'In Ofcom’s 2026 survey of 4,179 people who’d used a delivery company in the past six months, 79% wanted something improved. Better tracking came top with 18%, and following delivery instructions had 15%.', ['Experience of parcel delivery services 2026 (Yonder for Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/postal-services/monitoring-reports/2026-27/experience-of-parcel-delivery-services-2026-report.pdf']],
+      ['People want to know where it is', 'In Ofcom’s 2026 survey of 4,179 people who’d used a delivery company in the past six months, 79% wanted something improved. Better tracking came top with 18%, and following delivery instructions had 15%.', ['Experience of parcel delivery services 2026 (Yonder for Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/postal-services/monitoring-reports/2026-27/experience-of-parcel-delivery-services-2026-report.pdf'], '18%'],
       ['Both searches start the year high', 'Drivers and customers both look in January. “HGV driver jobs” is about 34% above average, and “haulage companies near me” about 23%.', ownSearches, 'January'],
     ],
     plan: [

@@ -27,7 +27,7 @@ export const guides = [
   {
     slug: 'claude', name: 'Claude', icon: 'chat', surface: 'Web and desktop',
     description: 'Add Kanosena as a custom connector in Claude, check team permissions and review a social post in your calendar.',
-    lede: 'Check for Kanosena in your Claude connectors before adding it.',
+    lede: 'Write a post with Claude, then save it in your Kanosena calendar as a draft to check.',
     setup: manual + ' In Claude, show me how to check Customize > Connectors, then Add custom connector if missing. Web form for me to open - ' + claude + ' Choose OAuth and automatic registration if asked, then Add and Connect.',
     steps: [
       ['Check your Claude account', 'Open <b>Customize → Connectors</b>. On Team or Enterprise, an owner or authorised admin must first add the web connector in Organisation settings. Each person then connects separately.'],
@@ -42,7 +42,7 @@ export const guides = [
   {
     slug: 'chatgpt', name: 'ChatGPT', icon: 'browser', surface: 'Plugins on the web',
     description: 'Check ChatGPT workspace permissions, create a private Kanosena MCP plugin on the web and select it in a new chat.',
-    lede: 'Use ChatGPT on the web. Your plan or workspace needs to allow custom plugins and draft saves.',
+    lede: 'Write a post with ChatGPT on the web, then save it in your Kanosena calendar as a draft to check. Your plan or workspace needs to allow custom plugins and draft saves.',
     setup: manual + ' Take me to ChatGPT web Plugins at ' + chatgpt + ' then + > Add custom MCP server. Use Kanosena, "Save social drafts for review", the address and OAuth. I will review the warning, create a private plugin if authorised, check its tools, install it and choose it with @ in a new chat.',
     steps: [
       ['Check who can add it', 'On a personal Pro plan, you could add it yourself and save drafts when we checked in December 2026, although OpenAI’s help page lists only Business, Enterprise and Edu. Other personal plans are untested and may not offer custom plugins. On Business, ask an admin or owner. On Enterprise or Edu, you need permission to create MCP plugins. Check for an existing Kanosena plugin first.'],
@@ -57,7 +57,7 @@ export const guides = [
   {
     slug: 'codex', name: 'Codex CLI', icon: 'shell', surface: 'Personal terminal setup',
     description: 'Check existing servers in Codex CLI, review a personal configuration change and sign in yourself to prepare one draft.',
-    lede: 'Use your own terminal. You can review a single change to your personal settings or follow the manual steps.',
+    lede: 'Write a post from your own terminal, then save it in your Kanosena calendar as a draft to check.',
     setup: 'Ask me to check codex mcp list privately. ' + assisted('Codex CLI', `use my personal Codex settings. If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml. If the active file is unclear, stop setup and show the manual steps. Add only this table.
 [mcp_servers.kanosena]
 url = "${server}"
@@ -74,7 +74,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
   {
     slug: 'claude-code', name: 'Claude Code', icon: 'code', surface: 'In one project',
     description: 'Look for an inherited Claude connection, add a project-local HTTP server only if needed, then sign in with /mcp.',
-    lede: 'Work in the project you intend to use. A connector from your Claude account may already be available there.',
+    lede: 'Write a post from the project you’re working in, then save it in your Kanosena calendar as a draft to check.',
     setup: 'Ask me to check /mcp for an inherited connection first. ' + assisted('Claude Code', 'run only "' + codeAdd + '" for me locally in this project. Ask me to open Claude Code there and authenticate myself in /mcp.'),
     steps: [
       ['Look in the right project', 'Open Claude Code in your project and check <code>/mcp</code>. Look for a matching connection from Claude on the web. Use that if available and skip the next step.'],
@@ -88,7 +88,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
   {
     slug: 'mcp', name: 'Other MCP apps', icon: 'plug', surface: 'Gemini CLI and compatibility checks',
     description: 'See which apps can connect, why VS Code and Cursor desktop can’t yet, and how to draft in chat instead.',
-    lede: 'VS Code and Cursor desktop can’t register with their current web callbacks. Skip installation and draft in chat.',
+    lede: 'Connect Gemini CLI or another MCP app, or draft in chat. VS Code and Cursor desktop can’t connect yet.',
     setup: 'Ask which app I use. ' + blocked + ' Gemini CLI is untested. If I use it, ask me to check gemini mcp list privately. ' +
       assisted('Gemini CLI', 'run only "' + geminiAdd + '" in my user settings. Tell me to reopen Gemini CLI and sign in myself via /mcp auth kanosena.') +
       ' For other compatible apps, guide me manually without running commands or changing settings. ' + remote,
@@ -210,6 +210,21 @@ const chatOnly = () => `<section class="band butter" id="chat-only">
       </div>
     </section>`;
 
+function how(guide) {
+  const name = guide && guide.slug !== 'mcp' ? guide.name : 'your assistant';
+  return `<section id="how">
+      <div class="wrap">
+        <div class="section-head"><h2>How it works</h2>
+          <p>Connecting is optional. You can stop after the first step and copy the post.</p></div>
+        <ol class="ideas" role="list">
+          <li><h3>Draft in the chat</h3><p>Tell ${name} what you’d like customers to do. It asks for the facts, then writes a post you can copy.</p></li>
+          <li><h3>Connect Kanosena</h3><p>Check what the app can read, then sign in yourself and choose what to allow.</p></li>
+          <li><h3>Review in Calendar</h3><p>A saved draft waits for you in Kanosena. Read it, change it and schedule it yourself.</p></li>
+        </ol>
+      </div>
+    </section>`;
+}
+
 function overview() {
   return `<section id="setup">
       <div class="wrap">
@@ -323,15 +338,15 @@ export function assistantPage(guide, esc) {
     description: 'Optional guidance for enabled workspaces. ' + (guide?.description ?? 'Check permissions for Claude, ChatGPT, Codex CLI or another MCP app before considering a connection.'),
     eyebrow: guide?.surface,
     h1Html: guide?.slug === 'mcp' ? 'Connect via <span class="hl">MCP</span>' : guide ? 'Connect <span class="hl">' + guide.name + '</span>' : 'From chat to <span class="hl">Calendar</span>',
-    lede: (guide ? '' : 'Already write with an AI assistant? It may be able to save a draft in your Kanosena calendar for you to check. ') + 'Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. ' + (guide?.lede ?? 'Check permissions before connecting.'),
+    lede: (guide?.lede ?? 'Already write with an AI assistant? Save a draft in your Kanosena calendar, then check it yourself.') + ' Assistant access may be unavailable. You can schedule your own posts without it.',
     panel: chat(guide, esc),
     body: guide
-      ? [start(guide, path, esc), clientPage(guide), chatOnly(), review(guide), `<section>
+      ? [how(guide), chatOnly(), start(guide, path, esc), clientPage(guide), review(guide), `<section>
       <div class="wrap">
         <h2>Using another assistant?</h2>
         ${guideLinks(guide)}
       </div>
     </section>`].join('\n    ')
-      : [overview(), chatOnly(), start(guide, path, esc), `<div class="wrap">${address()}</div>`, review(guide)].join('\n    '),
+      : [how(), overview(), chatOnly(), start(guide, path, esc), `<div class="wrap">${address()}</div>`, review(guide)].join('\n    '),
   };
 }

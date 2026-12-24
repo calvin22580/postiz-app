@@ -341,6 +341,40 @@ describe('your business', () => {
     expect(get('reset').hidden).toBe(false);
   });
 
+  it('moves the preview on when its post is removed, and says so when none is left', async () => {
+    await start();
+    const card = Array.from(document.querySelectorAll('#calendar article')).find(({ textContent }) => textContent!.includes('We have tables free'))!;
+    card.querySelector('button')!.click();
+    click('remove');
+    const shown = () => document.querySelector('.opened .copy')!.textContent!;
+    expect(shown()).toBe(businesses[0].posts[0].words);
+    while (document.querySelector('.planner article button')) {
+      document.querySelector<HTMLButtonElement>('.planner article button')!.click();
+      click('remove');
+    }
+    expect(shown()).toBe('Add a post to see it here.');
+    click('reset');
+    expect(shown()).toBe(businesses[0].posts[1].words);
+  });
+
+  it('keeps an edited month for later, and stops the examples while it is shown', async () => {
+    await start();
+    click('add');
+    editor().value = 'My own words';
+    click('schedule');
+    expect(get('pause').hidden).toBe(true);
+    chip('Shops').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(get('calendar').textContent).not.toContain('My own words');
+    expect(get('reset').hidden).toBe(true);
+    chip('Cafés').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(get('calendar').textContent).toContain('My own words');
+    click('reset');
+    expect(get('calendar').textContent).not.toContain('My own words');
+    expect(get('pause').hidden).toBe(false);
+  });
+
   it('gives a property for sale or to let its price and EPC rating wherever it appears', () => {
     const { copy, words } = businesses.find(({ slug }) => slug === 'estate-agents')!.posts[0];
     for (const post of [copy, words]) expect(post).toMatch(/£325,000, freehold, EPC rating C, council tax band C/);
@@ -376,7 +410,6 @@ describe('your business', () => {
       .toEqual(['Example dog groomer', 'Example dog groomer']);
     expect(get('guide').getAttribute('href')).toBe('/social-media-for/pet-businesses/');
     expect(get('business').textContent).toBe('Example dog groomer');
-    expect(document.querySelector('.fading')).toBeNull();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('dog groomers');
   });
@@ -418,7 +451,6 @@ describe('your business', () => {
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('true');
     expect(word()).toBe('cafés');
     expect(get('business').textContent).toBe('Example café');
-    expect(document.querySelector('.fading')).toBeNull();
   });
 
   it('shows one post of a guide that has no button of its own', async () => {
