@@ -207,7 +207,7 @@
       };
       if (!busy) open();
       else dialog.addEventListener('close', () => {
-        if (edited || moved) return;
+        if (edited || moved || sample === guide) return;
         open();
         get('add').focus(); // the post it was opened from has gone
       }, { once: true });

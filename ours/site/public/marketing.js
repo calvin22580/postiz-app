@@ -12,17 +12,20 @@
   const mark = () => {
     const read = contents
       .map(([link, section]) => ({ link, top: section.getBoundingClientRect().top }))
-      .filter(({ top }) => top < innerHeight / 3);
+      .filter(({ top }) => top < Math.max(innerHeight / 3, 200));
     const now = (read.find(({ link, top }) => link.hash === location.hash && top > 0)
       ?? read.reduce((last, next) => (last && last.top >= next.top ? last : next), undefined))?.link;
-    if (!now) contents[0][0].closest('.wrap').scrollTo?.({ left: 0 });
     for (const [link] of contents) {
       if ((link === now) === (link.ariaCurrent === 'true')) continue;
       if (link === now) {
         link.ariaCurrent = 'true';
         const row = link.closest('.wrap');
         if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: link.offsetLeft - row.offsetLeft - 20 });
-      } else link.ariaCurrent = null;
+      } else {
+        link.ariaCurrent = null;
+        // Back above the first section, the row starts again.
+        if (!now) link.closest('.wrap').scrollTo?.({ left: 0 });
+      }
     }
   };
   if (contents.length) {
