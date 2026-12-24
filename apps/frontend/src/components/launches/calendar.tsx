@@ -84,6 +84,7 @@ import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { calendarFormats } from '@gitroom/frontend/ours/locale/locale'; // OURS (2026-12-24): the date order follows the region, not the 12/24-hour clock
+import { DayEmpty } from '@gitroom/frontend/ours/calendar/day.empty'; // OURS (2026-12-24): an empty Day says why
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -540,6 +541,7 @@ export const DayView = () => {
           </Fragment>
         ))}
         </CalendarReview>
+        {!options.length && <DayEmpty channels={integrations.length} />}{/* OURS (2026-12-24): an empty Day says why (QA R27-003) */}
         {nowIndex === options.length && (
           <DayNowLine now={now} className="-mt-[20px]" />
         )}
