@@ -110,7 +110,9 @@
           <a id="guide" href="/social-media-for/restaurants-and-cafes/">Read the guide for cafés</a>
         </div>
         <div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">Example café</strong> · Made-up business · UK time</p></div>
+        <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">Example café</strong> · Made-up business · UK time</p>
+          <button id="reset" hidden>Reset month</button>
+          <button class="btn" id="add" hidden>Add a post</button></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           <button><span>Mon</span> <b></b></button>
           <button><span>Tue</span> <b></b></button>
@@ -188,8 +190,6 @@
           </article></div>
         </div>
         <div class="demo-actions">
-          <button class="btn" id="add" hidden>Add a post</button>
-          <button id="reset" hidden>Reset month</button>
           <p id="feedback" role="status"></p>
           <p class="cap">Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
         </div>
@@ -221,38 +221,52 @@
     </div>
   </div>
 
+  <div class="wrap works">
+    <p id="works">Accounts you can connect</p>
+    <ul class="networks" aria-labelledby="works"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a></li><li><a href="/channels/bluesky/" title="Bluesky"><img src="/platforms/bluesky.png" width="36" height="36" alt="">Bluesky</a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a></li><li><a href="/channels/wordpress/" title="WordPress"><img src="/platforms/wordpress.png" width="36" height="36" alt="">WordPress</a></li><li><a href="/channels/listmonk/" title="Listmonk"><img src="/platforms/listmonk.png" width="36" height="36" alt="">Listmonk</a></li></ul>
+  </div>
+
   <section id="how">
     <div class="wrap">
-      <div class="same">
+      <p class="kicker">How it works</p>
+      <h2>Three steps to a planned month</h2>
+      <figure>
+        <div class="panel screen"><img src="/screens/create-post.webp" width="1800" height="925" loading="lazy" alt="Create Post in Kanosena, with Facebook and Instagram ticked, the words, a photo, a preview and the Schedule button"></div>
+        <figcaption class="cap stand-in">The real Kanosena, with a made-up café.</figcaption>
+      </figure>
+      <ol class="steps" role="list">
+        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></li>
+        <li><h3>Write the post</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo.</p></li>
+        <li><h3>Pick a time</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p></li>
+      </ol>
+
+      <div class="feature">
         <div>
-          <h2>Write it once. <br>Check it everywhere.</h2>
+          <h3>Write it once. Check it everywhere.</h3>
           <p>See a preview of your post before it goes out.</p>
-          <ul class="networks" aria-label="Accounts you can connect"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a></li><li><a href="/channels/bluesky/" title="Bluesky"><img src="/platforms/bluesky.png" width="36" height="36" alt="">Bluesky</a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a></li><li><a href="/channels/wordpress/" title="WordPress"><img src="/platforms/wordpress.png" width="36" height="36" alt="">WordPress</a></li><li><a href="/channels/listmonk/" title="Listmonk"><img src="/platforms/listmonk.png" width="36" height="36" alt="">Listmonk</a></li></ul>
+          <p class="cap">A made-up business, with simplified drawings of the previews in Kanosena.</p>
         </div>
-        <div class="previews">
+        <div class="panel previews">
           <figure><figcaption>On Facebook</figcaption>
             <div class="mock"><p class="by"><span class="initial" aria-hidden="true">C</span><b class="business">Example café</b></p><p class="copy">Cinnamon buns are back from today. Grab one with your coffee on the way in.</p><img class="photo" src="/photos/buns.webp" width="840" height="600" alt="A plate of cinnamon buns on a wooden table"><p class="acts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p></div></figure>
           <figure><figcaption>On Instagram</figcaption>
             <div class="mock tall"><p class="by"><span class="initial" aria-hidden="true">C</span><b class="business">Example café</b></p><img class="photo" src="/photos/buns.webp" width="840" height="600" alt="A plate of cinnamon buns on a wooden table"><p class="acts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p><p class="copy">Cinnamon buns are back from today. Grab one with your coffee on the way in.</p></div></figure>
         </div>
       </div>
-      <p class="cap">A made-up business, with simplified drawings of the previews in Kanosena.</p>
-      <h2 class="then">Three steps to a planned month</h2>
-      <ol class="steps" role="list">
-        <li><h3>Connect an account</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></li>
-        <li><h3>Write the post</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo.</p></li>
-        <li><h3>Pick a time</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p></li>
-      </ol>
-      <figure class="screens">
-        <div><img src="/screens/create-post.webp" width="1800" height="925" loading="lazy" alt="Create Post in Kanosena, with Facebook and Instagram ticked, the words, a photo, a preview and the Schedule button"></div>
-        <div><img src="/screens/month.webp" width="720" height="1120" loading="lazy" alt="A month of posts in Kanosena’s calendar on a phone"></div>
-        <figcaption class="cap">The real Kanosena, with a made-up café.</figcaption>
-      </figure>
+
+      <div class="feature flip">
+        <div class="panel phone"><img src="/screens/month.webp" width="720" height="1120" loading="lazy" alt="A month of posts in Kanosena’s calendar on a phone"></div>
+        <div>
+          <h3>Your whole month, on your phone too</h3>
+          <p>Kanosena works in your web browser, so there’s nothing to install. You can close it once a post is scheduled.</p>
+        </div>
+      </div>
     </div>
   </section>
 
   <section id="trades">
     <div class="wrap">
+      <p class="kicker">Guides</p>
       <h2>What to post, for your line of work</h2>
       <p class="intro">Free guides with posts to copy, the dates that matter and the rules to know.</p>
       <ul class="guides">
@@ -267,7 +281,7 @@
         <li><a href="/social-media-for/accountants/"><img src="/photos/receipt.webp" width="56" height="56" loading="lazy" alt=""><span>Accountants and bookkeepers</span></a></li>
         <li><a href="/social-media-for/dental-practices/"><img src="/photos/reception.webp" width="56" height="56" loading="lazy" alt=""><span>Dental practices</span></a></li>
         <li><a href="/social-media-for/manufacturers/"><img src="/photos/factory.webp" width="56" height="56" loading="lazy" alt=""><span>Manufacturers and engineers</span></a></li>
-        <li><a href="/social-media-for/"><span>All 49 guides</span></a></li>
+        <li><a href="/social-media-for/"><span class="all" aria-hidden="true">49</span><span>All 49 guides</span></a></li>
       </ul>
       <p class="any">For any business: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
     </div>
@@ -276,14 +290,15 @@
   <section id="control">
     <div class="wrap split">
       <div>
+      <p class="kicker">In your hands</p>
       <h2>You decide what goes out</h2>
       <p class="who">Kanosena is a trading name of Steady Lamp Ltd, a UK software company founded by Calvin Holloway. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.</p>
       </div>
       <dl class="facts">
-        <div><dt>Review before scheduling</dt><dd>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</dd></div>
-        <div><dt>Your words, your call</dt><dd>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</dd></div>
-        <div><dt>Your accounts stay yours</dt><dd>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</dd></div>
-        <div><dt>Your data isn’t for sale</dt><dd>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</dd></div>
+        <div><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3M16 3v3M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5zM9 14.5l2 2 4-4"/></svg><dt>Review before scheduling</dt><dd>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</dd></div>
+        <div><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19zM14.5 6l3.5 3.5"/></svg><dt>Your words, your call</dt><dd>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</dd></div>
+        <div><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg><dt>Your accounts stay yours</dt><dd>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</dd></div>
+        <div><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v5.4c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.8V5.8zM9 12l2.2 2.2L15.2 10"/></svg><dt>Your data isn’t for sale</dt><dd>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</dd></div>
       </dl>
     </div>
   </section>
@@ -354,10 +369,12 @@
 
   <section class="closing">
     <div class="wrap">
-      <h2>Get next month’s posts done today</h2>
       <div>
-        <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=home">Start free trial</a>
-        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Get next month’s posts done today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=home">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -367,7 +384,7 @@
   <div class="wrap">
     <div class="foot">
       <div>
-        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
         <a href="mailto:support@kanosena.com">support@kanosena.com</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>

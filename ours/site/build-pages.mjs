@@ -49,7 +49,7 @@ const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-23',
+  '/': '2026-12-24',
   '/sample-week/': '2026-12-23',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
   [ACCOUNTS_PATH]: '2026-12-23',
@@ -323,10 +323,12 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
 </header>`;
 const siteClosing = () => `<section class="closing">
     <div class="wrap">
-      <h2>${access.closing}</h2>
       <div>
-        ${access.start}
-        <p>${access.line} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+        <h2>${access.closing}</h2>
+        <div>
+          ${access.start}
+          <p>${access.line} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+        </div>
       </div>
     </div>
   </section>`;
@@ -335,7 +337,7 @@ const renderFooter = (legalFrame = false) => `<footer>
   <div class="wrap">
     <div class="foot">
       <div>
-        <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#FFE15A')}Kanosena</a>
+        <a class="brand" href="/" aria-label="Kanosena home">${LOGO(legalFrame ? '#FFE15A' : '#121212')}Kanosena</a>
         <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>
@@ -475,11 +477,19 @@ const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.
 const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
 const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/>');
 
+// One for each of the four promises (pages/company.mjs), in order.
+const promiseIcons = [
+  '<path d="M8 3v3M16 3v3M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5zM9 14.5l2 2 4-4"/>',
+  '<path d="M4 20l1-4.5L16.5 4a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19zM14.5 6l3.5 3.5"/>',
+  '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+  '<path d="M12 3l7.5 2.8v5.4c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.8V5.8zM9 12l2.2 2.2L15.2 10"/>',
+].map(paths => stroke(paths).replace(/22/g, '26'));
+
 const showcasePreviews = () => {
   const { business, posts } = showcasePosts[0];
   const post = posts[0];
   const name = `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span><b class="business">${esc(business)}</b>`;
-  return `<div class="previews">
+  return `<div class="panel previews">
           <figure><figcaption>On Facebook</figcaption>
             <div class="mock"><p class="by">${name}</p><p class="copy">${esc(post.copy)}</p>${picture(post)}<p class="acts">${THUMB}${BUBBLE}${SEND}</p></div></figure>
           <figure><figcaption>On Instagram</figcaption>
@@ -995,10 +1005,10 @@ function template(file, path) {
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
     .replace('<!-- previews -->', showcasePreviews)
-    .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- facts -->', () => promises.map(([h, p], i) => `<div>${promiseIcons[i]}<dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, guide, posts }) => [guide.name, HUB_PATH + slug + '/', posts[2].photo]), [`All ${trades.length + 1} guides`, HUB_PATH]]
-      .map(([name, url, photo]) => `<li><a href="${url}">${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : ''}<span>${esc(name)}</span></a></li>`).join('\n        '))
+      .map(([name, url, photo]) => `<li><a href="${url}">${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : `<span class="all" aria-hidden="true">${trades.length + 1}</span>`}<span>${esc(name)}</span></a></li>`).join('\n        '))
     .replace('<!-- closing -->', siteClosing)
     .replace('<!-- footer -->', () => footer);
 }

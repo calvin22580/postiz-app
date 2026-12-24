@@ -8,10 +8,11 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** a white page, the logo font for the main heading, purple buttons
-  like the app's, one yellow panel for what matters most on the page (the
-  example calendar on the homepage) and a purple band at the end. `public/look.css` holds what every page
-  shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+- **Design:** mostly white pages with purple buttons like the app's, one solid
+  button and one outlined button together, and pale purple behind what matters
+  most on the page (the example calendar and the app's own screens on the
+  homepage). Yellow is an accent: the logo, the chosen tab and the button in
+  the purple panel at the end. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
   tokens are the `--k-*` names from `ours/design-language/tokens.css`.
@@ -21,7 +22,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
-  headings, Instrument Sans for everything else, and Caveat for the one
+  the logo's name (and headings on the frozen pages), Instrument Sans for
+  everything else, and Caveat for the one
   word written by hand in the homepage headline. That page loads a file with
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so

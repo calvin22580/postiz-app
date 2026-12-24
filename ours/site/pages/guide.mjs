@@ -150,10 +150,12 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
 }
 
 export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, esc }) {
-  const guide = ({ slug, name, short, also = [] }) =>
-    `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
-  const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
-  const roofing = { slug: 'roofers', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.', also: ['roofing', 'roof repairs', 'guttering'] };
+  const photoOf = slug => exampleWeeks.find(week => week.slug === slug)?.posts.at(-1).photo;
+  const picture = photo => photo ? `<img src="/photos/${photo}.webp" width="84" height="84" loading="lazy" alt="">` : '';
+  const guide = ({ slug, name, short, also = [], photo = photoOf(slug) }) =>
+    `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/">${picture(photo)}<div><h3>${esc(name)}</h3><p>${esc(short)}</p></div></a></li>`;
+  const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><div><h3>${esc(name)}</h3><p>${esc(short)}</p></div></a></li>`;
+  const roofing = { slug: 'roofers', photo: 'solar-and-heat-pump-installers-1', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.', also: ['roofing', 'roof repairs', 'guttering'] };
   return `<main id="main">
   <div class="hero">
     <div class="wrap">

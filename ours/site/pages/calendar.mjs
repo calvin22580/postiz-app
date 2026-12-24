@@ -57,7 +57,9 @@ export function calendar(platforms, esc) {
             <button hidden>${pencil}</button>
           </article>`;
   return `<div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p></div>
+        <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p>
+          <button id="reset" hidden>Reset month</button>
+          <button class="btn" id="add" hidden>Add a post</button></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           ${days.map(day => `<button><span>${day.slice(0, 3)}</span> <b></b></button>`).join('\n          ')}
         </div>
@@ -72,8 +74,6 @@ export function calendar(platforms, esc) {
           <div>${first.posts.filter(({ week }) => week === at).map(card).join('')}</div>`).join('\n          ')}
         </div>
         <div class="demo-actions">
-          <button class="btn" id="add" hidden>Add a post</button>
-          <button id="reset" hidden>Reset month</button>
           <p id="feedback" role="status"></p>
           <p class="cap">Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
         </div>

@@ -1,10 +1,9 @@
 /* OURS (2026-12-22): connection guides only, on top of pages.css. */
-main .wrap{max-width:1060px}
-.hero .lede a{display:block;width:fit-content;margin:6px auto 0;padding:6px 0;color:var(--k-ink);font-weight:600}
+.hero .lede a{display:block;width:fit-content;margin-top:6px;padding:6px 0;color:var(--k-ink);font-weight:600}
 .guide-start,.guide-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);align-items:start}
-.guide-start{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:24px;margin-top:12px}
-.chat-card,.prompt-card{padding:clamp(22px,2.8vw,36px);border-radius:24px;scroll-margin-top:12px}
-.chat-card{background:var(--k-butter)}
+.guide-start{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:24px;margin-top:clamp(32px,4vw,56px)}
+.chat-card,.prompt-card{padding:clamp(22px,2.6vw,34px);border-radius:16px;scroll-margin-top:12px}
+.chat-card{background:var(--lilac)}
 .prompt-card{background:#fff;box-shadow:var(--card)}
 .guide-start h2{font-size:26px}
 .guide-block h2{font-size:clamp(26px,2.8vw,38px)}
@@ -15,8 +14,8 @@ main .wrap{max-width:1060px}
 .guide-start a,.guide-block a,.guide-start b,.guide-block b,.guide-block strong{font-weight:600}
 .permissions{margin:8px 0 0;padding-inline-start:1.2em;list-style:disc;font-size:16px}
 .permissions li+li{margin-top:6px}
-#chat-text{padding:16px;border-radius:14px;background:#fff;font-weight:500;user-select:all;-webkit-user-select:all}
-.chat-card .btn{margin-top:16px}
+#chat-text{padding:16px;border-radius:10px;background:#fff;font-weight:500;user-select:all;-webkit-user-select:all}
+.chat-card .btn{margin:16px 14px 0 0}
 .chat-card>a{display:inline-block;margin-top:8px;padding:8px 0}
 .prompt-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:20px}
 /* Leave room for the copy instructions when tabbing or selecting manually. */
@@ -28,14 +27,13 @@ details.help,.prompt-card details{margin-top:22px;border-top:1px solid var(--lin
 :is(.help,.prompt-card) summary{padding:14px 0;font-weight:600;cursor:pointer}
 #first-request{max-height:19em;padding:16px;border-radius:14px;overflow:auto;background:var(--tint);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .client-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
-.client-list a{display:flex;align-items:center;gap:16px;padding:20px 22px;border-radius:20px;background:var(--tint);line-height:1.35;text-decoration:none;transition:background .15s}
-.client-list a:hover,.client-list a:target{background:var(--k-butter);color:inherit}
+.client-list a{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);line-height:1.35;text-decoration:none;transition:box-shadow .15s}
+.client-list a:hover,.client-list a:target{box-shadow:inset 0 0 0 1.5px var(--k-violet);color:inherit}
 .client-list a::after{content:"→";margin-left:auto;font-size:20px}
 .client-list strong{font-size:19px}
 :is(.client-list,.setup-list) small{display:block;margin-top:3px;font-size:15px;color:var(--muted)}
-.client-list a:hover small{color:inherit}
 .client-list svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.guide-block .server{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:28px;padding:18px 22px;border-radius:20px;background:var(--tint)}
+.guide-block .server{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:28px;padding:18px 22px;border-radius:14px;background:var(--tint)}
 .server button{margin-left:auto}
 .server [role=status]{flex-basis:100%;margin:0}
 .guide-block code{font:500 .94em/1.5 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
@@ -47,7 +45,7 @@ ol.setup-list h3::before{content:counter(step) ". "}
 .setup-list .btn{margin-top:16px}
 .owner-checks{margin-top:clamp(56px,6vw,88px);padding:clamp(56px,6vw,88px) 0;background:var(--tint)}
 .owner-checks h2{margin-bottom:28px}
-.guide-block blockquote{margin:22px 0;padding:22px;border-radius:20px;background:var(--k-butter);font-weight:600}
+.guide-block blockquote{margin:22px 0;padding:20px 22px;border-radius:14px;background:var(--lilac);font-weight:600}
 @media (max-width:840px){.guide-start,.guide-pair,.client-list{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){
   .server button{margin-left:0}

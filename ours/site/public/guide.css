@@ -2,12 +2,12 @@
    lists them. look.css holds what they share with the homepage. */
 
 /* three posts under the heading */
-.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1184px;margin:clamp(28px,3.4vw,48px) auto 0;padding:0 20px 30px;text-align:left}
-.posts article{border-radius:18px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1184px;margin:clamp(28px,3.2vw,44px) auto 0;padding:0 20px}
+.posts article{border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
 .posts .photo{height:210px}
-.posts article>div{padding:18px 22px 22px}
+.posts article>div{padding:16px 20px 20px}
 .posts .copy{font-size:16px;line-height:1.5}
-.hero .note{margin-top:0;padding:0 20px}
+.hero .note{max-width:1184px;margin:16px auto 0;padding:0 20px}
 
 /* the guide: contents on the left, answers on the right */
 .guide{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(32px,6vw,88px);align-items:start;margin-top:clamp(44px,5vw,72px)}
@@ -17,19 +17,21 @@
 .guide .intro{max-width:38em;margin-top:12px}
 .jump{position:sticky;top:112px;font-size:16px}
 .jump p{margin-bottom:6px;font-size:14px;color:var(--muted)}
-.jump a{display:flex;align-items:center;min-height:40px;font-weight:500;text-decoration:none}
-.jump a:hover{text-decoration:underline}
+.jump a{display:flex;align-items:center;min-height:40px;color:var(--muted);font-weight:500;text-decoration:none}
+.jump a:hover{color:var(--k-ink);text-decoration:underline}
+@media (min-width:921px){.jump{padding-left:18px;border-left:1px solid var(--line)}}
 #short>p,#short dl{position:relative}
-#short{padding:clamp(24px,3.4vw,44px);border-radius:28px;background:var(--k-butter)}
-#short h2{font-size:16px;letter-spacing:0}
-#short>p{margin-top:8px;font-size:clamp(20px,1.9vw,25px);font-weight:600;line-height:1.36;letter-spacing:-.018em;text-wrap:pretty}
-#short dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 36px;margin-top:26px}
+#short{padding:clamp(22px,3vw,40px);border-radius:20px;background:var(--lilac)}
+#short h2{font-size:15px;letter-spacing:0;color:var(--k-violet-deep)}
+#short>p{margin-top:8px;font-size:clamp(20px,1.8vw,24px);font-weight:600;line-height:1.38;letter-spacing:-.02em;text-wrap:pretty}
+#short dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 36px;margin-top:24px;padding-top:24px;border-top:1px solid rgba(79,35,217,.16)}
 #short dt{font-weight:600}
-#short dd{font-size:16px;line-height:1.5}
+#short dd{font-size:16px;line-height:1.5;color:var(--muted)}
+#short dd a{color:var(--k-ink)}
 #short dl>:nth-child(3){grid-column:1/-1}
 .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:28px}
 @media(min-width:760px){.findings:has(li:nth-child(4):last-child){grid-template-columns:1fr 1fr}}
-.findings li{display:flex;flex-direction:column;padding:24px 22px 18px;border-radius:20px;background:var(--tint)}
+.findings li{display:flex;flex-direction:column;padding:22px 22px 16px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line)}
 .findings p{margin:8px 0 12px;font-size:16px;line-height:1.5;color:var(--muted)}
 .src{margin-top:auto;font-size:14px;line-height:1.45;color:var(--muted)}
 a.src{padding:8px 0;color:var(--k-ink)}
@@ -38,9 +40,9 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .drafts{display:grid;gap:44px;margin-top:32px}
 .drafts li{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px clamp(20px,3vw,40px);align-items:start}
 .drafts h3{grid-column:1/-1}
-mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.drafts button{min-height:44px;padding:0 18px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:600;transition:background .15s}
-.drafts button:hover{background:#E4E0EE}
+mark{padding:1px 4px;border-radius:5px;background:#FFF0AD;color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.drafts button{min-height:44px;padding:0 18px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-size:16px;font-weight:600;transition:box-shadow .15s}
+.drafts button:hover{box-shadow:inset 0 0 0 1px var(--k-ink)}
 .drafts dl{grid-area:2/2/4/3;font-size:16px;line-height:1.5}
 .drafts dt{font-weight:600}
 .drafts dd{margin-bottom:12px;color:var(--muted)}
@@ -57,19 +59,21 @@ mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;
 .guide .guides{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:24px}
 
 /* finding a guide */
-.find{max-width:560px;margin:0 auto}
+.find{max-width:560px;margin-top:28px}
 .find label{display:block;margin-bottom:8px;font-weight:600}
-.find input{width:100%;min-height:60px;padding:0 20px;border:1.5px solid #8C879C;border-radius:14px;background:#fff;color:inherit;font:400 18px/1.4 var(--k-font-ui)}
+.find input{width:100%;min-height:56px;padding:0 18px;border:1px solid #8C879C;border-radius:10px;background:#fff;color:inherit;font:400 18px/1.4 var(--k-font-ui)}
 .find input::placeholder{color:#6F6A80}
 #found{min-height:26px;margin-top:10px;font-size:15px;color:var(--muted)}
 .group{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);gap:16px clamp(24px,4vw,60px);padding-top:clamp(36px,4vw,56px)}
 .group+.group::before{content:"";grid-column:1/-1;margin-bottom:clamp(20px,2.4vw,40px);border-top:1px solid var(--line)}
 .group h2{font-size:clamp(23px,2vw,28px);letter-spacing:-.025em}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.tiles a{display:block;height:100%;padding:22px 24px;border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);text-decoration:none;transition:background .15s,box-shadow .15s}
-.tiles a:hover{background:var(--lilac);box-shadow:inset 0 0 0 1.5px var(--k-violet);color:inherit}
-.tiles p{margin-top:6px;font-size:16px;line-height:1.5;color:var(--muted)}
-.tiles a:hover p{color:inherit}
+.tiles a{display:flex;gap:18px;align-items:center;height:100%;padding:14px 18px 14px 14px;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);text-decoration:none;transition:background .15s,box-shadow .15s}
+.tiles a:hover{box-shadow:inset 0 0 0 1.5px var(--k-violet);color:inherit}
+.tiles img{width:84px;height:84px;border-radius:10px;object-fit:cover}
+.tiles h3{font-size:18px}
+.tiles a:not(:has(img)){padding:20px 22px}
+.tiles p{margin-top:4px;font-size:16px;line-height:1.5;color:var(--muted)}
 #not-listed a{color:var(--k-ink)}
 
 @media (max-width:920px){
@@ -84,15 +88,15 @@ mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;
   .group{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
-  .posts article{grid-template-columns:96px minmax(0,1fr);border-radius:18px}
+  .posts article{grid-template-columns:96px minmax(0,1fr)}
   .posts article>div{padding:14px 16px 16px}
   .posts .copy{font-size:15px;line-height:1.45}
   .posts .when{font-size:15px}
-  #short{border-radius:24px}
   #short dl,.drafts li,.tiles,.guide .guides{grid-template-columns:minmax(0,1fr)}
   .drafts dl{grid-area:auto}
   .tiles{gap:10px}
-  .tiles a{padding:18px 20px}
+  .tiles a{gap:14px;padding:12px}
+  .tiles img{width:68px;height:68px}
   .dates thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .dates :is(table,tbody,tr,th,td){display:block;width:auto!important}
   .dates tr{padding:16px 0;border-top:1px solid var(--line)}
