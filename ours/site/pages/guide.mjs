@@ -188,7 +188,11 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
   // What the bar under the header has room for.
   const brief = { 'Food, shops and beauty': 'Food and shops', 'Home and property': 'Property', 'Professional services and industry': 'Professional', 'Health, care and pets': 'Health and pets', 'Leisure and events': 'Leisure', 'Cars and driving': 'Cars', 'Childcare, education and charities': 'Children and charities' };
   const id = (group) => group.toLowerCase().replace(/[^a-z]+/g, '-');
-  const wall = ['restaurants-and-cafes', 'builders', 'vets', 'law-firms'].map(slug => trades.find(trade => trade.slug === slug));
+  // The top shows what is inside a guide: a post to copy, a time to start and a rule.
+  const shown = trades.find(({ slug }) => slug === 'restaurants-and-cafes');
+  const [title, words] = industries[shown.slug].drafts[0];
+  const [busy, , start] = industries[shown.slug].dates[0];
+  const [rule] = shown.rules;
   return `<main id="main">
   <div class="hero side">
     <div class="top">
@@ -202,9 +206,18 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
         <a id="best" class="btn" hidden></a>
       </div>
     </div>
-    <ul class="panel posts wall">
-      ${wall.map(({ slug, name }) => `<li><a href="${HUB_PATH}${slug}/">${tile(photoOf(slug)).replace(' loading="lazy"', '')}<span>${esc(name)}</span></a></li>`).join('\n      ')}
-    </ul>
+    <div class="panel inside">
+      <div class="card">
+        <p class="from">${tile(photoOf(shown.slug)).replace(' loading="lazy"', '')}<span>From the guide for<b>${esc(shown.name)}</b></span></p>
+        <h2>${esc(title)}</h2>
+        <blockquote>${blanks(esc, words)}</blockquote>
+        <dl>
+          <div><dt>Start posting for ${esc(busy)}</dt><dd><mark>${esc(start)}</mark></dd></div>
+          <div><dt>The rule to know</dt><dd>${esc(rule.h)}</dd></div>
+        </dl>
+        <a href="${HUB_PATH}${shown.slug}/">Open this guide</a>
+      </div>
+    </div>
   </div>
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">

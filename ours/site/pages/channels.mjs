@@ -13,6 +13,8 @@ export const examples = {
     heading: 'Schedule a post for a <span class="hl">Facebook Page</span>',
     intro: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
     business: 'Towpath Cycles',
+    photo: 'tools',
+    alt: 'Spanners laid out on a workbench',
     post: 'Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.',
     guide: 'Help customers find the right door',
     steps: [
@@ -46,6 +48,8 @@ export const examples = {
     heading: 'Schedule a post for <span class="hl">Bluesky</span>',
     intro: 'You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.',
     business: 'Saltmarsh Books',
+    photo: 'chambers',
+    alt: 'Tall shelves of books beside a window',
     post: 'A reader asked for a book with weather in it. We pulled three off the shelf: one storm, one fog and one very long summer. What would you add to the pile?',
     guide: 'Start a conversation',
     steps: [
@@ -61,6 +65,8 @@ export const examples = {
     heading: 'Schedule a post for <span class="hl">Discord</span>',
     intro: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
     business: 'Dice Cup Café',
+    photo: 'evening',
+    alt: 'Café windows lit up in the evening',
     subject: '#games-night',
     post: 'Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.',
     guide: 'Invite the right players',
@@ -94,6 +100,10 @@ export const examples = {
     heading: 'Schedule an article for <span class="hl">WordPress</span>',
     intro: 'You’ll need your own WordPress site with an https:// address, and a WordPress username that can publish posts.',
     business: 'Latch & Sill Blinds',
+    photo: 'room',
+    alt: 'A living room with two tall windows',
+    // Placed among the words, so the drawing doesn't show it attached.
+    attached: false,
     subject: 'Measure this before you order a blind',
     post: 'For a blind that sits inside the window recess, measure the width at the top, the middle and the bottom. Write down the smallest. Older walls are rarely straight.',
     guide: 'Answer a question customers ask',
@@ -127,13 +137,13 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools } = example;
+  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools, attached = true } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
   const drawings = [
     `<div class="connect">${[platform, ...others.slice(0, 2)].map((p, i) => `<p>${mark(p.icon, 32)}<span>${esc(examples[p.icon].name)}</span><b${i ? '' : ' class="on"'}>${i ? 'Connect' : 'Connected'}</b></p>`).join('')}</div>`,
-    `<div class="compose"><p>${mark(icon, 24)}<b>${esc(business)}</b></p>${photo ? `<img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="">` : ''}<p>${esc(post)}</p></div>`,
+    `<div class="compose"><p>${mark(icon, 24)}<b>${esc(business)}</b></p>${photo && attached ? `<img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="">` : ''}<p>${esc(post)}</p></div>`,
     `<div class="pick"><p><b>February 2027</b></p><div>${DAY.map((day, i) => `<span${i === 2 ? ' class="on"' : ''}><small>${day}</small>${i + 1}</span>`).join('')}</div><p><span class="time">12:00</span><b class="go">Schedule</b></p></div>`,
   ];
   return {

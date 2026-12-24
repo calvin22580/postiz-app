@@ -2,11 +2,11 @@
 /* Only the letters in "month". To write another word by hand, use Caveat-Bold-latin.woff2. */
 @font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-month.woff2) format("woff2");font-weight:700;font-display:swap}
 /* the trade at the top */
-.hero{padding:clamp(32px,3.6vw,52px) 0 0;border:0;background:none;text-align:center}
+.hero{padding:clamp(24px,2.4vw,34px) 0 0;border:0;background:none;text-align:center}
 .hero .start{justify-content:center;margin-top:26px}
-.hero .lede{max-width:none;margin-inline:auto}
+.hero .lede{max-width:none;margin-inline:auto;text-wrap:balance}
 h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;color:var(--muted)}
-.outcome{display:block;margin-top:14px;color:var(--k-ink);font-size:clamp(36px,5.4vw,76px);line-height:1.02;letter-spacing:-.04em}
+.outcome{display:block;margin-top:18px;color:var(--k-ink);font-size:clamp(36px,5.4vw,76px);line-height:1.02;letter-spacing:-.04em}
 .outcome>span{display:block}
 .outcome>span:nth-child(n+2){display:inline}
 .outcome em{font-style:normal;white-space:nowrap;color:var(--k-violet)}
@@ -27,7 +27,7 @@ header{view-transition-name:header}
 .desk{view-transition-name:desk}
 
 /* the example month: pick a business, see its calendar and one post, in one window */
-.stage{max-width:1360px;margin:clamp(32px,3.4vw,48px) auto 0;padding:14px 24px 8px;border-radius:28px;background:var(--k-violet);color:#fff;text-align:left}
+.stage{max-width:1360px;margin:clamp(28px,2.6vw,38px) auto 0;padding:14px 24px 8px;border-radius:28px;background:var(--k-violet);color:#fff;text-align:left}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
 /* The buttons need trade.js, so their row is kept until that arrives. */
 @media (scripting:enabled){.chips{min-height:44px}}
@@ -40,7 +40,7 @@ header{view-transition-name:header}
 #more{font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .desk{display:grid;grid-template-columns:minmax(0,1fr) 344px;margin-top:12px;border-radius:16px;background:#fff;color:var(--k-ink);overflow:hidden}
 .opened{grid-area:1/2;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--tint)}
-.opened article{flex:1;display:flex;flex-direction:column;margin:18px 18px;border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.opened article{flex:1;display:flex;flex-direction:column;margin:18px 18px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:var(--card)}
 .opened .photo{flex:1 1 0;min-height:200px}
 .opened .copy{min-height:6em;padding:0 18px 18px;font-size:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .opened .slot{display:block;font-size:14px;color:var(--muted)}
@@ -58,15 +58,17 @@ header{view-transition-name:header}
 /* the accounts it works with */
 .works{padding-top:clamp(28px,3vw,40px)}
 .works>p{text-align:center;font-size:15px;color:var(--muted)}
+.soon{margin-top:6px}
+.soon a{color:var(--k-ink);font-weight:600}
 .networks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 clamp(16px,2vw,28px);margin-top:6px}
 .networks a{display:flex;align-items:center;gap:9px;min-height:44px;font-size:16px;font-weight:600;letter-spacing:-.01em;text-decoration:none}
 @media (min-width:921px) and (max-width:1240px){.networks{max-width:760px;margin-inline:auto}}
 .networks a:hover{text-decoration:underline}
-.networks img{width:26px;height:26px;border-radius:7px}
+.networks img{width:26px;height:26px;border-radius:8px}
 
 /* how it works: one drawing of the app for each step */
 .steps{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px;margin-top:clamp(32px,4vw,56px)}
-.steps>li{grid-column:span 5;display:flex;flex-direction:column;justify-content:space-between;gap:36px;padding:clamp(24px,2.9vw,40px);border-radius:24px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.steps>li{grid-column:span 5;display:flex;flex-direction:column;justify-content:space-between;gap:36px;padding:clamp(24px,2.9vw,40px);border-radius:20px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .steps>li:nth-child(2){grid-column:span 7}
 .steps>li.bold{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,.9fr);gap:clamp(28px,4vw,60px);align-items:center;padding-bottom:0}
 .bold>*{margin-bottom:clamp(24px,2.9vw,40px)}
@@ -81,24 +83,13 @@ header{view-transition-name:header}
 .stand-in{margin-top:16px}
 .previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
 figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
-.mock{border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.mock{border-radius:16px;overflow:hidden;background:#fff;box-shadow:var(--card)}
 .mock p{font-size:15px;line-height:1.45}
 .mock .copy{min-height:64px;padding:0 16px 14px}
 .mock .photo{height:178px}
 .mock .acts{padding:12px 16px 14px;color:var(--muted)}
 .tall .photo{height:182px}
 .mock.tall .acts{padding-bottom:10px;color:var(--k-ink)}
-.phone{align-self:end;justify-self:end;width:100%;max-width:300px;height:400px;margin-bottom:0;overflow:hidden;padding:22px 14px 0;border:8px solid var(--k-ink);border-radius:44px 44px 0 0;border-bottom:0;background:#fff}
-.phone>p{display:flex;justify-content:space-between;align-items:center;padding:0 4px 12px;font-size:19px;letter-spacing:-.015em}
-.phone b{font-weight:600}
-.phone>p span{padding:8px 12px;border-radius:9px;background:var(--k-violet);color:#fff;font-size:14px;font-weight:600;letter-spacing:0}
-.phone li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 4px;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
-.phone li>span{font-size:12px;color:var(--muted)}
-.phone li>span b{display:block;font-size:19px;line-height:1.1;color:var(--k-ink)}
-.phone div p:first-child{display:flex;align-items:center;gap:5px;margin-bottom:2px;font-size:13px;font-weight:600}
-.phone div p+p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.phone div img{border-radius:4px}
-.phone li>img{border-radius:8px;object-fit:cover}
 
 /* the calendar to try */
 .planner{display:flex;flex-direction:column;scroll-margin-top:84px}
@@ -112,20 +103,22 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
 #week button{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 14px;border-left:1px solid var(--line);font-size:15px;font-weight:600;transition:background .15s}
 #week button:first-child{border-left:0}
 #week button:hover{background:var(--tint)}
-#week b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:12px;color:var(--muted);font-size:18px;font-weight:500}
+#week b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:10px;color:var(--muted);font-size:18px;font-weight:500}
 #week .occupied b{font-size:13px;font-weight:600}
 @media (hover:hover){#week button:not(:hover,:focus-visible) b{opacity:0}}
 #calendar{align-items:start;grid-auto-flow:dense;grid-auto-rows:min-content;min-height:150px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/7 - 1px),var(--line) calc(100%/7 - 1px) calc(100%/7))}
 .planner article{grid-column:var(--day);position:relative;margin:6px 7px 6px 6px;border-radius:8px;overflow:hidden;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
 .planner .changed{background:var(--k-butter)}
-.thumbnail{width:100%;height:60px;object-fit:cover}
+.thumbnail{width:100%;height:56px;object-fit:cover}
 .planner article>div{padding:7px 10px 8px}
 .planner article h3{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.4;font-weight:600}
 .planner article h3 span:first-child{margin-right:auto}
 .planner article h3 span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .planner article h3 img{border-radius:4px}
 .planner p{margin-top:3px;font-size:13px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
-.planner article button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#fff;transition:opacity .15s}
+/* The rest of a long post is in the preview and the editor. */
+@media (min-width:921px){.planner p span{display:none}}
+.planner article button{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#fff;transition:opacity .15s}
 /* The pencil waits for a pointer, where there is one: the whole card opens the post. */
 @media (hover:hover){.planner article:not(:hover,:focus-within) button{opacity:0}}
 .planner article button::after{content:"";position:absolute;inset:-8px -8px -600px -600px}
@@ -141,22 +134,28 @@ figcaption{margin-bottom:10px;font-size:15px;font-weight:600}
   .planner .words button :is(svg),.planner .words button::after{display:none}
 }
 .demo-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;margin-top:auto;padding:12px 20px;border-top:1px solid var(--line)}
+#channels{margin:16px 0 0;padding:0;border:0}
+#channels legend{padding:0;font-size:15px;font-weight:600}
 :is(.demo-top,.demo-actions) :is(.btn,.btn-line){min-height:44px;padding:0 18px;font-size:16px}
 :is(#reset,#remove){min-height:44px;padding:0 6px;font-size:16px;font-weight:500;color:var(--muted)}
 :is(#reset,#remove):hover{color:var(--k-ink);text-decoration:underline;text-underline-offset:4px}
-#calendar>p{grid-column:1/-1;padding:20px 14px}
+#calendar>p{grid-column:1/-1;padding:20px 14px;pointer-events:none}
 /* What just happened, where it can be seen, then out of the way. */
-#feedback span{position:fixed;left:50%;bottom:24px;z-index:6;width:max-content;max-width:calc(100vw - 40px);padding:14px 22px;border-radius:12px;background:var(--k-ink);color:#fff;font-size:16px;font-weight:600;translate:-50%;box-shadow:0 16px 40px -16px rgba(18,18,18,.6);animation:said 7s forwards}
+#feedback span{position:fixed;left:50%;bottom:24px;z-index:6;width:max-content;max-width:calc(100vw - 40px);padding:14px 22px;border-radius:10px;background:var(--k-ink);color:#fff;font-size:16px;font-weight:600;translate:-50%;box-shadow:0 16px 40px -16px rgba(18,18,18,.6);animation:said 7s forwards}
 @keyframes said{90%{opacity:1;visibility:visible}100%{opacity:0;visibility:hidden}}
 noscript .cap{padding:0 24px 20px}
-#writer{width:min(92vw,500px);max-height:90dvh;padding:24px;border:0;border-radius:22px;background:#fff;color:inherit;overscroll-behavior:contain;box-shadow:0 40px 90px -30px rgba(18,18,18,.6)}
+#writer{width:min(92vw,500px);max-height:90dvh;padding:24px;border:0;border-radius:20px;background:#fff;color:inherit;overscroll-behavior:contain;box-shadow:0 40px 90px -30px rgba(18,18,18,.6)}
 #writer::backdrop{background:rgba(18,18,18,.55)}
 #writer .demo-top,#writer .demo-actions{padding:0;border:0}
 #writer .demo-actions{margin-top:22px}
 #writer h3{margin-right:auto;font-size:24px;letter-spacing:-.025em}
 #cancel{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;font-size:28px;line-height:1}
 #writer label{display:block;flex:1;min-width:0;margin-top:16px;font-size:15px;font-weight:600}
-#writer :is(textarea,select,input){display:block;width:100%;min-width:0;min-height:48px;margin-top:6px;padding:11px 12px;border:1px solid #8C879C;border-radius:10px;background:#fff;color:inherit;font:400 16px/1.45 var(--k-font-ui);resize:vertical}
+#writer #channels label{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin:8px 4px 0 0;padding:0 12px 0 10px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-weight:500;cursor:pointer}
+#writer #channels label:has(:checked){box-shadow:inset 0 0 0 2px var(--k-violet)}
+#channels input{width:18px;height:18px;margin:0;accent-color:var(--k-violet)}
+#channels img{border-radius:5px}
+#writer :is(textarea,select,input:not([type=checkbox])){display:block;width:100%;min-width:0;min-height:48px;margin-top:6px;padding:11px 12px;border:1px solid #8C879C;border-radius:10px;background:#fff;color:inherit;font:400 16px/1.45 var(--k-font-ui);resize:vertical}
 #writer select{appearance:none;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") right 13px center no-repeat;text-overflow:ellipsis}
 #error:not(:empty){margin-top:8px;font-size:15px;font-weight:600;color:#B3261E}
 .timing{display:flex;flex-wrap:wrap;gap:0 14px}
@@ -169,8 +168,7 @@ noscript .cap{padding:0 24px 20px}
   .weeks>*{border-top:1px solid var(--line)}
   .week-no{padding:12px 4px 0 11px;border-right:1px solid var(--line);font-size:12px;line-height:1.3;white-space:nowrap;background:none}
   .planner article h3 i{display:none}
-  .planner article p{-webkit-line-clamp:2}
-  .planner .words p{-webkit-line-clamp:4}
+  .planner article p{-webkit-line-clamp:4}
   /* A click on an empty day adds a post to it. */
   @media (scripting:enabled){:is(#calendar,#later>div){cursor:pointer}}
   .chips #pick:not(.all) button:nth-child(n+10){display:none}
@@ -180,19 +178,20 @@ noscript .cap{padding:0 24px 20px}
 
 
 /* guides by trade: a list of names, each with its picture and a post beside it */
-.guides{position:relative;display:block;margin-top:clamp(28px,3.4vw,48px);padding-right:calc(58% + 24px);border:0}
+.guides{position:relative;display:block;margin-top:clamp(28px,3.4vw,48px);padding-right:calc((100% - clamp(24px,5vw,76px))*.6296 + clamp(24px,5vw,76px));border:0}
 .guides a{min-height:52px;font-size:clamp(20px,1.75vw,24px);letter-spacing:-.022em}
 .guides li:first-child a{border-top:0}
 .guides .all a{font-weight:600;color:var(--k-violet-deep)}
 .guides a::after{opacity:0}
 .guides :is(a:hover,a:focus-visible,.all a)::after{opacity:1}
-.peek{position:absolute;inset:0 0 0 auto;width:58%;border-radius:24px;overflow:hidden;opacity:0;transition:opacity .25s}
+.peek{position:absolute;inset:0 0 0 auto;width:calc((100% - clamp(24px,5vw,76px))*.6296);border-radius:20px;overflow:hidden;opacity:0;transition:opacity .25s}
 .peek>img{width:100%;height:100%;object-fit:cover}
 .peek>div{position:absolute;left:28px;bottom:28px;width:min(340px,calc(100% - 56px));padding-bottom:16px;border-radius:16px;background:#fff;box-shadow:0 20px 40px -20px rgba(18,18,18,.5);font-size:16px;line-height:1.5}
 .peek .by img{margin-left:auto;border-radius:6px}
 .peek p+p{padding:0 18px}
 .guides li:is(:hover,:focus-within) .peek,.guides:not(:has(li:not(.all):is(:hover,:focus-within))) li:first-child .peek{opacity:1}
 .any{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;margin-top:28px;font-size:16px;color:var(--muted)}
+.any span{grid-column:1/-1}
 .any a{color:var(--k-ink);font-weight:600;line-height:44px}
 
 /* what we promise, and what anyone can check */
@@ -225,16 +224,16 @@ noscript .cap{padding:0 24px 20px}
 
 /* Google Business Profile */
 #google h2{font-size:24px;letter-spacing:-.015em}
-#google .section-head{display:block}
-#google .section-head p{margin-top:6px;font-size:16px}
-.promises{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 36px;margin-top:24px;padding-top:26px;border-top:1px solid var(--line)}
+#google .split>div>p{font-size:16px}
+.promises{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px clamp(24px,3vw,44px)}
+.promises li{padding-top:16px;border-top:1px solid var(--line)}
 .promises h3{font-size:16px;text-wrap:balance}
 .promises h3 span{white-space:nowrap}
 .promises p{margin-top:4px;font-size:15px;line-height:1.5;color:var(--muted)}
 #google .fine{max-width:none}
 
 @media (min-width:1280px){.included li{font-size:15.5px;white-space:nowrap}}
-@media (min-width:1401px){.plan{margin-inline:-60px;padding-inline:128px}}
+@media (min-width:1401px){.plan{margin-inline:-60px;padding-inline:60px}}
 @media (max-width:1400px){.stage{margin-inline:20px}}
 @media (max-width:1279px){
   .stage{padding-inline:18px}
@@ -244,13 +243,14 @@ noscript .cap{padding:0 24px 20px}
   .opened .acts{display:none}
   .opened .photo{grid-area:1/1/3/2;aspect-ratio:auto;height:100%;min-height:240px;max-height:300px}
   .opened .photo[hidden]~*,.opened .by:has(+.photo[hidden]){grid-column:1/-1}
-  .promises{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width:921px) and (max-width:1060px){.chips button{padding:0 9px}}
 @media (max-width:1100px){
   .proof{grid-template-columns:repeat(2,minmax(0,1fr))}
   .steps>li.bold{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
   .bold .phone{display:none}
+  .bold .pick p:last-child{gap:8px;font-size:15px}
+  .bold :is(.time,.go){padding-inline:12px}
 }
 @media (max-width:920px){
   .stage{padding:10px 12px 8px}
@@ -261,6 +261,7 @@ noscript .cap{padding:0 24px 20px}
   .chips button{flex:none}
   #more{display:none}
   .steps>li:nth-child(n){grid-column:1/-1}
+  .any{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0 22px}
   .included{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}
   .yours,.plan{grid-template-columns:minmax(0,1fr)}
   #week button{padding:0 8px}
@@ -278,20 +279,19 @@ noscript .cap{padding:0 24px 20px}
 @media (min-width:921px){#whole{display:none}}
 @media (max-width:640px){
   .hero .lede{font-size:18px}
-  .outcome{font-size:clamp(35px,11vw,50px);line-height:1.04;text-wrap:balance}
-  .outcome .trade{display:block}
+  /* A line each, so nothing below moves when the business changes. */
+  .outcome{font-size:min(9.6vw,54px);line-height:1.08}
+  .outcome>span:nth-child(n+2){display:block}
   .fix{padding-top:1em}
-  .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:22px}
+  .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:20px}
   #pick{margin:0 -8px;padding:3px 56px 3px 8px}
-  .opened article{display:flex;margin:12px;flex-direction:column}
-  .opened .photo{height:210px;min-height:0;flex:none}
+  .opened article{display:flex;margin:12px;flex-direction:column;min-height:500px}
+  .opened .photo{height:auto;max-height:none;min-height:180px;flex:1 1 0}
   .opened .copy{min-height:0}
   #guide{min-height:54px;padding:8px 18px}
   .opened .acts{display:flex}
   .stage .note{gap:0;margin-top:0;padding-top:12px;text-align:center}
-  .networks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin-top:10px}
-  /* The longest name has a row to itself. */
-  .networks li:nth-child(2){grid-column:1/-1;order:-1}
+  .networks{margin-top:10px}
   .networks a{font-size:15px;line-height:1.25}
   .steps{gap:14px}
   .steps>li{padding:24px 18px;gap:24px;border-radius:20px}
@@ -312,7 +312,7 @@ noscript .cap{padding:0 24px 20px}
   .guides li:first-child .peek{display:block;inset:0 0 auto;width:100%;height:250px;border-radius:18px;opacity:1}
   .peek>div{left:14px;bottom:14px;width:calc(100% - 28px);font-size:15px}
   .peek .by{padding:12px 14px 8px}.peek .initial{width:30px;height:30px}.peek p+p{padding:0 14px}.peek>div{padding-bottom:12px}
-  .any{display:grid;margin-top:16px}
+  .any{grid-template-columns:auto;margin-top:16px}
   .facts,.proof,.promises,.included,.stops div,.steps>li.bold{grid-template-columns:minmax(0,1fr)}
   .plan .btn{width:100%}
   .bold>*{margin-bottom:24px}
@@ -322,7 +322,7 @@ noscript .cap{padding:0 24px 20px}
   /* The list of guides is a page of its own. */
   .guides li:nth-child(n+6):not(.all){display:none}
   .facts{gap:26px}
-  .plan{margin-inline:-8px;border-radius:22px}
+  .plan{margin-inline:-8px;border-radius:20px}
   .promises{gap:20px}
   #writer .timing label:first-child{flex-basis:100%}
   .demo-top,.demo-actions{padding-inline:16px}

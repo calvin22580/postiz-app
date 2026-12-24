@@ -6,6 +6,24 @@
     });
   }
 
+  // The menu of a long page marks the section being read.
+  const contents = [...document.querySelectorAll('.jump a')].map((link) => [link, document.querySelector(link.hash)]);
+  const mark = () => {
+    const [now] = contents.findLast(([, section]) => section.getBoundingClientRect().top < innerHeight / 3) ?? [];
+    for (const [link] of contents) {
+      if ((link === now) === (link.ariaCurrent === 'true')) continue;
+      if (link === now) {
+        link.ariaCurrent = 'true';
+        const row = link.closest('.wrap');
+        if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: link.offsetLeft - row.offsetLeft - 20 });
+      } else link.ariaCurrent = null;
+    }
+  };
+  if (contents.length) {
+    addEventListener('scroll', mark, { passive: true });
+    mark();
+  }
+
   function enableCopy(buttonId, textId, statusId, success) {
     const button = document.getElementById(buttonId);
     if (!button) return;

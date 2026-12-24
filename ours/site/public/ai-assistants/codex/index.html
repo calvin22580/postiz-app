@@ -96,7 +96,7 @@
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
@@ -156,9 +156,9 @@
       <div class="wrap prompt-card" id="connect">
         <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Use the connection prompt on its own. Start with a post in chat. Connecting is optional.</p>
-        <p>AI assistants may not be switched on for your account. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p class="warn">AI assistants may not be switched on for your account. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
         <h3>When to choose Cancel</h3>
-        <p>If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
+        <p class="warn">If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
         <h3>Signing in</h3>
         <p>Sign in yourself in a browser. Check your app supports remote MCP with OAuth, PKCE and automatic registration. Sign-in may be unavailable.</p>
         <p>Your app may request read and write access together. For read-only access, leave all boxes unticked. Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.</p>
@@ -224,8 +224,8 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
         <div class="section-head">
           <h2>Set up Codex CLI</h2>
           <div>
-            <p>Check <a href="#connect">what you’ll share</a> first. If saving includes uploads and deletion, choose <b>Cancel</b> and keep the draft in chat. Do the same if you’re unsure.</p>
-            <p>Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
+            <p>Check <a href="#connect">what you’ll share</a> first. Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
+            <p class="warn">If saving includes uploads and deletion, choose <b>Cancel</b> and keep the draft in chat. Do the same if you’re unsure.</p>
           </div>
         </div>
         <ol class="setup-list">
@@ -235,7 +235,7 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
         </ol>
         <div class="server">
         <strong>Kanosena MCP server</strong>
-        <code id="server-address" tabindex="0">https://app.kanosena.com/api/connector</code>
+        <code id="server-address" tabindex="0">https://app.kanosena.com<wbr>/api/connector</code>
         <button id="copy-address" class="btn btn-line btn-sm" hidden>Copy address</button>
         <p role="status" id="address-status"></p>
       </div>
@@ -308,8 +308,12 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
 
   <section class="closing">
     <div class="wrap">
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <h2>Get next month’s posts done today</h2>
+        <h2>Plan next month’s posts today</h2>
         <div>
           <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=ai-codex">Start free trial</a>
           <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>

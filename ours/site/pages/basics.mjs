@@ -369,10 +369,13 @@ function schedulePage(esc, { accountsPath, access, compared }) {
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
       small: `Steps and limits checked on ${BASICS_CHECKED}. Meta moves its menus often.`,
     })}`,
-    panel: answers(esc, [
-      ['Facebook and Instagram', 'Meta Business Suite', 'Free. Needs a Facebook Page.', 'facebook'],
-      ['Instagram alone', 'The Instagram app', 'Free. Needs a public account.', 'instagram'],
-    ]),
+    panel: `<figure class="single planned">
+        <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
+        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
+        <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
+        <p>We are open until 9pm every Friday.</p>
+        <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
+      </figure>`,
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">

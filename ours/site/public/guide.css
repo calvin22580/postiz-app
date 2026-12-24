@@ -3,8 +3,9 @@
 .posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-content:center;align-items:start;padding-bottom:14px}
 .by>p{min-width:0;overflow-wrap:anywhere}
 .posts article,#ideas article{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
-.posts article:nth-child(2){margin-top:72px}
-:is(.posts,#ideas) .photo{aspect-ratio:1}
+.posts article:nth-child(2){margin-top:48px}
+#ideas .photo{aspect-ratio:1}
+.posts .photo{aspect-ratio:7/6}
 :is(.posts,#ideas) .slot{display:block;font-size:14px;font-weight:400;color:var(--muted)}
 :is(.posts,#ideas) .when{margin:0 0 0 auto}
 :is(.posts,#ideas) .when img{width:24px;height:24px;border-radius:6px}
@@ -12,10 +13,9 @@
 .posts .note{grid-column:1/-1;margin-top:18px;color:#fff}
 
 /* the guide */
-.guide{--gap:clamp(68px,8.4vw,124px)}
 .guide section{padding-block:var(--gap) 0}
 #short dt,.drafts dt{font-weight:600}
-#short .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(24px,3.4vw,48px) clamp(24px,5vw,76px)}
+#short .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(24px,3.4vw,48px) clamp(24px,5vw,76px)}
 #short .wrap>p{font-size:clamp(23px,2.5vw,34px);font-weight:500;line-height:1.25;letter-spacing:-.028em;text-wrap:pretty}
 #short dl{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px clamp(24px,3.4vw,48px)}
 #short dl>div{padding-top:18px;border-top:1px solid var(--rule)}
@@ -49,7 +49,7 @@ mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;
 .guide #customers,.guide #year,#not-listed{margin:var(--gap) max(20px,calc(50vw - 680px)) 0;padding-block:clamp(56px,7vw,104px);border-radius:28px;background:var(--tint);scroll-margin-top:40px}
 .guide #customers{background:var(--k-butter)}
 #customers h2{max-width:14em}
-.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:40px clamp(24px,3.4vw,48px);margin-top:clamp(32px,4.4vw,64px)}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:40px clamp(24px,3.4vw,48px);margin-top:clamp(32px,4.4vw,64px)}
 .findings li{container-type:inline-size;display:flex;flex-direction:column;padding-top:20px;border-top:2px solid var(--k-ink)}
 .findings b{font-size:clamp(44px,18cqi,72px);font-weight:600;line-height:1;letter-spacing:-.055em;white-space:nowrap}
 .findings h3{margin-top:18px;font-size:22px;line-height:1.25;letter-spacing:-.022em}
@@ -112,21 +112,22 @@ a.src{color:var(--k-ink)}
 /* finding a guide */
 .find{max-width:480px;margin-top:32px}
 .find label{display:block;margin-bottom:8px;font-weight:600}
-.find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:14px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
+.find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:16px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
 .find input::-webkit-search-cancel-button{appearance:none}
 .find input::placeholder{color:#6F6A80}
 /* The box needs guide.js, so its place is kept until that arrives. */
 @media (scripting:enabled){.find[hidden]{display:block!important;visibility:hidden}}
 #best{margin-top:10px}
 #found{min-height:26px;margin-top:10px;font-size:16px;color:var(--muted)}
-.wall{gap:16px;align-items:stretch}
-.wall li{overflow:hidden;border-radius:16px}
-.wall li:nth-child(odd){margin-top:0}
-.wall a{position:relative;display:block;height:100%}
-.wall img{width:100%;height:100%;aspect-ratio:6/5;object-fit:cover}
-.wall span{position:absolute;left:12px;bottom:12px;padding:7px 13px;border-radius:9px;background:#fff;color:var(--k-ink);font-size:15px;font-weight:600;line-height:1.3}
-.wall a:focus-visible{outline:3px solid var(--k-ink);outline-offset:-3px;box-shadow:inset 0 0 0 6px #fff}
-.wall a:focus-visible span,.wall a:hover span{background:var(--k-butter)}
+/* one page of a guide, to show what they hold */
+.inside{display:grid;align-items:center}
+.from{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35;color:var(--muted)}
+.from img{width:72px;height:56px;border-radius:10px;object-fit:cover}
+.from b{display:block;font-size:19px;font-weight:600;letter-spacing:-.015em;color:var(--k-ink)}
+.inside h2{margin-top:20px;font-size:24px;line-height:1.25;letter-spacing:-.025em}
+.inside blockquote{margin:10px 0 22px;font-size:18px;line-height:1.6}
+.inside dd mark{padding:4px 10px;border-radius:8px}
+.inside .card>a{display:inline-block;padding-top:14px;font-weight:600}
 .group{--gap:clamp(56px,6.4vw,96px)}
 .group h2{font-size:clamp(28px,3vw,42px)}
 #not-listed p{margin:0 0 14px;font-size:19px;color:var(--k-ink)}
@@ -149,9 +150,8 @@ main:has(.finding) .jump{display:none}
 
 @media (min-width:921px) and (max-width:1100px){
   /* There is room for one post here. */
-  .posts:not(.wall){grid-template-columns:minmax(0,340px);justify-content:center}
-  .posts:not(.wall) article+article{display:none}
-  .posts .photo{aspect-ratio:5/4}
+  .posts{grid-template-columns:minmax(0,340px);justify-content:center}
+  .posts article+article{display:none}
 }
 @media (max-width:1100px){
   .five li:nth-child(n){grid-column:span 3}
@@ -166,16 +166,14 @@ main:has(.finding) .jump{display:none}
 }
 @media (max-width:640px){
   /* Two posts side by side are too narrow to read, so they slide. */
-  .posts:not(.wall){display:flex;flex-wrap:wrap;gap:12px}
-  .posts:not(.wall) article{flex:1 1 100%}
+  .posts{display:flex;flex-wrap:wrap;gap:12px}
+  .posts article{flex:1 1 100%}
   .posts article:nth-child(2){margin-top:0}
-  .posts:not(.wall) article+article{display:none}
-  .wall{gap:10px;padding:14px 14px}
-  .wall span{left:8px;bottom:8px;padding:5px 10px;font-size:14px}
+  .posts article+article{display:none}
   #short .wrap,#short dl,.drafts,.findings,#ideas>.wrap,#year dl{grid-template-columns:minmax(0,1fr)}
   #short .wrap{gap:14px}
   #short dl{margin-top:16px}
-  .guide #customers,.guide #year,#not-listed{margin-inline:8px;border-radius:22px}
+  .guide #customers,.guide #year,#not-listed{margin-inline:8px;border-radius:20px}
   .drafts{gap:14px}
   .drafts li{padding:22px 20px}
   .findings{gap:32px}
@@ -190,7 +188,7 @@ main:has(.finding) .jump{display:none}
   #ideas ul{gap:20px}
   #ideas li p{margin-top:4px}
   .tiles,#other-trades .tiles,.finding{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}
-  .tiles img{margin-bottom:10px;border-radius:12px}
+  .tiles img{margin-bottom:10px;border-radius:10px}
   .tiles h3{font-size:17px}
   .tiles p{font-size:15px}
   .tiles .all a{padding:16px}

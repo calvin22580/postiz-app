@@ -84,7 +84,7 @@
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
@@ -102,24 +102,39 @@
     <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">About us</span></li></ol></nav>
       <h1><span class="hl">About</span> Kanosena</h1>
-      <p class="lede">Plan a month of your own social posts. Choose where and when to share each one.</p>
+      <p class="lede">Kanosena is a trading name of Steady Lamp Ltd, a UK software company founded by Calvin Holloway. We make a calendar for planning your social posts.</p>
     </div>
-    <div class="panel"><ul class="run">
-          <li><p class="when"><span class="slot">Mon 1 February, 08:00</span><img src="/platforms/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/buns.webp" width="840" height="600" alt=""><p>Cinnamon buns are back from today, made in our kitchen every morning. Grab one with your coffee on the way in.</p></li>
-        <li><p class="when"><span class="slot">Wed 3 February, 12:00</span><img src="/platforms/facebook.png" width="20" height="20" alt="Facebook"></p><img class="photo" src="/photos/lunch.webp" width="840" height="600" alt=""><p>We have tables free for lunch today. The kitchen is open until 3pm and you don’t need to book.</p></li>
-        <li><p class="when"><span class="slot">Fri 5 February, 17:00</span><img src="/platforms/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/evening.webp" width="840" height="600" alt=""><p>We are open until 9pm every Friday. Come and start the weekend with us.</p></li>
-        <li><p class="when"><span class="slot">Mon 8 February, 12:00</span><img src="/platforms/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/nurseries-and-childminders-2.webp" width="840" height="600" alt=""><p>Pasta of the week: tomato, courgette and a good handful of cheese.</p></li>
-      </ul>
-      <p class="note">Part of a month planned for a made-up café.</p></div>
+    <div class="panel"><div class="card" id="who">
+        <h2>Who we are</h2>
+        <dl>
+          <div><dt>Founder and director</dt><dd>Calvin Holloway</dd></div>
+          <div><dt>Trading name</dt><dd>Kanosena</dd></div>
+          <div><dt>Company</dt><dd>Steady Lamp Ltd, a private limited company registered in England and Wales</dd></div>
+          <div><dt>Company number</dt><dd><a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a> (Companies House)</dd></div>
+          <div><dt>Incorporated</dt><dd><time datetime="2026-10-21">21/10/2026</time></dd></div>
+          <div><dt>Registered office</dt><dd>128 City Road, London, EC1V 2NX</dd></div>
+          <div><dt>Email</dt><dd><a href="mailto:support@kanosena.com">support@kanosena.com</a></dd></div>
+        </dl>
+        <p>These details match our entry at Companies House.</p>
+      </div></div>
   </div>
 
   <section id="what">
-    <div class="wrap split">
-      <h2>What we do</h2>
+    <div class="wrap split what">
       <div class="say">
+        <h2>What we do</h2>
         <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
         <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
         <p>Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s £29 a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends. Check the <a href="/connected-accounts/">account requirements</a> before you start. Our <a href="/updates/">updates page</a> says what has changed.</p>
+      </div>
+      <div>
+        <ul class="run">
+          <li><p class="when"><span class="slot">Mon 1 February, 08:00</span><img src="/platforms/instagram.png" width="20" height="20" loading="lazy" alt="Instagram"></p><img class="photo" src="/photos/buns.webp" width="840" height="600" loading="lazy" alt=""><p>Cinnamon buns are back from today</p></li>
+          <li><p class="when"><span class="slot">Wed 3 February, 12:00</span><img src="/platforms/facebook.png" width="20" height="20" loading="lazy" alt="Facebook"></p><img class="photo" src="/photos/lunch.webp" width="840" height="600" loading="lazy" alt=""><p>We have tables free for lunch today</p></li>
+          <li><p class="when"><span class="slot">Fri 5 February, 17:00</span><img src="/platforms/instagram.png" width="20" height="20" loading="lazy" alt="Instagram"></p><img class="photo" src="/photos/evening.webp" width="840" height="600" loading="lazy" alt=""><p>We are open until 9pm every Friday</p></li>
+          <li><p class="when"><span class="slot">Mon 8 February, 12:00</span><img src="/platforms/instagram.png" width="20" height="20" loading="lazy" alt="Instagram"></p><img class="photo" src="/photos/nurseries-and-childminders-2.webp" width="840" height="600" loading="lazy" alt=""><p>Pasta of the week</p></li>
+        </ul>
+        <p class="note">Part of a month planned for a made-up café.</p>
       </div>
     </div>
   </section>
@@ -149,26 +164,14 @@
     </div>
   </section>
 
-  <section id="who">
-    <div class="wrap split">
-      <div><h2>Who <span class="hl">we are</span></h2>
-        <p>Kanosena is a trading name of Steady Lamp Ltd, a UK software company. These details match our entry at Companies House.</p></div>
-      <dl class="rows">
-        <div><dt>Trading name</dt><dd>Kanosena</dd></div>
-        <div><dt>Founder and director</dt><dd>Calvin Holloway</dd></div>
-        <div><dt>Company</dt><dd>Steady Lamp Ltd, a private limited company registered in England and Wales</dd></div>
-        <div><dt>Company number</dt><dd><a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a> (Companies House)</dd></div>
-        <div><dt>Incorporated</dt><dd><time datetime="2026-10-21">21/10/2026</time></dd></div>
-        <div><dt>Registered office</dt><dd>128 City Road, London, EC1V 2NX</dd></div>
-        <div><dt>Email</dt><dd><a href="mailto:support@kanosena.com">support@kanosena.com</a></dd></div>
-      </dl>
-    </div>
-  </section>
-
   <section class="closing">
     <div class="wrap">
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <h2>Get next month’s posts done today</h2>
+        <h2>Plan next month’s posts today</h2>
         <div>
           <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=about">Start free trial</a>
           <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>

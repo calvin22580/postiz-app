@@ -10,10 +10,8 @@
 .btn-sm{min-height:44px;padding:0 18px;font-size:16px}
 
 /* sections: white, with a band of colour where a page turns */
-main{--gap:clamp(68px,8.4vw,124px)}
 .band{margin:var(--gap) max(20px,calc(50vw - 680px)) 0;padding-block:clamp(56px,7vw,104px);border-radius:28px;background:var(--tint);scroll-margin-top:40px}
 .butter{background:var(--k-butter)}
-.band+.band{margin-top:20px}
 .section-head{margin-bottom:clamp(28px,3.6vw,52px)}
 .section-head p,.split>div:not(.say)>p{color:var(--k-ink)}
 .split>div>h2+p{margin-top:16px}
@@ -25,21 +23,32 @@ main{--gap:clamp(68px,8.4vw,124px)}
 .say .example-post{color:var(--k-ink)}
 .guide-link{margin-top:28px;font-size:18px}
 .guide-link a{font-weight:600}
-.butter :is(.fine,.src){color:var(--k-ink)}
+.butter .btn:not(.btn-line){background:var(--k-ink)}
+.butter .btn:not(.btn-line):hover{background:#2E2A3A}
 
 /* one thing to look at beside the heading */
-.panel:has(>.photo){padding:0;overflow:hidden}
-.panel>.photo{height:100%;min-height:clamp(300px,34vw,480px)}
 .side .panel{display:grid;align-content:center}
-.single{width:min(100%,460px);margin:0 auto;border-radius:20px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
+.single{width:min(100%,500px);margin:0 auto;border-radius:20px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .single>article .photo{aspect-ratio:5/4}
 .single .slot{display:block;font-size:14px;color:var(--muted)}
 .single .when{margin:0 0 0 auto}
 .single .when img{width:24px;height:24px}
 .single .copy{padding:0 18px 22px;font-size:17px}
+/* one post on its way to two accounts */
+.planned{padding:22px;font-size:18px;line-height:1.45}
+.planned figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 16px;font-weight:600}
+.planned small{font-size:14px;font-weight:400;color:var(--muted)}
+.planned ul{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.planned li{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border-radius:10px;box-shadow:inset 0 0 0 2px var(--k-violet);font-size:16px;font-weight:600}
+.planned li img{border-radius:8px}
+.planned li::after{content:"";width:7px;height:12px;margin:-4px 4px 0 auto;border:solid var(--k-violet);border-width:0 2.5px 2.5px 0;transform:rotate(42deg)}
+.planned>img{width:100%;height:auto;aspect-ratio:16/10;border-radius:10px;object-fit:cover}
+.planned p{margin-top:14px}
+.planned .at{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding-top:16px;border-top:1px solid var(--line);font-size:16px;font-weight:500}
+.planned .at b{padding:11px 18px;border-radius:10px;background:var(--k-violet);color:#fff;font-weight:600}
 .post-example figcaption{display:flex;align-items:center;gap:12px;padding:18px 22px;font-size:14px;line-height:1.35;color:var(--muted)}
 .post-example b{display:block;font-size:17px;font-weight:600;color:var(--k-ink)}
-.post-example figcaption img{border-radius:9px}
+.post-example figcaption img{border-radius:10px}
 .post-art{width:100%;height:auto}
 .post-example blockquote{margin:0;padding:18px 22px 26px}
 .post-example strong{display:block;margin-bottom:6px;font-weight:600}
@@ -50,7 +59,7 @@ main{--gap:clamp(68px,8.4vw,124px)}
 .answers{display:grid;gap:14px}
 .answers>div{padding:clamp(20px,2.2vw,30px);border-radius:20px;background:#fff}
 .answers dt{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--muted)}
-.answers dt img{border-radius:7px}
+.answers dt img{border-radius:8px}
 .answers b{display:block;margin-top:8px;font-size:clamp(28px,3vw,42px);font-weight:600;line-height:1.08;letter-spacing:-.042em;text-wrap:balance}
 .answers dd span{display:block;margin-top:8px}
 /* More than two are rows in one card. */
@@ -73,6 +82,7 @@ main{--gap:clamp(68px,8.4vw,124px)}
 .logos a{display:grid;justify-items:center;gap:12px;padding:26px 8px 20px;border-radius:20px;background:#fff;font-weight:600;text-decoration:none}
 .logos a:hover{color:inherit;text-decoration:underline;text-underline-offset:4px}
 .logos img{width:clamp(44px,5vw,72px);height:auto;border-radius:22%}
+@media (min-width:1200px){.logos:not(.plain) a{padding:38px 8px 30px}}
 .logos b{display:grid;place-items:center;height:clamp(44px,5vw,72px);font-size:clamp(28px,3.2vw,46px);font-weight:600;letter-spacing:-.05em;color:var(--k-violet)}
 .logos.plain{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:clamp(28px,3.6vw,52px)}
 .plain.logos a{background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
@@ -88,7 +98,6 @@ ol.ideas li>p{margin-top:10px;font-size:17px;color:var(--k-ink)}
 .drawn li>div{margin-top:32px;font-size:16px}
 .drawn .connect p{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 16px;font-weight:500}
 .drawn .connect p+p{border-top:1px solid var(--line)}
-.drawn .connect span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .compose{padding:16px;border-radius:16px;background:#fff;box-shadow:var(--card);font-size:15px;line-height:1.45}
 .compose p:first-child{display:flex;align-items:center;gap:9px;margin-bottom:10px;font-size:16px}
 .compose p:first-child img{border-radius:6px}
@@ -106,7 +115,7 @@ ol.ideas li>p{margin-top:10px;font-size:17px;color:var(--k-ink)}
 /* short points: promises, checks and who suits what */
 .helps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px clamp(24px,3.4vw,48px)}
 h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
-.helps:has(>li:nth-child(4):last-child),.helps:has(>li:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.helps:has(>li:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 .helps li{padding-top:18px;border-top:1px solid var(--rule)}
 .butter{--rule:var(--k-ink)}
 .helps :is(li>b,h3){display:block;font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.022em}
@@ -132,18 +141,19 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .stacked tbody th{width:24%;font-size:20px;line-height:1.3;letter-spacing:-.018em}
 /* Our own row, so nobody has to look for it. */
 .stacked tr:has(th[data-ours]) :is(th,td){background:var(--k-butter)}
-.stacked tr:has(th[data-ours]) th{padding-left:18px;border-radius:14px 0 0 14px}
-.stacked tr:has(th[data-ours]) td:last-child{border-radius:0 14px 14px 0}
+.stacked tr:has(th[data-ours]) th{padding-left:18px;border-radius:16px 0 0 16px}
+.stacked tr:has(th[data-ours]) td:last-child{border-radius:0 16px 16px 0}
 .numbers{margin-top:26px;border-block:1px solid var(--line)}
 
 /* accounts */
-.accts li{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,1.7fr);gap:0 20px;padding:30px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.accts li{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:0 clamp(24px,5vw,76px);padding:30px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
 .accts li:target h3{color:var(--k-violet)}
-.accts img{grid-row:span 2;border-radius:11px}
+.accts img{position:absolute;left:0;top:30px;border-radius:10px}
+.accts li>div{min-height:48px;padding-left:68px}
 .accts h3{font-size:22px;line-height:1.25;letter-spacing:-.022em}
 .accts h3+p{margin-top:4px;font-size:16px;color:var(--muted)}
 .accts .route{margin-top:6px}
-.accts dl{grid-area:1/3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3vw,44px);margin-left:clamp(0px,2vw,36px)}
+.accts dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3vw,44px)}
 .accts dt{color:var(--muted);font-size:15px}
 .accts dd{margin-top:4px}
 .faq dt{margin-top:18px;font-weight:600}
@@ -156,17 +166,25 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3.4vw,48px);align-items:start}
 .pairs details>div{padding-right:0}
 
+/* who we are */
+.card h2{font-size:28px;letter-spacing:-.03em}
+.card dl{margin-top:20px}
+.card>p{font-size:15px;color:var(--muted)}
+.what{align-items:center}
+.what>:nth-child(n){position:static}
+.split.what{grid-template-columns:repeat(2,minmax(0,1fr))}
+.what .run{padding:clamp(14px,1.8vw,24px);border-radius:28px;background:var(--k-violet)}
+
 /* a run of posts */
 .run{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .run li{border-radius:16px;overflow:hidden;background:#fff;font-size:15px;line-height:1.45}
 .run .when{margin:0;padding:11px 14px;font-size:14px}
 .run .photo{aspect-ratio:2}
 .run li>p:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:11px 14px 14px}
-.run+.note{margin-top:14px;color:#fff}
 
 /* updates */
 .hero:not(.side){border:0;background:none;padding-bottom:0}
-.hero:not(.side) h1{font-size:clamp(44px,6vw,84px)}
+.hero:not(.side) h1{margin-top:20px;font-size:clamp(38px,4.7vw,66px)}
 .updates li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.6fr) minmax(0,.9fr);gap:12px clamp(24px,5vw,76px);align-items:start;padding:clamp(32px,4vw,56px) 0;border-top:1px solid var(--line);scroll-margin-top:60px}
 .updates li:first-child{padding-top:0;border-top:0}
 .updates time{padding-top:8px;font-weight:500;color:var(--muted)}
@@ -215,7 +233,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .heat>div{display:grid;grid-template-columns:110px repeat(18,minmax(0,1fr));gap:4px;align-items:center}
 .heat i{font-size:14px;font-style:normal;color:var(--muted);white-space:nowrap}
 .heat b{font-size:16px;font-weight:600}
-.heat div span[title]{display:grid;place-items:center;height:46px;border-radius:7px;background:var(--tint);font-size:15px;font-weight:600}
+.heat div span[title]{display:grid;place-items:center;height:46px;border-radius:8px;background:var(--tint);font-size:15px;font-weight:600}
 .heat div span.n1{background:#DDD5FF}
 .heat div span.n2{background:#A78BFF}
 .heat div span.n3{background:var(--k-violet);color:#fff}
@@ -223,14 +241,21 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 @media (max-width:1100px){
   ol.ideas,.helps{grid-template-columns:repeat(2,minmax(0,1fr))}
   ol.ideas li:last-child:nth-child(odd){grid-column:1/-1}
+  .helps>:nth-child(3):last-child{grid-column:1/-1}
+  .drawn .connect p{gap:10px;padding:0 12px;font-size:15px}
+  .drawn .connect img{width:26px;height:26px}
+  .drawn .connect b{padding:5px 10px;font-size:13px}
+  .drawn .connect .on{padding-inline:0}
+  .drawn .connect .on::before{margin-right:6px}
   .glance{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .glance .month{padding:14px}
   .glance .month li{font-size:13px}
 }
 @media (max-width:920px){
   .months{columns:auto}
-  .accts li{grid-template-columns:48px minmax(0,1fr)}
-  .accts dl{grid-area:auto/2;margin:18px 0 0}
+  .accts li{grid-template-columns:minmax(0,1fr)}
+  .accts dl{margin:18px 0 0 68px}
+  .split.what{grid-template-columns:minmax(0,1fr)}
   .updates li{grid-template-columns:minmax(0,1fr)}
   .updates time{padding:0}
   .updates .icons{justify-content:start;margin-top:6px}
@@ -238,9 +263,11 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 }
 @media (max-width:640px){
   ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts dl{grid-template-columns:minmax(0,1fr)}
-  .accts li{grid-template-columns:48px minmax(0,1fr);gap:0 16px;padding:26px 0}
-  .accts dl{grid-area:auto/1/auto/-1;gap:14px;margin:18px 0 0}
-  .band{margin-inline:8px;border-radius:22px}
+  .accts li{padding:26px 0}
+  .accts img{top:26px}
+  .accts dl{gap:14px;margin:18px 0 0}
+  .card dl>div{grid-template-columns:minmax(0,1fr)}
+  .band{margin-inline:8px;border-radius:20px}
   ol.ideas{gap:14px}
   ol.ideas h3::before{margin-bottom:12px;font-size:44px}
   .helps{gap:28px}
@@ -251,7 +278,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .run li>p:last-child{-webkit-line-clamp:3;margin:9px 10px 12px}
   .pairs{grid-template-columns:minmax(0,1fr)}
   .logos{gap:10px}
-  .logos a{gap:8px;padding:16px 2px 12px;border-radius:14px;font-size:13px}
+  .logos a{gap:8px;padding:16px 2px 12px;border-radius:16px;font-size:13px}
   .plain.logos a{font-size:15px}
   /* The list says the dates, so the small calendars would only make it longer. */
   :is(.glance,.glance+.key){display:none}
@@ -268,7 +295,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .stacked td{display:grid;grid-template-columns:8.6em minmax(0,1fr);gap:0 12px;margin-top:10px}
   .stacked td small{grid-column:2}
   .stacked td::before{content:attr(data-label);color:var(--muted)}
-  .stacked tr:has(th[data-ours]){padding:20px 18px;border-radius:14px;background:var(--k-butter)}
+  .stacked tr:has(th[data-ours]){padding:20px 18px;border-radius:16px;background:var(--k-butter)}
   .stacked tr:has(th[data-ours]) th{padding:0}
   .stacked tr:has(th[data-ours]) td::before{color:inherit}
   .fit table{min-width:0;font-size:15px}

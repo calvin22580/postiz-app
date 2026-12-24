@@ -11,7 +11,7 @@
   --muted:#5B5868;--line:#E7E5EE;--tint:#F8F7FB;--lilac:#F1EEFF;--edge:#D5D1E0;--rule:#BDB8CC;
   --card:0 0 0 1px rgba(18,18,18,.07),0 1px 2px rgba(18,18,18,.04),0 10px 24px -14px rgba(18,18,18,.14);
   --k-font-display:"Dela Gothic One","Dela stand-in","Arial Black",sans-serif;--k-font-ui:"Instrument Sans","Instrument stand-in",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --gap:clamp(76px,10vw,152px);
+  --gap:clamp(68px,8.4vw,124px);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -56,6 +56,8 @@ header nav a:hover{color:var(--k-violet-deep)}
 }
 header .btn,header .btn:hover{min-height:44px;padding:0 16px;font-weight:600;color:#fff;text-decoration:none}
 .menu-toggle{display:none;width:44px;height:44px;place-items:center}
+.menu-toggle .close,header:has(#menu:popover-open) .menu-toggle path{display:none}
+header:has(#menu:popover-open) .menu-toggle .close{display:inline}
 /* Browsers without popovers get the login link in place of the menu. */
 header [popover]{display:none}
 header [popover]:popover-open{display:block}
@@ -93,11 +95,12 @@ h1 em{font-style:normal;color:var(--k-violet)}
 
 /* The words on the left, and something to look at on a block of colour. */
 .side{display:grid;grid-template-columns:minmax(20px,1fr) minmax(0,580px) minmax(0,660px) minmax(20px,1fr);padding:20px 0 0;border:0;background:none}
-.side .top{grid-column:2;align-self:center;padding:clamp(20px,3vw,40px) clamp(24px,4vw,60px) clamp(40px,5vw,72px) 0}
-.side h1{margin-top:20px;font-size:clamp(38px,4.7vw,66px);line-height:1.04;letter-spacing:-.038em}
+.side .top{grid-column:2;padding:clamp(20px,3vw,44px) clamp(24px,4vw,60px) clamp(40px,5vw,72px) 0}
+.side h1{margin-top:clamp(20px,3.4vw,52px);font-size:clamp(38px,4.7vw,66px);line-height:1.04;letter-spacing:-.038em}
 .side .lede{margin-top:22px}
 .panel :focus-visible{outline-color:#fff}
-.panel{grid-column:3/-1;grid-row:1;margin-right:max(20px,calc(50vw - 680px));padding:clamp(28px,3.6vw,52px) clamp(24px,3.6vw,60px);border-radius:28px;background:var(--k-violet)}
+.panel{grid-column:3/-1;grid-row:1;margin-right:max(20px,calc(50vw - 680px));padding:clamp(28px,3.6vw,52px) clamp(24px,3.6vw,60px);border-radius:28px;background:var(--k-violet);overflow:clip}
+@media (min-width:921px){.panel{min-height:580px}}
 
 /* the contents, under the header all the way down */
 .side+.jump{margin-top:20px}
@@ -105,6 +108,7 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .jump .wrap{display:flex;gap:4px 28px;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:20px 60px}
 .jump a{display:flex;flex:none;align-items:center;min-height:56px;font-size:16px;font-weight:500;text-decoration:none;color:var(--muted)}
 .jump a:hover{color:var(--k-ink)}
+.jump [aria-current]{color:var(--k-ink);box-shadow:inset 0 -2px var(--k-violet)}
 .jump a:focus-visible{outline-offset:-3px}
 
 
@@ -127,6 +131,26 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .time{padding:9px 16px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600}
 .go{padding:9px 18px;border-radius:10px;background:var(--k-violet);color:#fff}
 
+/* a month as a list, cropped at the bottom of a block of colour */
+.phone{align-self:end;justify-self:end;width:100%;max-width:300px;height:400px;margin-bottom:0;overflow:hidden;padding:22px 14px 0;border:8px solid var(--k-ink);border-radius:44px 44px 0 0;border-bottom:0;background:#fff;color:var(--k-ink)}
+.phone>p{display:flex;justify-content:space-between;align-items:center;padding:0 4px 12px;font-size:19px;letter-spacing:-.015em}
+.phone b{font-weight:600}
+.phone>p span{padding:8px 12px;border-radius:10px;background:var(--k-violet);color:#fff;font-size:14px;font-weight:600;letter-spacing:0}
+.phone li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 4px;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.phone li>span{font-size:12px;color:var(--muted)}
+.phone li>span b{display:block;font-size:19px;line-height:1.1;color:var(--k-ink)}
+.phone div p:first-child{display:flex;align-items:center;gap:5px;margin-bottom:2px;font-size:13px;font-weight:600}
+.phone div p+p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.phone div img{border-radius:4px}
+.phone li>img{border-radius:8px;object-fit:cover}
+
+/* a white card on a block of colour: who we are, and a page of a guide */
+.card{width:min(100%,560px);margin:0 auto;padding:clamp(24px,2.8vw,40px);border-radius:20px;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
+.card :focus-visible{outline-color:var(--k-violet)}
+.card dl>div{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:2px 20px;align-items:baseline;padding:13px 0;border-top:1px solid var(--line);line-height:1.45}
+.card dt{color:var(--muted)}
+.card dd{font-weight:600}
+
 /* small print, and a list of guides */
 .note{display:flex;flex-wrap:wrap;align-items:center;gap:2px 22px;margin-top:14px;font-size:14px;color:var(--muted)}
 .note button{line-height:44px;color:var(--k-ink);font-weight:600;text-decoration:underline;text-underline-offset:4px}
@@ -144,8 +168,7 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .rows>*{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:4px clamp(20px,3vw,44px);padding:18px 0;border-top:1px solid var(--line)}
 .rows :is(dt,h3){font-size:17px;font-weight:600;line-height:1.45}
 .rows :is(dd,p){font-size:16px;line-height:1.55;color:var(--muted)}
-.rows .src{display:inline-block}
-.example-post{margin:0;padding:24px;border-radius:14px;background:#fff;box-shadow:var(--card);font-size:17px;line-height:1.6}
+.example-post{margin:0;padding:24px;border-radius:16px;background:#fff;box-shadow:var(--card);font-size:17px;line-height:1.6}
 .example-post p:focus{outline:0}
 .copy-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
 .copy-row p{margin:0;flex:1 1 180px;font-size:15px;line-height:1.4;font-weight:600;color:var(--k-violet-deep)}
@@ -164,11 +187,16 @@ main [open]>summary::after{transform:rotate(45deg)}
 
 /* closing and footer: one block of colour at the end of every page */
 .closing{margin-top:var(--gap);padding:clamp(64px,8vw,120px) 0;background:var(--k-violet);color:#fff;scroll-margin-top:0}
+@media (min-width:921px){
+  .closing:has(.phone) .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:0 clamp(24px,5vw,76px);align-items:center}
+  .closing .phone{display:block;grid-area:1/2;max-width:360px;height:clamp(400px,34vw,500px);margin:0 0 calc(-1*clamp(64px,8vw,120px));font-size:16px}
+  .closing .phone li{padding-block:14px;font-size:16px}
+}
 .closing .wrap>div>div{display:grid;grid-template-columns:auto minmax(0,34em);gap:16px clamp(24px,2.6vw,36px);align-items:center;justify-content:start;margin-top:clamp(28px,3.4vw,48px)}
 .closing :focus-visible,footer :focus-visible{outline-color:#fff}
 .closing .btn{min-height:60px;padding:0 32px;font-size:19px;background:var(--k-butter);color:var(--k-ink)}
 .closing .btn:hover{background:#FFEA8A}
-.closing h2{font-size:clamp(40px,6vw,84px);line-height:1.02;letter-spacing:-.04em}
+.closing h2{font-size:clamp(40px,5.4vw,76px);line-height:1.02;letter-spacing:-.04em}
 .closing p{font-size:16px;line-height:1.5}
 .closing p+p{grid-column:2}
 .closing p a{color:#fff}
@@ -184,6 +212,7 @@ footer a:hover{color:#fff}
 .legal{margin-top:44px;padding:22px 0 40px;border-top:1px solid #35313F;font-size:14px;color:#A9A4B8}
 
 @media (max-width:920px){
+  .closing .phone{display:none}
   .side{display:block}
   .side .top{padding:12px 20px 40px}
   .side{padding-top:0}
@@ -194,6 +223,7 @@ footer a:hover{color:#fff}
     .login{display:none}
     .menu-toggle{display:grid;margin-right:-10px}
   }
+  .foot{grid-template-columns:minmax(0,1fr) repeat(3,auto)}
   .foot a:not(.brand){min-height:44px}
   .guides{grid-template-columns:repeat(2,minmax(0,1fr))}
   .split{grid-template-columns:minmax(0,1fr)}
@@ -207,7 +237,7 @@ footer a:hover{color:#fff}
   .jump .wrap{gap:24px}
   .jump a{min-height:50px}
   .side h1{margin-top:8px}
-  .panel{margin:0 8px;padding:20px 14px;border-radius:22px}
+  .panel{margin:0 8px;padding:20px 14px;border-radius:20px}
   .bar{column-gap:12px;min-height:64px}
   :is(.start,.ctas)>*{width:100%}
   .note{gap:0 18px}

@@ -156,9 +156,9 @@ function start(guide, path, esc) {
       <div class="wrap prompt-card" id="connect">
         <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Use the connection prompt on its own. Start with a post in chat. Connecting is optional.</p>
-        <p>AI assistants may not be switched on for your account. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p class="warn">AI assistants may not be switched on for your account. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
         <h3>When to choose Cancel</h3>
-        <p>If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
+        <p class="warn">If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
         <h3>Signing in</h3>
         <p>Sign in yourself in a browser. Check your app supports remote MCP with OAuth, PKCE and automatic registration. Sign-in may be unavailable.</p>
         <p>Your app may request read and write access together. ${readOnly}</p>
@@ -232,7 +232,7 @@ function overview() {
           <h2>Choose your assistant</h2>
           <div>
             <p>Choose a guide for one setup prompt. Support depends on your app and workspace. Claude Code and Codex CLI may offer one missing setting for you to approve. VS Code and Cursor desktop registration is blocked. Gemini CLI is untested.</p>
-            <p>${setupWarning}</p>
+            <p class="warn">${setupWarning}</p>
           </div>
         </div>
         ${guideLinks()}
@@ -243,7 +243,7 @@ function overview() {
 function address() {
   return `<div class="server">
         <strong>Kanosena MCP server</strong>
-        <code id="server-address" tabindex="0">${server}</code>
+        <code id="server-address" tabindex="0">${server.replace('/api', '<wbr>/api')}</code>
         <button id="copy-address" class="btn btn-line btn-sm" hidden>Copy address</button>
         <p role="status" id="address-status"></p>
       </div>`;
@@ -256,8 +256,8 @@ function clientPage(guide) {
         <div class="section-head">
           <h2>${guide.slug === 'mcp' ? 'Choose your app' : 'Set up ' + guide.name}</h2>
           <div>
-            <p>Check <a href="#connect">what you’ll share</a> first. ${setupWarning}</p>
-            <p>Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
+            <p>Check <a href="#connect">what you’ll share</a> first. Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
+            <p class="warn">${setupWarning}</p>
           </div>
         </div>
         <${list} class="setup-list">

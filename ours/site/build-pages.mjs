@@ -22,9 +22,8 @@ import { unreleased } from './pages/professions.mjs';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
-import { calendar, otherMonths } from './pages/calendar.mjs';
-import { businesses, exampleWeeks } from './pages/showcase.mjs';
-import { months } from './pages/months.mjs';
+import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
+import { businesses } from './pages/showcase.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, answers, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
@@ -105,7 +104,7 @@ const access = OPEN ? {
   line: TRIAL_SHORT,
   more: 'See the price and free trial',
   updates: 'the current price and trial',
-  closing: 'Get next month’s posts done today',
+  closing: 'Plan next month’s posts today',
   about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
   offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
 } : {
@@ -307,7 +306,7 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       ${access.button}
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="${home}#how">How it works</a>
@@ -319,8 +318,10 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
     </nav>
   </div>
 </header>`;
-const siteClosing = () => `<section class="closing">
+// A page about one line of work ends on that business's own month.
+const siteClosing = (slug) => `<section class="closing">
     <div class="wrap">
+      ${phone(monthOf(available, slug).posts.slice(slug ? 0 : 3))}
       <div>
         <h2>${access.closing}</h2>
         <div>
@@ -421,7 +422,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
 
 ${footer}`;
 }
@@ -494,16 +495,9 @@ const showcasePreviews = () => {
 };
 
 // The rest of "How it works" is drawn from the café's month too.
-const connectRows = () => available.slice(0, 5).map(({ icon }, i) =>
+const connectRows = () => available.slice(0, 6).map(({ icon }, i) =>
   `<li><img src="/platforms/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
 
-const cafe = (more = 2) => {
-  const [week] = exampleWeeks;
-  return [
-    ...week.posts.map(({ day, time, channel, words, photo }) => ({ at: day + 1, time, channel, words, photo })),
-    ...months[week.slug].slice(0, more).map(([words, photo], i) => ({ at: [8, 10, 12, 15, 17, 19, 22, 24, 26][i], time: ['12:00', '17:00'][i % 2], channel: photo ? 'instagram' : 'facebook', words, photo })),
-  ];
-};
 // February 2027 starts on a Monday, so the days fill four whole weeks.
 const showcaseMonth = () => `<div class="pick" aria-hidden="true">
             <p><b>February 2027</b></p>
@@ -511,9 +505,11 @@ const showcaseMonth = () => `<div class="pick" aria-hidden="true">
             <ol>${Array.from({ length: 28 }, (_, i) => `<li${i === 2 ? ' class="on"' : [0, 4, 7, 9, 11, 15, 17, 18, 21, 23, 26].includes(i) ? ' class="has"' : ''}>${i + 1}</li>`).join('')}</ol>
             <p><span>Wed 3 February</span><span class="time">12:00</span><b class="go">Schedule</b></p>
           </div>`;
-const showcasePhone = () => `<div class="phone" aria-hidden="true">
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// The same month as a list, as it looks on a phone.
+const phone = (posts) => `<div class="phone" aria-hidden="true">
             <p><b>February</b><span>+ Create Post</span></p>
-            <ul>${cafe().map(({ at, time, channel, words, photo }) => `<li><span><b>${at}</b>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]}</span><div><p><img src="/platforms/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(words)}</p></div>${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
+            <ul>${posts.slice(0, 6).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><span><b>${week * 7 + day + 1}</b>${SHORT_DAYS[day]}</span><div><p><img src="/platforms/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(copy.slice(0, cut))}</p></div>${art ? `<img src="${art}" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
           </div>`;
 
 function hubPage() {
@@ -635,14 +631,21 @@ function aboutPage() {
     ['Registered office', esc(COMPANY.office)],
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
-  if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
+  if (COMPANY.founder) facts.unshift(['Founder and director', esc(COMPANY.founder)]);
+  const month = monthOf(available).posts.filter(({ art }) => art).slice(0, 4);
   const body = `<section id="what">
-    <div class="wrap split">
-      <h2>What we do</h2>
+    <div class="wrap split what">
       <div class="say">
+        <h2>What we do</h2>
         <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
         <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      </div>
+      <div>
+        <ul class="run">
+          ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" loading="lazy" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
+        </ul>
+        <p class="note">Part of a month planned for a made-up café.</p>
       </div>
     </div>
   </section>
@@ -667,16 +670,6 @@ function aboutPage() {
         <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
       </div>
     </div>
-  </section>
-
-  <section id="who">
-    <div class="wrap split">
-      <div><h2>Who <span class="hl">we are</span></h2>
-        <p>Kanosena is a trading name of ${esc(COMPANY.legalName)}, a UK software company. These details match our entry at Companies House.</p></div>
-      <dl class="rows">
-        ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n        ')}
-      </dl>
-    </div>
   </section>`;
   return companyPage({
     path: ABOUT_PATH,
@@ -685,11 +678,14 @@ function aboutPage() {
     title: 'About Kanosena | Kanosena',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
-    panel: `<ul class="run">
-          ${cafe(9).filter((post) => post.photo).slice(0, 4).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
-      </ul>
-      <p class="note">Part of a month planned for a made-up café.</p>`,
+    lede: `Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}. We make a calendar for planning your social posts.`,
+    panel: `<div class="card" id="who">
+        <h2>Who we are</h2>
+        <dl>
+          ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n          ')}
+        </dl>
+        <p>These details match our entry at Companies House.</p>
+      </div>`,
     body,
   });
 }
@@ -1052,14 +1048,14 @@ function template(file, path) {
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- connect -->', connectRows)
     .replace('<!-- month -->', showcaseMonth)
-    .replace('<!-- phone -->', showcasePhone)
+    .replace('<!-- phone -->', () => phone(monthOf(available).posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, business, guide, posts }) => {
       const { photo, copy, channel } = posts[2];
       return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
     }), `<li class="all"><a href="${HUB_PATH}">All ${trades.length + 1} guides</a></li>`].join('\n        '))
-    .replace('<!-- closing -->', siteClosing)
+    .replace('<!-- closing -->', () => siteClosing())
     .replace('<!-- footer -->', () => footer);
 }
 

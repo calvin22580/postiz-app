@@ -24,6 +24,8 @@
   });
 
   const press = () => chips.forEach((chip, i) => chip.setAttribute('aria-pressed', i === at));
+  // On a phone the businesses are one long row.
+  const reveal = behavior => get('pick').scrollTo?.({ left: chips[at].offsetLeft - get('pick').offsetLeft - 20, behavior });
 
   function fill(box, post) {
     const photo = box.querySelector('.photo');
@@ -39,13 +41,15 @@
     box.querySelector('.initial').textContent = business.replace('Example ', '')[0].toUpperCase();
   }
 
+  const account = channel => get('channels').querySelector(`[value="${channel}"]`)?.parentNode;
+
   function open(post, copy) {
     fill(opened, { ...post, copy });
     opened.querySelector('.photo').hidden = !post.photo;
     opened.querySelector('.slot').textContent = post.when;
     const icon = opened.querySelector('.when img');
     icon.src = '/platforms/' + post.channel + '.png';
-    icon.alt = Array.from(get('channel').options).find(({ value }) => value === post.channel).text;
+    icon.alt = account(post.channel).textContent.trim();
   }
 
   function draw() {
@@ -73,8 +77,7 @@
     picking = picked;
     if (at >= SHORT) showAll();
     press();
-    const row = get('pick');
-    row.scrollTo?.({ left: chips[at].offsetLeft - row.offsetLeft - 20, behavior: calm.matches ? 'auto' : 'smooth' });
+    reveal(calm.matches ? 'auto' : 'smooth');
     // The month is about to be replaced, so nobody should start editing it.
     get('try').inert = picked;
     await Promise.race([Promise.all(load(all[at])), new Promise(done => { setTimeout(done, 1500); })]);
@@ -156,8 +159,7 @@
     get('word').textContent = 'your business';
     sign(opened, get('business').textContent);
     preview(post);
-    const channel = Array.from(get('channel').options).some(({ value }) => value === key);
-    get('guide').href = (channel ? '/channels/' : '/social-media-for/') + key + '/';
+    get('guide').href = (account(key) ? '/channels/' : '/social-media-for/') + key + '/';
     get('guide').textContent = 'Back to the guide';
   });
 
@@ -168,6 +170,7 @@
     shown = linked;
     if (at >= SHORT) showAll();
     press();
+    reveal('auto');
     draw();
   }
   if (key || calm.matches) stop();

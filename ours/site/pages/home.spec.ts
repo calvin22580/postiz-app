@@ -123,6 +123,11 @@ describe('calendar preview', () => {
     field.value = value;
     field.dispatchEvent(new Event('change'));
   };
+  const tick = (...accounts: string[]) => {
+    for (const box of get('channels').querySelectorAll<HTMLInputElement>('input')) {
+      if (box.checked !== accounts.includes(box.value)) box.click();
+    }
+  };
 
   let trade: (event: { detail: { slug: string; picked: boolean } }) => void;
 
@@ -167,7 +172,7 @@ describe('calendar preview', () => {
     const before = links();
     edit().click();
     editor().value = '<b>Fictional post</b>';
-    select('channel', 'instagram');
+    tick('instagram');
     expect(get('media').hidden).toBe(false);
     select('day', '4');
     select('time', '18:30');
@@ -215,9 +220,25 @@ describe('calendar preview', () => {
     get('week').querySelectorAll('button')[6].click();
     expect(editor().value).toBe('');
     editor().value = 'New post';
-    select('channel', 'tumblr');
+    tick('tumblr');
     click('schedule');
     expect(edit().getAttribute('aria-label')).toBe('Edit Sunday 09:00 Tumblr post');
+  });
+
+  it('adds a post for each account that is ticked, and asks for at least one', async () => {
+    await start();
+    click('add');
+    editor().value = 'Closed on Monday';
+    tick();
+    click('schedule');
+    expect((get('writer') as HTMLDialogElement).open).toBe(true);
+    expect(get('error').textContent).toBe('Tick at least one account.');
+    tick('facebook', 'instagram', 'bluesky');
+    expect(get('error').textContent).toBe('');
+    click('schedule');
+    expect(get('feedback').textContent).toContain('Facebook, Instagram and Bluesky posts scheduled for Monday at 09:00');
+    const added = Array.from(get('calendar').querySelectorAll('article')).filter(({ textContent }) => textContent!.includes('Closed on Monday'));
+    expect(added.map(card => card.querySelector('h3 span:last-child')!.textContent)).toEqual(['Facebook', 'Instagram', 'Bluesky']);
   });
 
   it('leaves the month alone while a post is open, then follows the example again', async () => {
@@ -357,12 +378,11 @@ describe('your business', () => {
     expect(shown()).toBe(businesses[0].posts[1].words);
   });
 
-  it('keeps an edited month for later, and stops the examples while it is shown', async () => {
+  it('keeps an edited month and its preview for later', async () => {
     await start();
     click('add');
     editor().value = 'My own words';
     click('schedule');
-    expect(get('pause').hidden).toBe(true);
     chip('Shops').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(get('calendar').textContent).not.toContain('My own words');
@@ -370,9 +390,9 @@ describe('your business', () => {
     chip('Cafés').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(get('calendar').textContent).toContain('My own words');
+    expect(document.querySelector('.opened .copy')!.textContent).toBe('My own words');
     click('reset');
     expect(get('calendar').textContent).not.toContain('My own words');
-    expect(get('pause').hidden).toBe(false);
   });
 
   it('gives a property for sale or to let its price and EPC rating wherever it appears', () => {
@@ -505,7 +525,7 @@ describe('your business', () => {
     expect(get('pause').textContent).toBe('Play examples');
   });
 
-  it('keeps an edited week until the visitor picks another trade', async () => {
+  it('keeps the headline and the calendar together when the examples play past an edited month', async () => {
     await start();
     document.querySelector<HTMLButtonElement>('#calendar button')!.click();
     editor().value = 'My own words';
@@ -513,11 +533,12 @@ describe('your business', () => {
     click('pause');
     await vi.advanceTimersByTimeAsync(5_500);
     expect(word()).toBe('law firms');
-    expect(get('calendar').textContent).toContain('My own words');
-    chip('Gyms').click();
-    await vi.advanceTimersByTimeAsync(300);
+    expect(get('business').textContent).toBe('Example law firm');
     expect(get('calendar').textContent).not.toContain('My own words');
-    expect(get('business').textContent).toBe('Example fitness studio');
+    await vi.advanceTimersByTimeAsync(5_000 * (businesses.length - 1));
+    expect(word()).toBe('cafés');
+    expect(get('business').textContent).toBe('Example café');
+    expect(get('calendar').textContent).toContain('My own words');
   });
 
   it('opens on the trade a guide links to', async () => {
