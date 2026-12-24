@@ -5,7 +5,7 @@ import { HttpException } from '@nestjs/common';
 import { autumn, AutumnUnavailable } from './client';
 import { newOwnerLanding } from '../plans.config';
 import { trialFingerprint } from './customers';
-import { STANDARD_MONTHLY_MINOR } from './client';
+import { STANDARD_OFFER } from './offers';
 import { AutumnSubscription } from './subscription';
 
 const api = 'https://api.useautumn.com/v1/';
@@ -161,7 +161,7 @@ describe('AutumnSubscription.overview', () => {
     expect(view).toMatchObject({
       organizationId: org, mode: 'autumn', status: 'trialing', current: true, testPayments: true,
       trialEndsAt: '2027-01-03', trialUsed: true, channels: 5,
-      price: { minor: STANDARD_MONTHLY_MINOR, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
+      price: { minor: STANDARD_OFFER.minor, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
       paysWith: 'card:visa:4242', salesOpen: true, trialOffer: null, trialCharges: true,
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
@@ -512,7 +512,7 @@ describe('AutumnSubscription changes', () => {
       expect(plans.noteReview.mock.invocationCallOrder[0]).toBeLessThan(repository.askRefund.mock.invocationCallOrder[0]);
       expect(calls().filter((c) => c.method !== 'customers.get')).toEqual([
         { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } }]);
-      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP');
+      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP', STANDARD_OFFER, 2900);
     });
 
     it('never names a payment for a plan they had before', async () => {
@@ -537,7 +537,7 @@ describe('AutumnSubscription changes', () => {
     it('names the first payment when a first payment that came late meets the second', async () => {
       const { subscription, plans } = service(row);
       request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
-        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_2', created_at: now + day }), invoice()] })
+        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_2', created_at: +paidFrom + 31 * day }), invoice({ created_at: +paidFrom })] })
         : { customer_id: org }));
       await subscription.refund(org, true);
       expect(plans.noteReview).toHaveBeenCalledWith('autumn', note);

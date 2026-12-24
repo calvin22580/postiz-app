@@ -41,7 +41,7 @@ describe('PlanController Autumn routes', () => {
     await controller.getSubscription(member, { headers: { 'cf-ipcountry': 'FR' } } as never);
     expect(subscription.overview).toHaveBeenCalledWith('org-1', false, 'FR');
     await controller.startSubscription(admin, { paysWith: 'card:visa:4242', trial: true, country: 'GB', dates: '20/12/2026' });
-    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB', '20/12/2026');
+    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB', '20/12/2026', undefined);
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);

@@ -29,7 +29,8 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
     full: [{ heading: 'How a refund works', lines: ['Within 14 days.'] }],
   },
-  country: 'GB', closedCountries: ['FR', 'RU'], refundUntil: null, refundBy: null,
+  country: 'GB', closedCountries: ['FR', 'RU'], refundUntil: null, refundMinor: null, refundBy: null,
+  planId: overrides.status === 'none' ? null : 'standard', planName: overrides.status === 'none' ? null : 'Standard', interval: 'month', next: null, offers: [],
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
 });

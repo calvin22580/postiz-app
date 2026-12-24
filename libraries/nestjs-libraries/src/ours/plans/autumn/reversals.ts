@@ -18,7 +18,8 @@ import { autumnMode, stripeKeyUsable, stripeTestKey } from '../plans.config';
 import { PlanService } from '../plan.service';
 import { stripeClient, STRIPE_REVERSAL_EVENTS } from '../plan.stripe';
 import type { BillingReviewNote } from '../plan.payment';
-import { AUTUMN_PROVIDER, autumn, autumnKey, STANDARD_PLAN_ID } from './client';
+import { AUTUMN_PROVIDER, autumn, autumnKey } from './client';
+import { isOurPlan } from './offers';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers, planState } from './customers';
 
@@ -182,9 +183,10 @@ export class AutumnReversals {
     }, eventId);
     const disputed = reversal.kind === 'dispute';
     let customer: Awaited<ReturnType<typeof autumn.billingCustomer>>;
+    let plan: ReturnType<typeof planState>;
     try {
       customer = await autumn.billingCustomer(orgId);
-      planState(customer);
+      plan = planState(customer);
       // OURS (2026-12-23): a refund of a plan a person has already ended has
       // nothing left to stop. Any plan listed now is another one, perhaps paid
       // for the same dates (autumn-billing.md, "Two plans on one customer").
@@ -199,32 +201,30 @@ export class AutumnReversals {
     const invoice = customer.invoices.find((i) => i.stripe_id === reversal.invoiceId);
     // A refund that isn't of a Standard payment we can find (an add-on, or
     // too old to list).
-    if (!disputed && !invoice?.plan_ids.includes(STANDARD_PLAN_ID)) {
+    if (!disputed && !invoice?.plan_ids.some(isOurPlan)) {
       await review('unapplied', 'not-a-standard-invoice');
       return true;
     }
-    const sub = customer.subscriptions.find((s) =>
-      s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
     // Already ending, or gone: nothing renews. (A try that timed out may
     // have set it to end: close what that try asked a person.)
-    if (!sub || sub.canceled_at != null) return this.stopped(orgId, reference);
+    if (!plan.planId || plan.ending) return this.stopped(orgId, reference);
     // A refund for an earlier period (or a period we can't read) leaves the
     // period being paid for now alone.
-    const current = disputed || (!!reversal.paidThrough && sub.current_period_end != null &&
-      (sub.trial_ends_at == null || sub.trial_ends_at <= Date.now()) &&
-      Math.abs(+reversal.paidThrough - sub.current_period_end) <= HOUR);
+    const current = disputed || (!!reversal.paidThrough && plan.periodEnd != null &&
+      (plan.trialEndsAt == null || +plan.trialEndsAt <= Date.now()) &&
+      Math.abs(+reversal.paidThrough - +plan.periodEnd) <= HOUR);
     if (!current) {
       await review('renewal-not-stopped',
-        reversal.paidThrough && sub.current_period_end != null ? 'earlier-period' : 'period-unknown');
+        reversal.paidThrough && plan.periodEnd != null ? 'earlier-period' : 'period-unknown');
       return true;
     }
     try {
-      await autumn.cancel(orgId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+      await autumn.stop(orgId, plan);
     } catch {
       await review('renewal-not-stopped', 'cancel-failed');
       return false;
     }
-    this.logger.error(`org=${orgId}: ${reversal.kind} ${reference}, so Standard won't renew.`);
+    this.logger.error(`org=${orgId}: ${reversal.kind} ${reference}, so ${plan.planId} won't renew.`);
     return this.stopped(orgId, reference);
   }
 
