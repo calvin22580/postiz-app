@@ -261,9 +261,7 @@ const CurrentPlan: FC<{
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
   // OURS (2026-12-24): what "Keep my plan" turns back on, said before it is pressed
-  // (an unpaid plan can still show the period it failed in: no date then)
-  const from = status === 'past_due' && ends && !daysLeft(ends) ? null : ends;
-  const kept = `If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${from ? ` from ${formatDate(from)}` : ''} until you cancel.`;
+  const kept = `If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${ends ? ` from ${formatDate(ends)}` : ''} until you cancel.`;
 
   // OURS (2026-12-23): the EU asks for a function in these words (Directive
   // (EU) 2023/2673) while someone can withdraw: the trial, and the 14 days

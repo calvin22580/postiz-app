@@ -273,10 +273,20 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
-  it('names no charge date that has passed when an unpaid plan’s period hasn’t moved on', async () => {
-    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: '2026-12-19', periodEnd: '2026-12-19', ending: true })));
+  it('names the date a plan is charged from on its last day, and none when the server knows none', async () => {
+    const today = '2026-12-20';
+    for (const last of [{ status: 'canceling', trialEndsAt: today }, { status: 'past_due', trialEndsAt: null, ending: true }] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...last, periodEnd: today })));
+      const { unmount } = mount();
+      expect(text(await screen.findByTestId(last.status === 'past_due' ? 'plan-past-due' : 'plan-canceling')))
+        .toContain('If you keep your plan, £29 a month is charged automatically from 20/12/2026 until you cancel.');
+      unmount();
+    }
+    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: null, periodEnd: null, ending: true })));
     mount();
-    expect(text(await screen.findByTestId('plan-past-due'))).toContain('If you keep your plan, £29 a month is charged automatically until you cancel.');
+    const none = text(await screen.findByTestId('plan-past-due'));
+    expect(none).toContain('Standard ends at the end of this period and won’t renew.');
+    expect(none).toContain('If you keep your plan, £29 a month is charged automatically until you cancel.');
   });
 
   it('offers neither a trial nor a payment while new plans are switched off', async () => {

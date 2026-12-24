@@ -452,7 +452,9 @@ export class AutumnSubscription {
       current: true,
       // a trial that is over is no longer news, even if Autumn still lists it
       trialEndsAt: day(plan?.trialEndsAt && (status === 'trialing' || +plan.trialEndsAt > Date.now()) ? plan.trialEndsAt : null),
-      periodEnd: day(plan?.periodEnd ?? null),
+      // OURS (2026-12-24): an unpaid plan can still list the period it failed
+      // in, which is neither when it ends nor when the next payment is
+      periodEnd: day(plan?.periodEnd && (status !== 'past_due' || +plan.periodEnd > Date.now()) ? plan.periodEnd : null),
       trialUsed: false,
       trialElsewhere: false,
       trialOffer: null,
