@@ -5,7 +5,7 @@
 import { FC, ReactNode } from 'react';
 import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import type { Campaign } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
-import { dayInWords } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
+import { dayInWords, smallPrint } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 
 const Piece: FC<{ id: string; title: string; about: string; steps?: ReactNode[]; children: ReactNode }> = ({ id, title, about, steps, children }) => (
   <section
@@ -19,7 +19,7 @@ const Piece: FC<{ id: string; title: string; about: string; steps?: ReactNode[];
     {children}
     {steps && (
       <details className="border-t border-newBorder pt-[12px] text-[14px] leading-[1.6]">
-        <summary className="cursor-pointer font-[600]">How to put it live</summary>
+        <summary className="cursor-pointer font-[600]">How to use it</summary>
         <ol className="mt-[8px] flex list-decimal flex-col gap-[6px] ps-[20px]">
           {steps.map((step, i) => <li key={i}>{step}</li>)}
         </ol>
@@ -47,7 +47,7 @@ const Lines: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
 
 const LeftOut: FC = () => (
   <p className="text-[14px] leading-[1.6]">
-    We left this one out, because what we wrote said something you hadn’t told us or broke an advertising rule.
+    We left this one out, because of something you hadn’t told us, an advertising rule or the place’s own limits.
   </p>
 );
 
@@ -58,8 +58,8 @@ const LABELLED = 'The web address has a label on the end, so your website’s st
 
 export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, brief } }) => {
   const ad = pieces?.google;
-  const smallPrint = ad?.descriptions[0];
-  const pinned = !!brief.conditions || !!brief.usualPrice || brief.kind === 'offer';
+  // checkCampaign puts the small print first
+  const pinned = !!smallPrint(brief);
   const site = links.google ? new URL(links.google).hostname.replace(/^www\./, '') : null;
   return (
     <Piece
@@ -69,7 +69,7 @@ export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, li
       steps={ad ? [
         'In Google Ads, start a Search campaign and choose a responsive search ad.',
         'Copy in the headlines, descriptions and web address.',
-        ...(pinned ? [<>Pin “{smallPrint}” to Description position 1, so it always shows. Advertising rules ask for that.</>] : []),
+        ...(pinned ? [<>Pin “{ad.descriptions[0]}” to Description position 1, so it always shows. Advertising rules ask for that.</>] : []),
         `Set a daily budget you’re happy with, a start date of ${dayInWords(brief.startsOn)}${brief.endsOn ? ` and an end date of ${dayInWords(brief.endsOn)}` : ''}, then publish it.`,
         ...(links.google ? [LABELLED] : []),
       ] : undefined}

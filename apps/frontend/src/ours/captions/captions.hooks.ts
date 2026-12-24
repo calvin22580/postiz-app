@@ -62,6 +62,8 @@ export interface Caption {
   maxLength: number;
   // details in the owner's own wording that the profile doesn't have
   notInProfile: string[];
+  // an offer's last day and conditions, when the post no longer has them
+  missingSmallPrint?: string | null;
   graphic: {
     // what the owner chose: automatic, a layout, or no graphic
     choice: string;

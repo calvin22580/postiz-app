@@ -21,8 +21,10 @@ import {
   falseHurry,
   GOOGLE,
   pricesSwapped,
+  printFor,
   roomFor,
   withSmallPrint,
+  wrongAmounts,
   wrongDates,
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.checks';
 import { RawCampaign } from '@gitroom/nestjs-libraries/ours/campaigns/writers/campaign.writer';
@@ -36,7 +38,7 @@ import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campai
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
-vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', () => ({ CaptionService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/captions/caption.service', () => ({ BUSINESS_SWITCHED: 'switched', CaptionService: class {} }));
 
 const TZ = 'Europe/London';
 // a Monday
@@ -77,22 +79,22 @@ const event = (over: Partial<CampaignBrief> = {}): CampaignBrief => ({
   ...over,
 });
 const all = CAPTION_PLATFORMS.map((p) => p.key) as CaptionPlatform[];
-const factsOf = (b: CampaignBrief) => [...factsFromBrief(b), ...PROFILE];
+const factsOf = (b: CampaignBrief) => [...factsFromBrief(b, '2027-01-04'), ...PROFILE];
 
 describe('what the owner tells us', () => {
   it('works out the saving, so the writer never does sums', () => {
-    const values = factsFromBrief(offer()).map((f) => f.value);
+    const values = factsFromBrief(offer(), '2027-01-04').map((f) => f.value);
     expect(values).toContain('Usual price: £100. The customer saves £25, which is 25% off.');
     expect(values).toContain('It starts on Monday 11 January and the last day is Sunday 31 January.');
     // a percentage that isn't whole is left out rather than rounded up
-    expect(factsFromBrief(offer({ price: '65', usualPrice: '99' }))[3].value).toBe('Usual price: £99. The customer saves £34.');
+    expect(factsFromBrief(offer({ price: '65', usualPrice: '99' }), '2027-01-04')[3].value).toBe('Usual price: £99. The customer saves £34.');
   });
 
   it('puts the last day of an offer, or the day of an event, above the headline', () => {
-    expect(factsFromBrief(offer())[0]).toEqual({ id: 'campaign.0', field: 'campaign', value: 'A full boiler service for £75', label: 'Until Sunday 31 January' });
-    expect(factsFromBrief(event())[0].label).toBe('Thursday 28 January');
-    expect(factsFromBrief({ kind: 'new', headline: 'Sunday call-outs', startsOn: '2027-01-11' })[0].label).toBe('New');
-    const graphic = graphicContent('statement', factsFromBrief(offer()), profileFields());
+    expect(factsFromBrief(offer(), '2027-01-04')[0]).toEqual({ id: 'campaign.0', field: 'campaign', value: 'A full boiler service for £75', label: 'Until Sunday 31 January' });
+    expect(factsFromBrief(event(), '2027-01-04')[0].label).toBe('Thursday 28 January');
+    expect(factsFromBrief({ kind: 'new', headline: 'Sunday call-outs', startsOn: '2027-01-11' }, '2027-01-04')[0].label).toBe('New');
+    const graphic = graphicContent('statement', factsFromBrief(offer(), '2027-01-04'), profileFields());
     expect(graphic).toMatchObject({ layout: 'statement', label: 'Until Sunday 31 January', headline: 'A full boiler service for £75' });
   });
 
@@ -119,9 +121,21 @@ describe('what the owner tells us', () => {
     ['too long', offer({ endsOn: '2027-06-01' }), /60 days or fewer/],
     ['too far away', event({ startsOn: '2027-11-01' }), /six months/],
     ['a bad link', offer({ link: 'https://localhost/x' }), /web address/],
+    ['money off in the owner’s own words', { kind: 'new', headline: '20% off our new sourdough pizza', startsOn: '2027-01-11' } as CampaignBrief, /has to say when it ends/],
+    ['news from last year', { kind: 'new', headline: 'Sunday call-outs', startsOn: '2026-02-02' } as CampaignBrief, /a while ago/],
     ['an event tomorrow', event({ startsOn: '2027-01-04' }), /isn’t a day left/],
   ])('says what to change: %s', (_name, brief, message) => {
     expect(briefProblem(brief, TZ, NOW)).toMatch(message);
+  });
+
+  it('says what has begun as already on, never as a day to come', () => {
+    const values = factsFromBrief(offer({ startsOn: '2027-01-04' }), '2027-01-04').map((f) => f.value).join('\n');
+    expect(values).toContain('It has already started, and the last day is Sunday 31 January.');
+    expect(values).not.toContain('4 January');
+  });
+
+  it('keeps the meaning of < and > when it takes them out', () => {
+    expect(cleanBrief(offer({ conditions: 'Boilers <10 years old, orders > £50' })).conditions).toBe('Boilers under 10 years old, orders over £50');
   });
 
   it('accepts one of each kind', () => {
@@ -177,6 +191,20 @@ describe('the small print', () => {
     expect(smallPrint(event())).toBe('');
   });
 
+  it('gives the last day of anything that has one, an offer or not', () => {
+    const quiet = { kind: 'quiet', headline: 'Weekday mornings open', startsOn: '2027-01-11', endsOn: '2027-01-22' } as CampaignBrief;
+    expect(smallPrint(quiet)).toBe('Until Friday 22 January.');
+    expect(smallPrint({ ...quiet, headline: '20% off haircuts on weekday mornings' })).toBe('Offer ends Friday 22 January.');
+    expect(smallPrint({ ...quiet, kind: 'new', headline: 'Half-price first class' })).toBe('Offer ends Friday 22 January.');
+    expect(smallPrint(event())).toBe('');
+  });
+
+  it('says where to ask on a platform that doesn’t allow the phone number or address in the conditions', () => {
+    const b = offer({ conditions: 'Book on 01632 960555 or at kett.co.uk' });
+    expect(printFor(b, 'facebook')).toContain('kett.co.uk');
+    expect(printFor(b, 'x')).toBe('Offer ends Sunday 31 January. Terms apply, ask us for details.');
+  });
+
   it('goes above a last line of hashtags', () => {
     expect(withSmallPrint('Words.\n\n#Exampleford #Boilers', 'Offer ends.')).toBe('Words.\n\nOffer ends.\n\n#Exampleford #Boilers');
     expect(withSmallPrint('Words.', 'Offer ends.')).toBe('Words.\n\nOffer ends.');
@@ -201,10 +229,35 @@ describe('what a piece may say', () => {
     expect(wrongDates('Until 25 January', facts)).toEqual(['25 January']);
   });
 
+  it('knows a date however it is written, and a time or a “may” from a date', () => {
+    expect(wrongDates('By Sun 31 Jan', facts)).toEqual([]);
+    expect(wrongDates('By Sat 31 Jan', facts)).toEqual(['Sat 31 Jan']);
+    expect(wrongDates('Offer ends Jan 11th', facts)).toEqual([]);
+    expect(wrongDates('Offer ends Jan 25', facts)).toEqual(['Jan 25']);
+    expect(wrongDates('From 11 to 31 January', facts)).toEqual([]);
+    expect(wrongDates('From 12 to 31 January', facts)).toEqual(['12 January']);
+    expect(wrongDates('Sunday 31 January 10 till 4. In January 9am suits us. All 12 may book.', facts)).toEqual([]);
+    expect(wrongDates('Book by 20 January', [{ value: 'Book by Wed 20 Jan' }])).toEqual([]);
+  });
+
+  it('takes a price, a percentage or a saving only from a fact that gives it as that', () => {
+    for (const wrong of ['75% off', '100% off a full boiler service', 'Save £75', '£75 off', 'Only £25', 'Now £25 for a full service']) {
+      expect([wrong, wrongAmounts(wrong, facts).length > 0 || pricesSwapped(wrong, offer())]).toEqual([wrong, true]);
+    }
+    for (const right of ['25% off', 'Save £25', 'That’s £25 less than the usual £100', 'Only £75', 'Now £25 off']) {
+      expect([right, wrongAmounts(right, facts), pricesSwapped(right, offer())]).toEqual([right, [], false]);
+    }
+    const dear = offer({ price: '1200', usualPrice: '1500' });
+    expect(pricesSwapped('Was £1,200, now £1,500', dear)).toBe(true);
+    expect(pricesSwapped('Was £1,500, now £1,200', dear)).toBe(false);
+    expect(wrongAmounts('Was £1,500, now £1,200', factsOf(dear))).toEqual([]);
+  });
+
   it('knows the old price from the new one', () => {
     expect(pricesSwapped('Now £75, usually £100.', offer())).toBe(false);
     expect(pricesSwapped('Was £75, now £100.', offer())).toBe(true);
     expect(pricesSwapped('Just £100 for a full service', offer())).toBe(true);
+    expect(pricesSwapped('Book before Sunday 31 January for £75', offer())).toBe(false);
   });
 
   it('doesn’t rush people unless the owner said so', () => {
@@ -212,6 +265,8 @@ describe('what a piece may say', () => {
     expect(falseHurry('Last chance: it ends on Sunday 31 January', facts)).toEqual(['Last chance']);
     expect(falseHurry('Last chance: it ends on Sunday 31 January', facts, true)).toEqual([]);
     expect(falseHurry('Limited places', factsOf(event({ details: 'Limited places, book by phone' })))).toEqual([]);
+    expect(falseHurry('It takes only a few minutes. Stop running out of hot water, and never again wait in for a plumber.', facts)).toEqual([]);
+    expect(falseHurry('We’re running out of spaces', facts)).toEqual(['running out']);
   });
 });
 
@@ -251,6 +306,8 @@ describe('checking a campaign', () => {
   it.each([
     ['a price nobody gave', 'A full boiler service for £70 with a written report.', /not in the facts/],
     ['a wrong weekday', 'A full boiler service for £75 until Saturday 31 January.', /wrong date/],
+    ['the wrong last weekday', 'A full boiler service for £75. It ends Saturday.', /wrong weekday/],
+    ['a price as a percentage', 'Get 75% off a full boiler service.', /price not in the facts/],
     ['prices the wrong way round', 'A full boiler service was £75 and is now £100.', /prices swapped/],
     ['hurry', 'Hurry, a full boiler service is £75 at the moment.', /hurry/],
     ['a last call too early', 'Last chance for a full boiler service at £75.', /hurry/],
@@ -279,6 +336,10 @@ describe('checking a campaign', () => {
     const post = (text: string) => check({ posts: [{ moment: 0, theme: '', captions: [{ platform: 'facebook', text }] }] }, b).posts;
     expect(post('Bleed your own radiators evening. Doors open at 6pm.')).toEqual([]);
     expect(post('Bleed your own radiators evening, Thursday 28 January. Doors open at 6pm.')).toHaveLength(1);
+    const weekend = event({ headline: 'Open studio weekend', endsOn: '2027-01-31' });
+    for (const text of ['Open studio weekend. The last day is Sunday 31 January.', 'Open studio weekend, 28 to 31 January. Come and look round.']) {
+      expect(check({ posts: [{ moment: 0, theme: '', captions: [{ platform: 'facebook', text }] }] }, weekend).posts).toHaveLength(1);
+    }
   });
 
   it('leaves out Google lines that Google would turn down, and the whole advert when too few are left', () => {
@@ -300,6 +361,8 @@ describe('checking a campaign', () => {
 
   it('leaves out a Meta advert that hints at something personal', () => {
     expect(check(goodRaw({ meta: { texts: ['Are you in debt? A full boiler service is £75.'], headline: 'Boiler service for £75' } })).pieces.meta).toBeNull();
+    const since = offer({ details: 'We have looked after heating in Exampleford for over 20 years.' });
+    expect(check({ meta: { texts: ['We have looked after your heating for over 20 years.'], headline: 'Boiler service for £75' } }, since).pieces.meta).not.toBeNull();
   });
 
   it('survives an empty or odd answer', () => {
@@ -445,6 +508,9 @@ describe('the campaign service', () => {
     expect(body.drafts).toHaveLength(2);
     expect(body.drafts[0]).toMatchObject({ platform: 'facebook', graphicLayout: 'statement', scheduledFor: new Date('2027-01-11T14:30:00Z') });
     expect((body.drafts[0].facts as { field: string }[]).every((f) => f.field === 'campaign')).toBe(true);
+    expect(body.drafts[0].facts).toContainEqual({
+      id: 'campaign.smallPrint', field: 'campaign', value: 'Offer ends Sunday 31 January. Gas boilers in Exampleford only.',
+    });
   });
 
   it('says so when nothing it wrote was safe, and still logs the cost', async () => {

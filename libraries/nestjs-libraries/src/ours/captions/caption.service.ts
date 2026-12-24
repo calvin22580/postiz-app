@@ -89,7 +89,7 @@ import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/pe
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
-import { CAMPAIGN_FIELD } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
+import { CAMPAIGN_FIELD, SMALL_PRINT_ID } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
@@ -107,7 +107,7 @@ const STALE_AFTER_MS = 10 * 60 * 1000;
 const weekAttempt = (week: Pick<StoredCaptionWeek, 'id' | 'startedAt'>) =>
   `${week.id}:${week.startedAt.getTime()}`;
 const WRITING_ERROR = 'Something went wrong while writing your captions. Please try again.';
-const BUSINESS_SWITCHED =
+export const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
@@ -213,7 +213,15 @@ const storedFact = (f: CaptionFact) => ({
 
 // What the owner told us about the campaign a post belongs to, if any
 const campaignFacts = (facts: unknown) =>
-  ((facts || []) as { field: string; value: string }[]).filter((f) => f.field === CAMPAIGN_FIELD);
+  ((facts || []) as { id?: string; field: string; value: string }[]).filter((f) => f.field === CAMPAIGN_FIELD);
+
+// An offer's last day and conditions, when the post's words no longer have
+// them as they were: the owner is asked to check, nothing is put back.
+const missingSmallPrint = (d: Pick<StoredCaptionDraft, 'text' | 'facts'>) => {
+  const print = campaignFacts(d.facts).find((f) => f.id === SMALL_PRINT_ID)?.value;
+  const same = (s: string) => s.replace(/\s+/g, ' ').toLowerCase();
+  return print && !same(d.text).includes(same(print)) ? print : null;
+};
 
 // Content engine E1: which post a signal is about.
 const signalTarget = (d: Pick<StoredCaptionDraft, 'id' | 'weekId' | 'platform' | 'theme'>) => ({
@@ -1399,6 +1407,7 @@ export class CaptionService {
                 [...profileFacts, ...campaignFacts(d.facts)]
               )
             : [],
+        missingSmallPrint: missingSmallPrint(d),
         graphic: {
           choice: photoOf(d) ? 'photo' : d.graphicLayout || 'auto',
           layout: drawnLayout(d),

@@ -24,10 +24,11 @@ export const DETAILS_MAX = 600;
 export const CONDITIONS_MAX = 160;
 export const PRICE_MAX = 12;
 export const LINK_MAX = 300;
-// a campaign longer than this is several campaigns
-export const LONGEST_DAYS = 60;
+// a campaign longer than this is several campaigns, and what started longer
+// ago than this isn't new
+const LONGEST_DAYS = 60;
 // how far ahead a campaign can be planned
-export const FURTHEST_DAYS = 180;
+const FURTHEST_DAYS = 180;
 
 // What the owner told us, as they typed it. Dates are calendar dates
 // (YYYY-MM-DD) in the organisation's time zone.
@@ -52,6 +53,8 @@ export interface CampaignBrief {
 // The owner's words are facts for this campaign: their own claims about their
 // own business, like the news they give for a blog post.
 export const CAMPAIGN_FIELD = 'campaign';
+// the fact on a campaign's post that holds the small print it went out with
+export const SMALL_PRINT_ID = 'campaign.smallPrint';
 export type CampaignFact = Omit<CaptionFact, 'field'> & {
   field: CaptionFact['field'] | typeof CAMPAIGN_FIELD;
 };
@@ -81,13 +84,20 @@ const saving = (price: string, usual: string) => {
   return `The customer saves ${money((pence / 100).toFixed(2))}${Number.isInteger(percent) ? `, which is ${percent}% off` : ''}.`;
 };
 
-// Something is an offer when the owner says so, or when it costs less than
-// usual: both come with a last day and small print.
-export const isOffer = (b: Pick<CampaignBrief, 'kind' | 'usualPrice'>) => b.kind === 'offer' || !!b.usualPrice;
+// Money off, in the owner's own words: "20% off haircuts on weekdays"
+const MONEY_OFF =
+  /\d\s?(?:%|per ?cent)\s+(?:off|less|discount)|[£$€]\s?\d[\d.,]*\s+(?:off|less)\b|\bhalf[- ]price\b|\bdiscount(?:s|ed)?\b|\b(?:two|three|2|3) for (?:one|two|1|2)\b|\bbuy (?:one|two|1|2)\b|\bon (?:sale|offer)\b|\bspecial offer\b/i;
+
+// Something is an offer when the owner says so, when it costs less than usual
+// or when they describe money off: all come with a last day and small print.
+// An event has a price, not a price cut.
+export const isOffer = (b: Pick<CampaignBrief, 'kind' | 'usualPrice' | 'headline' | 'details' | 'conditions'>) =>
+  b.kind === 'offer' ||
+  (b.kind !== 'event' && (!!b.usualPrice || [b.headline, b.details, b.conditions].some((s) => s && MONEY_OFF.test(s))));
 
 // The first fact is the campaign itself. Its label goes above it on the
 // posts' graphics, so a picture of an offer always shows its last day.
-export const campaignLabel = (b: CampaignBrief) => {
+const campaignLabel = (b: CampaignBrief) => {
   if (isOffer(b) && b.endsOn) return `Until ${dayInWords(b.endsOn)}`;
   if (b.kind === 'new') return 'New';
   return b.endsOn && b.endsOn !== b.startsOn
@@ -95,14 +105,20 @@ export const campaignLabel = (b: CampaignBrief) => {
     : dayInWords(b.startsOn);
 };
 
-export const factsFromBrief = (b: CampaignBrief): CampaignFact[] => {
+// `from`: the day it is written (YYYY-MM-DD). Its posts go out later, so what
+// started by then is said as already on, never as a day still to come.
+export const factsFromBrief = (b: CampaignBrief, from: string): CampaignFact[] => {
+  const begun = b.startsOn <= from && b.endsOn !== b.startsOn;
+  const last = b.endsOn ? `, and the last day is ${dayInWords(b.endsOn)}` : '';
   const one = !b.endsOn || b.endsOn === b.startsOn;
   const values = [
     ...(b.details || '').split('\n').map((l) => l.trim()).filter(Boolean),
     b.price ? `Price: ${money(b.price)}.` : '',
     b.price && b.usualPrice ? `Usual price: ${money(b.usualPrice)}. ${saving(b.price, b.usualPrice)}` : '',
     isOffer(b) ? 'This is a special offer.' : '',
-    b.kind === 'event'
+    begun
+      ? `It has already started${last}.`
+      : b.kind === 'event'
       ? one
         ? `It happens on ${dayInWords(b.startsOn)}.`
         : `It runs from ${dayInWords(b.startsOn)} to ${dayInWords(b.endsOn!)}.`
@@ -118,7 +134,7 @@ export const factsFromBrief = (b: CampaignBrief): CampaignFact[] => {
   ];
 };
 
-const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+export const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
 // UK advertising rules (CAP Code 8.17 and 8.18): an offer's advert says when
 // it ends and gives the conditions that matter, and where space is short it
@@ -126,10 +142,11 @@ const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim(
 // word, and added to every piece, so no piece can go out without it.
 // `room`: the most characters it may take.
 export const smallPrint = (b: CampaignBrief, room = 400): string => {
-  const ends = isOffer(b) && b.endsOn ? `Offer ends ${dayInWords(b.endsOn)}.` : '';
+  const ends =
+    b.endsOn && b.kind !== 'event' ? `${isOffer(b) ? 'Offer ends' : 'Until'} ${dayInWords(b.endsOn)}.` : '';
   const terms = b.conditions?.trim() ? sentence(b.conditions) : '';
   const full = [ends, terms].filter(Boolean).join(' ');
-  if (full.length <= room) return full;
+  if (full.length <= room || !terms) return full;
   return [ends, 'Terms apply, ask us for details.'].filter(Boolean).join(' ');
 };
 
@@ -197,7 +214,14 @@ const PRICE = /^\d{1,6}(?:\.\d{2})?$/;
 // Prices people see include VAT (CAP Code 3.18)
 const BEFORE_VAT = /(?:\+|\bplus|\bex(?:cl(?:uding|usive of|\.)?)?\.?|\bbefore|\bwithout)\s*v\.?a\.?t\b/i;
 
-const clean = (s: string | undefined) => (s || '').replace(/\r\n?/g, '\n').replace(/[<>]/g, '').trim();
+// "<10 years old" in the conditions still has to mean the same without the sign
+const clean = (s: string | undefined) =>
+  (s || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/<\s*(?=[£$€]?\d)/g, 'under ')
+    .replace(/>\s*(?=[£$€]?\d)/g, 'over ')
+    .replace(/[<>]/g, '')
+    .trim();
 
 // The form as sent, tidied. Empty answers are left out.
 export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
@@ -220,7 +244,7 @@ export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
   };
 };
 
-export const validLink = (link: string) => {
+const validLink = (link: string) => {
   try {
     const url = new URL(link);
     return /^https?:$/.test(url.protocol) && !url.username && !url.password && /\.[a-z]{2,}$/i.test(url.hostname);
@@ -252,6 +276,9 @@ export const briefProblem = (b: CampaignBrief, tz: string, now: Date = new Date(
   if ((b.endsOn || (b.kind === 'event' ? b.startsOn : todayIs)) < todayIs) return 'That’s already over. Check the dates.';
   if (b.endsOn && days(later(b.startsOn, todayIs), b.endsOn) > LONGEST_DAYS) {
     return `Keep it to ${LONGEST_DAYS} days or fewer. You can promote it again afterwards.`;
+  }
+  if (b.kind === 'new' && !b.endsOn && days(b.startsOn, todayIs) > LONGEST_DAYS) {
+    return 'That started a while ago. Pick the day it became new, within the last two months.';
   }
   if (days(todayIs, b.startsOn) > FURTHEST_DAYS) return 'That’s more than six months away. Come back nearer the time.';
   if (b.link && !validLink(b.link)) return 'Check the web address. It should look like www.yourbusiness.co.uk/offer.';

@@ -100,17 +100,14 @@ const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checkin
 
 // OURS (2026-12-15): override the global !important outline reset only
 // inside this scroller. Leave a gap around filled buttons in both themes.
-// `foot`: the height of a bar that stays at the bottom of the screen, so a
-// focused control never ends up behind it.
-export const Shell: FC<{ children: React.ReactNode; foot?: number }> = ({ children, foot = 0 }) => (
+export const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
-    style={foot ? { paddingBottom: foot, scrollPaddingBottom: foot } : undefined}
     onFocus={({ target, currentTarget }) => {
       // The browser can scroll just the control into view, clipping its outline.
       if (target.tabIndex < 0 || !target.matches(':focus-visible')) return;
       const control = target.getBoundingClientRect();
       const page = currentTarget.getBoundingClientRect();
-      if (control.top < Math.max(page.top, 0) + 6 || control.bottom > Math.min(page.bottom, window.innerHeight) - 6 - foot) {
+      if (control.top < Math.max(page.top, 0) + 6 || control.bottom > Math.min(page.bottom, window.innerHeight) - 6) {
         target.scrollIntoView?.({ block: 'center' });
       }
     }}
@@ -662,7 +659,7 @@ export const ApproveAll: FC<{
   const names = Array.from(
     new Set([...targets.filter((d) => d.real), ...targets.filter((d) => !d.real)].map((d) => d.channelName))
   );
-  const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0).length;
+  const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0 || caption.missingSmallPrint).length;
   const { progress } = batch;
 
   const run = async () => {
@@ -1029,7 +1026,7 @@ const WeekList: FC<{
   week: CaptionWeek;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: Batch;
-  // a change on one post (QA R13-001), or the brand kit (review P1 #3):
+  // a change on one post (QA R13-001), the brand kit (review P1 #3) or a photo:
   // never swaps the posts for an error, so no typed words are lost
   onCardChanged: () => Promise<unknown>;
   typedOpen: { current: number };

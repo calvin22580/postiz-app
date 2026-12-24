@@ -1408,6 +1408,27 @@ describe('CaptionService review', () => {
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
   });
 
+  it('points out a campaign post whose last day or conditions the owner took out, and won’t rewrite it', async () => {
+    const { service, repo } = makeService();
+    const print = 'Offer ends Sunday 31 January. Weekdays only.';
+    const facts = [
+      { id: 'campaign.0', field: 'campaign', value: 'Afternoon tea for £18', label: 'Until Sunday 31 January' },
+      { id: 'campaign.smallPrint', field: 'campaign', value: print },
+    ];
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', errorMessage: null, writer: 'demo', droppedCount: 0, startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([
+      draft({ id: 'whole', text: `Afternoon tea for £18.\n\nOffer ends Sunday 31 January.\nWeekdays only.`, facts, editedAt: new Date() }),
+      draft({ id: 'cut', text: 'Afternoon tea for £18.', facts, editedAt: new Date() }),
+      draft({ id: 'weekly', text: 'Fresh bread' }),
+    ] as never);
+    const { week } = await service.getWeek('org-1');
+    expect(week!.captions.map((c) => c.missingSmallPrint)).toEqual([null, print, null]);
+    // what the owner told us about the campaign counts as known
+    expect(week!.captions[1].notInProfile).toEqual([]);
+    repo.getDraft.mockResolvedValue(draft({ facts }) as never);
+    await expect(service.rewrite('org-1', 'd1', 'Shorter')).rejects.toMatchObject({ status: 400 });
+  });
+
   it('shows no rewrites whenever a supervised budget blocks the action', async () => {
     const { service, repo } = makeService();
     repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY' } as never);

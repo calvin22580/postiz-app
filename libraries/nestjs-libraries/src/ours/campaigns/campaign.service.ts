@@ -17,7 +17,7 @@ import {
   hasEnoughToWrite,
   toneFromProfile,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { CaptionService } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { BUSINESS_SWITCHED, CaptionService } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import {
   CaptionWriterError,
   CaptionWriterWithUsageError,
@@ -30,17 +30,21 @@ import {
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
 import {
   briefProblem,
+  CAMPAIGN_FIELD,
   CampaignBrief,
   campaignCurrency,
   campaignMoments,
   campaignPostTime,
   cleanBrief,
   factsFromBrief,
+  SMALL_PRINT_ID,
   taggedLink,
+  today,
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import {
   CampaignPieces,
   checkCampaign,
+  printFor,
   roomFor,
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.checks';
 import { CampaignWriter } from '@gitroom/nestjs-libraries/ours/campaigns/writers/campaign.writer';
@@ -56,8 +60,7 @@ const TRIES_EACH = 3;
 // the campaigns the screen lists
 const SHOWN = 12;
 const WRITING_ERROR = 'Something went wrong while writing your campaign. Please try again.';
-const BUSINESS_SWITCHED =
-  'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
+const TOO_LONG = 'Writing your campaign took too long. Please try again.';
 
 export const campaignsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_CAMPAIGNS === 'true';
 
@@ -100,6 +103,7 @@ export class CampaignService {
 
   async overview(orgId: string) {
     this.assertOn();
+    await this.failStale(orgId);
     const [{ profile }, campaigns, used] = await Promise.all([
       this._businessProfileService.getProfile(orgId),
       this._campaignRepository.latest(orgId, SHOWN),
@@ -114,7 +118,6 @@ export class CampaignService {
       limit: campaignLimit(),
       left: Math.max(0, campaignLimit() - used.written),
       currency: campaignCurrency(),
-      timezone: captionTimezone(),
       campaigns: campaigns.map((c) => ({
         id: c.id,
         status: c.status,
@@ -136,7 +139,7 @@ export class CampaignService {
     this.assertOn();
     let campaign = await this.find(orgId, id);
     if (this.isStale(campaign)) {
-      await this._campaignRepository.fail(orgId, id, 'Writing your campaign took too long. Please try again.');
+      await this._campaignRepository.fail(orgId, id, TOO_LONG);
       campaign = await this.find(orgId, id);
     }
     const brief = this.briefOf(campaign);
@@ -190,6 +193,15 @@ export class CampaignService {
     return c.status === OursCampaignStatus.WRITING && Date.now() - c.startedAt.getTime() > STALE_AFTER_MS;
   }
 
+  // one left behind by a restart would hold the next one up for good. Only
+  // the newest can still be being written.
+  private async failStale(orgId: string) {
+    const [latest] = await this._campaignRepository.latest(orgId, 1);
+    if (latest && this.isStale(latest)) {
+      await this._campaignRepository.fail(orgId, latest.id, TOO_LONG);
+    }
+  }
+
   async start(orgId: string, shownOrgId: string, input: CampaignBrief) {
     this.assertOn();
     if (shownOrgId !== orgId) {
@@ -211,13 +223,15 @@ export class CampaignService {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
     await this._planService.assertActive(orgId);
-    // one left behind by a restart would hold the next one up for good
-    const [latest] = await this._campaignRepository.latest(orgId, 1);
-    if (latest && this.isStale(latest)) {
-      await this._campaignRepository.fail(orgId, latest.id, 'Writing your campaign took too long. Please try again.');
-    }
+    await this.failStale(orgId);
     const used = await this.used(orgId);
-    if (used.written >= campaignLimit() || used.tried >= campaignLimit() * TRIES_EACH) {
+    if (used.written < campaignLimit() && used.tried >= campaignLimit() * TRIES_EACH) {
+      throw new HttpException(
+        'We’ve tried many times and couldn’t write this. Please email support and we’ll look at it with you.',
+        400
+      );
+    }
+    if (used.written >= campaignLimit()) {
       throw new HttpException(
         `You’ve had ${campaignLimit()} campaigns in the last 30 days, which is as many as we can write for now. You can still approve and copy the ones you have.`,
         400
@@ -246,7 +260,7 @@ export class CampaignService {
     try {
       writer ??= createCampaignWriter();
       const brief = campaign.brief as unknown as CampaignBrief;
-      const own = factsFromBrief(brief);
+      const own = factsFromBrief(brief, today(campaign.timezone, campaign.startedAt));
       const facts = [...own, ...profileFacts];
       const moments = campaignMoments(brief, campaign.timezone, campaign.startedAt);
       const brandBrief = await this._brandMemoryService.brief(orgId);
@@ -286,7 +300,11 @@ export class CampaignService {
           scheduledFor: campaignPostTime(moments[p.moment].date, p.platform, campaign.timezone),
           theme: p.theme,
           text: p.text,
-          facts: own.map(({ id, field, value, label }) => ({ id, field, value, ...(label ? { label } : {}) })),
+          // with the small print last, so an edit that takes it out is noticed
+          facts: [
+            ...own.map(({ id, field, value, label }) => ({ id, field, value, ...(label ? { label } : {}) })),
+            { id: SMALL_PRINT_ID, field: CAMPAIGN_FIELD, value: printFor(brief, p.platform) },
+          ].filter((f) => f.value),
           // both show the campaign itself with its last day, and take turns
           graphicLayout: p.moment % 2 ? 'card' : 'statement',
         })),

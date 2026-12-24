@@ -60,7 +60,7 @@ export const useCampaignsStatus = () => {
 const isOverview = (body: unknown): body is CampaignsOverview =>
   !!body && Array.isArray((body as CampaignsOverview).campaigns) && !!(body as CampaignsOverview).organizationId;
 
-const never = () => 0;
+const pollWriting = (data: CampaignsOverview) => (data.campaigns.some((c) => c.status === 'WRITING') ? 1500 : 0);
 
 export const useCampaigns = () =>
   usePostsToReview({
@@ -68,7 +68,7 @@ export const useCampaigns = () =>
     key: (orgId) => `ours-campaigns:${orgId}`,
     path: '/ours/campaigns',
     valid: isOverview,
-    pollEvery: never,
+    pollEvery: pollWriting,
   });
 
 const isCampaignResponse = (body: unknown): body is CampaignResponse =>

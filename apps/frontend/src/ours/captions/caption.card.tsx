@@ -331,8 +331,9 @@ export const CaptionCard: FC<{
   // compact grid it sits below the platform. When the card has less room
   // in text units, wrap the action below the labels and reserve space for
   // “Copied.” even while empty. Refusal instructions get their own row.
+  const toCheck = caption.notInProfile.length > 0 || !!caption.missingSmallPrint;
   const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
-  const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
+  const headerCopy = manualDraft && mode === 'view' && !toCheck;
   const manualFallback = copyShown?.outcome === 'manual';
   const copyStatus = (
     <p
@@ -536,7 +537,7 @@ export const CaptionCard: FC<{
         )}
       </div>
       {manualDraft ? (
-        caption.notInProfile.length === 0 && manualCopy
+        !toCheck && manualCopy
       ) : (
         <span
           data-testid="caption-status"
@@ -747,7 +748,16 @@ export const CaptionCard: FC<{
               That’s fine if it’s true.
             </div>
           )}
-          {caption.notInProfile.length > 0 && manualCopy && (
+          {caption.missingSmallPrint && mode === 'view' && !approved && (
+            <div
+              data-testid="caption-small-print-note"
+              className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+            >
+              {manualOnly ? 'Check before sharing:' : 'Check before approving:'} this post no longer says “
+              {caption.missingSmallPrint}” Advertising rules ask for the last day and any conditions.
+            </div>
+          )}
+          {toCheck && manualCopy && (
             <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
           )}
         </div>

@@ -1,8 +1,8 @@
 // OURS: what goes on a post's graphic. A small set of fixed layouts, sized for
 // each platform, coloured with the business's own brand colour. Every word on
 // a graphic is either a fixed label ("Our services") or a fact from the
-// business profile, copied as it is: graphics never say anything the profile
-// doesn't.
+// business profile, copied as it is, or, on a campaign's post, what the owner
+// told us about it: graphics never say anything else.
 import { CaptionPlatform } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { CAMPAIGN_FIELD } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import {

@@ -11,7 +11,7 @@ import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours
 import { CampaignForm } from '@gitroom/frontend/ours/campaigns/campaign.form';
 import { CampaignsOverview, CampaignStatus, useCampaigns, useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 
-export const DEMO_NOTE = 'No AI service is connected here, so this is written from fixed templates. It shows how it works, not how it would read.';
+export const DEMO_NOTE = 'Demo mode: no AI service is connected, so this is written from fixed templates. It shows how it works, not how it would read.';
 
 // calendar dates (YYYY-MM-DD), not instants
 export const datesOf = ({ startsOn, endsOn }: { startsOn: string; endsOn?: string }) => {
@@ -19,8 +19,8 @@ export const datesOf = ({ startsOn, endsOn }: { startsOn: string; endsOn?: strin
   return endsOn && endsOn !== startsOn ? `${day(startsOn)} to ${day(endsOn)}` : day(startsOn);
 };
 
-// The states both screens share, or null when the page can show its own.
-export const CampaignsOff: FC<{ error?: Error; loading: boolean; off: boolean; retry: () => void }> = ({ error, loading, off, retry }) => {
+// The states both screens share while there is nothing of their own to show.
+export const CampaignsState: FC<{ error?: Error; loading: boolean; off: boolean; retry: () => void }> = ({ error, loading, off, retry }) => {
   if (off) {
     return (
       <Shell>
@@ -88,9 +88,10 @@ const CampaignList: FC<{ campaigns: CampaignsOverview['campaigns'] }> = ({ campa
 export const CampaignsPage: FC = () => {
   const status = useCampaignsStatus();
   const { data, error, isLoading, mutate, markSwitched } = useCampaigns();
-  if (status.data?.on === false || !data || error) {
+  // a failed read keeps the page, so no typed answers are lost
+  if (status.data?.on === false || !data || error instanceof BusinessSwitchedError) {
     return (
-      <CampaignsOff
+      <CampaignsState
         off={status.data?.on === false}
         error={error}
         loading={isLoading || (!data && !error)}

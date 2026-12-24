@@ -17,7 +17,7 @@ import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { CampaignForm } from '@gitroom/frontend/ours/campaigns/campaign.form';
 import { EmailPiece, GooglePiece, MetaPiece, WebsitePiece } from '@gitroom/frontend/ours/campaigns/campaign.pieces';
-import { CampaignsOff, datesOf, DEMO_NOTE } from '@gitroom/frontend/ours/campaigns/campaigns.page';
+import { CampaignsState, datesOf, DEMO_NOTE } from '@gitroom/frontend/ours/campaigns/campaigns.page';
 import { type Campaign, useCampaign, useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 import { money } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 
@@ -53,8 +53,8 @@ const CampaignPosts: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           {waiting.length
             ? `${waiting.length} of ${week.captions.length} ${week.captions.length === 1 ? 'post is' : 'posts are'} waiting for your yes. Nothing is posted until you approve it.`
-            : `${approvedCount} of ${week.captions.length} posts approved.`}
-          {droppedCount > 0 && ` We left out ${droppedCount} more that said something you hadn’t told us or broke an advertising rule.`}
+            : `${approvedCount} of ${week.captions.length} ${week.captions.length === 1 ? 'post' : 'posts'} approved.`}
+          {droppedCount > 0 && ` We left out ${droppedCount} more, because of something you hadn’t told us, an advertising rule or a platform’s own limits.`}
         </p>
       </div>
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
@@ -134,7 +134,7 @@ export const CampaignPage: FC<{ id: string }> = ({ id }) => {
 
   if (status.data?.on === false || !campaign || !org || error) {
     return (
-      <CampaignsOff
+      <CampaignsState
         off={status.data?.on === false}
         error={error}
         loading={isLoading || (!campaign && !error)}

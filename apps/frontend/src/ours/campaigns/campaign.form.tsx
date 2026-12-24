@@ -117,6 +117,7 @@ export const CampaignForm: FC<{
     sending.current = true;
     setBusy(true);
     setError(null);
+    let started = false;
     try {
       const res = await fetch('/ours/campaigns', {
         method: 'POST',
@@ -127,6 +128,7 @@ export const CampaignForm: FC<{
         return setError((await readError(res)) || 'We couldn’t start writing your campaign. Please try again.');
       }
       const { id } = await res.json();
+      started = true;
       void mutate(`ours-campaigns:${organizationId}`);
       router.push(`/promote/${id}`);
     } catch {
@@ -134,8 +136,11 @@ export const CampaignForm: FC<{
       void mutate(`ours-campaigns:${organizationId}`);
       setError('We couldn’t confirm that your campaign started. If it isn’t in your list on the Promote screen, try again.');
     } finally {
-      sending.current = false;
-      setBusy(false);
+      // once started, busy until its own page opens
+      if (!started) {
+        sending.current = false;
+        setBusy(false);
+      }
     }
   };
 
