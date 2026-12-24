@@ -273,3 +273,25 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .searches td:nth-child(2){grid-area:1/2/5/3}
   .searches td:nth-child(2)::before{content:none}
 }
+
+/* safe zones, and the checker that lays them over a visitor's picture */
+.zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;color:#fff}
+.zones img{width:100%;height:auto;border-radius:16px;background:#fff}
+.zones p{margin-top:12px}
+.zones b{display:block;font-size:20px;font-weight:600}
+.checker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:32px;align-items:start}
+.split .checker p{margin:0;color:var(--k-ink)}
+.checker .controls{display:grid;gap:26px}
+.checker .controls[hidden]{display:none}
+.checker :is(p>label,legend){display:block;margin-bottom:8px;padding:0;font-weight:600}
+.checker input[type=file]{width:100%;font:inherit;font-size:16px}
+.checker ::file-selector-button{min-height:48px;margin-right:14px;padding:0 20px;border:0;border-radius:12px;background:var(--k-ink);font:inherit;font-weight:600;color:#fff;cursor:pointer}
+.checker fieldset{margin:0;padding:0;border:0}
+.checker fieldset label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.checker input[type=radio]{width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.stage{position:relative;aspect-ratio:9/16;border-radius:20px;overflow:hidden;background:#fff}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media (max-width:640px){
+  .checker{grid-template-columns:minmax(0,1fr)}
+  .stage{width:min(100%,300px);margin:0 auto}
+}

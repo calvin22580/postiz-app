@@ -30,7 +30,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the page doesn't jump.
 - **Two parts.** The site can go live before anyone can sign up. `public/` holds
   that first part: every page says accounts are by invitation, and the price, the
-  trial and the three comparison guides are left out. The second part goes live
+  trial and the four comparison guides are left out. The second part goes live
   at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
   in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
   `ours/site/public` to a folder of its own and run
@@ -274,18 +274,25 @@ live in `pages/basics.mjs` (the first three) and `pages/howtos.mjs`.
   figures and never as a download of them: our supplier's terms don't allow
   its data to be passed on. The trade guides quote the same searches, so
   keep the two in step.
-- **How to see your scheduled posts** and **How to set up a Facebook Page**:
-  Meta's menus again, so check the steps every few months.
+- **How to see your scheduled posts**, **How to set up a Facebook Page** and the
+  three in `pages/facebook.mjs` (linking Instagram, who has access, changing the
+  name or deleting a Page): Meta's menus again, so check the steps every few
+  months. `facebook.com/help` doesn't let robots read it, so these rest on named
+  guides that say when they checked it.
 - **Instagram and Facebook picture sizes**: the free templates are drawn by
   `render-size-templates.mjs`. Run it by hand when a size changes, the same way
-  as the share cards.
+  as the share cards. **Instagram safe zones** uses the same templates, one more
+  for adverts and `public/safe-zone.js`, which lays them over a visitor's own
+  picture in the browser and never uploads it. Meta publishes figures for
+  adverts only.
 
-Update `BASICS_CHECKED` or `HOWTOS_CHECKED`, and `lastModified()`, when the
+Update `BASICS_CHECKED`, `HOWTOS_CHECKED` or `FACEBOOK_CHECKED`, and `lastModified()`, when the
 facts are checked again.
 
-Three comparison guides sit beside them (words in `pages/compare.mjs`,
-22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
-and what social media management costs in the UK. Pound prices are worked out
+Four comparison guides sit beside them (words in `pages/compare.mjs`): free
+schedulers, Hootsuite and Buffer alternatives with UK prices, what social media
+management costs in the UK, and what AI tools that write posts cost
+(`AI_TOOLS_CHECKED`; it says plainly that Kanosena doesn't write them). Pound prices are worked out
 from each list price and HMRC's monthly rate at the top of the file. Every claim
 about another company needs a source on its page. Check them all every three
 months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never

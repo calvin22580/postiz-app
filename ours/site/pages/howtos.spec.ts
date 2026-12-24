@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { FIND_PATH, PAGE_PATH, SEARCHES_PATH, SIZES_PATH, howtos, templates } from './howtos.mjs';
+import { ACCESS_PATH, LINK_PATH, NAME_PATH, facebookGuides } from './facebook.mjs';
+import { FIND_PATH, PAGE_PATH, SAFE_PATH, SEARCHES_PATH, SIZES_PATH, advert, howtos, templates } from './howtos.mjs';
 import { searches } from './searches.mjs';
 import { site } from './site';
 import { trades } from './trades.mjs';
@@ -13,7 +14,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 const rows = searches.flatMap((group) => group.rows);
 
-it.each(howtos.map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
+it.each([...howtos, ...facebookGuides].map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
   const page = html(path);
   const url = 'https://kanosena.com' + path;
   const graph = (doc: Document) => JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'];
@@ -71,14 +72,30 @@ it('says in words what the figures say', () => {
 
 it('offers templates in the sizes it names', () => {
   const page = html(SIZES_PATH);
-  for (const { file, width, height } of templates) {
+  for (const { file, width, height } of [...templates, advert]) {
     const png = readFileSync(join(root, SIZES_PATH, file));
     expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([width, height]);
-    expect(page.querySelector(`a[download][href="${SIZES_PATH}${file}"]`), file).toBeTruthy();
+    if (file !== advert.file) expect(page.querySelector(`a[download][href="${SIZES_PATH}${file}"]`), file).toBeTruthy();
   }
 });
 
+it('gives the safe zones for an advert that Meta’s percentages come to', () => {
+  const text = html(SAFE_PATH).querySelector('main')!.textContent!;
+  const pixels = [advert.height * 0.14, advert.height * 0.35, advert.width * 0.06].map(Math.ceil);
+  expect([advert.top, advert.bottom, advert.side]).toEqual(pixels);
+  expect(text).toContain(`On 1080 × 1920 that’s ${pixels[0]}, ${pixels[1]} and ${pixels[2]} pixels.`);
+  expect(html(SAFE_PATH).querySelectorAll('.stage [data-zone]:not([hidden])')).toHaveLength(1);
+  for (const file of [templates[0].file, advert.file]) expect(html(SAFE_PATH).querySelector(`a[download][href="${SIZES_PATH}${file}"]`), file).toBeTruthy();
+});
+
+it('checks a picture without sending it anywhere', () => {
+  const script = read('safe-zone.js');
+  expect(script).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|cookie/);
+  expect(html(SAFE_PATH).querySelector('script[src="/safe-zone.js"]')).toBeTruthy();
+});
+
 it('links the how-to guides to each other', () => {
+  for (const path of [LINK_PATH, NAME_PATH]) expect(html(path).querySelector(`main a[href^="${ACCESS_PATH}"]`), path).toBeTruthy();
   expect(html('/guides/schedule-facebook-and-instagram-posts/').querySelector(`main a[href="${FIND_PATH}"]`)).toBeTruthy();
   expect(html(PAGE_PATH).querySelector(`main a[href="${SIZES_PATH}"]`)).toBeTruthy();
 });

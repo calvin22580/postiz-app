@@ -1,6 +1,7 @@
-// OURS (2026-12-24): four more free guides under /guides/: when people search
-// for each trade, how to find a scheduled post, picture sizes (with templates
-// drawn by ours/site/render-size-templates.mjs) and setting up a Facebook Page.
+// OURS (2026-12-24): five more free guides under /guides/: when people search
+// for each trade, how to find a scheduled post, picture sizes and safe zones
+// (templates drawn by ours/site/render-size-templates.mjs) and setting up a
+// Facebook Page.
 // The rules at the top of basics.mjs apply here too. Checked on 24/12/2026.
 import { CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, BASICS_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
 import { SEARCHES_CHECKED, searches } from './searches.mjs';
@@ -9,6 +10,7 @@ export const HOWTOS_CHECKED = '24/12/2026';
 export const SEARCHES_PATH = BASICS_PATH + 'when-uk-customers-search/';
 export const FIND_PATH = BASICS_PATH + 'see-scheduled-posts/';
 export const SIZES_PATH = BASICS_PATH + 'instagram-and-facebook-image-sizes/';
+export const SAFE_PATH = BASICS_PATH + 'instagram-safe-zones/';
 export const PAGE_PATH = BASICS_PATH + 'set-up-a-facebook-page/';
 
 // Cards on the guides hub, after the ones in basics.mjs.
@@ -16,6 +18,7 @@ export const howtos = [
   { path: SEARCHES_PATH, name: 'When UK customers search for each trade', short: `The busy and quiet months for ${searches.flatMap((group) => group.rows).length} kinds of business, from four years of Google searches.` },
   { path: FIND_PATH, name: 'How to see your scheduled posts', short: 'Find, change or cancel a post waiting on Instagram or Facebook, and what to do if it’s missing.' },
   { path: SIZES_PATH, name: 'Instagram and Facebook picture sizes', short: 'The sizes that work, and free templates that show what gets covered or cropped.' },
+  { path: SAFE_PATH, name: 'Instagram safe zones for stories and reels', short: 'Which parts get covered, free templates, and a checker for your own picture.' },
   { path: PAGE_PATH, name: 'How to set up a Facebook Page', short: 'Step by step for a UK business, with the company details to add and who to give access.' },
 ];
 
@@ -258,6 +261,9 @@ export const templates = [
   { file: 'profile-picture-320x320.png', width: 320, height: 320, name: 'Profile picture', text: 'It’s cropped to a circle. Keep your logo well inside it, and leave out small words.' },
 ];
 
+// Meta's ads guide asks for the top 14%, bottom 35% and 6% at each side, rounded up here to whole pixels.
+export const advert = { file: 'story-and-reel-advert-1080x1920.png', width: 1080, height: 1920, top: 269, bottom: 672, side: 65 };
+
 function sizesPage(esc) {
   return {
     path: SIZES_PATH,
@@ -312,7 +318,7 @@ function sizesPage(esc) {
       <ul class="sizes">
         ${templates.map(({ file, width, height, name, text }) => `<li><img src="${SIZES_PATH}${file}" width="${width}" height="${height}" alt="Template for a ${name.toLowerCase()}, ${width} by ${height} pixels, with the parts to avoid shaded" loading="lazy"><h3>${esc(name)}</h3><p>${width} × ${height}. ${esc(text)}</p><p><a href="${SIZES_PATH}${file}" download>Download the ${esc(name.toLowerCase())} template</a></p></li>`).join('\n        ')}
       </ul>
-      <p class="fine">The guides we read don’t agree on how much of a story or reel gets covered. We left 250 pixels clear at the top and 340 at the bottom. A paid reel advert needs more room, about a third of the height at the bottom. Free to use, with no email address needed.</p>
+      <p class="fine">The guides we read don’t agree on how much of a story or reel gets covered. We left 250 pixels clear at the top and 340 at the bottom. Paid adverts need more room, so there’s a separate template in our guide to <a href="${SAFE_PATH}">Instagram safe zones</a>. You can check your own picture there too. All free to use, with no email address needed.</p>
     </div>
   </section>
 
@@ -364,6 +370,105 @@ function sizesPage(esc) {
     ['What size should an Instagram post be?', 'Use 1080 × 1350 pixels for most posts. It fills more of the screen than a square and works on Facebook too. Instagram accepts shapes from 1.91:1, which is wide, to 3:4, which is tall.'],
     ['What size is an Instagram story?', '1080 × 1920 pixels, the shape of a phone screen. Keep words away from the top 250 and the bottom 340, where Instagram puts your name and the reply box.'],
     ['What size is a Facebook cover photo?', '851 × 315 pixels loads fastest, saved as a JPG under 100 KB. The smallest Facebook accepts is 400 × 150.'],
+  ])}`,
+  };
+}
+
+function safePage(esc) {
+  const story = templates[0];
+  const layers = [
+    ['ordinary', 'An ordinary story or reel', story.file],
+    ['advert', 'A paid advert', advert.file],
+  ];
+  return {
+    path: SAFE_PATH,
+    name: 'Instagram safe zones for stories and reels',
+    title: 'Instagram safe zones for stories and reels, with templates',
+    description: 'How much of an Instagram story or reel gets covered, in pixels, with free templates and a checker that lays them over your own picture.',
+    heroContent: `${hero(esc, {
+      h1Html: 'Instagram <span class="hl">safe zones</span> for stories and reels',
+      lede: 'On a 1080 × 1920 picture, keep words, faces and logos out of the top 250 pixels and the bottom 340. For a paid advert, leave 269 at the top, 672 at the bottom and 65 at each side.',
+      ctas: `<a class="btn btn-butter" href="#check">Check your picture</a>
+        <a class="btn btn-ghost" href="#templates">Get the templates</a>`,
+      small: `Checked on ${HOWTOS_CHECKED}. Free, with no email address needed.`,
+    })}`,
+    panel: `<ul class="zones">
+        <li><img src="${SIZES_PATH}${story.file}" width="1080" height="1920" alt=""><p><b>Ordinary</b>Top 250, bottom 340</p></li>
+        <li><img src="${SIZES_PATH}${advert.file}" width="1080" height="1920" alt=""><p><b>Advert</b>Top 269, bottom 672, sides 65</p></li>
+      </ul>`,
+    body: `<section id="zones">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>The numbers <span class="hl">to use</span></h2>
+        <p>Instagram lays your name, the caption and the buttons over your picture. The safe zone is what’s left.</p>
+      </div>
+      ${table(esc, 'Instagram safe zones on a 1080 by 1920 picture', ['What you’re making', 'Top', 'Bottom', 'Each side', 'What covers it'], [
+        ['Story or reel', '250 pixels', '340 pixels', 'None set. Keep words off the edge', 'Your name at the top. The reply box, caption and buttons at the bottom'],
+        ['Paid story or reel', '14%, or 269 pixels', '35%, or 672 pixels', '6%, or 65 pixels', 'Your name and the word Ad at the top. The advert’s text and its button at the bottom'],
+        ['Reel on your profile grid', '240 pixels cropped', '240 pixels cropped', 'None', 'The grid shows the middle of the cover, 1080 × 1440'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [
+        ['Story adverts (Meta’s ads guide)', 'https://www.facebook.com/business/ads-guide/update/image/instagram-story'],
+        ['Safe zones in pixels (AdSap, November 2026)', 'https://adsap.ai/blog/instagram-reels-stories-safe-zones'],
+        ['Meta’s pages compared (Primores, November 2026)', 'https://primores.org/blog/meta-ads-safe-zones/'],
+        ['Instagram sizes (Buffer)', 'https://buffer.com/resources/instagram-image-size/'],
+      ])}. Meta only gives figures for adverts. The ones for ordinary stories and reels are a common rule of thumb, so leave a little more if you can.</p>
+    </div>
+  </section>
+
+  <section id="check" class="band butter">
+    <div class="wrap split">
+      <div><h2>Check your own picture</h2>
+        <p>Choose a story or a reel cover and see what would be covered. It stays on your device: nothing is uploaded or saved.</p></div>
+      <div class="checker">
+        <div class="controls" hidden>
+          <p><label for="picture">Your picture</label><input id="picture" type="file" accept="image/*"></p>
+          <fieldset><legend>Show the safe zone for</legend>
+            ${layers.map(([id, label], i) => `<label><input type="radio" name="zone" value="${id}"${i ? '' : ' checked'}> ${esc(label)}</label>`).join('\n            ')}
+          </fieldset>
+          <p id="shape" role="status"></p>
+        </div>
+        <div class="stage"><img id="yours" alt="" hidden>${layers.map(([id, label, file], i) => `<img data-zone="${id}" src="${SIZES_PATH}${file}" width="1080" height="1920" alt="Safe zone template for ${esc(label.toLowerCase())}"${i ? ' hidden' : ''}>`).join('')}</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="templates">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Free <span class="hl">templates</span></h2>
+        <p>See-through pictures, 1080 × 1920. They work in any design tool that lets you put one picture on top of another.</p>
+      </div>
+      ${steps(esc, [
+        ['Start with the right size', 'Make your design 1080 × 1920 pixels, then add the template and stretch it to fill the page.'],
+        ['Keep the template on top', 'Move words, faces, prices and logos into the clear part. A plain background can go right to the edges.'],
+        ['Delete it before you save', 'It’s only a guide. Then look at the finished story on your phone before you share it.'],
+      ])}
+      <p class="ctas">${layers.map(([id, , file], i) => `<a class="btn-line" href="${SIZES_PATH}${file}" download>${i ? 'Advert template' : 'Story and reel template'}</a>`).join(' ')}</p>
+      <p class="guide-link">Making a post for the feed? Get the template for that and every other size in our <a href="${SIZES_PATH}">guide to picture sizes</a>.</p>
+    </div>
+  </section>
+
+  <section id="mistakes">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What gets <span class="hl">lost most often</span></h2>
+        <p>Usually the one thing you wanted people to read.</p>
+      </div>
+      <ul class="helps">
+        <li><b>The date or price at the bottom</b><span>It sits under the caption or the reply box. Put it in the middle third.</span></li>
+        <li><b>Your logo in the top corner</b><span>Instagram already shows your name and picture there, so you can leave it out.</span></li>
+        <li><b>Words down the right side of a reel</b><span>The like, comment and share buttons run up that side near the bottom.</span></li>
+        <li><b>A title that’s cut off on your profile</b><span>The grid crops the cover. Keep the title inside the middle 1080 × 1440.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  ${faq(esc, [
+    ['What is the safe zone for an Instagram story?', 'On a 1080 × 1920 picture, keep words and faces out of the top 250 pixels and the bottom 340. That leaves 1330 pixels in the middle.'],
+    ['Is the safe zone different for reels?', 'We use the same one for both. On a reel, keep words away from the right side near the bottom as well, because the buttons sit there.'],
+    ['What is the safe zone for an Instagram advert?', 'Meta’s ads guide says to leave about 14% at the top, 35% at the bottom and 6% at each side. On 1080 × 1920 that’s 269, 672 and 65 pixels.'],
+    ['Do these work for Facebook stories and reels?', 'The advert figures for Facebook reels are the same. For Facebook stories, 250 pixels at the top and 340 at the bottom is enough.'],
   ])}`,
   };
 }
@@ -455,6 +560,7 @@ function pagePage(esc, { hubPath }) {
         ['Choose how much', 'Facebook access lets someone run the Page. Task access limits them to jobs you pick, such as posts or messages.'],
         ['Be careful with full control', 'Someone with full control can remove you or delete the Page. Give it to one other person you trust, so you’re never locked out.'],
       ])}
+      <p class="guide-link">There’s more on <a href="${BASICS_PATH}facebook-page-access/">who can do what, removing someone and handing a Page over</a>. Using Instagram as well? <a href="${BASICS_PATH}link-instagram-to-a-facebook-page/">Link it to your Page</a>.</p>
       <p class="fine">Sources: ${sourceList(esc, [
         ['Page access (Leadsie)', 'https://www.leadsie.com/blog/give-facebook-page-access'],
         ['Create a Facebook business page (Hootsuite)', 'https://blog.hootsuite.com/steps-to-create-a-facebook-business-page/'],
@@ -485,4 +591,4 @@ function pagePage(esc, { hubPath }) {
   };
 }
 
-export const howtosPages = (esc, paths) => [searchesPage(esc, paths), findPage(esc), sizesPage(esc), pagePage(esc, paths)];
+export const howtosPages = (esc, paths) => [searchesPage(esc, paths), findPage(esc), sizesPage(esc), safePage(esc), pagePage(esc, paths)];

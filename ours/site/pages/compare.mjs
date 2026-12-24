@@ -1,6 +1,6 @@
 // OURS (2026-12-22): the comparison guides under /guides/: free schedulers, the
-// Hootsuite and Buffer alternatives with UK prices, and what social media
-// management costs in the UK. build-pages.mjs turns this into static HTML. Edit
+// Hootsuite and Buffer alternatives with UK prices, what social media management
+// costs in the UK, and what the AI tools that write posts cost. build-pages.mjs turns this into static HTML. Edit
 // the words here, then run the build.
 //
 // Rules for this file (FORK_RULES.md, product rules):
@@ -18,12 +18,14 @@ import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, answers, faq, hero, sourceLi
 export const COMPARE_CHECKED = '22/12/2026';
 export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
 export const PRICES_PATH = BASICS_PATH + 'hootsuite-and-buffer-alternatives/';
+export const AI_TOOLS_PATH = BASICS_PATH + 'ai-social-media-tools-uk/';
 export const COST_PATH = BASICS_PATH + 'social-media-management-cost-uk/';
 
 // Cards on the guides hub, in this order.
 export const comparisons = [
   { path: FREE_PATH, name: 'Free social media schedulers compared', short: 'What six free plans really give you, and where each one stops.' },
   { path: PRICES_PATH, name: 'Hootsuite and Buffer alternatives', short: 'What each tool costs a small UK business, in pounds with VAT.' },
+  { path: AI_TOOLS_PATH, name: 'AI social media tools with UK prices', short: 'What tools that write your posts cost, who runs them and what to check before you pay.' },
   { path: COST_PATH, name: 'What social media management costs', short: 'UK prices for doing it yourself, a tool, a freelancer, an agency or a new hire.' },
 ];
 
@@ -63,6 +65,26 @@ const SOURCES = {
   canva: ['Canva’s scheduler', 'https://www.canva.com/help/content-planner/'],
   canvaPricing: ['Canva pricing', 'https://www.canva.com/en_gb/pricing/'],
   hmrc: ['HMRC exchange rates, December 2026', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2026-12'],
+};
+
+// The AI tools, each read on its own site on this date.
+export const AI_TOOLS_CHECKED = '24/12/2026';
+const AI_SOURCES = {
+  readyPip: ['Ready Pip pricing', 'https://readypip.com/pricing'],
+  readyPipTerms: ['Ready Pip terms', 'https://readypip.com/terms-of-service'],
+  venuesmith: ['Venuesmith pricing', 'https://venuesmith.com/pricing'],
+  venuesmithTerms: ['Venuesmith terms', 'https://venuesmith.com/terms'],
+  pip: ['Pip Social pricing', 'https://go-pip.com/pricing'],
+  pipTerms: ['Pip Social terms', 'https://go-pip.com/terms'],
+  mitch: ['Mitch pricing', 'https://www.getmitch.ai/uk/pricing'],
+  mitchTerms: ['Mitch terms', 'https://www.getmitch.ai/uk/legal/terms'],
+  meg: ['Meet Meg pricing', 'https://meetmeg.ai/pricing'],
+  megHow: ['How Meet Meg works', 'https://meetmeg.ai/how-it-works'],
+  megTerms: ['Meet Meg terms', 'https://meetmeg.ai/terms'],
+  postra: ['Postra pricing', 'https://postra.co.uk/pricing/'],
+  postraTerms: ['Postra terms', 'https://postra.co.uk/terms/'],
+  bufferAi: ['Buffer’s AI Assistant', 'https://buffer.com/ai-assistant'],
+  asa: ['Using AI in adverts (Advertising Standards Authority)', 'https://www.asa.org.uk/advice-online/use-of-generative-artificial-intelligence-ai.html'],
 };
 
 const OWN_SITE = 'We make Kanosena, one of the tools on this page, so weigh our view with that in mind.';
@@ -335,7 +357,7 @@ function costPage(esc, { hubPath, price }) {
       <ul class="helps">
         <li><b>You forget, or you’re busy at posting time</b><span>A scheduling tool is enough. Write a week of posts in one sitting. Try a <a href="${FREE_PATH}">free one</a> first.</span></li>
         <li><b>You don’t know what to say</b><span>Try our <a href="${hubPath}">guides by trade</a> and the <a href="${CALENDAR_PATH}">UK calendar for 2027</a> before you pay anyone.</span></li>
-        <li><b>You have ideas but no time to write</b><span>A freelancer or a small package. You’ll still need to send photos and facts, because nobody else is on the job with you.</span></li>
+        <li><b>You have ideas but no time to write</b><span>A freelancer or a small package, or one of the <a href="${AI_TOOLS_PATH}">AI tools that write posts</a>. You’ll still need to send photos and facts, because nobody else is on the job with you.</span></li>
         <li><b>Messages go unanswered all day</b><span>Ask for replies to be included, or give the job to someone on your team. More posts won’t fix it.</span></li>
       </ul>
     </div>
@@ -376,4 +398,121 @@ function costPage(esc, { hubPath, price }) {
   };
 }
 
-export const comparePages = (esc, paths) => [freePage(esc, paths), pricesPage(esc, paths), costPage(esc, paths)];
+function aiToolsPage(esc, { hubPath, price }) {
+  return {
+    path: AI_TOOLS_PATH,
+    name: 'AI social media tools with UK prices',
+    title: 'AI social media tools for UK businesses: prices compared',
+    description: 'What AI tools that write your social posts cost in the UK, from free to £79 a month and up, who runs each one and what to check before you pay.',
+    heroContent: hero(esc, {
+      h1Html: 'AI social media tools, with <span class="hl">UK prices</span>',
+      lede: 'Tools that plan and write posts for a UK business cost from £19 to about £95 a month on their smallest plans. You can also get help with the words for free. Kanosena isn’t one of these: with us, you write your own posts.',
+      ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
+        <a class="btn btn-ghost" href="#before">Check before you pay</a>`,
+      small: `Each company’s own pages, read on ${AI_TOOLS_CHECKED}. We haven’t tested these tools. ${OWN_SITE}`,
+    }),
+    panel: answers(esc, [
+      ['Help with the words', 'Free', 'Buffer’s assistant, or any chatbot'],
+      ['Writes for any business', '£19 to £50 a month', 'Postra and Meet Meg'],
+      ['Made for your line of work', '£49 to £95 a month', 'Pubs, restaurants and trades'],
+    ]),
+    body: `<section id="prices">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What they <span class="hl">cost</span></h2>
+        <p>The smallest plan you can buy today. All of them plan or write posts for you, then send them out.</p>
+      </div>
+      ${table(esc, 'AI social media tools and their UK prices', ['Tool', 'Made for', 'Price a month', 'What you get', 'Free trial'], [
+        ['Postra', 'Any business', '£19. No VAT added', '4 accounts and 400 posts, with AI for words, pictures and video. Posts to 16 platforms', '5 days, card not needed'],
+        ['Venuesmith', 'Pubs, bars, restaurants and cafés', '£49', '1 location and 60 posts on Instagram and Facebook', '14 days, card not needed'],
+        ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first', '14 days, card not needed'],
+        ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram, Facebook and Google. It’s early access, with one picture a post', '14 days, card not needed'],
+        ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people', '14 days, card not needed'],
+        ['Pip Social', 'Pubs and restaurants', '£79 plus VAT, so about £95', '1 venue, paid three months at a time. Includes £20 a month of adverts on Facebook and Instagram', '45 days'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postra, AI_SOURCES.venuesmith, AI_SOURCES.meg, AI_SOURCES.megHow, AI_SOURCES.readyPip, AI_SOURCES.readyPipTerms, AI_SOURCES.mitch, AI_SOURCES.pip])}. Where we don’t mention VAT, the tool’s pricing page doesn’t either, so ask. We left out tools that don’t publish a price or don’t say they can post for you.</p>
+    </div>
+  </section>
+
+  <section id="free">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Try the free way <span class="hl">first</span></h2>
+        <p>If you only get stuck on the words, you may not need to pay for a new tool.</p>
+      </div>
+      ${steps(esc, [
+        ['Give it real facts', 'Open any chatbot. Paste in what you did this week, where, what it cost and how to book. Ask for three short Facebook posts in plain British English.'],
+        ['Cut what isn’t true', 'Take out anything you didn’t tell it. Watch for made-up awards, prices, years in business and customer quotes.'],
+        ['Schedule them for nothing', 'Meta Business Suite is free for Facebook and Instagram. Buffer’s free plan covers three accounts and has an AI assistant built in.'],
+      ])}
+      <p class="guide-link">See the <a href="${FREE_PATH}">free schedulers compared</a>, and example posts for your line of work in our <a href="${hubPath}">guides by trade</a>.</p>
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.bufferAi, SOURCES.bufferPricing, SOURCES.meta])}.</p>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Who’s behind <span class="hl">each one</span></h2>
+        <p>You’ll be giving a tool access to your accounts, so look up who runs it. Several of these companies are new. So is ours, set up in October 2026.</p>
+      </div>
+      ${table(esc, 'Who runs each tool and whether you approve posts', ['Tool', 'Run by', 'Do you approve each post?'], [
+        ['Postra', 'B K Company, a UK partnership in London', 'Its terms say you must check what the AI writes. We didn’t find an approval step described'],
+        ['Venuesmith', 'Rivoro Studio Ltd, company 17226090, set up in May 2026', 'Yes, unless you switch on auto-approve'],
+        ['Meet Meg', 'Its terms, privacy and pricing pages don’t name a company', 'Yes'],
+        ['Ready Pip', 'Ready Pip Ltd, company 17265908, set up in June 2026', 'Yes'],
+        ['Mitch', 'Getmitch.ai LLC, under the law of Colorado in the US', 'Yes'],
+        ['Pip Social', 'FortitudeOS Ltd, company 17347903, set up in July 2026', 'Yes'],
+      ], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postraTerms, AI_SOURCES.venuesmith, AI_SOURCES.venuesmithTerms, AI_SOURCES.megHow, AI_SOURCES.megTerms, AI_SOURCES.readyPipTerms, AI_SOURCES.mitchTerms, AI_SOURCES.mitch, AI_SOURCES.pipTerms])}. You can look up a UK company by its number at ${sourceList(esc, [['Companies House', 'https://find-and-update.company-information.service.gov.uk/']])}.</p>
+    </div>
+  </section>
+
+  <section id="before">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Before you <span class="hl">pay</span></h2>
+        <p>Use the trial to answer these. Bring a real week of your own work, not a test post.</p>
+      </div>
+      <ul class="helps">
+        <li><b>Does it invent things?</b><span>Read ten posts and underline every fact. If you didn’t supply it, where did it come from?</span></li>
+        <li><b>Can anything go out without you?</b><span>Look for a setting that approves posts by itself, and make sure it’s off.</span></li>
+        <li><b>Does it use your photos?</b><span>Customers want to see your food, your team and your work. A made-up picture of a job you didn’t do can mislead them.</span></li>
+        <li><b>Does it post where you need?</b><span>Check every account by name. Some leave out Instagram, others LinkedIn or Google.</span></li>
+        <li><b>What will you really pay?</b><span>Ask about VAT, the shortest time you can sign up for and what happens when you run out of posts.</span></li>
+        <li><b>How do you leave?</b><span>Find the cancel button during the trial. Then remove the tool’s access in Facebook’s settings too.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="rules">
+    <div class="wrap split">
+      <h2>You’re still responsible</h2>
+      <div class="say">
+        <p>The UK’s advertising rules don’t change because a computer wrote the words. You need to be able to prove what your post claims, and reviews have to come from real customers.</p>
+        <p>You don’t usually have to say that you used AI. The test is whether people would be misled. In one case, the regulator ruled against a shoe seller whose adverts used AI pictures and claims about a handmade product that it couldn’t back up. A small note wouldn’t normally fix that.</p>
+        <p class="fine">Source: ${sourceList(esc, [AI_SOURCES.asa])}, dated 07/12/2026. General information, not legal advice.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="kanosena" class="band butter">
+    <div class="wrap split">
+      <h2>Where Kanosena fits</h2>
+      <div class="say">
+        <p>Kanosena is a calendar for posts you write yourself, at ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.</p>
+        <p>It suits you if you already know what to say, or draft it with a chatbot, and want it to go out on time. You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  ${faq(esc, [
+    ['What is the best AI tool for social media for a small UK business?', 'We can’t name a best one, because we haven’t tested them side by side. If you run a pub or restaurant, look at Venuesmith, Ready Pip or Pip Social. If you’re in the trades, look at Mitch. For any other business, compare Postra and Meet Meg. Try the free way first.'],
+    ['Can AI run my social media for me?', 'It can suggest ideas, write drafts and send them out. It can’t know what happened in your business this week, take the photo or answer a customer properly. Somebody still has to check each post.'],
+    ['Is there a free AI tool for social media posts?', 'Yes. Buffer’s AI Assistant works on its free plan, and most chatbots have a free version. Both can help with the words, and you’ll need to check them.'],
+    ['Do I have to say a post was written by AI?', 'Not usually, in the UK. The Advertising Standards Authority looks at whether people would be misled. Each platform can have its own rules on top, so check there too.'],
+  ])}`,
+  };
+}
+
+export const comparePages = (esc, paths) => [freePage(esc, paths), pricesPage(esc, paths), aiToolsPage(esc, paths), costPage(esc, paths)];

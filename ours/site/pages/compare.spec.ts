@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { COMPARE_CHECKED, COST_PATH, FREE_PATH, PRICES_PATH, comparisons, inPounds, prices } from './compare.mjs';
+import { AI_TOOLS_CHECKED, AI_TOOLS_PATH, COMPARE_CHECKED, COST_PATH, FREE_PATH, PRICES_PATH, comparisons, inPounds, prices } from './compare.mjs';
 import { site } from './site';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
@@ -40,7 +40,7 @@ it('dates every comparison, says whose site it is and links a source under each 
   for (const { path } of comparisons) {
     const page = html(path);
     const small = page.querySelector('.hero .small')!.textContent;
-    expect(small, path).toContain(COMPARE_CHECKED);
+    expect(small, path).toContain(path === AI_TOOLS_PATH ? AI_TOOLS_CHECKED : COMPARE_CHECKED);
     expect(small, path).toMatch(/We make (Kanosena|a scheduling tool)/);
     for (const table of page.querySelectorAll('.table-wrap')) {
       expect(table.classList.contains('stacked'), `${path} hides columns on a phone`).toBe(true);
@@ -71,4 +71,5 @@ it('gives our price and the automatic charge, and says what we can’t do', () =
   expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain(TRIAL);
   expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain('can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk');
   expect(html(COST_PATH).querySelector('#kanosena')!.textContent).toContain('£29 a month');
+  expect(html(AI_TOOLS_PATH).querySelector('#kanosena')!.textContent).toContain('It doesn’t write posts for new accounts');
 });

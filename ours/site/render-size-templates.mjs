@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SIZES_PATH, templates } from './pages/howtos.mjs';
+import { SIZES_PATH, advert, templates } from './pages/howtos.mjs';
 
 const { chromium } = createRequire(new URL('../e2e/package.json', import.meta.url))('@playwright/test');
 const assets = join(import.meta.dirname, 'public');
@@ -12,10 +12,12 @@ const font = readFileSync(join(assets, 'fonts/InstrumentSans-Variable-latin.woff
 // Each shaded part: left, top, width, height and what happens to it.
 const shaded = {
   'story-and-reel-1080x1920.png': [[0, 0, 1080, 250, 'Covered by your name'], [0, 1580, 1080, 340, 'Covered by buttons and captions']],
+  [advert.file]: [[0, 0, 1080, advert.top, 'Covered by your name'], [0, 1920 - advert.bottom, 1080, advert.bottom, 'Covered by the advert’s text and button'], [0, advert.top, advert.side, 1920 - advert.top - advert.bottom], [1080 - advert.side, advert.top, advert.side, 1920 - advert.top - advert.bottom]],
   'portrait-post-1080x1350.png': [[0, 0, 34, 1350], [1046, 0, 34, 1350]],
 };
 const note = {
   'story-and-reel-1080x1920.png': 'Keep words and faces here',
+  [advert.file]: 'Keep words and faces here',
   'portrait-post-1080x1350.png': 'The shaded edges are cut off on your profile grid',
 };
 
@@ -33,7 +35,7 @@ mkdirSync(join(assets, SIZES_PATH), { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.E2E_CHROMIUM_PATH });
 try {
   const tab = await browser.newPage({ offline: true });
-  for (const template of templates) {
+  for (const template of [...templates, advert]) {
     await tab.setViewportSize({ width: template.width, height: template.height });
     await tab.setContent(page(template));
     await tab.evaluate(() => document.fonts.ready);
