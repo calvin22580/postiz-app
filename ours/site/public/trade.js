@@ -5,6 +5,7 @@
   const all = JSON.parse(get('trade-posts').content.textContent);
   const chips = Array.from(get('pick').children);
   const opened = document.querySelector('.opened article');
+  const desk = opened.closest('.desk');
   const mocks = Array.from(document.querySelectorAll('.mock'));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const key = new URLSearchParams(location.search).get('example');
@@ -48,7 +49,7 @@
     opened.querySelector('.photo').hidden = !post.photo;
     opened.querySelector('.slot').textContent = post.when;
     const icon = opened.querySelector('.when img');
-    icon.src = '/platforms/' + post.channel + '.png';
+    icon.src = '/platforms/large/' + post.channel + '.png';
     icon.alt = account(post.channel).textContent.trim();
   }
 
@@ -95,7 +96,7 @@
     clearInterval(timer);
     left = turns;
     timer = setInterval(() => {
-      if (document.hidden || opened.getBoundingClientRect().bottom < 0) return;
+      if (document.hidden || desk.getBoundingClientRect().bottom < 0) return;
       left -= 1;
       if (left) load(all[(at + 2) % all.length]);
       show((at + 1) % all.length, false);

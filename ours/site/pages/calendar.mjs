@@ -63,7 +63,7 @@ export function calendar(platforms, esc) {
   const first = weeks[businesses[0].slug];
   const card = ({ day, time, channel, copy, cut, art }) => `<article${art ? '' : ' class="words"'} style="--day:${day + 1}">${art ? `
             <img class="thumbnail" width="840" height="600" loading="lazy" src="${art}" alt="">` : ''}
-            <div><h3><span><i>${days[day].slice(0, 3)} · </i>${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h3>
+            <div><h3><span><i>${days[day].slice(0, 3)} · </i>${time}</span><img width="18" height="18" alt="" src="/platforms/large/${channel}.png"><span>${examples[channel].name}</span></h3>
               <p>${esc(copy.slice(0, cut))}<span>${esc(copy.slice(cut))}</span></p></div>
             <button hidden>${pencil}</button>
           </article>`;
@@ -94,9 +94,10 @@ export function calendar(platforms, esc) {
           <div class="demo-top"><h3 id="edit-title">Edit post</h3><button id="cancel" aria-label="Cancel">×</button></div>
           <p class="cap" id="local">Demo only. Use made-up details. Nothing leaves this page.</p>
           <label for="caption">Post text</label>
-          <textarea id="caption" rows="4" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="error" required></textarea>
+          <textarea id="caption" rows="4" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="no-text" required></textarea>
+          <p id="no-text" role="alert"></p>
           <fieldset id="channels"><legend>Accounts</legend>
-            ${channels.map(([key, name]) => `<label><input type="checkbox" value="${key}" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/${key}.png"><span>${esc(name)}</span></label>`).join('\n            ')}
+            ${channels.map(([key, name]) => `<label><input type="checkbox" value="${key}" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/${key}.png"><span>${esc(name)}</span></label>`).join('\n            ')}
           </fieldset>
           <p class="cap" id="media" hidden>For a real Instagram feed post, attach your own picture.</p>
           <p id="error" role="alert"></p>

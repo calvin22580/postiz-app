@@ -38,7 +38,7 @@ it('has a complete static sample and limits new connections to supported account
     expect(accounts.getElementById(id)?.querySelector('a')?.getAttribute('href')).toBe(target);
     const name = icon.closest('a')!.textContent;
     expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(name);
-    expect(icon.getAttribute('src')).toBe('/platforms/' + id + '.png');
+    expect(icon.getAttribute('src')).toBe('/platforms/large/' + id + '.png');
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual([
@@ -136,7 +136,7 @@ describe('calendar preview', () => {
     document.body.replaceChildren(...Array.from(page().body.children));
     const dialog = get('writer') as HTMLDialogElement;
     dialog.showModal = () => { dialog.open = true; };
-    dialog.close = () => { dialog.open = false; };
+    dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new Event('close')); };
     get('error').scrollIntoView = vi.fn();
     vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
     // only this copy of the script may answer, not the ones from earlier tests
@@ -267,7 +267,7 @@ describe('calendar preview', () => {
     expect(get('business').textContent).toBe('Example law firm');
   });
 
-  it('keeps a guide’s month for later when it arrives while a post is open', async () => {
+  it('keeps a guide’s month until an open post is closed', async () => {
     await start();
     let arrive = (_: unknown) => {};
     vi.stubGlobal('fetch', () => new Promise(done => { arrive = done; }));
@@ -278,10 +278,10 @@ describe('calendar preview', () => {
     edit().click();
     arrive({ json: async () => JSON.parse(read('examples.json')) });
     await new Promise(done => setTimeout(done));
-    click('cancel');
     expect(get('business').textContent).toBe('Example café');
-    click('reset');
+    click('cancel');
     expect(get('business').textContent).toBe('Example village garage');
+    expect(document.activeElement).toBe(get('add'));
   });
 
   it('only selects built-in examples and falls back to the café', async () => {

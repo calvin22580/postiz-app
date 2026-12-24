@@ -154,8 +154,8 @@ example, a short walkthrough and a link
 to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
-copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. Add the guide in `pages/channels.mjs`. Where
+add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
+`public/platforms/` are for the legal pages only. Add the guide in `pages/channels.mjs`. Where
 the platform takes a picture, name a `photo` from `public/photos/` and its `alt`,
 and set `attached: false` when the picture goes among the words instead. Check the public workspace guard,
 provider and current platform requirements before adding a guide. The build

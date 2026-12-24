@@ -264,6 +264,7 @@ function costPage(esc, { hubPath, price }) {
     description: 'What small UK businesses pay for social media: your own time, a scheduling tool, a freelancer, an agency or a new hire, with published prices.',
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
+      long: true,
       lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to about £63, and you do the writing.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,

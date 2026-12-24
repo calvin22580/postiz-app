@@ -231,7 +231,7 @@ export function calendarCsv() {
 
 export const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-export const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
+export const hero = (esc, { h1Html, lede, ctas, small, long }) => `<h1${long ? ' class="long"' : ''}>${h1Html}</h1>
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}
@@ -266,7 +266,7 @@ export const faq = (esc, items) => `<section id="questions">
 
 // The page's answer at a glance, beside its heading: a label, the answer and what it leaves out.
 export const answers = (esc, items, note = '') => `<dl class="answers">
-        ${items.map(([label, answer, rest, icon]) => `<div><dt>${icon ? `<img src="/platforms/${icon}.png" width="28" height="28" alt="">` : ''}${esc(label)}</dt><dd><b>${esc(answer)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</dd></div>`).join('\n        ')}${note && `
+        ${items.map(([label, answer, rest, icon]) => `<div><dt>${icon ? `<img src="/platforms/large/${icon}.png" width="28" height="28" alt="">` : ''}${esc(label)}</dt><dd><b>${esc(answer)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</dd></div>`).join('\n        ')}${note && `
         <p>${esc(note)}</p>`}
       </dl>`;
 
@@ -371,7 +371,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
     })}`,
     panel: `<figure class="single planned">
         <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
-        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
+        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/large/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
         <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
         <p>We are open until 9pm every Friday.</p>
         <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
@@ -468,22 +468,36 @@ const hours = (cell) => cell.split(', ').flatMap((part) => {
   return Array.from({ length: clock(to) - clock(from) }, (_, i) => clock(from) + i);
 });
 const spoken = (hour) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`;
+// A square for each hour, darker where more studies agree.
+const squares = (rows, from, length) => {
+  const day = Array.from({ length }, (_, i) => i + from);
+  return `<div aria-hidden="true">
+        <span></span>${day.map((hour) => `<i>${hour % 3 ? '' : spoken(hour)}</i>`).join('')}
+        ${rows.map(([weekday, ...studies]) => `<b>${weekday.slice(0, 3)}<span>${weekday.slice(3)}</span></b>${day.map((hour) => {
+          const count = studies.filter((cell) => hours(cell).includes(hour)).length;
+          return `<span class="n${count}" title="${weekday} ${spoken(hour)}: ${count} of 3">${count || ''}</span>`;
+        }).join('')}`).join('\n          ')}
+      </div>`;
+};
 const chart = (esc, name, rows) => {
-  const day = Array.from({ length: 18 }, (_, i) => i + 5);
   return `<figure class="heat">
         <figcaption>How many of the three studies pick each hour for ${name}</figcaption>
-        <div aria-hidden="true">
-          <span></span>${day.map((hour) => `<i>${hour % 3 ? '' : spoken(hour)}</i>`).join('')}
-          ${rows.map(([weekday, ...studies]) => `<b>${weekday.slice(0, 3)}<span>${weekday.slice(3)}</span></b>${day.map((hour) => {
-            const count = studies.filter((cell) => hours(cell).includes(hour)).length;
-            return `<span class="n${count}" title="${weekday} ${spoken(hour)}: ${count} of 3">${count || ''}</span>`;
-          }).join('')}`).join('\n          ')}
-        </div>
+        ${squares(rows, 5, 18)}
       </figure>
       <details class="numbers"><summary>See each study’s times</summary>
       ${table(esc, `Best times to post on ${name}, by study`, ['Day', 'Sprout Social (UK)', 'Buffer (worldwide)', 'Hootsuite (worldwide)'], rows, ' fit')}
       </details>`;
 };
+
+const INSTAGRAM = [
+  ['Monday', '5pm to 11pm', '7pm, 6pm, 8pm', '3pm to 9pm'],
+  ['Tuesday', '5pm to 11pm', '7pm, 3pm, 5pm', '5am to 8am, 3pm to 7pm'],
+  ['Wednesday', '5pm to 10pm', '12pm, 6pm, 8am', '5pm'],
+  ['Thursday', '5pm to 10pm', '9am, 8am, 7am', '4pm to 5pm'],
+  ['Friday', '5pm to 6pm', '10pm, 9pm, 6am', '4pm'],
+  ['Saturday', '3pm to 4pm, 5pm to 7pm', '9pm, 10pm, 8pm', '11am, 5pm'],
+  ['Sunday', '6pm to 7pm', '9pm, 10pm, 8pm', '12pm to 3pm'],
+];
 
 function timesPage(esc, { hubPath }) {
   return {
@@ -501,22 +515,18 @@ function timesPage(esc, { hubPath }) {
     panel: answers(esc, [
       ['Instagram', '5pm to 7pm', 'Monday to Wednesday', 'instagram'],
       ['Facebook', '8am to 9am, or 4pm to 6pm', 'The studies disagree, so test both', 'facebook'],
-    ]),
+    ]) + `
+      <figure class="heat">
+        <figcaption>Instagram: how many of three studies pick each hour</figcaption>
+        ${squares(INSTAGRAM.slice(0, 3), 14, 9)}
+      </figure>`,
     body: `<section id="instagram">
     <div class="wrap">
       <div class="section-head">
         <h2>Instagram, <span class="hl">day by day</span></h2>
         <p>Early evening from Monday to Wednesday is where the studies overlap most. Later in the week they drift apart. Only Sprout Social’s figures are for the UK alone.</p>
       </div>
-      ${chart(esc, 'Instagram', [
-        ['Monday', '5pm to 11pm', '7pm, 6pm, 8pm', '3pm to 9pm'],
-        ['Tuesday', '5pm to 11pm', '7pm, 3pm, 5pm', '5am to 8am, 3pm to 7pm'],
-        ['Wednesday', '5pm to 10pm', '12pm, 6pm, 8am', '5pm'],
-        ['Thursday', '5pm to 10pm', '9am, 8am, 7am', '4pm to 5pm'],
-        ['Friday', '5pm to 6pm', '10pm, 9pm, 6am', '4pm'],
-        ['Saturday', '3pm to 4pm, 5pm to 7pm', '9pm, 10pm, 8pm', '11am, 5pm'],
-        ['Sunday', '6pm to 7pm', '9pm, 10pm, 8pm', '12pm to 3pm'],
-      ])}
+      ${chart(esc, 'Instagram', INSTAGRAM)}
     </div>
   </section>
 

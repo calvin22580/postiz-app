@@ -5,7 +5,9 @@
 .posts article,#ideas article{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .posts article:nth-child(2){margin-top:48px}
 #ideas .photo{aspect-ratio:1}
-.posts .by b{font-size:16px}
+.posts .by{gap:9px;padding-inline:14px}
+.posts .by b{font-size:16px;letter-spacing:-.015em}
+.posts .initial{width:32px;height:32px}
 .posts .photo{aspect-ratio:7/6}
 :is(.posts,#ideas) .slot{display:block;font-size:14px;font-weight:400;color:var(--muted)}
 :is(.posts,#ideas) .when{margin:0 0 0 auto}

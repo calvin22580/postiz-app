@@ -139,7 +139,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   if (!example) throw new Error('Missing first post guide for ' + icon);
   const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools, attached = true } = example;
   const others = available.filter(other => other !== platform);
-  const mark = (of, size) => `<img src="/platforms/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
+  const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
   const drawings = [
     `<div class="connect">${[platform, ...others.slice(0, 2)].map((p, i) => `<p>${mark(p.icon, 32)}<span>${esc(examples[p.icon].name)}</span><b${i ? '' : ' class="on"'}>${i ? 'Connect' : 'Connected'}</b></p>`).join('')}</div>`,
@@ -159,7 +159,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
         <a href="#steps">How to schedule</a>
       </div>`,
     panel: `<figure class="single post-example">
-        <figcaption><img src="/platforms/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
+        <figcaption><img src="/platforms/large/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
         <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
         <blockquote>${subject ? `
           <strong>${esc(subject)}</strong>` : ''}

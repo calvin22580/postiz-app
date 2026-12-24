@@ -176,6 +176,7 @@ function start(guide, path, esc) {
           <li><b>Import pictures and videos from public links.</b> The source gets a request. Anyone with the new link can view the copy. Adjusting it can replace the file.</li>
           <li><b>Permanently delete waiting drafts</b> from any assistant in this business, including replies. You can’t undo this.</li>
         </ul>
+        <h3>If you’ve connected before</h3>
         <p>Choices apply to this connection only. Existing connections can still work on older installations. ${draftConsent} Unchanged read-only connections can stay as they are. Reducing access? <a href="#connections">Disconnect old entries first</a>.</p>
         <h3>Your connection prompt</h3>
         <p>${instructions} If your app doesn’t list <b>saveDraftsForReview</b>, keep the post in chat. Never use a scheduling tool instead. Confirm the exact draft before saving. The connection can’t schedule or publish.</p>

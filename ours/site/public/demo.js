@@ -43,7 +43,7 @@
       card.classList.toggle('words', !post.art);
       slot.firstChild.textContent = days[post.day].slice(0, 3) + ' · ';
       slot.lastChild.textContent = post.time;
-      card.querySelector('h3 img').src = '/platforms/' + post.channel + '.png';
+      card.querySelector('h3 img').src = '/platforms/large/' + post.channel + '.png';
       network.textContent = channels[post.channel];
       const rest = document.createElement('span');
       rest.textContent = post.copy.slice(post.cut ?? post.copy.length);
@@ -78,7 +78,7 @@
     get('schedule').textContent = post ? 'Save in demo' : 'Schedule in demo';
     caption.value = post?.copy ?? '';
     caption.removeAttribute('aria-invalid');
-    get('error').textContent = '';
+    get('no-text').textContent = '';
     for (const box of boxes) box.checked = box.value === (post?.channel ?? sample.posts[0].channel);
     get('channels').onchange();
     get('in-week').value = post?.week ?? week;
@@ -121,7 +121,7 @@
 
   caption.oninput = () => {
     caption.removeAttribute('aria-invalid');
-    get('error').textContent = '';
+    get('no-text').textContent = '';
   };
   get('channels').onchange = () => {
     get('error').textContent = '';
@@ -131,7 +131,7 @@
     const copy = caption.value.trim();
     if (!copy) {
       caption.setAttribute('aria-invalid', 'true');
-      get('error').textContent = 'Add some text for your post.';
+      get('no-text').textContent = 'Add some text for your post.';
       caption.focus();
       return;
     }
@@ -206,7 +206,11 @@
         show('');
       };
       if (!busy) open();
-      else dialog.addEventListener('close', () => { if (!edited && !moved) open(); }, { once: true });
+      else dialog.addEventListener('close', () => {
+        if (edited || moved) return;
+        open();
+        get('add').focus(); // the post it was opened from has gone
+      }, { once: true });
     }).catch(() => {});
   }
 })();

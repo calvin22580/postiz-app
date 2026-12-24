@@ -6,10 +6,16 @@
     });
   }
 
-  // The menu of a long page marks the section being read.
+  // The menu of a long page marks the section being read. Where sections stand
+  // side by side, that is the one just picked, or else the one nearest the top.
   const contents = [...document.querySelectorAll('.jump a')].map((link) => [link, document.querySelector(link.hash)]);
   const mark = () => {
-    const [now] = contents.findLast(([, section]) => section.getBoundingClientRect().top < innerHeight / 3) ?? [];
+    const read = contents
+      .map(([link, section]) => ({ link, top: section.getBoundingClientRect().top }))
+      .filter(({ top }) => top < innerHeight / 3);
+    const now = (read.find(({ link, top }) => link.hash === location.hash && top > 0)
+      ?? read.reduce((last, next) => (last && last.top >= next.top ? last : next), undefined))?.link;
+    if (!now) contents[0][0].closest('.wrap').scrollTo?.({ left: 0 });
     for (const [link] of contents) {
       if ((link === now) === (link.ariaCurrent === 'true')) continue;
       if (link === now) {

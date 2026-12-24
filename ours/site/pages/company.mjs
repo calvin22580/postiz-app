@@ -214,6 +214,7 @@ export const updates = [
     date: '23/12/2026',
     iso: '2026-12-23',
     title: 'Guides for 49 trades and professions',
+    photos: ['tools', 'chambers', 'evening'],
     bodyHtml:
       'Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.',
   },

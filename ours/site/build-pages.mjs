@@ -242,9 +242,10 @@ const legalDestinations = [
   ['Account eligibility', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
 ];
 const links = (items) => items.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join('\n        ');
-const channelLink = (p) => {
+// The legal pages keep the small icons their reviewers saw.
+const channelLink = (p, icons = '/platforms/large/') => {
   const label = esc(p.name);
-  return `<a href="${channelPath(p)}" title="${label}"><img src="/platforms/${p.icon}.png" width="36" height="36" alt="">${label}</a>`;
+  return `<a href="${channelPath(p)}" title="${label}"><img src="${icons}${p.icon}.png" width="36" height="36" alt="">${label}</a>`;
 };
 const assistantLinks = links([
   ['Connection prompt', AI_PATH + '#request'],
@@ -260,7 +261,7 @@ const dropdown = (id, label, url, content) => `<button class="nav-trigger" popov
 // The legal pages' header, as the platforms reviewed it.
 const legalHeader = () => {
   const reviewed = ['facebook', 'instagram', 'discord', 'tumblr'];
-  const channelLinks = available.filter(p => reviewed.includes(p.icon)).map(p => channelLink(p)).join('\n        ');
+  const channelLinks = available.filter(p => reviewed.includes(p.icon)).map(p => channelLink(p, '/platforms/')).join('\n        ');
   return `<a class="skip" href="#main">Skip to content</a>
 <header id="top">
   <div class="wrap bar">
@@ -319,10 +320,10 @@ const siteHeader = ({ home = '/', example = '', skip = ['main', 'Skip to content
     </nav>
   </div>
 </header>`;
-// A page about one line of work ends on that business's own month.
-const siteClosing = (slug) => `<section class="closing">
-    <div class="wrap">
-      ${phone(monthOf(available, slug).posts.filter(({ week }) => week))}
+// A page about one line of work ends on that business's own month, and a page about us on words alone.
+const siteClosing = (slug, drawn = true) => `<section class="closing">
+    <div class="wrap">${drawn ? `
+      ${phone(monthOf(available, slug).posts.filter(({ week }) => week))}` : ''}
       <div>
         <h2>${access.closing}</h2>
         <div>
@@ -451,7 +452,7 @@ const initial = business => `<span class="initial" aria-hidden="true">${esc(busi
 
 // A post as it looks once it is out: the homepage's open one, and a guide's examples.
 const socialPost = ({ business, channel, when, photo, alt, words }, wait) => `<article>
-            <div class="by">${initial(business)}<p><b class="business">${esc(business)}</b><span class="slot">${when}</span></p><span class="when"><img src="/platforms/${channel}.png" width="24" height="24" alt="${esc(examples[channel].name)}"></span></div>
+            <div class="by">${initial(business)}<p><b class="business">${esc(business)}</b><span class="slot">${when}</span></p><span class="when"><img src="/platforms/large/${channel}.png" width="24" height="24" alt="${esc(examples[channel].name)}"></span></div>
             ${picture({ photo: photo.replace(/^(?!\/)(.*)$/, '/photos/$1.webp'), alt }, wait ? ' loading="lazy"' : '')}
             <p class="acts">${HEART.replace('<svg', '<svg class="heart"')}${THUMB.replace('<svg', '<svg class="thumb"')}${BUBBLE}${SEND}</p>
             <p class="copy">${esc(words)}</p>
@@ -497,7 +498,7 @@ const showcasePreviews = () => {
 
 // The rest of "How it works" is drawn from the café's month too.
 const connectRows = () => available.slice(0, 6).map(({ icon }, i) =>
-  `<li><img src="/platforms/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
+  `<li><img src="/platforms/large/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
 
 // February 2027 starts on a Monday, so the days fill four whole weeks.
 const showcaseMonth = () => `<div class="pick" aria-hidden="true">
@@ -510,7 +511,7 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The same month as a list, as it looks on a phone.
 const phone = (posts) => `<div class="phone" aria-hidden="true">
             <p><b>February</b><span>+ Create Post</span></p>
-            <ul>${posts.slice(0, 6).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><span><b>${week * 7 + day + 1}</b>${SHORT_DAYS[day]}</span><div><p><img src="/platforms/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(copy.slice(0, cut))}</p></div>${art ? `<img src="${art}" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
+            <ul>${posts.slice(0, 6).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><span><b>${week * 7 + day + 1}</b>${SHORT_DAYS[day]}</span><div><p><img src="/platforms/large/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(copy.slice(0, cut))}</p></div>${art ? `<img src="${art}" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
           </div>`;
 
 function hubPage() {
@@ -566,7 +567,7 @@ function companyPage({
   panel,
   pageType = 'WebPage',
   pageHeader = siteHeader(),
-  pageClosing = siteClosing(),
+  pageClosing = siteClosing('', !path.startsWith(AI_PATH)),
 }) {
   const bc = crumbs([
     ['Home', '/'],
@@ -642,11 +643,12 @@ function aboutPage() {
         <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
-      <div>
-        <ul class="run">
-          ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" loading="lazy" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
-        </ul>
-        <p class="note">Part of a month planned for a made-up café.</p>
+      <div class="card" id="who">
+        <h2>Who we are</h2>
+        <dl>
+          ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n          ')}
+        </dl>
+        <p>These details match our entry at Companies House.</p>
       </div>
     </div>
   </section>
@@ -679,19 +681,17 @@ function aboutPage() {
     title: 'About Kanosena | Kanosena',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: `Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}. We make a calendar for planning your social posts.`,
-    panel: `<div class="card" id="who">
-        <h2>Who we are</h2>
-        <dl>
-          ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n          ')}
-        </dl>
-        <p>These details match our entry at Companies House.</p>
-      </div>`,
+    lede: `We make a calendar for planning your social posts. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
+    panel: `<ul class="run">
+          ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
+        </ul>
+        <p class="note">Part of a month planned for a made-up café.</p>`,
+    pageClosing: siteClosing('', false),
     body,
   });
 }
 
-const logo = (p, size = 48) => p.icon ? `<img src="/platforms/${p.icon}.png" width="${size}" height="${size}" loading="lazy" alt="">` : '';
+const logo = (p, size = 48) => p.icon ? `<img src="/platforms/large/${p.icon}.png" width="${size}" height="${size}" loading="lazy" alt="">` : '';
 const shared = (p) => {
   const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
   return `<dl><div><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd></div><div><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></div></dl>`;
@@ -859,7 +859,8 @@ function updatesPage() {
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
           <div><h2>${esc(u.title)}</h2>
-          <p>${u.bodyHtml}</p></div>
+          <p>${u.bodyHtml}</p>${u.photos ? `
+          <p class="shots">${u.photos.map((photo) => `<img src="/photos/${photo}.webp" width="840" height="600" alt="">`).join('')}</p>` : ''}</div>
           ${u.icons ? `<p class="icons">${u.icons.map((icon) => logo({ icon }, 48)).join('')}</p>` : ''}
         </li>`,
           )
@@ -887,6 +888,7 @@ function updatesPage() {
     h1Html: 'What’s <span class="hl">new</span>',
     lede: 'We add a note here whenever something changes that matters to the businesses we work with.',
     body,
+    pageClosing: siteClosing('', false),
   });
 }
 
@@ -1054,7 +1056,7 @@ function template(file, path) {
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, business, guide, posts }) => {
       const { photo, copy, channel } = posts[2];
-      return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
+      return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/large/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
     }), `<li class="all"><a href="${HUB_PATH}">All ${trades.length + 1} guides</a></li>`].join('\n        '))
     .replace('<!-- closing -->', () => siteClosing())
     .replace('<!-- footer -->', () => footer);
