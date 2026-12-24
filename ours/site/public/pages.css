@@ -14,12 +14,8 @@ main{--gap:clamp(68px,8.4vw,124px)}
 .band{margin-top:var(--gap);padding-block:var(--gap);background:var(--tint);scroll-margin-top:0}
 .butter{background:var(--k-butter)}
 .band+:is(.band,.closing){margin-top:0}
-.section-head{margin-bottom:clamp(28px,3.6vw,52px);align-items:end}
-/* More than one paragraph starts level with the heading. */
-.section-head:has(div p+p){align-items:start}
+.section-head{margin-bottom:clamp(28px,3.6vw,52px)}
 .section-head p,.split>div:not(.say)>p{color:var(--k-ink)}
-.section-head p{padding-bottom:.35em}
-.split h2{font-size:clamp(30px,3.4vw,48px)}
 .split>div>h2+p{margin-top:16px}
 @media (min-width:921px){html:has(.jump) .split>div:first-child{top:164px}}
 .say{font-size:19px;line-height:1.55;text-wrap:pretty}
@@ -73,17 +69,14 @@ main{--gap:clamp(68px,8.4vw,124px)}
 .bars .ours::after{background:var(--k-violet)}
 .bars .ours dt{font-weight:600}
 .bars p{margin-top:22px;font-size:15px;line-height:1.5;color:var(--muted)}
-.logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.logos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .logos a{display:grid;justify-items:center;gap:12px;padding:26px 8px 20px;border-radius:20px;background:#fff;font-weight:600;text-decoration:none}
 .logos a:hover{color:inherit;text-decoration:underline;text-underline-offset:4px}
 .logos img{width:clamp(44px,5vw,72px);height:auto;border-radius:22%}
-.logos li:last-child:nth-child(3n+1){grid-column:2}
+.logos b{display:grid;place-items:center;height:clamp(44px,5vw,72px);font-size:clamp(28px,3.2vw,46px);font-weight:600;letter-spacing:-.05em;color:var(--k-violet)}
 .logos.plain{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:clamp(28px,3.6vw,52px)}
 .plain.logos a{background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
 .plain.logos img{width:56px}
-.logos.plain li:last-child:nth-child(3n+1){grid-column:auto}
-.badge{display:grid;place-items:center;min-height:clamp(240px,34vw,460px)}
-.badge svg{width:min(64%,340px);height:auto}
 
 /* numbered steps, some with a drawing of the app */
 ol.ideas{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:0;counter-reset:step}
@@ -91,7 +84,7 @@ ol.ideas li{counter-increment:step;padding:clamp(24px,2.4vw,34px);border:0;borde
 ol.ideas h3{font-size:22px;line-height:1.25;letter-spacing:-.022em}
 ol.ideas h3::before{content:counter(step);display:block;margin-bottom:22px;font-size:56px;line-height:1;letter-spacing:-.05em;color:var(--k-violet)}
 ol.ideas li>p{margin-top:10px;font-size:17px;color:var(--k-ink)}
-.drawn li{display:grid;grid-row:span 3;grid-template-rows:subgrid;gap:0}
+.drawn li{display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 3;grid-template-rows:subgrid;gap:0}
 .drawn li>div{align-self:end;margin-top:32px;font-size:16px}
 .drawn .connect p{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 16px;font-weight:500}
 .drawn .connect p+p{border-top:1px solid var(--line)}
@@ -122,6 +115,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .split .rows{margin-top:0}
 .split .rows>div:first-child{border-top:0;padding-top:0}
 .rows :is(dt,dd){font-size:17px;color:var(--k-ink)}
+.rows dd a{display:inline-block;padding:3px 0}
 .table-wrap{overflow-x:auto}
 .table-wrap:focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
 .table-wrap table{width:100%;min-width:620px;border-collapse:collapse;text-align:left;font-size:17px}
@@ -129,13 +123,17 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .table-wrap :is(th,td){padding:20px 28px 20px 0;border-top:1px solid var(--line);vertical-align:top}
 .table-wrap thead th{padding-top:0;border-top:0;font-size:15px;font-weight:500;color:var(--muted)}
 .table-wrap tbody th{font-weight:600}
+.table-wrap td b{font-size:20px;font-weight:600;letter-spacing:-.018em}
+.table-wrap td:has(small){min-width:150px}
+.table-wrap thead th{white-space:nowrap}
+.table-wrap td small{display:block;white-space:nowrap;font-size:15px;color:var(--muted)}
+.table-wrap [data-ours]~td small{color:inherit}
 .stacked tbody th{width:24%;font-size:20px;line-height:1.3;letter-spacing:-.018em}
 /* Our own row, so nobody has to look for it. */
 .stacked tr:has(th[data-ours]) :is(th,td){background:var(--k-butter)}
 .stacked tr:has(th[data-ours]) th{padding-left:18px;border-radius:14px 0 0 14px}
 .stacked tr:has(th[data-ours]) td:last-child{border-radius:0 14px 14px 0}
-.numbers{margin-top:26px;border-bottom:1px solid var(--line);border-top:1px solid var(--line)}
-.numbers summary{padding:18px 0;font-size:18px;font-weight:600;cursor:pointer}
+.numbers{margin-top:26px;border-block:1px solid var(--line)}
 
 /* accounts */
 .accts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
@@ -183,16 +181,26 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .key{display:flex;flex-wrap:wrap;gap:4px 22px;padding:0 clamp(20px,2.2vw,30px) 26px;font-size:15px}
 .key span::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;border-radius:4px;background:var(--lilac);vertical-align:-1px}
 .key .holiday::before{background:var(--k-butter)}
-.months{display:grid;gap:clamp(56px,6.4vw,96px)}
-.months .year{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:clamp(28px,6vw,96px);align-items:start;scroll-margin-top:0}
-.months .month{position:sticky;top:156px;border-radius:20px;box-shadow:var(--card)}
-.months h3{font-size:clamp(28px,3vw,42px);line-height:1.1;letter-spacing:-.036em}
-.months h3+p{margin-top:10px;font-size:18px}
-.months dl{margin-top:26px}
-.months dl>div{display:grid;grid-template-columns:170px minmax(0,1fr);gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)}
+/* the whole year, then each month's dates in two columns */
+.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.glance .month{padding:20px 20px 16px;border-radius:20px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
+.glance .month p{font-size:20px}
+.glance .month p span{display:none}
+.glance .month ol{gap:2px;margin-top:10px}
+.glance .month li{border-radius:8px;font-size:14px}
+.glance .date{background:#DDD5FF}
+.glance+.key{margin-top:18px;padding:0}
+.glance+.key .date::before{background:#DDD5FF}
+.months{columns:2;column-gap:clamp(36px,6vw,88px);margin-top:clamp(28px,3.4vw,48px)}
+.months .year{padding-top:40px;break-inside:avoid;scroll-margin-top:-16px}
+.months h3{font-size:34px;line-height:1.1;letter-spacing:-.034em}
+.months h3+p{margin-top:8px;color:var(--muted)}
+.months dl{margin-top:18px}
+.months dl>div{display:grid;grid-template-columns:128px minmax(0,1fr);gap:2px 20px;padding:15px 0;border-top:1px solid var(--line);font-size:16px}
 .months dt{font-weight:500}
-.months b{font-size:20px;font-weight:600;letter-spacing:-.018em}
-.where{display:inline-block;margin-left:6px;padding:1px 10px;border-radius:8px;background:var(--lilac);font-size:14px;font-weight:600}
+.months b{font-size:18px;font-weight:600;letter-spacing:-.014em}
+.months dd b{margin-right:4px}
+.where{display:inline-block;padding:1px 10px;border-radius:8px;background:var(--lilac);font-size:14px;font-weight:600}
 .where.holiday{background:var(--k-butter)}
 .heat{margin:0}
 .heat figcaption{margin-bottom:18px;font-size:18px;font-weight:600}
@@ -209,20 +217,20 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   ol.ideas li:last-child:nth-child(odd){grid-column:1/-1}
   .run{grid-template-columns:repeat(3,minmax(0,1fr))}
   .run li:nth-child(n+7){display:none}
-  .months .year{grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:36px}
-  .months dl>div{grid-template-columns:minmax(0,1fr)}
+  .glance{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .glance .month{padding:14px}
+  .glance .month li{font-size:13px}
 }
 @media (max-width:920px){
+  .months{columns:auto}
   .updates li{grid-template-columns:minmax(0,1fr)}
   .updates time{padding:0}
   .updates .photo{max-width:420px}
   .updates .icons{margin-top:6px}
   .logos.plain{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .badge{min-height:220px}
-  .badge svg{width:180px}
 }
 @media (max-width:640px){
-  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts,.months .year{grid-template-columns:minmax(0,1fr)}
+  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts{grid-template-columns:minmax(0,1fr)}
   ol.ideas{gap:14px}
   ol.ideas h3::before{margin-bottom:12px;font-size:44px}
   .helps{gap:28px}
@@ -232,24 +240,32 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .run .when{padding:10px 12px;font-size:12px}
   .run li>p:last-child{padding:10px 12px 14px}
   .logos{gap:10px}
-  .logos a{padding:18px 4px 14px;border-radius:16px;font-size:15px}
+  .logos a{gap:8px;padding:16px 2px 12px;border-radius:14px;font-size:13px}
+  .plain.logos a{font-size:15px}
   /* The list says the dates, so the small calendars would only make it longer. */
-  .months .month{display:none}
+  :is(.glance,.glance+.key){display:none}
+  .months dl>div{grid-template-columns:minmax(0,1fr)}
   .heat>div{grid-template-columns:38px repeat(18,minmax(0,1fr));gap:2px}
-  .heat b{width:3ch;overflow:hidden;font-size:14px}
+  .heat b{font-size:13px}
+  .heat b span{display:none}
   .heat i{font-size:11px}
   .heat div span[title]{height:34px;border-radius:4px;font-size:12px}
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked :is(table,tbody,tr,th,td){display:block;width:auto;min-width:0}
   .stacked tr{padding:20px 0;border-top:1px solid var(--line)}
   .stacked tbody :is(th,td){width:auto;padding:0;border:0}
-  .stacked td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;margin-top:10px}
+  .stacked td{display:grid;grid-template-columns:8.6em minmax(0,1fr);gap:0 12px;margin-top:10px}
+  .stacked td small{grid-column:2}
   .stacked td::before{content:attr(data-label);color:var(--muted)}
   .stacked tr:has(th[data-ours]){padding:20px 18px;border-radius:14px;background:var(--k-butter)}
   .stacked tr:has(th[data-ours]) th{padding:0}
   .stacked tr:has(th[data-ours]) td::before{color:inherit}
   .fit table{min-width:0;font-size:15px}
   .fit :is(th,td){padding:14px 8px 14px 0}
+}
+@media (forced-colors:active){
+  :is(.month :is(.date,.holiday),.key span::before,.heat span[title]){forced-color-adjust:none}
+  .month :is(.date,.holiday),.heat span[title]:not(.n3){color:var(--k-ink)}
 }
 
 /* a trade's year, one bar a month */

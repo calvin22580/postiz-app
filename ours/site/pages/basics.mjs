@@ -238,12 +238,15 @@ export const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       </div>
       <p class="small">${esc(small)}</p>`;
 
+// A price and what it was before tax sit on their own lines.
+const cell = (text) => text.replace(/^(£[\d,]+) (\(.+\))$/, '<b>$1</b> <small>$2</small>');
+
 export const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
         <table role="table">
           <caption>${esc(caption)}</caption>
           <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${esc(h)}</th>`).join('')}</tr></thead>
           <tbody role="rowgroup">
-            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row"${first.startsWith('Kanosena') ? ' data-ours' : ''}>${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
+            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row"${first.startsWith('Kanosena') ? ' data-ours' : ''}>${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${cell(esc(c))}</td>`).join('')}</tr>`).join('\n            ')}
           </tbody>
         </table>
       </div>`;
@@ -276,7 +279,7 @@ const grid = ({ name, dates }) => {
     const found = dates.filter(({ iso }) => iso === `2027-${String(number + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
     return found.some(({ where }) => where?.startsWith('Bank holiday')) ? ' class="holiday"' : found.length ? ' class="date"' : '';
   };
-  return `<div class="month" aria-hidden="true"><p>${name}<span>2027</span></p><ol>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<li>${day}</li>`).join('')}${Array.from({ length }, (_, i) => `<li${kind(i + 1)}${i ? '' : ` style="grid-column:${first + 1}"`}>${i + 1}</li>`).join('')}</ol></div>`;
+  return `<div class="month"><p>${name}<span>2027</span></p><ol>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<li>${day}</li>`).join('')}${Array.from({ length }, (_, i) => `<li${kind(i + 1)}${i ? '' : ` style="grid-column:${first + 1}"`}>${i + 1}</li>`).join('')}</ol></div>`;
 };
 
 function calendarPage(esc, { hubPath }) {
@@ -288,11 +291,11 @@ function calendarPage(esc, { hubPath }) {
     heroContent: `${hero(esc, {
       h1Html: 'UK social media <span class="hl">calendar 2027</span>',
       lede: `${days.length} dates worth planning around, picked for small businesses. Each one comes with a post idea, and we say when a holiday only applies in part of the UK.`,
-      ctas: `<a class="btn btn-butter" href="${CALENDAR_PATH}${CALENDAR_FILE}.ics" download>Add to your calendar (.ics)</a>
-        <a class="btn btn-ghost" href="${CALENDAR_PATH}${CALENDAR_FILE}.csv" download>Download the spreadsheet (.csv)</a>`,
-      small: 'Free, with no email address needed.',
+      ctas: `<a class="btn btn-butter" href="${CALENDAR_PATH}${CALENDAR_FILE}.ics" download>Add to your calendar</a>
+        <a class="btn btn-ghost" href="${CALENDAR_PATH}${CALENDAR_FILE}.csv" download>Get the spreadsheet</a>`,
+      small: 'Free, with no email address needed. An .ics file for your calendar, or a .csv file.',
     })}`,
-    panel: `<div class="single">${grid(months[2])}<p class="key"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p></div>`,
+    panel: `<div class="single" aria-hidden="true">${grid(months[2])}<p class="key"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p></div>`,
     body: `<nav class="jump" aria-label="Months"><div class="wrap">
     ${months.map((m) => `<a href="#${m.name.toLowerCase()}">${m.name}</a>`).join('')}
   </div></nav>
@@ -317,16 +320,17 @@ function calendarPage(esc, { hubPath }) {
         <h2>Month <span class="hl">by month</span></h2>
         <p>Bank holidays are marked. Where a date applies to part of the UK, we name it.</p>
       </div>
+      <div class="glance" aria-hidden="true">
+        ${months.map(grid).join('\n        ')}
+      </div>
+      <p class="key" aria-hidden="true"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p>
       <div class="months">
       ${months.map((m) => `<div class="year" id="${m.name.toLowerCase()}">
-        ${grid(m)}
-        <div>
           <h3>${m.name}</h3>
           <p>${esc(m.intro)}</p>${m.dates.length ? `
           <dl>
             ${m.dates.map((d) => `<div><dt>${d.day || d.end ? esc(printed(d)) : `<time datetime="${d.iso}">${esc(printed(d))}</time>`}</dt><dd><b>${esc(d.name)}</b>${d.where ? ` <span class="where${d.where.startsWith('Bank holiday') ? ' holiday' : ''}">${esc(d.where)}</span>` : ''}<br>${esc(d.idea)}</dd></div>`).join('\n            ')}
           </dl>` : ''}
-        </div>
       </div>`).join('\n      ')}
       </div>
       <p class="fine">Checked on ${BASICS_CHECKED}. Sources: ${sourceList(esc, calendarSources)}. Easter, Mothering Sunday, Father’s Day, Black Friday and religious festivals are worked out from their usual calendar rules. Festivals that depend on the moon can move by a day or two.</p>
@@ -482,7 +486,7 @@ const chart = (esc, name, rows) => {
         <figcaption>How many of the three studies pick each hour for ${name}</figcaption>
         <div aria-hidden="true">
           <span></span>${day.map((hour) => `<i>${hour % 3 ? '' : spoken(hour)}</i>`).join('')}
-          ${rows.map(([weekday, ...studies]) => `<b>${weekday}</b>${day.map((hour) => {
+          ${rows.map(([weekday, ...studies]) => `<b>${weekday.slice(0, 3)}<span>${weekday.slice(3)}</span></b>${day.map((hour) => {
             const count = studies.filter((cell) => hours(cell).includes(hour)).length;
             return `<span class="n${count}" title="${weekday} ${spoken(hour)}: ${count} of 3">${count || ''}</span>`;
           }).join('')}`).join('\n          ')}

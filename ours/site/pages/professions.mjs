@@ -165,7 +165,7 @@ export const professions = [
     slug: 'law-firms',
     group: 'Professional services and industry',
     one: 'a law firm',
-    also: ['solicitor', 'solicitors', 'lawyer', 'conveyancer', 'conveyancing', 'wills', 'family law'],
+    also: ['legal', 'solicitor', 'solicitors', 'lawyer', 'conveyancer', 'conveyancing', 'wills', 'family law'],
     related: ['estate-agents', 'accountants'],
     checked: '22/12/2026',
     name: 'Law firms',

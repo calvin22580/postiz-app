@@ -27,7 +27,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 :is(a,button,summary,input,select,textarea):focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
 .wrap{max-width:1280px;margin:0 auto;padding:0 20px}
 .skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
-h2{font-size:clamp(32px,4vw,56px);line-height:1.06;font-weight:600;letter-spacing:-.038em;text-wrap:balance}
+h2{font-size:clamp(32px,3.7vw,52px);line-height:1.08;font-weight:600;letter-spacing:-.032em;text-wrap:balance}
 h3{font-size:19px;line-height:1.35;font-weight:600;letter-spacing:-.01em}
 .cap{font-size:14px;line-height:1.5;color:var(--muted)}
 /* A link to a section stops with its heading just under the header. */
@@ -66,7 +66,8 @@ header [popover]:popover-open{display:block}
 /* the top of a page, and a post */
 h1{max-width:18em;margin:10px 0 0;font:600 clamp(34px,3.9vw,54px)/1.1 var(--k-font-ui);letter-spacing:-.036em;text-wrap:balance}
 h1 em{font-style:normal;color:var(--k-violet)}
-.crumbs ol{display:flex;flex-wrap:wrap;gap:0 10px;font-size:15px;color:var(--muted)}
+/* One line: a last step that does not fit is still there for a screen reader. */
+.crumbs ol{display:flex;flex-wrap:wrap;gap:0 10px;height:calc(1.5em + 20px);overflow:hidden;white-space:nowrap;font-size:15px;color:var(--muted)}
 .crumbs li+li::before{content:"/";margin-right:10px;color:#B9B4C7}
 .crumbs :is(a,span){display:inline-block;padding:10px 0}
 .crumbs a:not(:hover){text-decoration:none}
@@ -78,25 +79,28 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .when{display:flex;align-items:center;gap:5px;margin-bottom:6px;font-weight:600}
 .when .slot{margin-right:auto}
 .when img{width:18px;height:18px;border-radius:4px}
-.section-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:first baseline}
+.section-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(24px,5vw,76px);align-items:first baseline}
 .section-head p,.intro{font-size:18px;line-height:1.5;color:var(--muted);text-wrap:pretty}
 
 /* a post as people see it, with the buttons Facebook and Instagram put under it */
 .by{display:flex;align-items:center;gap:11px;padding:14px 16px 12px;line-height:1.3}
 .by b{font-weight:600}
+/* Facebook shows a thumb where Instagram shows a heart. */
+.by:has([src*=facebook])~.acts .heart,.by:not(:has([src*=facebook]))~.acts .thumb{display:none}
 .initial{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--k-ink);color:#fff;font-size:15px;font-weight:600}
 .acts{display:flex;gap:16px;padding:14px 18px 10px}
 
 /* The words on the left, and something to look at on a block of colour that runs off the right edge. */
 .side{display:grid;grid-template-columns:minmax(20px,1fr) minmax(0,580px) minmax(0,660px) minmax(20px,1fr);padding:0;border:0;background:none}
 .side .top{grid-column:2;align-self:center;padding:clamp(20px,3vw,40px) clamp(24px,4vw,60px) clamp(40px,5vw,72px) 0}
-.side h1{margin-top:20px;font-size:clamp(38px,4.7vw,66px);line-height:1.02;letter-spacing:-.048em}
+.side h1{margin-top:20px;font-size:clamp(38px,4.7vw,66px);line-height:1.04;letter-spacing:-.038em}
 .side .lede{margin-top:22px}
+.panel :focus-visible{outline-color:#fff}
 .panel{grid-column:3/-1;grid-row:1;padding:clamp(28px,3.6vw,52px) max(20px,calc(50vw - 620px)) clamp(28px,3.6vw,52px) clamp(24px,3.4vw,48px);background:var(--k-violet)}
 
 /* the contents, under the header all the way down */
 .jump{position:sticky;top:72px;z-index:4;background:#fff;box-shadow:0 1px 0 var(--line)}
-.jump .wrap{display:flex;gap:4px 30px;overflow-x:auto;scrollbar-width:none}
+.jump .wrap{display:flex;gap:4px 28px;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:20px 60px}
 .jump a{display:flex;flex:none;align-items:center;min-height:56px;font-size:16px;font-weight:500;text-decoration:none;color:var(--muted)}
 .jump a:hover{color:var(--k-ink)}
 .jump a:focus-visible{outline-offset:-3px}
@@ -150,10 +154,10 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .split p:not(.kicker){margin-top:12px;color:var(--muted)}
 .split a{color:var(--k-ink)}
 .faq details{border-top:1px solid var(--line)}
-.faq summary{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:66px;padding:14px 0;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.008em;cursor:pointer;list-style:none}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"";flex:none;width:15px;height:15px;margin-right:4px;background:linear-gradient(var(--muted),var(--muted)) center/100% 1.6px no-repeat,linear-gradient(var(--muted),var(--muted)) center/1.6px 100% no-repeat;transition:transform .15s}
-.faq [open] summary::after{transform:rotate(45deg)}
+main summary{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:66px;padding:14px 0;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.008em;cursor:pointer;list-style:none}
+main summary::-webkit-details-marker{display:none}
+main summary::after{content:"";flex:none;width:15px;height:15px;margin-right:4px;background:linear-gradient(var(--muted),var(--muted)) center/100% 1.6px no-repeat,linear-gradient(var(--muted),var(--muted)) center/1.6px 100% no-repeat;transition:transform .15s}
+main [open]>summary::after{transform:rotate(45deg)}
 .faq details p{margin:0;padding:0 44px 24px 0}
 
 /* closing and footer: one block of colour at the end of every page */
@@ -162,10 +166,11 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .closing :focus-visible,footer :focus-visible{outline-color:#fff}
 .closing .btn{background:var(--k-butter);color:var(--k-ink)}
 .closing .btn:hover{background:#FFEA8A}
-.closing h2{font-size:clamp(40px,6vw,84px);line-height:1;letter-spacing:-.05em}
+.closing h2{font-size:clamp(40px,6vw,84px);line-height:1.02;letter-spacing:-.04em}
 .closing p{margin-top:16px;font-size:16px}
 .closing p a{color:#fff}
 footer{background:var(--k-ink);color:#fff}
+footer a:hover{color:#fff}
 .foot{display:grid;grid-template-columns:1.7fr repeat(3,1fr);gap:32px;padding-top:clamp(44px,5vw,72px)}
 .foot .brand{display:inline-flex;min-height:44px}
 .foot .brand svg{width:36px;height:36px}
@@ -189,6 +194,8 @@ footer{background:var(--k-ink);color:#fff}
   .guides{grid-template-columns:repeat(2,minmax(0,1fr))}
   .split,.closing .wrap>div{grid-template-columns:minmax(0,1fr)}
   .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
+  /* More to the right. */
+  .jump .wrap{padding-right:56px;mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
 }
 @media (max-width:640px){
   html:has(.jump){scroll-padding-top:128px}
@@ -201,7 +208,6 @@ footer{background:var(--k-ink);color:#fff}
   .note{gap:0 18px}
   .guides{grid-template-columns:minmax(0,1fr);margin-top:24px}
   .guides a{min-height:56px;font-size:17px}
-  .crumbs li:last-child:not(:first-child){display:none}
   .ideas{grid-template-columns:minmax(0,1fr);gap:22px}
   .rows>*{grid-template-columns:minmax(0,1fr)}
   .example-post{padding:20px}
@@ -216,5 +222,10 @@ footer{background:var(--k-ink);color:#fff}
   .brand{gap:7px;font-size:16px}
   .brand svg{width:30px;height:30px}
   header .btn,header .btn:hover{padding:0 14px;font-size:15px}
+}
+/* Windows' high contrast colours paint over ours, so outlines do their work. */
+@media (forced-colors:active){
+  :is(.btn,.btn-line,.start a,.chips button){border:1px solid}
+  .chips [aria-pressed=true]{border-width:3px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

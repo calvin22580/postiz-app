@@ -26,7 +26,7 @@ import { calendar, otherMonths } from './pages/calendar.mjs';
 import { businesses, exampleWeeks } from './pages/showcase.mjs';
 import { months } from './pages/months.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, answers, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { SAFE_PATH, howtos, howtosPages } from './pages/howtos.mjs';
 import { facebookGuides, facebookPages } from './pages/facebook.mjs';
 import { QR_PATH, reviewGuides, reviewPages } from './pages/reviews.mjs';
@@ -460,7 +460,7 @@ const initial = business => `<span class="initial" aria-hidden="true">${esc(busi
 const socialPost = ({ business, channel, when, photo, alt, words }, wait) => `<article>
             <div class="by">${initial(business)}<p><b class="business">${esc(business)}</b><span class="slot">${when}</span></p><span class="when"><img src="/platforms/${channel}.png" width="24" height="24" alt="${esc(examples[channel].name)}"></span></div>
             ${picture({ photo: photo.replace(/^(?!\/)(.*)$/, '/photos/$1.webp'), alt }, wait ? ' loading="lazy"' : '')}
-            <p class="acts">${HEART}${BUBBLE}${SEND}</p>
+            <p class="acts">${HEART.replace('<svg', '<svg class="heart"')}${THUMB.replace('<svg', '<svg class="thumb"')}${BUBBLE}${SEND}</p>
             <p class="copy">${esc(words)}</p>
           </article>`;
 
@@ -657,7 +657,7 @@ function aboutPage() {
     </div>
     <div class="wrap">
       <ul class="run">
-        ${cafe(9).filter((post) => post.photo).slice(0, 8).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
+        ${cafe(9).filter((post) => post.photo).slice(0, 4).map(({ at, time, channel, words, photo }) => `<li><p class="when"><span class="slot">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]} ${at} February, ${time}</span><img src="/platforms/${channel}.png" width="20" height="20" loading="lazy" alt="${esc(examples[channel].name)}"></p><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><p>${esc(words)}</p></li>`).join('\n        ')}
       </ul>
       <p class="fine">Part of a month planned for a made-up café. <a href="/#try">Try the calendar</a> without signing up.</p>
     </div>
@@ -702,7 +702,11 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
-    panel: `<div class="badge">${LOGO('#121212')}</div>`,
+    panel: answers(esc, [
+      ...(COMPANY.founder ? [['Founder and director', COMPANY.founder]] : []),
+      ['Company', COMPANY.legalName, `Number ${COMPANY.number}, registered in England and Wales`],
+      ['Questions', 'Email us', COMPANY.email],
+    ]),
     body,
   });
 }
@@ -797,7 +801,7 @@ function accountsPage() {
     description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it and how to disconnect it.',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Schedule on supported connected accounts only. Check which accounts you can connect and what each connection shares.',
-    panel: `<ul class="logos">${available.map((p) => `<li><a href="#${p.icon}">${logo(p, 72).replace(' loading="lazy"', '')}<span>${esc(examples[p.icon].name)}</span></a></li>`).join('')}</ul>`,
+    panel: `<ul class="logos">${available.map((p) => `<li><a href="#${p.icon}">${logo(p, 72).replace(' loading="lazy"', '')}<span>${esc(examples[p.icon].name)}</span></a></li>`).join('')}<li><a href="#next"><b>+${platforms.filter((p) => p.status === 'next').length}</b><span>On the way</span></a></li></ul>`,
     body,
   });
 }
@@ -966,7 +970,7 @@ ${renderFooter(true)}`;
 // Reuse the shared guide layout so every example works without scripts.
 function roofersPage() {
   const examples = roofers.examples.map(({ id, title, post, note }, i) => `<li id="${id}">
-          <h2>${esc(title)}</h2>
+          <h3>${esc(title)}</h3>
           <blockquote><p id="post-${i + 1}" tabindex="-1">${esc(post)}</p></blockquote>
           <div class="copy-row"><button data-copy="post-${i + 1}" aria-label="Copy “${esc(title)}”" hidden>Copy</button><p role="status"></p></div>
           <p>${esc(note)}</p>
@@ -978,11 +982,16 @@ function roofersPage() {
     parents: [['Social media guides', HUB_PATH]],
     title: roofers.title,
     description: roofers.description,
-    h1Html: '5 Facebook posts for <span class="hl">roofers</span>',
-    lede: 'Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.',
+    heroContent: `<h1>5 Facebook posts for <span class="hl">roofers</span></h1>
+      <p class="lede">Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.</p>
+      <div class="ctas"><a class="btn" href="#posts">Copy a post</a> <a class="btn-line" href="/?example=roofers#try">Try them in the calendar</a></div>`,
     panel: `<div class="single">${socialPost({ business: 'Example roofer', channel: 'facebook', when: 'Monday 08:00', photo: 'surveyors-2', alt: 'A brick chimney on a tiled roof', words: roofers.examples[0].post })}</div>`,
     body: `<section id="posts">
     <div class="wrap">
+      <div class="section-head">
+        <h2>Five posts to copy</h2>
+        <p>Change the towns, the dates and the details to yours. If one doesn’t fit your work, leave it out.</p>
+      </div>
       <ol class="drafts five" role="list">
         ${examples}
       </ol>
