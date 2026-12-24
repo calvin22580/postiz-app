@@ -9,7 +9,7 @@ import { trades } from './trades.mjs';
 import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
 const all = site('open', 'all');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const sample = read('sample-week/index.html');

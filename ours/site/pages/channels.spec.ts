@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { site } from './site';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],

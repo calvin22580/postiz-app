@@ -480,7 +480,7 @@ describe('launch wording', () => {
     expect(off).toContain('Paid plans are not currently available to new customers');
     expect(off).not.toContain('renews automatically');
     expect(off.replace(/\s+/g, ' ')).toContain('You do not need a payment card to start it. When the trial ends, we will not charge you automatically');
-    const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true' }));
+    const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' }));
     expect(on).not.toContain('Paid plans are not currently available');
     expect(on).toContain('14-day free trial');
     expect(on).toContain('renews automatically each month until you cancel it');
@@ -533,7 +533,7 @@ describe('launch wording', () => {
 
   // OURS (2026-12-23)
   it('terms are for anyone, and a private customer keeps their legal rights', () => {
-    const html = render(TermsOfService, legalFacts({})).replace(/\s+/g, ' ');
+    const html = render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' })).replace(/\s+/g, ' ');
     expect(html).toContain('for a business, an organisation or yourself');
     expect(html).not.toContain('is for businesses');
     // the limits come after the heading for business customers only
