@@ -117,6 +117,37 @@ export const HELP_PAGES = {
       </>
     ),
   },
+  forms: {
+    path: '/help-bluesky-wordpress.html',
+    title: 'Connect Bluesky or WordPress',
+    about: 'How to make the separate password each one needs, and what to type where.',
+    body: () => (
+      <>
+        <Section id="bluesky" title="Bluesky">
+          <Before channel="bluesky" />
+          <Steps>
+            <li>Make the app password in Bluesky and copy it straight away. Bluesky shows it only once.</li>
+            <li>Open {firstWeek}, choose Bluesky and then Connect.</li>
+            <li>Leave Bluesky server as it is. Type your Bluesky handle and paste the app password.</li>
+          </Steps>
+          <p>If it isn’t accepted, check the handle for typing mistakes, then make a new app password and try that.</p>
+        </Section>
+        <Section id="wordpress" title="WordPress">
+          <Before channel="wordpress" />
+          <Steps>
+            <li>Make the application password in WordPress and copy it straight away. WordPress shows it only once.</li>
+            <li>Open {firstWeek}, choose WordPress and then Connect.</li>
+            <li>Type your website address, starting with https://, and your WordPress username. Then paste the application password.</li>
+          </Steps>
+          <p>
+            If there’s no Application Passwords part on your profile, or the password isn’t accepted, a security plugin may have
+            turned it off. Ask whoever looks after your website, and show them{' '}
+            <Link href="https://developer.wordpress.org/advanced-administration/security/application-passwords/">WordPress’s own guide</Link>.
+          </p>
+        </Section>
+      </>
+    ),
+  },
   post: {
     path: '/help-first-post.html',
     title: 'Write and schedule your first post',

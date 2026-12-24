@@ -6,9 +6,10 @@
 // This asks for an app password instead (Bluesky: Settings, Privacy and
 // security, App passwords), which the owner can revoke on its own at any time
 // without changing their real password, and explains the server field.
-// Everything else (login, posting, threads, media, analytics) is upstream's
-// BlueskyProvider, unchanged. Registered in place of upstream's provider by
-// one marked line in integrations/integration.manager.ts.
+// A refused login says what to check. Everything else (posting, threads,
+// media, analytics) is upstream's BlueskyProvider, unchanged. Registered in
+// place of upstream's provider by one marked line in
+// integrations/integration.manager.ts.
 import { BlueskyProvider } from '@gitroom/nestjs-libraries/integrations/social/bluesky.provider';
 
 export class OursBlueskyProvider extends BlueskyProvider {
@@ -35,5 +36,19 @@ export class OursBlueskyProvider extends BlueskyProvider {
       },
     };
     return fields.map((field) => ({ ...field, ...wording[field.key] }));
+  }
+
+  // Upstream says only "Invalid credentials", which doesn't help an owner who
+  // typed their main password. `any`, because upstream's return type lists its
+  // exact messages.
+  override async authenticate(params: {
+    code: string;
+    codeVerifier: string;
+    refresh?: string;
+  }): Promise<any> {
+    const result = await super.authenticate(params);
+    return result === 'Invalid credentials'
+      ? 'We couldn’t sign in to Bluesky. Check your handle, and use an app password, not the one you sign in with.'
+      : result;
   }
 }

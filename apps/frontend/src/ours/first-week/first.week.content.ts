@@ -68,12 +68,14 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'Your Bluesky handle, such as yourbusiness.bsky.social.',
       'An app password, not the one you sign in with. In Bluesky, go to Settings, Privacy and security, App passwords.',
     ],
+    help: '/help-bluesky-wordpress.html',
   },
   wordpress: {
     before: [
       'A website that runs on WordPress, and your username for it.',
       'An application password, not the one you sign in with. In WordPress, go to Users, Profile, Application Passwords.',
     ],
+    help: '/help-bluesky-wordpress.html',
     editor: 'WordPress publishes your post as an article on your website. Give it a title in the editor before you schedule.',
   },
   listmonk: {
