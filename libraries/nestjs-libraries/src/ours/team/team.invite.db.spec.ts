@@ -191,6 +191,20 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     // one that has run out is replaced
     await db.oursTeamInvite.updateMany({ where: { id: seen.id }, data: { expiresAt: new Date(Date.now() - DAY) } });
     expect(await repository.save(org, seen.email, undefined, fields('USER'))).toBe('saved');
+    // sent again while it is being withdrawn or sent again: it waits, then sees it
+    for (const change of ['withdrawn', 'sent again']) {
+      const one = await invite();
+      let saving: Promise<string> | undefined;
+      await db.$transaction(async (tx) => {
+        const { id } = one;
+        if (change === 'withdrawn') await tx.oursTeamInvite.delete({ where: { id } });
+        else await tx.oursTeamInvite.update({ where: { id }, data: { sentAt: new Date(Date.now() + 5), tokenHash: randomUUID() } });
+        saving = repositories[1].save(org, one.email, one, fields('USER'));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      expect(await saving).toBe('changed');
+      expect(await stands(one.email)).toHaveLength(change === 'withdrawn' ? 0 : 1);
+    }
     // two first invitations at the same moment: one stands
     for (let i = 0; i < 10; i++) {
       const email = `${randomUUID()}@example.test`;

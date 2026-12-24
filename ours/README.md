@@ -309,7 +309,8 @@ Switching `OURS_TEAM_INVITES` off again leaves people who are paused paused.
 Move everyone back first, or remove them in Settings, Teams. The deletions carry
 on whatever the setting says, because the privacy policy gives their dates: an
 address 30 days after its invitation ran out, and an account 30 days after its
-last business.
+last business. Nobody can be invited back while it is off, so support has to add
+or delete such an account.
 
 Whatever the setting says, a disabled member gets no emails from the business.
 

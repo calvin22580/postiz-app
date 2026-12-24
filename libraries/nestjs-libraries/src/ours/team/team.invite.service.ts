@@ -122,7 +122,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
       role, tokenHash: hash(token), invitedBy: me.id, sentAt, expiresAt: new Date(+sentAt + INVITE_DAYS * DAY),
     });
     if (saved === 'joined') throw new HttpException('They’ve just joined your team.', 409);
-    if (saved === 'changed') throw new HttpException('Someone else has just changed this invitation. Check the list and try again.', 409);
+    if (saved === 'changed') throw new HttpException('This invitation has just been changed, so the link in the email we sent now doesn’t work. Check the list, then send it again if you need to.', 409);
     return { sent: true };
   }
 

@@ -60,16 +60,13 @@ export const OursInviteMember: FC = () => {
   const form = useForm<TeamInviteDto>({ defaultValues: { email: '', role: 'USER', organizationId: user?.orgId }, resolver });
   const role = useWatch({ control: form.control, name: 'role' });
   // Enter still submits while the button shows it is sending
-  const sending = useRef(false);
+  const sending = useRef<Promise<void> | null>(null);
   const submit = useCallback(
     async (values: TeamInviteDto) => {
-      if (sending.current) return;
-      sending.current = true;
-      try {
-        if (await send(values.email, values.role)) modals.closeAll();
-      } finally {
-        sending.current = false;
-      }
+      sending.current ??= send(values.email, values.role)
+        .then((sent) => { if (sent) modals.closeAll(); })
+        .finally(() => { sending.current = null; });
+      await sending.current;
     },
     [send, modals]
   );

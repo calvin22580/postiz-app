@@ -46,8 +46,8 @@ const setup = () => {
       else rows.push({ id: `invite-${rows.length}`, organizationId, email, ...invite });
       return 'saved';
     }),
-    withdraw: async (organizationId: string, { id }: { id: string }) => {
-      const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.email);
+    withdraw: async (organizationId: string, { id, sentAt }: { id: string; sentAt: Date }) => {
+      const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.sentAt === sentAt && r.email);
       return i >= 0 && !!rows.splice(i, 1);
     },
     byToken: async (tokenHash: string) => rows.find((r) => r.tokenHash === tokenHash) ?? null,
@@ -200,6 +200,14 @@ describe('inviting from a screen that is out of date', () => {
     expect((await refusal(f.invite('admin')))[0]).toBe(409);
     // saved against the invitation that was checked
     expect(f.repository.save.mock.calls.map(([, , seen]) => seen)).toEqual([undefined, f.rows[0]]);
+  });
+
+  it('sends again to someone whose first sender can no longer invite', async () => {
+    const f = setup();
+    await f.invite('admin');
+    f.members.find((m) => m.userId === 'admin')!.role = 'USER';
+    expect(await f.invite('owner')).toEqual({ sent: true });
+    expect(f.rows).toMatchObject([{ invitedBy: 'owner' }]);
   });
 
   it('counts only the invitations it shows', async () => {
