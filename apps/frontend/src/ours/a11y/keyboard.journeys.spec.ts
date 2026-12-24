@@ -34,8 +34,11 @@ vi.mock('@gitroom/frontend/components/settings/signatures.component', () => ({ S
 const fetched = vi.hoisted(() => ({ media: [] as any[] }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => async (path: string) => ({
+    ok: true,
     status: 200,
-    json: async () => (path.startsWith('/media') ? { results: fetched.media, pages: 1 } : []),
+    json: async () =>
+      path.startsWith('/media') ? { results: fetched.media, pages: 1 }
+      : path === '/ours/team-invites' ? { included: true, waiting: [], paused: [] } : [],
   }),
 }));
 
@@ -493,9 +496,9 @@ describe('calendar posts (R04-005)', () => {
 describe('Settings sections (R04-004)', () => {
   const user = { tier: { current: 'STANDARD', team_members: true, autoPost: true }, role: 'ADMIN' } as any;
 
-  it('makes every section a Tab stop that Space or Enter opens', () => {
+  it('makes every section a Tab stop that Space or Enter opens', async () => {
     render(h(VariableContextComponent, { isGeneral: true, teamInvites: true } as any, h(UserContext.Provider, { value: user, children: h(SettingsPopup) })));
-    const teams = screen.getByRole('button', { name: 'Teams' });
+    const teams = await screen.findByRole('button', { name: 'Teams' });
     expect(teams.tabIndex).toBe(0);
     expect(screen.getByRole('button', { name: 'Global Settings' }).getAttribute('aria-pressed')).toBe('true');
     for (const name of ['Auto Post', 'Sets', 'Signatures']) {

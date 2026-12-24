@@ -8,9 +8,8 @@ import { SWRConfig } from 'swr';
 import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
 
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: async () => true }));
-vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({
-  useModals: () => ({ openModal: vi.fn(), closeAll: vi.fn() }),
-}));
+const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn() }));
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => modals }));
 const address = vi.hoisted(() => ({ search: '' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -26,11 +25,26 @@ vi.mock('@gitroom/frontend/components/settings/global.settings', () => ({ Global
 vi.mock('@gitroom/frontend/components/sets/sets', () => ({ Sets: () => null }));
 vi.mock('@gitroom/frontend/components/settings/signatures.component', () => ({ SignaturesComponent: () => 'Signatures section' }));
 
-const server = vi.hoisted(() => ({ users: [] as any[], refuse: 0, asked: [] as string[] }));
+const none = vi.hoisted(() => ({ included: false, waiting: [] as any[], paused: [] as string[] }));
+const server = vi.hoisted(() => ({
+  users: [] as any[], refuse: 0, asked: [] as string[], invites: none, sent: [] as any[], refusal: '',
+}));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => async (path: string, init?: any) => {
     server.asked.push(`${init?.method || 'GET'} ${path}`);
     if (server.refuse && path === '/settings/team') return new Response(null, { status: server.refuse });
+    if (path.startsWith('/ours/team-invites')) {
+      if (init?.method === 'POST') {
+        if (server.refusal) return Response.json({ message: server.refusal }, { status: 429 });
+        server.sent.push(JSON.parse(init.body));
+        return Response.json({ sent: true });
+      }
+      if (init?.method === 'DELETE') {
+        server.invites = { ...server.invites, waiting: [] };
+        return Response.json({ withdrawn: true });
+      }
+      return Response.json(server.invites);
+    }
     if (init?.method === 'DELETE') {
       server.users = server.users.filter((p) => path !== `/settings/team/${p.user.id}`);
     }
@@ -39,6 +53,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
 }));
 
 import { SettingsPopup } from '@gitroom/frontend/components/layout/settings.component';
+import { OursInviteMember } from '@gitroom/frontend/ours/team/team.invite.form';
 import { UserContext } from '@gitroom/frontend/components/layout/user.context';
 
 const owner = { role: 'SUPERADMIN', user: { id: 'owner', email: 'owner@example.test' } };
@@ -65,6 +80,8 @@ beforeEach(() => {
   server.refuse = 0;
   address.search = '';
   server.asked = [];
+  Object.assign(server, { invites: none, sent: [], refusal: '' });
+  modals.closeAll.mockClear();
 });
 afterEach(cleanup);
 
@@ -132,10 +149,71 @@ it('asks about the team only for someone who may manage it', async () => {
   expect(askedAboutTeam()).toBe(0);
 });
 
-it('shows Teams with its invitation controls once invitations are on', async () => {
+it('shows no Teams tab for a plan without a team, even with invitations on', async () => {
   await settings(true);
-  expect(askedAboutTeam()).toBe(0);
+  expect(teams()).toBeNull();
+  expect(screen.queryByText(/invite/i)).toBeNull();
+});
+
+it('offers inviting, and lists who has not answered, for a plan with a team', async () => {
+  server.invites = {
+    ...none, included: true,
+    waiting: [
+      { id: 'i1', email: 'new@example.test', role: 'USER', sentAt: '2026-12-24T10:00:00Z', expiresAt: '2026-12-31T10:00:00Z', canManage: true },
+      { id: 'i2', email: 'boss@example.test', role: 'ADMIN', sentAt: '2026-12-24T10:00:00Z', expiresAt: '2026-12-31T10:00:00Z', canManage: false },
+    ],
+  };
+  await settings(true, { role: 'ADMIN' });
   fireEvent.click(teams()!);
   expect(await screen.findByRole('button', { name: 'Add another member' })).toBeTruthy();
-  expect(screen.getByText(/invite/i)).toBeTruthy();
+  expect(screen.getAllByTestId('waiting-invite').map((row) => row.textContent)).toEqual([
+    expect.stringContaining('new@example.testUser, sent 24/12/2026, runs out 31/12/2026'),
+    expect.stringContaining('boss@example.testAdmin'),
+  ]);
+  // the owner's invitation is not an admin's to change
+  expect(screen.queryByRole('button', { name: /boss@example.test/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Send again to new@example.test' }));
+  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'USER' }]));
+  await waitFor(() => expect((screen.getByRole('button', { name: /^Withdraw/ }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'Withdraw the invitation to new@example.test' }));
+  await waitFor(() => expect(screen.queryByTestId('waiting-invite')).toBeNull());
+  expect(server.asked).toContain('DELETE /ours/team-invites/i1');
+});
+
+it('says who is paused by a plan without a team', async () => {
+  server.users = [owner, colleague];
+  server.invites = { ...none, paused: ['u1'] };
+  await settings(true);
+  fireEvent.click(teams()!);
+  expect((await screen.findByTestId('team-paused')).textContent).toContain('colleague@example.test can’t open this business');
+  expect(screen.queryByRole('button', { name: 'Add another member' })).toBeNull();
+});
+
+const form = (role: string) =>
+  render(
+    h(SWRConfig, { value: { provider: () => new Map() } },
+      h(VariableContextComponent, { isGeneral: true, teamInvites: true } as any,
+        h(UserContext.Provider, { value: { role } as any, children: h(OursInviteMember) })))
+  );
+
+it('invites by email only, and lets only the owner choose Admin', async () => {
+  form('ADMIN');
+  expect(screen.queryByRole('option', { name: 'Admin' })).toBeNull();
+  cleanup();
+  form('SUPERADMIN');
+  expect(screen.getByText(/connect or remove channels/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ADMIN' } });
+  expect(await screen.findByText(/invite or remove users/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+  await waitFor(() => expect(screen.getByText('email must be an email')).toBeTruthy());
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: ' New@Example.test ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'ADMIN' }]));
+  await waitFor(() => expect(modals.closeAll).toHaveBeenCalledTimes(1));
+  // a refusal keeps the form open
+  server.refusal = 'That’s a lot of invitations in a short time. Please try again tomorrow.';
+  fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
+  await waitFor(() => expect(server.asked.filter((r) => r === 'POST /ours/team-invites')).toHaveLength(2));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(modals.closeAll).toHaveBeenCalledTimes(1);
 });

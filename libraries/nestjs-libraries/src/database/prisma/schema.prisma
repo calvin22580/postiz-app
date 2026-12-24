@@ -3082,3 +3082,27 @@ model OursPostSend {
   @@index([organizationId, rootId])
   @@map("ours_post_send")
 }
+
+// OURS (2026-12-24): invitations to join a business (ours/team,
+// OURS_TEAM_INVITES). One row per person waiting: inviting them again
+// replaces it, and withdrawing it deletes it. Once accepted the address goes
+// and the row says who joined, so they can be paused while the plan has no
+// team members. The link's secret is stored only as a digest.
+model OursTeamInvite {
+  id             String    @id @default(uuid())
+  organizationId String
+  // null once accepted
+  email          String?
+  role           Role
+  tokenHash      String    @unique
+  invitedBy      String
+  sentAt         DateTime  @default(now())
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  acceptedBy     String?
+
+  @@unique([organizationId, email])
+  @@index([acceptedBy])
+  @@index([expiresAt])
+  @@map("ours_team_invite")
+}

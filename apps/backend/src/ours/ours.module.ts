@@ -32,6 +32,9 @@ import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
+import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
+import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
+import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -97,17 +100,20 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  TeamInvitesController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks, a reminder's stop link carries our own signature), or are
-// kept from visitors by our Worker (health)
+// their webhooks, a reminder's stop link carries our own signature, a team
+// invitation has its own secret), or are kept from visitors by our Worker
+// (health)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
+  JoinTeamController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -169,6 +175,9 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
+    TeamInviteService,
+    TeamInviteRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
@@ -199,7 +208,8 @@ const publicController = [
       provide: APP_GUARD,
       useClass: OpenAiHelpersGuard,
     },
-    // Team invitations are off unless OURS_TEAM_INVITES=true
+    // OURS (2026-12-24): upstream's own team invitations stay off; ours
+    // replace them (ours/team/team.invites.ts)
     {
       provide: APP_GUARD,
       useClass: TeamInvitesGuard,

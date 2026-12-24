@@ -1,0 +1,178 @@
+// OURS (2026-12-24): invitations to join a business. Every signed-in read and
+// write is scoped to the organisation; the two by link are scoped to that one
+// invitation. Redis only sees keyed digests, never an address.
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
+import { Prisma, Provider, Role } from '@prisma/client';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { TRIAL_ATTEMPT } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { mayInvite, TeamRole } from './team.invites';
+
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
+const PREFIX = 'ours:team-invite:v1';
+
+// Emails sent, whatever happens to the invitation: per business, to one
+// address from anyone, and from the whole service.
+export const INVITE_LIMITS = [
+  { name: 'business', limit: 20, seconds: DAY },
+  { name: 'address', limit: 3, seconds: DAY },
+  { name: 'all', limit: 100, seconds: HOUR },
+] as const;
+
+const digest = (purpose: string, value: string) => {
+  if (!process.env.JWT_SECRET?.trim()) throw new ServiceUnavailableException();
+  return createHmac('sha256', process.env.JWT_SECRET).update(`kanosena-team-invite-${purpose}-v1\0${value}`).digest('hex');
+};
+
+// The invitation stopped being good while it was being accepted.
+export class InviteGone extends Error {}
+
+type NewMember = { password: string; ip: string; agent: string };
+
+@Injectable()
+export class TeamInviteRepository {
+  constructor(
+    private _invites: PrismaRepository<'oursTeamInvite'>,
+    private _members: PrismaRepository<'userOrganization'>,
+    private _organisations: PrismaRepository<'organization'>,
+    private _transaction: PrismaTransaction
+  ) {}
+
+  // True when the email may go, and then it counts. Fails closed without Redis.
+  async attempt(organizationId: string, email: string) {
+    const keys = [
+      `${PREFIX}:business:${digest('business', organizationId)}`,
+      `${PREFIX}:address:${digest('address', email)}`,
+      `${PREFIX}:all`,
+    ];
+    return (await strictRedis(() => ioRedis.eval(
+      TRIAL_ATTEMPT, keys.length, ...keys,
+      ...INVITE_LIMITS.map((l) => l.limit), ...INVITE_LIMITS.map((l) => l.seconds)
+    ))) === 1;
+  }
+
+  members(organizationId: string) {
+    return this._members.model.userOrganization.findMany({
+      where: { organizationId, user: { deletedAt: null } },
+      select: { userId: true, role: true, disabled: true, user: { select: { email: true } } },
+    });
+  }
+
+  business(organizationId: string) {
+    return this._organisations.model.organization.findFirst({
+      where: { id: organizationId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+  }
+
+  waiting(organizationId: string, now = new Date()) {
+    return this._invites.model.oursTeamInvite.findMany({
+      where: { organizationId, email: { not: null }, expiresAt: { gt: now } },
+      orderBy: { sentAt: 'asc' },
+      select: { id: true, email: true, role: true, invitedBy: true, sentAt: true, expiresAt: true },
+    });
+  }
+
+  // One row per person waiting, so a new link always replaces the last one.
+  save(organizationId: string, email: string, invite: { role: TeamRole; tokenHash: string; invitedBy: string; sentAt: Date; expiresAt: Date }) {
+    return this._invites.model.oursTeamInvite.upsert({
+      where: { organizationId_email: { organizationId, email } },
+      create: { organizationId, email, ...invite },
+      update: invite,
+      select: { id: true },
+    });
+  }
+
+  async withdraw(organizationId: string, id: string) {
+    const { count } = await this._invites.model.oursTeamInvite.deleteMany({
+      where: { organizationId, id, email: { not: null } },
+    });
+    return count === 1;
+  }
+
+  byToken(tokenHash: string) {
+    return this._invites.model.oursTeamInvite.findUnique({ where: { tokenHash } });
+  }
+
+  // Someone's place in a business, or null once they have left it.
+  member(organizationId: string, userId: string) {
+    return this._members.model.userOrganization.findFirst({
+      where: { organizationId, userId, disabled: false, user: { deletedAt: null } },
+      select: { role: true, user: { select: { email: true } } },
+    });
+  }
+
+  // Uses the invitation and joins, or changes nothing. Only one of any
+  // simultaneous requests gets past the first write.
+  accept(invite: { id: string; organizationId: string; email: string; tokenHash: string }, joining: { userId: string } | NewMember, now = new Date()) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const { id, organizationId, email, tokenHash } = invite;
+      const { count } = await tx.oursTeamInvite.updateMany({
+        where: { id, organizationId, email, tokenHash, expiresAt: { gt: now } },
+        data: { email: null, acceptedAt: now },
+      });
+      if (count !== 1) throw new InviteGone();
+      const { role, invitedBy } = await tx.oursTeamInvite.findUniqueOrThrow({ where: { id }, select: { role: true, invitedBy: true } });
+      const inviter = await tx.userOrganization.findFirst({
+        where: { organizationId, userId: invitedBy, disabled: false, organization: { deletedAt: null }, user: { deletedAt: null } },
+        select: { role: true },
+      });
+      if (!mayInvite(inviter?.role, role as TeamRole)) throw new InviteGone();
+      const userId = 'userId' in joining ? joining.userId : await this.createUser(tx, email, joining);
+      await tx.oursTeamInvite.update({ where: { id }, data: { acceptedBy: userId }, select: { id: true } });
+      const member = await tx.userOrganization.findFirst({ where: { organizationId, userId }, select: { id: true } });
+      if (!member) {
+        // as upstream does when someone joins: nothing allowed on an earlier
+        // stay carries over
+        await tx.oAuthAuthorization.updateMany({ where: { organizationId, userId, revokedAt: null }, data: { revokedAt: now } });
+        await tx.userOrganization.create({ data: { organizationId, userId, role }, select: { id: true } });
+      }
+      return { userId };
+    });
+  }
+
+  // The link reached this address, so it is proved, as a sign-up code proves
+  // it. No business of their own: they only join this one.
+  private async createUser(tx: Prisma.TransactionClient, email: string, { password, ip, agent }: NewMember) {
+    const { id } = await tx.user.create({
+      data: {
+        email, password: AuthService.hashPassword(password), providerName: Provider.LOCAL, providerId: '',
+        activated: true, timezone: 0, ip, agent,
+      },
+      select: { id: true },
+    });
+    return id;
+  }
+
+  // Businesses someone joined by invitation.
+  async joinedBusinesses() {
+    const rows = await this._invites.model.oursTeamInvite.findMany({
+      where: { acceptedBy: { not: null } }, distinct: ['organizationId'], select: { organizationId: true },
+    });
+    return rows.map((row) => row.organizationId);
+  }
+
+  // Pauses, or brings back, the people who joined by invitation. Never the
+  // owner, or anyone who was in the business some other way.
+  async pause(organizationId: string, disabled: boolean) {
+    const joined = await this._invites.model.oursTeamInvite.findMany({
+      where: { organizationId, acceptedBy: { not: null } }, select: { acceptedBy: true },
+    });
+    await this._members.model.userOrganization.updateMany({
+      where: {
+        organizationId, disabled: !disabled, role: { not: Role.SUPERADMIN },
+        userId: { in: joined.map((row) => row.acceptedBy!) },
+      },
+      data: { disabled },
+    });
+  }
+
+  // An invitation nobody answered holds an address: gone a month after it ran out.
+  async forgetExpired(before: Date) {
+    await this._invites.model.oursTeamInvite.deleteMany({ where: { email: { not: null }, expiresAt: { lt: before } } });
+  }
+}

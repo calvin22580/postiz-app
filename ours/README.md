@@ -244,22 +244,45 @@ database restart of a second signs out everyone who is using the app.
 
 ## Team invitations (off by default)
 
-The Standard plan has no team members (`pricing.ts`), so inviting people into
-a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
-the frontend. While it is off:
+Our own invitations, in `libraries/nestjs-libraries/src/ours/team/`, replace
+upstream's, which stay off whatever the settings say: `POST /settings/team`
+answers 503 (`TeamInvitesGuard`) and an `?org=` link opens the app like any
+other link. Ours need two things:
 
-- Settings has no Teams tab, unless the business already has other people in
-  it and its plan level includes a team. Then the tab lists them, without the
-  invitation controls, so the owner can still change a role or remove someone
-  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
-- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
-  made or emailed.
-- An invitation link is ignored, including one sent before: it opens the app
-  like any other link, and whoever follows it signs in or up without joining.
+- `OURS_TEAM_INVITES=true` for the backend and the frontend, and
+- a plan with `teamMembers: true` (`plans.config.ts`) that hasn't ended.
 
-People already in a business stay in it, and the routes that list, change and
-remove them are unchanged. The plan itself is unchanged too. The switch lives
-in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
+Without both, Settings has no Teams tab, unless the business already has other
+people in it. Then the tab lists them, without the invitation controls, so the
+owner can still change a role or remove someone (`useTeamsShown`,
+`apps/frontend/src/ours/team/team.invites.tsx`).
+
+How an invitation works:
+
+- The owner invites users and admins; an admin invites users. The link goes by
+  email to the invited address only and is never shown to the person inviting.
+- Settings, Teams lists who hasn't answered, with "Send again" (a new link; the
+  last one stops) and "Withdraw".
+- The link opens `/join-team#<token>` and changes nothing until they press
+  Join. It works once, for 7 days, for that address: its own account joins,
+  whoever is signed in. Someone new chooses a password there and gets an
+  account without a business of their own, so no trial place is used.
+- An invitation ends when the person who sent it leaves the business or no
+  longer has a role above the one it gives. The database keeps a digest of the
+  link, and the address only until they join (or 30 days after it runs out).
+- Emails: 20 a day for a business, 3 a day to one address, 100 an hour in all,
+  counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business.
+- The person who sent it gets an email when someone joins.
+
+When a business moves to a plan without team members, a check every minute
+pauses (`disabled`) the people who joined by invitation, and brings them back
+when the plan has them again. The owner, and anyone who was in the business
+some other way, is never touched, and a plan that has ended changes nothing.
+Settings, Teams says who is paused. Someone left with no business to open is
+told so when they sign in.
+
+Tests: `team.invite.*.spec.ts` beside the code (`team.invite.db.spec.ts` needs
+`OURS_PLAN_TEST_DATABASE_URL`), and `apps/frontend/src/ours/team/*.spec.ts`.
 
 ## Assistant registration limits
 
