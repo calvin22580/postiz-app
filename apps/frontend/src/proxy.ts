@@ -111,7 +111,7 @@ export async function proxy(request: NextRequest) {
   const org = teamInvitesOn() && nextUrl.searchParams.get('org'); // OURS (2026-12-23): an invitation link is just a link while invitations are off
   const url = new URL(nextUrl).search;
   if (!nextUrl.pathname.startsWith('/auth') && !authCookie) {
-    const settingsLogin = signedOutSettingsLogin(nextUrl, process.env); if (settingsLogin) return NextResponse.redirect(settingsLogin); // OURS (2026-12-24): a settings link opens sign-in, not an empty GitHub return (QA R29-002)
+    const settingsLogin = signedOutSettingsLogin(nextUrl, process.env, org); if (settingsLogin) return NextResponse.redirect(settingsLogin); // OURS (2026-12-24): a settings link opens sign-in, then Settings, not an empty GitHub return (QA R29-002, R30-001)
     const providers = ['google', 'settings'];
     const findIndex = providers.find((p) => nextUrl.href.indexOf(p) > -1);
     const additional = !findIndex

@@ -1,19 +1,33 @@
-// OURS (2026-12-24): a signed-out visit to a link with "settings" in it (our
-// emails' footers link to /settings) went to /auth?provider=GITHUB, upstream's
-// return from GitHub or generic OAuth sign-in, whose callback is /settings.
-// Without such a sign-in that page waits for a code that never comes and shows
-// no form at all (QA R29-002). Upstream's redirect stays only for a real
-// return: that sign-in is configured (the variables upstream's backend reads)
-// and the address carries the code. Anyone else goes to the sign-in form.
-// Returns null where upstream's own redirect should run.
+// OURS (2026-12-24): a signed-out visit to /settings (our emails' footers link
+// there) went to /auth?provider=GITHUB, upstream's return from GitHub or
+// generic OAuth sign-in, whose callback is /settings. Without such a sign-in
+// that page waits for a code that never comes and shows no form at all (QA
+// R29-002). Upstream's redirect stays only for a real return: the sign-in
+// screens offer GitHub or generic OAuth sign-in, decided as upstream's layouts
+// and login.tsx decide it, and the address carries the code. Anyone else goes
+// to the sign-in form, and back to Settings once signed in (QA R30-001).
+// Returns null where upstream's own redirect should run, so every other
+// address, Google's sign-in return (/integrations/social/youtube) included,
+// is left to upstream.
 type Env = Record<string, string | undefined>;
 
-export const settingsLoginProvider = (env: Env) =>
-  env.POSTIZ_GENERIC_OAUTH ? 'GENERIC' : env.GITHUB_CLIENT_ID ? 'GITHUB' : null;
+// Upstream's layouts pass isGeneral={!!IS_GENERAL} and
+// genericOauth={!!POSTIZ_GENERIC_OAUTH}; login.tsx shows GitHub when
+// !isGeneral and generic OAuth when isGeneral && genericOauth.
+export const oauthSignInShown = (env: Env) =>
+  !env.IS_GENERAL || !!env.POSTIZ_GENERIC_OAUTH;
 
-export const signedOutSettingsLogin = (url: Pick<URL, 'href' | 'searchParams'>, env: Env) => {
-  // upstream checks "google" first, and treats that case itself
-  if (url.href.indexOf('google') > -1 || url.href.indexOf('settings') === -1) return null;
-  if (settingsLoginProvider(env) && url.searchParams.get('code')) return null;
-  return new URL('/auth/login', url.href);
+export const signedOutSettingsLogin = (
+  url: Pick<URL, 'href' | 'pathname' | 'searchParams'>,
+  env: Env,
+  // the invitation the proxy kept (only while OURS_TEAM_INVITES=true)
+  org?: string | false | null
+) => {
+  if (url.pathname !== '/settings') return null;
+  if (oauthSignInShown(env) && url.searchParams.get('code')) return null;
+  const login = new URL('/auth/login', url.href);
+  // a fixed return, accepted by auth.return.ts (isCheckoutReturn)
+  login.searchParams.set('returnUrl', '/settings');
+  if (org) login.searchParams.set('org', org);
+  return login;
 };

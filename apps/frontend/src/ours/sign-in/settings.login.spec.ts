@@ -1,39 +1,58 @@
 // OURS (2026-12-24): QA R29-002, a signed-out settings link opened an empty
 // /auth?provider=GITHUB page. Addresses and codes below are made up.
 import { describe, expect, it } from 'vitest';
-import { settingsLoginProvider, signedOutSettingsLogin } from './settings.login';
+import { oauthSignInShown, signedOutSettingsLogin } from './settings.login';
 
 const at = (path: string) => new URL(path, 'https://app.example.test');
-const go = (path: string, env: Record<string, string | undefined> = {}) =>
-  signedOutSettingsLogin(at(path), env)?.toString() ?? null;
+const hosted = { IS_GENERAL: 'true' };
+const go = (path: string, env: Record<string, string | undefined> = hosted, org?: string | false | null) =>
+  signedOutSettingsLogin(at(path), env, org)?.toString() ?? null;
+const login = 'https://app.example.test/auth/login?returnUrl=%2Fsettings';
 
 describe('a signed-out settings link', () => {
-  it('opens the sign-in form while neither GitHub nor generic OAuth sign-in is configured', () => {
-    expect(go('/settings')).toBe('https://app.example.test/auth/login');
-    expect(go('/settings?tab=team')).toBe('https://app.example.test/auth/login');
+  it('opens the sign-in form, then Settings, while neither GitHub nor generic OAuth sign-in is offered', () => {
+    expect(go('/settings')).toBe(login);
+    expect(go('/settings?tab=team')).toBe(login);
     // even with a code: no such sign-in could have sent it
-    expect(go('/settings?code=made-up&state=login')).toBe('https://app.example.test/auth/login');
+    expect(go('/settings?code=made-up&state=login')).toBe(login);
   });
 
-  it('opens the sign-in form when a sign-in is configured but the address is no OAuth return', () => {
-    expect(go('/settings', { GITHUB_CLIENT_ID: 'made-up' })).toBe('https://app.example.test/auth/login');
-    expect(go('/settings', { POSTIZ_GENERIC_OAUTH: 'true' })).toBe('https://app.example.test/auth/login');
+  it('opens the sign-in form for an address that merely mentions Google', () => {
+    expect(go('/settings?utm_source=google')).toBe(login);
+    expect(go('/settings?utm_source=google&code=made-up')).toBe(login);
   });
 
-  it("leaves a configured sign-in's return to upstream", () => {
-    expect(go('/settings?code=made-up&state=login', { GITHUB_CLIENT_ID: 'made-up' })).toBeNull();
-    expect(go('/settings?code=made-up', { POSTIZ_GENERIC_OAUTH: 'true' })).toBeNull();
+  it('keeps an invitation the proxy kept', () => {
+    expect(go('/settings', hosted, 'made-up-org')).toBe(login + '&org=made-up-org');
+    expect(go('/settings', hosted, false)).toBe(login);
   });
 
-  it('leaves every other address to upstream', () => {
+  it('opens the sign-in form when a sign-in is offered but the address is no OAuth return', () => {
+    expect(go('/settings', {})).toBe(login);
+    expect(go('/settings', { IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'true' })).toBe(login);
+  });
+
+  it("leaves an offered sign-in's return to upstream", () => {
+    // GitHub: upstream's frontend shows it whenever IS_GENERAL is unset
+    expect(go('/settings?code=made-up&state=login', {})).toBeNull();
+    expect(go('/settings?code=made-up', { IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'true' })).toBeNull();
+  });
+
+  it('leaves every other address to upstream, Google sign-in returns included', () => {
     expect(go('/launches')).toBeNull();
-    expect(go('/integrations/social/youtube?code=made-up&google=1')).toBeNull();
+    expect(go('/settingsx')).toBeNull();
+    expect(go('/integrations/social/settings')).toBeNull();
+    // GoogleProvider's default redirect_uri is FRONTEND_URL/integrations/social/youtube
+    expect(go('/integrations/social/youtube?code=made-up&state=made-up')).toBeNull();
+    expect(go('/integrations/social/youtube?code=made-up', { IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'true' })).toBeNull();
   });
 
-  it('names the provider upstream would, generic first', () => {
-    expect(settingsLoginProvider({})).toBeNull();
-    expect(settingsLoginProvider({ GITHUB_CLIENT_ID: 'made-up' })).toBe('GITHUB');
-    expect(settingsLoginProvider({ GITHUB_CLIENT_ID: 'made-up', POSTIZ_GENERIC_OAUTH: 'true' })).toBe('GENERIC');
-    expect(settingsLoginProvider({ GITHUB_CLIENT_ID: '' })).toBeNull();
+  it('decides which sign-in is offered as upstream\'s layouts and login.tsx do', () => {
+    expect(oauthSignInShown({})).toBe(true);
+    expect(oauthSignInShown({ IS_GENERAL: 'true' })).toBe(false);
+    expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'true' })).toBe(true);
+    // upstream reads the variable as set or unset, so "false" shows generic sign-in there too
+    expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'false' })).toBe(true);
+    expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: '' })).toBe(false);
   });
 });
