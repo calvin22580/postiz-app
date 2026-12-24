@@ -1523,7 +1523,7 @@ export const CaptionsPage: FC = () => {
           typedOpen={typedOpen}
           covered={covered}
           approvalLinks={!!data.approvalLinks}
-          madeLink={madeLink}
+          madeLink={madeLink?.weekId === week.id ? madeLink : null}
           setMadeLink={setMadeLink}
         />
       )}

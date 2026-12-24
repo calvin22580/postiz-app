@@ -17,6 +17,7 @@ const ENDED = { stopped: 'Switched off', locked: 'Stopped after too many wrong c
 
 // Shown this once: the server keeps neither.
 export interface MadeLink {
+  weekId: string;
   name: string;
   url: string;
   code: string;
@@ -211,7 +212,7 @@ export const ShareForApproval: FC<{
       'We couldn’t make the link.'
     );
     if (!answer) return;
-    setMade({ name: name.trim(), url: answer.url, code: answer.code });
+    setMade({ weekId: week.id, name: name.trim(), url: answer.url, code: answer.code });
     setName('');
     setOpen(false);
   };

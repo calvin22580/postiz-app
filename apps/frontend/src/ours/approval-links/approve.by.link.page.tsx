@@ -19,6 +19,7 @@ const NAME = String.raw`\s*[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]*`;
 const NOT_NOW = 'We couldn’t schedule this post, so it isn’t approved. Please tell the person who sent you the link.';
 // the answer may have arrived, so this never says it didn't
 const UNSURE = 'We couldn’t check whether that went through. Check your internet connection, then open the link again to see.';
+const TOO_LATE = 'Your request wasn’t sent, because this post has been approved already. Please tell the person who sent you the link.';
 const field =
   'min-h-[44px] w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[16px] outline-none focus:border-btnPrimary';
 
@@ -71,15 +72,20 @@ const PostCard: FC<{
   const [mode, setMode] = useState<'view' | 'confirm' | 'change'>('view');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; to: 'approve' | 'change' } | null>(null);
   const picture = useSharedPicture(entry, post);
   // never approve a post whose picture they haven't seen
   const unseen = post.picture === true && !picture.data;
 
   // the buttons change places: take the keyboard, and a screen reader, along
+  const card = useRef<HTMLElement>(null);
   const confirming = useRef<HTMLDivElement>(null);
+  const shownMode = useRef(mode);
   useEffect(() => {
+    if (shownMode.current === mode) return;
+    shownMode.current = mode;
     if (mode === 'confirm') confirming.current?.focus();
+    if (mode === 'view') card.current?.focus({ preventScroll: true });
   }, [mode]);
 
   // a yes is to the version it was asked about
@@ -101,21 +107,21 @@ const PostCard: FC<{
         setNote('');
         return;
       }
-      setProblem(
+      const text =
         res.status === 409
           ? 'This post changed after you opened it. This is the latest version. Check it, then answer again.'
           : res.status === 408 || res.status >= 500
           ? UNSURE
           : res.status === 402
           ? NOT_NOW
-          : (await readError(res)) || NOT_NOW
-      );
+          : (await readError(res)) || NOT_NOW;
+      setProblem({ text, to: path });
       // keep a typed note through a change
       setMode((current) => (current === 'confirm' ? 'view' : current));
       await onAnswered();
     } catch {
       // the answer may have arrived: show the posts as they are now
-      setProblem(UNSURE);
+      setProblem({ text: UNSURE, to: path });
       setMode((current) => (current === 'confirm' ? 'view' : current));
       await onAnswered().catch((): void => undefined);
     } finally {
@@ -123,9 +129,17 @@ const PostCard: FC<{
     }
   };
 
+  // Once the post is approved: a request that came too late still says so,
+  // and a yes we couldn't check on does until it's saved as theirs.
+  const shownProblem =
+    post.state !== 'approved' || problem?.text === UNSURE
+      ? post.answer?.kind === 'APPROVED' && problem?.to === 'approve' ? null : problem?.text
+      : problem?.to === 'change' ? TOO_LATE : null;
   const changeAsked = post.answer?.kind === 'CHANGE' ? post.answer : null;
   return (
     <article
+      ref={card}
+      tabIndex={-1}
       className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[18px]"
       data-testid="shared-post"
       data-state={post.state}
@@ -171,7 +185,7 @@ const PostCard: FC<{
           </p>
         )}
       </div>
-      {problem && post.state !== 'approved' && <p role="alert" className="text-[14px]">{problem}</p>}
+      {shownProblem && <p role="alert" className="text-[14px]">{shownProblem}</p>}
 
       {post.state === 'waiting' && mode === 'view' && (
         <div className={buttons}>

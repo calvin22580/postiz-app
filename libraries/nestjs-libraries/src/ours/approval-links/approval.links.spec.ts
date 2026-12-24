@@ -335,13 +335,30 @@ describe('approving', () => {
     const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' });
     expect(view.posts[0]).toMatchObject({ state: 'approved', answer: { kind: 'APPROVED', by: 'Sam' } });
     expect(t.told.mock.calls[0][2]).toContain('It’s scheduled');
-    // and when it can't look either, it says it doesn't know
+    // and when it can't look, or can't tell yet, it says it doesn't know
+    t.captions.approve.mockImplementationOnce(async () => {
+      t.week.captions[1].status = 'APPROVED';
+      throw new Error('database away');
+    });
+    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: 'v' }))).toBe(503);
+    t.week.captions[1].status = 'PENDING_APPROVAL';
     t.captions.approve.mockImplementationOnce(async () => {
       t.captions.getWeek.mockRejectedValueOnce(new Error('database away'));
       throw new Error('database away');
     });
     expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: 'v' }))).toBe(503);
     expect(t.told.mock.calls[1][2]).toContain('couldn’t check whether it was scheduled');
+    expect(t.told.mock.calls[2][2]).toContain('couldn’t check whether it was scheduled');
+  });
+
+  it('doesn’t credit them with the owner’s own approval a moment before', async () => {
+    const { link } = await make('a');
+    t.captions.approve.mockImplementationOnce(async () => {
+      Object.assign(t.week.captions[0], { status: 'APPROVED', postId: 'post-1' });
+      throw new HttpException('You’ve used all 30 posts on your plan', 402);
+    });
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' }))).toBe(400);
+    expect(t.posts[0].answer).toBeNull();
   });
 
   it('stays approved when saying who fails', async () => {

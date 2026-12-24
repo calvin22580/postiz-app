@@ -74,6 +74,7 @@ test('someone without an account approves a post by a link, and only by saying y
     // pressing Approve asks first; "Not yet" approves nothing
     await posts.first().getByTestId('shared-approve').click();
     await expect(posts.first().getByTestId('shared-confirm')).toContainText('Sandbox · Harbour Lane');
+    await expect(posts.first().getByTestId('shared-confirm')).toBeFocused();
     await posts.first().screenshot({ path: 'test-results/approval-links-confirm.png' });
     await posts.first().getByRole('button', { name: 'Not yet' }).click();
     expect(await approved()).toBe(0);
@@ -134,13 +135,26 @@ test('someone without an account approves a post by a link, and only by saying y
     await share.scrollIntoViewIfNeeded();
     await share.screenshot({ path: 'test-results/approval-links-answers.png' });
 
+    // the owner approves a post while they're still typing: they're told
+    await posts.nth(3).getByTestId('shared-ask').click();
+    await posts.nth(3).getByTestId('shared-note').fill('Wait, not this one');
+    const [, , , fourth] = await captions();
+    const { channels } = await (await page.request.get(`${BACKEND}/ours/captions/channels`, { headers: { auth } })).json();
+    const own = await page.request.post(`${BACKEND}/ours/captions/${fourth.id}/approve`, {
+      headers: { auth, 'content-type': 'application/json' }, data: { integrationId: channels[0].id, version: fourth.version },
+    });
+    expect(own.ok(), await own.text()).toBeTruthy();
+    await posts.nth(3).getByTestId('shared-send').click();
+    await expect(posts.nth(3).getByRole('alert')).toContainText('Your request wasn’t sent');
+    await expect(posts.nth(3).getByTestId('shared-approved')).toBeVisible();
+
     // switched off, the open page can do nothing more
     await link.getByTestId('approval-link-stop').click();
     await expect(link).toHaveAttribute('data-state', 'stopped');
     await posts.nth(2).getByTestId('shared-approve').click();
     await posts.nth(2).getByTestId('shared-yes').click();
     await expect(posts.nth(2).getByRole('alert')).toContainText('doesn’t work any more');
-    expect(await approved()).toBe(1);
+    expect(await approved()).toBe(2);
     await phone.close();
   } finally {
     await site.close();

@@ -252,14 +252,17 @@ export class ApprovalLinkService {
       // changed since they saw it, or answered elsewhere: they look again
       if (error instanceof HttpException && error.getStatus() === 409) throw error;
       this._logger.error(`Approving draft=${post.draftId} by link=${link.id} failed: ${(error as Error)?.message}`);
-      // It can fail after the post is scheduled, so look before saying no
-      const now = await this.sharedPost(link, body.id).catch(() => null);
-      if (!now) {
+      // A refusal (the plan, the channel) schedules nothing. Anything else can
+      // fail after the post is scheduled, so look before saying no.
+      const refused = error instanceof HttpException || !wasWaiting;
+      const now = refused ? null : (await this.sharedPost(link, body.id).catch(() => null))?.caption;
+      const scheduled = now?.status === OursCaptionStatus.APPROVED && !!now.postId;
+      if (!refused && !scheduled && now?.status !== OursCaptionStatus.PENDING_APPROVAL) {
         await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, and we couldn’t check whether it was scheduled. Open your weekly posts to see.`);
         throw new ServiceUnavailableException(UNSURE);
       }
-      if (!wasWaiting || now.caption.status !== OursCaptionStatus.APPROVED || !now.caption.postId) {
-        // for the owner to sort out (the plan, the channel)
+      if (!scheduled) {
+        // for the owner to sort out
         if (wasWaiting) {
           await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, but we couldn’t schedule it. Open your weekly posts to approve it yourself.`);
         }
