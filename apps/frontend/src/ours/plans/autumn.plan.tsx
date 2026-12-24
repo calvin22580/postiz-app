@@ -342,7 +342,7 @@ const CurrentPlan: FC<{
         </p>
       )}
       {next && !refundBy && (
-        <BookedMove data={data} next={next} price={nextPrice} busy={busy !== null} staying={busy === 'stay'} onStay={can ? () => run('stay') : undefined} />
+        <BookedMove data={data} next={next} busy={busy !== null} staying={busy === 'stay'} onStay={can ? () => run('stay') : undefined} />
       )}
       {refundBy && (
         <Notice testId="plan-refund">
