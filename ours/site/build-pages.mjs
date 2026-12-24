@@ -23,7 +23,8 @@ import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, otherMonths } from './pages/calendar.mjs';
-import { businesses } from './pages/showcase.mjs';
+import { businesses, exampleWeeks } from './pages/showcase.mjs';
+import { months } from './pages/months.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
@@ -337,7 +338,7 @@ const renderFooter = (legalFrame = false) => `<footer>
   <div class="wrap">
     <div class="foot">
       <div>
-        <a class="brand" href="/" aria-label="Kanosena home">${LOGO(legalFrame ? '#FFE15A' : '#121212')}Kanosena</a>
+        <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#FFE15A')}Kanosena</a>
         <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>
@@ -447,6 +448,8 @@ const showcasePosts = businesses.map(({ slug, business, word, guide, posts }) =>
 const showcaseWord = () => showcasePosts[0].word;
 const picture = ({ photo, alt }, wait = '') => `<img class="photo" src="${photo}" width="840" height="600"${wait} alt="${esc(alt)}">`;
 
+const initial = business => `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span>`;
+
 const showcaseCards = () => {
   const post = showcasePosts[0].posts[1];
   return `<div class="stage">
@@ -459,8 +462,10 @@ const showcaseCards = () => {
       <div class="desk">
         <div class="opened">
           <article>
+            <div class="by">${initial(showcasePosts[0].business)}<p><b class="business">${esc(showcasePosts[0].business)}</b><span class="slot">${post.when}</span></p><span class="when"><img src="/platforms/${post.channel}.png" width="24" height="24" alt="${esc(examples[post.channel].name)}"></span></div>
             ${picture(post)}
-            <div><p class="when"><span class="slot">${post.when}</span><img src="/platforms/${post.channel}.png" width="22" height="22" alt="${esc(examples[post.channel].name)}"></p><p class="copy">${esc(post.words)}</p></div>
+            <p class="acts">${HEART}${BUBBLE}${SEND}</p>
+            <p class="copy">${esc(post.words)}</p>
           </article>
           <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
         </div>
@@ -477,25 +482,39 @@ const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.
 const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
 const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/>');
 
-// One for each of the four promises (pages/company.mjs), in order.
-const promiseIcons = [
-  '<path d="M8 3v3M16 3v3M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.5 5zM9 14.5l2 2 4-4"/>',
-  '<path d="M4 20l1-4.5L16.5 4a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19zM14.5 6l3.5 3.5"/>',
-  '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
-  '<path d="M12 3l7.5 2.8v5.4c0 4.6-3 8-7.5 9.8-4.5-1.8-7.5-5.2-7.5-9.8V5.8zM9 12l2.2 2.2L15.2 10"/>',
-].map(paths => stroke(paths, 26));
-
 const showcasePreviews = () => {
   const { business, posts } = showcasePosts[0];
   const post = posts[0];
-  const name = `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span><b class="business">${esc(business)}</b>`;
-  return `<div class="panel previews">
+  const name = `${initial(business)}<b class="business">${esc(business)}</b>`;
+  return `<div class="previews">
           <figure><figcaption>On Facebook</figcaption>
             <div class="mock"><p class="by">${name}</p><p class="copy">${esc(post.copy)}</p>${picture(post)}<p class="acts">${THUMB}${BUBBLE}${SEND}</p></div></figure>
           <figure><figcaption>On Instagram</figcaption>
             <div class="mock tall"><p class="by">${name}</p>${picture(post)}<p class="acts">${HEART}${BUBBLE}${SEND}</p><p class="copy">${esc(post.copy)}</p></div></figure>
         </div>`;
 };
+
+// The rest of "How it works" is drawn from the café's month too.
+const connectRows = () => available.slice(0, 5).map(({ icon }, i) =>
+  `<li><img src="/platforms/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
+
+const cafe = () => {
+  const [week] = exampleWeeks;
+  return [
+    ...week.posts.map(({ day, time, channel, words, photo }) => ({ at: day + 1, time, channel, words, photo })),
+    ...months[week.slug].slice(0, 2).map(([words, photo], i) => ({ at: 8 + 2 * i, time: ['12:00', '17:00'][i], channel: photo ? 'instagram' : 'facebook', words, photo })),
+  ];
+};
+// February 2027 starts on a Monday, so the days fill four whole weeks.
+const showcaseMonth = () => `<div class="pick" aria-hidden="true">
+            <p><b>February 2027</b></p>
+            <ol>${Array.from({ length: 28 }, (_, i) => `<li${i === 2 ? ' class="on"' : [0, 4, 7, 9, 11, 15, 17, 18, 21, 23, 26].includes(i) ? ' class="has"' : ''}>${i + 1}</li>`).join('')}</ol>
+            <p><span>Wednesday 3 February</span><span class="time">12:00</span><b class="go">Schedule</b></p>
+          </div>`;
+const showcasePhone = () => `<div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul>${cafe().map(({ at, time, channel, words, photo }) => `<li><span><b>${at}</b>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(at - 1) % 7]}</span><div><p><img src="/platforms/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(words)}</p></div>${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
+          </div>`;
 
 function hubPage() {
   const bc = crumbs([
@@ -1005,10 +1024,15 @@ function template(file, path) {
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
     .replace('<!-- previews -->', showcasePreviews)
-    .replace('<!-- facts -->', () => promises.map(([h, p], i) => `<div>${promiseIcons[i]}<dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- connect -->', connectRows)
+    .replace('<!-- month -->', showcaseMonth)
+    .replace('<!-- phone -->', showcasePhone)
+    .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
-    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, guide, posts }) => [guide.name, HUB_PATH + slug + '/', posts[2].photo]), [`All ${trades.length + 1} guides`, HUB_PATH]]
-      .map(([name, url, photo]) => `<li><a href="${url}">${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : `<span class="all" aria-hidden="true">${trades.length + 1}</span>`}<span>${esc(name)}</span></a></li>`).join('\n        '))
+    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, business, guide, posts }) => {
+      const { photo, copy, channel } = posts[2];
+      return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
+    }), `<li class="all"><a href="${HUB_PATH}">All ${trades.length + 1} guides</a></li>`].join('\n        '))
     .replace('<!-- closing -->', siteClosing)
     .replace('<!-- footer -->', () => footer);
 }

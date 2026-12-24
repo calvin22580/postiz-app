@@ -11,7 +11,7 @@
   --muted:#5B5868;--line:#E7E5EE;--tint:#F8F7FB;--lilac:#F1EEFF;--edge:#D5D1E0;
   --card:0 0 0 1px rgba(18,18,18,.07),0 1px 2px rgba(18,18,18,.04),0 10px 24px -14px rgba(18,18,18,.14);
   --k-font-display:"Dela Gothic One","Dela stand-in","Arial Black",sans-serif;--k-font-ui:"Instrument Sans","Instrument stand-in",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --gap:clamp(72px,8vw,116px);
+  --gap:clamp(76px,10vw,152px);
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -24,9 +24,9 @@ a{color:inherit;text-underline-offset:4px}
 a:hover{color:var(--k-violet-deep)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :is(a,button,summary,input,select,textarea):focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
-.wrap{max-width:1184px;margin:0 auto;padding:0 20px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}
 .skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
-h2{font-size:clamp(28px,2.9vw,40px);line-height:1.15;font-weight:600;letter-spacing:-.028em;text-wrap:balance}
+h2{font-size:clamp(32px,4vw,56px);line-height:1.06;font-weight:600;letter-spacing:-.038em;text-wrap:balance}
 h3{font-size:19px;line-height:1.35;font-weight:600;letter-spacing:-.01em}
 .cap{font-size:14px;line-height:1.5;color:var(--muted)}
 /* A link to a section stops with its heading just under the header. */
@@ -35,8 +35,8 @@ section{padding-top:var(--gap);scroll-margin-top:calc(12px - var(--gap))}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:10px;background:var(--k-violet);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s}
 .btn:hover{background:var(--k-violet-deep);color:#fff}
 /* The quieter button beside the main one. */
-:is(.start,.ctas) a:not(.btn){display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600;text-decoration:none;transition:box-shadow .15s}
-:is(.start,.ctas) a:not(.btn):hover{color:inherit;box-shadow:inset 0 0 0 1px var(--k-ink)}
+:is(.start,.ctas) a:not(.btn),.btn-line{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600;text-decoration:none;transition:box-shadow .15s}
+:is(:is(.start,.ctas) a:not(.btn),.btn-line):hover{color:inherit;box-shadow:inset 0 0 0 1px var(--k-ink)}
 /* The line above a heading that says what the section is. */
 .kicker{margin-bottom:10px;font-size:15px;font-weight:600;color:var(--k-violet-deep)}
 
@@ -115,24 +115,24 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .faq [open] summary::after{transform:rotate(45deg)}
 .faq details p{margin:0;padding:0 44px 24px 0}
 
-/* closing and footer: the one block of colour on a page, then a quiet end */
-.closing{padding-bottom:var(--gap)}
-.closing .wrap>div{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center;padding:clamp(32px,5vw,68px);border-radius:24px;background:var(--k-violet);color:#fff}
-.closing :focus-visible{outline-color:#fff}
+/* closing and footer: one block of colour at the end of every page */
+.closing{margin-top:var(--gap);padding:clamp(64px,8vw,120px) 0;background:var(--k-violet);color:#fff;scroll-margin-top:0}
+.closing .wrap>div{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:end}
+.closing :focus-visible,footer :focus-visible{outline-color:#fff}
 .closing .btn{background:var(--k-butter);color:var(--k-ink)}
 .closing .btn:hover{background:#FFEA8A}
-.closing h2{font-size:clamp(30px,3.5vw,48px);line-height:1.1;letter-spacing:-.034em}
+.closing h2{font-size:clamp(40px,6vw,84px);line-height:1;letter-spacing:-.05em}
 .closing p{margin-top:16px;font-size:16px}
 .closing p a{color:#fff}
-footer{border-top:1px solid var(--line);background:var(--tint)}
-.foot{display:grid;grid-template-columns:1.7fr repeat(3,1fr);gap:32px;padding-top:clamp(40px,4.4vw,60px)}
+footer{background:var(--k-ink);color:#fff}
+.foot{display:grid;grid-template-columns:1.7fr repeat(3,1fr);gap:32px;padding-top:clamp(44px,5vw,72px)}
 .foot .brand{display:inline-flex;min-height:44px}
-.foot .brand svg{width:34px;height:34px}
-.foot a:not(.brand){display:flex;align-items:center;min-height:34px;font-size:16px;color:var(--muted);text-decoration:none}
-.foot a:not(.brand):hover{color:var(--k-ink);text-decoration:underline}
+.foot .brand svg{width:36px;height:36px}
+.foot a:not(.brand){display:flex;align-items:center;min-height:36px;font-size:16px;color:#C9C5D6;text-decoration:none}
+.foot a:not(.brand):hover{color:#fff;text-decoration:underline}
 .foot div a:not(.brand){margin-top:10px}
 .foot strong{display:block;margin-bottom:6px;font-size:16px;font-weight:600}
-.legal{margin-top:40px;padding:22px 0 40px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.legal{margin-top:44px;padding:22px 0 40px;border-top:1px solid #35313F;font-size:14px;color:#A9A4B8}
 
 @media (max-width:920px){
   .wide{display:none!important}

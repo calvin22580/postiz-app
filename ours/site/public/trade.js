@@ -6,7 +6,6 @@
   const chips = Array.from(get('pick').children);
   const opened = document.querySelector('.opened article');
   const mocks = Array.from(document.querySelectorAll('.mock'));
-  const fading = [document.querySelector('.trade'), get('calendar'), get('later'), opened, document.querySelector('.previews')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const key = new URLSearchParams(location.search).get('example');
   // home.css hides the chips after this many.
@@ -17,7 +16,6 @@
   let runs = 0;
   let timer;
   let left;
-  let swap;
 
   const load = trade => trade.posts.map(post => {
     const image = new Image();
@@ -36,6 +34,11 @@
     box.querySelector('.copy').textContent = post.copy;
   }
 
+  function sign(box, business) {
+    box.querySelector('.business').textContent = business;
+    box.querySelector('.initial').textContent = business.replace('Example ', '')[0].toUpperCase();
+  }
+
   function open(post, copy) {
     fill(opened, { ...post, copy });
     opened.querySelector('.photo').hidden = !post.photo;
@@ -47,20 +50,21 @@
 
   function draw() {
     const { word, business, guide, posts } = all[at];
+    sign(opened, business);
     get('word').textContent = word;
     get('guide').href = guide || '/social-media-for/';
     get('guide').textContent = guide ? 'Read the guide for ' + word : 'See our guides by trade';
     open(posts[1], posts[1].words);
     for (const mock of mocks) {
       fill(mock, posts[0]);
-      mock.querySelector('.business').textContent = business;
-      mock.querySelector('.initial').textContent = business.replace('Example ', '')[0].toUpperCase();
+      sign(mock, business);
     }
   }
 
-  function settle() {
-    fading.forEach(part => part.classList.remove('fading'));
-    get('try').inert = false;
+  // The browser blends the old month into the new one, where it can.
+  function blend(change) {
+    if (document.startViewTransition && !calm.matches) document.startViewTransition(change);
+    else change();
   }
 
   async function show(index, picked) {
@@ -73,19 +77,15 @@
     row.scrollTo?.({ left: chips[at].offsetLeft - row.offsetLeft - 20, behavior: calm.matches ? 'auto' : 'smooth' });
     // The month is about to be replaced, so nobody should start editing it.
     get('try').inert = picked;
-    clearTimeout(swap);
-    const pictures = load(all[at]);
-    if (!calm.matches) {
-      fading.forEach(part => part.classList.add('fading'));
-      pictures.push(new Promise(done => { swap = setTimeout(done, 200); }));
-    }
-    await Promise.race([Promise.all(pictures), new Promise(done => { setTimeout(done, 1500); })]);
-    if (run !== runs) return;
-    draw();
-    shown = at;
-    // demo.js puts the same business's month in the calendar.
-    dispatchEvent(new CustomEvent('trade', { detail: { slug: all[at].slug, picked } }));
-    settle();
+    await Promise.race([Promise.all(load(all[at])), new Promise(done => { setTimeout(done, 1500); })]);
+    blend(() => {
+      if (run !== runs) return;
+      draw();
+      shown = at;
+      // demo.js puts the same business's month in the calendar.
+      dispatchEvent(new CustomEvent('trade', { detail: { slug: all[at].slug, picked } }));
+      get('try').inert = false;
+    });
   }
 
   function play(turns) {
@@ -97,7 +97,7 @@
       if (left) load(all[(at + 2) % all.length]);
       show((at + 1) % all.length, false);
       if (!left) rest();
-    }, 3600);
+    }, 5000);
     get('pause').textContent = 'Pause examples';
   }
 
@@ -114,7 +114,7 @@
     runs += 1;
     at = shown;
     press();
-    settle();
+    get('try').inert = false;
   }
 
   chips.forEach((chip, i) => { chip.onclick = () => { stop(); show(i, true); }; });
@@ -140,15 +140,19 @@
   get('more').hidden = false;
   get('pause').hidden = false;
 
+  // The visitor's own post from the calendar, as it would look.
+  const preview = post => open({ ...post, photo: post.art, alt: '', when: get('day').options[post.day].text + ' ' + post.time }, post.copy);
+  addEventListener('posted', ({ detail }) => preview(detail));
+
   // demo.js opened the month of a guide that isn't one of the businesses here.
   addEventListener('month', ({ detail: { key, posts } }) => {
     const post = posts.find(({ art }) => art) || posts[0];
-    const day = get('day').options[post.day].text;
     if (at === shown) at = -1;
     shown = -1;
     press();
     get('word').textContent = 'your business';
-    open({ ...post, photo: post.art, alt: '', when: day + ' ' + post.time }, post.copy);
+    sign(opened, get('business').textContent);
+    preview(post);
     const channel = Array.from(get('channel').options).some(({ value }) => value === key);
     get('guide').href = (channel ? '/channels/' : '/social-media-for/') + key + '/';
     get('guide').textContent = 'Back to the guide';

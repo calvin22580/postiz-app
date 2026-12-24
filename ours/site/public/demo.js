@@ -58,6 +58,7 @@
       empty.textContent = 'This week is empty. Pick a day to add a post.';
       calendar.append(empty);
     }
+    get('reset').hidden = !edited;
     get('feedback').textContent = message;
   }
 
@@ -76,6 +77,12 @@
     dialog.showModal();
     dialog.scrollTop = 0;
     caption.focus();
+  }
+
+  // A small screen starts with the first week (home.css).
+  function unfold() {
+    get('later').classList.remove('folded');
+    get('whole')?.remove();
   }
 
   function reset(message) {
@@ -111,6 +118,8 @@
     posts.push(post);
     edited = true;
     dialog.close();
+    if (week) unfold();
+    dispatchEvent(new CustomEvent('posted', { detail: post }));
     render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + (week ? ' in week ' + (week + 1) : '') + ' at ' + time + '.', post);
   };
   get('cancel').onclick = () => dialog.close();
@@ -123,7 +132,15 @@
   };
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
-  get('reset').onclick = () => reset('Example month restored.');
+  get('later').classList.add('folded');
+  get('whole').onclick = () => {
+    unfold();
+    get('later').querySelector('button').focus();
+  };
+  get('reset').onclick = () => {
+    reset('Example month restored.');
+    get('add').focus();
+  };
   // trade.js shows another trade's week. An open post or an edit is only replaced when the visitor picked it.
   addEventListener('trade', ({ detail }) => {
     if ((edited || dialog.open) && !detail.picked) return;
@@ -131,7 +148,7 @@
     sample = weeks[detail.slug];
     reset('');
   });
-  for (const id of ['week', 'add', 'reset', 'instructions', 'how-to']) get(id).hidden = false;
+  for (const id of ['week', 'add', 'instructions', 'how-to', 'whole']) get(id).hidden = false;
   reset('');
 
   if (key && !Object.hasOwn(weeks, key)) {

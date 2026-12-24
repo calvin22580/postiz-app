@@ -1,19 +1,23 @@
 // OURS (2026-12-16): the default week also works as a static illustration.
 import { examples } from './channels.mjs';
+import { months } from './months.mjs';
 import { roofers } from './roofers.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 
-// Weeks 2 to 4 of the example month: the business's six ideas, and three that suit anyone.
+// Weeks 2 to 4 of the example month: day, time and, for a guide with no month of
+// its own in months.mjs, the network its six ideas and three that suit anyone go to.
 const later = [
   [1, 0, '12:00', 'facebook'], [1, 2, '17:00', 'instagram'], [1, 4, '09:00', 'instagram'],
   [2, 1, '08:30', 'facebook'], [2, 3, '12:30', 'instagram'], [2, 4, '16:00', 'facebook'],
   [3, 0, '09:00', 'instagram'], [3, 2, '12:00', 'facebook'], [3, 5, '10:00', 'instagram'],
 ];
-const laterPosts = ([a, b, c, d, e, f]) => [a, b, 'Photo of the week', c, d, 'A question we often get', e, f, 'What’s on next month']
-  .map((copy, i) => {
-    const [week, day, time, channel] = later[i];
-    return { week, day, time, channel, copy };
-  });
+const laterPosts = (slug, [a, b, c, d, e, f]) =>
+  (months[slug] ?? [a, b, 'Photo of the week', c, d, 'A question we often get', e, f, 'What’s on next month'].map(copy => [copy]))
+    .map(([copy, photo], i) => {
+      const [week, day, time, network] = later[i];
+      const channel = !months[slug] ? network : photo ? 'instagram' : 'facebook';
+      return { week, day, time, channel, copy, art: photo && '/photos/' + photo + '.webp' };
+    });
 
 function exampleMonths(platforms) {
   const weeks = {};
@@ -29,7 +33,7 @@ function exampleMonths(platforms) {
       name: business,
       posts: [
         ...posts.map(({ day, time, channel, words, photo }) => ({ day, time, channel, copy: words, art: photo && '/photos/' + photo + '.webp' })),
-        ...laterPosts(ideas),
+        ...laterPosts(slug, ideas),
       ],
     };
   }
@@ -59,7 +63,7 @@ export function calendar(platforms, esc) {
   return `<div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
         <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p>
           <button id="reset" hidden>Reset month</button>
-          <button class="btn" id="add" hidden>Add a post</button></div>
+          <button class="btn-line" id="add" hidden>Add a post</button></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           ${days.map(day => `<button><span>${day.slice(0, 3)}</span> <b></b></button>`).join('\n          ')}
         </div>
@@ -73,6 +77,7 @@ export function calendar(platforms, esc) {
           ${[1, 2, 3].map(at => `<h3 class="week-no">Week ${at + 1}</h3>
           <div>${first.posts.filter(({ week }) => week === at).map(card).join('')}</div>`).join('\n          ')}
         </div>
+        <button id="whole" hidden>Show the whole month</button>
         <div class="demo-actions">
           <p id="feedback" role="status"></p>
           <p class="cap">Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
