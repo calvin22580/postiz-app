@@ -431,6 +431,17 @@ describe('AutumnSubscription changes', () => {
     });
   });
 
+  it('voids what a declined card left to pay before it tries again', async () => {
+    const { subscription } = service();
+    request
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used, invoices: [{ ...invoice(), id: 'inv_1', status: 'open', created_at: now - 60_000 }] })))
+      .mockResolvedValueOnce(reply({ invoice: { id: 'inv_1', status: 'void' } }))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValue(reply(customer([standard()])));
+    await subscription.start(org, true, 'card:visa:4242', false, 'GB', today);
+    expect(calls().slice(1, 3).map((c) => c.method)).toEqual(['invoices.void', 'billing.attach']);
+  });
+
   it('opens no checkout and no card page while new plans are switched off', async () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     const { subscription } = service();

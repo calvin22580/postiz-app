@@ -604,6 +604,28 @@ describe('moving', () => {
     expect(repository.clearChange).toHaveBeenCalled();
   });
 
+  it('voids what a declined card left to pay before the next try, or takes nothing', async () => {
+    const left = (over = {}) => ({ id: 'inv_1', stripe_id: 'in_1', plan_ids: ['standard_year'], status: 'open', total: 249, currency: 'gbp', created_at: now - 5 * 60_000, hosted_invoice_url: null, ...over });
+    const again = async (invoices: unknown[], voided: object, plan = 'team_month') => {
+      const { subscription } = setup([sub('standard')], { total: 3.27, extra: { invoices } });
+      const answer = request.getMockImplementation()!;
+      request.mockImplementation(async (url, init) => (String(url).endsWith('/invoices.void') ? new Response(JSON.stringify(voided)) : answer(url, init)));
+      return subscription.move(org, true, plan, 'card:visa:4242', { today: 327, on: ends }).then(() => 'moved', (e) => e.message);
+    };
+    const gone = { invoice: { id: 'inv_1', status: 'void' } };
+    expect(await again([left()], gone)).toBe('moved');
+    expect(writes().map((c) => [c.method, c.body.invoice_id ?? c.body.plan_id])).toEqual([['invoices.void', 'inv_1'], ['billing.attach', 'team_month']]);
+    // paid in the meantime, or nothing to name it by
+    for (const [invoice, answer] of [[left(), { invoice: { id: 'inv_1', status: 'paid' } }], [left({ id: undefined }), gone]] as const) {
+      expect(await again([invoice], answer)).toContain('We didn’t get a clear answer from billing');
+      expect(writes().some((c) => c.method === 'billing.attach')).toBe(false);
+    }
+    // paid, void, another product's, or an old one: left alone
+    const others = [left({ status: 'paid' }), left({ status: 'void' }), left({ plan_ids: ['else'] }), left({ created_at: now - 3 * day })];
+    expect(await again(others, gone)).toBe('moved');
+    expect(writes().map((c) => c.method)).toEqual(['billing.attach']);
+  });
+
   it('gives a change that may charge a card longer to answer than the rest', async () => {
     const limit = vi.spyOn(AbortSignal, 'timeout');
     const { subscription } = setup([sub('standard')], { total: 3.27 });
