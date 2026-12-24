@@ -9,6 +9,7 @@
 //
 //   node ours/site/build-pages.mjs                  what goes live before sign-up opens
 //   node ours/site/build-pages.mjs --sign-up open --out <a copy of public>   what goes live when it does
+//   Add --plans all for the same with the bigger plans and paying by the year.
 //
 // Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
@@ -80,24 +81,39 @@ const APP_REVIEW_PLATFORMS =
 // OURS (2026-12-22): the one place for the price and the trial. They must match
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
-const TRIAL_SHORT =
-  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
-const TRIAL_EXPIRY =
-  `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
+// OURS (2026-12-24): the plans as [name, channels, a month, a year]. They must
+// match TIERS in ours/autumn/catalogue.ts. Shown with --plans all.
+const TIERS = [
+  ['Standard', 5, '£29', '£278'],
+  ['Team', 10, '£39', '£374'],
+  ['Pro', 30, '£49', '£470'],
+  ['Ultimate', 100, '£99', '£950'],
+];
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 // OURS (2026-12-22): the site goes live in two parts. Until anyone can sign up,
 // every page says accounts are by invitation, and the price, the trial and the
 // comparison guides stay out. At step D8 of ours/docs/go-live.md, change LIVE
 // to 'open' and build. The specs build both.
 const LIVE = 'invitation';
+// OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
+// bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
+// shows once sign-up is open.
+const LIVE_PLANS = 'one';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
+  plans: { type: 'string', default: LIVE_PLANS },
   out: { type: 'string', default: PUBLIC },
 } });
-if (options['sign-up'] !== LIVE && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
+const ALL_PLANS = options.plans === 'all';
+const FROM = ALL_PLANS ? 'from ' : '';
+const TRIAL_SHORT =
+  `14-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
+const TRIAL_EXPIRY =
+  `When your trial ends, we charge your card ${ALL_PLANS ? 'for the plan you chose' : PRICE} automatically, then every month ${ALL_PLANS ? 'or year ' : ''}until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const access = OPEN ? {
   nav: 'Price',
   footer: 'Price and trial',
@@ -107,8 +123,10 @@ const access = OPEN ? {
   more: 'See the price and free trial',
   updates: 'the current price and trial',
   closing: 'Get next month’s posts done today',
-  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
-  offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
+  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${FROM}${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
+  offer: ALL_PLANS
+    ? `"offers":{"@type":"AggregateOffer","lowPrice":"${TIERS[0][2].slice(1)}","highPrice":"${TIERS.at(-1)[2].slice(1)}","priceCurrency":"GBP","offerCount":${TIERS.length},"description":"From ${PRICE} a month after a 14-day free trial, or pay by the year."},`
+    : `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
 } : {
   nav: 'Early access',
   footer: 'Early access',
@@ -967,16 +985,20 @@ function write(rel, content) {
 }
 
 function template(file, path) {
-  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only.
-  const [keep, drop] = OPEN ? ['open', 'invitation'] : ['invitation', 'open'];
-  return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
-    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '')
+    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
+  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replace('<!-- tiers -->', () => TIERS.map(([name, channels, month, year]) =>
+      `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            '))
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
@@ -1006,7 +1028,7 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN };
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
