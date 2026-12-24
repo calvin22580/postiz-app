@@ -12,5 +12,6 @@
   "biggerPlans": false,
   "signupSource": false,
   "firstWeek": false,
+  "teamInvites": false,
   "reviewed": false
 }

@@ -29,6 +29,10 @@ export type LegalFacts = {
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
   firstWeek: boolean;
+  // Owners can invite people by email (OURS_TEAM_INVITES). While false, the
+  // privacy policy doesn't say how long an invitation is kept. Turn on before
+  // the switch, never after (ours/README.md, "Team invitations").
+  teamInvites: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -60,6 +64,9 @@ export const legalFacts = (
     'true',
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
+    'true',
+  teamInvites:
+    (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

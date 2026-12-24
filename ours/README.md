@@ -175,6 +175,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
+| `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2

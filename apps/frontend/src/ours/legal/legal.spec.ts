@@ -16,6 +16,7 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
 import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
+import { INVITE_DAYS, LEFT_DAYS } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 
 const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_COMPANY_NUMBER: '01234567',
@@ -612,5 +613,32 @@ describe('guided first week wording', () => {
     // the words name Amazon SES in Sweden: another sender or region needs its own
     const sender = live('OURS_FIRST_WEEK_REMINDERS');
     if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);
+  });
+});
+
+// OURS (2026-12-24): invitations by email, and accounts with no business left.
+describe('team invitation wording', () => {
+  it('shows only once it is switched on, and says what the code does', () => {
+    const words = (on: string) => {
+      const html = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_TEAM_INVITES: on })).replace(/\s+/g, ' ');
+      return [
+        'Invitations:',
+        'we got your address from the person named in the email',
+        `for 30 days after it runs out. An invitation lasts ${INVITE_DAYS} days`,
+        `Closed for you after ${LEFT_DAYS} days`,
+      ].map((text) => html.includes(text));
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+  });
+
+  it('is published before the live site sends any', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    const own = /^\s*"NEXT_PUBLIC_LEGAL_TEAM_INVITES":\s*"([^"]*)"/m.exec(wrangler)?.[1];
+    const published = defaults.teamInvites && legalFacts({ NEXT_PUBLIC_LEGAL_TEAM_INVITES: own }).teamInvites;
+    if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_TEAM_INVITES"\s*:\s*"true"/m);
   });
 });
