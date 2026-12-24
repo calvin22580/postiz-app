@@ -318,7 +318,7 @@ const CurrentPlan: FC<{
               : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            Schedule your own posts in Calendar
+            {refundBy || status === 'none' ? 'Standard lets you schedule your own posts in Calendar' : 'Schedule your own posts in Calendar'}
             {data.channels ? `, with up to ${data.channels} connected channels` : ''}.
           </p>
         </div>
@@ -344,7 +344,9 @@ const CurrentPlan: FC<{
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
             ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
-              'Cancel before then and you won’t be charged.'
+              (remaining > 0
+                ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} to be sure you won’t be charged.`
+                : 'Cancel before it ends and you won’t be charged.')
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>
       )}

@@ -197,7 +197,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan()));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
-      'Then Standard continues at £29 a month, charged automatically. Cancel before then and you won’t be charged.'
+      'Then Standard continues at £29 a month, charged automatically. Cancel by the end of 02/01/2027 to be sure you won’t be charged.'
     );
     // it will charge, so the card can be put right even when none is known here
     expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
