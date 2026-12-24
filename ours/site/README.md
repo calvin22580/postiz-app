@@ -47,8 +47,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   link for visitors with bookmarks.
   Disabled channels count towards the five. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
-  Remove "a few trial places at a time" from the homepage once places aren't
-  limited.
+  Remove "a few trial places at a time" from the homepage and
+  `pages/adverts.mjs` once places aren't limited.
 - **Buttons** go to `https://app.kanosena.com/auth/trial`. The link says which
   page the button is on (`ours/docs/signup-source.md`) and nothing about the
   visitor. If sign-up closes for more than a short while, go back to the
@@ -93,7 +93,7 @@ need an entry: add one only for a profession the homepage should show.
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
-The two pictures of the app in `public/screens/` are real, taken from a local
+The pictures of the app in `public/screens/` are real, taken from a local
 copy with a made-up café. Take them again when Create Post or the calendar
 changes, and leave out previews that show likes or comments.
 

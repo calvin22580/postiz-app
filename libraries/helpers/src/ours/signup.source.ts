@@ -82,7 +82,7 @@ export const SIGNUP_SOURCES = [
   'trade-kitchen-and-bathroom-showrooms',
   'trade-bed-and-furniture-shops',
   'trade-hauliers-and-couriers',
-  // adverts. The a ones are the pages in ours/site/pages/adverts.mjs, b a second try.
+  // adverts: the place we advertise and a version (pages: ours/site/pages/adverts.mjs)
   'ad-facebook-a',
   'ad-facebook-b',
   'ad-instagram-a',

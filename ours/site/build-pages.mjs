@@ -1,7 +1,7 @@
 // OURS (2026-12-16): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, pages/industries.mjs and pages/roofers.mjs, the free guides for any trade from
-// pages/basics.mjs, the comparisons from pages/compare.mjs, the company pages (About us, Connected accounts,
+// pages/basics.mjs, the comparisons from pages/compare.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -53,6 +53,7 @@ const lastModified = (path) => ({
   '/': '2026-12-23',
   '/sample-week/': '2026-12-23',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
+  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-24'])),
   [ACCOUNTS_PATH]: '2026-12-23',
   [UPDATES_PATH]: '2026-12-23',
   // Every guide gained its list of accounts on 23/12/2026.
@@ -967,7 +968,7 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 // (SIGNUP_SOURCES in libraries/helpers/src/ours/signup.source.ts).
 function signUpLabel(rel) {
   const [section, page] = dirname(rel).split('/');
-  if (rel.startsWith(START_PATH.slice(1))) return `ad-${page}-a`;
+  if (section === 'start') return `ad-${page}-a`;
   if (section === '.') return 'home';
   if (section === 'social-media-for') return page ? `trade-${page}` : 'trades';
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
@@ -1027,7 +1028,7 @@ for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL }) : []) {
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL }) : []) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());

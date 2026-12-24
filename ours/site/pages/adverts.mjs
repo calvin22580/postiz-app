@@ -21,7 +21,7 @@ export const START_PATH = '/start/';
 
 const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the accounts it’s for. Type your words or paste them in, then add a photo.'];
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
-const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule. You can change or cancel a post until it goes out.'];
+const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
 
 export const adverts = [
   {
@@ -112,7 +112,7 @@ ${advert.examples ? `
         <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
         <li><b>Yes, if you write your own posts</b><span>You bring the words and the photos. Kanosena gets them out on time.</span></li>
         <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
-        <li><b>No, if you only have a personal profile</b><span>Facebook doesn’t let any scheduling tool post to a personal profile. A Page is free to set up.</span></li>
+        <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
       </ul>
     </div>
   </section>
@@ -130,6 +130,7 @@ ${advert.examples ? `
       </dl></div>
       <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
       <p class="fine">${esc(trialShort)}</p>
+      <p class="fine">We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
     </div>
   </section>
 
