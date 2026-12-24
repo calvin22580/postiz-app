@@ -1,7 +1,7 @@
 // OURS (2026-12-16): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, pages/industries.mjs and pages/roofers.mjs, the free guides for any trade from
-// pages/basics.mjs, the comparisons from pages/compare.mjs, the company pages (About us, Connected accounts,
+// pages/basics.mjs and pages/howtos.mjs, the comparisons from pages/compare.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -26,6 +26,7 @@ import { calendar, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { howtos, howtosPages } from './pages/howtos.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
@@ -56,15 +57,17 @@ const lastModified = (path) => ({
   [UPDATES_PATH]: '2026-12-23',
   // Every guide gained its list of accounts on 23/12/2026.
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-23'])),
+  [HUB_PATH + 'vets/']: '2026-12-24',
   [AI_PATH]: '2026-12-16',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
   [AI_PATH + 'chatgpt/']: '2026-12-20',
-  [HUB_PATH]: '2026-12-23',
+  [HUB_PATH]: '2026-12-24',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
-  [SCHEDULE_PATH]: '2026-12-22',
+  ...Object.fromEntries(howtos.map(h => [h.path, '2026-12-24'])),
+  [SCHEDULE_PATH]: '2026-12-24',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-23'])),
   [ROOFERS_PATH]: '2026-12-23',
-  [ABOUT_PATH]: '2026-12-23',
+  [ABOUT_PATH]: '2026-12-24',
   [PRIVACY_PATH]: '2026-12-24',
   [TERMS_PATH]: '2026-12-24',
   [DELETION_PATH]: '2026-12-24',
@@ -496,7 +499,7 @@ function hubPage() {
         publisher: { '@id': ORG_ID },
         dateModified: lastModified(HUB_PATH),
         breadcrumb: { '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
-        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...compared].map((b) => b.path)]
+        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...howtos, ...compared].map((b) => b.path)]
           .map((path) => ({ '@id': `${ORIGIN}${path}#webpage` })),
       },
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
@@ -594,7 +597,18 @@ function aboutPage() {
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
-  const body = `<section id="who">
+  const channels = available.map(({ name }) => name);
+  const body = `<section id="what">
+    <div class="wrap narrow prose">
+      <h2>What is Kanosena?</h2>
+      <p>Kanosena is a social media calendar for UK small businesses. You write a post once, tick the accounts it’s for and pick a time. Kanosena publishes it for you, so a month of posts can be planned in one sitting.</p>
+      <p>It’s for people who run their own business and do their own posts, such as cafés, salons, builders, shops and solicitors. New accounts can connect ${channels.slice(0, -1).map(esc).join(', ')} and ${esc(channels.at(-1))}.</p>
+      <p>In Calendar, choose Add Channel to connect an account. Choose Create Post to write or paste your text, check the account and time, then select Schedule. You can change or cancel it before it goes out.</p>
+      <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+    </div>
+  </section>
+
+  <section id="who">
     <div class="wrap">
       <div class="section-head">
         <h2>Who <span class="hl">we are</span></h2>
@@ -603,14 +617,6 @@ function aboutPage() {
       <div class="year facts"><dl>
         ${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('\n        ')}
       </dl></div>
-    </div>
-  </section>
-
-  <section id="what">
-    <div class="wrap narrow prose">
-      <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
-      <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -637,7 +643,7 @@ function aboutPage() {
     path: ABOUT_PATH,
     pageType: 'AboutPage',
     name: 'About us',
-    title: 'About Kanosena | Kanosena',
+    title: 'What is Kanosena, and who runs it?',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
@@ -940,7 +946,7 @@ function roofersPage() {
 }
 
 function sitemap() {
-  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.filter((t) => !unreleased.includes(t.slug)).map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...compared].map((b) => b.path)];
+  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.filter((t) => !unreleased.includes(t.slug)).map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...howtos, ...compared].map((b) => b.path)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -1008,7 +1014,7 @@ write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
 const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
-for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
+for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());

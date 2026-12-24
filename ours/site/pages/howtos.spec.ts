@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// OURS (2026-12-24): the busy months by trade, and the how-to guides beside it.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { FIND_PATH, PAGE_PATH, SEARCHES_PATH, SIZES_PATH, howtos, templates } from './howtos.mjs';
+import { searches } from './searches.mjs';
+import { site } from './site';
+import { trades } from './trades.mjs';
+
+const root = site('open');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
+const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
+const rows = searches.flatMap((group) => group.rows);
+
+it.each(howtos.map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
+  const page = html(path);
+  const url = 'https://kanosena.com' + path;
+  const graph = (doc: Document) => JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'];
+  const hub = html('/social-media-for/');
+  expect(page.querySelector('link[rel=canonical]')?.getAttribute('href')).toBe(url);
+  expect(page.querySelectorAll('h1')).toHaveLength(1);
+  expect(page.title.length).toBeLessThanOrEqual(60);
+  const description = page.querySelector('meta[name=description]')!.getAttribute('content')!;
+  expect(description.length).toBeGreaterThan(70);
+  expect(description.length).toBeLessThanOrEqual(160);
+  expect(read('sitemap.xml')).toContain(`<loc>${url}</loc><lastmod>${graph(page)[0].dateModified}</lastmod>`);
+  expect(graph(hub)[0].hasPart.map((node: { '@id': string }) => node['@id'])).toContain(url + '#webpage');
+  expect(hub.querySelector(`main a[href="${path}"] h3`)?.textContent).toBe(name);
+  for (const link of page.querySelectorAll('main a[href^="#"]')) {
+    expect(page.getElementById(link.getAttribute('href')!.slice(1)), link.outerHTML).toBeTruthy();
+  }
+  for (const link of page.querySelectorAll('main a[href^="/"]')) {
+    const file = link.getAttribute('href')!.split(/[?#]/)[0];
+    expect(() => read(file.endsWith('/') ? file + 'index.html' : file), file).not.toThrow();
+  }
+  expect(page.querySelector('main')!.textContent).not.toMatch(/&lt;|undefined|\$\{/);
+});
+
+it('keeps each trade’s twelve months around an average of 100', () => {
+  expect(new Set(rows.map(([trade]) => trade)).size).toBe(rows.length);
+  for (const [trade, , slug, values, busy, quiet] of rows) {
+    expect(values, trade).toHaveLength(12);
+    expect(Math.abs(values.reduce((sum, value) => sum + value) / 12 - 100), trade).toBeLessThan(3);
+    for (const month of busy) expect(values[month], trade).toBeGreaterThanOrEqual(115);
+    for (const month of quiet) expect(values[month], trade).toBeLessThanOrEqual(85);
+    if (slug && slug !== 'roofers') expect(trades.map((guide) => guide.slug), trade).toContain(slug);
+  }
+});
+
+it('says in words what the figures say', () => {
+  const page = html(SEARCHES_PATH);
+  const values = (trade: string) => rows.find(([name]) => name === trade)![3];
+  const busy = (trade: string) => rows.find(([name]) => name === trade)![4];
+  const text = page.querySelector('main')!.textContent!;
+  expect(page.querySelectorAll('.searches tbody tr')).toHaveLength(rows.length);
+  expect(page.querySelectorAll('.bars .busy')).toHaveLength(rows.flatMap((row) => row[4]).length);
+  expect(text).toContain(`Searches for gardeners go from ${values('Gardeners')[11]} in December to ${values('Gardeners')[3]} in April and ${values('Gardeners')[4]} in May`);
+  expect(text).toContain(`Chimney sweeps go from ${values('Chimney sweeps')[4]} in May to ${values('Chimney sweeps')[8]} in September`);
+  const peak = (trade: string) => values(trade).indexOf(Math.max(...values(trade)));
+  expect(['Landscapers', 'Boiler servicing', 'Gutter cleaning', 'Plumbers', 'Gardeners'].map(peak)).toEqual([3, 9, 9, 9, 4]);
+  for (const trade of ['Gyms', 'Dentists', 'Loft conversions', 'Mortgage advisers', 'Wedding venues', 'Builders', 'Roofers', 'Electricians']) expect(busy(trade), trade).toContain(0);
+  for (const trade of ['Butchers', 'Jewellers', 'Gift shops', 'Bookshops', 'Boiler repairs']) expect(busy(trade), trade).toContain(11);
+  const row = (trade: string) => Array.from(page.querySelectorAll('.searches tbody tr')).find((tr) => tr.querySelector('th')!.textContent === trade)!;
+  const cells = (trade: string) => Array.from(row(trade).querySelectorAll('td'), (td) => td.textContent).slice(1);
+  expect(cells('Boiler repairs')).toEqual(['Nov to Jan', 'May to Aug', 'Oct']);
+  expect(cells('Boiler servicing')).toEqual(['Jan, Sep to Nov', 'Apr to Jul', 'Dec, Aug']);
+  expect(cells('Locksmiths')).toEqual(['Steady', 'None', 'Any time']);
+  expect(html('/social-media-for/builders/').querySelector(`#year a[href="${SEARCHES_PATH}"]`)).toBeTruthy();
+});
+
+it('offers templates in the sizes it names', () => {
+  const page = html(SIZES_PATH);
+  for (const { file, width, height } of templates) {
+    const png = readFileSync(join(root, SIZES_PATH, file));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([width, height]);
+    expect(page.querySelector(`a[download][href="${SIZES_PATH}${file}"]`), file).toBeTruthy();
+  }
+});
+
+it('links the how-to guides to each other', () => {
+  expect(html('/guides/schedule-facebook-and-instagram-posts/').querySelector(`main a[href="${FIND_PATH}"]`)).toBeTruthy();
+  expect(html(PAGE_PATH).querySelector(`main a[href="${SIZES_PATH}"]`)).toBeTruthy();
+});

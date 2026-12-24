@@ -3,6 +3,7 @@
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
 // own, is named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { SEARCHES_PATH, howtos } from './howtos.mjs';
 import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
@@ -115,7 +116,7 @@ export function guideMain(t, { crumbs, closing, more, checked, esc }) {
           ${rows(esc, t.year)}
         </dl>${t.yearSrc ? `
         <p class="fine">Sources: ${t.yearSrc.map(from => `<a href="${from[1]}">${esc(from[0])}</a>`).join(', ')}.</p>` : ''}
-        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a></p>
+        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>, or <a href="${SEARCHES_PATH}">compare busy months trade by trade</a>.</p>
       </section>
 
       <section id="rules">
@@ -182,7 +183,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles">
-        ${basics.map(page).join('\n        ')}
+        ${[...basics, ...howtos].map(page).join('\n        ')}
       </ul>
     </section>
 

@@ -459,7 +459,7 @@ export const professions = [
     one: 'a vet practice',
     also: ['vet', 'veterinary practice', 'veterinary surgery', 'animal hospital', 'vet nurse'],
     related: ['pet-businesses', 'pharmacies'],
-    checked: '22/12/2026',
+    checked: '24/12/2026',
     name: 'Vets',
     short: 'New price list rules, seasonal warnings and medicines you can’t advertise.',
     title: 'Social media for vets and veterinary practices | Kanosena',
@@ -490,6 +490,7 @@ export const professions = [
         h: 'New price rules start on 23/03/2027',
         p: 'From that date, vet businesses with 14 or fewer practices must publish a price list, the prices of the flea, tick and worming products they sell most, details of pet care plans, and any group they belong to. Larger groups have their own dates.',
         src: ['What vets need to do after the CMA’s report (GOV.UK)', 'https://www.gov.uk/guidance/what-veterinary-businesses-and-vets-need-to-do-following-the-cmas-final-vets-report'],
+        src2: ['Guide for small veterinary businesses (GOV.UK)', 'https://www.gov.uk/guidance/small-veterinary-businesses-complying-with-the-cmas-order'],
       },
       {
         h: 'Never promote a prescription-only medicine to owners',
@@ -497,8 +498,8 @@ export const professions = [
         src: ['Advertise veterinary medicines legally (VMD)', 'https://www.gov.uk/guidance/advertise-veterinary-medicines-legally'],
       },
       {
-        h: 'Keep “specialist” for specialists',
-        p: 'Only vets on the RCVS specialist list may use the title. Others can say they have a particular interest in a field.',
+        h: 'Take care with “specialist” and “Dr”',
+        p: 'Only vets on the RCVS specialist list may use “specialist”. Others can say they’re experienced in a field. A vet can use “Dr”, but add “veterinary surgeon” or “MRCVS” after the name so nobody takes them for a medical doctor.',
         src: ['Titles, advertising and endorsement (RCVS)', 'https://www.rcvs.org.uk/veterinary-professionals/conduct-and-guidance/supporting-guidance/23-protection-of-title-advertising-and-endorsement'],
       },
       {
@@ -3021,7 +3022,7 @@ export const professions = [
       },
       {
         h: 'Wales: register, then check your council',
-        p: 'Places to stay in Wales have to register by 31 March 2027, whether or not their council charges a levy. Cardiff’s starts with stays from 1 April. If you pass it on, it belongs in the total price.',
+        p: 'Places to stay in Wales have to register by 31 March 2027, whether or not their council charges a levy. Cardiff’s covers new bookings for stays from 1 April 2027. If you pass it on, it belongs in the total price.',
         src: ['Steps for accommodation providers (Welsh Government)', 'https://www.gov.wales/visitor-levy-accommodation-providers-steps'],
         src2: ['Visitor levy in Wales (Welsh Government)', 'https://www.gov.wales/visitor-levy-wales'],
         src3: fullPrices,
@@ -3180,7 +3181,7 @@ export const professions = [
     rules: [
       {
         h: 'Never buy or swap reviews in secret',
-        p: 'Fake reviews are banned, and so are reviews that hide a reward. That covers paying for stars, and reviews by people who haven’t read the book. If a friend or relative reviews it, they should say how they know you.',
+        p: 'Fake reviews are banned, and so are reviews that hide a reward. That covers paying for stars, and reviews by people who haven’t read the book. If you reward someone for an honest review, it has to say so. We’d ask friends and family not to post one.',
         src: fakeReviews,
       },
       {
@@ -3400,7 +3401,7 @@ export const professions = [
     faq: [
       ['Can we post a cover version?', 'The song belongs to its writers, even when the playing is yours. The big apps have their own licences for a lot of music, but not everything. Check the app’s music rules, and PRS for Music if it’s going on your own website.'],
       ['Should we post every gig separately?', 'Yes, at least once each. People look for their own town. A poster with twenty dates is hard to read on a phone.'],
-      ['Is there a legal cap on resale prices yet?', 'Not when we checked in December 2026. A bill to limit them has started in the House of Lords. For now, tell fans where the official tickets are.'],
+      ['Is there a legal cap on resale prices yet?', 'Not when we checked in December 2026. A bill to limit them started in the House of Lords that month, with its first debate listed for 12 January 2027. For now, tell fans where the official tickets are.'],
     ],
   },
   {
@@ -3454,7 +3455,7 @@ export const professions = [
       },
       {
         h: 'In England, link to your CQC rating',
-        p: 'If the CQC has rated you, your website must show the latest rating and a link to it. The rule is about websites, but it makes sense for your posts to match.',
+        p: 'If the CQC has rated you, your website must show the latest rating, the date it was given and a link to it. The rule is about websites, but it makes sense for your posts to match.',
         src: ['Regulation 20A: display of assessments (CQC)', 'https://www.cqc.org.uk/guidance-regulation/providers/regulations-service-providers-and-managers/health-social-care-act/regulation-20a'],
       },
       {
@@ -3803,6 +3804,7 @@ export const professionResearch = {
     facts: [
       ['Near, then recommended', 'The competition regulator’s survey asked 1,757 UK pet owners who’d joined their practice in the last ten years why they chose it. 68% gave its location, 44% a recommendation and 17% online reviews. The survey ran in November 2024.', vetChoice],
       ['Half looked at one practice', 'In the same group, 51% considered only one practice. Most were choosing for routine care or before they needed any, so a healthy week is a good time to be seen.', vetChoice],
+      ['Cats and rabbits miss their boosters', 'In PDSA’s 2026 report, 82% of dogs had regular boosters, against 66% of cats and 54% of rabbits. A friendly reminder to cat and rabbit owners is a useful post.', ['Preventive care, PAW Report 2026 (PDSA)', 'https://www.pdsa.org.uk/what-we-do/pdsa-animal-wellbeing-report/paw-report-2026/preventive']],
       ['Summer is flea season online', 'Owners search “flea treatment for cats” most in August. “Vets near me” is at its highest in July and August too.', ownSearches],
     ],
     plan: [
@@ -4770,7 +4772,7 @@ export const professionResearch = {
     lead: 'People buy books when they’re reminded of one at the right moment, in a shop, by a friend or on a phone. You can help with all three.',
     facts: [
       ['Three in ten are impulse buys', 'NielsenIQ says 30% of UK book purchases in the year to July 2026 weren’t planned at all. Another 28% were planned down to the book and the time.', ['Impulse vs planning (NielsenIQ)', 'https://nielseniq.com/global/en/insights/commentary/2026/impulse-vs-planning-how-do-uk-consumers-shop-for-books/']],
-      ['Friends and bookshops came first', 'In November 2022, Nielsen asked 1,293 people in the UK aged 14 to 25 how they find books. 41% said friends and 36% bookshops. Online, it was YouTube (34%), then TikTok (32%).', ['Young adults discovering books (The Bookseller)', 'https://thebookseller.com/news/youtube-narrowly-beats-tiktok-for-young-adults-discovering-books-online-according-to-nielsen-report']],
+      ['Friends and bookshops came first', 'In 2022, Nielsen asked 1,293 people in the UK aged 14 to 25 how they find books. 41% said friends and 36% bookshops. Online, it was YouTube (34%), then TikTok (32%).', ['Young adults discovering books (The Bookseller)', 'https://thebookseller.com/news/youtube-narrowly-beats-tiktok-for-young-adults-discovering-books-online-according-to-nielsen-report']],
       ['Two seasons', '“Summer reading books” peaked in July in all four years. “New books” is at its highest in November.', ownSearches],
     ],
     plan: [
@@ -4795,7 +4797,7 @@ export const professionResearch = {
   theatres: {
     lead: 'Most people like the idea of going. Price puts them off, and some aren’t sure it’s for them. Both are things a plain post can help with.',
     facts: [
-      ['Willing, but put off by price', 'YouGov found in 2024 that 77% of Britons would be willing to see a show, not counting panto, and 31% had been to one in the past year. Of those who hadn’t been or wouldn’t go, 57% named ticket prices among their top three reasons.', ['Why people don’t go to the theatre (YouGov)', 'https://yougov.com/en-gb/articles/48829-the-cost-of-theatre-tickets-is-the-main-reason-people-dont-go']],
+      ['Willing, but put off by price', 'YouGov found in 2024 that 77% of Britons would be willing to see a show at the theatre, and 31% had been to one in the past year. Of those who hadn’t been or wouldn’t go, 57% named ticket prices among their top three reasons.', ['Why people don’t go to the theatre (YouGov)', 'https://yougov.com/en-gb/articles/48829-the-cost-of-theatre-tickets-is-the-main-reason-people-dont-go']],
       ['Cheaper seats would help', 'In May 2024, a survey of 2,016 adults in Great Britain for Norwich Theatre found that 55% said lower prices would encourage them to go more often. If you have cheaper seats, say so every time.', ['Cultural experiences research (Norwich Theatre)', 'https://norwichtheatre.org/britons-missing-vital-cultural-experiences-finds-new-research-by-norwich-theatre']],
       ['Panto starts early', '“Pantomime near me” begins to climb in September and peaked every December from 2022 to 2025, at more than five times its average month.', ownSearches],
     ],
@@ -4850,7 +4852,7 @@ export const professionResearch = {
     facts: [
       ['Most would consider it', 'Public First asked 2,086 people for the private hospitals’ trade body in 2026. 71% would consider private healthcare if they needed treatment, and 40% said they were likely to use it in the next year.', ['Going Private 2026 (IHPN)', 'https://www.ihpn.org.uk/going-private-2026-headline-findings/']],
       ['Fewer know the cost', 'In the same research, 41% said they were familiar with what it costs, and 49% would know where to go for more information.', ['How much do people know? (IHPN)', 'https://www.ihpn.org.uk/going-private-2026-how-much-do-people-know-about-private-healthcare/']],
-      ['One in six used it last year', 'Healthwatch England’s poll of 2,593 adults, in autumn 2025, found that 16% had used private health services in the past year. It was 9% in 2023.', ['Two-tier healthcare (Healthwatch England)', 'https://www.healthwatch.co.uk/news/2026-03-16/two-tier-healthcare-increases-confidence-timely-access-remains-low']],
+      ['One in six used it last year', 'Healthwatch England’s poll of 2,593 adults in England, in autumn 2025, found that 16% had used private health services in the past year. It was 9% in 2023.', ['Two-tier healthcare (Healthwatch England)', 'https://www.healthwatch.co.uk/news/2026-03-16/two-tier-healthcare-increases-confidence-timely-access-remains-low']],
       ['January for health checks', 'Searches for “health check” are highest in January, about a quarter above the average month.', ownSearches],
     ],
     plan: [

@@ -336,23 +336,24 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       lede: 'Yes, you can schedule posts on both for free. Use Meta Business Suite for a Facebook Page and Instagram together, or the Instagram app for Instagram alone.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
-      small: `Steps and limits checked on ${BASICS_CHECKED}. Meta moves its menus often.`,
+      small: 'Steps and limits checked on 24/12/2026. Meta moves its menus often.',
     })}`,
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">
-        <h2>Three ways <span class="hl">to do it</span></h2>
+        <h2>Four ways <span class="hl">to do it</span></h2>
         <p>Start with the account you have. A personal Facebook profile is the one that trips people up.</p>
       </div>
       ${table(esc, 'Ways to schedule Facebook and Instagram posts', ['Option', 'Posts to', 'You need', 'How far ahead'], [
         ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to at least 29 days'],
+        ['Facebook app', 'Facebook only', 'A Page, or a profile with professional mode turned on', 'The app shows the limit when you pick a date'],
         ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, and 25 posts a day'],
         ['A scheduling tool', 'Facebook, Instagram and other platforms', 'A Facebook Page. For Instagram, a business or creator account', 'Depends on the tool'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
-        ['Scheduling with Meta One (Meta)', 'https://www.meta.com/help/subscriptions/1931535524918664/'],
+        ['Scheduling with Meta One (Meta)', 'https://www.meta.com/en-gb/help/subscriptions/1978812524283985/'],
         ['Business Suite’s 75-day limit (OneUp)', 'https://www.oneupapp.io/blog/schedule-facebook-and-instagram-posts-more-than-29-days-into-future'],
         ['Schedule Facebook posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-facebook-posts/'],
         ['Schedule Instagram posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-instagram-posts/'],
@@ -368,10 +369,10 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       </div>
       ${steps(esc, [
         ['Open it from your Page', 'Go to business.facebook.com and sign in with the Facebook account that manages your Page. Check the right business is selected.'],
-        ['Create the post', 'Choose Create post. Under Post to, tick your Page, your Instagram account or both. Add your words and picture.'],
-        ['Set the date and time', 'Turn on Set date and time, choose when it should go out, then select Schedule. It appears in your Planner.'],
+        ['Create the post', 'Choose Create post. Under Post to, tick your Page, your Instagram account or both. Add your pictures under Media and your words under Post details. Instagram takes up to 10 photos this way.'],
+        ['Set the date and time', 'Under Scheduling options, choose when it should go out, then select Schedule. Active times suggests when your followers were busiest over the past week. The post then appears in your Planner.'],
       ])}
-      <p class="guide-link">To change or cancel it, open Content, find the Scheduled tab and use the three dots beside the post.</p>
+      <p class="guide-link">To change or cancel it, open Content, find the Scheduled tab and use the three dots beside the post. If it isn’t there, see <a href="${BASICS_PATH}see-scheduled-posts/">how to find a scheduled post</a>.</p>
     </div>
   </section>
 
@@ -383,8 +384,22 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       </div>
       ${steps(esc, [
         ['Make the post', 'Tap the plus icon, choose Post or Reel, pick your picture or video and write the caption.'],
-        ['Turn on scheduling', 'On the last screen, look for Schedule this post. If it isn’t there, open Advanced settings or More options.'],
-        ['Pick a time and confirm', 'Choose the date and time, go back and confirm. Find it later under Scheduled content in your profile menu.'],
+        ['Turn on scheduling', 'On the last screen, tap More options, then turn on Schedule this post or Schedule this reel.'],
+        ['Pick a time and confirm', 'Choose the date and time, tap Done, go back and tap Schedule. Find it later under Scheduled content in your profile menu.'],
+      ])}
+    </div>
+  </section>
+
+  <section id="facebook-app">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>In the <span class="hl">Facebook app</span></h2>
+        <p>For a quick post to your Page from your phone. You can’t change it afterwards, only delete it and make it again.</p>
+      </div>
+      ${steps(esc, [
+        ['Start a post on your Page', 'Switch to your Page, tap What’s on your mind, add your words and picture, then tap Next.'],
+        ['Choose a time', 'Tap Scheduling options, then Schedule for later. Pick the date and time and save it.'],
+        ['Schedule it', 'Tap Schedule. To see it again, open your Page and tap Manage posts.'],
       ])}
     </div>
   </section>

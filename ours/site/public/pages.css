@@ -76,6 +76,17 @@ ol.ideas h3::before{content:counter(step) ". "}
 .table-wrap :is(th,td){padding:14px 20px 14px 0;border-top:1px solid var(--line);vertical-align:top}
 .table-wrap thead th{border-top:0;font-size:14px;font-weight:500;color:var(--muted)}
 .table-wrap tbody th{font-weight:600}
+/* a trade's year, one bar a month */
+.searches td{white-space:nowrap}
+.bars path{stroke:#B9B3C9;stroke-width:1;fill:none}
+.bars rect{fill:#CFC8E0}
+.bars .busy{fill:var(--k-violet)}
+
+/* picture templates */
+.sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 44px}
+.sizes img{width:auto;max-width:100%;height:auto;max-height:380px;margin-bottom:18px;border-radius:14px;background:var(--tint)}
+.sizes p{margin-top:6px;font-size:16px;color:var(--muted)}
+.sizes a{display:inline-block;padding:9px 0;font-weight:600;color:var(--k-ink)}
 #questions .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:24px clamp(24px,5vw,76px)}
 #questions .section-head{display:block;margin:0}
 .faq details p{color:var(--muted)}
@@ -104,7 +115,7 @@ ol.ideas h3::before{content:counter(step) ". "}
   .post-example{grid-area:auto;width:100%;max-width:480px;margin:0 auto;text-align:left}
 }
 @media (max-width:640px){
-  .rules,.helps,.accts,.year dl,.months dl{grid-template-columns:minmax(0,1fr)}
+  .rules,.helps,.accts,.sizes,.year dl,.months dl{grid-template-columns:minmax(0,1fr)}
   .rules,.helps{gap:22px}
   .accts li{padding:22px 20px}
   .year dt{padding-bottom:0}
@@ -115,6 +126,11 @@ ol.ideas h3::before{content:counter(step) ". "}
   .stacked tbody :is(th,td){padding:0;border:0}
   .stacked td{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:12px;margin-top:8px}
   .stacked td::before{content:attr(data-label);color:var(--muted)}
+  .searches tr{display:grid;grid-template-columns:minmax(0,1fr) 166px;gap:2px 12px}
+  .searches td{display:block;margin:0;white-space:normal}
+  .searches td::before{content:attr(data-label) ": "}
+  .searches td:nth-child(2){grid-area:1/2/5/3}
+  .searches td:nth-child(2)::before{content:none}
   .fit table{min-width:0;font-size:15px}
   .fit :is(th,td){padding-right:8px}
 }
