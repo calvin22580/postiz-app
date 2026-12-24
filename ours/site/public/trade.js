@@ -4,18 +4,19 @@
   const get = id => document.getElementById(id);
   const all = JSON.parse(get('trade-posts').content.textContent);
   const chips = Array.from(get('pick').children);
-  const cards = Array.from(document.querySelectorAll('.stack article'));
+  const opened = document.querySelector('.opened article');
   const mocks = Array.from(document.querySelectorAll('.mock'));
-  const fading = [document.querySelector('.trade'), document.querySelector('.stack'), document.querySelector('.previews')];
+  const fading = [document.querySelector('.trade'), get('calendar'), get('later'), opened, document.querySelector('.previews')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const key = new URLSearchParams(location.search).get('example');
+  // home.css hides the chips after this many.
+  const SHORT = 9;
   let at = 0;
   let timer;
   let left;
   let swap;
 
-  // A phone shows the middle post only, so leave the other two alone.
-  const load = trade => trade.posts.filter((post, i) => cards[i].offsetParent).map(post => {
+  const load = trade => trade.posts.map(post => {
     const image = new Image();
     image.src = post.photo;
     return image.decode?.().catch(() => {});
@@ -35,12 +36,10 @@
     get('word').textContent = word;
     get('guide').href = guide || '/social-media-for/';
     get('guide').textContent = guide ? 'Read the guide for ' + word : 'See our guides by trade';
-    cards.forEach((card, i) => {
-      fill(card, posts[i]);
-      card.querySelector('.slot').textContent = posts[i].when;
-    });
+    fill(opened, posts[1]);
+    opened.querySelector('.slot').textContent = posts[1].when;
     for (const mock of mocks) {
-      fill(mock, posts[1]);
+      fill(mock, posts[0]);
       mock.querySelector('.business').textContent = business;
       mock.querySelector('.initial').textContent = business.replace('Example ', '')[0].toUpperCase();
     }
@@ -51,7 +50,6 @@
     chips.forEach((chip, i) => chip.setAttribute('aria-pressed', i === at));
     const row = get('pick');
     row.scrollTo?.({ left: chips[at].offsetLeft - row.offsetLeft - 20, behavior: calm.matches ? 'auto' : 'smooth' });
-    dispatchEvent(new CustomEvent('trade', { detail: { slug: all[at].slug, picked } }));
     clearTimeout(swap);
     const pictures = load(all[at]);
     if (!calm.matches) {
@@ -61,6 +59,8 @@
     await Promise.race([Promise.all(pictures), new Promise(done => { setTimeout(done, 1500); })]);
     if (index !== at) return;
     draw();
+    // demo.js puts the same business's month in the calendar.
+    dispatchEvent(new CustomEvent('trade', { detail: { slug: all[at].slug, picked } }));
     fading.forEach(part => part.classList.remove('fading'));
   }
 
@@ -68,7 +68,7 @@
     clearInterval(timer);
     left = turns;
     timer = setInterval(() => {
-      if (document.hidden || cards[1].getBoundingClientRect().bottom < 0) return;
+      if (document.hidden || opened.getBoundingClientRect().bottom < 0) return;
       left -= 1;
       if (left) load(all[(at + 2) % all.length]);
       show((at + 1) % all.length, false);
@@ -93,13 +93,24 @@
   }
   for (const part of [get('pick'), get('guide')]) part.addEventListener('pointerenter', stop);
   calm.addEventListener('change', () => { if (calm.matches) stop(); });
+  // A wide screen starts with the first few businesses, and the rest behind More.
+  function showAll() {
+    get('pick').classList.add('all');
+    get('more').hidden = true;
+  }
+  get('more').onclick = () => {
+    showAll();
+    chips[SHORT].focus();
+  };
   get('pick').hidden = false;
+  get('more').hidden = false;
   get('pause').hidden = false;
 
   // A guide's link opens its own example week, so leave that one in place.
   const linked = all.findIndex(({ slug }) => slug === key);
   if (linked > 0) {
     at = linked;
+    if (at >= SHORT) showAll();
     chips.forEach((chip, i) => chip.setAttribute('aria-pressed', i === at));
     draw();
   }

@@ -244,6 +244,23 @@ describe('calendar preview', () => {
     expect(get('business').textContent).toBe('Example law firm');
   });
 
+  it('keeps a guide’s month for later when it arrives while a post is open', async () => {
+    await start();
+    let arrive = (_: unknown) => {};
+    vi.stubGlobal('fetch', () => new Promise(done => { arrive = done; }));
+    history.replaceState(null, '', '/?example=garages');
+    vi.resetModules();
+    const modulePath = '../public/demo.js';
+    await import(modulePath);
+    edit().click();
+    arrive({ json: async () => JSON.parse(read('examples.json')) });
+    await new Promise(done => setTimeout(done));
+    click('cancel');
+    expect(get('business').textContent).toBe('Example café');
+    click('reset');
+    expect(get('business').textContent).toBe('Example village garage');
+  });
+
   it('only selects built-in examples and falls back to the café', async () => {
     await start('?example=constructor');
     expect(get('business').textContent).toBe('Example café');
@@ -327,8 +344,9 @@ describe('your business', () => {
     expect(word()).toBe('dog groomers');
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
-    expect(Array.from(document.querySelectorAll('.stack .copy'), el => el.textContent))
-      .toEqual(businesses.find(({ slug }) => slug === 'pet-businesses')!.posts.map(({ copy }) => copy));
+    const { posts } = businesses.find(({ slug }) => slug === 'pet-businesses')!;
+    expect(document.querySelector('.opened .copy')!.textContent).toBe(posts[1].copy);
+    expect(Array.from(document.querySelectorAll('.mock .copy'), el => el.textContent)).toEqual([posts[0].copy, posts[0].copy]);
     expect(Array.from(document.querySelectorAll('.mock .business'), el => el.textContent))
       .toEqual(['Example dog groomer', 'Example dog groomer']);
     expect(get('guide').getAttribute('href')).toBe('/social-media-for/pet-businesses/');
@@ -336,6 +354,18 @@ describe('your business', () => {
     expect(document.querySelector('.fading')).toBeNull();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('dog groomers');
+  });
+
+  it('keeps the later businesses behind More, unless a guide links to one', async () => {
+    await start();
+    expect(get('pick').classList.contains('all')).toBe(false);
+    click('more');
+    expect(get('pick').classList.contains('all')).toBe(true);
+    expect(get('more').hidden).toBe(true);
+    expect(document.activeElement).toBe(get('pick').children[9]);
+    await start('?example=recruiters');
+    expect(get('pick').classList.contains('all')).toBe(true);
+    expect(chip('Recruiters').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('links a profession to its own guide', async () => {
@@ -389,6 +419,7 @@ describe('your business', () => {
     expect(word()).toBe('law firms');
     expect(get('calendar').textContent).toContain('My own words');
     chip('Gyms').click();
+    await vi.advanceTimersByTimeAsync(300);
     expect(get('calendar').textContent).not.toContain('My own words');
     expect(get('business').textContent).toBe('Example fitness studio');
   });

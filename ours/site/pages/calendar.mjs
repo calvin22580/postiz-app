@@ -52,7 +52,7 @@ export function calendar(platforms, esc) {
   const first = weeks[businesses[0].slug];
   const card = ({ day, time, channel, copy, art }) => `<article${art ? '' : ' class="words"'} style="--day:${day + 1}">${art ? `
             <img class="thumbnail" width="840" height="600" loading="lazy" src="${art}" alt="">` : ''}
-            <div><h4><span>${days[day].slice(0, 3)} · ${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h4>
+            <div><h4><span><i>${days[day].slice(0, 3)} · </i>${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h4>
               <p>${esc(copy)}</p></div>
             <button hidden>${pencil}</button>
           </article>`;
@@ -61,11 +61,13 @@ export function calendar(platforms, esc) {
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           ${days.map(day => `<button><span>${day.slice(0, 3)}</span> <b></b></button>`).join('\n          ')}
         </div>
-        <h4 class="week-no">Week 1</h4>
-        <div id="calendar">
+        <div class="weeks">
+          <h4 class="week-no">Week 1</h4>
+          <div id="calendar">
           ${first.posts.filter(({ week }) => !week).map(card).join('\n          ')}
+          </div>
         </div>
-        <div id="later">
+        <div id="later" class="weeks">
           ${[1, 2, 3].map(at => `<h4 class="week-no">Week ${at + 1}</h4>
           <div>${first.posts.filter(({ week }) => week === at).map(card).join('')}</div>`).join('\n          ')}
         </div>

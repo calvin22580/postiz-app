@@ -38,7 +38,8 @@
       if (post.art) thumbnail.src = post.art;
       else thumbnail.remove();
       card.classList.toggle('words', !post.art);
-      slot.textContent = days[post.day].slice(0, 3) + ' · ' + post.time;
+      slot.firstChild.textContent = days[post.day].slice(0, 3) + ' · ';
+      slot.lastChild.textContent = post.time;
       card.querySelector('h4 img').src = '/platforms/' + post.channel + '.png';
       network.textContent = channels[post.channel];
       card.querySelector('p').textContent = post.copy;
@@ -133,9 +134,10 @@
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
-      if (moved || edited || dialog.open || !Object.hasOwn(months, key)) return;
+      if (moved || !Object.hasOwn(months, key)) return;
       sample = months[key];
-      reset('');
+      // an open post or an edit stays; "Reset month" then shows the guide's month
+      if (!edited && !dialog.open) reset('');
     }).catch(() => {});
   }
 })();

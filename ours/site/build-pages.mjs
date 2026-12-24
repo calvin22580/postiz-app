@@ -445,17 +445,24 @@ const picture = ({ photo, alt }, wait = '') => `<img class="photo" src="${photo}
 const accountIcons = ['facebook', 'instagram']
   .map(icon => `<img src="/platforms/${icon}.png" width="22" height="22" alt="${esc(examples[icon].name)}">`).join('');
 
-const showcaseCards = () => `<div class="stack">
-      ${showcasePosts[0].posts.map((post, i) => `<article>
-        ${picture(post, i === 1 ? '' : ' loading="lazy"')}
-        <div><p class="when"><span class="slot">${post.when}</span>${accountIcons}</p><p class="copy">${esc(post.copy)}</p></div>
-      </article>`).join('\n      ')}
-    </div>
-    <div class="wrap">
-      <div class="chips" id="pick" role="group" aria-label="Your business" hidden>
-        ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n        ')}
+const showcaseCards = () => `<div class="stage">
+      <div class="chips">
+        <div id="pick" role="group" aria-label="Your business" hidden>
+          ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n          ')}
+        </div>
+        <button id="more" hidden>More</button>
       </div>
-      <p class="note">Example posts for made-up businesses. <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a> <button id="pause" hidden>Pause examples</button></p>
+      <div class="desk">
+        ${calendar(available, esc)}
+        <div class="opened">
+          <article>
+            ${picture(showcasePosts[0].posts[1])}
+            <div><p class="when"><span class="slot">${showcasePosts[0].posts[1].when}</span>${accountIcons}</p><p class="copy">${esc(showcasePosts[0].posts[1].copy)}</p></div>
+          </article>
+          <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
+        </div>
+      </div>
+      <p class="note">Example posts for made-up businesses. Open one to change it, or pick a day to add your own. <button id="pause" hidden>Pause examples</button></p>
       <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
     </div>`;
 
@@ -467,7 +474,7 @@ const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 
 
 const showcasePreviews = () => {
   const { business, posts } = showcasePosts[0];
-  const post = posts[1];
+  const post = posts[0];
   const name = `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span><b class="business">${esc(business)}</b>`;
   return `<div class="previews">
           <figure><figcaption>On Facebook</figcaption>
@@ -987,9 +994,8 @@ function template(file, path) {
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
-    .replace('<!-- calendar -->', () => calendar(available, esc))
-    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, guide }) => [guide.name, HUB_PATH + slug + '/']), [`All ${trades.length + 1} guides`, HUB_PATH]]
-      .map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('\n        '))
+    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, guide, posts }) => [guide.name, HUB_PATH + slug + '/', posts[2].photo]), [`All ${trades.length + 1} guides`, HUB_PATH]]
+      .map(([name, url, photo]) => `<li><a href="${url}">${photo ? `<img src="/photos/${photo}.webp" width="56" height="56" loading="lazy" alt="">` : ''}<span>${esc(name)}</span></a></li>`).join('\n        '))
     .replace('<!-- closing -->', siteClosing)
     .replace('<!-- footer -->', () => footer);
 }
