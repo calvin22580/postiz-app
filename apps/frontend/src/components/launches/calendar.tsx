@@ -1149,7 +1149,7 @@ export const CalendarColumn: FC<{
           )}
           {showAll && postList.length > 3 && (
             <div
-              className="text-center hover:underline py-[5px]"
+              className="text-center hover:underline py-[5px] text-textColor" // OURS (2026-12-24): the theme's text colour, as "+ Show more" has, not the cell's white (QA R32-003)
               onClick={showLessFunc}
               {...keyboardButton({ label: t('show_less', '- Show less') })} // OURS (2026-12-21): reachable with Tab, named on phones too
             >
