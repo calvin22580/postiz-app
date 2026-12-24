@@ -134,14 +134,14 @@
         <noscript><p>This needs JavaScript. The other ways below work without it.</p></noscript></div>
       <div class="checker">
         <div class="controls" hidden>
-          <p><label for="link">Your link</label><input id="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="facebook.com/yourpage" aria-describedby="made"></p>
-          <p><label for="words">Words on the sign</label><input id="words" type="text" maxlength="60" value="Follow us on Facebook"></p>
+          <p><label for="link">Your link</label><input id="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="facebook.com/yourpage" aria-describedby="full made"><span id="full">The full link, not only your name.</span></p>
+          <p><label for="words">Words on the sign</label><input id="words" type="text" maxlength="60" value="Scan to find us online"></p>
           <p><label for="business">Your business name</label><input id="business" type="text" maxlength="60" autocomplete="organization"></p>
           <p class="ctas"><button class="btn" id="print" type="button" disabled>Print the sign</button> <button class="btn-line" id="download" type="button" disabled>Download the code</button></p>
           <p id="made" role="status"></p>
         </div>
         <div class="sign">
-          <p id="says">Follow us on Facebook</p>
+          <p id="says">Scan to find us online</p>
           <canvas id="code" role="img" aria-label="Your QR code" hidden></canvas>
           <span id="sample">Your code goes here</span>
           <p id="whose"></p>
@@ -163,7 +163,7 @@
           <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">For</th><th role="columnheader" scope="col">The link</th><th role="columnheader" scope="col">Watch out for</th></tr></thead>
           <tbody role="rowgroup">
             <tr role="row"><th role="rowheader" scope="row">Facebook Page</th><td role="cell" data-label="The link">facebook.com/ followed by your username</td><td role="cell" data-label="Watch out for">Open it while you’re signed out, to check people can see it</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Instagram</th><td role="cell" data-label="The link">instagram.com/ followed by your username</td><td role="cell" data-label="Watch out for">A private account shows nothing to people who don’t follow you</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Instagram</th><td role="cell" data-label="The link">instagram.com/ followed by your username</td><td role="cell" data-label="Watch out for">If your account is private, people can’t see your posts until you let them follow you</td></tr>
             <tr role="row"><th role="rowheader" scope="row">Google reviews</th><td role="cell" data-label="The link">The one from Get more reviews in your Business Profile</td><td role="cell" data-label="Watch out for">Don’t offer a reward for a review</td></tr>
             <tr role="row"><th role="rowheader" scope="row">Booking page or menu</th><td role="cell" data-label="The link">The page on your own website</td><td role="cell" data-label="Watch out for">Use a page you can edit, so the code can stay the same</td></tr>
           </tbody>
@@ -207,6 +207,7 @@
         <li><b>On packaging or a thank-you card</b><span>Ask people to show you how they used it.</span></li>
         <li><b>Not on a moving van</b><span>Nobody can scan it safely. Put your name in large letters instead.</span></li>
       </ul>
+      <p class="fine">The 2 cm at the top of this page comes from <a href="https://www.socialchamp.com/blog/qr-code-for-instagram/">Instagram’s QR code (Social Champ, November 2026)</a>, <a href="https://www.lilachbullock.com/does-a-facebook-page-come-with-a-qr-code/">Facebook’s own QR codes (Lilach Bullock, December 2026)</a>.</p>
       <p class="guide-link">Always print the name as well, such as @yourname. Some people would rather search than scan. If the sign’s in public, check now and then that nobody has stuck another code over it.</p>
     </div>
   </section>

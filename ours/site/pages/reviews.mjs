@@ -30,7 +30,9 @@ const SOURCES = {
   own: ['Changing or deleting your own review (Google)', HELP + 'maps/answer/6230175?hl=en-GB&co=GENIE.Platform%3DDesktop'],
   chrome: ['QR codes in Chrome (Google)', HELP + 'chrome/answer/10051760?hl=en'],
   cma: ['Fake reviews guidance (CMA, April 2025)', 'https://www.gov.uk/government/publications/fake-reviews-cma208'],
-  cases: ['Investigations and fines (CMA, March 2026)', 'https://www.gov.uk/government/news/fake-and-misleading-reviews-5-businesses-under-cma-investigation'],
+  fines: ['How big a fine can be (CMA)', 'https://www.gov.uk/government/publications/how-the-cma-uses-its-direct-consumer-enforcement-powers/how-the-cma-uses-its-direct-consumer-enforcement-powers'],
+  marketing: ['Marketing by email and text (ICO)', 'https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/electronic-mail-marketing/'],
+  cases: ['Cases about reviews (CMA, March 2026)', 'https://www.gov.uk/government/news/fake-and-misleading-reviews-5-businesses-under-cma-investigation'],
   apaya: ['Facebook’s own QR codes (Apaya, July 2026)', 'https://apaya.com/blog/facebook-page-qr-code'],
   bullock: ['Facebook’s own QR codes (Lilach Bullock, December 2026)', 'https://www.lilachbullock.com/does-a-facebook-page-come-with-a-qr-code/'],
   socialChamp: ['Instagram’s QR code (Social Champ, November 2026)', 'https://www.socialchamp.com/blog/qr-code-for-instagram/'],
@@ -85,7 +87,7 @@ function linkPage(esc) {
         ['Sign by the till', 'Tell others how we did. Scan to review us on Google.'],
       ], ' stacked')}
       <p class="guide-link">Want the sign? <a href="${QR_PATH}#make">Paste your review link here</a> and print one with your business name on it.</p>
-      <p class="fine">Only message people you’re allowed to contact, and stop if they ask. One reminder is plenty.</p>
+      <p class="fine">Keep it to recent customers, leave out offers and adverts, and stop if they ask. If your message sells anything as well, the rules on ${sourceList(esc, [SOURCES.marketing])} apply.</p>
     </div>
   </section>
 
@@ -98,12 +100,12 @@ function linkPage(esc) {
       ${table(esc, 'Ways of asking for reviews that break the rules', ['Don’t', 'Why', 'Do this instead'], [
         ['Offer money off, a gift or a free coffee', 'Google bans any reward for a review, or for changing or removing one', 'Ask, and say thank you'],
         ['Ask only the customers you know are happy', 'Google bans it. The UK regulator calls it cherry-picking', 'Send the same message to everyone'],
-        ['Put people off leaving a bad review', 'Google bans it. UK law also bans hiding bad reviews', 'Give an easy way to complain as well'],
+        ['Put people off leaving a bad review', 'Google bans it. UK law also bans misleading people by hiding bad reviews', 'Give an easy way to complain as well'],
         ['Write your own, or ask staff to', 'It’s a fake review. The UK guidance gives asking staff as an example', 'Leave it to customers'],
         ['Stand over someone while they do it', 'Google says not to require or press for reviews on the premises', 'Let them take the link away'],
       ], ' stacked')}
-      <p class="guide-link">The Competition and Markets Authority can fine a business up to 10% of its worldwide turnover for breaking consumer law. It opened its first cases about reviews in March 2026.</p>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.link, SOURCES.policy, SOURCES.cma, SOURCES.cases])}. This is a summary, not legal advice.</p>
+      <p class="guide-link">The Competition and Markets Authority can fine a business up to £300,000 for breaking consumer law, or 10% of its worldwide turnover if that’s more. In March 2026 it opened cases about reviews against five businesses.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.link, SOURCES.policy, SOURCES.cma, SOURCES.fines, SOURCES.cases])}. This is a summary, not legal advice.</p>
     </div>
   </section>
 
@@ -142,7 +144,7 @@ function replyPage(esc) {
     panel: answers(esc, [
       ['Your reply shows', 'In about 10 minutes', 'Google checks it first. It can take up to 30 days'],
       ['A review you don’t like', 'Stays up', 'Unless it breaks Google’s rules'],
-      ['If Google says no', 'One appeal', 'So send your best evidence'],
+      ['If Google says no', 'One appeal', 'So say clearly which rule it breaks'],
     ]),
     body: `<section id="steps">
     <div class="wrap">
@@ -164,15 +166,16 @@ function replyPage(esc) {
     <div class="wrap">
       <div class="section-head">
         <h2>What <span class="hl">to write</span></h2>
-        <p>These are starting points. Change the words in brackets, and only say what’s true.</p>
+        <p>Change the words in brackets, and only say what’s true. In health, care, law or money, use the private one every time, so you never confirm that someone’s a client.</p>
       </div>
       ${table(esc, 'Example replies to Google reviews', ['The review', 'You could write', 'Why'], [
         ['Happy, with details', 'Thanks, [first name]. [Team member] will be pleased to hear you liked [the thing they mentioned]. See you next time.', 'It shows you read it'],
         ['Happy, no words', 'Nothing, or: Thank you, we’re glad you came.', 'Google says you don’t need to thank everyone'],
         ['Mixed', 'Thanks for telling us. I’m glad [the good part] went well, and sorry about [the problem]. We’ve [what you’ve really changed].', 'Be exact about the fix, or leave it out'],
         ['Unhappy, and fair', 'I’m sorry, [first name]. [The problem] shouldn’t have happened. Please ring me on [number] so I can put it right. [Your name], [role]', 'Own it, then talk in private'],
-        ['Unhappy, and you disagree', 'I’m sorry you were disappointed. Our notes are different, and I’d like to understand what happened. Please email [address]. [Your name]', 'Calm words are for the next customer who reads it'],
-        ['One star, no words', 'I’m sorry we let you down. We’d like to know what went wrong. Please email [address].', 'An offer to help is enough'],
+        ['Unhappy, and you disagree', 'I’m sorry you were disappointed. I’d like to understand what happened and see what we can do. Please email [address]. [Your name]', 'Calm words are for the next customer who reads it'],
+        ['One star, no words', 'I’m sorry you weren’t happy. We’d like to know what went wrong. Please email [address].', 'An offer to help is enough'],
+        ['Any, when it’s private', 'Thank you for your feedback. We can’t discuss anything here, but please contact us on [number].', 'It doesn’t say whether they’re a client'],
         ['Not a customer, you think', 'We can’t find a visit or order that matches this. Please contact us on [number] so we can check.', 'Then report it, with the reason'],
       ], ' stacked')}
       <p class="fine">Based on ${sourceList(esc, [SOURCES.tips])}. The examples are ours.</p>
@@ -199,7 +202,7 @@ function replyPage(esc) {
     <div class="wrap">
       <div class="section-head">
         <h2>Get a review <span class="hl">removed</span></h2>
-        <p>Google won’t take one down because it’s harsh or you disagree with it. It has to break the rules: spam, abuse, a conflict of interest, or a review that isn’t about a real visit.</p>
+        <p>Google won’t take one down because it’s harsh or you disagree with it. It has to break the rules: spam, abuse, a conflict of interest, or a review that isn’t about a real experience of your business.</p>
       </div>
       ${steps(esc, [
         ['Report it', 'In Read reviews, select Report beside the review. Choose the closest reason and send it. Checking usually takes several days.'],
@@ -267,14 +270,14 @@ function qrPage(esc) {
         <noscript><p>This needs JavaScript. The other ways below work without it.</p></noscript></div>
       <div class="checker">
         <div class="controls" hidden>
-          <p><label for="link">Your link</label><input id="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="facebook.com/yourpage" aria-describedby="made"></p>
-          <p><label for="words">Words on the sign</label><input id="words" type="text" maxlength="60" value="Follow us on Facebook"></p>
+          <p><label for="link">Your link</label><input id="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="facebook.com/yourpage" aria-describedby="full made"><span id="full">The full link, not only your name.</span></p>
+          <p><label for="words">Words on the sign</label><input id="words" type="text" maxlength="60" value="Scan to find us online"></p>
           <p><label for="business">Your business name</label><input id="business" type="text" maxlength="60" autocomplete="organization"></p>
           <p class="ctas"><button class="btn" id="print" type="button" disabled>Print the sign</button> <button class="btn-line" id="download" type="button" disabled>Download the code</button></p>
           <p id="made" role="status"></p>
         </div>
         <div class="sign">
-          <p id="says">Follow us on Facebook</p>
+          <p id="says">Scan to find us online</p>
           <canvas id="code" role="img" aria-label="Your QR code" hidden></canvas>
           <span id="sample">Your code goes here</span>
           <p id="whose"></p>
@@ -292,7 +295,7 @@ function qrPage(esc) {
       </div>
       ${table(esc, 'Links to use in a QR code', ['For', 'The link', 'Watch out for'], [
         ['Facebook Page', 'facebook.com/ followed by your username', 'Open it while you’re signed out, to check people can see it'],
-        ['Instagram', 'instagram.com/ followed by your username', 'A private account shows nothing to people who don’t follow you'],
+        ['Instagram', 'instagram.com/ followed by your username', 'If your account is private, people can’t see your posts until you let them follow you'],
         ['Google reviews', 'The one from Get more reviews in your Business Profile', 'Don’t offer a reward for a review'],
         ['Booking page or menu', 'The page on your own website', 'Use a page you can edit, so the code can stay the same'],
       ], ' stacked')}
@@ -328,6 +331,7 @@ function qrPage(esc) {
         <li><b>On packaging or a thank-you card</b><span>Ask people to show you how they used it.</span></li>
         <li><b>Not on a moving van</b><span>Nobody can scan it safely. Put your name in large letters instead.</span></li>
       </ul>
+      <p class="fine">The 2 cm at the top of this page comes from ${sourceList(esc, [SOURCES.socialChamp, SOURCES.bullock])}.</p>
       <p class="guide-link">Always print the name as well, such as @yourname. Some people would rather search than scan. If the sign’s in public, check now and then that nobody has stuck another code over it.</p>
     </div>
   </section>

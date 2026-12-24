@@ -8,12 +8,21 @@
   const canvas = get('code');
   const buttons = document.querySelectorAll('.checker button');
   const EDGE = 4; // the blank squares a scanner needs around the code
+  // What the sign says until the visitor writes their own words.
+  const SAYS = [
+    [/(^|\.)facebook\.com$/, 'Follow us on Facebook'],
+    [/(^|\.)instagram\.com$/, 'Follow us on Instagram'],
+    [/^(g\.page|search\.google\.com)$/, 'Scan to review us on Google'],
+    [/./, 'Scan to find us online'],
+  ];
+  let ownWords = get('words').value !== get('words').defaultValue;
+  let timer;
 
   document.querySelector('.controls').hidden = false;
 
   const read = () => {
     const typed = link.value.trim();
-    if (!typed) return null;
+    if (!typed || typed.startsWith('@')) return null;
     try {
       const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(typed) ? typed : 'https://' + typed);
       return /^https?:$/.test(url.protocol) && url.hostname.includes('.') && !url.username ? url.href : null;
@@ -39,9 +48,15 @@
     get('sample').hidden = !!code;
     for (const button of buttons) button.disabled = !code;
     get('goes').textContent = code ? url : '';
-    get('made').textContent = code ? 'Your code is ready. Scan it with your phone before you print it.'
+    if (!ownWords && url) {
+      get('words').value = get('says').textContent = SAYS.find(([host]) => host.test(new URL(url).hostname))[1];
+    }
+    const message = code ? `Your code is ready. Scan it with your phone before you print it.${code.getModuleCount() > 45 ? ' It’s a long link, so print it at least 5 cm wide.' : ''}`
       : url ? 'That link is too long for a code people can scan. Use a shorter one.'
-      : link.value.trim() ? 'That doesn’t look like a web address yet.' : '';
+      : link.value.trim() ? 'That isn’t a full link yet. Try one like instagram.com/yourname.' : '';
+    // Wait for a pause, so a screen reader isn't told about every letter.
+    clearTimeout(timer);
+    timer = setTimeout(() => { get('made').textContent = message; }, 500);
     if (!code) return;
     const squares = code.getModuleCount();
     const size = Math.ceil(1000 / (squares + EDGE * 2));
@@ -58,6 +73,7 @@
   };
 
   link.oninput = draw;
+  get('words').addEventListener('input', () => { ownWords = true; });
   for (const [field, words] of [['words', 'says'], ['business', 'whose']]) {
     get(field).oninput = () => { get(words).textContent = get(field).value; };
     get(words).textContent = get(field).value;

@@ -254,9 +254,10 @@ no build step:
 
 ## Free guides for any trade (`/guides/`)
 
-Seven guides aimed at searches UK owners make before they look for a tool
+Guides aimed at searches UK owners make before they look for a tool
 (picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
-live in `pages/basics.mjs` (the first three) and `pages/howtos.mjs`.
+live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs` and
+`reviews.mjs` beside it.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
