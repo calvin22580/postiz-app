@@ -75,7 +75,7 @@
     // OURS (2026-12-24): the guided first week for businesses that sign up from
     // this day (ours/docs/guided-first-week.md). OURS_FIRST_WEEK_WELCOME stays
     // unset: the email that confirms the trial goes out at the same moment.
-    "OURS_FIRST_WEEK_FROM": "2026-12-26",
+    "OURS_FIRST_WEEK_FROM": "2026-12-25",
     "OURS_FIRST_WEEK_QUESTIONS": "true",
     // OURS (2026-12-24): keeps which campaign a sign-up came from
     // (ours/docs/signup-source.md).
