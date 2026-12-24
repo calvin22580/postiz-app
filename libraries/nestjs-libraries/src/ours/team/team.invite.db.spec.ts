@@ -50,7 +50,8 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
   };
   const invite = async (email = `${randomUUID()}@example.test`, role: 'USER' | 'ADMIN' = 'USER', invitedBy = owner) => {
     const tokenHash = randomUUID();
-    await repository.save(org, email, { role, tokenHash, invitedBy, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) });
+    const seen = (await repository.waiting(org)).find((row) => row.email === email);
+    expect(await repository.save(org, email, seen, { role, tokenHash, invitedBy, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) })).toBe('saved');
     return { ...(await repository.byToken(tokenHash))!, email };
   };
   const membership = (userId: string) => db.userOrganization.findMany({ where: { organizationId: org, userId }, select: { role: true, disabled: true } });
@@ -107,8 +108,8 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
 
   it('changes nothing for a withdrawn, replaced or lapsed invitation', async () => {
     const withdrawn = await invite();
-    expect(await repository.withdraw(randomUUID(), withdrawn.id)).toBe(false);
-    expect(await repository.withdraw(org, withdrawn.id)).toBe(true);
+    expect(await repository.withdraw(randomUUID(), withdrawn)).toBe(false);
+    expect(await repository.withdraw(org, withdrawn)).toBe(true);
     const replaced = await invite();
     expect((await invite(replaced.email)).id).toBe(replaced.id);
     const admin = await person('ADMIN');
@@ -153,7 +154,7 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     const friend = await person('USER');
     const tokenHash = randomUUID();
     const fields = { role: 'USER' as const, tokenHash, invitedBy: owner, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) };
-    expect(await repository.save(org, friend.email, fields)).toBe(false);
+    expect(await repository.save(org, friend.email, undefined, fields)).toBe('joined');
     expect(await repository.byToken(tokenHash)).toBeNull();
   });
 
@@ -162,11 +163,40 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
       const one = await invite();
       const tokenHash = randomUUID();
       const fields = { role: 'USER' as const, tokenHash, invitedBy: owner, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) };
-      const [accepted] = await Promise.allSettled([repositories[0].accept(one, NEW), repositories[1].save(org, one.email, fields)]);
+      const [accepted] = await Promise.allSettled([repositories[0].accept(one, NEW), repositories[1].save(org, one.email, one, fields)]);
       const waiting = (await repository.waiting(org)).some((row) => row.email === one.email);
       // either they joined and nothing waits, or only the new link does
       expect(waiting).toBe(accepted.status === 'rejected');
       for (const { id } of await accounts(one.email)) users.push(id);
+    }
+  });
+
+  it('replaces or withdraws only the invitation that was checked', async () => {
+    const fields = (role: 'USER' | 'ADMIN') => ({
+      role, tokenHash: randomUUID(), invitedBy: owner, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY),
+    });
+    const stands = async (email: string) => (await repository.waiting(org)).filter((row) => row.email === email).map((row) => row.role);
+    // the owner makes it an admin's after someone else looked at it
+    const seen = await invite();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await invite(seen.email, 'ADMIN');
+    expect(await repository.save(org, seen.email, seen, fields('USER'))).toBe('changed');
+    expect(await repository.withdraw(org, seen)).toBe(false);
+    expect(await stands(seen.email)).toEqual(['ADMIN']);
+    // there was none, or there is none any more
+    expect(await repository.save(org, seen.email, undefined, fields('USER'))).toBe('changed');
+    const gone = await invite();
+    await repository.withdraw(org, gone);
+    expect(await repository.save(org, gone.email, gone, fields('USER'))).toBe('changed');
+    // one that has run out is replaced
+    await db.oursTeamInvite.updateMany({ where: { id: seen.id }, data: { expiresAt: new Date(Date.now() - DAY) } });
+    expect(await repository.save(org, seen.email, undefined, fields('USER'))).toBe('saved');
+    // two first invitations at the same moment: one stands
+    for (let i = 0; i < 10; i++) {
+      const email = `${randomUUID()}@example.test`;
+      const results = await Promise.all([repositories[0].save(org, email, undefined, fields('ADMIN')), repositories[1].save(org, email, undefined, fields('USER'))]);
+      expect(results.sort()).toEqual(['changed', 'saved']);
+      expect(await stands(email)).toHaveLength(1);
     }
   });
 

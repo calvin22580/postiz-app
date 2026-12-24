@@ -39,13 +39,14 @@ const setup = () => {
     members: async () => members.map(full),
     business: async (id: string) => (id === ORG ? { id, name: 'Corner Café' } : null),
     waiting: async (organizationId: string) => rows.filter((r) => r.organizationId === organizationId && r.email && +r.expiresAt > Date.now()),
-    save: vi.fn(async (organizationId: string, email: string, invite: Omit<Row, 'id' | 'organizationId' | 'email'>) => {
+    save: vi.fn(async (organizationId: string, email: string, seen: { sentAt: Date } | undefined, invite: Omit<Row, 'id' | 'organizationId' | 'email'>) => {
       const row = rows.find((r) => r.organizationId === organizationId && r.email === email);
+      if (row?.sentAt !== seen?.sentAt) return 'changed';
       if (row) Object.assign(row, invite);
       else rows.push({ id: `invite-${rows.length}`, organizationId, email, ...invite });
-      return true;
+      return 'saved';
     }),
-    withdraw: async (organizationId: string, id: string) => {
+    withdraw: async (organizationId: string, { id }: { id: string }) => {
       const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.email);
       return i >= 0 && !!rows.splice(i, 1);
     },
@@ -188,8 +189,17 @@ describe('inviting from a screen that is out of date', () => {
 
   it('says so when they joined while the email was going', async () => {
     const f = setup();
-    f.repository.save.mockResolvedValueOnce(false);
+    f.repository.save.mockResolvedValueOnce('joined');
     expect(await refusal(f.invite())).toEqual([409, 'They’ve just joined your team.']);
+  });
+
+  it('leaves an invitation alone that someone else changed meanwhile', async () => {
+    const f = setup();
+    await f.invite('admin');
+    f.repository.save.mockResolvedValueOnce('changed');
+    expect((await refusal(f.invite('admin')))[0]).toBe(409);
+    // saved against the invitation that was checked
+    expect(f.repository.save.mock.calls.map(([, , seen]) => seen)).toEqual([undefined, f.rows[0]]);
   });
 
   it('counts only the invitations it shows', async () => {
@@ -354,6 +364,21 @@ describe('the sweep', () => {
     f.users.deleteAccount.mockRejectedValueOnce(new Error('no'));
     await f.service.sweep();
     expect(f.users.deleteAccount.mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
+  });
+
+  it('still deletes on time while invitations are off, and pauses nobody', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('OURS_TEAM_INVITES', '');
+    const f = setup();
+    f.plan.plan = { key: 'team', teamMembers: undefined };
+    f.repository.leftSince.mockResolvedValueOnce(['a']);
+    f.service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(60_000);
+    f.service.onModuleDestroy();
+    vi.useRealTimers();
+    expect(f.repository.forgetExpired).toHaveBeenCalledTimes(1);
+    expect(f.users.deleteAccount.mock.calls.map(([id]) => id)).toEqual(['a']);
+    expect(f.repository.pause).not.toHaveBeenCalled();
   });
 
   it('never throws', async () => {

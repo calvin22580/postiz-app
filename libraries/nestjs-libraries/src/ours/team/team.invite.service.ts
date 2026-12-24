@@ -45,7 +45,6 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   onApplicationBootstrap() {
-    if (!teamInvitesOn()) return;
     this._timer = setInterval(() => void this.sweep(), MINUTE);
     this._timer.unref();
   }
@@ -119,10 +118,11 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('We couldn’t send the email. Please try again.', 503);
     }
     const sentAt = new Date();
-    const saved = await this._repository.save(orgId, email, {
+    const saved = await this._repository.save(orgId, email, waiting.find((invite) => invite.email === email), {
       role, tokenHash: hash(token), invitedBy: me.id, sentAt, expiresAt: new Date(+sentAt + INVITE_DAYS * DAY),
     });
-    if (!saved) throw new HttpException('They’ve just joined your team.', 409);
+    if (saved === 'joined') throw new HttpException('They’ve just joined your team.', 409);
+    if (saved === 'changed') throw new HttpException('Someone else has just changed this invitation. Check the list and try again.', 409);
     return { sent: true };
   }
 
@@ -133,7 +133,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('Only the owner can withdraw this invitation.', 403);
     }
     // accepted, replaced or withdrawn a moment ago: the list is read again
-    return { withdrawn: !!invite && (await this._repository.withdraw(orgId, id)) };
+    return { withdrawn: !!invite && (await this._repository.withdraw(orgId, invite)) };
   }
 
   // What the link is for, before anything happens.
@@ -256,12 +256,14 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
   // A plan without team members pauses the people who joined by invitation,
   // and one with them brings them back. Pausing needs a running plan that is
   // plainly known: a trial, an ended plan or a key we don't recognise (billing
-  // away or changed over, say) leaves everyone as they are.
+  // away or changed over, say) leaves everyone as they are. With the setting
+  // off nobody is paused or brought back, but what we said we would delete still
+  // goes on time.
   private async run() {
     try {
       const now = Date.now();
       await this._repository.forgetExpired(new Date(now - 30 * DAY));
-      for (const orgId of await this._repository.joinedBusinesses()) {
+      for (const orgId of teamInvitesOn() ? await this._repository.joinedBusinesses() : []) {
         try {
           const { row, plan, status } = await this._plans.current(orgId);
           if (status === 'ended' || status === 'trial-ended') continue;

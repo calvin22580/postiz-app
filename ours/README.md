@@ -282,7 +282,8 @@ What a member may do, on top of upstream's own rules, while the setting is on:
 
 - Only the owner and admins turn a channel off or on, or delete it
   (`TeamRolesGuard`, `apps/backend/src/ours/team.roles.guard.ts`). A user can
-  still connect one, and connecting an account again turns its channel back on.
+  still connect one, and connecting an account again turns its channel back on,
+  even one the owner turned off: that takes signing in to the account itself.
 - Only the owner sees the business's API key. A business that had admins before
   the setting was on should renew its key (`POST /user/api-key/rotate`).
 
@@ -304,11 +305,11 @@ of their own: support can delete the account sooner, or an owner can invite
 them again. An administrator who swaps two people's logins should first check
 that neither row is in `ours_invited_account`.
 
-Switching `OURS_TEAM_INVITES` off again stops the check too: people who are
-paused stay paused, and old invitations and left accounts are kept until it is
-back on. Move everyone back first, or remove them in Settings, Teams. Before
-switching it on again, clear every `leftAt` in `ours_invited_account`, so nobody's
-30 days include the time it was off.
+Switching `OURS_TEAM_INVITES` off again leaves people who are paused paused.
+Move everyone back first, or remove them in Settings, Teams. The deletions carry
+on whatever the setting says, because the privacy policy gives their dates: an
+address 30 days after its invitation ran out, and an account 30 days after its
+last business.
 
 Whatever the setting says, a disabled member gets no emails from the business.
 

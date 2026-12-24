@@ -80,32 +80,41 @@ export class TeamInviteRepository {
     });
   }
 
-  // One row per person waiting, so a new link always replaces the last one.
-  // False, and nothing saved, when they joined while the email was going: the
-  // write waits for an acceptance of the last link, so the read after it sees
-  // the new member.
-  save(organizationId: string, email: string, invite: { role: TeamRole; tokenHash: string; invitedBy: string; sentAt: Date; expiresAt: Date }) {
+  // One row per person waiting, so a new link always replaces the last one,
+  // and only the one that was checked (seen; undefined for none). Nothing is
+  // saved when someone else changed it while the email was going, or when the
+  // person joined: the first write waits for an acceptance of the last link, so
+  // the reads after it see the new member.
+  save(
+    organizationId: string, email: string, seen: { sentAt: Date } | undefined,
+    invite: { role: TeamRole; tokenHash: string; invitedBy: string; sentAt: Date; expiresAt: Date }
+  ): Promise<'saved' | 'joined' | 'changed'> {
     return this._transaction.model.$transaction(async (tx) => {
-      await tx.oursTeamInvite.upsert({
-        where: { organizationId_email: { organizationId, email } },
-        create: { organizationId, email, ...invite },
-        update: invite,
-        select: { id: true },
-      });
-      const member = await tx.userOrganization.findFirst({
+      const where = { organizationId, email };
+      const joined = () => tx.userOrganization.findFirst({
         where: { organizationId, user: { email, deletedAt: null } }, select: { id: true },
       });
-      if (member) throw new AlreadyMember();
-      return true;
+      await tx.oursTeamInvite.updateMany({ where, data: { email } });
+      const last = await tx.oursTeamInvite.findFirst({ where, select: { id: true, sentAt: true, expiresAt: true } });
+      // one that has run out was not shown, and nobody can use it
+      const unchanged = last ? +last.sentAt === +(seen?.sentAt ?? 0) || last.expiresAt <= invite.sentAt : !seen;
+      if (!unchanged) return (await joined()) ? 'joined' as const : 'changed' as const;
+      if (last) await tx.oursTeamInvite.update({ where: { id: last.id }, data: invite, select: { id: true } });
+      else await tx.oursTeamInvite.create({ data: { ...where, ...invite }, select: { id: true } });
+      if (await joined()) throw new AlreadyMember();
+      return 'saved' as const;
     }).catch((err) => {
-      if (err instanceof AlreadyMember) return false;
+      if (err instanceof AlreadyMember) return 'joined' as const;
+      // someone else invited them first, at the same moment
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return 'changed' as const;
       throw err;
     });
   }
 
-  async withdraw(organizationId: string, id: string) {
+  // Only the one that was checked, not one that has replaced it since.
+  async withdraw(organizationId: string, { id, sentAt }: { id: string; sentAt: Date }) {
     const { count } = await this._invites.model.oursTeamInvite.deleteMany({
-      where: { organizationId, id, email: { not: null } },
+      where: { organizationId, id, sentAt, email: { not: null } },
     });
     return count === 1;
   }

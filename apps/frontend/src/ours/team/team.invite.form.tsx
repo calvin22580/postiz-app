@@ -2,7 +2,7 @@
 // OURS (2026-12-24): Settings, Teams: inviting someone (in upstream's "Add
 // Member" pop-up) and the invitations still waiting. The link only goes to
 // the person invited, so there is nothing here to copy.
-import { FC, useCallback, useMemo, useState } from 'react';
+import { FC, useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
@@ -59,9 +59,17 @@ export const OursInviteMember: FC = () => {
   const resolver = useMemo(() => classValidatorResolver(TeamInviteDto), []);
   const form = useForm<TeamInviteDto>({ defaultValues: { email: '', role: 'USER', organizationId: user?.orgId }, resolver });
   const role = useWatch({ control: form.control, name: 'role' });
+  // Enter still submits while the button shows it is sending
+  const sending = useRef(false);
   const submit = useCallback(
     async (values: TeamInviteDto) => {
-      if (await send(values.email, values.role)) modals.closeAll();
+      if (sending.current) return;
+      sending.current = true;
+      try {
+        if (await send(values.email, values.role)) modals.closeAll();
+      } finally {
+        sending.current = false;
+      }
     },
     [send, modals]
   );
@@ -109,9 +117,10 @@ const Waiting: FC<{ invite: WaitingInvite }> = ({ invite }) => {
     if (!sure) return;
     setBusy(true);
     const res = await fetch(`/ours/team-invites/${invite.id}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) {
-      toast.show((res && (await readError(res))) || 'Could not withdraw the invitation', 'warning');
-    } else if ((await res.json()).withdrawn) {
+    const answer = res?.ok ? await res.json().catch((): null => null) : null;
+    if (!answer) {
+      toast.show((res && !res.ok && (await readError(res))) || 'Could not withdraw the invitation', 'warning');
+    } else if (answer.withdrawn) {
       toast.show('Invitation withdrawn');
     } else {
       toast.show('That invitation had already been used or replaced', 'warning');
