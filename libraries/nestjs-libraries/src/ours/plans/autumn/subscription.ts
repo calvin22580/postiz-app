@@ -217,12 +217,10 @@ export class AutumnSubscription {
           // Autumn might charge one of them
           if (!method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
           // OURS (2026-12-24): after a bigger plan has ended
-          if (biggerPlansOnSale()) {
-            const { channels } = offer.plan.limits;
-            const used = await this.plans.channelsUsed(organizationId);
-            if (used > channels) {
-              throw refused(`${offer.plan.name} includes ${channels} connected channels and you have ${used}. Remove ${used - channels} first, or choose a bigger plan.`);
-            }
+          const { channels } = offer.plan.limits;
+          const used = await this.plans.channelsUsed(organizationId);
+          if (used > channels) {
+            throw refused(`${offer.plan.name} includes ${channels} connected channels and you have ${used}. Remove ${used - channels} first${biggerPlansOnSale() ? ', or choose a bigger plan' : ''}.`);
           }
           const fingerprint = await this.offeredTrial(organizationId, customer);
           if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
@@ -258,8 +256,8 @@ export class AutumnSubscription {
       if (plan.ending) throw refused('Your plan is already set to end.');
       await autumn.stop(organizationId, plan).catch(async (e) => {
         // the move they had booked may be gone although the plan isn't stopped
-        await this.movedBack(organizationId, plan);
-        throw e;
+        if (!(await this.movedBack(organizationId, plan))) throw e;
+        throw refused(`We’ve taken back your move to ${offerOf(plan.nextPlanId).plan.name}, but couldn’t cancel your plan just now. Please try again in a minute.`);
       });
       return undefined;
     });
@@ -308,10 +306,10 @@ export class AutumnSubscription {
       const amount = payments.length ? sumOf(payments) : paidMinor(row);
       // Support first, once for each payment to refund (a move up is a second
       // one): if the rest fails, a person still refunds it and the owner can ask again.
-      for (const [i, payment] of (payments.length ? payments : [undefined]).entries()) {
+      for (const payment of payments.length ? payments : [undefined]) {
         await this.plans.noteReview(AUTUMN_PROVIDER, {
           orgId: organizationId, externalId: organizationId, kind: 'refund-asked',
-          reference: `asked_${organizationId}_${+paidFrom}${i ? `_${i + 1}` : ''}`, reason: 'within-14-days', invoiceId: payment?.stripe_id,
+          reference: `asked_${organizationId}_${+paidFrom}${payment ? `_${payment.stripe_id}` : ''}`, reason: 'within-14-days', invoiceId: payment?.stripe_id,
           amount: payment ? sumOf([payment]) : amount ?? undefined, currency: currency.toLowerCase(), advice: 'refund-in-full',
         });
       }
@@ -598,7 +596,9 @@ export class AutumnSubscription {
     const plan = settledPlan(row, {
       planId: row.planId, status: row.status as AutumnPlanState['status'],
       ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt,
-      periodEnd: row.periodEnd, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt, currency: row.currency,
+      periodEnd: row.periodEnd, currency: row.currency,
+      // with no plan, only kept to know it by (stillBooked)
+      ...(row.status === 'none' ? { nextPlanId: null, nextStartsAt: null } : { nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt }),
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     }, new Date());
     return {

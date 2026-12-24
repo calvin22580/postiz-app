@@ -127,12 +127,13 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       email: false,
     };
   }
-  return moveNotice(before, plan, offer);
+  return moveNotice(before, plan, offer, now);
 }
 
 // OURS (2026-12-24): moving between our plans: done, or booked for later. When
-// it is booked late, that email takes the place of a reminder (planDays).
-function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice | null {
+// it is booked late, that email takes the place of a reminder (planDays), so it
+// says all that one would.
+function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date): PlanNotice | null {
   if (plan.status === 'none' || plan.ending) return null;
   const { name, limits } = offer.plan;
   const on = plan.nextStartsAt ?? plan.periodEnd ?? plan.trialEndsAt;
@@ -141,11 +142,18 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
   if (plan.nextPlanId && plan.nextPlanId !== before.nextPlanId) {
     const to = offerOf(plan.nextPlanId);
     const smaller = to.plan.limits.channels < limits.channels;
+    const payment = plan.periodEnd;
+    const late = payment && +payment - (earlyReminder(plan, before, payment, now) ?? REMINDER_LEAD) <= +now;
+    const reminder = late && paymentReminder({
+      payment, first: false, currency: (plan.currency || 'gbp').toUpperCase(), monthlyFrom: plan.trialEndsAt ?? plan.startedAt ?? payment, now,
+      offer: to, was: offer, paid: offerOf(before.paidPlanId ?? plan.planId),
+    });
     return {
       subject: `${to.plan === offer.plan ? `You’re changing to paying for ${name} by the ${to.interval}` : `You’re moving to ${to.plan.name}`}${on ? ` on ${planDate(on)}` : ''}`,
       lines: [
         `You keep ${name}, paid by the ${offer.interval}, until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
-        charged(to, on),
+        // without its first line, which says what this email is about
+        ...(reminder ? reminder.lines.slice(1) : [charged(to, on)]),
         `${to.plan.name} includes up to ${to.plan.limits.channels} connected channels.${
           smaller ? ` Until you move, you can’t connect more than ${to.plan.limits.channels}.` : ''}`,
       ],
@@ -154,14 +162,15 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer): PlanNotice
     };
   }
   if (movedPlan(before, plan)) {
-    const from = offerOf(before.planId);
-    const same = from.plan === offer.plan;
+    // null: Autumn listed no plan just before it, so its name isn't known any more
+    const from = before.planId ? offerOf(before.planId) : null;
+    const same = from?.plan === offer.plan;
     // not a move back that a person made for them (autumn-billing.md)
-    const paidToday = before.nextPlanId !== plan.planId && isMoveUp(from, offer);
+    const paidToday = !!from && before.nextPlanId !== plan.planId && isMoveUp(from, offer);
     return {
       subject: same ? `You now pay for ${name} by the ${offer.interval}` : `You’re now on ${name}`,
       lines: [
-        `${same ? `You’ve changed from paying for ${name} by the ${from.interval} to paying by the ${offer.interval}` : `You’ve moved from ${from.plan.name} to ${name}, paid by the ${offer.interval}`}. It includes up to ${limits.channels} connected channels.`,
+        `${same ? `You’ve changed from paying for ${name} by the ${from!.interval} to paying by the ${offer.interval}` : `You’ve moved ${from ? `from ${from.plan.name} ` : ''}to ${name}, paid by the ${offer.interval}`}. It includes up to ${limits.channels} connected channels.`,
         ...(!paidToday ? [] : [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`]),
         charged(offer, plan.periodEnd),
       ],
@@ -290,7 +299,7 @@ export class AutumnNotices {
       payment, first: inTrialPeriod(row), currency: (row.currency || 'gbp').toUpperCase(),
       monthlyFrom: row.trialEndsAt ?? row.planStartedAt ?? payment,
       offer: offerOf(row.nextPlanId ?? row.planId), ...(row.nextPlanId && { was: offerOf(row.planId) }),
-      ...(!row.nextPlanId && { paid: offerOf(row.paidPlanId ?? row.planId) }),
+      paid: offerOf(row.paidPlanId ?? row.planId),
     });
     await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes

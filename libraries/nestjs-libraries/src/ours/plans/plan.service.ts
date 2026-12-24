@@ -343,14 +343,14 @@ export const fairUseMessage = (
       : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
 
 // OURS (2026-12-24): billedBy: with Autumn (autumn/access.ts), nobody can move in
-// the free trial, and one already booked waits for its day
+// the free trial or once the plan is set to end, and one already booked waits for its day
 export const channelLimitMessage = (
   plan: PlanDefinition,
   used: number,
   trialOnly = trialOnlyMode(),
   billedBy?: AutumnAccess
 ) => {
-  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
+  const next = trialOnly || billedBy?.status === 'canceling' ? undefined : biggerPlan(plan, 'channels');
   const up = billedBy?.movingUp;
   const ask = up
     ? `Remove one to connect another, or wait until you move to ${up.name} (${up.channels} channels)${up.on ? ` on ${formatDay(up.on)}` : ''}.`
@@ -364,10 +364,11 @@ export const channelLimitMessage = (
 };
 
 // OURS (2026-12-24): room on the plan they have, but not on the smaller one
-// they have asked to move to (autumn/access.ts)
-const movingMessage = ({ name, channels, on }: NonNullable<AutumnAccess['movingTo']>, used: number) =>
+// they have asked to move to (autumn/access.ts). pages: too many picked at once,
+// though the smaller one has room for some
+const movingMessage = ({ name, channels, on }: NonNullable<AutumnAccess['movingTo']>, used: number, pages: boolean) =>
   `You’re moving to ${name}${on ? ` on ${formatDay(on)}` : ''}, which includes ${channels} connected channels, and you’re using ${used}. ` +
-  'Remove one to connect another, or keep your current plan on Plan and usage.';
+  `${!pages ? 'Remove one to connect another' : channels - used === 1 ? 'Pick one page' : `Pick up to ${channels - used} pages`}, or keep your current plan on Plan and usage.`;
 
 // Too many pages picked at once, though the plan still has room for some
 export const pagesLimitMessage = (
@@ -378,7 +379,7 @@ export const pagesLimitMessage = (
 ) => {
   const left = Math.max(0, plan.limits.channels - used);
   // a move that has to wait doesn't help now
-  const next = trialOnly || billedBy?.movingUp || billedBy?.status === 'trialing' ? undefined : biggerPlan(plan, 'channels');
+  const next = trialOnly || billedBy?.movingUp || ['trialing', 'canceling'].includes(billedBy?.status ?? '') ? undefined : biggerPlan(plan, 'channels');
   const ask = next
     ? `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}.`;
@@ -690,9 +691,10 @@ export class PlanService {
     if (used + newChannels > plan.limits.channels) {
       const { billedBy } = row as { billedBy?: AutumnAccess };
       const movingTo = billedBy?.movingTo;
+      const pages = newChannels > 1 && used < plan.limits.channels;
       throw stop(
-        movingTo ? movingMessage(movingTo, used)
-        : newChannels > 1 && used < plan.limits.channels
+        movingTo ? movingMessage(movingTo, used, pages)
+        : pages
           ? pagesLimitMessage(plan, used, undefined, billedBy)
           : channelLimitMessage(plan, used, undefined, billedBy)
       );

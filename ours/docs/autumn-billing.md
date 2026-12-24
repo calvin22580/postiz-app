@@ -289,7 +289,9 @@ they can and always within 14 days:
 1. Refunds the payment in full in Stripe (the invoice is in the entry). If it
    hasn't been taken yet, void the invoice instead. With no invoice in the entry,
    open the workspace in Autumn's dashboard (its id is in the email, "Organisation"),
-   go to its Stripe customer from there and take this plan's first paid invoice.
+   go to its Stripe customer from there and take the paid invoice from the day the
+   14 days started: the plan's first one, or for a plan paid by the year the one for
+   the year that has just begun. Refund any move up paid for since then too.
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
@@ -362,13 +364,13 @@ moves money. Our code never calls `cancel_immediately`.
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
-   open its Standard subscription.
+   open the subscription for the plan they have now.
 2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
    the summary shows no refund and no credit before confirming.
 3. In Autumn's dashboard (same side), open the customer whose id is the
-   workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
+   workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check that plan
    has ended. The plan screen reads Autumn directly, so it then shows no plan.
-   If Standard is still there, Autumn hasn't ended it: our copy can't fix
+   If it is still there, Autumn hasn't ended it: our copy can't fix
    that, so ask Autumn's support before doing anything else in Autumn.
 4. Close the review entry (`resolvedAt` now, `resolution` saying what you
    did), as in `stripe-rollout.md`, "Billing review entries".
@@ -592,7 +594,9 @@ In this order, each step with Calvin's yes at the time:
    changes, deploy kanosena.com. The site shows the plans only once sign-up is open.
 3. `"OURS_BIGGER_PLANS": "true"` in `wrangler.jsonc`, and deploy the app.
 
-To stop selling them, undo step 3, then step 2. Leave them in Autumn.
+To stop selling them, undo step 3, then the website's part of step 2 (`LIVE_PLANS`).
+Once anyone has one, leave `"biggerPlans": true` in the terms: they still need the
+parts about paying by the year, moving and their refunds. Leave the plans in Autumn.
 
 **Code from before 24/12/2026 doesn't know these plans.** It reads one as no plan,
 emails that Standard has ended and pauses a business that is still paying. So:

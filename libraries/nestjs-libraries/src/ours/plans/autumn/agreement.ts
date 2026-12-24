@@ -127,7 +127,7 @@ export function refundAnswer(
 // monthlyFrom: the first payment. One taken on the 31st goes back to the 31st
 // after a shorter month, in UTC, as Stripe does it.
 export function paymentReminder(
-  { payment, first, currency, monthlyFrom, now = new Date(), offer = STANDARD_OFFER, was, paid = offer }:
+  { payment, first, currency, monthlyFrom, now = new Date(), offer = STANDARD_OFFER, was, paid = was ?? offer }:
     { payment: Date; first: boolean; currency: string; monthlyFrom: Date; now?: Date; offer?: Offer; was?: Offer; paid?: Offer }
 ) {
   const price = priceOf(offer.minor, currency);
@@ -143,9 +143,9 @@ export function paymentReminder(
         ? `Your free trial ends on ${on}. Unless you cancel before then, your plan carries on and your first payment of ${price} is taken that day.`
         : `Your plan renews on ${on}. Unless you cancel before then, ${price} is taken that day.`,
       first ? 'You haven’t paid anything for this plan so far.'
-        : was ? `You now pay ${priceOf(was.minor, currency)} a ${was.interval}.`
         : paid.minor < offer.minor
-          ? `Your last full payment was ${priceOf(paid.minor, currency)}, for ${paid.plan.name}. This one is ${priceOf(offer.minor - paid.minor, currency)} more, because you’ve moved to ${name} since.`
+          ? `Your last full payment was ${priceOf(paid.minor, currency)}, for ${paid.plan.name}. This one is ${priceOf(offer.minor - paid.minor, currency)} more${!was ? `, because you’ve moved to ${name} since` : offer.minor > was.minor ? ', because of that move' : ''}.`
+        : was ? `You now pay ${priceOf(was.minor, currency)} a ${was.interval}.`
         : `Your last payment was ${price} too, so the price hasn’t gone up.`,
       `After that, ${price} is taken every ${offer.interval} until you cancel. The next payment after this one is on ${next}.`,
       first

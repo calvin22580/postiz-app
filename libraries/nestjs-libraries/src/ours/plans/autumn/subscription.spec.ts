@@ -62,7 +62,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     create: vi.fn().mockResolvedValue(false),
     keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
   };
-  const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
+  const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
   return {
     subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
@@ -494,7 +494,7 @@ describe('AutumnSubscription changes', () => {
     const late = { status: 409, response: 'A full refund is only for the 14 days after your first payment.' };
     const again = { status: 409, response: 'You’ve already cancelled for a full refund.' };
     const note = {
-      orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${+paidFrom}`, reason: 'within-14-days',
+      orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${+paidFrom}_in_1`, reason: 'within-14-days',
       invoiceId: 'in_1', amount: 2900, currency: 'gbp', advice: 'refund-in-full',
     };
 
@@ -521,7 +521,7 @@ describe('AutumnSubscription changes', () => {
         ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_old', created_at: now - 90 * day }), invoice({ status: 'open' })] })
         : { customer_id: org }));
       await subscription.refund(org, true);
-      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined, reference: `asked_${org}_${+paidFrom}` });
     });
 
     it('is asked again when Autumn has another plan than the one saved', async () => {
@@ -551,7 +551,7 @@ describe('AutumnSubscription changes', () => {
         return true;
       });
       expect(await subscription.refund(org, true)).toMatchObject({ current: false, refundUntil: null, refundBy: '2027-01-03' });
-      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined, reference: `asked_${org}_${+paidFrom}` });
       expect(notices.refundAsked).toHaveBeenCalledTimes(1);
     });
 
