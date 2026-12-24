@@ -1199,6 +1199,9 @@ describe('AutumnCustomers and a closed business', () => {
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000 })])));
     await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null });
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+    // also when it was cancelled
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000, canceled_at: now - 5000 })])));
+    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null, ending: false });
   });
 
   it('tells the business when a read changes its plan, and not otherwise', async () => {

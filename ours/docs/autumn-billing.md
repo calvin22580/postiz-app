@@ -95,6 +95,7 @@ the daily check or the plan screen), the business is told once:
 | Standard or its trial started | yes | yes, to the owner, with everything agreed to (below) | receipt, if paid |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
+| A cancelled plan was kept, on the plan screen or on Stripe's page: when the next payment is and how much | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
@@ -103,7 +104,8 @@ the daily check or the plan screen), the business is told once:
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again, except a payment
 reminder, which is ("Reminders", below): don't send that one by hand while it's
-still being tried. Keeping a plan on the plan screen sends nothing.
+still being tried. Keeping a trial from before
+the move sends nothing, because it never charges.
 
 ## What people are told before they start
 

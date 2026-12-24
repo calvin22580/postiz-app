@@ -205,7 +205,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'canceling' })));
     fireEvent.click(screen.getByTestId('plan-cancel'));
     const ending = text(await screen.findByTestId('plan-canceling'));
-    expect(ending).toContain('Standard ends on 03/01/2027 and you won’t be charged. Changed your mind? Keep your plan.');
+    expect(ending).toContain('Standard ends on 03/01/2027 and you won’t be charged. If you keep your plan, £29 a month is charged automatically from 03/01/2027 until you cancel.');
     expect(confirm.mock.calls[0].join(' ')).toContain('you won’t be charged.');
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
   });
@@ -268,9 +268,25 @@ describe('Autumn plan screen', () => {
     fireEvent.click(screen.getByTestId('plan-cancel'));
     expect(await screen.findByTestId('plan-resume')).toBeTruthy();
     const says = 'Standard ends on 19/01/2027 and won’t renew. Your last payment didn’t go through. It’s for the current month, so we may still try to take it.';
-    expect(text(screen.getByTestId('plan-past-due'))).toContain(says);
+    expect(text(screen.getByTestId('plan-past-due'))).toContain(`${says} If you keep your plan, £29 a month is charged automatically from 19/01/2027 until you cancel.`);
     expect(confirm.mock.calls[0].join(' ')).toContain(says);
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
+  });
+
+  it('names the date a plan is charged from on its last day, and none when the server knows none', async () => {
+    const today = '2026-12-20';
+    for (const last of [{ status: 'canceling', trialEndsAt: today }, { status: 'past_due', trialEndsAt: null, ending: true }] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...last, periodEnd: today })));
+      const { unmount } = mount();
+      expect(text(await screen.findByTestId(last.status === 'past_due' ? 'plan-past-due' : 'plan-canceling')))
+        .toContain('If you keep your plan, £29 a month is charged automatically from 20/12/2026 until you cancel.');
+      unmount();
+    }
+    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: null, periodEnd: null, ending: true })));
+    mount();
+    const none = text(await screen.findByTestId('plan-past-due'));
+    expect(none).toContain('Standard ends at the end of this period and won’t renew.');
+    expect(none).toContain('If you keep your plan, £29 a month is charged automatically until you cancel.');
   });
 
   it('offers neither a trial nor a payment while new plans are switched off', async () => {
@@ -310,7 +326,9 @@ describe('Autumn plan screen', () => {
     confirm.mockResolvedValueOnce(true);
     request.mockResolvedValueOnce(reply(plan({ status: 'canceling', trialEndsAt: null, periodEnd: '2027-01-19' })));
     fireEvent.click(screen.getByTestId('plan-cancel'));
-    expect(text(await screen.findByTestId('plan-canceling'))).toContain('Standard ends on 19/01/2027');
+    const ending = text(await screen.findByTestId('plan-canceling'));
+    expect(ending).toContain('Standard ends on 19/01/2027 and you won’t be charged again.');
+    expect(ending).toContain('If you keep your plan, £29 a month is charged automatically from 19/01/2027 until you cancel.');
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/cancel', { method: 'POST' });
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
   });

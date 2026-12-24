@@ -209,6 +209,17 @@ describe('AutumnSubscription.overview', () => {
     }
   });
 
+  // OURS (2026-12-24): it is the next payment's date on the screen
+  it('gives an unpaid plan’s period only until the moment it ends', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const [status, end, shown] of [
+      ['past_due', now + 60_000, '2026-12-20'], ['past_due', now - 60_000, null], ['canceling', now - 60_000, '2026-12-20'],
+    ] as const) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, ending: true, trialEndsAt: new Date(end), periodEnd: new Date(end) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status, periodEnd: shown });
+    }
+  });
+
   it('sets up a pending workspace now, and says so while it is not done', async () => {
     const { subscription, customers } = service({ state: 'pending' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'setting-up' });

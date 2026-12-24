@@ -1,14 +1,14 @@
 // OURS (2026-12-22): tells a business when its plan changes by itself or is
 // cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
-// plan starts (with everything agreed to), ends or is cancelled (on the plan screen, on Stripe's page or by us
+// plan starts (with everything agreed to), ends, is kept or is cancelled (on the plan screen, on Stripe's page or by us
 // after a refund or a dispute). The reminder before a payment comes from here
 // too (remind); other emails about payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
+import { appPage, planDate, paymentReminder, planAgreement, planPage, PlanSection, refundAnswer, refundNotice, REMINDER_DAYS, standardPrice } from './agreement';
 import { EU_VAT } from './countries';
 import { AutumnRepository, firstPaid, inTrialPeriod, isNewPlan, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
 
@@ -25,7 +25,6 @@ export type PlanNotice = {
 type PlanNow = PlanMoment & { currency?: string | null };
 
 // What to say when the saved plan moves from one status to another, or null.
-// Keeping a plan on the plan screen needs no note.
 export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
   if (isNewPlan(before, plan)) {
     // the contract in writing, as soon as there is one (agreement.ts)
@@ -82,6 +81,31 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
           : 'After that, new scheduling and channel connections pause. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
       ],
       action: 'See your plan on Plan and usage:',
+      email: true,
+    };
+  }
+  // OURS (2026-12-24): kept after it was cancelled, on the plan screen or on
+  // Stripe's page. The last email said nothing more would be charged. Not for
+  // a trial from before the move, which never is.
+  if (before.ending && !plan.ending && !(before.carriedTrialEndsAt && inTrialPeriod(plan))) {
+    const price = standardPrice((plan.currency || 'gbp').toUpperCase());
+    const unpaid = plan.status === 'past_due';
+    // an unpaid plan can still show the period it failed in: no date then
+    const until = plan.periodEnd ?? plan.trialEndsAt;
+    const next = until && until > now ? until : null;
+    const trial = !unpaid && inTrialPeriod(plan);
+    return {
+      subject: 'Your Standard plan is no longer cancelled',
+      lines: [
+        'You’ve kept your Standard plan, so it’s no longer cancelled.',
+        ...(unpaid ? ['Your last payment didn’t go through, so new scheduling and channel connections stay paused until it’s paid.'] : []),
+        trial
+          ? `Your free trial ends on ${planDate(plan.trialEndsAt!)}. ${price} is taken that day, and then every month until you cancel.`
+          : next
+            ? `${price} is taken on ${planDate(next)}, and then every month until you cancel.`
+            : `${price} is taken every month until you cancel.`,
+      ],
+      action: 'See or cancel your plan on Plan and usage:',
       email: true,
     };
   }
