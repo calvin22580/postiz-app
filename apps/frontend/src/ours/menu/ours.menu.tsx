@@ -202,7 +202,7 @@ export const useOursFirstMenu = (
                 fill="none"
               >
                 <path
-                  d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-7 7-7s7 3 7 7M19 8v6M16 11h6"
+                  d="M11 4.5a8.5 8.5 0 1 0 8.5 8.5H11V4.5ZM15 3v6h6a6 6 0 0 0-6-6Z"
                   stroke="currentColor"
                   strokeWidth="1.8"
                   strokeLinecap="round"
