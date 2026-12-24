@@ -273,6 +273,12 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
+  it('names no charge date that has passed when an unpaid plan’s period hasn’t moved on', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: '2026-12-19', periodEnd: '2026-12-19', ending: true })));
+    mount();
+    expect(text(await screen.findByTestId('plan-past-due'))).toContain('If you keep your plan, £29 a month is charged automatically until you cancel.');
+  });
+
   it('offers neither a trial nor a payment while new plans are switched off', async () => {
     request.mockResolvedValueOnce(reply(plan({ ...none, trialOffer: 14, salesOpen: false })));
     mount();

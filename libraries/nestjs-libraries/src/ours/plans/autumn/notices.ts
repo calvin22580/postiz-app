@@ -90,7 +90,9 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   if (before.ending && !plan.ending && !(before.carriedTrialEndsAt && inTrialPeriod(plan))) {
     const price = standardPrice((plan.currency || 'gbp').toUpperCase());
     const unpaid = plan.status === 'past_due';
-    const next = plan.periodEnd ?? plan.trialEndsAt;
+    // an unpaid plan can still show the period it failed in: no date then
+    const until = plan.periodEnd ?? plan.trialEndsAt;
+    const next = until && until > now ? until : null;
     const trial = !unpaid && inTrialPeriod(plan);
     return {
       subject: 'Your Standard plan is no longer cancelled',
