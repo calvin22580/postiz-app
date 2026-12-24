@@ -335,7 +335,8 @@ before a change to paying by the year. The year cost less by the credit for the 
 that month, so the entry for the month's invoice asks for that much of it back: a partial
 refund (`refundable`). Within 14 days of their very first payment too, it asks for all of
 it. Close that entry by hand; one that was sent isn't chased. An entry
-with no amount means Autumn couldn't be reached and they had moved up since paying:
+with no amount means Autumn couldn't be reached and they had moved up since paying (or it
+is a year with VAT, which our price leaves out):
 refund every invoice paid since the first payment or the renewal.
 The 14 days after the very first payment count from the day its invoice was made. If it first failed and
 was paid later, check whether they are still in them, and refund the whole month if so.

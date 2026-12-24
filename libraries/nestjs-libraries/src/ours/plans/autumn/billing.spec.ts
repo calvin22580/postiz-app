@@ -602,7 +602,9 @@ describe('AutumnRepository', () => {
       held.before?.();
       held.before = undefined;
       const same = (v: unknown) => (v instanceof Date ? +v : v ?? null);
-      if (!held.row || Object.entries(where).some(([k, v]) => same(held.row![k]) !== same(v))) return { count: 0 };
+      const { OR, ...all } = where as { OR?: Record<string, unknown>[] };
+      const fits = (some: object) => Object.entries(some).every(([k, v]) => same(held.row![k]) === same(v));
+      if (!held.row || !fits(all) || (OR && !OR.some(fits))) return { count: 0 };
       held.row = { ...held.row, ...data };
       return { count: 1 };
     });

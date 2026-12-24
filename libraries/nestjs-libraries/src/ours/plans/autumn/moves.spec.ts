@@ -45,7 +45,9 @@ function table(row: Record<string, unknown>) {
   const repository = new AutumnRepository({ model: { oursAutumnCustomer: {
     findUnique: vi.fn(async () => ({ ...held.row })),
     updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: object }) => {
-      if (Object.entries(where).some(([key, value]) => value !== undefined && !same(held.row[key], value))) return { count: 0 };
+      const { OR, ...all } = where as { OR?: Record<string, unknown>[] };
+      const fits = (some: object) => Object.entries(some).every(([key, value]) => value === undefined || same(held.row[key], value));
+      if (!fits(all) || (OR && !OR.some(fits))) return { count: 0 };
       held.row = { ...held.row, ...data };
       return { count: 1 };
     }),
@@ -266,6 +268,16 @@ describe('reminders', () => {
     }
     return sent;
   };
+
+  it('never marks a payment that moved to another day while its email was being sent', async () => {
+    const [was, moved, reminderFrom] = [at(now + 32 * day), at(now + 20 * day), at(now - 333 * day)];
+    const { held, repository } = table({ planId: 'pro_year', status: 'active', periodEnd: moved, reminderFrom, reminderAt: at(now + day) });
+    await repository.markEarlyReminded(org, was, reminderFrom);
+    await repository.markReminded(org, was, reminderFrom);
+    expect(held.row).toMatchObject({ reminderFrom, reminderAt: at(now + day), earlyReminderFor: null });
+    await repository.markReminded(org, moved, reminderFrom);
+    expect(held.row).toMatchObject({ reminderFrom: moved, reminderAt: null });
+  });
 
   it('sends two before each payment for a year, inside the days we promise', async () => {
     const first = now + 14 * day;
@@ -879,6 +891,9 @@ describe('moving', () => {
       const away = setupYear([], row);
       request.mockReset().mockRejectedValue(new Error('offline'));
       expect(await away.subscription.overview(org, true)).toMatchObject({ current: false, refundMinor: minor });
+      vi.stubEnv('OURS_VAT_REGISTERED', 'true');
+      expect(await away.subscription.overview(org, true)).toMatchObject({ current: false, refundMinor: null });
+      vi.stubEnv('OURS_VAT_REGISTERED', '');
     }
   });
 

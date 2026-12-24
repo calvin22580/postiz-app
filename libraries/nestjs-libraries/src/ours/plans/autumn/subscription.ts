@@ -162,13 +162,16 @@ const refundable = (
 const sumOf = (payments: { minor: number }[]) => payments.reduce((sum, { minor }) => sum + minor, 0);
 // what it was when Autumn can't say: a plan they have moved up to since paying
 // wasn't paid for in full, and one they moved to in the 14 days after their first
-// payment wasn't all they paid, so then it isn't known
+// payment wasn't all they paid, so then it isn't known. Nor is a year's with VAT,
+// which our price leaves out.
 const paidMinor = (
   row: { planId: string | null; paidPlanId: string | null; paidFrom: Date | null; movedAt: Date | null; planStartedAt: Date | null; trialEndsAt: Date | null }
 ) => {
   const first = row.trialEndsAt ?? row.planStartedAt;
   const moved = !!first && !!row.movedAt && row.movedAt > first && refundEnds(first) >= new Date();
-  return !moved && (row.paidPlanId ?? row.planId) === row.planId ? offerOf(row.planId).minor : null;
+  const { interval, minor } = offerOf(row.planId);
+  if (interval === 'year' && pricingDisplay().vatRegistered) return null;
+  return !moved && (row.paidPlanId ?? row.planId) === row.planId ? minor : null;
 };
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
 const SEVERAL_METHODS = 'You have more than one saved payment method and none is the default. Please get in touch and we’ll sort it out.';
@@ -262,6 +265,11 @@ export class AutumnSubscription {
             throw refused(OFFER_CHANGED);
           }
           await this.repository.saveCountry(organizationId, country);
+          // OURS (2026-12-24): our copy still has the plan that ended. Left there,
+          // this one would be taken for a move from it, with its 14 days gone.
+          if ((await this.repository.find(organizationId))?.planId && (await this.fresh(organizationId, canManage)).status !== 'none') {
+            throw refused(OFFER_CHANGED);
+          }
           await this.dropUnpaid(customer);
           const reply = await (trial ? autumn.startTrial : autumn.checkout)(
             organizationId, offer.id, appUrl('/plan?checkout=success')).catch((e) => {
