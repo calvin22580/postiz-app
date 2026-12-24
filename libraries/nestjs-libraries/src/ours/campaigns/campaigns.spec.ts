@@ -135,7 +135,7 @@ describe('what the owner tells us', () => {
   });
 
   it('keeps the meaning of < and > when it takes them out', () => {
-    expect(cleanBrief(offer({ conditions: 'Boilers <10 years old, orders > £50' })).conditions).toBe('Boilers under 10 years old, orders over £50');
+    expect(briefProblem(cleanBrief(offer({ conditions: 'Boilers <10 years old, orders > £50' })), TZ, NOW)).toContain('in words');
   });
 
   it('accepts one of each kind', () => {
@@ -289,6 +289,77 @@ const goodRaw = (over: Partial<RawCampaign> = {}): RawCampaign => ({
 });
 const check = (raw: RawCampaign, b = offer(), platforms: CaptionPlatform[] = ['facebook', 'x']) =>
   checkCampaign(raw, b, factsOf(b), campaignMoments(b, TZ, NOW), platforms);
+
+describe('ordinary wording', () => {
+  // one line at a time, as an advert's words
+  const kept = (text: string, b = offer()) => {
+    const { reasons } = check({ meta: { texts: [text], headline: 'Kett Plumbing' } }, b);
+    return reasons.filter((r) => r.startsWith('meta text')).join();
+  };
+
+  it('is an offer only when money comes off', () => {
+    const isOne = (headline: string) =>
+      factsFromBrief({ kind: 'new', headline, startsOn: '2027-01-05', endsOn: '2027-01-31' }, '2027-01-04').some((f) => f.value === 'This is a special offer.');
+    for (const s of ['New pottery classes on offer', 'Our own gin is now on sale', 'Tickets on sale now', 'Swim sessions, £5 off-peak', 'Buy one of our new hand-made mugs', 'New loft conversions, no discounts']) {
+      expect([s, isOne(s)]).toEqual([s, false]);
+    }
+    for (const s of ['20% off haircuts on weekdays', '£10 off your first clean', 'Half price cakes after 3pm', 'Buy one, get one free', 'Our January sale', 'A student discount on colouring']) {
+      expect([s, isOne(s)]).toEqual([s, true]);
+    }
+  });
+
+  it('asks for signs to be put into words, and for a first line that holds on any day', () => {
+    for (const details of ['was £100 -> £75', 'Spend £50 => £10 off', 'We <3 dogs']) {
+      expect(briefProblem(cleanBrief(offer({ details })), TZ, NOW)).toContain('in words');
+    }
+    expect(briefProblem(cleanBrief(offer({ headline: 'Sunday roast this weekend' })), TZ, NOW)).toContain('first line');
+  });
+
+  it('keeps a price next to a date, and a saving next to a price', () => {
+    for (const s of ['A boiler service is £75 until Sunday 31 January.', 'A boiler service for £75 to 31 January.', 'It is £75 and 31 January is the last day.', 'Save 25%, now £75.', 'Save 25% at £75.', 'A full boiler service for £75, saving £25.', 'A full boiler service for £75 saving you £25.']) {
+      expect([s, kept(s)]).toEqual([s, '']);
+    }
+    expect(kept('Save £75 on a boiler service.')).toContain('saving £75');
+    expect(kept('£75 off a boiler service.')).toContain('saving £75');
+  });
+
+  it('leaves out a discount said in words that isn’t true', () => {
+    for (const s of ['Half price boiler service.', 'A third off a boiler service.', 'Two for one on boiler services.', 'Save fifty pounds on a boiler service.']) {
+      expect([s, kept(s) !== '']).toEqual([s, true]);
+    }
+    const half = offer({ price: '50', conditions: undefined });
+    expect(kept('Half price boiler service.', half)).toBe('');
+    expect(kept('A quarter off a boiler service.')).toBe('');
+    const deposit = offer({ price: '45', usualPrice: '70', details: 'A 20% deposit books it.' });
+    expect(kept('A 20% deposit books it.', deposit)).toBe('');
+    expect(kept('20% off a boiler service.', deposit)).toContain('20% off');
+  });
+
+  it('knows a wrong weekday, and opening hours from a last day', () => {
+    expect(kept('It ends Friday.', offer({ details: 'Bring a friend.' }))).toContain('weekday');
+    expect(kept('It ends Monday.', offer({ details: 'Good for one month.' }))).toContain('weekday');
+    expect(kept('Book by Friday.', offer({ details: 'Book by friday.' }))).toBe('');
+    // 15 January 2027 is a Friday
+    const by = offer({ details: 'Book by 15 January.' });
+    expect(kept('Book by Friday 15 January.', by)).toBe('');
+    expect(kept('Book by Monday 15 January.', by)).toContain('wrong date');
+    const b = offer({ endsOn: '2027-01-29' });
+    const facts = [...factsOf(b), { id: 'hours', field: 'openingHours', value: 'Open Wednesday until Sunday' } as any];
+    const texts = (s: string) =>
+      checkCampaign({ meta: { texts: [s], headline: 'Kett Plumbing' } }, b, facts, campaignMoments(b, TZ, NOW), ['facebook']).pieces.meta;
+    expect(texts('We’re open Wednesday until Sunday.')).not.toBeNull();
+    expect(texts('This runs until Sunday.')).toBeNull();
+  });
+
+  it('knows a date the owner typed in small letters', () => {
+    expect(wrongDates('Come on 3 May.', [{ value: 'It is on 3 may' }])).toEqual([]);
+  });
+
+  it('keeps Google’s rules in the small print too', () => {
+    const { pieces } = check(goodRaw(), offer({ conditions: 'Ring 01632 960555 to book!! Gas boilers only' }));
+    expect(pieces.google!.descriptions[0]).toBe('Offer ends Sunday 31 January. Terms apply, ask us for details.');
+  });
+});
 
 describe('checking a campaign', () => {
   it('keeps what the facts support, each with the last day and the conditions', () => {

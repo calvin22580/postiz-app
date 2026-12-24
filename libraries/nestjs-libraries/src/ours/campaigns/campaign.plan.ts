@@ -84,9 +84,10 @@ const saving = (price: string, usual: string) => {
   return `The customer saves ${money((pence / 100).toFixed(2))}${Number.isInteger(percent) ? `, which is ${percent}% off` : ''}.`;
 };
 
-// Money off, in the owner's own words: "20% off haircuts on weekdays"
+// Money off, in the owner's own words: "20% off haircuts on weekdays". Not
+// "tickets on sale now", "£5 off-peak" or "no discounts".
 const MONEY_OFF =
-  /\d\s?(?:%|per ?cent)\s+(?:off|less|discount)|[£$€]\s?\d[\d.,]*\s+(?:off|less)\b|\bhalf[- ]price\b|\bdiscount(?:s|ed)?\b|\b(?:two|three|2|3) for (?:one|two|1|2)\b|\bbuy (?:one|two|1|2)\b|\bon (?:sale|offer)\b|\bspecial offer\b/i;
+  /\d\s?(?:%|per ?cent)\s+(?:off|less|discount)|[£$€]\s?\d[\d.,]*\s+(?:off|less)\b(?![- ]peak)|\bhalf[- ]price\b|(?<!\b(?:no|not|never|without)\s(?:\w+\s)?)\bdiscount(?:s|ed)?\b|\b(?:two|three|2|3) for (?:one|two|1|2)\b|\bbuy (?:one|two|1|2)\b[^.\n]{0,20}\bget\b|\b(?:special offer|(?:january|spring|summer|autumn|winter|christmas|clearance|closing[- ]down) sale)\b/i;
 
 // Something is an offer when the owner says so, when it costs less than usual
 // or when they describe money off: all come with a last day and small print.
@@ -207,6 +208,11 @@ export const campaignPostTime = (date: string, platform: CaptionPlatform, tz: st
   return usual.add(usual.tz(tz).hour() < 17 ? 2 : -2, 'hour').toDate();
 };
 
+// "today", "tomorrow" and "this weekend" are only right on the day they were
+// written for, and an advert or a moved post is seen on others.
+export const LOOSE_DAY =
+  /\b(?:today|tonight|tomorrow|yesterday|this (?:week|weekend|morning|afternoon|evening)|next week|(?:one|two|three|four|five|six|seven|\d+) days? (?:left|to go))\b/i;
+
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const isDate = (s: string | undefined): s is string =>
   !!s && DATE.test(s) && dayjs(s).isValid() && dayjs(s).format('YYYY-MM-DD') === s;
@@ -214,14 +220,7 @@ const PRICE = /^\d{1,6}(?:\.\d{2})?$/;
 // Prices people see include VAT (CAP Code 3.18)
 const BEFORE_VAT = /(?:\+|\bplus|\bex(?:cl(?:uding|usive of|\.)?)?\.?|\bbefore|\bwithout)\s*v\.?a\.?t\b/i;
 
-// "<10 years old" in the conditions still has to mean the same without the sign
-const clean = (s: string | undefined) =>
-  (s || '')
-    .replace(/\r\n?/g, '\n')
-    .replace(/<\s*(?=[£$€]?\d)/g, 'under ')
-    .replace(/>\s*(?=[£$€]?\d)/g, 'over ')
-    .replace(/[<>]/g, '')
-    .trim();
+const clean = (s: string | undefined) => (s || '').replace(/\r\n?/g, '\n').trim();
 
 // The form as sent, tidied. Empty answers are left out.
 export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
@@ -247,7 +246,7 @@ export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
 const validLink = (link: string) => {
   try {
     const url = new URL(link);
-    return /^https?:$/.test(url.protocol) && !url.username && !url.password && /\.[a-z]{2,}$/i.test(url.hostname);
+    return !/[<>]/.test(link) && /^https?:$/.test(url.protocol) && !url.username && !url.password && /\.[a-z]{2,}$/i.test(url.hostname);
   } catch {
     return false;
   }
@@ -257,6 +256,14 @@ const validLink = (link: string) => {
 export const briefProblem = (b: CampaignBrief, tz: string, now: Date = new Date()): string => {
   const todayIs = today(tz, now);
   if (b.headline.length < 5) return 'Tell us what you’d like to promote, in one line.';
+  // "<10", "->" and "<3" mean different things, so the owner says which
+  if ([b.headline, b.details, b.conditions].some((s) => s && /[<>]/.test(s))) {
+    return 'Write it in words, without the signs < and >. For example “under 10” or “from £100 to £75”.';
+  }
+  // the first line goes on every post's picture, on different days
+  if (LOOSE_DAY.test(b.headline)) {
+    return 'Leave words like “today” or “this weekend” out of the first line. Posts go out on different days, and we add the dates for you.';
+  }
   if ([b.headline, b.details, b.conditions].some((s) => s && BEFORE_VAT.test(s))) {
     return 'Give the full price your customer pays, with any VAT in it. An advert can’t show a price before VAT.';
   }

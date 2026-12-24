@@ -19,6 +19,7 @@ import {
   CampaignFact,
   CampaignMoment,
   dayInWords,
+  LOOSE_DAY,
   smallPrint,
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { cleanBlogText } from '@gitroom/nestjs-libraries/ours/blog/blog.text';
@@ -56,22 +57,24 @@ const chars = (s: string) => [...s].length;
 
 const MONTH = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
 const WEEKDAY = 'Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:rs(?:day)?)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?';
-const NTH = '(\\d{1,2})(?:st|nd|rd|th)?';
+// a day of the month, and not the end of a price: "£8 and 31 January"
+const NTH = '(?<![£$€]\\s?|\\d[.,:]?)(3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?\\b';
 // "Sunday 31 January", "31st of Jan", "January 31". Not "10.30am", and not
 // the "may" of "12 may be free".
-const DAY_FIRST = new RegExp(`(?:\\b(${WEEKDAY})s?,?\\s+(?:the\\s+)?)?\\b${NTH}(?:\\s+of)?\\s+(${MONTH})\\b`, 'gi');
-const MONTH_FIRST = new RegExp(`(?:\\b(${WEEKDAY})s?,?\\s+)?(?<!\\d(?:st|nd|rd|th)?(?:\\s+of)?\\s+)\\b(${MONTH})\\s+(?:the\\s+)?${NTH}\\b(?![.:]\\d|\\s?[ap]\\.?m\\b|\\s+(?:${MONTH})\\b)`, 'gi');
+const DAY_FIRST = new RegExp(`(?:\\b(${WEEKDAY})s?,?\\s+(?:the\\s+)?)?${NTH}(?:\\s+of)?\\s+(${MONTH})\\b`, 'gi');
+const MONTH_FIRST = new RegExp(`(?:\\b(${WEEKDAY})s?,?\\s+)?(?<!\\d(?:st|nd|rd|th)?(?:\\s+of)?\\s+)\\b(${MONTH})\\s+(?:the\\s+)?${NTH}(?![.:]\\d|\\s?[ap]\\.?m\\b|\\s+(?:${MONTH})\\b)`, 'gi');
 // "28 to 31 January" gives two days of January
-const RANGE = new RegExp(`\\b${NTH}(\\s*(?:to|and|until|-|–)\\s*(?:(?:${WEEKDAY})\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+)(${MONTH})\\b`, 'gi');
+const RANGE = new RegExp(`${NTH}(\\s*(?:to|and|until|-|–)\\s*(?:(?:${WEEKDAY})\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+)(${MONTH})\\b`, 'gi');
 const short = (s: string) => s.slice(0, 3).toLowerCase();
 
-const datesIn = (piece: string) => {
+// `own`: the owner's words, where "3 may" is a date they typed in a hurry
+const datesIn = (piece: string, own = false) => {
   const whole = piece.replace(RANGE, '$1 $3$2$3');
   return [
     ...[...whole.matchAll(DAY_FIRST)].map(([said, weekday, day, month]) => ({ said, weekday, day, month })),
     ...[...whole.matchAll(MONTH_FIRST)].map(([said, weekday, month, day]) => ({ said, weekday, day, month })),
   ]
-    .filter(({ month }) => month !== 'may' && month !== 'mar')
+    .filter(({ month }) => own || (month !== 'may' && month !== 'mar'))
     .map(({ said, weekday, day, month }) => ({
       said: said.trim(),
       weekday: weekday && short(weekday),
@@ -79,26 +82,48 @@ const datesIn = (piece: string) => {
     }));
 };
 
+const weekdayNear = (key: string, near: string) => {
+  const year = dayjs(near).year();
+  const closest = [year - 1, year, year + 1]
+    .map((y) => dayjs(`${key} ${y}`))
+    .filter((d) => d.isValid())
+    .sort((x, y) => Math.abs(x.diff(near)) - Math.abs(y.diff(near)))[0];
+  return closest && short(closest.format('dddd'));
+};
+
 // A date in a piece has to be one the facts give, on its own weekday: "10"
-// and "January" may both be in the facts without 10 January being.
-export const wrongDates = (piece: string, facts: Pick<CampaignFact, 'value'>[]) => {
+// and "January" may both be in the facts without 10 January being. A date the
+// facts give without a weekday gets the one it falls on, nearest the campaign.
+export const wrongDates = (piece: string, facts: Pick<CampaignFact, 'value'>[], b?: Pick<CampaignBrief, 'startsOn'>) => {
   const given = new Map<string, string | undefined>();
-  for (const { key, weekday } of facts.flatMap((f) => datesIn(f.value))) {
+  for (const { key, weekday } of facts.flatMap((f) => datesIn(f.value, true))) {
     given.set(key, given.get(key) || weekday);
+  }
+  if (b) {
+    for (const [key, weekday] of given) if (!weekday) given.set(key, weekdayNear(key, b.startsOn));
   }
   return datesIn(piece)
     .filter(({ key, weekday }) => !given.has(key) || (!!weekday && !!given.get(key) && weekday !== given.get(key)))
     .map(({ said }) => said);
 };
 
-const ENDS_ON = new RegExp(`\\b(?:ends?|ending|until|till|by|before|closes?)\\s+(?:on\\s+)?(${WEEKDAY})\\b(?!,?\\s+(?:the\\s+)?\\d)`, 'gi');
+const ENDS_ON = new RegExp(`(?:\\b(${WEEKDAY})s?\\s+)?\\b(?:ends?|ending|until|till|by|before|closes?)\\s+(?:on\\s+)?(${WEEKDAY})\\b(?!,?\\s+(?:the\\s+)?\\d)`, 'gi');
+
+// "sat" and "sun" are ordinary words too, so a short one needs its capital
+const weekdaysIn = (s: string) =>
+  [...s.matchAll(new RegExp(`\\b(${WEEKDAY})s?\\b`, 'gi'))].filter(([, d]) => d.length > 4 || /^[A-Z]/.test(d)).map(([, d]) => short(d));
 
 // "Ends Saturday", with no date, for something whose last day is a Sunday. A
-// weekday the owner typed themselves ("book by Friday") is theirs to say.
-const wrongLastWeekday = (piece: string, b: CampaignBrief) => {
-  const theirs = [b.headline, b.details, b.conditions].filter(Boolean).join('\n').toLowerCase();
+// weekday the owner typed themselves ("book by Friday") is theirs to say, and
+// "open Wednesday until Sunday" is opening hours when the facts have both days.
+const wrongLastWeekday = (piece: string, b: CampaignBrief, facts: CampaignFact[]) => {
+  const theirs = weekdaysIn([b.headline, b.details, b.conditions].filter(Boolean).join('\n'));
+  const known = weekdaysIn(facts.map((f) => f.value).join('\n'));
   const last = short(dayjs(b.endsOn || b.startsOn).format('dddd'));
-  return [...piece.matchAll(ENDS_ON)].some(([, day]) => short(day) !== last && !new RegExp(`\\b${short(day)}`).test(theirs));
+  return [...piece.matchAll(ENDS_ON)].some(
+    ([, first, day]) =>
+      short(day) !== last && !theirs.includes(short(day)) && !(first && known.includes(short(first)) && known.includes(short(day)))
+  );
 };
 
 const AMOUNT = '([£$€])\\s?(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)';
@@ -107,11 +132,28 @@ const amountsIn = (piece: string, pattern = AMOUNT) =>
   [...piece.matchAll(new RegExp(pattern, 'gi'))].map((m) => amount(m[1], m[2]));
 const percentsIn = (piece: string) =>
   [...piece.matchAll(/(\d+(?:\.\d+)?)\s?(?:%|per ?cent\b)/gi)].map((m) => `${Number(m[1])}%`);
-// "save £25", "£25 off", "£25 less than usual"
+// "save £25", "£25 off", "£25 less than usual". Not "save 25%, now £75" or
+// "£75, saving £25".
 const savingsIn = (piece: string) => [
-  ...amountsIn(piece, `\\b(?:sav(?:e|es|ed|ing|ings)|discount)\\b[^.!?£$€]{0,15}${AMOUNT}`),
-  ...amountsIn(piece, `${AMOUNT}\\s+(?:off|less|cheaper|discount|saving)\\b`),
+  ...amountsIn(piece, `\\b(?:sav(?:e|es|ed|ing|ings)|discount)\\b(?:(?!\\b(?:now|at|for|from|pay|price)\\b)[^.!?£$€\\d%,;]){0,15}${AMOUNT}`),
+  ...amountsIn(piece, `${AMOUNT}\\s+(?:(?:off|less|cheaper|discount)\\b(?![- ]peak)|saving\\b(?!\\s+(?:you\\s+)?[£$€\\d]))`),
 ];
+// "20% off", "save 20%". Not "a 20% deposit".
+const percentsOffIn = (piece: string) =>
+  [
+    ...piece.matchAll(/(\d+(?:\.\d+)?)\s?(?:%|per ?cent)\s+(?:\w+\s+){0,2}(?:off|less|discount|cheaper|reduction|saving)\b/gi),
+    ...piece.matchAll(/\b(?:sav(?:e|es|ing|ings)|discount|reduced|reduction)\b[^.!?\d]{0,15}(\d+(?:\.\d+)?)\s?(?:%|per ?cent\b)/gi),
+  ].map((m) => `${Number(m[1])}%`);
+
+// Discounts said in words, with the percentage that makes them true
+const WORDED: [RegExp, string][] = [
+  [/\bhalf[- ](?:price|off)\b/i, '50%'],
+  [/\bquarter off\b/i, '25%'],
+  [/\bthird off\b/i, ''],
+  [/\b(?:two|2)[- ]for[- ](?:one|1)\b|\bbuy (?:one|1),? get (?:one|1)\b|\bbogof\b/i, ''],
+];
+const NUMBER = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
+const IN_WORDS = new RegExp(`\\b(?:${NUMBER})(?:[- ](?:${NUMBER}|and))*\\s+(?:pounds?|quid|per ?cent)\\b`, 'gi');
 
 // Every price and percentage in a piece is one the facts give as that, and a
 // saving is one the facts give as a saving: "75" being in the facts as a
@@ -123,6 +165,11 @@ export const wrongAmounts = (piece: string, facts: Pick<CampaignFact, 'value'>[]
     ...missing(amountsIn(piece), amountsIn(given)),
     ...missing(percentsIn(piece), percentsIn(given)),
     ...missing(savingsIn(piece), savingsIn(given)).map((s) => `saving ${s}`),
+    ...missing(percentsOffIn(piece), percentsOffIn(given)).map((s) => `${s} off`),
+    ...WORDED.filter(([words, percent]) => words.test(piece) && !words.test(given) && !percentsOffIn(given).includes(percent)).map(
+      ([words]) => piece.match(words)![0]
+    ),
+    ...(piece.match(IN_WORDS) || []).filter((s) => !given.toLowerCase().includes(s.toLowerCase())),
   ];
 };
 
@@ -151,10 +198,6 @@ export const falseHurry = (piece: string, facts: Pick<CampaignFact, 'value'>[], 
   return said.filter((s) => !given.includes(s.toLowerCase()));
 };
 
-// "today", "tomorrow" and "this weekend" are only right on the day they were
-// written for, and an advert or a moved post is seen on others.
-const LOOSE_DAY = /\b(?:today|tonight|tomorrow|yesterday|this (?:week|weekend|morning|afternoon|evening)|next week|(?:one|two|three|four|five|six|seven|\d+) days? (?:left|to go))\b/i;
-
 // [Your name], {offer}: a gap nobody filled
 const GAP = /\[[^\]]*\]|\{[^}]*\}|\bxx+\b|\blorem\b/i;
 
@@ -162,9 +205,9 @@ const GAP = /\[[^\]]*\]|\{[^}]*\}|\bxx+\b|\blorem\b/i;
 const pieceProblem = (piece: string, b: CampaignBrief, facts: CampaignFact[], lastCall = false) => {
   const unsupported = unsupportedDetails(piece, facts);
   if (unsupported.length) return `not in the facts: ${unsupported.join(', ')}`;
-  const dates = wrongDates(piece, facts);
+  const dates = wrongDates(piece, facts, b);
   if (dates.length) return `wrong date: ${dates.join(', ')}`;
-  if (wrongLastWeekday(piece, b)) return 'wrong weekday';
+  if (wrongLastWeekday(piece, b, facts)) return 'wrong weekday';
   const amounts = wrongAmounts(piece, facts);
   if (amounts.length) return `price not in the facts: ${amounts.join(', ')}`;
   if (pricesSwapped(piece, b)) return 'prices swapped';
@@ -304,7 +347,9 @@ export const checkCampaign = (
     ...lines(raw?.google?.headlines, 'google headline', GOOGLE.headline, (s) => googleProblem(s, true, facts)),
     ...(name && chars(name) <= GOOGLE.headline && !googleProblem(name, true, facts) ? [name] : []),
   ]).slice(0, GOOGLE.headlines);
-  const print = smallPrint(b, GOOGLE.description);
+  // Google's rules hold for the owner's own conditions too
+  const terms = smallPrint(b, GOOGLE.description);
+  const print = googleProblem(terms, false, facts) ? smallPrint(b, 0) : terms;
   const descriptions = [
     // first, and pinned there by the owner: the only line sure to be shown
     ...(print ? [print] : []),
