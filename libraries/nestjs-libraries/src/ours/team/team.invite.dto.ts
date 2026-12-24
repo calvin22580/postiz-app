@@ -1,11 +1,16 @@
 // OURS (2026-12-24): what the invitation routes accept.
-import { IsByteLength, IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsByteLength, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { OwnerEmailDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import type { TeamRole } from './team.invites';
 
 export class TeamInviteDto extends OwnerEmailDto {
   @IsIn(['USER', 'ADMIN'])
   role: TeamRole;
+
+  // the business on the screen, in case another tab has switched since
+  @IsString()
+  @MaxLength(100)
+  organizationId: string;
 }
 
 export class TeamInviteTokenDto {

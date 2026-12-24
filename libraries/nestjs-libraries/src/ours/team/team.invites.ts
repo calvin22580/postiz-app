@@ -28,6 +28,8 @@ export const TEAM_INVITES_OFF_MESSAGE =
 export const INVITE_DAYS = 7;
 // people waiting to join one business at the same time
 export const INVITES_WAITING = 20;
+// an account made by an invitation is deleted this long after it was last in a business
+export const LEFT_DAYS = 30;
 
 export type TeamRole = 'USER' | 'ADMIN';
 
@@ -37,14 +39,3 @@ export type TeamRole = 'USER' | 'ADMIN';
 const LEVEL = { USER: 0, ADMIN: 1, SUPERADMIN: 2 } as const;
 export const mayInvite = (mine: keyof typeof LEVEL | null | undefined, role: TeamRole) =>
   !!mine && LEVEL[mine] > LEVEL[role];
-
-// Someone who joined by invitation has no business of their own, so once they
-// are removed or paused there is nothing to open. Signing in says so, instead
-// of returning to the form without a word. Only while our invitations are on.
-export const NO_BUSINESS_MESSAGE =
-  'You aren’t in a business at the moment. Ask the person who invited you, or contact us.';
-export const assertInBusiness = async (load: () => Promise<{ users: { disabled: boolean }[] }[]>) => {
-  if (teamInvitesOn() && !(await load()).some((org) => !org.users[0]?.disabled)) {
-    throw new Error(NO_BUSINESS_MESSAGE);
-  }
-};

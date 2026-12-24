@@ -10,6 +10,7 @@ import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
 // The same key and value as upstream's Teams screen (teams.component.tsx), so
 // the two share one request, and removing the last person updates both.
@@ -42,13 +43,17 @@ export interface WaitingInvite {
 export const useTeamInvites = (wanted: boolean) => {
   const fetch = useFetch();
   const { teamInvites } = useVariables();
-  return useSWR<{ included: boolean; waiting: WaitingInvite[]; paused: string[] }>(
-    wanted && teamInvites ? '/ours/team-invites' : null,
+  const orgId = useUser()?.orgId;
+  return useSWR<{ organizationId: string; included: boolean; waiting: WaitingInvite[]; paused: string[] }>(
+    wanted && teamInvites && orgId ? ['/ours/team-invites', orgId] : null,
     async () => {
       const res = await fetch('/ours/team-invites');
       if (!res.ok) throw new Error('load failed');
-      return res.json();
-    }
+      const data = await res.json();
+      if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+      return data;
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError) }
   );
 };
 

@@ -3098,21 +3098,39 @@ model OursPostSend {
 // replaces it, and withdrawing it deletes it. Once accepted the address goes
 // and the row says who joined, so they can be paused while the plan has no
 // team members. The link's secret is stored only as a digest.
+enum OursTeamRole {
+  USER
+  ADMIN
+}
+
 model OursTeamInvite {
-  id             String    @id @default(uuid())
+  id             String       @id @default(uuid())
   organizationId String
   // null once accepted
   email          String?
-  role           Role
-  tokenHash      String    @unique
+  role           OursTeamRole
+  tokenHash      String       @unique
   invitedBy      String
-  sentAt         DateTime  @default(now())
+  sentAt         DateTime     @default(now())
   expiresAt      DateTime
   acceptedAt     DateTime?
+  // null when they were already in the business
   acceptedBy     String?
 
   @@unique([organizationId, email])
   @@index([acceptedBy])
   @@index([expiresAt])
   @@map("ours_team_invite")
+}
+
+// OURS (2026-12-24): an account made by accepting an invitation, so it has no
+// business of its own. leftAt is when it was last found in no business at all;
+// it is deleted a month later (ours/team). Kept when a business is erased.
+model OursInvitedAccount {
+  userId    String    @id
+  createdAt DateTime  @default(now())
+  leftAt    DateTime?
+
+  @@index([leftAt])
+  @@map("ours_invited_account")
 }

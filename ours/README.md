@@ -250,12 +250,14 @@ answers 503 (`TeamInvitesGuard`) and an `?org=` link opens the app like any
 other link. Ours need two things:
 
 - `OURS_TEAM_INVITES=true` for the backend and the frontend, and
-- a plan with `teamMembers: true` (`plans.config.ts`) that hasn't ended.
+- a plan with `teamMembers: true` (`plans.config.ts`: Team, Pro and Ultimate)
+  that hasn't ended.
 
 Without both, Settings has no Teams tab, unless the business already has other
 people in it. Then the tab lists them, without the invitation controls, so the
 owner can still change a role or remove someone (`useTeamsShown`,
-`apps/frontend/src/ours/team/team.invites.tsx`).
+`apps/frontend/src/ours/team/team.invites.tsx`). Upstream's own condition for
+the tab, `user.tier.team_members`, still applies as well.
 
 How an invitation works:
 
@@ -267,8 +269,8 @@ How an invitation works:
   Join. It works once, for 7 days, for that address: its own account joins,
   whoever is signed in. Someone new chooses a password there and gets an
   account without a business of their own, so no trial place is used.
-- An invitation ends when the person who sent it leaves the business or no
-  longer has a role above the one it gives. The database keeps a digest of the
+- An invitation doesn't work while the person who sent it is out of the
+  business or lacks a role above the one it gives, and isn't listed then. The database keeps a digest of the
   link, and the address only until they join (or 30 days after it runs out).
 - Emails: 20 a day for a business, 3 a day to one address, 100 an hour in all,
   counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business.
@@ -277,9 +279,20 @@ How an invitation works:
 When a business moves to a plan without team members, a check every minute
 pauses (`disabled`) the people who joined by invitation, and brings them back
 when the plan has them again. The owner, and anyone who was in the business
-some other way, is never touched, and a plan that has ended changes nothing.
-Settings, Teams says who is paused. Someone left with no business to open is
-told so when they sign in.
+some other way, is never touched. It pauses only when the running plan is
+plainly known: a trial, an ended plan or a plan key that isn't in the
+catalogue changes nothing. Paused people get none of the business's emails.
+Settings, Teams says who is paused. Someone with no business to open is told so
+when they sign in with their email and password.
+
+An account made by accepting an invitation has no business of its own, so once
+its last one goes nobody can sign in to close it. The same check notes the day
+(`OursInvitedAccount`) and deletes the account 30 days later, as Settings would
+(`LEFT_DAYS`). Being back in a business, or paused in one, stops that.
+
+Switching `OURS_TEAM_INVITES` off again stops the check too: people who are
+paused stay paused, and old invitations and left accounts are kept until it is
+back on. Move everyone back first, or remove them in Settings, Teams.
 
 Tests: `team.invite.*.spec.ts` beside the code (`team.invite.db.spec.ts` needs
 `OURS_PLAN_TEST_DATABASE_URL`), and `apps/frontend/src/ours/team/*.spec.ts`.

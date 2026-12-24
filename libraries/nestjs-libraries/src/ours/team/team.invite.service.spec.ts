@@ -29,7 +29,7 @@ const setup = () => {
     { userId: 'helper', role: 'USER', disabled: false },
   ];
   const rows: Row[] = [];
-  const plan = { status: 'active', plan: { teamMembers: true as boolean | undefined } };
+  const plan = { status: 'active', row: { plan: 'team' }, plan: { key: 'team', teamMembers: true as boolean | undefined } };
   const sent: { to: string; subject: string; html: string }[] = [];
   const state = { attempts: true, mail: true };
   const full = (m: (typeof members)[number]) => ({ ...m, user: { email: people.find((p) => p.id === m.userId)!.email } });
@@ -42,6 +42,7 @@ const setup = () => {
       const row = rows.find((r) => r.organizationId === organizationId && r.email === email);
       if (row) Object.assign(row, invite);
       else rows.push({ id: `invite-${rows.length}`, organizationId, email, ...invite });
+      return true;
     }),
     withdraw: async (organizationId: string, id: string) => {
       const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.email);
@@ -64,10 +65,13 @@ const setup = () => {
     joinedBusinesses: vi.fn(async () => [ORG]),
     pause: vi.fn(async () => {}),
     forgetExpired: vi.fn(async () => {}),
+    leftSince: vi.fn(async () => [] as string[]),
+    forgetAccount: vi.fn(async () => {}),
   };
   const users = {
     getUserByEmail: async (email: string) => people.find((p) => p.email === email) ?? null,
     getUserById: async (id: string) => people.find((p) => p.id === id) ?? null,
+    deleteAccount: vi.fn(async (_: string) => {}),
   };
   const mail = {
     hasProvider: () => true,
@@ -84,8 +88,8 @@ const setup = () => {
     return { id, email: `${id}@example.test`, role: role as 'USER' | 'ADMIN' | 'SUPERADMIN' };
   };
   return {
-    service, people, members, rows, plan, sent, state, repository, as,
-    invite: (by = 'owner', email = 'new@example.test', role: TeamRole = 'USER') => service.invite(ORG, as(by), email, role),
+    service, people, members, rows, plan, sent, state, repository, users, as,
+    invite: (by = 'owner', email = 'new@example.test', role: TeamRole = 'USER') => service.invite(ORG, as(by), { email, role, organizationId: ORG }),
     token: () => sent.filter((m) => m.html.includes('/join-team#')).at(-1)!.html.match(/join-team#([\w-]{43})"/)![1],
     accept: (token: string, password?: string, session?: string) => service.accept(token, password, session, '192.0.2.1', 'test'),
   };
@@ -132,12 +136,12 @@ describe('inviting', () => {
 
   it('needs the setting, and a running plan with team members', async () => {
     const f = setup();
-    for (const change of [{ status: 'active', plan: {} }, { status: 'ended', plan: { teamMembers: true } }, { status: 'trial-ended', plan: { teamMembers: true } }]) {
+    for (const change of [{ status: 'active', plan: { key: 'team' } }, { status: 'ended', plan: { key: 'team', teamMembers: true } }, { status: 'trial-ended', plan: { key: 'team', teamMembers: true } }]) {
       Object.assign(f.plan, change);
       expect(await refusal(f.invite())).toEqual([403, 'Your plan doesn’t include team members.']);
       expect(await f.service.overview(ORG, f.as('owner'))).toMatchObject({ included: false });
     }
-    Object.assign(f.plan, { status: 'active', plan: { teamMembers: true } });
+    Object.assign(f.plan, { status: 'active', plan: { key: 'team', teamMembers: true } });
     vi.stubEnv('OURS_TEAM_INVITES', '');
     for (const call of [f.invite(), f.service.withdraw(ORG, f.as('owner'), 'x'), f.service.open('x'), f.accept('x')]) {
       expect((await refusal(call))[0]).toBe(503);
@@ -170,6 +174,29 @@ describe('inviting', () => {
     f.state.mail = false;
     expect((await refusal(f.invite()))[0]).toBe(503);
     expect(await f.service.open(f.token())).toMatchObject({ state: 'open' });
+  });
+});
+
+describe('inviting from a screen that is out of date', () => {
+  it('refuses when another tab has switched business', async () => {
+    const f = setup();
+    const invite = { email: 'new@example.test', role: 'USER' as const, organizationId: 'org-2' };
+    expect((await refusal(f.service.invite(ORG, f.as('owner'), invite)))[0]).toBe(409);
+    expect(f.sent).toEqual([]);
+  });
+
+  it('says so when they joined while the email was going', async () => {
+    const f = setup();
+    f.repository.save.mockResolvedValueOnce(false);
+    expect(await refusal(f.invite())).toEqual([409, 'They’ve just joined your team.']);
+  });
+
+  it('counts only the invitations it shows', async () => {
+    const f = setup();
+    for (let i = 0; i < 20; i++) await f.invite('admin', `p${i}@example.test`);
+    expect((await refusal(f.invite()))[0]).toBe(409);
+    f.members.find((m) => m.userId === 'admin')!.role = 'USER';
+    await expect(f.invite()).resolves.toEqual({ sent: true });
   });
 });
 
@@ -278,9 +305,9 @@ describe('joining', () => {
   it('runs out after a week, and waits while the plan has no team', async () => {
     const f = setup();
     await f.invite();
-    f.plan.plan = { teamMembers: undefined };
+    f.plan.plan = { key: 'team', teamMembers: undefined };
     expect(await f.accept(f.token(), PASSWORD)).toEqual({ state: 'paused' });
-    f.plan.plan = { teamMembers: true };
+    f.plan.plan = { key: 'team', teamMembers: true };
     f.rows[0].expiresAt = new Date();
     expect(await f.service.open(f.token())).toEqual({ state: 'expired' });
     expect(await f.accept(f.token(), PASSWORD)).toEqual({ state: 'expired' });
@@ -300,12 +327,33 @@ describe('the sweep', () => {
     const f = setup();
     await f.service.sweep();
     expect(f.repository.pause).toHaveBeenLastCalledWith(ORG, false);
-    f.plan.plan = { teamMembers: undefined };
+    f.plan.plan = { key: 'team', teamMembers: undefined };
     await f.service.sweep();
     expect(f.repository.pause).toHaveBeenLastCalledWith(ORG, true);
     f.plan.status = 'ended';
     await f.service.sweep();
     expect(f.repository.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses nobody unless the running plan is plainly known', async () => {
+    const f = setup();
+    f.plan.plan = { key: 'trial', teamMembers: undefined };
+    f.plan.row.plan = 'trial';
+    f.plan.status = 'trial';
+    await f.service.sweep();
+    // a key that isn't in the catalogue is read as another plan
+    Object.assign(f.plan, { status: 'active', row: { plan: 'renamed' }, plan: { key: 'starter' } });
+    await f.service.sweep();
+    expect(f.repository.pause).not.toHaveBeenCalled();
+  });
+
+  it('deletes the accounts left in no business, and carries on when one fails', async () => {
+    const f = setup();
+    f.repository.leftSince.mockResolvedValueOnce(['a', 'b']);
+    f.users.deleteAccount.mockRejectedValueOnce(new Error('no'));
+    await f.service.sweep();
+    expect(f.users.deleteAccount.mock.calls).toEqual([['a'], ['b']]);
+    expect(f.repository.forgetAccount.mock.calls).toEqual([['b']]);
   });
 
   it('never throws', async () => {

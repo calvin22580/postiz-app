@@ -12,6 +12,7 @@ import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
 
+import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { InviteGone, TeamInviteRepository } from './team.invite.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -58,7 +59,7 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
       await client.$connect();
       clients.push(client);
       const model = { model: client } as never;
-      repositories.push(new TeamInviteRepository(model, model, model, model));
+      repositories.push(new TeamInviteRepository(model, model, model, model, model, model));
     }
     [db] = clients;
     [repository] = repositories;
@@ -72,6 +73,7 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     const where = { organizationId: { in: orgs } };
     await db?.oursTeamInvite.deleteMany({ where });
     await db?.userOrganization.deleteMany({ where });
+    await db?.oursInvitedAccount.deleteMany({ where: { userId: { in: users } } });
     await db?.user.deleteMany({ where: { id: { in: users } } });
     await db?.organization.deleteMany({ where: { id: { in: orgs } } });
     await Promise.all(clients.map((client) => client.$disconnect()));
@@ -127,6 +129,84 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     expect(await state()).toEqual([false, false, true]);
     await repository.pause(org, false);
     expect(await state()).toEqual([false, false, false]);
+  });
+
+  it('never pauses someone who was already in the business when they accepted', async () => {
+    const waiting = await invite();
+    const { id } = await person('ADMIN', waiting.email);
+    await repository.accept(waiting, { userId: id });
+    await repository.pause(org, true);
+    expect(await membership(id)).toEqual([{ role: 'ADMIN', disabled: false }]);
+    // nor someone removed and added back another way
+    const again = await person();
+    await repository.accept(await invite(again.email), { userId: again.id });
+    await db.userOrganization.deleteMany({ where: { userId: again.id } });
+    await db.userOrganization.create({ data: { organizationId: org, userId: again.id, role: 'USER' } });
+    await repository.pause(org, true);
+    expect(await membership(again.id)).toEqual([{ role: 'USER', disabled: false }]);
+  });
+
+  it('saves nothing for someone who joined while the email was going', async () => {
+    const friend = await person('USER');
+    const tokenHash = randomUUID();
+    const fields = { role: 'USER' as const, tokenHash, invitedBy: owner, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) };
+    expect(await repository.save(org, friend.email, fields)).toBe(false);
+    expect(await repository.byToken(tokenHash)).toBeNull();
+  });
+
+  it('never leaves a working link when sending again and accepting cross', async () => {
+    for (let i = 0; i < 10; i++) {
+      const one = await invite();
+      const tokenHash = randomUUID();
+      const fields = { role: 'USER' as const, tokenHash, invitedBy: owner, sentAt: new Date(), expiresAt: new Date(Date.now() + DAY) };
+      const [accepted] = await Promise.allSettled([repositories[0].accept(one, NEW), repositories[1].save(org, one.email, fields)]);
+      const waiting = (await repository.waiting(org)).some((row) => row.email === one.email);
+      // either they joined and nothing waits, or only the new link does
+      expect(waiting).toBe(accepted.status === 'rejected');
+      for (const { id } of await accounts(one.email)) users.push(id);
+    }
+  });
+
+  it('finds an account made by an invitation once it has been in no business for a month', async () => {
+    const one = await invite();
+    const { userId } = await repository.accept(one, NEW);
+    users.push(userId);
+    const month = new Date(Date.now() - 30 * DAY);
+    const left = async (now?: Date) => (await repository.leftSince(month, now)).includes(userId);
+    const longAgo = new Date(+month - DAY);
+    expect(await left(longAgo)).toBe(false);
+    // paused is still in it
+    await repository.pause(org, true);
+    expect(await left(longAgo)).toBe(false);
+    // erasing the business's invitations doesn't lose the account
+    await db.oursTeamInvite.deleteMany({ where: { organizationId: org } });
+    await db.userOrganization.deleteMany({ where: { userId } });
+    expect(await left()).toBe(false);
+    // back in one, the month starts again
+    await db.userOrganization.create({ data: { organizationId: org, userId } });
+    expect(await left(longAgo)).toBe(false);
+    await db.userOrganization.deleteMany({ where: { userId } });
+    expect(await left(longAgo)).toBe(true);
+    await repository.forgetAccount(userId);
+    expect(await left()).toBe(false);
+    // an account that existed before is never one of these
+    const friend = await person();
+    await repository.accept(await invite(friend.email), { userId: friend.id });
+    await db.userOrganization.deleteMany({ where: { userId: friend.id } });
+    expect(await repository.leftSince(new Date(), longAgo)).not.toContain(friend.id);
+  });
+
+  it('leaves paused people out of the business’s emails, and says so to the digests', async () => {
+    const one = await invite();
+    const { userId } = await repository.accept(one, NEW);
+    users.push(userId);
+    const organisations = new OrganizationRepository({ model: db } as never, { model: db } as never, { model: db } as never, { model: db } as never);
+    const emailed = async () => (await organisations.getAllUsersOrgs(org))!.users.map((row) => row.user.id);
+    const paused = async () => (await organisations.getTeam(org))!.users.find((row) => row.user.id === userId)!.disabled;
+    expect([(await emailed()).includes(userId), await paused()]).toEqual([true, false]);
+    await repository.pause(org, true);
+    expect([(await emailed()).includes(userId), await paused()]).toEqual([false, true]);
+    expect(await emailed()).toContain(owner);
   });
 
   it('forgets an unanswered invitation, never who joined', async () => {

@@ -1,6 +1,6 @@
 // OURS (2026-12-24): invitations to join a business. Every signed-in read and
-// write is scoped to the organisation; the two by link are scoped to that one
-// invitation. Redis only sees keyed digests, never an address.
+// write is scoped to the organisation, and the two by link to that one
+// invitation; only the sweep's look across businesses. Redis only sees keyed digests, never an address.
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { Prisma, Provider, Role } from '@prisma/client';
@@ -30,6 +30,7 @@ const digest = (purpose: string, value: string) => {
 
 // The invitation stopped being good while it was being accepted.
 export class InviteGone extends Error {}
+class AlreadyMember extends Error {}
 
 type NewMember = { password: string; ip: string; agent: string };
 
@@ -39,6 +40,8 @@ export class TeamInviteRepository {
     private _invites: PrismaRepository<'oursTeamInvite'>,
     private _members: PrismaRepository<'userOrganization'>,
     private _organisations: PrismaRepository<'organization'>,
+    private _accounts: PrismaRepository<'oursInvitedAccount'>,
+    private _users: PrismaRepository<'user'>,
     private _transaction: PrismaTransaction
   ) {}
 
@@ -78,12 +81,25 @@ export class TeamInviteRepository {
   }
 
   // One row per person waiting, so a new link always replaces the last one.
+  // False, and nothing saved, when they joined while the email was going: the
+  // write waits for an acceptance of the last link, so the read after it sees
+  // the new member.
   save(organizationId: string, email: string, invite: { role: TeamRole; tokenHash: string; invitedBy: string; sentAt: Date; expiresAt: Date }) {
-    return this._invites.model.oursTeamInvite.upsert({
-      where: { organizationId_email: { organizationId, email } },
-      create: { organizationId, email, ...invite },
-      update: invite,
-      select: { id: true },
+    return this._transaction.model.$transaction(async (tx) => {
+      await tx.oursTeamInvite.upsert({
+        where: { organizationId_email: { organizationId, email } },
+        create: { organizationId, email, ...invite },
+        update: invite,
+        select: { id: true },
+      });
+      const member = await tx.userOrganization.findFirst({
+        where: { organizationId, user: { email, deletedAt: null } }, select: { id: true },
+      });
+      if (member) throw new AlreadyMember();
+      return true;
+    }).catch((err) => {
+      if (err instanceof AlreadyMember) return false;
+      throw err;
     });
   }
 
@@ -121,15 +137,15 @@ export class TeamInviteRepository {
         where: { organizationId, userId: invitedBy, disabled: false, organization: { deletedAt: null }, user: { deletedAt: null } },
         select: { role: true },
       });
-      if (!mayInvite(inviter?.role, role as TeamRole)) throw new InviteGone();
+      if (!mayInvite(inviter?.role, role)) throw new InviteGone();
       const userId = 'userId' in joining ? joining.userId : await this.createUser(tx, email, joining);
-      await tx.oursTeamInvite.update({ where: { id }, data: { acceptedBy: userId }, select: { id: true } });
       const member = await tx.userOrganization.findFirst({ where: { organizationId, userId }, select: { id: true } });
       if (!member) {
         // as upstream does when someone joins: nothing allowed on an earlier
         // stay carries over
         await tx.oAuthAuthorization.updateMany({ where: { organizationId, userId, revokedAt: null }, data: { revokedAt: now } });
-        await tx.userOrganization.create({ data: { organizationId, userId, role }, select: { id: true } });
+        await tx.userOrganization.create({ data: { organizationId, userId, role, createdAt: now }, select: { id: true } });
+        await tx.oursTeamInvite.update({ where: { id }, data: { acceptedBy: userId }, select: { id: true } });
       }
       return { userId };
     });
@@ -145,6 +161,7 @@ export class TeamInviteRepository {
       },
       select: { id: true },
     });
+    await tx.oursInvitedAccount.create({ data: { userId: id }, select: { userId: true } });
     return id;
   }
 
@@ -157,15 +174,17 @@ export class TeamInviteRepository {
   }
 
   // Pauses, or brings back, the people who joined by invitation. Never the
-  // owner, or anyone who was in the business some other way.
+  // owner, or anyone whose place in the business was made some other way: the
+  // two dates are the same only when the invitation made it.
   async pause(organizationId: string, disabled: boolean) {
     const joined = await this._invites.model.oursTeamInvite.findMany({
-      where: { organizationId, acceptedBy: { not: null } }, select: { acceptedBy: true },
+      where: { organizationId, acceptedBy: { not: null }, acceptedAt: { not: null } }, select: { acceptedBy: true, acceptedAt: true },
     });
+    if (!joined.length) return;
     await this._members.model.userOrganization.updateMany({
       where: {
         organizationId, disabled: !disabled, role: { not: Role.SUPERADMIN },
-        userId: { in: joined.map((row) => row.acceptedBy!) },
+        OR: joined.map((row) => ({ userId: row.acceptedBy!, createdAt: row.acceptedAt! })),
       },
       data: { disabled },
     });
@@ -174,5 +193,27 @@ export class TeamInviteRepository {
   // An invitation nobody answered holds an address: gone a month after it ran out.
   async forgetExpired(before: Date) {
     await this._invites.model.oursTeamInvite.deleteMany({ where: { email: { not: null }, expiresAt: { lt: before } } });
+  }
+
+  // Notes which accounts made by an invitation are in no business at all, not
+  // even paused, and since when, then returns the ones left that way since
+  // before the date. One that is back in a business starts again.
+  async leftSince(before: Date, now = new Date()) {
+    const accounts = await this._accounts.model.oursInvitedAccount.findMany({ select: { userId: true } });
+    const ids = accounts.map((row) => row.userId);
+    if (!ids.length) return [];
+    const inNone = (await this._users.model.user.findMany({
+      where: { id: { in: ids }, organizations: { none: { organization: { deletedAt: null } } } }, select: { id: true },
+    })).map((user) => user.id);
+    await this._accounts.model.oursInvitedAccount.updateMany({ where: { userId: { notIn: inNone }, leftAt: { not: null } }, data: { leftAt: null } });
+    await this._accounts.model.oursInvitedAccount.updateMany({ where: { userId: { in: inNone }, leftAt: null }, data: { leftAt: now } });
+    const left = await this._accounts.model.oursInvitedAccount.findMany({
+      where: { userId: { in: inNone }, leftAt: { lt: before } }, select: { userId: true },
+    });
+    return left.map((row) => row.userId);
+  }
+
+  async forgetAccount(userId: string) {
+    await this._accounts.model.oursInvitedAccount.deleteMany({ where: { userId } });
   }
 }

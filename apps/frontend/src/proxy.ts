@@ -12,7 +12,7 @@ import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/dev
 import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
-import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24)
+import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
 import { signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
 acceptLanguage.languages(languages);
 
@@ -201,7 +201,7 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   } catch (err) {
     console.log('err', err);
-    return NextResponse.redirect(new URL(org ? '/' : '/auth/logout', nextUrl.href)); // OURS (2026-12-23): an invitation that couldn't be answered opens the app without it, instead of signing the person out
+    return NextResponse.redirect(new URL('/auth/logout', nextUrl.href));
   }
 }
 

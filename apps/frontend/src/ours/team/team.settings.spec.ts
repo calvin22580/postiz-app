@@ -25,7 +25,7 @@ vi.mock('@gitroom/frontend/components/settings/global.settings', () => ({ Global
 vi.mock('@gitroom/frontend/components/sets/sets', () => ({ Sets: () => null }));
 vi.mock('@gitroom/frontend/components/settings/signatures.component', () => ({ SignaturesComponent: () => 'Signatures section' }));
 
-const none = vi.hoisted(() => ({ included: false, waiting: [] as any[], paused: [] as string[] }));
+const none = vi.hoisted(() => ({ organizationId: 'o1', included: false, waiting: [] as any[], paused: [] as string[] }));
 const server = vi.hoisted(() => ({
   users: [] as any[], refuse: 0, asked: [] as string[], invites: none, sent: [] as any[], refusal: '',
 }));
@@ -64,7 +64,7 @@ const settings = async (teamInvites: boolean, user: any = {}) => {
     h(SWRConfig, { value: { provider: () => new Map(), errorRetryInterval: 5 } },
       h(VariableContextComponent, { isGeneral: true, teamInvites } as any,
         h(UserContext.Provider, {
-          value: { role: 'SUPERADMIN', tier: { current: 'PRO', team_members: true }, ...user },
+          value: { orgId: 'o1', role: 'SUPERADMIN', tier: { current: 'PRO', team_members: true }, ...user },
           children: h(SettingsPopup),
         })))
   );
@@ -173,11 +173,17 @@ it('offers inviting, and lists who has not answered, for a plan with a team', as
   // the owner's invitation is not an admin's to change
   expect(screen.queryByRole('button', { name: /boss@example.test/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Send again to new@example.test' }));
-  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'USER' }]));
+  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'USER', organizationId: 'o1' }]));
   await waitFor(() => expect((screen.getByRole('button', { name: /^Withdraw/ }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Withdraw the invitation to new@example.test' }));
   await waitFor(() => expect(screen.queryByTestId('waiting-invite')).toBeNull());
   expect(server.asked).toContain('DELETE /ours/team-invites/i1');
+});
+
+it('offers nothing when the answer is for another business', async () => {
+  server.invites = { ...none, organizationId: 'o2', included: true };
+  await settings(true);
+  expect(teams()).toBeNull();
 });
 
 it('says who is paused by a plan without a team', async () => {
@@ -193,7 +199,7 @@ const form = (role: string) =>
   render(
     h(SWRConfig, { value: { provider: () => new Map() } },
       h(VariableContextComponent, { isGeneral: true, teamInvites: true } as any,
-        h(UserContext.Provider, { value: { role } as any, children: h(OursInviteMember) })))
+        h(UserContext.Provider, { value: { role, orgId: 'o1' } as any, children: h(OursInviteMember) })))
   );
 
 it('invites by email only, and lets only the owner choose Admin', async () => {
@@ -205,10 +211,12 @@ it('invites by email only, and lets only the owner choose Admin', async () => {
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ADMIN' } });
   expect(await screen.findByText(/invite or remove users/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-  await waitFor(() => expect(screen.getByText('email must be an email')).toBeTruthy());
+  // the browser asks for an address first
+  expect(screen.getByRole<HTMLInputElement>('textbox').validity.valueMissing).toBe(true);
+  expect(server.sent).toEqual([]);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: ' New@Example.test ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
-  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'ADMIN' }]));
+  await waitFor(() => expect(server.sent).toEqual([{ email: 'new@example.test', role: 'ADMIN', organizationId: 'o1' }]));
   await waitFor(() => expect(modals.closeAll).toHaveBeenCalledTimes(1));
   // a refusal keeps the form open
   server.refusal = 'That’s a lot of invitations in a short time. Please try again tomorrow.';

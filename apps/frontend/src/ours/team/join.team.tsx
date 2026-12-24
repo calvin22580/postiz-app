@@ -38,7 +38,7 @@ const button =
 const CLOSED: Record<Closed, { title: string; text: string }> = {
   gone: {
     title: 'This invitation isn’t open any more',
-    text: 'It was withdrawn, or a newer one has replaced it. Use the link in the latest email, or ask the person who invited you to send another.',
+    text: 'It was withdrawn or replaced by a newer one, or the person who sent it can’t invite people any more. Use the link in the latest email, or ask for another.',
   },
   used: {
     title: 'This invitation has been used',
@@ -192,7 +192,7 @@ export function JoinTeam() {
       <Screen title="Confirm your email address first">
         <p>
           There’s already an account for {data.email}, but its address hasn’t been confirmed. Use the activation link we emailed when
-          it was made, then open this invitation again.
+          it was made. If you didn’t choose its password yourself, set a new one with “Forgot password”. Then open this invitation again.
         </p>
         <Link href="/auth/activate" className="underline underline-offset-4">Send the activation email again</Link>
       </Screen>

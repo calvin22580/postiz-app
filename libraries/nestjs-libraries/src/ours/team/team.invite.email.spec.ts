@@ -19,8 +19,8 @@ describe('the business name', () => {
   });
 
   it('is left out when it is empty or carries a web address', () => {
-    for (const name of ['', '   ', null, undefined, 'Pay at https://x.example', 'WWW.example.test', 'see x.example/pay now']) {
-      expect(businessLabel(name)).toBe('a business on Kanosena');
+    for (const name of ['', '   ', null, undefined, 'Pay at https://x.example', 'WWW.example.test', 'see x.example/pay now', 'Prizes at x.example now', 'x.example?a']) {
+      expect(businessLabel(name)).toBe('a business');
     }
   });
 });

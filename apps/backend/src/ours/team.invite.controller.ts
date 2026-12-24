@@ -38,7 +38,7 @@ export class TeamInvitesController {
   @HttpCode(200)
   invite(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Body() body: TeamInviteDto) {
     const { orgId, me } = signedIn(org, user);
-    return this._service.invite(orgId, me, body.email, body.role);
+    return this._service.invite(orgId, me, body);
   }
 
   @Delete('/:id')

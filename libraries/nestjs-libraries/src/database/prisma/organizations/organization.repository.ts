@@ -635,6 +635,7 @@ export class OrganizationRepository {
                 sendStreakEmails: true,
               },
             },
+            disabled: true, // OURS (2026-12-24): lets emails leave out someone who can't open the business
           },
         },
       },
@@ -648,6 +649,7 @@ export class OrganizationRepository {
       },
       select: {
         users: {
+          where: { disabled: false }, // OURS (2026-12-24): no emails to someone who can't open the business
           select: {
             user: {
               select: {

@@ -38,7 +38,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
     status: 200,
     json: async () =>
       path.startsWith('/media') ? { results: fetched.media, pages: 1 }
-      : path === '/ours/team-invites' ? { included: true, waiting: [], paused: [] } : [],
+      : path === '/ours/team-invites' ? { organizationId: 'o1', included: true, waiting: [], paused: [] } : [],
   }),
 }));
 
@@ -494,7 +494,7 @@ describe('calendar posts (R04-005)', () => {
 });
 
 describe('Settings sections (R04-004)', () => {
-  const user = { tier: { current: 'STANDARD', team_members: true, autoPost: true }, role: 'ADMIN' } as any;
+  const user = { orgId: 'o1', tier: { current: 'STANDARD', team_members: true, autoPost: true }, role: 'ADMIN' } as any;
 
   it('makes every section a Tab stop that Space or Enter opens', async () => {
     render(h(VariableContextComponent, { isGeneral: true, teamInvites: true } as any, h(UserContext.Provider, { value: user, children: h(SettingsPopup) })));

@@ -1,6 +1,6 @@
 // OURS (2026-12-24): the two emails about joining a business. The business
 // name is typed by whoever signed up, so it is always escaped, kept short and
-// left out when it carries a web address.
+// left out when it carries a web address (/join-team shows the same).
 import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { INVITE_DAYS, TeamRole } from './team.invites';
@@ -9,7 +9,7 @@ const NAME = 60;
 
 export const businessLabel = (name: string | null | undefined) => {
   const text = (name || '').replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim();
-  if (!text || /:\/\/|\bwww\.|[\p{L}\d]\.\p{L}{2,}\//iu.test(text)) return `a business on ${brandName()}`;
+  if (!text || /:\/\/|\bwww\.|[\p{L}\d]\.\p{L}{2,}/iu.test(text)) return 'a business';
   const letters = [...text];
   return letters.length > NAME ? letters.slice(0, NAME - 1).join('').trimEnd() + '…' : text;
 };

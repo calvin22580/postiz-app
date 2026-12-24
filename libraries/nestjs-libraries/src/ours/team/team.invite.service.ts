@@ -13,9 +13,10 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { inviteEmail, joinedEmail } from './team.invite.email';
+import { businessLabel, inviteEmail, joinedEmail } from './team.invite.email';
+import type { TeamInviteDto } from './team.invite.dto';
 import { InviteGone, TeamInviteRepository } from './team.invite.repository';
-import { INVITE_DAYS, INVITES_WAITING, mayInvite, TEAM_INVITES_OFF_MESSAGE, teamInvitesOn, TeamRole } from './team.invites';
+import { INVITE_DAYS, INVITES_WAITING, LEFT_DAYS, mayInvite, TEAM_INVITES_OFF_MESSAGE, teamInvitesOn, TeamRole } from './team.invites';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -63,21 +64,27 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     const included = await this.included(orgId);
     if (me.role === 'USER') return { included, waiting: [], paused: [] };
     const [members, waiting] = await Promise.all([this._repository.members(orgId), this._repository.waiting(orgId)]);
-    const roles = new Map(members.filter((m) => !m.disabled).map((m) => [m.userId, m.role]));
     return {
       included,
-      waiting: waiting
-        .filter((invite) => mayInvite(roles.get(invite.invitedBy), invite.role as TeamRole))
+      waiting: this.standing(members, waiting)
         .map(({ id, email, role, sentAt, expiresAt }) => ({
-          id, email, role, sentAt, expiresAt, canManage: mayInvite(me.role, role as TeamRole),
+          id, email, role, sentAt, expiresAt, canManage: mayInvite(me.role, role),
         })),
       paused: members.filter((m) => m.disabled).map((m) => m.userId),
     };
   }
 
+  // The ones whose sender could still send them. The rest can't be used, so
+  // they aren't shown and don't take up a place.
+  private standing<T extends { invitedBy: string; role: TeamRole }>(members: { userId: string; role: Role; disabled: boolean }[], waiting: T[]) {
+    const roles = new Map(members.filter((m) => !m.disabled).map((m) => [m.userId, m.role]));
+    return waiting.filter((invite) => mayInvite(roles.get(invite.invitedBy), invite.role));
+  }
+
   // A first invitation, or the same one sent again with a new link.
-  async invite(orgId: string, me: Inviter, email: string, role: TeamRole) {
+  async invite(orgId: string, me: Inviter, { email, role, organizationId }: TeamInviteDto) {
     this.assertOn();
+    if (organizationId !== orgId) throw new HttpException('You’ve switched to another business. Refresh this page and try again.', 409);
     if (!mayInvite(me.role, role)) {
       throw new HttpException(me.role === 'ADMIN' ? 'Only the owner can invite an admin.' : 'Only an admin of your team can invite people.', 403);
     }
@@ -91,15 +98,16 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     if (members.some((member) => sameAddress(member.user.email, email))) {
       throw new HttpException('They’re already in your team.', 409);
     }
-    const before = waiting.find((invite) => invite.email === email);
-    if (before && !mayInvite(me.role, before.role as TeamRole)) {
+    const standing = this.standing(members, waiting);
+    const before = standing.find((invite) => invite.email === email);
+    if (before && !mayInvite(me.role, before.role)) {
       throw new HttpException('The owner has already invited them as an admin.', 409);
     }
-    if (!before && waiting.length >= INVITES_WAITING) {
+    if (!before && standing.length >= INVITES_WAITING) {
       throw new HttpException(`You already have ${INVITES_WAITING} invitations waiting. Withdraw one first.`, 409);
     }
     if (!(await this._repository.attempt(orgId, email))) {
-      throw new HttpException('That’s a lot of invitations in a short time. Please try again tomorrow.', 429);
+      throw new HttpException('That’s a lot of invitations in a short time. Please try again later.', 429);
     }
     const token = randomBytes(32).toString('base64url');
     // after the #, so it never reaches a server log or another site
@@ -109,16 +117,17 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('We couldn’t send the email. Please try again.', 503);
     }
     const sentAt = new Date();
-    await this._repository.save(orgId, email, {
+    const saved = await this._repository.save(orgId, email, {
       role, tokenHash: hash(token), invitedBy: me.id, sentAt, expiresAt: new Date(+sentAt + INVITE_DAYS * DAY),
     });
+    if (!saved) throw new HttpException('They’ve just joined your team.', 409);
     return { sent: true };
   }
 
   async withdraw(orgId: string, me: Inviter, id: string) {
     this.assertOn();
     const invite = (await this._repository.waiting(orgId)).find((row) => row.id === id);
-    if (invite && !mayInvite(me.role, invite.role as TeamRole)) {
+    if (invite && !mayInvite(me.role, invite.role)) {
       throw new HttpException('Only the owner can withdraw this invitation.', 403);
     }
     // accepted, replaced or withdrawn a moment ago: the list is read again
@@ -135,9 +144,9 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     const mine = !!viewer && sameAddress(viewer.email, invite.email);
     return {
       state: !mine && account && !account.activated ? ('inactive' as const) : ('open' as const),
-      business: business.name,
+      business: businessLabel(business.name),
       email: invite.email,
-      role: invite.role as TeamRole,
+      role: invite.role,
       hasAccount: mine || !!account,
       // the address signed in here, when it isn't the invited one
       signedInAs: viewer && !mine ? viewer.email : null,
@@ -180,7 +189,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     const [business, inviter] = await Promise.all([
       this._repository.business(invite.organizationId), this._repository.member(invite.organizationId, invite.invitedBy),
     ]);
-    if (!business || !mayInvite(inviter?.role, invite.role as TeamRole)) return { state: 'gone' as const };
+    if (!business || !mayInvite(inviter?.role, invite.role)) return { state: 'gone' as const };
     if (!(await this.included(invite.organizationId))) return { state: 'paused' as const };
     return { state: 'open' as const, invite: { ...invite, email: invite.email }, business };
   }
@@ -207,7 +216,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
   private async tellInviter(invite: { organizationId: string; invitedBy: string; email: string; role: string }, business: string) {
     try {
       const inviter = await this._repository.member(invite.organizationId, invite.invitedBy);
-      if (inviter) await this.send(inviter.user.email, joinedEmail({ business, email: invite.email, role: invite.role as TeamRole }));
+      if (inviter) await this.send(inviter.user.email, joinedEmail({ business, email: invite.email, role: invite.role }));
     } catch {
       this._logger.warn('Could not tell someone that their invitation was accepted.');
     }
@@ -221,7 +230,7 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     try {
       await Promise.race([
         this._mail.emailService.sendEmail(
-          to, email.subject, oursEmailLayout({ ...email, settingsUrl: `${FRONTEND_URL}/settings` }) ?? email.html,
+          to, email.subject, oursEmailLayout({ ...email, settingsUrl: `${FRONTEND_URL}/settings` }) ?? email.html + `<p>${email.footer}</p>`,
           EMAIL_FROM_NAME!, EMAIL_FROM_ADDRESS!
         ),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, SEND_TIMEOUT); }),
@@ -243,18 +252,31 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // A plan without team members pauses the people who joined by invitation,
-  // and one with them brings them back. After a plan has ended nothing
-  // changes: new work is paused for everyone.
+  // and one with them brings them back. Pausing needs a running plan that is
+  // plainly known: a trial, an ended plan or a key we don't recognise (billing
+  // away or changed over, say) leaves everyone as they are.
   private async run() {
     try {
-      await this._repository.forgetExpired(new Date(Date.now() - 30 * DAY));
+      const now = Date.now();
+      await this._repository.forgetExpired(new Date(now - 30 * DAY));
       for (const orgId of await this._repository.joinedBusinesses()) {
         try {
-          const { plan, status } = await this._plans.current(orgId);
+          const { row, plan, status } = await this._plans.current(orgId);
           if (status === 'ended' || status === 'trial-ended') continue;
-          await this._repository.pause(orgId, plan.teamMembers !== true);
+          if (plan.teamMembers) await this._repository.pause(orgId, false);
+          else if (status === 'active' && row.plan === plan.key) await this._repository.pause(orgId, true);
         } catch {
           this._logger.warn(`Team members: could not check the plan of ${orgId}.`);
+        }
+      }
+      // Someone left in no business can't sign in to delete their account, so
+      // it is deleted for them, as they would from Settings.
+      for (const userId of await this._repository.leftSince(new Date(now - LEFT_DAYS * DAY))) {
+        try {
+          await this._users.deleteAccount(userId);
+          await this._repository.forgetAccount(userId);
+        } catch {
+          this._logger.warn(`Team members: could not delete the account ${userId}, which is in no business.`);
         }
       }
     } catch {

@@ -12,10 +12,7 @@ import {
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import {
-  TEAM_INVITES_OFF_MESSAGE,
-  upstreamInvitesOn,
-} from '@gitroom/nestjs-libraries/ours/team/team.invites';
+import { TEAM_INVITES_OFF_MESSAGE } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 
 @Injectable()
 export class TeamInvitesGuard implements CanActivate {
@@ -32,7 +29,7 @@ export class TeamInvitesGuard implements CanActivate {
       request.method === 'POST' &&
       this._reflector.get(PATH_METADATA, context.getClass()) === '/settings' &&
       this._reflector.get(PATH_METADATA, context.getHandler()) === '/team';
-    if (invites && !upstreamInvitesOn()) {
+    if (invites) {
       throw new ServiceUnavailableException(TEAM_INVITES_OFF_MESSAGE);
     }
     return true;

@@ -41,7 +41,7 @@ import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/tr
 import {
   TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
-import { NO_BUSINESS_MESSAGE } from '@gitroom/nestjs-libraries/ours/team/team.invites';
+import { NO_BUSINESS_MESSAGE } from '@gitroom/nestjs-libraries/ours/team/team.membership';
 import { checkSignedOut } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import {
   TRIAL_CAP_COUNTER, TRIAL_CAP_MAX, TRIAL_CODE_COUNTER, TrialSignupService, trialWorkspaceCap,
@@ -229,7 +229,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   } } as any);
   const attempts = new TrialSignupRepository();
   const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
-  const controller = new TrialSignupController(service, auth);
+  const controller = new TrialSignupController(service);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   // As Nest builds it: the sign-up service only while sign-up is on.
   const interceptor = new TrialRecoveryInterceptor(

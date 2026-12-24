@@ -16,7 +16,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { formatDate } from '@gitroom/frontend/ours/plans/plan.ui';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useTeam, useTeamInvites, WaitingInvite } from '@gitroom/frontend/ours/team/team.invites';
 
@@ -32,11 +32,13 @@ const MAY: Record<Role, string> = {
 const useSendInvite = () => {
   const fetch = useFetch();
   const toast = useToaster();
+  // the business this screen was opened for
+  const orgId = useUser()?.orgId;
   const { mutate } = useTeamInvites(true);
   return useCallback(
     async (email: string, role: Role) => {
       const res = await fetch('/ours/team-invites', {
-        method: 'POST', body: JSON.stringify({ email, role }),
+        method: 'POST', body: JSON.stringify({ email, role, organizationId: orgId }),
       }).catch(() => null);
       const sent = !!res?.ok;
       toast.show(
@@ -46,7 +48,7 @@ const useSendInvite = () => {
       await mutate();
       return sent;
     },
-    [fetch, toast, mutate]
+    [fetch, toast, mutate, orgId]
   );
 };
 
@@ -55,7 +57,7 @@ export const OursInviteMember: FC = () => {
   const modals = useModals();
   const send = useSendInvite();
   const resolver = useMemo(() => classValidatorResolver(TeamInviteDto), []);
-  const form = useForm<TeamInviteDto>({ defaultValues: { email: '', role: 'USER' }, resolver });
+  const form = useForm<TeamInviteDto>({ defaultValues: { email: '', role: 'USER', organizationId: user?.orgId }, resolver });
   const role = useWatch({ control: form.control, name: 'role' });
   const submit = useCallback(
     async (values: TeamInviteDto) => {
@@ -67,7 +69,7 @@ export const OursInviteMember: FC = () => {
     <FormProvider {...form}>
       <form method="post" onSubmit={form.handleSubmit(submit)}>
         <div className="relative flex gap-[10px] flex-col flex-1 p-[16px] pt-0">
-          <Input label="Email" name="email" type="email" autoComplete="off" />
+          <Input label="Email" name="email" type="email" autoComplete="off" required />
           <Select label="Role" name="role" hideErrors={true}>
             <option value="USER">User</option>
             {/* only the owner may make someone an admin */}
@@ -122,8 +124,8 @@ const Waiting: FC<{ invite: WaitingInvite }> = ({ invite }) => {
       <div className="flex-1 min-w-[200px]">
         <div className="break-all">{invite.email}</div>
         <div className="text-[12px] text-textItemBlur">
-          {invite.role === 'ADMIN' ? 'Admin' : 'User'}, sent {newDayjs(invite.sentAt).format('DD/MM/YYYY')}, runs out{' '}
-          {newDayjs(invite.expiresAt).format('DD/MM/YYYY')}
+          {invite.role === 'ADMIN' ? 'Admin' : 'User'}, sent {formatDate(invite.sentAt)}, runs out{' '}
+          {formatDate(invite.expiresAt)}
         </div>
       </div>
       {invite.canManage && (
@@ -155,7 +157,7 @@ export const OursTeamInvites: FC = () => {
         </div>
       )}
       {!data?.included && !!paused.length && (
-        <p className="text-[14px] leading-[1.6]" data-testid="team-paused">
+        <p className="text-[14px] leading-[1.6] [overflow-wrap:anywhere]" data-testid="team-paused">
           Your plan doesn’t include team members, so {paused.map((member) => member.user.email).join(', ')} can’t open this business
           at the moment. They’ll be back within a few minutes if you{' '}
           <Link href="/plan" className="underline underline-offset-2">choose a plan with team members</Link>.
