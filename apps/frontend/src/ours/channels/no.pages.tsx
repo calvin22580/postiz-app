@@ -28,7 +28,8 @@ const removeUnfinished = async (fetch: ReturnType<typeof useFetch>, id: string, 
 export const NoPages: FC<{
   // the list didn't load, so we can't say there is nothing in it
   failed: boolean;
-  // signed in, and the channel is in the business they are using; never true
+  // signed in, and the channel is in the business they are using (false for a
+  // moment while that loads); never true
   // through a connect link, which may be for someone else's business
   retry: boolean;
   onBack?: () => void;
@@ -73,7 +74,7 @@ export const NoPages: FC<{
         {failed ? 'We couldn’t load your Pages or accounts' : needs.none.title}
       </h2>
       {failed ? <p>You can sign in again to try once more.</p> : needs.none.lines.map((line) => <p key={line}>{line}</p>)}
-      {!retry && <p>To try again, open the link you were sent once more.</p>}
+      {!retry && <p>If you were sent a link to connect, open it again to have another go.</p>}
       {problem && <p role="alert">We couldn’t open the sign-in. Please try again in a minute.</p>}
       <div className="flex flex-wrap items-center gap-[12px]">
         {retry && (

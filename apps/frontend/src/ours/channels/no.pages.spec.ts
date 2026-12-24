@@ -116,7 +116,7 @@ it.each([{}, { onBack: back }])('sends someone with a connect link back to it, n
   show(FacebookContinue, { initialData: [], ...props });
   await screen.findByRole('heading', { name: 'We didn’t find a Facebook Page' });
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-  expect(screen.getByText(/open the link you were sent/)).toBeTruthy();
+  expect(screen.getByText(/If you were sent a link to connect/)).toBeTruthy();
 });
 
 it('keeps upstream’s message for a platform we have no words for', async () => {

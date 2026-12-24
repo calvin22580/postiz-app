@@ -5,8 +5,8 @@
 // The converter (mediabunny) is only fetched when there is such a video.
 import type Uppy from '@uppy/core';
 
-// More than ten minutes of ordinary iPhone video. The picture and sound go
-// through a little at a time, so this is about time on a phone, not memory.
+// More than five minutes of 1080p iPhone video. The browser holds the new
+// copy until it is sent, so there has to be a limit.
 export const MOST_TO_CONVERT = 500 * 1024 * 1024;
 
 const named = (name: string | undefined, ...endings: string[]) =>
@@ -35,6 +35,12 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
     // newer iPhones add a second, spatial sound track nothing else can play
     const [video, audio] = [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()];
     if (!video || (video.codec !== 'avc' && video.codec !== 'hevc') || (audio && audio.codec !== 'aac')) return null;
+    // Trimmed on the phone: what was cut from the start is still in the file,
+    // marked as hidden, and a copy would show it again.
+    const starts = await video.getFirstTimestamp();
+    if (starts < -0.1) return null;
+    // the sound starts a moment before the picture, and nothing may start before 0
+    const start = Math.min(0, starts, audio ? await audio.getFirstTimestamp() : 0);
 
     let written = new Blob([]);
     const later: { position: number; data: Uint8Array }[] = [];
@@ -64,17 +70,19 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
     const sounds = audio && new EncodedPacketSink(audio);
     const pictureMeta = { decoderConfig: (await video.getDecoderConfig())! };
     const soundMeta = audio && { decoderConfig: (await audio.getDecoderConfig())! };
-    // the sound starts a moment before the picture, and nothing may start before 0
-    const start = Math.min(0, await video.getFirstTimestamp(), audio ? await audio.getFirstTimestamp() : 0);
     let frame = await pictures.getFirstPacket();
     let note = sounds && (await sounds.getFirstPacket());
+    // the sound's first piece goes in first, however late it starts: mediabunny
+    // can't begin a second track once pictures have been written
+    let begun = !note;
     while (frame || note) {
-      if (frame && (!note || frame.timestamp <= note.timestamp)) {
+      if (frame && begun && (!note || frame.timestamp <= note.timestamp)) {
         await picture.add(frame.clone({ timestamp: frame.timestamp - start }), pictureMeta);
         frame = await pictures.getNextPacket(frame);
       } else if (note) {
         await sound!.add(note.clone({ timestamp: note.timestamp - start }), soundMeta!);
         note = await sounds!.getNextPacket(note);
+        begun = true;
       }
     }
     await output.finalize();

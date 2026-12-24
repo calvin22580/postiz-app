@@ -58,6 +58,18 @@ it('gives up rather than lose the picture or the sound', async () => {
   expect(await quickTimeToMp4(new Blob(['not a video']))).toBeNull();
 });
 
+// the cut part is still in the file, and must not come back in the post
+it('doesn’t convert a video trimmed at the start', async () => {
+  expect(await quickTimeToMp4(fixture('trimmed.mov'))).toBeNull();
+});
+
+it('converts a video whose sound starts late', async () => {
+  const before = await read(fixture('late-sound.mov'));
+  const after = await read((await quickTimeToMp4(fixture('late-sound.mov')))!);
+  expect(after.picture).toEqual(before.picture);
+  expect(after.sound).toEqual(before.sound);
+});
+
 it('knows a .mov by its type, its name or its first bytes', async () => {
   expect(await isQuickTime(fixture('iphone.mov'))).toBe(true);
   expect(await isQuickTime(fixture('iphone.mov', ''), '', 'IMG_2042.MOV')).toBe(true);
