@@ -59,7 +59,9 @@
       calendar.append(empty);
     }
     get('reset').hidden = !edited;
-    get('feedback').textContent = message;
+    const said = document.createElement('span');
+    said.textContent = message;
+    get('feedback').replaceChildren(...(message ? [said] : []));
   }
 
   function openEditor(post, day) {

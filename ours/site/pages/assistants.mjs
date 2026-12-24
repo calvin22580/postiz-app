@@ -323,7 +323,7 @@ export function assistantPage(guide, esc) {
     description: 'Optional guidance for enabled workspaces. ' + (guide?.description ?? 'Check permissions for Claude, ChatGPT, Codex CLI or another MCP app before considering a connection.'),
     eyebrow: guide?.surface ?? 'AI assistants',
     h1Html: guide?.slug === 'mcp' ? 'Connect via <span class="hl">MCP</span>' : guide ? 'Connect <span class="hl">' + guide.name + '</span>' : 'From chat to <span class="hl">Calendar</span>',
-    lede: 'Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. ' + (guide?.lede ?? 'Check permissions before connecting.'),
+    lede: (guide ? '' : 'Already write with an AI assistant? It may be able to save a draft in your Kanosena calendar for you to check. ') + 'Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. ' + (guide?.lede ?? 'Check permissions before connecting.'),
     panel: chat(guide, esc),
     body: guide
       ? [start(guide, path, esc), clientPage(guide), chatOnly(), review(guide), `<section>

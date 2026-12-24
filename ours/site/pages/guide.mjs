@@ -184,6 +184,8 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/">${tile(photo)}<h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const roofing = { slug: 'roofers', photo: 'surveyors-2', name: 'Roofers', short: 'Five Facebook posts that invite quotes, and a reply to adapt.', also: ['roofing', 'roof repairs', 'guttering'] };
+  // What the bar under the header has room for.
+  const brief = { 'Food, shops and beauty': 'Food and shops', 'Home and property': 'Property', 'Professional services and industry': 'Professional', 'Health, care and pets': 'Health and pets', 'Leisure and events': 'Leisure', 'Cars and driving': 'Cars', 'Childcare, education and charities': 'Children and charities' };
   const id = (group) => group.toLowerCase().replace(/[^a-z]+/g, '-');
   const wall = ['restaurants-and-cafes', 'builders', 'vets', 'law-firms'].map(slug => trades.find(trade => trade.slug === slug));
   return `<main id="main">
@@ -196,6 +198,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
         <label for="find">What do you do?</label>
         <input id="find" type="search" autocomplete="off" placeholder="Try “plumber” or “dentist”">
         <p id="found" role="status"></p>
+        <a id="best" class="btn" hidden></a>
       </div>
     </div>
     <ul class="panel posts wall">
@@ -204,7 +207,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
   </div>
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">
-    ${groups.map(group => `<a href="#${id(group)}">${esc(group)}</a>`).join('\n    ')}
+    ${groups.map(group => `<a href="#${id(group)}">${esc(brief[group] ?? group)}</a>`).join('\n    ')}
     <a href="#any-trade">For any business</a>
   </div></nav>
 

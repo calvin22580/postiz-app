@@ -20,14 +20,13 @@
 #short dl>div{padding-top:18px;border-top:2px solid var(--k-ink)}
 #short dt{font-size:20px;letter-spacing:-.015em}
 #short dd{margin-top:8px}
-.guide .section-head{align-items:end}
-.section-head p{padding-bottom:.35em;color:var(--k-ink)}
+.section-head p{color:var(--k-ink)}
 
 /* posts to copy */
 .drafts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:clamp(28px,3.6vw,52px)}
 .drafts li{display:grid;grid-row:span 4;grid-template-rows:subgrid;gap:0;padding:28px;border-radius:20px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
 .drafts :is(h2,h3){font-size:22px;line-height:1.25;letter-spacing:-.022em}
-.drafts.five{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:0}
+.drafts.five{grid-template-columns:repeat(6,minmax(0,1fr))}
 .five li{grid-column:span 2}
 .five li:nth-child(n+4){grid-column:span 3}
 .five li>p{padding-top:18px;border-top:1px solid var(--line);font-size:16px}
@@ -45,8 +44,8 @@ mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;
 .guide #customers{margin-top:var(--gap);padding-bottom:var(--gap);background:var(--k-butter);scroll-margin-top:0}
 #customers h2{max-width:14em}
 .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:40px clamp(24px,3.4vw,48px);margin-top:clamp(32px,4.4vw,64px)}
-.findings li{display:flex;flex-direction:column;padding-top:20px;border-top:2px solid var(--k-ink)}
-.findings b{font-size:clamp(52px,5.6vw,80px);font-weight:600;line-height:1;letter-spacing:-.055em;white-space:nowrap}
+.findings li{container-type:inline-size;display:flex;flex-direction:column;padding-top:20px;border-top:2px solid var(--k-ink)}
+.findings b{font-size:clamp(44px,18cqi,72px);font-weight:600;line-height:1;letter-spacing:-.055em;white-space:nowrap}
 .findings h3{margin-top:18px;font-size:22px;line-height:1.25;letter-spacing:-.022em}
 .findings p{margin:8px 0 14px}
 .src{margin-top:auto;font-size:14px;line-height:1.45;color:var(--muted)}
@@ -82,7 +81,6 @@ a.src{padding:8px 0;color:var(--k-ink)}
 #rules li:first-child{padding-top:0;border-top:0}
 .guide #rules li p{margin:10px 0 8px;color:var(--k-ink)}
 #rules .src{display:inline-block;margin-right:16px}
-.split h2{font-size:clamp(30px,3.4vw,48px)}
 .guide .split>div:first-child{top:164px}
 
 /* cards with a picture: more guides, and the page that lists them all */
@@ -109,6 +107,7 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .find label{display:block;margin-bottom:8px;font-weight:600}
 .find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:14px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
 .find input::placeholder{color:#6F6A80}
+#best{margin-top:10px}
 #found{min-height:26px;margin-top:10px;font-size:16px;color:var(--muted)}
 .wall{gap:16px;align-items:stretch}
 .wall li{overflow:hidden;border-radius:16px}
@@ -116,7 +115,8 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .wall a{position:relative;display:block;height:100%}
 .wall img{width:100%;height:100%;aspect-ratio:6/5;object-fit:cover}
 .wall span{position:absolute;left:12px;bottom:12px;padding:7px 13px;border-radius:9px;background:#fff;color:var(--k-ink);font-size:15px;font-weight:600;line-height:1.3}
-.wall a:hover span{background:var(--k-butter)}
+.wall a:focus-visible{outline:3px solid var(--k-ink);outline-offset:-3px;box-shadow:inset 0 0 0 6px #fff}
+.wall a:focus-visible span,.wall a:hover span{background:var(--k-butter)}
 .group{--gap:clamp(56px,6.4vw,96px)}
 .group h2{font-size:clamp(28px,3vw,42px)}
 #not-listed{--gap:clamp(56px,6.4vw,96px);margin-top:var(--gap);padding-bottom:var(--gap);background:var(--tint)}
@@ -125,7 +125,8 @@ a.src{padding:8px 0;color:var(--k-ink)}
 /* While someone is looking, the matches stand together without their headings. */
 .finding{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 24px;padding-top:clamp(36px,4vw,56px)}
 .finding :is(.group,.tiles){display:contents}
-.finding h2{display:none}
+.finding h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+main:has(.finding) .jump{display:none}
 
 /* Wider cards at the start of a group, so its last row is never left short. */
 @media (min-width:1101px){
