@@ -220,6 +220,14 @@ describe('the saved plan after a move', () => {
     }
   });
 
+  it('still knows what was paid in full when they moved up within a day of paying', async () => {
+    const [began, moved] = [now - day, now - day / 2];
+    const { held, repository } = table({ ...row, planId: 'team_year', movedAt: at(moved), paidPlanId: 'standard_year', periodEnd: dayjs.utc(began).add(1, 'year').toDate() });
+    await repository.save(org, planState(customer([]) as never, now), at(now));
+    await repository.save(org, planState(customer([sub('team_year', { started_at: moved, current_period_end: +dayjs.utc(began).add(1, 'year') })]) as never, now), at(now + 60_000));
+    expect(held.row).toMatchObject({ planId: 'team_year', paidPlanId: 'standard_year' });
+  });
+
   it('doesn’t take a new year for the one they moved up in, when Autumn listed no plan as it began', async () => {
     const { held, repository } = table({ ...row, planId: 'team_year', movedAt: at(now - 100 * day), paidPlanId: 'standard_year', periodEnd: at(now + day) });
     await repository.save(org, planState(customer([]) as never, now), at(now + day - 60_000));

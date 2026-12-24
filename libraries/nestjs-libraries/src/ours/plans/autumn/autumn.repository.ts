@@ -171,7 +171,7 @@ const paidPlan = (plan: AutumnPlanState, row: PlanRow) => {
   const samePeriod = row.planId
     ? plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER
     : plan.periodEnd && plan.movedAt && !cameAsBooked(plan.planId, plan.movedAt, row) &&
-      +plan.movedAt - +dayjs.utc(plan.periodEnd).subtract(1, offerOf(plan.planId).interval) > RECHECK_AFTER;
+      plan.movedAt > dayjs.utc(plan.periodEnd).subtract(1, offerOf(plan.planId).interval).toDate();
   return samePlan(plan, row) && samePeriod ? paid ?? plan.planId : plan.planId;
 };
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {

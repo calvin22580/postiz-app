@@ -292,6 +292,8 @@ they can and always within 14 days:
    go to its Stripe customer from there and take the paid invoice from the day the
    14 days started: the plan's first one, or for a plan paid by the year the one for
    the year that has just begun. Refund any move up paid for since then too.
+   Two entries for one customer, one without an invoice id, can be the same payment:
+   check in Stripe what has already been refunded before refunding again.
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
