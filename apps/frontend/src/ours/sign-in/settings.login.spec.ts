@@ -2,6 +2,7 @@
 // /auth?provider=GITHUB page. Addresses and codes below are made up.
 import { describe, expect, it } from 'vitest';
 import { oauthSignInShown, signedOutSettingsLogin } from './settings.login';
+import { CONNECTION_LOST, SERVER_UNAVAILABLE, unusableAnswer } from './connection.lost';
 
 const at = (path: string) => new URL(path, 'https://app.example.test');
 const hosted = { IS_GENERAL: 'true' };
@@ -22,6 +23,17 @@ describe('a signed-out settings link', () => {
     expect(go('/settings?utm_source=google&code=made-up')).toBe(login);
   });
 
+  // second review: upstream sends any address with "settings" in it to the
+  // empty GitHub return, not only Settings itself
+  it('opens the sign-in form, without a return, for any other address that mentions settings', () => {
+    const plain = 'https://app.example.test/auth/login';
+    expect(go('/settingsx')).toBe(plain);
+    expect(go('/settings/notifications')).toBe(plain);
+    expect(go('/launches?utm_campaign=settings')).toBe(plain);
+    expect(go('/launches?utm_campaign=settings', hosted, 'made-up-org')).toBe(plain + '?org=made-up-org');
+    expect(go('/launches?utm_campaign=settings&code=made-up', {})).toBeNull();
+  });
+
   it('keeps an invitation the proxy kept', () => {
     expect(go('/settings', hosted, 'made-up-org')).toBe(login + '&org=made-up-org');
     expect(go('/settings', hosted, false)).toBe(login);
@@ -40,8 +52,8 @@ describe('a signed-out settings link', () => {
 
   it('leaves every other address to upstream, Google sign-in returns included', () => {
     expect(go('/launches')).toBeNull();
-    expect(go('/settingsx')).toBeNull();
     expect(go('/integrations/social/settings')).toBeNull();
+    expect(go('/launches?utm_source=google&utm_campaign=settings')).toBeNull();
     // GoogleProvider's default redirect_uri is FRONTEND_URL/integrations/social/youtube
     expect(go('/integrations/social/youtube?code=made-up&state=made-up')).toBeNull();
     expect(go('/integrations/social/youtube?code=made-up', { IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'true' })).toBeNull();
@@ -54,5 +66,17 @@ describe('a signed-out settings link', () => {
     // upstream reads the variable as set or unset, so "false" shows generic sign-in there too
     expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'false' })).toBe(true);
     expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: '' })).toBe(false);
+  });
+});
+
+// second review: only the API's own two answers go to upstream's handling
+describe('which answers the sign-in and sign-up forms handle', () => {
+  it('leaves a 200 and a 400 to the form, and says so for anything else', () => {
+    expect(unusableAnswer({ status: 200 })).toBeNull();
+    expect(unusableAnswer({ status: 400 })).toBeNull();
+    expect(unusableAnswer({ status: 201 })).toBe(SERVER_UNAVAILABLE);
+    expect(unusableAnswer({ status: 503 })).toBe(SERVER_UNAVAILABLE);
+    expect(unusableAnswer({ status: 429 })).toBe(SERVER_UNAVAILABLE);
+    expect(unusableAnswer(null)).toBe(CONNECTION_LOST);
   });
 });

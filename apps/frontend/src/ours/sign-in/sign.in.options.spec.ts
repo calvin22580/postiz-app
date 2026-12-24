@@ -447,6 +447,9 @@ describe('using the forms', () => {
     await vi.waitFor(() => expect(mock.fetch).toHaveBeenCalledTimes(1));
     expect(mock.fetch.mock.calls[0][0]).toBe('/auth/login');
     expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toEqual({ ...values, providerToken: '', provider: 'LOCAL' });
+    // a success shows no error (second review)
+    expect(document.body.textContent).not.toContain('Something went wrong on our side');
+    expect(document.body.textContent).not.toContain('reach the server');
   });
 
   it('email sign-up works on our hosted app, where there is no Google to press', async () => {
@@ -463,6 +466,8 @@ describe('using the forms', () => {
     await vi.waitFor(() => expect(mock.fetch).toHaveBeenCalledTimes(1));
     expect(mock.fetch.mock.calls[0][0]).toBe('/auth/register');
     expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toMatchObject({ ...values, provider: 'LOCAL' });
+    expect(document.body.textContent).not.toContain('Something went wrong on our side');
+    expect(document.body.textContent).not.toContain('reach the server');
   });
 
   // QA R23-001: offline, the button kept spinning and ignored clicks once the

@@ -23,11 +23,18 @@ export const signedOutSettingsLogin = (
   // the invitation the proxy kept (only while OURS_TEAM_INVITES=true)
   org?: string | false | null
 ) => {
-  if (url.pathname !== '/settings') return null;
+  // Settings itself, and any other address upstream would send to the empty
+  // /auth?provider=GITHUB ("settings" anywhere in it, unless "google" is,
+  // which upstream checks first). A channel's return (/integrations/…) stays
+  // upstream's.
+  const settings = url.pathname === '/settings';
+  if (!settings && (url.href.indexOf('settings') === -1 || url.href.indexOf('google') > -1)) return null;
+  if (url.pathname.startsWith('/integrations/')) return null;
   if (oauthSignInShown(env) && url.searchParams.get('code')) return null;
   const login = new URL('/auth/login', url.href);
-  // a fixed return, accepted by auth.return.ts (isCheckoutReturn)
-  login.searchParams.set('returnUrl', '/settings');
+  // a fixed return, accepted by auth.return.ts (isCheckoutReturn), for
+  // Settings itself only
+  if (settings) login.searchParams.set('returnUrl', '/settings');
   if (org) login.searchParams.set('org', org);
   return login;
 };

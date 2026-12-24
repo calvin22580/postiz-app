@@ -11,6 +11,7 @@ export const SERVER_UNAVAILABLE =
   'Something went wrong on our side. Please try again in a moment.';
 
 // What the form should say about this answer, or null where upstream's own
-// handling applies: a success, or the 400 that carries the form's message.
-export const unusableAnswer = (response: Pick<Response, 'ok' | 'status'> | null | undefined) =>
-  !response ? CONNECTION_LOST : response.ok || response.status === 400 ? null : SERVER_UNAVAILABLE;
+// handling applies: the 200 of a success, or the 400 that carries the form's
+// message (the two answers the API gives, and the two the forms handle).
+export const unusableAnswer = (response: Pick<Response, 'status'> | null | undefined) =>
+  !response ? CONNECTION_LOST : response.status === 200 || response.status === 400 ? null : SERVER_UNAVAILABLE;

@@ -58,7 +58,7 @@ export function Login() {
     }).catch(() => null); // OURS (2026-12-24): no answer (offline)
     const problem = unusableAnswer(login); if (!login || problem) { setLoading(false); form.setError('email', { message: problem || CONNECTION_LOST }); return; } // OURS (2026-12-24): offline or an answer that isn't the form's (a 503 during a release): stop the spinner and say so, the fields stay as typed
     if (login.status === 400) {
-      const errorMessage = await login.text();
+      const errorMessage = await login.text().catch(() => CONNECTION_LOST); // OURS (2026-12-24): the connection dropped while the message was read
       if (errorMessage === 'User is not activated') {
         setNotActivated(true);
       } else {
