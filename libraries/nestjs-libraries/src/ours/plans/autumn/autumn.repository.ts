@@ -134,9 +134,9 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-// paidFrom, refundAskedAt: only what the row said before
+// paidFrom, refundAskedAt, carriedTrialEndsAt: only what the row said before
 export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'trialEndsAt' | 'periodEnd'> &
-  { paidFrom?: Date | null; refundAskedAt?: Date | null };
+  { paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null };
 
 // OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
 // started, because Autumn can briefly list no plan and then the same one again.
@@ -415,7 +415,7 @@ export class AutumnRepository {
       if (missedReminder(plan, row)) this.reminderMissed(organizationId);
       const before = {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
-        paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
+        paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
         isNewPlan(before, plan) || (!!days.paidFrom && +days.paidFrom !== +(row.paidFrom ?? 0));

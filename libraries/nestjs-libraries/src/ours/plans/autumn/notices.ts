@@ -85,17 +85,23 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
     };
   }
   // OURS (2026-12-24): kept after it was cancelled, on the plan screen or on
-  // Stripe's page. The last email said nothing more would be charged.
-  if (before.ending && !plan.ending && ['trialing', 'active'].includes(plan.status)) {
+  // Stripe's page. The last email said nothing more would be charged. Not for
+  // a trial from before the move, which never is.
+  if (before.ending && !plan.ending && !(before.carriedTrialEndsAt && inTrialPeriod(plan))) {
     const price = standardPrice((plan.currency || 'gbp').toUpperCase());
-    const trial = inTrialPeriod(plan);
+    const unpaid = plan.status === 'past_due';
     const next = plan.periodEnd ?? plan.trialEndsAt;
+    const trial = !unpaid && inTrialPeriod(plan);
     return {
       subject: 'Your Standard plan is no longer cancelled',
       lines: [
-        `You’ve kept your Standard plan, so it’s no longer cancelled. ${
-          trial ? `Your free trial ends on ${planDate(plan.trialEndsAt!)}. Then` : next ? `It renews on ${planDate(next)}. From then` : 'From the next payment'
-        } ${price} is taken every month until you cancel.`,
+        'You’ve kept your Standard plan, so it’s no longer cancelled.',
+        ...(unpaid ? ['Your last payment didn’t go through, so new scheduling and channel connections stay paused until it’s paid.'] : []),
+        trial
+          ? `Your free trial ends on ${planDate(plan.trialEndsAt!)}. ${price} is taken that day, and then every month until you cancel.`
+          : next
+            ? `${price} is taken on ${planDate(next)}, and then every month until you cancel.`
+            : `${price} is taken every month until you cancel.`,
       ],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,

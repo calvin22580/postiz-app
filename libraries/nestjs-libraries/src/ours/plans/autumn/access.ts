@@ -34,7 +34,7 @@ const autumnGranted = (balances: AutumnPlanState['balances'], feature: string, f
 // becomes one. Standard bought later has no trial end.
 export const carriedTrialOver = (
   row: { carriedTrialEndsAt?: Date | null } | null, plan: { status: string; trialEndsAt: Date | null }, now: Date
-) => !!row?.carriedTrialEndsAt && ['trialing', 'active'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
+) => !!row?.carriedTrialEndsAt && ['trialing', 'active', 'canceling'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
 
 // Autumn's answer, with such a trial read as no plan.
 export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, plan: AutumnPlanState, now: Date): AutumnPlanState =>

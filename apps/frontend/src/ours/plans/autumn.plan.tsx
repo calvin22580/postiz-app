@@ -260,6 +260,8 @@ const CurrentPlan: FC<{
   const closed = data.closedCountries.includes(country);
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
+  // OURS (2026-12-24): what "Keep my plan" turns back on, said before it is pressed
+  const kept = `If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${ends ? ` from ${formatDate(ends)}` : ''} until you cancel.`;
 
   // OURS (2026-12-23): the EU asks for a function in these words (Directive
   // (EU) 2023/2673) while someone can withdraw: the trial, and the 14 days
@@ -371,16 +373,14 @@ const CurrentPlan: FC<{
         <Notice testId="plan-canceling">
           Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
           charged{trialEndsAt ? '' : ' again'}.{' '}
-          {/* what "Keep my plan" turns back on, before it is pressed */}
-          {(data.trialCharges || !trialEndsAt) &&
-            `Changed your mind? If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${ends ? ` from ${formatDate(ends)}` : ''}, until you cancel.`}
+          {(data.trialCharges || !trialEndsAt) && kept}
         </Notice>
       )}
       {status === 'past_due' && !refundBy && (
         <Notice tone="attention" testId="plan-past-due">
           {ending
             ? `Standard ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. Your last payment ` +
-              'didn’t go through. It’s for the current month, so we may still try to take it.'
+              `didn’t go through. It’s for the current month, so we may still try to take it. ${kept}`
             : 'Your last payment didn’t go through. Update your card on your billing page to keep scheduling.'}
         </Notice>
       )}
