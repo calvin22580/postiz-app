@@ -19,10 +19,15 @@ import { FacebookContinue } from '@gitroom/frontend/components/new-launch/provid
 import { InstagramContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/instagram/instagram.continue';
 
 const back = vi.fn();
-const show = (Provider: any, props: object = { initialData: [], onBack: back }) =>
+// the quota is only given to someone adding to the business they are signed in to
+const channelQuota = { used: 0, total: 5 };
+const show = (Provider: any, props: object = { initialData: [], onBack: back, channelQuota }) =>
   render(h(SWRConfig, { value: { provider: () => new Map() } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props })));
-const answers = (body: object, status = 200) =>
-  mock.fetch.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+const answers = (body: object, list: object[] = []) => {
+  mock.fetch.mockImplementation(async (path: string) =>
+    new Response(JSON.stringify(path === '/integrations/list' ? { integrations: list } : path === '/integrations' ? {} : body)));
+};
+const asked = () => mock.fetch.mock.calls.map(([path, init]) => [init?.method || 'GET', path].join(' '));
 
 beforeEach(() => {
   mock.fetch.mockReset();
@@ -53,7 +58,7 @@ it('goes back to the sign-in with Try again', async () => {
   show(FacebookContinue);
   answers({ url: 'https://www.facebook.com/dialog/oauth' });
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
-  expect(mock.fetch.mock.calls[0][0]).toBe('/integrations/social/facebook');
+  expect(asked()).toEqual(['GET /integrations/list', 'GET /integrations/social/facebook']);
   expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
   expect(sessionStorage.length).toBe(0);
 });
@@ -61,7 +66,7 @@ it('goes back to the sign-in with Try again', async () => {
 it('comes back to the guide when that is where it was opened', async () => {
   window.location.pathname = '/first-week';
   mock.get.mockResolvedValueOnce([]);
-  show(FacebookContinue, {});
+  show(FacebookContinue, { channelQuota });
   answers({ url: 'https://www.facebook.com/dialog/oauth' });
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
   expect(sessionStorage.length).toBe(1);
@@ -77,14 +82,41 @@ it('says so when the sign-in can’t be opened, and lets them try again', async 
 
 it('doesn’t claim there is no Page when the list didn’t load', async () => {
   mock.get.mockRejectedValueOnce(new Error('offline'));
-  show(FacebookContinue, {});
+  show(FacebookContinue, { channelQuota });
   expect(await screen.findByRole('heading', { name: 'We couldn’t load your Pages or accounts' })).toBeTruthy();
 });
 
-it('offers no sign-in to a visitor with a connect link', async () => {
-  show(FacebookContinue, { initialData: [] });
+it('frees the unfinished channel first, and never a finished one', async () => {
+  const again = async (list: object[]) => {
+    mock.fetch.mockReset();
+    show(FacebookContinue);
+    answers({ url: 'https://www.facebook.com/dialog/oauth' }, list);
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+    cleanup();
+    return asked();
+  };
+  expect(await again([{ id: 'other', inBetweenSteps: true }, { id: 'channel', inBetweenSteps: true }])).toEqual([
+    'GET /integrations/list', 'DELETE /integrations', 'GET /integrations/social/facebook',
+  ]);
+  expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({ id: 'channel' });
+  expect(await again([{ id: 'channel', inBetweenSteps: false }])).not.toContain('DELETE /integrations');
+});
+
+it('still comes back to the guide after a long time away', async () => {
+  sessionStorage.setItem('kanosena.firstWeekConnect', '1');
+  show(FacebookContinue);
+  answers({ url: 'https://www.facebook.com/dialog/oauth' });
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  expect(Number(sessionStorage.getItem('kanosena.firstWeekConnect'))).toBeGreaterThan(1);
+});
+
+// signed out, or signed in to another business: our sign-in would drop them
+// on our login page, or put their Page in the wrong business
+it.each([{}, { onBack: back }])('sends someone with a connect link back to it, not to our sign-in', async (props) => {
+  show(FacebookContinue, { initialData: [], ...props });
   await screen.findByRole('heading', { name: 'We didn’t find a Facebook Page' });
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(screen.getByText(/open the link you were sent/)).toBeTruthy();
 });
 
 it('keeps upstream’s message for a platform we have no words for', async () => {

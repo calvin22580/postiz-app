@@ -9,13 +9,27 @@ import { Button } from '@gitroom/react/form/button';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { CHANNEL_NEEDS } from '@gitroom/frontend/ours/first-week/first.week.content';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
+import { rememberConnect, rememberedConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
+
+// The sign-in that found nothing left an unfinished channel, which uses one of
+// the plan's channels and could be the reason a new one is refused. Only ever
+// that one: a finished channel has posts. Signing in again works without this.
+const removeUnfinished = async (fetch: ReturnType<typeof useFetch>, id: string, signal: AbortSignal) => {
+  try {
+    const { integrations } = await (await fetch('/integrations/list', { signal })).json();
+    if (!integrations.some((p: { id: string; inBetweenSteps: boolean }) => p.id === id && p.inBetweenSteps)) return;
+    await fetch('/integrations', { method: 'DELETE', body: JSON.stringify({ id }), signal });
+  } catch {
+    // Left where it is.
+  }
+};
 
 export const NoPages: FC<{
   // the list didn't load, so we can't say there is nothing in it
   failed: boolean;
-  // a visitor who followed a connect link has no account here to sign in from
+  // signed in, and the channel is in the business they are using; never true
+  // through a connect link, which may be for someone else's business
   retry: boolean;
   onBack?: () => void;
   children: ReactNode;
@@ -37,12 +51,14 @@ export const NoPages: FC<{
     // useFetch opens its own message for a refusal (a limit, say) and then
     // never answers, so the button comes back by itself
     const timer = setTimeout(() => setBusy(false), 10_000);
+    await removeUnfinished(fetch, integration!.id, signal);
+    if (signal.aborted) return;
     const response = await fetch(`/integrations/social/${integration!.identifier}`, { signal }).catch(() => null);
     const url = response && (await connectionLink(response));
     if (signal.aborted) return;
     if (url) {
-      // back to the guide afterwards, when this was opened from it
-      if (window.location.pathname === '/first-week') rememberConnect(true);
+      // back to the guide afterwards, when they came from it
+      if (window.location.pathname === '/first-week' || rememberedConnect()) rememberConnect(true);
       window.location.href = url;
       return;
     }
@@ -56,7 +72,8 @@ export const NoPages: FC<{
       <h2 className="text-[18px] font-[600]">
         {failed ? 'We couldn’t load your Pages or accounts' : needs.none.title}
       </h2>
-      {failed ? <p>Please try again. You’ll sign in once more.</p> : needs.none.lines.map((line) => <p key={line}>{line}</p>)}
+      {failed ? <p>You can sign in again to try once more.</p> : needs.none.lines.map((line) => <p key={line}>{line}</p>)}
+      {!retry && <p>To try again, open the link you were sent once more.</p>}
       {problem && <p role="alert">We couldn’t open the sign-in. Please try again in a minute.</p>}
       <div className="flex flex-wrap items-center gap-[12px]">
         {retry && (

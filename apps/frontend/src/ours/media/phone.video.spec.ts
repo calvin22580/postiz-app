@@ -54,7 +54,6 @@ it('leaves out where it was filmed, and puts the index first', async () => {
 it('gives up rather than lose the picture or the sound', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   expect(await quickTimeToMp4(fixture('prores.mov'))).toBeNull();
-  // no browser here to turn raw sound into AAC
   expect(await quickTimeToMp4(fixture('raw-sound.mov'))).toBeNull();
   expect(await quickTimeToMp4(new Blob(['not a video']))).toBeNull();
 });
@@ -110,6 +109,8 @@ it.each([
   [{ type: 'application/pdf' }, TYPES, /photo or an MP4/],
   [{ type: 'video/mp4' }, 'image/*', /Only pictures/],
   [{ type: 'image/png' }, 'video/mp4', /Only videos/],
+  [{ type: '', name: 'IMG_1.heic' }, 'video/mp4', /Only videos/],
+  [{ type: 'application/pdf' }, 'image/*', /Only pictures/],
 ])('says what to do about %o where %s can go', (file, allowed, words) => {
   const message = refusedFile(file, allowed);
   expect(message).toMatch(words);

@@ -184,7 +184,7 @@ export function withContinueProvider<TItem, TSelection>(
 
     if (!isLoading && !resolvedData?.length) {
       return (
-        <NoPages failed={!initialData && !Array.isArray(data)} retry={!initialData || !!onBack} onBack={onBack}>{/* OURS (2026-12-24) */}
+        <NoPages failed={!initialData && !Array.isArray(data)} retry={!!channelQuota} onBack={onBack}>{/* OURS (2026-12-24) */}
         <div className="text-center flex flex-col justify-center items-center text-[18px] leading-[26px] h-[300px]">
           {emptyStateMessages.map((msg, index) => (
             <span key={msg.key}>

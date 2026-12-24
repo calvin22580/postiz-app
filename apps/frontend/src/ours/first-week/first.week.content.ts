@@ -30,7 +30,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       title: 'We didn’t find a Facebook Page',
       lines: [
         'Posts go to a Facebook Page, not a personal profile. If you don’t have one, make it on Facebook first. It’s free.',
-        'If you have a Page, try again. Choose Edit settings if Facebook offers it, then tick your Page.',
+        'If you have one already, choose Edit settings if Facebook offers it when you sign in again, then tick your Page.',
       ],
     },
   },
@@ -46,7 +46,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       title: 'We didn’t find an Instagram account',
       lines: [
         'It needs to be a business or creator account, linked to a Facebook Page you manage.',
-        'Once it is, try again. Choose Edit settings if Facebook offers it, then tick your Page and your Instagram account.',
+        'Once it is, sign in again. Choose Edit settings if Facebook offers it, then tick your Page and your Instagram account.',
       ],
     },
     editor: 'Instagram needs a photo or video. Add one in the editor before you schedule.',

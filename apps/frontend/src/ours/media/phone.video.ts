@@ -5,9 +5,9 @@
 // The converter (mediabunny) is only fetched when there is such a video.
 import type Uppy from '@uppy/core';
 
-const MEGABYTE = 1024 * 1024;
-// It is held in memory while it is moved, which a phone has little of.
-export const MOST_TO_CONVERT = 500 * MEGABYTE;
+// More than ten minutes of ordinary iPhone video. The picture and sound go
+// through a little at a time, so this is about time on a phone, not memory.
+export const MOST_TO_CONVERT = 500 * 1024 * 1024;
 
 const named = (name: string | undefined, ...endings: string[]) =>
   endings.some((ending) => (name || '').toLowerCase().endsWith(ending));
@@ -20,47 +20,65 @@ export const isQuickTime = async (file: Blob, type = file.type, name?: string) =
   return String.fromCharCode(...start) === 'ftypqt  ';
 };
 
-// The same video as an .mp4, or null when that can't be done without losing
-// its picture or its sound.
+// Puts later writes over the space that was kept for them.
+const patched = (file: Blob, { position, data }: { position: number; data: BlobPart & { byteLength: number } }) =>
+  new Blob([file.slice(0, position), data, file.slice(position + data.byteLength)], { type: 'video/mp4' });
+
+// The same video as an .mp4, or null when its picture or sound isn't a kind
+// an .mp4 is expected to have (ProRes, or uncompressed sound).
 export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
-  const { BlobSource, Conversion, Input, Mp4OutputFormat, Output, QTFF, MP4, StreamTarget } = await import('mediabunny');
-  const parts: BlobPart[] = [];
-  let length = 0;
+  const {
+    BlobSource, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output, QTFF, StreamTarget,
+  } = await import('mediabunny');
   const input = new Input({ source: new BlobSource(file), formats: [QTFF, MP4] });
   try {
+    // newer iPhones add a second, spatial sound track nothing else can play
     const [video, audio] = [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()];
-    if (!video) return null;
-    // Sound starts a moment before the picture. From there everything can be
-    // moved as it is; from 0 the sound would have to be encoded again.
-    const start = Math.min(await video.getFirstTimestamp(), audio ? await audio.getFirstTimestamp() : 0);
-    const conversion = await Conversion.init({
-      input,
-      output: new Output({
-        // Instagram wants the index at the front of the file
-        format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
-        target: new StreamTarget(
-          new WritableStream({
-            write: ({ data, position }) => {
-              if (position !== length) throw new Error('The video was not written in order');
-              parts.push(data);
-              length += data.byteLength;
-            },
-          }),
-          { chunked: true }
-        ),
-      }),
-      // newer iPhones add a second, spatial sound track nothing else can play
-      video: (track) => ({ discard: track !== video }),
-      audio: (track) => (track === audio ? { codec: 'aac' } : { discard: true }),
-      trim: { start },
-      // where and when it was filmed, and on what, stays with the owner
-      tags: {},
-      showWarnings: false,
+    if (!video || (video.codec !== 'avc' && video.codec !== 'hevc') || (audio && audio.codec !== 'aac')) return null;
+
+    let written = new Blob([]);
+    const later: { position: number; data: Uint8Array }[] = [];
+    const output = new Output({
+      // Instagram wants the index at the front of the file, so room is kept for
+      // it. No tags are copied: where it was filmed stays with the owner.
+      format: new Mp4OutputFormat({ fastStart: 'reserve' }),
+      target: new StreamTarget(
+        new WritableStream({
+          write: ({ data, position }) => {
+            if (position === written.size) written = new Blob([written, data]);
+            else if (position + data.byteLength <= written.size) later.push({ position, data });
+            else throw new Error('The video was not written in order');
+          },
+        }),
+        { chunked: true }
+      ),
     });
-    const kept = conversion.utilizedTracks;
-    if (!conversion.isValid || !kept.includes(video) || (audio && !kept.includes(audio))) return null;
-    await conversion.execute();
-    return new Blob(parts, { type: 'video/mp4' });
+    const picture = new EncodedVideoPacketSource(video.codec);
+    const { packetCount } = await video.computePacketStats();
+    output.addVideoTrack(picture, { rotation: video.rotation, maximumPacketCount: packetCount });
+    const sound = audio && new EncodedAudioPacketSource('aac');
+    if (sound) output.addAudioTrack(sound, { maximumPacketCount: (await audio.computePacketStats()).packetCount });
+    await output.start();
+
+    const pictures = new EncodedPacketSink(video);
+    const sounds = audio && new EncodedPacketSink(audio);
+    const pictureMeta = { decoderConfig: (await video.getDecoderConfig())! };
+    const soundMeta = audio && { decoderConfig: (await audio.getDecoderConfig())! };
+    // the sound starts a moment before the picture, and nothing may start before 0
+    const start = Math.min(0, await video.getFirstTimestamp(), audio ? await audio.getFirstTimestamp() : 0);
+    let frame = await pictures.getFirstPacket();
+    let note = sounds && (await sounds.getFirstPacket());
+    while (frame || note) {
+      if (frame && (!note || frame.timestamp <= note.timestamp)) {
+        await picture.add(frame.clone({ timestamp: frame.timestamp - start }), pictureMeta);
+        frame = await pictures.getNextPacket(frame);
+      } else if (note) {
+        await sound!.add(note.clone({ timestamp: note.timestamp - start }), soundMeta!);
+        note = await sounds!.getNextPacket(note);
+      }
+    }
+    await output.finalize();
+    return later.reduce(patched, written.slice(0, written.size, 'video/mp4'));
   } catch (error) {
     console.error('Could not convert a .mov video', error);
     return null;
@@ -73,14 +91,13 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
 // converted is left as it was, for that check to refuse in our words below.
 export const convertPhoneVideos = (uppy: Uppy<any, any>, allowedFileTypes: string) => async (fileIDs: string[]) => {
   if (!allowedFileTypes.includes('video/mp4')) return;
-  // one at a time: each is held in memory
   for (const id of fileIDs) {
     const file = uppy.getFile(id);
     if (!file || file.isRemote || !(file.data instanceof Blob)) continue;
     if (file.data.size > MOST_TO_CONVERT || !(await isQuickTime(file.data, file.type, file.name))) continue;
-    uppy.info('Getting your video ready…', 'info', 60_000);
+    // goes by itself: uppy's hideInfo would take whatever message is showing
+    uppy.info('Getting your video ready…', 'info', 4000);
     const mp4 = await quickTimeToMp4(file.data);
-    uppy.hideInfo();
     // removed while it was being converted
     if (!mp4 || !uppy.getFile(id)) continue;
     const name = (file.name || 'video').replace(/\.[^.]+$/, '') + '.mp4';
@@ -94,18 +111,17 @@ export const convertPhoneVideos = (uppy: Uppy<any, any>, allowedFileTypes: strin
 // What to say about a file the uploader can't take.
 export const refusedFile = (file: { type?: string; name?: string; size?: number | null }, allowedFileTypes: string) => {
   const type = file.type || '';
-  const photo = type.startsWith('image/');
-  const video = type.startsWith('video/');
-  if (video && !allowedFileTypes.includes('video/')) return 'Only pictures can be added here.';
-  if (photo && !allowedFileTypes.includes('image/')) return 'Only videos can be added here.';
+  const heic = type.startsWith('image/hei') || named(file.name, '.heic', '.heif');
+  const photos = allowedFileTypes.includes('image/');
+  const videos = allowedFileTypes.includes('video/');
+  if (!videos && !heic && !type.startsWith('image/')) return 'Only pictures can be added here. Choose a JPG or PNG.';
+  if (!photos && !type.startsWith('video/')) return 'Only videos can be added here. Choose an MP4.';
+  if (heic) return 'HEIC photos can’t be used here. Save it as a JPG, then try again.';
+  if (type.startsWith('image/')) return 'This kind of picture can’t be used here. Save it as a JPG or PNG, then try again.';
   if (type === 'video/quicktime' && (file.size || 0) > MOST_TO_CONVERT) {
     return 'This video is over 500 MB, which is too big for us to convert. Make it shorter, or save it as an MP4, then try again.';
   }
   if (type === 'video/quicktime') return 'We couldn’t convert this video. Save it as an MP4, then try again.';
-  if (type.startsWith('image/hei') || named(file.name, '.heic', '.heif')) {
-    return 'HEIC photos can’t be used here. Save it as a JPG, then try again.';
-  }
-  if (video) return 'This kind of video can’t be used here. Save it as an MP4, then try again.';
-  if (photo) return 'This kind of picture can’t be used here. Save it as a JPG or PNG, then try again.';
+  if (type.startsWith('video/')) return 'This kind of video can’t be used here. Save it as an MP4, then try again.';
   return 'This kind of file can’t be used here. Choose a photo or an MP4 video.';
 };
