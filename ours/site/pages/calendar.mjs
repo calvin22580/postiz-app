@@ -52,23 +52,23 @@ export function calendar(platforms, esc) {
   const first = weeks[businesses[0].slug];
   const card = ({ day, time, channel, copy, art }) => `<article${art ? '' : ' class="words"'} style="--day:${day + 1}">${art ? `
             <img class="thumbnail" width="840" height="600" loading="lazy" src="${art}" alt="">` : ''}
-            <div><h4><span><i>${days[day].slice(0, 3)} · </i>${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h4>
+            <div><h3><span><i>${days[day].slice(0, 3)} · </i>${time}</span><img width="18" height="18" alt="" src="/platforms/${channel}.png"><span>${examples[channel].name}</span></h3>
               <p>${esc(copy)}</p></div>
             <button hidden>${pencil}</button>
           </article>`;
   return `<div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top"><h3 id="demo-title">Your month</h3><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p></div>
+        <div class="demo-top"><h2 id="demo-title">Your month</h2><p><strong id="business">${esc(first.name)}</strong> · Made-up business · UK time</p></div>
         <div id="week" hidden role="group" aria-label="Add a post to a day">
           ${days.map(day => `<button><span>${day.slice(0, 3)}</span> <b></b></button>`).join('\n          ')}
         </div>
         <div class="weeks">
-          <h4 class="week-no">Week 1</h4>
+          <h3 class="week-no">Week 1</h3>
           <div id="calendar">
           ${first.posts.filter(({ week }) => !week).map(card).join('\n          ')}
           </div>
         </div>
         <div id="later" class="weeks">
-          ${[1, 2, 3].map(at => `<h4 class="week-no">Week ${at + 1}</h4>
+          ${[1, 2, 3].map(at => `<h3 class="week-no">Week ${at + 1}</h3>
           <div>${first.posts.filter(({ week }) => week === at).map(card).join('')}</div>`).join('\n          ')}
         </div>
         <div class="demo-actions">

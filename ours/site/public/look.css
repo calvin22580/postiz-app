@@ -76,7 +76,7 @@ h1 em{font-style:normal;color:var(--k-violet)}
 
 /* small print, and a list of guides */
 .note{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 22px;margin-top:14px;font-size:14px;color:var(--muted)}
-.note a,.note button{line-height:44px;color:var(--k-ink);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.note button{line-height:44px;color:var(--k-ink);font-weight:600;text-decoration:underline;text-underline-offset:4px}
 .fine{max-width:58em;margin-top:26px;font-size:15px;line-height:1.55;color:var(--muted)}
 .guides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 48px;margin-top:36px;border-bottom:1px solid var(--line)}
 .guides a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;border-top:1px solid var(--line);font-size:18px;font-weight:600;letter-spacing:-.015em;text-decoration:none}
@@ -114,6 +114,7 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .closing{background:var(--k-violet);color:#fff}
 footer{padding-top:12px;background:var(--k-ink);color:#fff}
 .closing .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
+.closing :focus-visible{outline-color:#fff}
 .closing .btn{background:var(--k-butter);color:var(--k-ink)}
 .closing .btn:hover{background:#FFEA8A}
 .closing h2{font-size:clamp(34px,4.3vw,60px);line-height:1.08;letter-spacing:-.028em}

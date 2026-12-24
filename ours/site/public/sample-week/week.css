@@ -7,7 +7,7 @@ aside{overflow:hidden;background:var(--k-butter)}
 .hand{margin-bottom:8px;font-size:22px;letter-spacing:-.025em}
 aside p{font-size:17px;font-weight:500}
 aside .facts{padding:12px 26px 26px;font-size:16px;font-weight:400}
-.review{padding:20px 32px 26px;background:#fff;box-shadow:0 0 0 1px rgba(18,18,18,.08),0 26px 50px -30px rgba(18,18,18,.4)}
+.review{padding:20px 32px 26px;background:#fff;box-shadow:var(--card)}
 .review h2,#trial h2{font-size:26px}
 .review button{min-height:44px}
 .review button:disabled{opacity:.65;cursor:default}

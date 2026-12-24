@@ -18,6 +18,7 @@
   let editing;
   let edited = false;
   let moved = false;
+  let guide; // the month of a guide that isn't one of the homepage's businesses
 
   function render(message, selected) {
     calendar.replaceChildren();
@@ -40,7 +41,7 @@
       card.classList.toggle('words', !post.art);
       slot.firstChild.textContent = days[post.day].slice(0, 3) + ' · ';
       slot.lastChild.textContent = post.time;
-      card.querySelector('h4 img').src = '/platforms/' + post.channel + '.png';
+      card.querySelector('h3 img').src = '/platforms/' + post.channel + '.png';
       network.textContent = channels[post.channel];
       card.querySelector('p').textContent = post.copy;
       edit.hidden = false;
@@ -82,6 +83,7 @@
     posts = sample.posts.slice();
     get('business').textContent = sample.name;
     render(message);
+    if (sample === guide) dispatchEvent(new CustomEvent('month', { detail: { key, posts: sample.posts } }));
   }
 
   caption.oninput = () => {
@@ -105,7 +107,7 @@
     const time = get('time').value;
     const channel = get('channel').value;
     const post = { ...editing, week, day, time, channel, copy };
-    if (editing) posts.splice(posts.indexOf(editing), 1);
+    posts = posts.filter(old => old !== editing);
     posts.push(post);
     edited = true;
     dialog.close();
@@ -113,7 +115,7 @@
   };
   get('cancel').onclick = () => dialog.close();
   get('remove').onclick = () => {
-    posts.splice(posts.indexOf(editing), 1);
+    posts = posts.filter(post => post !== editing);
     edited = true;
     dialog.close();
     render('Post removed from the demo.');
@@ -129,13 +131,13 @@
     sample = weeks[detail.slug];
     reset('');
   });
-  for (const id of ['week', 'add', 'reset', 'instructions']) get(id).hidden = false;
+  for (const id of ['week', 'add', 'reset', 'instructions', 'how-to']) get(id).hidden = false;
   reset('');
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
       if (moved || !Object.hasOwn(months, key)) return;
-      sample = months[key];
+      sample = guide = months[key];
       // an open post or an edit stays; "Reset month" then shows the guide's month
       if (!edited && !dialog.open) reset('');
     }).catch(() => {});

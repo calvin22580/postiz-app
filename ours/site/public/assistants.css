@@ -5,7 +5,7 @@ main .wrap{max-width:1060px}
 .guide-start{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:24px;margin-top:12px}
 .chat-card,.prompt-card{padding:clamp(22px,2.8vw,36px);border-radius:24px;scroll-margin-top:12px}
 .chat-card{background:var(--k-butter)}
-.prompt-card{background:#fff;box-shadow:0 0 0 1px rgba(18,18,18,.08),0 26px 50px -30px rgba(18,18,18,.4)}
+.prompt-card{background:#fff;box-shadow:var(--card)}
 .guide-start h2{font-size:26px}
 .guide-block h2{font-size:clamp(26px,2.8vw,38px)}
 .guide-block h3{font-size:20px}

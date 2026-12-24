@@ -426,26 +426,28 @@ ${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, che
 ${footer}`;
 }
 
-// The homepage's example posts: three at the top, and the middle one again as
-// it looks on Facebook and Instagram. trade.js fills them for the other businesses.
+// The homepage's example posts: one opened beside the calendar, and
+// another as it looks on Facebook and Instagram. trade.js fills them for the other businesses.
 const showcasePosts = businesses.map(({ slug, business, word, guide, posts }) => ({
   slug,
   business,
   word,
   guide: guide && `${HUB_PATH}${slug}/`,
-  posts: posts.map(({ photo, alt, copy, day, time }) => ({
+  posts: posts.map(({ photo, alt, copy, words, day, time, channel }) => ({
     alt,
     copy,
+    words,
+    channel,
     photo: `/photos/${photo}.webp`,
     when: `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][day]} ${time}`,
   })),
 }));
 const showcaseWord = () => showcasePosts[0].word;
 const picture = ({ photo, alt }, wait = '') => `<img class="photo" src="${photo}" width="840" height="600"${wait} alt="${esc(alt)}">`;
-const accountIcons = ['facebook', 'instagram']
-  .map(icon => `<img src="/platforms/${icon}.png" width="22" height="22" alt="${esc(examples[icon].name)}">`).join('');
 
-const showcaseCards = () => `<div class="stage">
+const showcaseCards = () => {
+  const post = showcasePosts[0].posts[1];
+  return `<div class="stage">
       <div class="chips">
         <div id="pick" role="group" aria-label="Your business" hidden>
           ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n          ')}
@@ -453,18 +455,19 @@ const showcaseCards = () => `<div class="stage">
         <button id="more" hidden>More</button>
       </div>
       <div class="desk">
-        ${calendar(available, esc)}
         <div class="opened">
           <article>
-            ${picture(showcasePosts[0].posts[1])}
-            <div><p class="when"><span class="slot">${showcasePosts[0].posts[1].when}</span>${accountIcons}</p><p class="copy">${esc(showcasePosts[0].posts[1].copy)}</p></div>
+            ${picture(post)}
+            <div><p class="when"><span class="slot">${post.when}</span><img src="/platforms/${post.channel}.png" width="22" height="22" alt="${esc(examples[post.channel].name)}"></p><p class="copy">${esc(post.words)}</p></div>
           </article>
           <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
         </div>
+        ${calendar(available, esc)}
       </div>
-      <p class="note">Example posts for made-up businesses. Open one to change it, or pick a day to add your own. <button id="pause" hidden>Pause examples</button></p>
+      <p class="note">Example posts for made-up businesses.<span id="how-to" hidden> Open one to change it, or pick a day to add your own.</span> <button id="pause" hidden>Pause examples</button></p>
       <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
     </div>`;
+};
 
 const stroke = (paths) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const HEART = stroke('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/>');

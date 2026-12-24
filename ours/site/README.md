@@ -81,7 +81,8 @@ holds each one's headline ending and three short example posts, and
 `public/trade.js` moves through them until the visitor picks one, presses
 Pause or has asked their device for less motion. The headline, calendar,
 open post, previews and guide link all follow. The calendar shows all three
-posts, the card beside it the second and the previews the first. A wide screen
+posts, the card beside it the second and the previews the first. A guide
+without a button here opens its own month, with no business picked. A wide screen
 shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only

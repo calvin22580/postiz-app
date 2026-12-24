@@ -294,7 +294,7 @@ describe('your business', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: calm, addEventListener: vi.fn() }));
     vi.useFakeTimers();
     vi.resetModules();
-    for (const path of ['../public/demo.js', '../public/trade.js']) await import(path);
+    for (const path of ['../public/trade.js', '../public/demo.js']) await import(path);
   }
   afterEach(() => {
     vi.clearAllTimers();
@@ -345,7 +345,7 @@ describe('your business', () => {
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
     const { posts } = businesses.find(({ slug }) => slug === 'pet-businesses')!;
-    expect(document.querySelector('.opened .copy')!.textContent).toBe(posts[1].copy);
+    expect(document.querySelector('.opened .copy')!.textContent).toBe(posts[1].words);
     expect(Array.from(document.querySelectorAll('.mock .copy'), el => el.textContent)).toEqual([posts[0].copy, posts[0].copy]);
     expect(Array.from(document.querySelectorAll('.mock .business'), el => el.textContent))
       .toEqual(['Example dog groomer', 'Example dog groomer']);
@@ -366,6 +366,44 @@ describe('your business', () => {
     await start('?example=recruiters');
     expect(get('pick').classList.contains('all')).toBe(true);
     expect(chip('Recruiters').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lets a pick finish once, and never over an edit made after it', async () => {
+    await start();
+    chip('Shops').click();
+    expect(get('try').inert).toBe(true);
+    chip('Shops').click();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(get('try').inert).toBe(false);
+    document.querySelector<HTMLButtonElement>('#calendar button')!.click();
+    editor().value = 'My own words';
+    click('schedule');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(get('business').textContent).toBe('Example gift shop');
+    expect(get('calendar').textContent).toContain('My own words');
+  });
+
+  it('calls off a change on its way when somebody reaches for the calendar', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(3_650);
+    expect(chip('Law firms').getAttribute('aria-pressed')).toBe('true');
+    get('calendar').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(chip('Cafés').getAttribute('aria-pressed')).toBe('true');
+    expect(word()).toBe('cafés');
+    expect(get('business').textContent).toBe('Example café');
+    expect(document.querySelector('.fading')).toBeNull();
+  });
+
+  it('shows one post of a guide that has no button of its own', async () => {
+    vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
+    await start('?example=garages');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(get('business').textContent).toBe('Example village garage');
+    expect(word()).toBe('your business');
+    expect(get('pick').querySelector('[aria-pressed=true]')).toBeNull();
+    expect(get('calendar').textContent).toContain(document.querySelector('.opened .copy')!.textContent);
+    expect(get('guide').getAttribute('href')).toBe('/social-media-for/garages/');
   });
 
   it('links a profession to its own guide', async () => {
