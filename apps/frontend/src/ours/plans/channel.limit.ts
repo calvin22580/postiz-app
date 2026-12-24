@@ -17,6 +17,9 @@ export const showChannelLimit = async (response: Response, inform?: Inform) => {
   if (response.status !== 403 && response.status !== 503) return false;
   const path = response.url.split('?')[0];
   if (path.includes('/integrations/public/')) return false;
+  // The callback and page chooser show the refusal themselves. Opened from the
+  // platform's reply they have no dialogs, so asking there would wait for ever.
+  if (/\/integrations\/(social-connect|provider)\//.test(path)) return false;
   const body = await response
     .clone()
     .json()
@@ -31,8 +34,6 @@ export const showChannelLimit = async (response: Response, inform?: Inform) => {
     return true;
   }
   if (body?.channelUnavailable === true) {
-    // The callback and page chooser show their own error and need the response.
-    if (/\/integrations\/(social-connect|provider)\//.test(path)) return false;
     void inform?.({
       title: 'Channel unavailable',
       description: 'This channel is unavailable for this workspace. Choose a different channel.',

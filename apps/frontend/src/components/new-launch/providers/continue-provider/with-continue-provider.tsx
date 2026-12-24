@@ -216,7 +216,7 @@ export function withContinueProvider<TItem, TSelection>(
             ? t(titleMultipleKey, titleMultipleDefault!)
             : t(titleKey, titleDefault)}
         </div>
-        {isMultiple && !!channelQuota && (
+        {isMultiple && !!channelQuota && channelQuota.total < 10000 && ( // OURS (2026-12-25): 10000 is upstream's figure for no limit, not the plan's
           <div className="flex justify-between text-[14px]">
             <span>
               {t(

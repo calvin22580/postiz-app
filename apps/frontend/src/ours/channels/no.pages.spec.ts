@@ -54,6 +54,22 @@ it.each([
   expect(back).toHaveBeenCalled();
 });
 
+// upstream says 10000 when it has no limit of its own; our plan's limit is
+// smaller, and Try again must not depend on it
+it('shows no channel count when upstream has no limit', async () => {
+  const unlimited = { used: 0, total: 10000 };
+  const pages = [{ id: '1', name: 'Nia Cakes', picture: { data: { url: '' } } }];
+  show(FacebookContinue, { initialData: pages, allowMultiple: true, channelQuota });
+  expect(await screen.findByText('0 / 5')).toBeTruthy();
+  cleanup();
+  show(FacebookContinue, { initialData: pages, allowMultiple: true, channelQuota: unlimited });
+  await screen.findByText('Nia Cakes');
+  expect(document.body.textContent).not.toMatch(/10000|Quota/);
+  cleanup();
+  show(FacebookContinue, { initialData: [], channelQuota: unlimited });
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
 it('goes back to the sign-in with Try again', async () => {
   show(FacebookContinue);
   answers({ url: 'https://www.facebook.com/dialog/oauth' });
