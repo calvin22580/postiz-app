@@ -32,6 +32,9 @@ const monthly = (data: AutumnPlan) => {
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
+// OURS (2026-12-24): the server's dates are UK dates, wherever this is read
+const ukToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
 
@@ -260,6 +263,8 @@ const CurrentPlan: FC<{
   const closed = data.closedCountries.includes(country);
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
+  // OURS (2026-12-24): what "Keep my plan" turns back on, said before it is pressed
+  const kept = `If you keep your plan, ${price} is charged automatically${pays ? ` to ${pays}` : ''}${ends ? ` from ${formatDate(ends)}` : ''} until you cancel.`;
 
   // OURS (2026-12-23): the EU asks for a function in these words (Directive
   // (EU) 2023/2673) while someone can withdraw: the trial, and the 14 days
@@ -307,18 +312,20 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
+  const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
+
   return (
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
           <span className="text-[13px] text-textItemBlur">Your plan</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up'
+            {noPlan
               ? 'No plan'
               : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            Schedule your own posts in Calendar
+            {noPlan ? 'Standard lets you schedule your own posts in Calendar' : 'Schedule your own posts in Calendar'}
             {data.channels ? `, with up to ${data.channels} connected channels` : ''}.
           </p>
         </div>
@@ -344,7 +351,9 @@ const CurrentPlan: FC<{
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
           {data.trialCharges
             ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
-              'Cancel before then and you won’t be charged.'
+              (trialEndsAt > ukToday()
+                ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
+                : 'Cancel before it ends and you won’t be charged.')
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>
       )}
@@ -368,14 +377,15 @@ const CurrentPlan: FC<{
       {status === 'canceling' && !refundBy && (
         <Notice testId="plan-canceling">
           Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
-          charged{trialEndsAt ? '' : ' again'}. {data.trialCharges || !trialEndsAt ? 'Changed your mind? Keep your plan.' : ''}
+          charged{trialEndsAt ? '' : ' again'}.{' '}
+          {(data.trialCharges || !trialEndsAt) && kept}
         </Notice>
       )}
       {status === 'past_due' && !refundBy && (
         <Notice tone="attention" testId="plan-past-due">
           {ending
             ? `Standard ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. Your last payment ` +
-              'didn’t go through. It’s for the current month, so we may still try to take it.'
+              `didn’t go through. It’s for the current month, so we may still try to take it. ${kept}`
             : 'Your last payment didn’t go through. Update your card on your billing page to keep scheduling.'}
         </Notice>
       )}

@@ -44,7 +44,7 @@ Plain settings are in `wrangler.jsonc` under `vars`. Secrets are set on the Work
 
 Every string var and secret on the Worker is passed to the container as an environment variable, so a new app setting only needs `vars` or a new secret. No code change is needed.
 
-The committed settings (`vars` in `wrangler.jsonc`) keep sign-up closed (`DISABLE_REGISTRATION=true`), keep the labelled Sandbox channel on for platform reviews (`SANDBOX_CHANNEL_ENABLED=true`) and use our own Stripe billing (`OURS_BILLING_MODE=stripe`). Which hosted Standard stage they make is printed by the gate (below). AI uses the `ANTHROPIC_API_KEY` stored on the Worker; without it, AI features use their demo fallbacks.
+The committed settings (`vars` in `wrangler.jsonc`) keep sign-up closed (`DISABLE_REGISTRATION=true`), keep the labelled Sandbox channel on for platform reviews (`SANDBOX_CHANNEL_ENABLED=true`) and use our own billing through Autumn with live keys (`OURS_BILLING_MODE=autumn`, `OURS_AUTUMN_ALLOW_LIVE=true`, `OURS_STRIPE_ALLOW_LIVE=true`). Which Autumn stage they make is printed by the gate (below). AI uses the `ANTHROPIC_API_KEY` stored on the Worker; without it, AI features use their demo fallbacks.
 
 ## One-time Temporal Cloud setup
 

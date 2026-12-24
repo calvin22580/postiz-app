@@ -95,6 +95,7 @@ the daily check or the plan screen), the business is told once:
 | Standard or its trial started | yes | yes, to the owner, with everything agreed to (below) | receipt, if paid |
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
+| A cancelled plan was kept, on the plan screen or on Stripe's page: when the next payment is and how much | yes | yes, to the owner | not relied on |
 | A payment failed | yes | no | failed payment |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
@@ -103,7 +104,8 @@ the daily check or the plan screen), the business is told once:
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again, except a payment
 reminder, which is ("Reminders", below): don't send that one by hand while it's
-still being tried. Keeping a plan on the plan screen sends nothing.
+still being tried. Keeping a trial from before
+the move sends nothing, because it never charges.
 
 ## What people are told before they start
 
@@ -279,8 +281,17 @@ they can and always within 14 days:
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
-It isn't offered while a `refund` or `dispute` entry from this plan is open. The days and the request are kept until another plan starts, so a moment
-when Autumn lists no plan can't open a second 14 days.
+Someone who then buys again has the same 14 days on the new plan, from its first
+payment.
+
+It isn't offered while a `refund` entry from this plan is open, or while a
+`dispute` entry noted since this plan started is open, whatever payment that was
+for. A refund they had asked for on an earlier plan isn't from this one, even
+when Stripe tells us about it after the new plan started. That needs the invoice
+in the earlier `refund-asked` entry: without one, the late refund hides the offer
+until a person closes its `refund` entry. The days and the request are kept until
+another plan starts, so a moment when Autumn lists no plan can't open a second
+14 days.
 
 If a week goes by with no full refund recorded and the entry still open, support
 gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
@@ -338,6 +349,8 @@ moves money. Our code never calls `cancel_immediately`.
    open its Standard subscription.
 2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
    the summary shows no refund and no credit before confirming.
+   If the subscription has an unpaid invoice (status "Open"), void it: nobody
+   owes it once the plan has ended, and Plan and usage shows it as "Due" until then.
 3. In Autumn's dashboard (same side), open the customer whose id is the
    workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
    has ended. The plan screen reads Autumn directly, so it then shows no plan.

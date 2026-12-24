@@ -43,9 +43,10 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    started, and two are used; our own supervised sign-up (D7) takes another, so 22
    new customers can sign up. Few enough to email by hand if our payment
    reminder fails. More than six needs `OURS_PUBLIC_TRIAL_CAP=25` in `vars` and
-   `TRIAL_PLACES_CONFIRMED=25` on the deploy command. Before raising it, see D7, a
-   live trial ending by itself and one real payment, and give trials a sensible
-   ceiling on posts: today a trial has Standard's, 1,000,000. Sign-up also needs
+   `TRIAL_PLACES_CONFIRMED=25` on the deploy command. Before going above 25, see
+   D7, a live trial ending by itself and one real payment, and give trials a
+   sensible ceiling on posts: today a trial has Standard's, 1,000,000. A trial
+   ending by itself is proved on the test side only (item 3). Sign-up also needs
    a ceiling on code emails (`OURS_TRIAL_CODE_CAP`, a lifetime total; 1 used so
    far).
 2. **May new trials post to Facebook Pages from day one?** Answered on
@@ -246,12 +247,19 @@ without asking.
    it. If not, carry on with step 5 but **not step 6**: find the cause, and
    either fix it and test again (a running plan and a new go from Calvin), or
    merge and deploy a code change that holds Page posting for new trials.
-5. Refund it in full in Stripe. Check: Stripe's notice answered 200, the review
-   email, and the plan set to end. Then end that subscription in Stripe
-   (Immediately, No refund), see Standard gone in Autumn, and close the review
-   entry. **Then Calvin buys Standard again** for the same workspace, which we
-   keep: Plan and usage offers it with no trial, names the saved card and
-   charges £29.00 at once. Check one live subscription, renewing.
+5. **The full refund, the way a customer asks for one.** In this order:
+   1. Calvin presses "Cancel for a full refund" on Plan and usage. Check: the
+      page says the plan has ended and gives the date the money is due by, the
+      owner gets one email saying the same, and support gets the review email
+      (`refund-asked`).
+   2. Refund it in full in Stripe. Check: Stripe's notice answered 200 and the
+      second review email (`refund`).
+   3. End that subscription in Stripe (Immediately, No refund), see Standard gone
+      in Autumn, and close both review entries.
+   4. **Only then does Calvin buy Standard again** for the same workspace, which
+      we keep: Plan and usage offers it with no trial, names the saved card and
+      charges £29.00 at once. Check one live subscription, renewing, and "Cancel
+      for a full refund" offered on it.
 6. **Open sign-up**, only once step 4 has worked or that hold is live: `OURS_PUBLIC_TRIALS=true`,
    `OURS_PUBLIC_TRIAL_CAP=25` (question 1; six is the lowest the app and the gate
    accept), `OURS_TRIAL_CODE_CAP`, then
