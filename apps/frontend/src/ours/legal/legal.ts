@@ -18,6 +18,10 @@ export type LegalFacts = {
   // Paid plans are on sale. While false, the terms say paid plans are not
   // available yet. Turn on together with live sales, never before.
   paidPlans: boolean;
+  // The bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS).
+  // While false, the terms only describe one plan paid by the month. Turn on
+  // before the switch, never after.
+  biggerPlans: boolean;
   // The new wording for the sign-up source label (section 2 and section 11 of
   // the privacy policy). Turn on before OURS_SIGNUP_SOURCE, never after.
   signupSource: boolean;
@@ -47,6 +51,9 @@ export const legalFacts = (
     (env.NEXT_PUBLIC_LEGAL_IN_FORCE || String(defaults.inForce)) === 'true',
   paidPlans:
     (env.NEXT_PUBLIC_LEGAL_PAID_PLANS || String(defaults.paidPlans)) ===
+    'true',
+  biggerPlans:
+    (env.NEXT_PUBLIC_LEGAL_BIGGER_PLANS || String(defaults.biggerPlans)) ===
     'true',
   signupSource:
     (env.NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE || String(defaults.signupSource)) ===

@@ -508,6 +508,25 @@ describe('launch wording', () => {
     expect(on).not.toMatch(/[£€$]\d+/);
   });
 
+  // OURS (2026-12-24)
+  it('terms cover paying by the year and changing plan only once those are on sale', () => {
+    const terms = (on: string) =>
+      render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_BIGGER_PLANS: on })).replace(/<!-- -->/g, '').replace(/\s+/g, ' ');
+    const off = terms('false');
+    expect(off).not.toMatch(/by the year|or year|Changing your plan/);
+    const on = terms('true');
+    expect(on).toContain('every month (or every year, if you chose to pay by the year), unless you cancel');
+    expect(on).toContain('one 35 to 28 days before it (12 to 10 days before your first payment, if you start with a free trial), and one 8 to 5 days before it. If your trial');
+    expect(on).toContain('Your plan renews automatically each month or each year until you cancel it.');
+    expect(on).toContain('from your first yearly payment, and from each renewal.');
+    expect(on).toContain('not refund the month or year you are in');
+    expect(on).toContain('if you pay by the month and ask within 120 days');
+    expect(on).toContain('we will put you back on the plan you had and refund what you paid to move');
+    expect(on.match(/any part of a month or year you have paid for/g)).toHaveLength(3);
+    // no space lost or doubled where the words change
+    expect(on).not.toMatch(/ [,.]|yearyou|monthyou/);
+  });
+
   // OURS (2026-12-23)
   it('terms are for anyone, and a private customer keeps their legal rights', () => {
     const html = render(TermsOfService, legalFacts({})).replace(/\s+/g, ' ');

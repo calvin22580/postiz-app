@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
 import { site } from './site';
 import { trades } from './trades.mjs';
-import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
+import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open');
@@ -102,6 +102,28 @@ it('shows the price and channels Autumn sells', () => {
   expect(html(read('about/index.html')).querySelector('#what')!.textContent).toMatch(new RegExp(
     `${TRIAL_DAYS}-day free trial.*add a card.*£${STANDARD_MONTHLY} a month, charged automatically, unless you cancel on the Plan and usage page`,
   ));
+});
+
+// OURS (2026-12-24): what goes live once the bigger plans are on sale
+it('shows all four plans, by the month and by the year, once they are on sale', () => {
+  const all = site('open', 'all');
+  const page = (file: string) => html(readFileSync(join(all, file), 'utf8'));
+  const home = page('index.html');
+  const rows = [...home.querySelectorAll('#pricing .tiers tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(rows).toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels}`, `£${month}`, `£${year}`]));
+  expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
+  expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
+  const app = JSON.parse(home.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'][2];
+  expect(app.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '29', highPrice: '99', priceCurrency: 'GBP', offerCount: 4 });
+  const files = publicFiles().filter((file) => basename(file) === 'index.html');
+  for (const file of files) {
+    const source = readFileSync(join(all, file), 'utf8');
+    expect(source, file).not.toMatch(/<!-- \/?(?:all plans|one plan|tiers) -->/);
+    // £29 is only ever the least you can pay, or Standard's own price
+    if (NON_MARKETING_PAGES.has(file)) continue;
+    expect(html(source).body.textContent, file).not.toMatch(/(?:then|it’s|at) £29 a month|one plan\b|No yearly plan/);
+  }
+  expect(page('guides/hootsuite-and-buffer-alternatives/index.html').querySelector('#prices table')!.textContent).toContain('£278 once a year');
 });
 
 it('connects a channel before composing the first post in the app', () => {

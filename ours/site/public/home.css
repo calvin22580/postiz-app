@@ -138,8 +138,15 @@ noscript .cap{padding:0 24px 20px}
 .plan .btn:hover{background:#FFEA8A}
 .amount{margin:20px 0 26px;font-size:19px;font-weight:500;white-space:nowrap}
 .amount b{margin-right:4px;font:400 clamp(60px,6.6vw,92px)/1 var(--k-font-display);letter-spacing:-.02em}
+.amount span{margin-right:5px}
 .plan .cap{margin-top:16px;color:var(--on-dark)}
 .plan a:not(.btn){color:#fff}
+.tiers{width:100%;margin-bottom:28px;border-collapse:collapse;font-size:16px;line-height:1.35;font-variant-numeric:tabular-nums}
+.tiers caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tiers th,.tiers td{padding:13px 12px 13px 0;border-bottom:1px solid #3A3843;text-align:left;font-weight:500}
+.tiers thead th{color:var(--on-dark);font-size:14px;font-weight:400}
+.tiers tbody th{font-weight:600}
+.tiers tr>:last-child{padding-right:0}
 .included{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px}
 .included li{display:flex;gap:10px;font-weight:500;line-height:1.4}
 .included li::before{content:"";flex:none;width:7px;height:12px;margin:3px 5px 0 3px;border:solid var(--k-butter);border-width:0 2.5px 2.5px 0;transform:rotate(42deg)}
@@ -221,6 +228,9 @@ noscript .cap{padding:0 24px 20px}
   .demo-top,.demo-actions{padding-inline:16px}
   #week button{flex-direction:column;justify-content:center;gap:3px;min-height:64px;padding:0;font-size:13px}
   #calendar article{grid-template-columns:84px minmax(0,1fr)}
+  .tiers{font-size:14px}
+  .tiers thead th{font-size:12.5px}
+  .tiers th,.tiers td{padding-right:8px}
   .plan .when div{grid-template-columns:minmax(0,1fr);gap:2px;padding:16px 0}
   #guide{flex-basis:100%;text-align:center}
 }
