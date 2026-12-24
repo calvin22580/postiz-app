@@ -5,6 +5,7 @@
 .posts article,#ideas article{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .posts article:nth-child(2){margin-top:48px}
 #ideas .photo{aspect-ratio:1}
+.posts .by b{font-size:16px}
 .posts .photo{aspect-ratio:7/6}
 :is(.posts,#ideas) .slot{display:block;font-size:14px;font-weight:400;color:var(--muted)}
 :is(.posts,#ideas) .when{margin:0 0 0 auto}
@@ -21,7 +22,6 @@
 #short dl>div{padding-top:18px;border-top:1px solid var(--rule)}
 #short dt{font-size:20px;letter-spacing:-.015em}
 #short dd{margin-top:8px}
-.section-head p{color:var(--k-ink)}
 #start .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
 #start h2{max-width:26ch}
 
@@ -38,7 +38,7 @@
 .drafts .copy-row{align-self:start;min-height:44px;margin:20px 0 22px}
 .drafts button{min-height:44px;padding:0 22px;border-radius:10px;background:var(--k-ink);color:#fff;font-size:16px;font-weight:600;transition:background .15s}
 .drafts button:hover{background:var(--k-violet)}
-.drafts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-content:start;padding-top:18px;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.drafts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-content:start;padding-top:18px;border-top:1px solid var(--line);font-size:14px;line-height:1.5}
 mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 #every{display:none;width:100%;margin-top:14px}
 @media (max-width:640px){.short-list+#every{display:block}}
@@ -63,7 +63,7 @@ a.src{color:var(--k-ink)}
 #ideas>.wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:clamp(32px,6vw,96px);align-items:start}
 #ideas article{position:sticky;top:152px;box-shadow:var(--card)}
 #ideas ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(24px,3.4vw,48px);margin-top:clamp(28px,3.4vw,48px)}
-.guide .intro{max-width:34em;margin-top:16px;color:var(--k-ink)}
+.guide .intro{max-width:34em;margin-top:16px}
 :is(#ideas,#rules) h3{font-size:22px;line-height:1.25;letter-spacing:-.022em}
 #ideas li p{margin-top:8px}
 
@@ -71,7 +71,7 @@ a.src{color:var(--k-ink)}
 .dates{width:100%;margin-top:clamp(28px,3.6vw,52px);border-collapse:collapse;text-align:left}
 .dates caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .dates :is(th,td){padding:20px 28px 20px 0;border-top:1px solid var(--line);vertical-align:middle}
-.dates thead th{padding-block:0 12px;border:0;font-size:15px;font-weight:500;color:var(--muted)}
+.dates thead th{padding-block:0 12px;border:0;font-size:14px;font-weight:500;color:var(--muted)}
 .dates tbody th{width:36%;font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.022em}
 .dates tbody th span{display:block;margin-top:4px;font-size:16px;font-weight:400;letter-spacing:0;color:var(--muted)}
 .dates tbody td:nth-child(2){width:30%;font-weight:600}
@@ -112,7 +112,7 @@ a.src{color:var(--k-ink)}
 /* finding a guide */
 .find{max-width:480px;margin-top:32px}
 .find label{display:block;margin-bottom:8px;font-weight:600}
-.find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:16px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
+.find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:16px;background:#fff;color:inherit;font:400 18px/1.4 var(--k-font-ui)}
 .find input::-webkit-search-cancel-button{appearance:none}
 .find input::placeholder{color:#6F6A80}
 /* The box needs guide.js, so its place is kept until that arrives. */
@@ -121,16 +121,16 @@ a.src{color:var(--k-ink)}
 #found{min-height:26px;margin-top:10px;font-size:16px;color:var(--muted)}
 /* one page of a guide, to show what they hold */
 .inside{display:grid;align-items:center}
-.from{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.35;color:var(--muted)}
+.from{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.35;color:var(--muted)}
 .from img{width:72px;height:56px;border-radius:10px;object-fit:cover}
-.from b{display:block;font-size:19px;font-weight:600;letter-spacing:-.015em;color:var(--k-ink)}
+.from b{display:block;font-size:18px;font-weight:600;letter-spacing:-.015em;color:var(--k-ink)}
 .inside h2{margin-top:20px;font-size:24px;line-height:1.25;letter-spacing:-.025em}
 .inside blockquote{margin:10px 0 22px;font-size:18px;line-height:1.6}
-.inside dd mark{padding:4px 10px;border-radius:8px}
+.inside dd mark{display:inline-block;padding:4px 10px;border-radius:8px}
 .inside .card>a{display:inline-block;padding-top:14px;font-weight:600}
 .group{--gap:clamp(56px,6.4vw,96px)}
 .group h2{font-size:clamp(28px,3vw,42px)}
-#not-listed p{margin:0 0 14px;font-size:19px;color:var(--k-ink)}
+#not-listed p{margin:0 0 14px;font-size:18px;color:var(--k-ink)}
 /* While someone is looking, the matches stand together without their headings. */
 .finding{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 24px;padding-top:clamp(36px,4vw,56px)}
 .finding :is(.group,.tiles){display:contents}
@@ -182,16 +182,20 @@ main:has(.finding) .jump{display:none}
   #year dl{gap:0;padding:4px 20px;border-radius:18px;background:#fff}
   #year dl>div{padding:16px 0;border-radius:0;box-shadow:none}
   #year dl>div+div{border-top:1px solid var(--line)}
-  #year dt{font-size:19px}
+  #year dt{font-size:18px}
+  .inside dl>div{grid-template-columns:1fr;gap:6px}
   #year dd{margin-top:4px}
   .short-list li:nth-child(n+4){display:none}
   #ideas ul{gap:20px}
   #ideas li p{margin-top:4px}
   .tiles,#other-trades .tiles,.finding{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}
   .tiles img{margin-bottom:10px;border-radius:10px}
-  .tiles h3{font-size:17px}
-  .tiles p{font-size:15px}
+  .tiles h3{font-size:16px}
+  .tiles p{font-size:14px}
   .tiles .all a{padding:16px}
+  /* A last card on its own has the whole row. */
+  .tiles:not(.plain) li:last-child:nth-child(odd){grid-column:1/-1}
+  .tiles:not(.plain) li:last-child:nth-child(odd) :is(img,a:not(:has(img))){aspect-ratio:2.4}
   .tiles.plain{grid-template-columns:minmax(0,1fr);gap:12px}
   .plain a{min-height:0;padding:20px}
   .plain p{margin-top:8px}
@@ -199,6 +203,7 @@ main:has(.finding) .jump{display:none}
   .dates :is(table,tbody,tr,th,td){display:block;width:auto!important}
   .dates tr{padding:20px 0;border-top:1px solid var(--line)}
   .dates tbody :is(th,td){padding:0;border:0}
-  .dates tbody td{margin-top:12px}
-  .dates tbody td:nth-child(2)::before{content:"Start posting";display:block;margin-bottom:6px;font-size:15px;font-weight:500;color:var(--muted)}
+  .dates tbody td{margin-top:10px}
+  .dates tbody td:nth-child(2){display:flex;align-items:center;gap:12px}
+  .dates tbody td:nth-child(2)::before{content:"Start posting";flex:none;font-size:16px;font-weight:500;color:var(--muted)}
 }

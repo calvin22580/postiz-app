@@ -137,6 +137,7 @@ describe('calendar preview', () => {
     const dialog = get('writer') as HTMLDialogElement;
     dialog.showModal = () => { dialog.open = true; };
     dialog.close = () => { dialog.open = false; };
+    get('error').scrollIntoView = vi.fn();
     vi.stubGlobal('fetch', async (path: string) => ({ json: async () => JSON.parse(read(path.slice(1))) }));
     // only this copy of the script may answer, not the ones from earlier tests
     vi.stubGlobal('addEventListener', (_: 'trade', answer: typeof trade) => { trade = answer; });
@@ -294,6 +295,7 @@ describe('calendar preview', () => {
     const guide = page('social-media-for/' + slug + '/');
     const link = guide.querySelector('.hero .start a')!;
     expect(link.getAttribute('href')).toBe('/?example=' + slug + '#try');
+    expect(guide.querySelector('#menu a[href$="#try"]')?.getAttribute('href')).toBe('/?example=' + slug + '#try');
     await start('?example=' + slug);
     const copy = Array.from(guide.querySelectorAll('#example .copy, #ideas .copy'), el => el.textContent);
     expect(copy).toHaveLength(3);

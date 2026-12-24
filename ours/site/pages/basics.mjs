@@ -239,7 +239,7 @@ export const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       <p class="small">${esc(small)}</p>`;
 
 // A price and what it was before tax sit on their own lines.
-const cell = (text) => text.replace(/^(£[\d,]+) (\(.+\))$/, '<b>$1</b> <small>$2</small>');
+const cell = (text) => text.replace(/^(£[\d,]+) (\(.+\))$/, '<b>$1</b> <small>$2</small>').replace(/^(.+) \| (.+)$/, '<b>$1</b> <span>$2</span>');
 
 export const table = (esc, caption, head, rows, size = '') => `<div class="table-wrap${size}" tabindex="0" role="region" aria-label="${esc(caption)}">
         <table role="table">

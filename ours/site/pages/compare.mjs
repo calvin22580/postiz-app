@@ -283,11 +283,11 @@ function costPage(esc, { hubPath, price }) {
         <p>The real difference is who does the work. The less you pay, the more of it is yours.</p>
       </div>
       ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
-        ['Do it yourself', 'Free, plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
-        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month with VAT for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
-        ['A freelancer by the day', '£326 a day on average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
-        ['A monthly package', '£350 to £1,500 a month before any VAT in the examples below, and some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
-        ['A full-time employee', '£25,000 to £50,000 a year, plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
+        ['Do it yourself', 'Free | Plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month | With VAT, for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A freelancer by the day', '£326 a day | On average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
+        ['A monthly package', '£350 to £1,500 a month | Before any VAT, in the examples below. Some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
+        ['A full-time employee', '£25,000 to £50,000 a year | Plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['National Living Wage and employer rates, 2026 to 2027 (GOV.UK)', 'https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027'],

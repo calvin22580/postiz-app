@@ -75,6 +75,7 @@
     editing = post;
     get('edit-title').textContent = post ? 'Edit post' : 'Add a post';
     get('remove').hidden = !post;
+    get('schedule').textContent = post ? 'Save in demo' : 'Schedule in demo';
     caption.value = post?.copy ?? '';
     caption.removeAttribute('aria-invalid');
     get('error').textContent = '';
@@ -138,6 +139,7 @@
     if (!ticked.length) {
       get('error').textContent = 'Tick at least one account.';
       boxes[0].focus();
+      get('error').scrollIntoView({ block: 'nearest' });
       return;
     }
     if (!get('time').reportValidity()) return;
@@ -178,6 +180,7 @@
   };
   get('reset').onclick = () => {
     kept.delete(sample);
+    if (guide && !moved) sample = guide;
     show('Example month restored.');
     if (sample !== guide) restore();
     get('add').focus();
@@ -197,9 +200,13 @@
       if (moved || !Object.hasOwn(months, key)) return;
       // an open post or an edit stays; "Reset month" then shows the guide's month
       const busy = edited || dialog.open;
-      sample = guide = months[key];
-      if (!busy) show('');
-      else dialog.addEventListener('close', () => { if (!edited) show(''); }, { once: true });
+      guide = months[key];
+      const open = () => {
+        sample = guide;
+        show('');
+      };
+      if (!busy) open();
+      else dialog.addEventListener('close', () => { if (!edited && !moved) open(); }, { once: true });
     }).catch(() => {});
   }
 })();

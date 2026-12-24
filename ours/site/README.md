@@ -104,8 +104,8 @@ lists each one's photographer, page and licence: update it when you swap one.
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
 café month remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. Choosing an empty day opens
-it there. Changes to one business are kept while visitors look at another, and
-the examples stop moving until Reset month. The offline demo
+it there. Changes to one business are kept while visitors look at another,
+and come back when that business is shown again, until Reset month. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.
 On phones, open the Post menu to find that action. A reopened draft uses
@@ -155,9 +155,9 @@ to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. Add the guide in `pages/channels.mjs`. Its example is
-text only unless the platform insists on a picture, as Instagram does: then name
-a `photo` from `public/photos/` and its `alt`. Check the public workspace guard,
+`public/platforms/`. Add the guide in `pages/channels.mjs`. Where
+the platform takes a picture, name a `photo` from `public/photos/` and its `alt`,
+and set `attached: false` when the picture goes among the words instead. Check the public workspace guard,
 provider and current platform requirements before adding a guide. The build
 requires an example for every current channel open to new connections.
 
