@@ -90,7 +90,7 @@ describe('Back while the editor is open', () => {
   it('closes the editor when the answer is yes, and the next Back leaves the calendar as before', async () => {
     await open();
     await back();
-    await answer('Close');
+    await answer('Discard changes');
     await settle();
     expect(editor()).toBeNull();
     expect(location.search).toBe('?display=week');
@@ -124,7 +124,7 @@ describe('Back while the editor is open', () => {
     await settle();
     expect(asked()).toBe(true);
     expect(location.pathname + location.search).toBe('/launches?display=week');
-    await answer('Close');
+    await answer('Discard changes');
     await settle();
     expect(history.state).toEqual({ page: 'calendar' });
     expect(next).toHaveBeenCalledTimes(1);
@@ -145,7 +145,7 @@ describe('Back while the editor is open', () => {
     // and this one is the owner's
     await back();
     expect(asked()).toBe(true);
-    await answer('Close');
+    await answer('Discard changes');
     await settle();
     expect(history.state).toEqual({ page: 'calendar' });
   });

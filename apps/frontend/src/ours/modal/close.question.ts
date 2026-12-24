@@ -11,6 +11,6 @@ export const closeWindowQuestion = (t: Translate) => ({
     'ours_close_window_description',
     'Anything you haven’t saved here will be discarded.'
   ),
-  approveLabel: t('ours_close_window_close', 'Close'),
+  approveLabel: t('ours_close_window_discard', 'Discard changes'),
   cancelLabel: t('ours_close_window_keep', 'Keep editing'),
 });
