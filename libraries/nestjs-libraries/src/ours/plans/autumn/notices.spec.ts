@@ -144,7 +144,7 @@ describe('planNotice', () => {
     expect(kept({ ...cancelled, refundAskedAt: trialEnd }, before('active', trialEnd))).toBeNull();
     // the first payment failed, and the period hasn't moved on from the trial's: no date that has passed
     const late = (at: number) => kept(before('past_due', trialEnd, trialEnd, true), before('past_due', trialEnd, trialEnd), new Date(at))?.lines[2];
-    expect(late(+trialEnd - 60_000)).toBe('£29 is taken on 05/01/2027, and then every month until you cancel.');
+    expect(late(+trialEnd - 60_000)).toBe('Your next payment of £29 is taken on 05/01/2027, and then every month until you cancel.');
     expect(late(+trialEnd + 60_000)).toBe('£29 is taken every month until you cancel.');
     // a trial kept on its last day
     expect(kept(cancelled, before('trialing', trialEnd, trialEnd), new Date(+trialEnd - 60_000))?.lines[1]).toContain('Your free trial ends on 05/01/2027. £29 is taken that day');
