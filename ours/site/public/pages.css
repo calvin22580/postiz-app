@@ -49,6 +49,15 @@ ol.ideas h3::before{content:counter(step) ". "}
 .accts dd{font-size:16px;color:var(--muted)}
 .route{display:inline-block;margin-top:14px;padding:6px 0}
 
+/* the pages adverts open */
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.trio .photo{border-radius:16px}
+.trio h3{margin-top:14px}
+.trio p{margin-top:4px;font-size:16px;color:var(--muted)}
+.app-shot{margin-top:clamp(36px,4vw,56px)}
+.app-shot img{width:100%;height:auto;border-radius:16px;box-shadow:0 0 0 1px var(--line)}
+.app-shot .cap{margin-top:14px}
+
 /* updates */
 .history{margin-bottom:30px;color:var(--muted)}
 .updates{border-bottom:1px solid var(--line)}
@@ -104,7 +113,7 @@ ol.ideas h3::before{content:counter(step) ". "}
   .post-example{grid-area:auto;width:100%;max-width:480px;margin:0 auto;text-align:left}
 }
 @media (max-width:640px){
-  .rules,.helps,.accts,.year dl,.months dl{grid-template-columns:minmax(0,1fr)}
+  .rules,.helps,.accts,.trio,.year dl,.months dl{grid-template-columns:minmax(0,1fr)}
   .rules,.helps{gap:22px}
   .accts li{padding:22px 20px}
   .year dt{padding-bottom:0}

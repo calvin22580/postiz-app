@@ -128,8 +128,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there
-  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
+  expect(labels.filter((label) => !label.startsWith('ad-')).sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
@@ -149,7 +149,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     if (example) expect(example.parentElement!.textContent, path).toContain('Simulation only');
     const headerCta = page.querySelector('header a.btn-butter');
     // to the section with the price and how to cancel, never straight to sign-up
-    expect(headerCta?.getAttribute('href'), path).toBe('/#pricing');
+    expect(headerCta?.getAttribute('href'), path).toBe(path.startsWith('start/') ? '#pricing' : '/#pricing');
     expect(headerCta?.textContent, path).toBe('Free trial');
 
     const closing = page.querySelector('.closing');
@@ -190,9 +190,11 @@ it('keeps the same promise on every page and in link previews', () => {
     } else if (!NON_MARKETING_PAGES.has(path)) {
       expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
-      const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
-      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
-      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      if (!path.startsWith('start/')) {
+        const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
+        expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
+        expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      }
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
       expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
       if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);

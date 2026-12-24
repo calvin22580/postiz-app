@@ -273,6 +273,16 @@ compare us with Postiz here (FORK_RULES.md, branding).
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
 
+## Pages for adverts
+
+`/start/facebook/`, `/start/google/` and `/start/chatgpt/` are the pages our
+adverts open (words in `pages/adverts.mjs`, rules at the top of that file). They
+are built only once sign-up is open. Search engines are asked to leave them out,
+they aren't in the sitemap and no page links to them. Each carries its own
+sign-up label, so release the app with that label before an advert runs
+(`ours/docs/signup-source.md`). An advert must say the same thing as its page,
+with the price and the card.
+
 ## Company pages (About us, Connected accounts, Updates)
 
 `public/about/`, `public/connected-accounts/` and `public/updates/` are built

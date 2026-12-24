@@ -29,6 +29,7 @@ import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basic
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
+import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
@@ -181,7 +182,7 @@ function head({ title, description, path, type = 'article' }) {
 <meta name="application-name" content="Kanosena">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<link rel="canonical" href="${url}">${unreleased.some(slug => path === `${HUB_PATH}${slug}/`) ? '\n<meta name="robots" content="noindex, follow">' : ''}
+<link rel="canonical" href="${url}">${path.startsWith(START_PATH) || unreleased.some(slug => path === `${HUB_PATH}${slug}/`) ? '\n<meta name="robots" content="noindex, follow">' : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="${type}">
@@ -318,6 +319,18 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
       <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
+    </nav>
+  </div>
+</header>`;
+// An advert's page keeps its visitor: its Free trial button goes to its own
+// price, because one that led to the homepage would lose the advert's label.
+const advertHeader = `<a class="skip" href="#main">Skip to content</a>
+<header id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
+    <nav aria-label="Access">
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="#pricing">Free trial</a>
     </nav>
   </div>
 </header>`;
@@ -954,6 +967,7 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 // (SIGNUP_SOURCES in libraries/helpers/src/ours/signup.source.ts).
 function signUpLabel(rel) {
   const [section, page] = dirname(rel).split('/');
+  if (rel.startsWith(START_PATH.slice(1))) return `ad-${page}-a`;
   if (section === '.') return 'home';
   if (section === 'social-media-for') return page ? `trade-${page}` : 'trades';
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
@@ -1010,6 +1024,11 @@ const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRIC
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
+}
+// Adverts lead to a trial, so their pages wait for the second part too.
+for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
+for (const page of OPEN ? advertPages(esc, { accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL }) : []) {
+  write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
