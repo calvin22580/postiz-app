@@ -39,6 +39,7 @@ import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
+import { ShareForApproval } from '@gitroom/frontend/ours/approval-links/share.for.approval';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -888,7 +889,9 @@ const WeekList: FC<{
   typedOpen: { current: number };
   // OURS (2026-12-23): the plan covers weekly posts, so also new versions
   covered: boolean;
-}> = ({ week, availability, batch, onCardChanged, typedOpen, covered }) => {
+  // OURS (2026-12-24): someone else can approve these posts by a link
+  approvalLinks: boolean;
+}> = ({ week, availability, batch, onCardChanged, typedOpen, covered, approvalLinks }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -1093,6 +1096,14 @@ const WeekList: FC<{
         typed={typed}
         saving={saving}
       />
+      {approvalLinks && !manualOnly && hasDrafts && (
+        <ShareForApproval
+          week={week}
+          destinationFor={destinationFor}
+          disabled={typed > 0 || saving > 0 || batch.busy || batch.reloadFailed}
+          onChanged={onCardChanged}
+        />
+      )}
       {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
           {activeFilter === 'REJECTED'
@@ -1503,6 +1514,7 @@ export const CaptionsPage: FC = () => {
           onCardChanged={reloadForCard}
           typedOpen={typedOpen}
           covered={covered}
+          approvalLinks={!!data.approvalLinks}
         />
       )}
 

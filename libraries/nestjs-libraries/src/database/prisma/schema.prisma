@@ -3082,3 +3082,55 @@ model OursPostSend {
   @@index([organizationId, rootId])
   @@map("ours_post_send")
 }
+
+// OURS (2026-12-24): a private link for someone without an account to approve
+// a week's posts (ours/approval-links, OURS_APPROVAL_LINKS). Only hashes of
+// the link's token and of its code are kept, so neither can be read back.
+model OursApprovalLink {
+  id             String    @id @default(uuid())
+  organizationId String
+  weekId         String
+  // the owner or admin who made it: it stops when they leave the team
+  userId         String
+  // who it is for, as the owner knows them
+  name           String
+  tokenHash      String    @unique
+  codeHash       String
+  wrongCodes     Int       @default(0)
+  // the last of its posts' times
+  expiresAt      DateTime
+  stoppedAt      DateTime?
+  openedAt       DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("ours_approval_link")
+}
+
+enum OursApprovalAnswer {
+  APPROVED
+  CHANGE
+}
+
+// One post on a link, the channel the owner chose for it, and what the
+// person said about it.
+model OursApprovalLinkPost {
+  id             String              @id @default(uuid())
+  organizationId String
+  linkId         String
+  // OursCaptionDraft.id
+  draftId        String
+  integrationId  String
+  // picked from the channel's own list (a Discord channel, a Pinterest board)
+  choice         String?
+  answer         OursApprovalAnswer?
+  // the name they typed, what they asked for, and the version they saw
+  answeredBy     String?
+  note           String?
+  version        String?
+  answeredAt     DateTime?
+
+  @@unique([linkId, draftId])
+  @@index([organizationId])
+  @@map("ours_approval_link_post")
+}

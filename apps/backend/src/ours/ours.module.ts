@@ -52,6 +52,10 @@ import { FirstWeekEmails } from '@gitroom/nestjs-libraries/ours/first-week/first
 import { FirstWeekRepository } from '@gitroom/nestjs-libraries/ours/first-week/first.week.repository';
 import { FirstWeekService } from '@gitroom/nestjs-libraries/ours/first-week/first.week.service';
 import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
+import { ApprovalLinksController, ApproveByLinkController } from '@gitroom/backend/ours/approval.link.controller';
+import { ApprovalLinkMiddleware } from '@gitroom/backend/ours/approval.link.middleware';
+import { ApprovalLinkService } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.service';
+import { ApprovalLinkRepository } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.repository';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
 import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
@@ -97,17 +101,20 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  ApprovalLinksController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks, a reminder's stop link carries our own signature), or are
-// kept from visitors by our Worker (health)
+// their webhooks, a reminder's stop link carries our own signature, an
+// approval link has its token and code), or are kept from visitors by our
+// Worker (health)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
+  ApproveByLinkController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -166,6 +173,9 @@ const publicController = [
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
     ConnectorService,
     ConnectorRepository,
+    // approving a week's posts by a link. Off without OURS_APPROVAL_LINKS.
+    ApprovalLinkService,
+    ApprovalLinkRepository,
     PhotoService,
     PhotoRepository,
     PhotoStorage,
@@ -230,5 +240,6 @@ const publicController = [
 export class OursModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(AuthMiddleware).forRoutes(...authenticatedController);
+    consumer.apply(ApprovalLinkMiddleware).forRoutes(ApproveByLinkController);
   }
 }

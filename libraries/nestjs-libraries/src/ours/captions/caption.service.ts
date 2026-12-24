@@ -89,6 +89,7 @@ import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/pe
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { approvalLinksOn } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
@@ -310,6 +311,8 @@ export class CaptionService {
       ...(await this.getWeek(orgId)),
       organizationId: orgId,
       nextWeekUsesTemplates: captionWriterName() === 'demo',
+      // OURS (2026-12-24): posts can be approved by a link (ours/approval-links)
+      ...(approvalLinksOn() ? { approvalLinks: true } : {}),
     };
   }
 

@@ -747,6 +747,17 @@ edited). Every card says "Written by AI" (not in demo mode), as the privacy
 policy and terms promise. Approval is still
 Sandbox-only: see ARCHITECTURE.md "Approval before scheduling".
 
+## Approving posts by a link (off by default)
+
+With `OURS_APPROVAL_LINKS=true`, an owner or admin can send someone without an
+account a private link to the week's waiting posts. That person types a code,
+then approves each post or asks for a change. How it works, the safety rules
+and what to do before switching it on: `ours/docs/approval-links.md`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_APPROVAL_LINKS` | off | `true` turns approval links on (panel, link page and API). |
+
 ## Blog posts (B1, off by default)
 
 With `OURS_BLOG_POSTS=true`, the weekly posts screen gets a card for a blog
