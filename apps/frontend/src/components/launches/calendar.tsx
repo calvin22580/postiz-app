@@ -83,6 +83,7 @@ import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/fronten
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
+import { calendarFormats } from '@gitroom/frontend/ours/locale/locale'; // OURS (2026-12-24): the date order follows the region, not the 12/24-hour clock
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -753,7 +754,7 @@ export const ListView = () => {
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
-              {newDayjs(dateKey).format(isUSCitizen() ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY')}
+              {newDayjs(dateKey).format(calendarFormats(isUSCitizen()).day)}{/* OURS (2026-12-24): DD/MM order on either clock */}
             </div>
             <div className="flex flex-col gap-[10px] mb-[20px] px-[10px]">
               {datePosts.map((post) => (

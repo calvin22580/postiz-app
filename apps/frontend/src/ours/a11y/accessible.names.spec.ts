@@ -441,7 +441,7 @@ describe('calendar cards after a rename, and on the phone Month view (R06-002, R
     localStorage.setItem('isUS', 'US');
     setUserTimezone('Europe/London');
     renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T19:05:00.000Z'), 'month', '2026-12-22 00:00:00'));
-    expect(screen.getByTestId('phone-month-post-name').textContent).toBe('Name check, Tuesday, December 22, 07:05 PM');
+    expect(screen.getByTestId('phone-month-post-name').textContent).toBe('Name check, Tuesday 22 December, 07:05 PM'); // the UK date order on either clock (R28-001)
   });
 });
 

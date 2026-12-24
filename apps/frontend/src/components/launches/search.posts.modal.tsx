@@ -23,6 +23,7 @@ import {
   newDayjs,
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
+import { calendarFormats } from '@gitroom/frontend/ours/locale/locale'; // OURS (2026-12-24): the date order follows the region, not the 12/24-hour clock
 
 const useSearchPosts = (params: string) => {
   const fetch = useFetch();
@@ -79,7 +80,7 @@ const SearchPostsPage: FC<{
         <div key={post.id} className="flex flex-col gap-[4px]">
           <div className="text-textColor/50 text-[12px]">
             {fromUtc(post.publishDate).format(
-              isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm'
+              calendarFormats(isUSCitizen()).dateTime // OURS (2026-12-24): DD/MM order on either clock
             )}
           </div>
           <CalendarItem

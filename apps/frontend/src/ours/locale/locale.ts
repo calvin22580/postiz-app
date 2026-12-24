@@ -49,3 +49,28 @@ export const defaultClock = (locale = localeSettings.locale) => {
 // screens that happen to import upstream's calendar (which also extends it).
 dayjs.extend(localizedFormat);
 applyDateLocale();
+
+// OURS (2026-12-24): upstream picks the date order with its 12/24-hour switch
+// (isUSCitizen: "US" gives MM/DD and AM/PM together). Here the order follows
+// the region, so a UK owner who picks the 12-hour clock keeps DD/MM/YYYY (QA
+// R28-001). With the locale setting empty, upstream's pairing stays.
+export const calendarFormats = (
+  twelveHours: boolean,
+  locale = localeSettings.locale
+) => {
+  const monthFirst = locale ? locale.toLowerCase() === 'en-us' : twelveHours;
+  return {
+    // 29/12/2026 00:30, or 29/12/2026 12:30 AM
+    dateTime: `${monthFirst ? 'MM/DD/YYYY' : 'DD/MM/YYYY'} ${
+      twelveHours ? 'hh:mm A' : 'HH:mm'
+    }`,
+    // 29 Dec, 00:30, or 29 Dec, 12:30 AM
+    shortDateTime: `${monthFirst ? 'MMM D' : 'D MMM'}, ${
+      twelveHours ? 'h:mm A' : 'HH:mm'
+    }`,
+    // Tuesday, 29 December 2026
+    day: monthFirst ? 'dddd, MMMM D, YYYY' : 'dddd, D MMMM YYYY',
+    // Tuesday 29 December
+    dayAndMonth: monthFirst ? 'dddd, MMMM D' : 'dddd D MMMM',
+  };
+};

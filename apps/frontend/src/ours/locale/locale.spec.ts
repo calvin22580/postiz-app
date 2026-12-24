@@ -84,3 +84,27 @@ describe('locale settings switched off', () => {
     }
   });
 });
+
+// QA R28-001: choosing the 12-hour clock switched Calendar dates to US order
+describe('calendarFormats', () => {
+  it('keeps the UK date order on either clock, and only the clock changes', async () => {
+    const { calendarFormats } = await import('./locale');
+    const date = dayjs('2026-12-29T00:30:00');
+    const uk24 = calendarFormats(false, 'en-GB');
+    const uk12 = calendarFormats(true, 'en-GB');
+    expect(date.format(uk24.day)).toBe('Tuesday, 29 December 2026');
+    expect(date.format(uk12.day)).toBe('Tuesday, 29 December 2026');
+    expect(date.format(uk24.dateTime)).toBe('29/12/2026 00:30');
+    expect(date.format(uk12.dateTime)).toBe('29/12/2026 12:30 AM');
+    expect(date.format(uk12.shortDateTime)).toBe('29 Dec, 12:30 AM');
+    expect(date.format(uk12.dayAndMonth)).toBe('Tuesday 29 December');
+  });
+
+  it('puts the month first for a US region, and keeps upstream pairing the two without a region', async () => {
+    const { calendarFormats } = await import('./locale');
+    const date = dayjs('2026-12-29T00:30:00');
+    expect(date.format(calendarFormats(false, 'en-US').dateTime)).toBe('12/29/2026 00:30');
+    expect(date.format(calendarFormats(true, '').dateTime)).toBe('12/29/2026 12:30 AM');
+    expect(date.format(calendarFormats(false, '').dateTime)).toBe('29/12/2026 00:30');
+  });
+});

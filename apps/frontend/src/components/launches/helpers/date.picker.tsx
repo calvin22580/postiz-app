@@ -20,6 +20,7 @@ import { keyboardButton, keyboardPressed } from '@gitroom/frontend/ours/a11y/key
 import { calendarLabels, timeLabels } from '@gitroom/frontend/ours/a11y/date.labels'; // OURS (2026-12-21): named month arrows and time fields
 import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the picker keeps focus and closes on Escape
 import { keepOffset } from '@gitroom/frontend/ours/calendar/repeated.hour'; // OURS (2026-12-22): the repeated hour keeps the post's offset
+import { calendarFormats } from '@gitroom/frontend/ours/locale/locale'; // OURS (2026-12-24): the date order follows the region, not the 12/24-hour clock
 
 // one part of the time in the mobile sheet, typed or stepped with the arrows
 const TimeField: FC<{
@@ -307,15 +308,15 @@ export const DatePicker: FC<{
       onClick={onOpen || changeShow}
       ref={ref}
     >
-      <div className="flex gap-[8px] items-center min-w-0" {...keyboardButton({ label: `${t('date_and_time', 'Date and time')}: ${date.format(isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm')}` })}>{/* OURS (2026-12-21): the date is a Tab stop that Space or Enter opens; the picker below stays outside it */}
+      <div className="flex gap-[8px] items-center min-w-0" {...keyboardButton({ label: `${t('date_and_time', 'Date and time')}: ${date.format(calendarFormats(isUSCitizen()).dateTime)}` })}>{/* OURS (2026-12-21): the date is a Tab stop that Space or Enter opens; the picker below stays outside it. OURS (2026-12-24): DD/MM order on either clock */}
       <div className="cursor-pointer">
         <CalendarIcon />
       </div>
       <div className="cursor-pointer mobile:hidden">
-        {date.format(isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm')}
+        {date.format(calendarFormats(isUSCitizen()).dateTime)}{/* OURS (2026-12-24): DD/MM order on either clock */}
       </div>
       <div className="cursor-pointer hidden mobile:block truncate">
-        {date.format(isUSCitizen() ? 'MMM D, h:mm A' : 'D MMM, HH:mm')}
+        {date.format(calendarFormats(isUSCitizen()).shortDateTime)}{/* OURS (2026-12-24): day before month on either clock */}
       </div>
       </div>{/* OURS (2026-12-21): end of the date's Tab stop */}
       {open && (

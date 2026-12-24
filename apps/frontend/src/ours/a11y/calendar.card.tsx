@@ -10,6 +10,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
+import { calendarFormats } from '@gitroom/frontend/ours/locale/locale';
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice';
 
 // enough words to tell two posts apart, short enough to listen to
@@ -62,7 +63,7 @@ export const PhoneMonthPostName: FC<{
   }
   const us = isUSCitizen();
   const excerpt = postExcerpt(post.content) || t('no_content', 'no content');
-  const day = date.format(us ? 'dddd, MMMM D' : 'dddd D MMMM');
+  const day = date.format(calendarFormats(us).dayAndMonth); // the region's date order on either clock (QA R28-001)
   const time = fromUtc(post.publishDate).format(us ? 'hh:mm A' : 'HH:mm');
   return (
     // hidden where the card's own text shows (desktop), read but not drawn
