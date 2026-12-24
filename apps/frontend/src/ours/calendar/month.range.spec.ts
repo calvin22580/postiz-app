@@ -23,6 +23,15 @@ describe('calendarFetchRange', () => {
     });
   });
 
+  // second review: a startDate given as an instant is read as MonthView
+  // reads it, in the user's time zone (London by default)
+  it('reads an instant in the user\'s time zone, as MonthView does', () => {
+    expect(month('2027-01-01T00:30:00Z', '2027-01-31')).toEqual({
+      startDate: '2026-12-28',
+      endDate: '2027-02-07',
+    });
+  });
+
   it('includes the January days shown under December', () => {
     // 1 December 2026 is a Tuesday; the sixth row ends on Sunday 10 January
     expect(month('2026-12-01', '2026-12-31')).toEqual({

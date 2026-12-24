@@ -6,18 +6,15 @@
 // MonthView does it: from the Monday on or before the 1st, 42 days. Day, Week
 // and List keep upstream's range. The calendar's own startDate and endDate
 // (the URL, the title, moving between months) stay the month itself.
-import dayjs from 'dayjs';
-import isoWeek from 'dayjs/plugin/isoWeek';
-import utc from 'dayjs/plugin/utc';
-
-dayjs.extend(isoWeek);
-dayjs.extend(utc);
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 
 export const MONTH_GRID_DAYS = 42;
 
-// Dates are calendar days (YYYY-MM-DD) in and out. The arithmetic runs on UTC
-// days so neither the machine's nor the user's time zone, nor a clock change,
-// can shift a day; the caller turns them into instants in the user's zone.
+// Dates are calendar days (YYYY-MM-DD) out. The month is read with upstream's
+// newDayjs, in the user's time zone, exactly as MonthView reads it (so a
+// startDate given as an instant picks the same month), and the grid's first
+// day is found with day(), which needs no plugin: this file extends nothing,
+// so it can't change the order upstream's dayjs plugins are set up in.
 export function calendarFetchRange(filters: {
   display: string;
   startDate: string;
@@ -26,8 +23,9 @@ export function calendarFetchRange(filters: {
   if (filters.display !== 'month') {
     return { startDate: filters.startDate, endDate: filters.endDate };
   }
-  const first = dayjs.utc(filters.startDate).startOf('month');
-  const gridStart = first.subtract(first.isoWeekday() - 1, 'day');
+  const first = newDayjs(filters.startDate).startOf('month');
+  // day() is 0 on Sunday; the grid starts on the Monday on or before the 1st
+  const gridStart = first.subtract((first.day() + 6) % 7, 'day');
   return {
     startDate: gridStart.format('YYYY-MM-DD'),
     endDate: gridStart.add(MONTH_GRID_DAYS - 1, 'day').format('YYYY-MM-DD'),
