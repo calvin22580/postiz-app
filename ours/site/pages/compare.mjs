@@ -216,7 +216,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       ${steps(esc, [
         ['Find your renewal date', 'If you paid for a year, look up when it ends and whether you’d get anything back. Set a reminder a week before.'],
         ['Copy out what’s waiting', 'Don’t expect scheduled posts to move with you. Save the words, pictures and times, and any statistics you want to keep.'],
-        ['Run one week in the new tool', 'Connect one account and schedule a few posts there. Once they’ve gone out properly, clear the old queue so nothing is posted twice.'],
+        ['Run one week in the new tool', 'Connect one account and schedule a few posts there. Take the same posts out of the old queue first, so nothing is posted twice. Once those have gone out properly, move the rest across, and take each post out of the old queue as you move it.'],
       ])}
     </div>
   </section>
