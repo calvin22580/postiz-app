@@ -7,6 +7,7 @@ import { FC, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -312,6 +313,7 @@ const SwitchedOff: FC<{ lessons: LearnedLesson[] }> = ({ lessons }) => {
 };
 
 const Lessons: FC<{ data: BrandMemoryOverview }> = ({ data }) => {
+  const { handsOffMonth } = useVariables();
   const groups = FOLDERS.map((f) => ({ ...f, lessons: data.lessons.filter((l) => l.folder === f.key) })).filter(
     (g) => g.lessons.length
   );
@@ -320,11 +322,12 @@ const Lessons: FC<{ data: BrandMemoryOverview }> = ({ data }) => {
       <Card testId="memory-empty">
         <h2 className="text-[17px] font-[600]">Nothing learned yet</h2>
         <p className="text-[15px] leading-[1.6]">
-          As you approve, change and turn down your weekly posts, we notice what you like and note it here. When you
-          do the same thing twice, it becomes a lesson we use in your next posts.
+          As you approve, change and turn down {handsOffMonth ? 'the posts we write' : 'your weekly posts'}, we notice
+          what you like and note it here. When you do the same thing twice, it becomes a lesson we use in your next
+          posts.
         </p>
-        <Link href="/captions" className="text-[15px] underline w-fit">
-          Go to your weekly posts
+        <Link href={handsOffMonth ? '/month' : '/captions'} className="text-[15px] underline w-fit">
+          {handsOffMonth ? 'Go to your month' : 'Go to your weekly posts'}
         </Link>
       </Card>
     );
