@@ -179,6 +179,19 @@ describe('the saved plan after a move', () => {
     expect(held.row.paidPlanId).toBe('pro_month');
   });
 
+  it('still knows it after Autumn has listed no plan for a moment', async () => {
+    const { held, repository } = table({ ...row, planId: 'team_month', movedAt: at(now - day), paidPlanId: 'standard' });
+    const team = planState(customer([sub('team_month', { started_at: now - day, current_period_end: now + 5 * day })]) as never, now);
+    await repository.save(org, planState(customer([]) as never, now), at(now));
+    expect(held.row).toMatchObject({ planId: null, status: 'none', paidPlanId: 'standard' });
+    await repository.save(org, team, at(now + 60_000));
+    expect(held.row).toMatchObject({ planId: 'team_month', paidPlanId: 'standard' });
+    // not for a new plan after this one has really ended
+    await repository.save(org, planState(customer([]) as never, now), at(now + 6 * day));
+    await repository.save(org, planState(customer([sub('pro_month', { started_at: now + 7 * day, current_period_end: now + 37 * day })]) as never, now), at(now + 7 * day));
+    expect(held.row).toMatchObject({ planId: 'pro_month', paidPlanId: 'pro_month' });
+  });
+
   it('never lets a refund already asked for be asked again after a move', async () => {
     const { held, repository } = table({ ...row, refundAskedAt: at(now - day) });
     await repository.save(org, planState(customer([sub('team_month', { started_at: now })]) as never, now), at(now));
@@ -342,6 +355,10 @@ describe('what a business is told', () => {
     expect(renewed.mail?.subject).toBe('You can cancel Kanosena Team for a full refund until 03/01/2027');
     expect(renewed.mail?.lines[0]).toBe('Your Team plan has renewed for another year, which started on 20/12/2026.');
     expect(renewed.mail?.lines.join(' ')).toContain('we refund your £374 payment in full');
+    // its payment failed at first: the 14 days are from then, the year isn't
+    const late = paidNotice({ ...year, status: 'past_due', paidFrom: at(now) }, year, at(now + 10 * day))!;
+    expect(late.mail?.subject).toContain('until 13/01/2027');
+    expect(late.mail?.lines[0]).toBe('Your Team plan has renewed for another year, which started on 20/12/2026.');
     const moved = paidNotice(plan({ periodEnd: at(now) }), year, at(now + 60_000))!;
     expect(moved.mail?.lines[0]).toBe('You now pay for Team by the year, and your first year started on 20/12/2026.');
     // from one plan to another, both paid by the year
@@ -503,6 +520,33 @@ describe('moving', () => {
     expect(await refused(setup([sub('standard')]).subscription.stay(org, true))).toContain('haven’t asked to move');
   });
 
+  it('tells them they stay when the move is gone but the change that took it back failed', async () => {
+    const team = sub('team_month', { canceled_at: now });
+    // the answer to "action" is lost. gone: Autumn had already taken the move back
+    const failing = (action: string, gone: boolean) => {
+      const made = setup([team, booked('standard')]);
+      const answer = request.getMockImplementation()!;
+      let after = false;
+      request.mockImplementation(async (url, options) => {
+        if (JSON.parse(String(options?.body)).cancel_action === action) {
+          after = true;
+          throw new Error('timeout');
+        }
+        return after && gone && String(url).endsWith('customers.get') ? new Response(JSON.stringify(customer([sub('team_month')]))) : answer(url, options);
+      });
+      return made;
+    };
+    const kept = failing('uncancel', true);
+    expect(await kept.subscription.stay(org, true)).toMatchObject({ planName: 'Team', next: null });
+    expect(kept.notices.stayed).toHaveBeenCalledTimes(1);
+    const cancelling = failing('cancel_end_of_cycle', true);
+    await expect(cancelling.subscription.cancel(org, true)).rejects.toBeTruthy();
+    expect(cancelling.notices.stayed).toHaveBeenCalledTimes(1);
+    const booking = failing('uncancel', false);
+    await expect(booking.subscription.stay(org, true)).rejects.toBeTruthy();
+    expect(booking.notices.stayed).not.toHaveBeenCalled();
+  });
+
   it('starts the plan that was chosen, and shows the terms of each', async () => {
     const { subscription } = setup([], { row: { planId: null, status: 'none', planStartedAt: null, paidFrom: null } });
     const view = await subscription.overview(org, true);
@@ -551,6 +595,14 @@ describe('moving', () => {
     const undone = setup(subs, options);
     undone.repository.refundedInvoices.mockResolvedValue(['in_up']);
     expect(await undone.subscription.overview(org, true)).toMatchObject({ refundMinor: 27800 });
+
+    // support has given it all back already
+    const settled = setup(subs, options);
+    settled.repository.refundedInvoices.mockResolvedValue(['in_up', 'in_year']);
+    expect(await settled.subscription.overview(org, true)).toMatchObject({ refundUntil: null, refundMinor: null });
+    expect(await refused(settled.subscription.refund(org, true))).toContain('already a refund');
+    expect(settled.plans.noteReview).not.toHaveBeenCalled();
+    expect(settled.repository.askRefund).not.toHaveBeenCalled();
 
     // Autumn away: no sum we can't be sure of
     const away = setup(subs, options);

@@ -293,7 +293,8 @@ they can and always within 14 days:
 2. Ends the plan there (next section), so they can start again if they want to.
 3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
 
-It isn't offered while a `refund` or `dispute` entry from this plan is open. The days and the request are kept until another plan starts, so a moment
+It isn't offered while a `refund` or `dispute` entry from this plan is open, or once
+every payment it would cover has been refunded in full. The days and the request are kept until another plan starts, so a moment
 when Autumn lists no plan can't open a second 14 days.
 
 If a week goes by with no full refund recorded and the entry still open, support

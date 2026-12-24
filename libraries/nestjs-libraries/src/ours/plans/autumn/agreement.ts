@@ -74,17 +74,19 @@ export const planPage = () => appPage('/plan');
 // payment after a free trial (section 266). By email the same day, with
 // nothing else in it.
 // OURS (2026-12-24): and those that start with each payment for a year.
-// after: what has just ended, a free trial, a year, or another plan.
+// after: what has just ended, a free trial, a year, or another plan. began: when
+// the year did, if its payment came later.
 export function refundNotice(
-  { paidFrom, currency, offer = STANDARD_OFFER, after = 'trial' }: { paidFrom: Date; currency: string; offer?: Offer; after?: 'trial' | 'year' | 'move' }
+  { paidFrom, currency, offer = STANDARD_OFFER, after = 'trial', began = paidFrom }:
+    { paidFrom: Date; currency: string; offer?: Offer; after?: 'trial' | 'year' | 'move'; began?: Date }
 ) {
   const until = planDate(refundEnds(paidFrom));
   const { name } = offer.plan;
   return {
     subject: `You can cancel ${brandName()} ${name} for a full refund until ${until}`,
     lines: [
-      after === 'year' ? `Your ${name} plan has renewed for another year, which started on ${planDate(paidFrom)}.`
-        : after === 'move' ? `You now pay for ${name} by the year, and your first year started on ${planDate(paidFrom)}.`
+      after === 'year' ? `Your ${name} plan has renewed for another year, which started on ${planDate(began)}.`
+        : after === 'move' ? `You now pay for ${name} by the year, and your first year started on ${planDate(began)}.`
         : `Your free trial has ended and the first ${offer.interval} of your ${name} plan has started.`,
       `You have ${REFUND_DAYS} days to change your mind, from ${planDate(paidFrom)} to the end of ${until}. You can cancel for any reason, and it costs you nothing.`,
       `To cancel, choose “Cancel for a full refund” on Plan and usage, or email ${COMPANY.contactEmail} and tell us you’re cancelling.`,

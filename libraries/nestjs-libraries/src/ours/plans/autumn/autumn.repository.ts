@@ -154,9 +154,13 @@ export const withTrialEnd = <Plan extends PlanMoment>(
 };
 // OURS (2026-12-24): the plan the period they are in was paid for in full. A
 // move up in it pays only the difference, so this stays until the next period.
-const paidPlan = (plan: AutumnPlanState, row: PlanRow) =>
-  plan.planId && row.planId && samePlan(plan, row) && plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER
-    ? row.paidPlanId ?? row.planId : plan.planId;
+// Also while Autumn lists no plan for a moment, and when the same one is back.
+const paidPlan = (plan: AutumnPlanState, row: PlanRow) => {
+  const paid = row.paidPlanId ?? row.planId ?? null;
+  if (!plan.planId) return paid;
+  const samePeriod = !row.planId || (plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER);
+  return samePlan(plan, row) && samePeriod ? paid ?? plan.planId : plan.planId;
+};
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const same = samePlan(plan, row);
   const reminderFrom = same?.reminderFrom ??

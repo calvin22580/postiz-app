@@ -206,6 +206,7 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   const offer = offerOf(plan.planId);
   const { name } = offer.plan;
   // a move that was booked for the day this year began
+  const began = plan.periodEnd && offer.interval === 'year' ? dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate() : paidFrom;
   const moved = plan.movedAt && plan.periodEnd && +plan.movedAt > +dayjs.utc(plan.periodEnd).subtract(1, 'year').subtract(1, 'day');
   const after = !later ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
   return {
@@ -217,7 +218,7 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
     ],
     action: 'Your payments are on Plan and usage:',
     email: true,
-    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase(), offer, after }),
+    mail: refundNotice({ paidFrom, currency: (plan.currency || 'gbp').toUpperCase(), offer, after, began }),
   };
 }
 
