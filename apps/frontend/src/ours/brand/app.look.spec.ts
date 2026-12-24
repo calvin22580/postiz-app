@@ -11,10 +11,12 @@ const read = (path: string) => readFileSync(join(__dirname, '../../', path), 'ut
 const selector = (name: string) => '.' + name.replace(/[[\]:.#/]/g, '\\$&');
 
 const hooks: Record<string, string[]> = {
-  'components/new-layout/layout.component.tsx': ['id="left-menu"'],
+  'components/new-layout/layout.component.tsx': ['id="left-menu"', 'blurMe'],
+  'components/new-layout/menu-item.tsx': ['truncate'],
   'components/launches/calendar.tsx': [
     'k-card', 'grid-rows-[62px_auto]', 'repeated-strip', 'bg-newColColor', 'min-h-[40px]', 'line-clamp-1',
-    'ring-green-500', 'ring-red-500', 'bg-green-500', 'bg-red-500', 'text-shadow-tags', 'text-red-500',
+    'ring-green-500', 'ring-red-500', 'bg-green-500', 'bg-red-500', 'px-[5px] bg-btnPrimary', 'text-shadow-tags', 'text-red-500',
+    'bg-newTableHeader', 'bg-newTableTextFocused text-black', 'whitespace-nowrap',
   ],
   'components/launches/new.post.tsx': ['pt-[12px] pb-[14px]', 'text-start'],
   'components/launches/add.provider.component.tsx': ['pt-[12px] pb-[14px]', 'text-start'],

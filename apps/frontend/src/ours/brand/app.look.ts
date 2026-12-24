@@ -10,6 +10,10 @@
 // Upstream's own breakpoints (tailwind.config.cjs: mobile, tablet).
 const WIDE = '@media (min-width: 1026px)';
 const PHONE = '@media (max-width: 1025px)';
+const TABLET = '@media (max-width: 1300px)';
+// A mouse and no touch screen: only here can something appear under the pointer
+// without a tap landing on it.
+const MOUSE = '@media (hover: hover) and (not (any-pointer: coarse))';
 
 const LINE = 'var(--new-table-border)';
 const PANEL = 'var(--new-bgColorInner)';
@@ -32,8 +36,8 @@ const controls = `
 button.pt-\\[12px\\].pb-\\[14px\\] { border-radius: 10px; font-weight: 600; padding-block: 0; }
 button.pt-\\[12px\\].pb-\\[14px\\] > .text-start { flex: none; }`;
 
-// Month and week: a slim row of day names, and days gone by in a flat tint
-// instead of stripes.
+// Month: a slim row of day names. Everywhere: hours and days gone by in a flat
+// tint instead of stripes.
 const calendar = `
 ${WIDE} {
   .grid-rows-\\[62px_auto\\] { grid-template-rows: 40px auto; }
@@ -42,9 +46,12 @@ ${WIDE} {
 .repeated-strip { background: var(--new-big-strips); border-radius: 8px; }
 html:root .light .bg-newTableTextFocused.text-black { color: #fff; }`;
 
-// A post: one quiet card. Its actions wait along the bottom until the pointer or
-// the keyboard is on it, a tag keeps its coloured header, and what happened to
+// A post: one quiet card. A tag keeps its coloured header, and what happened to
 // the post is a small mark on the channel's picture instead of a thick outline.
+// Without a tag, the actions wait along the bottom until the mouse or the
+// keyboard is on the card. On a touch screen they keep upstream's place in the
+// header, in a pale tint, so a tap on the post's text always opens the post. The
+// header is also there while the card says "Saving…" or "Deleting…".
 const ACTIONS = '.k-card > .bg-btnPrimary:not([style]):not([role="status"])';
 const BODY = '.k-card > .bg-newColColor';
 // The time beside the picture, then up to two lines of the post.
@@ -58,21 +65,29 @@ const card = `
 .k-card.ring-green-500 { box-shadow: none; }
 .k-card.ring-red-500 { border-color: #ef4444; box-shadow: 0 0 0 1px #ef4444; }
 ${BODY} { background: none; }
-.k-card > .bg-green-500, .k-card > .bg-red-500 { top: 3px; inset-inline-start: 3px; width: 14px; height: 14px; font-size: 9px; box-shadow: 0 0 0 1.5px ${PANEL}; }
-.k-card:has(> .bg-btnPrimary[style]) > :is(.bg-green-500, .bg-red-500) { top: 27px; }
-.k-card > .bg-btnPrimary[style] { border-radius: 9px 9px 0 0; }
-${ACTIONS} { position: absolute; inset: auto 0 0; z-index: 17; border-radius: 0 0 9px 9px; opacity: 0; pointer-events: none; transition: opacity .15s; }
-${ACTIONS}:is(.k-card:hover > *, .k-card:has(:focus-visible) > *) { opacity: 1; }
-.k-card .text-shadow-tags { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
-${ACTIONS} > * { pointer-events: auto; }
+.k-card > :is(.bg-green-500, .bg-red-500) { top: 27px; inset-inline-start: 3px; width: 14px; height: 14px; font-size: 9px; box-shadow: 0 0 0 1.5px ${PANEL}; }
+.k-card > .bg-btnPrimary { border-radius: 9px 9px 0 0; }
+.k-card .text-shadow-tags { text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px rgba(0, 0, 0, .7); }
 ${ACTIONS} > .text-red-500 { color: #FFD0D6; }
+${ACTIONS}:not(.k-card:hover > *, .k-card:has(:focus-visible) > *) { background: var(--new-col-color); }
 .k-card-day > .bg-newColColor { align-items: center; }
 .k-card-day .min-h-\\[40px\\] { justify-content: center; }
 .k-card-day .line-clamp-1 { position: static; }
-.k-card-day > .bg-btnPrimary:not([style]):not([role="status"]) { inset: 0 60px 0 auto; margin-block: auto; width: auto; height: 28px; max-height: none; padding-inline: 10px; border-radius: 8px; }
+${MOUSE} {
+  .k-card:not(:has(> .bg-btnPrimary:is([style], [role="status"]))) > :is(.bg-green-500, .bg-red-500) { top: 3px; }
+  ${ACTIONS} { position: absolute; inset: auto 0 0; z-index: 17; border-radius: 0 0 9px 9px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  ${ACTIONS}:is(.k-card:hover > *, .k-card:has(:focus-visible) > *) { opacity: 1; }
+  ${ACTIONS} > * { pointer-events: auto; }
+  .k-card-day > .bg-btnPrimary:not([style]):not([role="status"]) { inset-block: 0; inset-inline: auto 76px; margin-block: auto; width: auto; height: 28px; max-height: none; padding-inline: 10px; border-radius: 8px; }
+  .k-card > [role="status"] ~ .bg-btnPrimary:not([style]) { position: static; width: 100%; height: 24px; margin: 0; }
+}
 ${stacked('.k-card-week')}
 ${WIDE} {
 ${stacked('.k-card-month')}
+}
+${TABLET} {
+  .k-card:not(.k-card-day) > .bg-newColColor { column-gap: 4px; }
+  .k-card:not(.k-card-day) > .bg-newColColor > .whitespace-nowrap:last-child { font-size: 11px; letter-spacing: -.02em; }
 }
 ${PHONE} {
   .k-card-month { border-color: transparent; background: none; }

@@ -834,13 +834,13 @@ export const CalendarColumn: FC<{
       return posts.filter((post) => {
         const time = postDates.get(post).valueOf();
         return time >= start && time < end;
-      });
+      }).sort((a, b) => +postDates.get(a) - +postDates.get(b)); // OURS (2026-12-24): earliest first, now that cards show the time
     }
     const format = display === 'day' ? 'YYYY-MM-DD HH:mm' : 'DD/MM/YYYY';
     const cell = getDate.format(format);
     return posts.filter(
       (post) => postDates.get(post).format(format) === cell
-    );
+    ).sort((a, b) => +postDates.get(a) - +postDates.get(b)); // OURS (2026-12-24): earliest first
   }, [posts, postDates, display, getDate]);
   const [showAll, setShowAll] = useState(false);
   const showAllFunc = useCallback(() => {
