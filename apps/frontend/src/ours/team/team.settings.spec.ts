@@ -53,6 +53,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
 }));
 
 import { SettingsPopup } from '@gitroom/frontend/components/layout/settings.component';
+import { OursIfManagesChannels } from '@gitroom/frontend/ours/team/team.invites';
 import { OursInviteMember } from '@gitroom/frontend/ours/team/team.invite.form';
 import { UserContext } from '@gitroom/frontend/components/layout/user.context';
 
@@ -207,7 +208,7 @@ it('invites by email only, and lets only the owner choose Admin', async () => {
   expect(screen.queryByRole('option', { name: 'Admin' })).toBeNull();
   cleanup();
   form('SUPERADMIN');
-  expect(screen.getByText(/connect or remove channels/)).toBeTruthy();
+  expect(screen.getByText(/Can’t delete a channel/)).toBeTruthy();
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ADMIN' } });
   expect(await screen.findByText(/invite or remove users/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
@@ -224,4 +225,12 @@ it('invites by email only, and lets only the owner choose Admin', async () => {
   await waitFor(() => expect(server.asked.filter((r) => r === 'POST /ours/team-invites')).toHaveLength(2));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(modals.closeAll).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['USER', true, false], ['ADMIN', true, true], ['SUPERADMIN', true, true], ['USER', false, true],
+])('offers turning off and deleting a channel to %s with the setting %s: %s', (role, teamInvites, offered) => {
+  render(h(VariableContextComponent, { isGeneral: true, teamInvites } as any,
+    h(UserContext.Provider, { value: { role, orgId: 'o1' } as any, children: h(OursIfManagesChannels, null, 'Delete') })));
+  expect(!!screen.queryByText('Delete')).toBe(offered);
 });

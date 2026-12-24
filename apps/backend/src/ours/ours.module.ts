@@ -32,6 +32,7 @@ import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
+import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
 import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
 import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
 import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
@@ -213,6 +214,12 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: TeamInvitesGuard,
+    },
+    // OURS (2026-12-24): turning off and deleting channels is for the owner and
+    // admins while team members are on
+    {
+      provide: APP_GUARD,
+      useClass: TeamRolesGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

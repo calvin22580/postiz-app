@@ -22,10 +22,10 @@ import { useTeam, useTeamInvites, WaitingInvite } from '@gitroom/frontend/ours/t
 
 type Role = 'USER' | 'ADMIN';
 
-// what each role may do (Sections.ADMIN in permissions.service.ts, and who
-// may invite or remove whom)
+// what each role may do (Sections.ADMIN in permissions.service.ts,
+// team.roles.guard.ts, and who may invite or remove whom)
 const MAY: Record<Role, string> = {
-  USER: 'Can plan, approve and schedule posts, and connect or remove channels. Can’t change the plan or manage the team.',
+  USER: 'Can plan, approve and schedule posts, and connect channels. Can’t delete a channel, change the plan or manage the team.',
   ADMIN: 'Can do everything a user can, change the plan and billing, and invite or remove users.',
 };
 

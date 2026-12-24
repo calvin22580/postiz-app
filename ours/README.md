@@ -277,6 +277,14 @@ How an invitation works:
   counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business.
 - The person who sent it gets an email when someone joins.
 
+What a member may do, on top of upstream's own rules, while the setting is on:
+
+- Only the owner and admins turn a channel off or on, or delete it
+  (`TeamRolesGuard`, `apps/backend/src/ours/team.roles.guard.ts`). A user can
+  still connect one.
+- Only the owner sees the business's API key. A business that had admins before
+  the setting was on should renew its key (`POST /user/api-key/rotate`).
+
 When a business moves to a plan without team members, a check every minute
 pauses (`disabled`) the people who joined by invitation, and brings them back
 when the plan has them again. The owner, and anyone who was in the business

@@ -71,3 +71,11 @@ export const useTeamsShown = () => {
 
 export const OursIfTeamInvites: FC<{ children: ReactNode }> = ({ children }) =>
   useTeamInvites(true).data?.included ? <>{children}</> : null;
+
+// Turning a channel off or on, and deleting it, are for the owner and admins
+// while team members are on (apps/backend/src/ours/team.roles.guard.ts).
+export const OursIfManagesChannels: FC<{ children: ReactNode }> = ({ children }) => {
+  const { teamInvites } = useVariables();
+  const user = useUser();
+  return teamInvites && user?.role === 'USER' ? null : <>{children}</>;
+};

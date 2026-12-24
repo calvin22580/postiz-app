@@ -11,8 +11,10 @@ import { PrismaClient, Role } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
 
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
+import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { InviteGone, TeamInviteRepository } from './team.invite.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -251,6 +253,18 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     expect(await joining).toBeInstanceOf(InviteGone);
     expect(await membership(late.userId)).toEqual([]);
     expect((await repository.waiting(org)).some((row) => row.id === late.again.id)).toBe(true);
+  });
+
+  it('gives the API key to the owner alone, and never with another setting', async () => {
+    const organisations = new OrganizationRepository({ model: db } as never, { model: db } as never, { model: db } as never, { model: db } as never);
+    const service = new OrganizationService(organisations, {} as never);
+    const sees = (role: Role) => service.canSeeApiKey(org, false, role);
+    vi.stubEnv('OURS_TEAM_INVITES', 'true');
+    expect([await sees('SUPERADMIN'), await sees('ADMIN'), await sees('USER')]).toEqual([true, false, false]);
+    vi.stubEnv('OURS_TEAM_INVITES', '');
+    expect([await sees('SUPERADMIN'), await sees('ADMIN'), await sees('USER')]).toEqual([true, true, false]);
+    vi.unstubAllEnvs();
+    expect(await service.updateShortlinkPreference(org, 'NO')).toEqual({ shortlink: 'NO' });
   });
 
   it('forgets an unanswered invitation, never who joined', async () => {

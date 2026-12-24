@@ -753,6 +753,7 @@ export class OrganizationRepository {
       data: {
         shortlink,
       },
+      select: { shortlink: true }, // OURS (2026-12-24): answer with the choice only
     });
   }
 }

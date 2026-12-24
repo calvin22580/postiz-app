@@ -205,7 +205,7 @@ export function JoinTeam() {
         You’ve been invited to help with {data.business} on {brand.name}, as {data.role === 'ADMIN' ? 'an admin' : 'a user'}.{' '}
         {data.role === 'ADMIN'
           ? 'You’ll be able to schedule posts, manage its channels and team, and change its plan.'
-          : 'You’ll be able to schedule posts and manage its channels.'}
+          : 'You’ll be able to schedule posts and connect channels.'}
       </p>
       <p>
         {data.hasAccount
