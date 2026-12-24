@@ -80,10 +80,10 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     takeOffCalendar: vi.fn(async (..._: any[]) => true),
     getGraphic: vi.fn(async (_org: string, _id: string, _still: boolean) => ({ image: Buffer.from('mp4'), mime: 'video/mp4' })),
   };
-  const usages = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
+  const usages = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null), spentUsd: vi.fn(async (..._: any[]) => 0) };
   const channels = { getIntegrationsList: vi.fn(async (): Promise<any[]> => []) };
   const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
-  const plans = { assertCanWriteMonth: vi.fn(async () => undefined) };
+  const plans = { assertCanWriteMonth: vi.fn(async () => undefined), current: vi.fn(async () => ({ status: 'active' })) };
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
   const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   const service = new MonthService(
@@ -111,7 +111,7 @@ describe('starting a month', () => {
   it('says it is off, and starts nothing, until it is switched on', async () => {
     vi.stubEnv('OURS_MONTH', undefined);
     const { service, repo } = makeService();
-    expect(await service.getMonth('org-1')).toEqual({ enabled: false, organizationId: 'org-1', month: null, others: [], next: null, usesTemplates: false });
+    expect(await service.getMonth('org-1')).toEqual({ enabled: false, organizationId: 'org-1', month: null, others: [], next: null, usesTemplates: false, afterTrial: false });
     await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 404 });
     expect(repo.getMonths).not.toHaveBeenCalled();
   });
@@ -195,6 +195,46 @@ describe('starting a month', () => {
     expect((await service.getMonth('org-1')).next).toMatchObject({ start: '2027-01-18', canWrite: false });
     vi.setSystemTime(new Date('2027-01-13T10:00:00Z'));
     expect((await service.getMonth('org-1')).next).toMatchObject({ start: '2027-01-18', canWrite: true });
+  });
+
+  it('waits for the paid plan in a free trial, unless trials come with a month', async () => {
+    const { service, repo, plans } = makeService();
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    expect((await service.getMonth('org-1')).afterTrial).toBe(false);
+    plans.current.mockResolvedValue({ status: 'trial' });
+    expect((await service.getMonth('org-1')).afterTrial).toBe(true);
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 403, message: expect.stringContaining('once your free trial has become a paid plan') });
+    expect(repo.claimMonth).not.toHaveBeenCalled();
+    vi.stubEnv('OURS_MONTH_IN_TRIAL', 'true');
+    expect((await service.getMonth('org-1')).afterTrial).toBe(false);
+    await service.startWriting('org-1', 'org-1');
+    expect(repo.claimMonth).toHaveBeenCalledOnce();
+  });
+
+  it('starts nothing that could take one customer over their spending limit', async () => {
+    const { service, repo, usages } = makeService();
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    // a month may cost 3, and four weeks 8
+    usages.spentUsd.mockResolvedValue(5.01);
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 403, message: expect.stringContaining('get in touch') });
+    expect(repo.claimMonth).not.toHaveBeenCalled();
+    expect(usages.spentUsd).toHaveBeenCalledWith('org-1', ['month', 'month-check'], new Date('2026-12-09T10:00:00Z'));
+    usages.spentUsd.mockResolvedValue(5);
+    await service.startWriting('org-1', 'org-1');
+    expect(repo.claimMonth).toHaveBeenCalledOnce();
+    vi.stubEnv('OURS_MONTH_CUSTOMER_MAX_USD', '4');
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 403 });
+
+    // a piece of news needs less room
+    vi.stubEnv('OURS_MONTH_CUSTOMER_MAX_USD', undefined);
+    const told = makeService([row({ monthStart: '2027-01-04' })]);
+    vi.spyOn(told.service, 'runNews').mockResolvedValue(undefined);
+    told.usages.spentUsd.mockResolvedValue(7.5);
+    await expect(told.service.addNews('org-1', 'org-1', 'm1', 'We’re closed on Thursday')).rejects.toMatchObject({ status: 403 });
+    expect(told.repo.startNews).not.toHaveBeenCalled();
+    told.usages.spentUsd.mockResolvedValue(6);
+    await told.service.addNews('org-1', 'org-1', 'm1', 'We’re closed on Thursday');
+    expect(told.repo.startNews).toHaveBeenCalledOnce();
   });
 
   it('keeps showing the month the owner has when the next one fails', async () => {

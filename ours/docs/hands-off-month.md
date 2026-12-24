@@ -9,7 +9,7 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 | Part | File | What it does |
 | --- | --- | --- |
 | Tables | `OursMonth`, and `monthIdea` on `OursCaptionDraft` | One row for each month: its status, its plan (ideas, cards, scenes, drawings, what is held back), what the Checker still doubts and what the owner has told us since (`news`). Its posts are ordinary caption drafts, so editing, turning down, limits, approval and erasure are the ones the weekly posts already have |
-| Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends. One that fails leaves this month on the screen, and three failed goes in a week stop there. A plan with a fair-use AI limit stops at that limit |
+| Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends. One that fails leaves this month on the screen, and three failed goes in a week stop there. A plan with a fair-use AI limit stops at that limit, and every customer at a limit of their own ("What it can cost") |
 | Pictures and videos | `ours/month/month.media.service.ts` | Draws a post's card when it is looked at. A video is made the first time it is played or approved, one at a time, and kept for the idea's other channels. A request waits 40 seconds at most: the video goes on being made, and the screen asks again |
 | Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `POST /ours/month/news`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
 | Screen | `apps/frontend/src/ours/month/` | "Your month" (`/month`), on the parts the weekly posts' screen shares (`useReview`, `ApproveAll`, `CaptionCard`) |
@@ -22,6 +22,9 @@ What the owner sees, in this order: the whole month at a glance; "Anything happe
 - "It looks right" is about the words the owner saw: the card shows the channel's own wording that was in doubt. If they change, it asks again. The idea stays where it is until the page is next opened, so nothing moves while somebody reads or types.
 - "Approve the month" confirms the channels first, then approves one post at a time, each at the version on the screen. A post's picture or video is made before the post counts as approved, so a restart meanwhile leaves it waiting. The page has to stay open meanwhile. A post with a video that nobody has played yet takes 15 to 20 seconds.
 - A plan's limit on scheduled posts still counts. A free trial with fewer posts than the month has gets as far as it can, and the bar says how many are left and why.
+- In a free trial the screen says what a month is, and that the first one is written once the trial has become a paid plan. `OURS_MONTH_IN_TRIAL=true` gives trials one too. A month can't be written more than ten days before the last one ends, so a 14-day trial gets one.
+- Approving needs somewhere for the posts to go. While real channels are off (`OURS_REAL_CHANNEL_POSTS`), the bar says the posts can't be scheduled from here yet, rather than asking for channels the owner may have connected already.
+- A plan without photo touch-ups shows the owner's photos and nothing about touch-ups.
 
 - Turning an idea down, and saying why, counts once towards what the brand memory learns, however many channels it was for.
 - "What worked" leaves a month's own pictures out of the comparison of graphic layouts.
@@ -199,12 +202,15 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 
 Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost, and is asked again when the money left can pay for it. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
 
+One customer has a limit too, because the £29 plan has no AI limit of its own: `OURS_MONTH_CUSTOMER_MAX_USD`, $8 in any 28 days, counted from the usage log (`month` and `month-check`). A month starts only when a whole month's budget still fits, and a piece of news only when its dollar does, so what is written can't pass it. A good month costs about $2 and a piece of news about 8 cents, so two months written close together, with all twelve pieces of news each, come to about $6. Over the limit the owner is asked to get in touch, and the log has a warning.
+
 Looking at the owner's photos comes on top of that limit, as `photo-read`: under half a penny each (measured), once for each version, and at most 24 photos.
 
 Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model that writes looks at how they came out. On the first paid month's 27 drawings (23/12/2026) Sonnet's looked as good as Opus 5.6's side by side, for $0.19 against $0.59 of drawing. Our reader turned all of Haiku 5.5's away, before it took attributes in single quotes, so Haiku hasn't had a fair try.
 
 ## Before it can be switched on
 
+- `OURS_REAL_CHANNEL_POSTS=true` goes on with it, or nobody can approve a month onto a real channel.
 - The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 20-second video took about 350 MB for ffmpeg and up to 160 MB for Node on 23/12/2026. On one processor a 20-second video took 12 seconds with words only, and 24 with five of the owner's photos. Make one at a time.
 - Say in the privacy policy that owners' photos go to Anthropic to be described, before both this and photos are on.
 - The Standard plan has no photo touch-up allowance yet, and "Your photos" needs one (see "Photo touch-ups" in `ours/README.md`).

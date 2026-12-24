@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   month: vi.fn(),
   channels: vi.fn(),
   adding: (_adding: boolean): void => undefined,
+  features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
 
@@ -34,6 +35,10 @@ vi.mock('@gitroom/frontend/ours/month/month.hooks', async (importOriginal) => ({
 vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@gitroom/frontend/ours/profile/business.profile.hooks')>()),
   useBusinessProfile: () => mocks.profile(),
+}));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@gitroom/frontend/ours/plans/plans.hooks')>()),
+  usePlanFeatures: () => mocks.features(),
 }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
   BRAND_KIT_KEY: 'ours-brand-kit',
@@ -130,7 +135,7 @@ const TWO: MonthResponse['next']['channels'] = { connected: ['facebook', 'instag
 const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, channels: TWO, ...over });
 const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Record<string, unknown> = {}) => {
   const hooks = {
-    data: { enabled: true, organizationId: ORG, month, others: [], next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
+    data: { enabled: true, organizationId: ORG, month, others: [], next: next('2027-01-04', '2026-12-20'), usesTemplates: false, afterTrial: false, ...over },
     error: undefined, isLoading: false, isValidating: false, loaded: 1, nextRead: () => 0,
     mutate: vi.fn(async (): Promise<void> => undefined),
     loadLatest: vi.fn(async (): Promise<void> => undefined),
@@ -171,6 +176,19 @@ describe('Before there is a month', () => {
     mocks.profile.mockReturnValue({ data: { profile: null }, isLoading: false, mutate: vi.fn() });
     show(null);
     expect(screen.getByRole('link', { name: 'Tell us about your business' }).getAttribute('href')).toBe('/business-profile');
+    expect(screen.queryByRole('button', { name: 'Write my month' })).toBeNull();
+    expect(screen.getByTestId('month-not-yet').textContent).toContain('Your website’s address is enough to start.');
+    cleanup();
+    // their plan doesn't read websites, so they aren't told that it does
+    mocks.features.mockReturnValueOnce({ data: { websiteReads: false } });
+    show(null);
+    expect(screen.getByTestId('month-not-yet').textContent).not.toContain('website');
+  });
+
+  it('says that a free trial’s month waits for the paid plan', () => {
+    show(null, { afterTrial: true });
+    expect(screen.getByTestId('month-after-trial').textContent).toContain('once your free trial has become a paid plan');
+    expect(screen.getByRole('link', { name: 'Open the calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.queryByRole('button', { name: 'Write my month' })).toBeNull();
   });
 
@@ -465,6 +483,14 @@ describe('One approval', () => {
     expect(screen.getByRole('link', { name: 'Connect your channels to schedule them' }).getAttribute('href')).toBe('/launches');
     expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
     expect(screen.getByTestId('captions-channel-note').compareDocumentPosition(idea('i01'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('never asks for a channel the owner has when posts can’t go onto real ones yet', () => {
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [] } });
+    show(makeMonth(), later);
+    expect(screen.getByTestId('month-cant-schedule').textContent).toContain('You can’t schedule these from here yet');
+    expect(screen.queryByRole('link', { name: 'Connect your channels to schedule them' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
   });
 
   it('leaves out posts whose time has passed, and says so', () => {

@@ -253,6 +253,8 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
   // "Ask for a change" may have been switched off since it was last used
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
+  // a plan without touch-ups: nothing to ask for, and no second version to show
+  const noTouchUps = data.allowance.limit === 0;
   const usedIn = forMonth && photo.leftOut ? 'Not used in your months' : 'Used in your posts';
 
   const send = async (path: string, init: RequestInit, fallback: string) => {
@@ -315,25 +317,27 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
           busy={busy}
           testId="photo-original"
         />
-        <Version
-          title="Touched up"
-          src={photo.edit?.path || null}
-          badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
-          used={photo.useEdited && usedIn}
-          onUse={() => use('edited')}
-          busy={busy}
-          testId="photo-edited"
-        >
-          {editing ? (
-            <div className="flex flex-col items-center gap-[8px] px-[16px] text-center" aria-live="polite" data-testid="photo-editing">
-              <span className="h-[10px] w-[10px] rounded-full bg-btnPrimary animate-pulse" />
-              <span className="text-[14px]">Touching up your photo</span>
-              <span className="text-[13px] text-textItemBlur">This usually takes under a minute.</span>
-            </div>
-          ) : (
-            <span className="px-[16px] text-center text-[13px] text-textItemBlur">No touch-up yet</span>
-          )}
-        </Version>
+        {(!noTouchUps || photo.edit) && (
+          <Version
+            title="Touched up"
+            src={photo.edit?.path || null}
+            badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
+            used={photo.useEdited && usedIn}
+            onUse={() => use('edited')}
+            busy={busy}
+            testId="photo-edited"
+          >
+            {editing ? (
+              <div className="flex flex-col items-center gap-[8px] px-[16px] text-center" aria-live="polite" data-testid="photo-editing">
+                <span className="h-[10px] w-[10px] rounded-full bg-btnPrimary animate-pulse" />
+                <span className="text-[14px]">Touching up your photo</span>
+                <span className="text-[13px] text-textItemBlur">This usually takes under a minute.</span>
+              </div>
+            ) : (
+              <span className="px-[16px] text-center text-[13px] text-textItemBlur">No touch-up yet</span>
+            )}
+          </Version>
+        )}
       </div>
 
       {editing && photo.edit?.path && (
@@ -345,7 +349,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged:
         </div>
       )}
 
-      <div className="flex flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]">
+      <div className={clsx('flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]', noTouchUps ? 'hidden' : 'flex')} data-testid="photo-touch-up">
         <div className="flex flex-wrap items-end gap-[12px]">
           <label className="flex flex-col gap-[6px]">
             <span className="text-[13px] text-textItemBlur">Touch-up</span>
@@ -565,7 +569,7 @@ export const PhotosPanel: FC<{
   if (!data?.on) return null;
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
-  const touchUps = !forMonth || !!selected;
+  const touchUps = data.allowance.limit > 0 && (!forMonth || !!selected);
   const changed = (next?: PhotosOverview) => {
     // a change answered for another business is never kept as this one's:
     // reading the photos again shows the switch
@@ -587,7 +591,7 @@ export const PhotosPanel: FC<{
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
             {forMonth
               ? `${forMonth === 'next' ? 'Photos you add now go into your next month. ' : ''}We put your own photos on the posts they fit, because nothing we draw looks as much like you. Our AI looks at each one to see what it shows. You see every post before it goes out.`
-              : 'Use your own photos in your posts. You can ask for a touch-up: we only ever improve the photo you took, we never make one up.'}
+              : `Use your own photos in your posts.${data.allowance.limit > 0 ? ' You can ask for a touch-up: we only ever improve the photo you took, we never make one up.' : ''}`}
           </p>
         </div>
         {touchUps && (

@@ -102,6 +102,15 @@ const MONTHS_SHOWN = 3;
 const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 3;
 // and one piece of news
 const NEWS_BUDGET_USD = 1;
+// The most one customer's months and news may cost us in four weeks, in US
+// dollars. The £29 plan has no AI limit of its own, so this is what stops it:
+// nothing starts unless all it may cost still fits. Two good months written
+// inside four weeks, with all their news, stay well under it.
+const customerBudgetUsd = () => Number(process.env.OURS_MONTH_CUSTOMER_MAX_USD) || 8;
+const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still write your own posts in the calendar.';
+// Whether the free trial comes with a month too, or it waits for the paid plan.
+const isMonthInTrial = () => process.env.OURS_MONTH_IN_TRIAL === 'true';
+const AFTER_TRIAL = 'We write your month of posts once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.';
 
 export const createMonthMaker = (budgetUsd = monthBudgetUsd()): MonthMaker & MonthNewsWriter =>
   captionWriterName() === 'anthropic'
@@ -218,7 +227,7 @@ export class MonthService {
   // the next one can be written.
   async getMonth(orgId: string, monthId?: string) {
     if (!isMonthEnabled()) {
-      return { enabled: false, organizationId: orgId, month: null, others: [], next: null, usesTemplates: false };
+      return { enabled: false, organizationId: orgId, month: null, others: [], next: null, usesTemplates: false, afterTrial: false };
     }
     const months = await this.months(orgId);
     const ready = months.find((m) => m.status === OursMonthStatus.READY);
@@ -248,6 +257,7 @@ export class MonthService {
         channels: { ...(await this.channels(orgId, ready)), atMost: MONTH_MAX_PLATFORMS },
       },
       usesTemplates: captionWriterName() === 'demo',
+      afterTrial: await this.waitsForPaidPlan(orgId),
     };
   }
 
@@ -269,6 +279,9 @@ export class MonthService {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
+    if (await this.waitsForPaidPlan(orgId)) {
+      throw new HttpException(AFTER_TRIAL, 403);
+    }
 
     const tz = captionTimezone();
     const months = await this.months(orgId);
@@ -289,6 +302,7 @@ export class MonthService {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
+    await this.assertRoomFor(orgId, monthBudgetUsd());
     const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
     if (!month) {
       return this.getMonth(orgId);
@@ -399,6 +413,7 @@ export class MonthService {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
+    await this.assertRoomFor(orgId, NEWS_BUDGET_USD);
     const started = await this._monthRepository.startNews(orgId, monthId, new Date(), text);
     if (!started) {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
@@ -601,6 +616,20 @@ export class MonthService {
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }
     return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+  }
+
+  private async waitsForPaidPlan(orgId: string) {
+    return !isMonthInTrial() && (await this._planService.current(orgId)).status === 'trial';
+  }
+
+  // Before anything is paid for: everything it may cost has to fit in what is
+  // left for this customer.
+  private async assertRoomFor(orgId: string, costUsd: number) {
+    const spent = await this._aiUsageService.spentUsd(orgId, [MONTH_FEATURE, MONTH_CHECK_FEATURE], dayjs().subtract(MONTH_DAYS, 'day').toDate());
+    if (spent + costUsd > customerBudgetUsd()) {
+      this._logger.warn(`Spending limit for months reached, org=${orgId}: ${spent} USD`);
+      throw new HttpException(NO_ROOM, 403);
+    }
   }
 
   // The channels the business has connected that a post can be approved onto,

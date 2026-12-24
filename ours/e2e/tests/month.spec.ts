@@ -1,7 +1,7 @@
 // OURS: a hands-off month. The owner presses one button, looks through four
 // weeks of posts, turns one idea down, plays a video and approves the rest
 // together on the Sandbox channel, then tells us about a day they are closed. Needs the stack running with
-// OURS_MONTH=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
+// OURS_MONTH=true, OURS_MONTH_IN_TRIAL=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
 // OURS_CRAWLER_ALLOW_PRIVATE=true, ffmpeg installed and no ANTHROPIC_API_KEY
 // (sample posts, no AI cost). Skips itself when the month is off. See
 // ours/README.md.

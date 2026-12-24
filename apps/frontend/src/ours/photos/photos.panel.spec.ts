@@ -128,3 +128,20 @@ it('says which photos a month leaves out, and why, but not on the weekly posts',
   fireEvent.click(screen.getAllByTestId('photo-tile')[0]);
   expect(screen.getByTestId('photo-original-used').textContent).toBe('Used in your posts');
 });
+
+it('says nothing about touch-ups on a plan without them', () => {
+  mocks.data = { ...overview(1), allowance: { used: 0, limit: 0, resetsOn: null } };
+  render(createElement(PhotosPanel, { forMonth: 'this' }));
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  expect(screen.getByTestId('photo-detail')).toBeTruthy();
+  expect(screen.getByTestId('photo-touch-up').className).toContain('hidden');
+  for (const id of ['photos-allowance', 'photos-demo-notice', 'photo-edited']) expect(screen.queryByTestId(id)).toBeNull();
+  cleanup();
+
+  // one touched up on an earlier plan can still be swapped back
+  mocks.data = { ...mocks.data, photos: [{ ...mocks.data.photos[0], useEdited: true, edit: { status: 'READY', path: '/t.jpg', pathLabel: 'Better light', kind: 'light', demo: false, error: null } }] };
+  render(createElement(PhotosPanel, { forMonth: 'this' }));
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  expect(screen.getByTestId('photo-original-use')).toBeTruthy();
+  expect(screen.getByTestId('photo-edited-badge').textContent).toContain('Better light');
+});

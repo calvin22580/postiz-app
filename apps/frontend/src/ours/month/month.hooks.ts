@@ -102,6 +102,8 @@ export interface MonthResponse {
   // there is a go left, why the last one stopped, and what it can be for
   next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;
   usesTemplates: boolean;
+  // on a free trial that doesn't come with one: written once they pay
+  afterTrial: boolean;
 }
 
 export const monthKey = (orgId: string, monthId = '') => `ours-month:${orgId}:${monthId}`;
