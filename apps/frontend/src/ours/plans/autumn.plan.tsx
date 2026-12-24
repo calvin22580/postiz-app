@@ -309,18 +309,20 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
+  const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
+
   return (
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
           <span className="text-[13px] text-textItemBlur">Your plan</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up'
+            {noPlan
               ? 'No plan'
               : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            {refundBy || status === 'none' ? 'Standard lets you schedule your own posts in Calendar' : 'Schedule your own posts in Calendar'}
+            {noPlan ? 'Standard lets you schedule your own posts in Calendar' : 'Schedule your own posts in Calendar'}
             {data.channels ? `, with up to ${data.channels} connected channels` : ''}.
           </p>
         </div>
@@ -347,7 +349,7 @@ const CurrentPlan: FC<{
           {data.trialCharges
             ? `Then Standard continues at ${price}, charged automatically${pays ? ` to ${pays}` : ''}. ` +
               (remaining > 0
-                ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} to be sure you won’t be charged.`
+                ? `Cancel by the end of ${formatDate(newDayjs(trialEndsAt).subtract(1, 'day').format('YYYY-MM-DD'))} (UK time) to be sure you won’t be charged.`
                 : 'Cancel before it ends and you won’t be charged.')
             : 'You won’t be charged. When it ends, new scheduling and channel connections pause until you choose Standard.'}
         </p>

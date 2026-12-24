@@ -134,7 +134,7 @@ describe('planNotice', () => {
     expect(planNotice(before('past_due', null, later, true), before('past_due', null, later))?.lines).toEqual([
       'You’ve kept your Standard plan, so it’s no longer cancelled.',
       'Your last payment didn’t go through, so new scheduling and channel connections stay paused until it’s paid.',
-      '£29 is taken on 05/02/2027, and then every month until you cancel.',
+      'Your next payment of £29 is taken on 05/02/2027, and then every month until you cancel.',
     ]);
     // a trial from before the move never charges; Standard bought after it does
     expect(planNotice({ ...cancelled, carriedTrialEndsAt: trialEnd }, before('trialing', trialEnd, trialEnd))).toBeNull();
@@ -216,7 +216,7 @@ describe('starting a plan', () => {
     vi.unstubAllEnvs();
     expect(key).toEqual([
       'Your free trial lasts 14 days. You pay nothing today (22/12/2026).',
-      'Unless you cancel before the trial ends, your first payment of £29 is taken on 05/01/2027. Cancel by the end of 04/01/2027 to be sure it isn’t.',
+      'Unless you cancel before the trial ends, your first payment of £29 is taken on 05/01/2027. Cancel by the end of 04/01/2027 (UK time) to be sure you won’t be charged.',
       'After that, £29 is taken every month. The plan carries on, and so do the payments, until you cancel.',
       'If you don’t cancel during the trial, the least you’ll pay in total is £29.',
       'To cancel, choose “Cancel plan” on the Plan and usage page (https://app.example.test/plan) or email support@kanosena.com. You don’t need to give any notice.',
@@ -230,7 +230,7 @@ describe('starting a plan', () => {
     expect(all).toContain('until the end of 05/01/2027. You pay nothing during the free trial');
     expect(all).toContain('If your first payment is taken on 05/01/2027, you can cancel for any reason until the end of 19/01/2027 and we’ll refund your £29 in full.');
     // the last day: the trial ends part of the way through it
-    expect(all).toContain('If you cancel on 05/01/2027 after your first payment has been taken, we’ll refund it in full.');
+    expect(all).toContain('If your first payment has already been taken when you cancel, we’ll refund it in full.');
     for (const needed of ['Choose “Cancel for a full refund” on the Plan and usage page', 'we may still try to take it', 'within 120 days of your last payment', 'Consumer Rights Act 2015', 'within 5 working days', 'Steady Lamp Ltd', '128 City Road', 'support@kanosena.com', 'to the card you paid with, within 14 days']) {
       expect(all).toContain(needed);
     }
@@ -387,7 +387,7 @@ describe('AutumnNotices', () => {
     const said = (now: string) => paymentReminder({
       payment: new Date('2027-01-05T16:00:00Z'), first: true, currency: 'GBP', monthlyFrom: new Date('2027-01-05T16:00:00Z'), now: new Date(now),
     }).lines.join(' ');
-    expect(said('2027-01-04T09:00:00Z')).toContain('To stop this payment, cancel by the end of 04/01/2027.');
+    expect(said('2027-01-04T09:00:00Z')).toContain('To stop this payment, cancel by the end of 04/01/2027 (UK time).');
     expect(said('2027-01-05T09:00:00Z')).toContain('To stop this payment, cancel now, because it’s taken later today.');
   });
 

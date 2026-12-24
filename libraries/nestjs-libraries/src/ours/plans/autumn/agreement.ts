@@ -126,7 +126,7 @@ export function paymentReminder(
         : `If you don’t cancel in time, the least you’ll pay on top of what you’ve paid already is ${price}.`,
       // one sent very late still says something they can do
       `To stop this payment, cancel ${
-        planDate(now) === on ? 'now, because it’s taken later today' : `by the end of ${planDate(daysAfter(payment, -1))}`}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
+        planDate(now) === on ? 'now, because it’s taken later today' : `by the end of ${planDate(daysAfter(payment, -1))} (UK time)`}. Choose “Cancel plan” on Plan and usage, or email ${COMPANY.contactEmail}.`,
     ],
     action: 'See or cancel your plan on Plan and usage:',
   };
@@ -152,7 +152,7 @@ export function planAgreement(
         `Your free trial lasts ${STANDARD_TRIAL_DAYS} days. You pay nothing ${today}.`,
         // the trial ends at the time of day it started, so the last day is a part one
         `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${planDate(firstPayment)}. ` +
-          `Cancel by the end of ${planDate(daysAfter(firstPayment, -1))} to be sure it isn’t.`,
+          `Cancel by the end of ${planDate(daysAfter(firstPayment, -1))} (UK time) to be sure you won’t be charged.`,
         `After that, ${price} is taken every month. The plan carries on, and so do the payments, until you cancel.`,
         `If you don’t cancel during the trial, the least you’ll pay in total is ${price}.`,
       ]
@@ -193,7 +193,7 @@ export function planAgreement(
       lines: [
         `You can cancel for any reason from the day you start until the end of ${planDate(refundEnds(starts))}.`,
         firstPayment
-          ? `You pay nothing during the free trial, so cancelling in it costs nothing. If you cancel on ${planDate(firstPayment)} after your first payment has been taken, we’ll refund it in full.`
+          ? `You pay nothing during the free trial, so cancelling in it costs nothing. If your first payment has already been taken when you cancel, we’ll refund it in full.`
           : `We’ll refund your ${price} in full.`,
       ],
     },
@@ -205,7 +205,7 @@ export function planAgreement(
       ],
     }] : []),
     {
-      heading: 'How a refund works',
+      heading: `How the ${REFUND_DAYS}-day refund works`,
       lines: [
         `Choose “Cancel for a full refund” on the Plan and usage page, or email ${email} and tell us you’re cancelling. You don’t need to give a reason or use a form.`,
         'Your plan ends straight away and the money goes back to the card you paid with, within 14 days. We take nothing off for the days you used, and there’s nothing you can do that loses you this right.',
@@ -217,7 +217,7 @@ export function planAgreement(
         'Your plan carries on until the end of the month you’ve paid for, then ends. You won’t be charged for another month. ' +
           'If your last payment failed, we may still try to take it, because it’s for the month you’re in.',
         // the terms, section 8
-        `If you ask within 120 days of your last payment, we’ll refund at most one month’s fee, once per account, unless you’ve already had the full refund for the first ${REFUND_DAYS} days. ` +
+        `If you ask within 120 days of your last payment, we’ll refund at most one month’s fee, once per account, unless we’ve already refunded your first payment in full. ` +
           `Email ${email} from the email address on your account. A refund ends your plan.`,
       ],
     },
