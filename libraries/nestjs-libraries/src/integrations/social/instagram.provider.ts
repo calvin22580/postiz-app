@@ -79,7 +79,7 @@ export class InstagramProvider
     settings: any
   ): Promise<string | true> {
     if (!firstPost?.length) {
-      return 'Should have at least one media';
+      return 'Add a photo or video first'; // OURS (2026-12-24): what to do, in plain words
     }
     if (firstPost.length > 20) {
       return 'Instagram carousel only supports up to 20 media attachments';
