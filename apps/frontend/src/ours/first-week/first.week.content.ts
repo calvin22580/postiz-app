@@ -12,6 +12,8 @@ export interface ChannelNeeds {
   help?: string;
   // what the editor will ask for, said beside the starter posts
   editor?: string;
+  // for someone who signed in and had nothing there to post to
+  none?: { title: string; lines: string[] };
 }
 
 // By provider identifier. A channel without an entry can still be connected,
@@ -24,6 +26,13 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'When Facebook asks, tick your Page and leave every permission on.',
     ],
     help: '/help-facebook.html',
+    none: {
+      title: 'We didn’t find a Facebook Page',
+      lines: [
+        'Posts go to a Facebook Page, not a personal profile. If you don’t have one, make it on Facebook first. It’s free.',
+        'If you have a Page, try again. Choose Edit settings if Facebook offers it, then tick your Page.',
+      ],
+    },
   },
   instagram: {
     name: 'Instagram',
@@ -33,6 +42,13 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'A photo or video for every post. Instagram doesn’t take words on their own.',
     ],
     help: '/help-instagram.html',
+    none: {
+      title: 'We didn’t find an Instagram account',
+      lines: [
+        'It needs to be a business or creator account, linked to a Facebook Page you manage.',
+        'Once it is, try again. Choose Edit settings if Facebook offers it, then tick your Page and your Instagram account.',
+      ],
+    },
     editor: 'Instagram needs a photo or video. Add one in the editor before you schedule.',
   },
   tumblr: {
