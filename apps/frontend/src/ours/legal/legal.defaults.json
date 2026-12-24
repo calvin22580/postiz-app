@@ -15,5 +15,6 @@
   "signupSource": true,
   "firstWeek": true,
   "teamInvites": true,
+  "photoReading": false,
   "reviewed": false
 }

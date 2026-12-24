@@ -122,6 +122,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             the photos you upload for them and the touched-up copies. We remove
             location and camera details from a photo when you upload it.
           </li>
+          {facts.photoReading && (
+            <li>
+              <strong>Photos you add for your posts:</strong> the photos, and a
+              short note of what can be seen in each one, so we can pick the
+              right photo for a post. We remove location and camera details when
+              you upload them.
+            </li>
+          )}
           <li>
             <strong>Searches you watch:</strong> if you use &quot;Searches that
             matter&quot;, the search phrases we suggest and you choose to
@@ -623,6 +631,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               the &quot;What we&apos;ve learned&quot; page.
             </li>
           )}
+          {facts.photoReading && (
+            <li>
+              <strong>Choosing your photos.</strong> When we write your posts,
+              the AI looks at the photos you have added and writes a short note
+              of what is in each one. It leaves out a photo that shows a
+              child&apos;s face or somebody&apos;s private details, and is told
+              never to say who anyone is.
+            </li>
+          )}
           <li>
             <strong>Photo touch-ups.</strong> If you ask for a touch-up, the
             photo, the touch-up you chose and your description of what to
@@ -1019,7 +1036,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
+              `AI models that read website text, ${facts.photoReading ? 'look at the photos you add for your posts, ' : ''}draft posts and blog posts, check drafts and learn your writing style`,
               'United States',
             ],
             ...(facts.firecrawl

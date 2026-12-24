@@ -20,7 +20,8 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE",
+    "OURS_MONTH", "OURS_REAL_CHANNEL_POSTS", "OURS_PHOTO_EDITS"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
     "OURS_TRIAL_ONLY": "true", "OURS_BILLING_MODE": "stripe"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
@@ -137,6 +138,17 @@ def autumn_stored(side):
 # free trial starts with a card (2026-12-22).
 AUTUMN_FIRST_FIVE = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, side)
                      for name, cfg, env, side in AUTUMN_STAGES if name == "autumn-live-sales"]
+
+
+# OURS (2026-12-24): the month of posts beside any stage.
+MONTH_OK = {"MONTH_CONFIRMED": "true"}
+MONTH_KEY = [{"name": "ANTHROPIC_API_KEY"}]
+MONTH_UNCONFIRMED = re.compile(r"\ADeployment blocked\. MONTH_CONFIRMED=true is needed exactly when ")
+
+
+def month(cfg, **settings):
+    merged = {**cfg["vars"], "OURS_MONTH": "true", "OURS_REAL_CHANNEL_POSTS": "true", **settings}
+    return {**cfg, "vars": {k: v for k, v in merged.items() if v is not None}}
 
 
 class ReleaseTest(unittest.TestCase):
@@ -402,6 +414,48 @@ class ReleaseTest(unittest.TestCase):
                 self.check(config(), {**PUBLIC, **empty}, INVENTORY + [{"name": name}])
         self.check(SOURCE, {**CLOSED, **incoming}, "", "closed")
 
+    # OURS (2026-12-24): the month goes on as a whole, confirmed, with its key.
+    def test_month_of_posts(self):
+        for name, cfg, env, side in [("autumn-live-sales", AUTUMN_LIVE_SALES, AUTUMN_LIVE_OK, "live"), *AUTUMN_FIRST_FIVE]:
+            env, names = {**env, **MONTH_OK}, autumn_stored(side)
+            for on in [month(cfg), month(cfg, OURS_PHOTO_EDITS="true")]:
+                with self.subTest(stage=name, photos="OURS_PHOTO_EDITS" in on["vars"]):
+                    self.check(on, env, names + MONTH_KEY, name)
+                    self.locks(on, env, names + MONTH_KEY)
+                    self.locks(on, env, names, "The month of posts needs ANTHROPIC_API_KEY stored")
+                    self.check(on, {**env, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+            with self.subTest(stage=name):
+                # each needs the other, exactly as written
+                for settings in [{"OURS_REAL_CHANNEL_POSTS": None}, {"OURS_REAL_CHANNEL_POSTS": "false"},
+                                 {"OURS_MONTH": "false"}, {"OURS_PHOTO_EDITS": "false"}]:
+                    self.check(month(cfg, **settings), env, names + MONTH_KEY)
+                off = {k: v for k, v in env.items() if k not in MONTH_OK}
+                for setting in ["OURS_REAL_CHANNEL_POSTS", "OURS_PHOTO_EDITS"]:
+                    self.check(month(cfg, **{"OURS_MONTH": None, "OURS_REAL_CHANNEL_POSTS": None, setting: "true"}), off, names)
+                self.check(month(cfg), off, names + MONTH_KEY, refused=MONTH_UNCONFIRMED)
+                self.check(cfg, env, names, refused=MONTH_UNCONFIRMED)
+                self.check(month(cfg), {**env, "MONTH_CONFIRMED": "yes"}, names + MONTH_KEY, refused=MONTH_UNCONFIRMED)
+                # never from a stored secret, on any stage, and the key never as a var
+                for setting in ["OURS_MONTH", "OURS_REAL_CHANNEL_POSTS", "OURS_PHOTO_EDITS"]:
+                    self.locks(cfg, off, names + [{"name": setting}], "Controlled trial configuration refused")
+                    self.locks(month(cfg), env, names + MONTH_KEY + [{"name": setting}], "Controlled trial configuration refused")
+                    self.check(month(cfg), {**env, "WORKER_" + setting: "true"}, names + MONTH_KEY)
+                # what it costs us and who gets it: in vars, never from a stored secret
+                limits = {"OURS_MONTH_MAX_USD": "3", "OURS_MONTH_CUSTOMER_MAX_USD": "8", "OURS_MONTH_IN_TRIAL": "true",
+                          "OURS_BUSINESS_LEARNING": "true", "OURS_LEARNING_FIRST_READ": "true"}
+                self.check(month(cfg, **limits), env, names + MONTH_KEY, name)
+                self.locks(month(cfg, **limits), env, names + MONTH_KEY)
+                for setting, value in limits.items():
+                    self.locks(month(cfg), env, names + MONTH_KEY + [{"name": setting}], "Controlled trial configuration refused")
+                    self.locks(cfg, {**off, "WORKER_" + setting: value}, names, "Controlled trial configuration refused")
+        on, env = month(first_five(AUTUMN_LIVE_SALES)), {**AUTUMN_FIRST_FIVE[0][2], **MONTH_OK}
+        names = autumn_stored("live") + MONTH_KEY
+        self.check(month(on, ANTHROPIC_API_KEY="1"), env, names)
+        # only this key: every other paid one stays out while sign-up is open
+        for other in ["OPENAI_API_KEY", "FAL_KEY", "OURS_GEMINI_API_KEY"]:
+            self.check(on, env, names + [{"name": other}])
+        self.check(first_five(AUTUMN_LIVE_SALES), AUTUMN_FIRST_FIVE[0][2], names)
+
     def test_target_and_inventory(self):
         for change in [
             {"name": "other"}, {"keep_vars": True}, {"workers_dev": True}, {"env": {}},
@@ -597,12 +651,17 @@ esac
                 env, name = {**env, "FIRST_FIVE_CONFIRMED": "true"}, "first-five+" + name
                 if cap != "6":
                     env["TRIAL_PLACES_CONFIRMED"] = cap
+            names = autumn_stored("live")
+            # OURS (2026-12-24): with the month of posts, once it is switched on
+            if "OURS_MONTH" in committed:
+                photos = {k: v for k, v in committed.items() if k == "OURS_PHOTO_EDITS"}
+                env, expected, names = {**env, **MONTH_OK}, month(expected, **photos), names + MONTH_KEY
             self.assertEqual(committed, expected["vars"])
-            self.check(COMMITTED_SOURCE, env, autumn_stored("live"), name)
-            self.locks(COMMITTED_SOURCE, env, autumn_stored("live"))
+            self.check(COMMITTED_SOURCE, env, names, name)
+            self.locks(COMMITTED_SOURCE, env, names)
             # the locks and keys of the test side, or of the old path
-            self.locks(COMMITTED_SOURCE, env, autumn_stored("test"), "does not match the lock")
-            self.locks(COMMITTED_SOURCE, env, stored("live"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("test") + MONTH_KEY, "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, stored("live") + MONTH_KEY, "does not match the lock")
             return
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
@@ -1023,7 +1082,11 @@ esac
                                           # OURS (2026-12-21): more places, named on the command line
                                           ("first-five+autumn-live-sales", first_five(AUTUMN_LIVE_SALES, OURS_PUBLIC_TRIAL_CAP="50"),
                                            {"FIRST_FIVE_CONFIRMED": "true", "AUTUMN_LIVE_SALES_CONFIRMED": "true",
-                                            "TRIAL_PLACES_CONFIRMED": "50"}, autumn_stored("live"))]:
+                                            "TRIAL_PLACES_CONFIRMED": "50"}, autumn_stored("live")),
+                                          # OURS (2026-12-24): with the month of posts
+                                          ("first-five+autumn-live-sales", month(first_five(AUTUMN_LIVE_SALES)),
+                                           {"FIRST_FIVE_CONFIRMED": "true", "AUTUMN_LIVE_SALES_CONFIRMED": "true", **MONTH_OK},
+                                           autumn_stored("live") + MONTH_KEY)]:
             with self.subTest(stage=name):
                 result = deploy(cfg, env, inventory)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -1047,6 +1110,7 @@ esac
             (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {}),
             (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {"TRIAL_PLACES_CONFIRMED": "51"}),
             (SOURCE, CLOSED, {"TRIAL_PLACES_CONFIRMED": "50"}),
+            (month(CONFIG), CLOSED, {}), (SOURCE, CLOSED, MONTH_OK),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)

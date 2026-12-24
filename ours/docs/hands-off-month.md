@@ -211,11 +211,30 @@ Two small things come on top of that limit. Looking at the owner's photos (`phot
 
 Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model that writes looks at how they came out. On the first paid month's 27 drawings (23/12/2026) Sonnet's looked as good as Opus 5.6's side by side, for $0.19 against $0.59 of drawing. Our reader turned all of Haiku 5.5's away, before it took attributes in single quotes, so Haiku hasn't had a fair try.
 
-## Before it can be switched on
+## Switching on
 
-- `OURS_REAL_CHANNEL_POSTS=true` goes on with it, or nobody can approve a month onto a real channel.
-- The container's build installs ffmpeg (`ours/deploy/cloudflare/Dockerfile`), which is 5.1 on Debian 12. Checked on 24/12/2026 with ffmpeg 5.1 held to one processor and 400 MB: a 20-second video took 21 seconds with words only and 37 with five large photos, and ffmpeg never used more than 325 MB. Node needs up to 160 MB more while it draws the cards. One video is made at a time. That image hasn't been built yet (the cloud machine can't reach Debian's packages), so build it, look at its size and play a video on it, before the release.
-- Say in the privacy policy that owners' photos go to Anthropic to be described, before both this and photos are on.
-- Photos need `OURS_PHOTO_EDITS=true` too. A plan without touch-ups can still add photos for its months; it is never offered a touch-up.
-- Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
-- Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.
+Off unless `ours/deploy/cloudflare/wrangler.jsonc` says otherwise. Each step needs the owner's word: it spends our AI money for customers, and puts posts on their real channels once they say yes.
+
+**Before the release**
+
+1. Agree the two choices, each a setting that can change later: whether a free trial gets a month (`OURS_MONTH_IN_TRIAL`; off, the screen says it comes with the paid plan) and whether the £29 plan gets one read of the owner's website (`OURS_LEARNING_FIRST_READ`, with business learning).
+2. Set a monthly spending limit for the key in Anthropic's console. Our own limits are per month of posts (`OURS_MONTH_MAX_USD`) and per customer (`OURS_MONTH_CUSTOMER_MAX_USD`); the console's is the one that counts everybody.
+3. Build the container's image and play a video on it. ffmpeg comes with it (`ours/deploy/cloudflare/Dockerfile`), 5.1 on Debian 12. Checked on 24/12/2026 with ffmpeg 5.1 held to one processor and 400 MB: a 20-second video took 21 seconds with words only and 37 with five large photos, and ffmpeg never used more than 325 MB. Node needs up to 160 MB more while it draws the cards. One video is made at a time. The image itself hasn't been built yet: the cloud machine can't reach Debian's packages.
+4. Write one real month for our own business on a local copy (about $2) and read it, because the last changes since the paid tests were to the code around the writer.
+5. Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention. Check that the account has it.
+6. Change what the plan page and the website say the £29 plan includes, in the same release.
+
+**The release**
+
+1. Take a database backup: the month brings its own table and columns.
+2. Store the key: `pnpm exec wrangler secret put ANTHROPIC_API_KEY`. This also turns the demo's answers into real ones for every other AI feature a plan allows. The £29 plan and its trial allow none, so only our own accounts on older plans notice.
+3. Commit `OURS_MONTH=true` and `OURS_REAL_CHANNEL_POSTS=true` in `wrangler.jsonc`, and deploy with `MONTH_CONFIRMED=true` added to the usual command. The release check refuses one without the other, the month without its key, and either without the confirmation (`ours/deploy/cloudflare/README.md`, "The month of posts").
+4. As a £29 customer: write a month, approve one post onto a real channel and see it in the calendar, play a video, then take the post off again.
+
+**Photos, now or later**
+
+`OURS_PHOTO_EDITS=true` puts "Your photos" on the month's screen. A plan without touch-ups can add photos and is never offered one. First the privacy policy has to say that Anthropic's models look at them: the words are ready behind `photoReading` in `legal.defaults.json` and need the owner's yes. Set `lastUpdated` to that day too.
+
+**Going back**
+
+Take the settings out, delete the key (`pnpm exec wrangler secret delete ANTHROPIC_API_KEY`) and deploy straight after, without `MONTH_CONFIRMED`. While sign-up is open the release check refuses the key without the month. Between the two, a new month would be the labelled demo's. Afterwards the menu entry and the screen are gone and no month can be written. Posts already approved stay in the calendar and go out as planned.

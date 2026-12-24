@@ -58,10 +58,23 @@ STRIPE_SECRETS = {"OURS_STRIPE_SECRET_KEY", "OURS_STRIPE_WEBHOOK_SECRET"}
 # OURS (2026-12-21): and the Autumn sandbox mirror and scheduler tests.
 NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY", "OURS_AUTUMN_ORG_ID",
          "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
+# OURS (2026-12-24): a month of posts (ours/docs/hands-off-month.md, "Switching
+# on"). It goes on only as a whole: with the owner's own channels, or nobody can
+# approve a post onto one, and with our own Anthropic key stored, or a paying
+# customer gets the labelled demo's posts. Photos may go on with it, not without
+# it. The deploy confirms it, because every month written costs us money.
+MONTH = "OURS_MONTH"
+MONTH_NEEDS = {MONTH: "true", "OURS_REAL_CHANNEL_POSTS": "true"}
+MONTH_SETTINGS = {*MONTH_NEEDS, "OURS_PHOTO_EDITS"}
+# What it costs us and who gets it: free to set as vars, so a review sees them.
+MONTH_LIMITS = {"OURS_MONTH_MAX_USD", "OURS_MONTH_CUSTOMER_MAX_USD", "OURS_MONTH_IN_TRIAL",
+                "OURS_BUSINESS_LEARNING", "OURS_LEARNING_FIRST_READ"}
+MONTH_CONFIRMED = "MONTH_CONFIRMED"
+MONTH_KEY = "ANTHROPIC_API_KEY"
 # A stored Worker secret must never stand in for one of these vars.
 # OURS (2026-12-22): and OURS_PHOTO_EDITS, which a stored secret would switch on at any stage.
 SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL",
-                                                         "OURS_PHOTO_EDITS"}
+                                                         *MONTH_SETTINGS, *MONTH_LIMITS}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open ("true", and a
 # lifetime number of places). The private stages (caps 1 and 2) are retired.
 # OURS (2026-12-21): six places, or more when the deploy names the same number
@@ -154,6 +167,18 @@ def standard_stage(settings):
         refuse()
     return stages[0]
 
+# OURS (2026-12-24): the month's vars, which are all right together, or none.
+def month_settings(settings):
+    on = MONTH in settings
+    present = {k: settings[k] for k in MONTH_SETTINGS if k in settings}
+    if on and present not in (MONTH_NEEDS, {**MONTH_NEEDS, "OURS_PHOTO_EDITS": "true"}):
+        refuse()
+    confirmed = os.environ.get(MONTH_CONFIRMED, "false")
+    if confirmed not in {"true", "false"} or (confirmed == "true") != on:
+        sys.exit(f"Deployment blocked. {MONTH_CONFIRMED}=true is needed exactly when the settings switch the month "
+                 "of posts on, and refused otherwise. See ours/docs/hands-off-month.md.")
+    return set(present) if on else set()
+
 # OURS (2026-12-19): the stored secret names, on every stage and both paths.
 def check_locks(settings):
     stored = set(read_inventory())
@@ -164,6 +189,9 @@ def check_locks(settings):
     if not set(cfg["secrets"]["required"]) <= stored:
         sys.exit("Deployment blocked. The Worker's secret list is missing required names, "
                  "so the Standard lock can't be checked. Rerun once wrangler secret list works.")
+    if MONTH in settings and MONTH_KEY not in stored:
+        sys.exit(f"Deployment blocked. The month of posts needs {MONTH_KEY} stored on the Worker: without it, "
+                 "customers get the demo's posts. See ours/docs/hands-off-month.md.")
     mode = settings.get(STANDARD)
     held = {m for m, lock in LOCKS.items() if lock in stored}
     if held != ({mode} if mode else set()):
@@ -235,9 +263,11 @@ def check_budgeted_bindings(cfg, forbidden, standard=frozenset()):
             or len(set(required)) != len(required)):
         refuse()
     # The workflow omits exactly empty inputs. They never clear retained bindings.
+    # OURS (2026-12-24): the month's own key may be stored or sent, never a var.
+    refused = PAID_PROVIDER_BINDINGS - ({MONTH_KEY} if MONTH in settings else set())
     if (PAID_PROVIDER_BINDINGS.intersection(settings)
             or PAID_PROVIDER_BINDINGS.intersection(required)
-            or any(os.environ.get("WORKER_" + k) for k in PAID_PROVIDER_BINDINGS)):
+            or any(os.environ.get("WORKER_" + k) for k in refused)):
         refuse()
     if MODE in (["--before-inventory"], ["--locks"]):
         # Deliberately not a stage the deploy step can accept.
@@ -249,7 +279,7 @@ def check_budgeted_bindings(cfg, forbidden, standard=frozenset()):
     for name in names:
         if name not in locks and (name in settings or name in forbidden or name.startswith(private)):
             refuse()
-    if not names.issuperset(required) or PAID_PROVIDER_BINDINGS.intersection(names):
+    if not names.issuperset(required) or refused.intersection(names):
         refuse()
 
 try:
@@ -294,8 +324,9 @@ try:
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",
         TEST_SALES, LIVE_SALES, *NEVER, *LOCKS.values(), *RETIRED,
-        *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(),
+        *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), MONTH,
     }
+    forbidden -= month_settings(settings)
     # Standard and Autumn settings are allowed only in the exact stages below.
     if ((forbidden - STANDARD_SETTINGS - AUTUMN_SETTINGS).intersection(settings)
             or any(k.startswith(PRIVATE_PREFIXES) for k in settings)):
