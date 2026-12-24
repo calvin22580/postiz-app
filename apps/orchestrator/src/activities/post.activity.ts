@@ -5,6 +5,7 @@ import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
+import { atNextRepeat, handOver, nextRepeat } from '../ours/repeat.run'; // OURS (2026-12-24): a repeating post keeps its time of day
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
 import { canEndRuns, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
@@ -216,7 +217,13 @@ export class PostActivity {
       return false;
     }
 
-    return reanchorInterval(post);
+    return atNextRepeat(this.publishDb, post); // OURS (2026-12-24): was reanchorInterval
+  }
+
+  // OURS (2026-12-24): when a repeating post goes out next, for oursPostWorkflowV2
+  @ActivityMethod()
+  async nextRepeat(orgId: string, postId: string, from: number, sent?: number) {
+    return nextRepeat(this.publishDb, orgId, postId, from, sent);
   }
 
   @ActivityMethod()
@@ -243,7 +250,8 @@ export class PostActivity {
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
     const [root, ...comments] = getPosts.map(slimPost);
-    return [reanchorInterval(root), ...comments];
+    if (await handOver(this.publishDb, this._temporalService, root)) return [{ ...root, state: State.QUEUE }]; // OURS (2026-12-24): a series on an earlier version of our workflow
+    return [await atNextRepeat(this.publishDb, root), ...comments]; // OURS (2026-12-24): was reanchorInterval
   }
 
   @ActivityMethod()

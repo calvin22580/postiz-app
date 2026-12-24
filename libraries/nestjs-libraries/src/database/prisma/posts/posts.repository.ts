@@ -4,6 +4,7 @@ import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/pu
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
+import { repeatsBetween, repeatZone } from '@gitroom/nestjs-libraries/ours/publishing/repeat.dates'; // OURS (2026-12-24): repeats keep their time of day
 import { listWithRepeating } from '@gitroom/nestjs-libraries/ours/publishing/repeating.posts'; // OURS (2026-12-22): repeating posts and the date window in the list view
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
@@ -336,8 +337,7 @@ export class PostsRepository {
     // (spreading the accumulator on every post was quadratic and blocked the
     // event loop for seconds on large orgs), and expand repeating posts only
     // inside [startDate, endDate] instead of from their first publish date.
-    const rangeStart = dayjs.utc(startDate);
-    const rangeEnd = dayjs.utc(endDate);
+    const zone = repeating.length ? await repeatZone(this._post.model, orgId) : ''; // OURS (2026-12-24): was rangeStart and rangeEnd in UTC
     const result: any[] = [];
 
     for (const row of list) {
@@ -354,22 +354,12 @@ export class PostsRepository {
         continue;
       }
 
-      const firstDate = dayjs.utc(post.publishDate);
-      let occurrence = firstDate;
-      if (rangeStart.isAfter(firstDate)) {
-        const skip = Math.ceil(
-          rangeStart.diff(firstDate, 'day', true) / post.intervalInDays
-        );
-        occurrence = firstDate.add(skip * post.intervalInDays, 'day');
-      }
-
-      while (!occurrence.isAfter(rangeEnd)) {
+      for (const publishDate of repeatsBetween(post, zone, startDate, endDate)) { // OURS (2026-12-24): was 24 hours for every day, an hour out once the clocks change
         result.push({
           ...post,
-          publishDate: occurrence.toDate(),
+          publishDate, // OURS (2026-12-24)
           actualDate: post.publishDate,
         });
-        occurrence = occurrence.add(post.intervalInDays, 'day');
       }
     }
 
@@ -434,7 +424,7 @@ export class PostsRepository {
       },
     };
 
-    const [posts, total] = await listWithRepeating({ where, skip, limit, stateFilter, orderDirection, now: dayjs.utc().toDate() }, (page) => // OURS (2026-12-22): repeating posts once, at their next date
+    const [posts, total] = await listWithRepeating({ where, skip, limit, stateFilter, orderDirection, now: dayjs.utc().toDate(), zone: () => repeatZone(this._post.model, orgId) }, (page) => // OURS (2026-12-22): repeating posts once, at their next date
       this._post.model.post.findMany({
         orderBy: {
           publishDate: orderDirection,

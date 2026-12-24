@@ -1,4 +1,5 @@
-// OURS (2026-12-22): the two tables the record of sends reads, in memory.
+// OURS (2026-12-22): the tables the record of sends reads, in memory, and the
+// owner's time zone for the dates of a repeating post.
 type Row = Record<string, any>;
 
 const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).every(([key, wanted]) => {
@@ -17,7 +18,7 @@ const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).ev
 
 export function sendStore(posts: Row[]) {
   const store = {
-    posts, sends: [] as Row[], failures: [] as Row[],
+    posts, owner: { timezoneName: null as string | null }, sends: [] as Row[], failures: [] as Row[],
     $transaction: async (run: (tx: Row) => Promise<unknown>): Promise<any> => run(store),
     post: {
       findUnique: async ({ where }: Row) => posts.find(row => matches(row, where)) ?? null,
@@ -29,6 +30,7 @@ export function sendStore(posts: Row[]) {
       findFirst: async ({ where }: Row) => posts.find(row => matches(row, where)) ?? null,
       findMany: async ({ where }: Row) => posts.filter(row => matches(row, where)).map(row => ({ ...row })),
     },
+    userOrganization: { findFirst: async () => ({ user: store.owner }) },
     errors: { create: async ({ data }: Row) => { store.failures.push(data); return data; } },
     oursPostSend: {
       findFirst: async ({ where }: Row) => store.sends.find(row => matches(row, where)) ?? null,

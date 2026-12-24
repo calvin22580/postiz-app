@@ -27,6 +27,23 @@ export async function endRepeats(temporal: Runs, postId: string) {
   }
 }
 
+// "Just update" moves a repeating post without starting its run again. Its runs
+// are told, so the next one goes out on the new date. Should this fail, they
+// find out within a day (a run on V1 at its next date).
+export async function pokeRepeat(temporal: Runs, postId: string) {
+  try {
+    const { workflow } = temporal.client.getRawClient()!;
+    for await (const { workflowId, type } of workflow.list({ query: `postId="${postId}" AND ExecutionStatus="Running"` })) {
+      if (!isOurWorkflow(type)) continue;
+      await workflow.getHandle(workflowId).signal('poke').catch((err) => {
+        if (!(err instanceof WorkflowNotFoundError)) throw err;
+      });
+    }
+  } catch (err) {
+    console.error(`The run of repeating post ${postId} could not be told about its new date: ${(err as Error)?.message}`);
+  }
+}
+
 // Wakes the post's run, which then reads the post's date again, or starts one.
 async function wakeRun(temporal: Runs, { taskQueue, postId, organizationId }: PostRun) {
   await endRepeats(temporal, postId);
