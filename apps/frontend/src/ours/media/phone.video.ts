@@ -95,9 +95,9 @@ export const convertPhoneVideos = (uppy: Uppy<any, any>, allowedFileTypes: strin
     const file = uppy.getFile(id);
     if (!file || file.isRemote || !(file.data instanceof Blob)) continue;
     if (file.data.size > MOST_TO_CONVERT || !(await isQuickTime(file.data, file.type, file.name))) continue;
-    // goes by itself: uppy's hideInfo would take whatever message is showing
-    uppy.info('Getting your video ready…', 'info', 4000);
+    uppy.emit('preprocess-progress', file, { mode: 'indeterminate', message: 'Getting your video ready…' });
     const mp4 = await quickTimeToMp4(file.data);
+    uppy.emit('preprocess-complete', file);
     // removed while it was being converted
     if (!mp4 || !uppy.getFile(id)) continue;
     const name = (file.name || 'video').replace(/\.[^.]+$/, '') + '.mp4';

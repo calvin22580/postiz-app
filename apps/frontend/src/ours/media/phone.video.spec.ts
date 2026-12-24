@@ -85,6 +85,16 @@ it('swaps the queued file for the .mp4 and leaves the others alone', async () =>
   expect(other.data).toBe(photo);
 });
 
+it('says what it is doing in the progress bar, and stops saying it', async () => {
+  const uppy = new Uppy();
+  const id = uppy.addFile({ name: 'a.mov', type: 'video/quicktime', data: fixture('iphone.mov') });
+  const said = vi.fn();
+  uppy.on('preprocess-progress', (_, progress) => said(progress));
+  await convertPhoneVideos(uppy, TYPES)([id]);
+  expect(said).toHaveBeenCalledWith({ mode: 'indeterminate', message: 'Getting your video ready…' });
+  expect(uppy.getFile(id).progress.preprocess).toBeUndefined();
+});
+
 it('leaves a video it can’t convert for the uploader to refuse', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const big = fixture('iphone.mov');
