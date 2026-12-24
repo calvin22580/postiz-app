@@ -61,7 +61,7 @@ ol.ideas h3::before{content:counter(step) ". "}
 .jump{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:760px;margin:30px auto 0}
 .jump a{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:12px;background:#F1EFF6;font-weight:500;text-decoration:none}
 .jump a:hover{background:#E4E0EE}
-.months{display:grid;gap:clamp(44px,5vw,68px)}
+.months{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(44px,5vw,68px)}
 .months .year{scroll-margin-top:12px}
 .months h3{font-size:26px;letter-spacing:-.03em}
 .months h3+p{margin-top:6px;color:var(--muted)}
@@ -78,8 +78,8 @@ ol.ideas h3::before{content:counter(step) ". "}
 .table-wrap tbody th{font-weight:600}
 /* a trade's year, one bar a month */
 .searches td{white-space:nowrap}
-.bars path{stroke:#B9B3C9;stroke-width:1;fill:none}
-.bars rect{fill:#CFC8E0}
+.bars path{stroke:var(--muted);stroke-width:1;fill:none}
+.bars rect{fill:#A79DC6}
 .bars .busy{fill:var(--k-violet)}
 
 /* picture templates */

@@ -1013,7 +1013,7 @@ export const professions = [
       },
       {
         h: 'Show your current rating, and only that one',
-        p: 'In England you must by law show your latest Care Quality Commission rating in the home and on your website. Take the old one down everywhere, including old posts. Use the Commission’s own graphics without changing them, and don’t say it “endorses” you. Most homes in Wales must display their rating too.',
+        p: 'In England you must by law show your latest Care Quality Commission rating, with the date it was given, in the home and on your website. Take the old one down everywhere, including old posts. Use the Commission’s own graphics without changing them, and don’t say it “endorses” you. Most homes in Wales must display their rating too.',
         src: ['Regulation 20A: display of ratings (CQC)', 'https://www.cqc.org.uk/guidance-regulation/providers/regulations-service-providers-and-managers/health-social-care-act/regulation-20a'],
       },
       {
@@ -3664,7 +3664,7 @@ export const professionResearch = {
     facts: [
       ['Word of mouth leads, social media counts', 'In a 2025 survey of 4,953 parents in England with children aged 14 or under, 43% got information about childcare by word of mouth, 36% from school and 22% from social media.', parents],
       ['Many parents still can’t find enough', 'In the same survey, 33% of parents whose children were all under five said there was too little information about local childcare. Opening hours, ages and spaces are worth repeating.', parents],
-      ['Looking peaks twice', '“Nursery near me” is searched most in January and September. December is its lowest month.', ownSearches],
+      ['Looking starts in January', '“Nursery near me” is searched most in January, with rises in March and September. December is its lowest month.', ownSearches],
     ],
     plan: [
       ['Where', 'Start with your Facebook Page, because parents share it. Add Instagram if someone will take photos of the room and the food each week.'],
@@ -4436,7 +4436,7 @@ export const professionResearch = {
     facts: [
       ['Patients trust you', 'In early 2023, YouGov asked 1,014 UK adults and 502 recent patients about osteopaths. 96% of patients had a lot or a fair amount of confidence in them, against 46% of the public. Another 36% of the public didn’t know.', osteopathSurvey],
       ['Training counts', 'In the same survey, 91% of the public said recognised education or training was important for confidence in any health professional. Just as many said so about keeping skills up to date.', osteopathSurvey],
-      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” is much the same from month to month, until December, when it’s more than a quarter below average.', ownSearches],
+      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” rises a little in August and is much the same the rest of the year, until December, when it’s about a quarter below average.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for local people with a bad back. Instagram for short, simple movements.'],
@@ -4492,7 +4492,7 @@ export const professionResearch = {
     facts: [
       ['They’d like to buy more', 'In an October 2025 survey of 1,000 people in Northern Ireland, 88% wanted to buy more food made in Northern Ireland or on the island of Ireland. Asked what might stop them, 61% of those said cost and 52% said there wasn’t enough of it about.', localFood],
       ['Food from here is trusted more', 'In a 2025 government survey in England, Wales and Northern Ireland, asked of people who answered online, 63% worried that food from abroad wasn’t what it claimed to be. For food from here it was 35%.', ['Food and You 2, wave 11 (Food Standards Agency)', 'https://assets.publishing.service.gov.uk/media/6a57511f9e631544544136c1/Final_v_3_Food_and_You_2_W11_trends_report_v10_Final_published_1_May.pdf']],
-      ['Butchers in December, farm shops in August', 'In December, “butchers near me” is about 46% above average. “Farm shop near me” has its best month in August, at 40% above.', ownSearches],
+      ['Butchers in December, farm shops in August', 'In December, “butchers near me” is about 30% above average. “Farm shop near me” has its best month in August, at 40% above.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s in and what to order. Instagram for finished plates and the farm.'],
@@ -4520,7 +4520,7 @@ export const professionResearch = {
     facts: [
       ['Cosy beats stylish', 'In a June 2026 poll of 2,087 UK adults about the perfect pub, 33% chose a cosy, traditional atmosphere and 6% a modern, stylish one. A beer garden got 32% and pub food 31%.', ['The perfect pub (More in Common for the BBPA)', 'https://www.beerguild.co.uk/news/what-makes-the-perfect-pub-new-polling-reveals-all-on-bank-holiday']],
       ['Money keeps regulars at home', 'In a July 2025 survey of 833 adults who go to a pub at least once a month, 45% said they were going less often because of the cost of living. Say what a meal costs, and what’s free, like the garden or the band.', ['Pub visits (YouGov for the BBPA)', 'https://www.beerguild.co.uk/news/polling-shows-nearly-half-of-uk-public-visiting-pubs-less']],
-      ['Roasts in October, gardens in May', '“Sunday roast near me” is about 60% above average in October. In May and June it’s “beer garden near me” that more than doubles, and in January almost nobody searches for one.', ownSearches],
+      ['Roasts in October, gardens in May', '“Sunday roast near me” is about 50% above average in October. In May and June it’s “beer garden near me” that more than doubles, and in January almost nobody searches for one.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s on and the roast. Instagram for plates, the garden and the dog. Keep your Google opening hours right as well.'],
@@ -4550,7 +4550,7 @@ export const professionResearch = {
     facts: [
       ['Friends first, then a search', 'ABTA asked 2,082 UK adults in July and August 2026 where they’d found holiday ideas in the past year. Family and friends came top with 42%, then general internet searches with 37%. Travel agents and tour operators had 21%.', holidayHabits],
       ['They come to you to make it easier', 'In the same survey, 38% of people who’d booked a holiday abroad had used a travel professional. The top reasons were how easy it was (60%), saving time (45%) and value for money (44%).', holidayHabits],
-      ['January, June and July', 'January is about 36% above average for “travel agents”. Then the searches change: “all inclusive holidays” peaks in June, and “last minute holidays” is 85% above average in July.', ownSearches],
+      ['January, June and July', 'January is about 30% above average for “travel agents near me”. Then the searches change: “all inclusive holidays” peaks in June, and “last minute holidays” is 85% above average in July.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where families plan together. Add Instagram if you travel often enough to have your own pictures.'],

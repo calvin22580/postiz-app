@@ -65,7 +65,7 @@ it('says in words what the figures say', () => {
   const cells = (trade: string) => Array.from(row(trade).querySelectorAll('td'), (td) => td.textContent).slice(1);
   expect(cells('Boiler repairs')).toEqual(['Nov to Jan', 'May to Aug', 'Oct']);
   expect(cells('Boiler servicing')).toEqual(['Jan, Sep to Nov', 'Apr to Jul', 'Dec, Aug']);
-  expect(cells('Locksmiths')).toEqual(['Steady', 'None', 'Any time']);
+  expect(cells('Locksmiths')).toEqual(['No clear peak', 'None', 'Any time']);
   expect(html('/social-media-for/builders/').querySelector(`#year a[href="${SEARCHES_PATH}"]`)).toBeTruthy();
 });
 

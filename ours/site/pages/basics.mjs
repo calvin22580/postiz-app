@@ -384,7 +384,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       </div>
       ${steps(esc, [
         ['Make the post', 'Tap the plus icon, choose Post or Reel, pick your picture or video and write the caption.'],
-        ['Turn on scheduling', 'On the last screen, tap More options, then turn on Schedule this post or Schedule this reel.'],
+        ['Turn on scheduling', 'On the last screen, tap More options or Advanced settings, then turn on Schedule this post or Schedule this reel.'],
         ['Pick a time and confirm', 'Choose the date and time, tap Done, go back and tap Schedule. Find it later under Scheduled content in your profile menu.'],
       ])}
     </div>

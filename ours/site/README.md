@@ -247,9 +247,9 @@ no build step:
 
 ## Free guides for any trade (`/guides/`)
 
-Three guides aimed at searches UK owners make before they look for a tool
-(picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`.
+Seven guides aimed at searches UK owners make before they look for a tool
+(picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
+live in `pages/basics.mjs` (the first three) and `pages/howtos.mjs`.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
@@ -261,7 +261,20 @@ Three guides aimed at searches UK owners make before they look for a tool
 - **Best time to post in the UK**: other companies' published studies, named
   and linked. We have no timing data of our own, so don't imply that we do.
 
-Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+- **When UK customers search for each trade**: our own sums from Google Ads'
+  monthly estimates, in `pages/searches.mjs`, which says how they were made.
+  Redo them once a year. Print only the rounded sums, never the raw monthly
+  figures and never as a download of them: our supplier's terms don't allow
+  its data to be passed on. The trade guides quote the same searches, so
+  keep the two in step.
+- **How to see your scheduled posts** and **How to set up a Facebook Page**:
+  Meta's menus again, so check the steps every few months.
+- **Instagram and Facebook picture sizes**: the free templates are drawn by
+  `render-size-templates.mjs`. Run it by hand when a size changes, the same way
+  as the share cards.
+
+Update `BASICS_CHECKED` or `HOWTOS_CHECKED`, and `lastModified()`, when the
+facts are checked again.
 
 Three comparison guides sit beside them (words in `pages/compare.mjs`,
 22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,

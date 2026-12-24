@@ -45,7 +45,7 @@ const bars = (name, values, busy) => {
 };
 
 const count = (month, column) => all.filter((row) => row[column].includes(month)).length;
-const steady = all.filter(([, , , , busy]) => !busy.length);
+const flat = all.filter(([, , , , busy]) => !busy.length);
 
 function searchesPage(esc, { hubPath }) {
   const id = (name) => name.toLowerCase().replace(/[^a-z]+/g, '-');
@@ -73,7 +73,7 @@ function searchesPage(esc, { hubPath }) {
         <li><b>January is the month to be ready for</b><span>${count(0, 4)} of the ${all.length} are busy then, from gyms and dentists to loft conversions, mortgage advisers and wedding venues.</span></li>
         <li><b>December is the time to prepare</b><span>${count(11, 5)} of the ${all.length} are quiet. It’s a good month to write your January posts.</span></li>
         <li><b>Outdoor work wakes up in March</b><span>Searches for gardeners go from 25 in December to 150 in April and 210 in May. Landscapers peak a month earlier.</span></li>
-        <li><b>The first cold weeks bring the biggest jumps</b><span>Chimney sweeps go from 40 in May to 225 in September. Boiler servicing and gutter cleaning both peak in October.</span></li>
+        <li><b>Autumn is for chimneys, boilers and gutters</b><span>Chimney sweeps go from 40 in May to 225 in September. Boiler servicing and gutter cleaning both peak in October.</span></li>
       </ul>
     </div>
   </section>
@@ -92,7 +92,7 @@ function searchesPage(esc, { hubPath }) {
           <caption>${esc(name)}: busy and quiet months</caption>
           <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${h}</th>`).join('')}</tr></thead>
           <tbody role="rowgroup">
-            ${rows.map(([trade, , slug, values, busy, quiet]) => `<tr role="row"><th role="rowheader" scope="row">${slug ? `<a href="${hubPath}${slug}/">${esc(trade)}</a>` : esc(trade)}</th><td role="cell" data-label="Jan to Dec">${bars(esc(trade), values, busy)}</td><td role="cell" data-label="Busy">${spoken(busy, 'Steady')}</td><td role="cell" data-label="Quiet">${spoken(quiet, 'None')}</td><td role="cell" data-label="Start posting">${monthBefore(busy)}</td></tr>`).join('\n            ')}
+            ${rows.map(([trade, , slug, values, busy, quiet]) => `<tr role="row"><th role="rowheader" scope="row">${slug ? `<a href="${hubPath}${slug}/">${esc(trade)}</a>` : esc(trade)}</th><td role="cell" data-label="Jan to Dec">${bars(esc(trade), values, busy)}</td><td role="cell" data-label="Busy">${spoken(busy, 'No clear peak')}</td><td role="cell" data-label="Quiet">${spoken(quiet, 'None')}</td><td role="cell" data-label="Start posting">${monthBefore(busy)}</td></tr>`).join('\n            ')}
           </tbody>
         </table>
         </div>
@@ -120,16 +120,16 @@ function searchesPage(esc, { hubPath }) {
     <div class="wrap narrow prose">
       <h2>How we worked it out</h2>
       <p>We used Google Ads’ estimates of how often people in the UK searched for each term every month from January 2022 to December 2025. Most are the words people type when they want someone local, such as “${esc(all.find(([trade]) => trade === 'Plumbers')[1])}”.</p>
-      <p>Searches have grown over those years. To stop that looking like a season, we compared each month with the twelve months around it, then averaged the four years and rounded to the nearest 5.</p>
-      <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${steady.length} of the ${all.length} have no busy month by that test, so we call them steady.</p>
-      <p>There are limits. Google <a href="https://support.google.com/google-ads/answer/3022575?hl=en-GB">rounds its figures and counts close variations</a> of a search together. The figures cover the whole UK, so a seaside town will look different. And a search isn’t a booking. We left out hairdressers, because one odd jump in the figures would have looked like a season, and physiotherapists, because the figures have gaps.</p>
+      <p>Searches have grown over those years. To stop that looking like a season, we compared each month with the twelve months around it, which takes in six months either side of those years, then averaged the four years and rounded to the nearest 5.</p>
+      <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${flat.length} of the ${all.length} have no busy month by that test, so we say they have no clear peak. We test the figures before rounding them, so a grey bar can look as tall as a purple one.</p>
+      <p>There are limits. Google <a href="https://support.google.com/google-ads/answer/3022575?hl=en-GB">rounds its figures and counts close variations</a> of a search together. The figures cover the whole UK, so a seaside town will look different. And a search isn’t a booking. We left out some big ones, such as restaurants, hotels and hairdressers, because their figures jump suddenly in a way that customers don’t. We left out others, such as physiotherapists, because the figures have gaps.</p>
       <p>You’re welcome to quote these findings. Please link to this page so people can see how we got them.</p>
     </div>
   </section>
 
   ${faq(esc, [
     ['When is the busiest month for tradespeople in the UK?', 'It depends on the trade. By Google searches, builders and roofers are busiest in January, electricians in January, October and November, plumbers and gutter cleaners in October, and gardeners in May.'],
-    ['Which month is quietest for small businesses?', `December, for most of the ones we checked: ${count(11, 5)} of ${all.length} are quiet then. Butchers, jewellers, gift shops, bookshops and boiler repairs are busier than usual.`],
+    ['Which month is quietest for small businesses?', `December, for most of the ones we checked: ${count(11, 5)} of ${all.length} are quiet then. Some go the other way, such as butchers, jewellers, gift shops, bookshops and boiler repairs.`],
     ['How far ahead should I post?', 'We suggest starting about a month before your busy spell. Allow longer for things people plan well ahead, such as a wedding or a loft conversion.'],
   ])}`,
   };
@@ -274,6 +274,7 @@ function sizesPage(esc) {
         ['Page picture and cover sizes (Facebook)', 'https://www.facebook.com/help/125379114252045'],
         ['Instagram sizes (Buffer)', 'https://buffer.com/resources/instagram-image-size/'],
         ['Social media sizes (Buffer)', 'https://buffer.com/resources/social-media-image-sizes/'],
+        ['Facebook cover photos (Buffer)', 'https://buffer.com/library/facebook-cover-photo/'],
         ['Social media sizes (Sprout Social)', 'https://sproutsocial.com/insights/social-media-image-sizes-guide/'],
         ['Social media sizes (Hootsuite)', 'https://blog.hootsuite.com/social-media-image-sizes-guide/'],
       ])}.</p>
@@ -289,7 +290,7 @@ function sizesPage(esc) {
       <ul class="sizes">
         ${templates.map(({ file, width, height, name, text }) => `<li><img src="${SIZES_PATH}${file}" width="${width}" height="${height}" alt="Template for a ${name.toLowerCase()}, ${width} by ${height} pixels, with the parts to avoid shaded" loading="lazy"><h3>${esc(name)}</h3><p>${width} × ${height}. ${esc(text)}</p><p><a href="${SIZES_PATH}${file}" download>Download the ${esc(name.toLowerCase())} template</a></p></li>`).join('\n        ')}
       </ul>
-      <p class="fine">The guides we read don’t agree on how much of a story gets covered. We used the most cautious figures, so your words are safe in all of them. Free to use, with no email address needed.</p>
+      <p class="fine">The guides we read don’t agree on how much of a story or reel gets covered. We left 250 pixels clear at the top and 340 at the bottom. A paid reel advert needs more room, about a third of the height at the bottom. Free to use, with no email address needed.</p>
     </div>
   </section>
 
@@ -314,7 +315,7 @@ function sizesPage(esc) {
         <h2>Other <span class="hl">platforms</span></h2>
         <p>If you use them too, these are the sizes worth knowing.</p>
       </div>
-      ${table(esc, 'Picture sizes on other platforms', ['Platform', 'Profile picture', 'Cover or banner', 'Post'], [
+      ${table(esc, 'Picture sizes on other platforms', ['Platform', 'Profile picture', 'Cover or banner', 'Post or photo'], [
         ['Google Business Profile', '720 × 720', 'No set size', '720 × 720, between 10 KB and 5 MB'],
         ['LinkedIn company page', '400 × 400', '1128 × 191', '1200 × 627 for a link picture'],
         ['Bluesky', '400 × 400 or larger', '1500 × 500 or larger', 'Up to 4 pictures'],
@@ -449,7 +450,7 @@ function pagePage(esc, { hubPath }) {
 
   ${faq(esc, [
     ['Is a Facebook business Page free?', 'Yes. Creating a Page and posting on it costs nothing. Facebook will offer you paid adverts, and you can ignore them.'],
-    ['How do I change my Facebook Page name?', 'Switch to the Page, open Settings, then Page setup and Name, and ask for the change. You need Facebook access to the Page. Facebook reviews it, which can take from a day to several days, and you can’t change it again straight away.'],
+    ['How do I change my Facebook Page name?', 'Switch to the Page, open Settings, then Page setup and Name, and ask for the change. You need Facebook access to the Page. Facebook reviews it and doesn’t say how long that takes. You may not be able to change it again soon after, so check the spelling.'],
     ['Can I add a Page to Kanosena?', 'Yes. You connect the Page from the calendar with the Facebook account that manages it, and you can disconnect it at any time.'],
   ])}`,
   };

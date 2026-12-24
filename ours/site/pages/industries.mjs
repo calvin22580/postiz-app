@@ -137,7 +137,7 @@ export const industries = {
   accountants: {
     lead: 'Use posts to remind the clients you have, and to sound like a person to the people they send your way. We found no current UK survey we’d trust on how small businesses choose an accountant.',
     facts: [
-      ['November is when people look', '“Accountant near me” peaks on Google in November. It dips over Christmas, then stays above average from January to March.', ownSearches],
+      ['January, then November', '“Accountant near me” is highest on Google in January and stays above average until March. There’s another rise in November, before the dip at Christmas.', ownSearches],
       ['A new group starts in April 2027', 'Sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year must use Making Tax Digital for Income Tax from 06/04/2027. Many will have questions.', ['When to sign up for Making Tax Digital (GOV.UK)', 'https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax']],
     ],
     plan: [

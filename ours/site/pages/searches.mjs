@@ -10,8 +10,10 @@
 //
 // - busy: at least 15% above average, and at least 10% up in three of the years.
 // - quiet: the same, the other way round.
-// - Left out: "hairdresser" (it jumped sixfold in one month, which isn't a
-//   season), and "physio", "cafes" and others with gaps in the four years.
+// - Left out: searches whose figures jump by half or more in a month that no
+//   other year repeats, then stay there or drop back (restaurants, hotels,
+//   bakeries, caterers, car washes, B&Bs, soft play and hairdressers), and ones
+//   with gaps in the four years (physio, osteopath, cafes and others).
 
 export const SEARCHES_CHECKED = '24/12/2026';
 
@@ -55,14 +57,11 @@ export const searches = [
   {
     name: 'Food and drink',
     rows: [
-      ['Restaurants', 'restaurants near me', 'restaurants-and-cafes', [90, 95, 95, 90, 95, 90, 110, 115, 100, 120, 105, 95], [9], []],
       ['Pubs', 'pubs near me', 'pubs', [80, 80, 95, 105, 105, 100, 110, 115, 95, 110, 100, 100], [7], [0, 1]],
       ['Sunday roasts', 'sunday roast near me', 'pubs', [85, 90, 115, 95, 80, 80, 90, 105, 120, 150, 120, 65], [2, 8, 9, 10], [0, 4, 5, 11]],
       ['Afternoon tea', 'afternoon tea near me', 'restaurants-and-cafes', [90, 115, 165, 90, 90, 90, 100, 105, 85, 90, 90, 85], [1, 2], [8, 11]],
-      ['Bakeries', 'bakery near me', 'restaurants-and-cafes', [85, 95, 95, 100, 100, 95, 110, 115, 105, 120, 95, 85], [9], [0, 11]],
       ['Butchers', 'butchers near me', 'butchers-and-farm-shops', [90, 80, 90, 95, 100, 100, 100, 110, 95, 105, 105, 130], [11], [1]],
       ['Farm shops', 'farm shop near me', 'butchers-and-farm-shops', [75, 85, 95, 100, 115, 105, 115, 140, 100, 105, 85, 90], [6, 7], [0, 1]],
-      ['Caterers', 'caterers near me', '', [115, 115, 110, 100, 125, 100, 100, 115, 80, 75, 110, 55], [7], [9, 11]],
     ],
   },
   {
@@ -113,7 +112,6 @@ export const searches = [
       ['MOTs', 'mot near me', 'garages', [110, 90, 115, 70, 75, 80, 90, 115, 135, 130, 105, 80], [2, 8, 9], [3, 4, 5, 11]],
       ['Garages', 'car garage near me', 'garages', [110, 95, 100, 90, 100, 100, 105, 115, 100, 100, 95, 95], [], []],
       ['Tyres', 'tyres near me', 'garages', [110, 95, 105, 95, 100, 90, 100, 100, 100, 105, 110, 100], [], []],
-      ['Car washes', 'car wash near me', '', [125, 105, 105, 105, 125, 115, 100, 110, 75, 75, 75, 85], [0, 4], [8, 9, 10]],
       ['Driving lessons', 'driving lessons near me', 'driving-instructors', [125, 100, 110, 95, 95, 100, 105, 105, 105, 95, 90, 70], [0], [11]],
     ],
   },
@@ -124,7 +122,6 @@ export const searches = [
       ['Childminders', 'childminder near me', 'nurseries-and-childminders', [130, 105, 105, 90, 100, 100, 100, 100, 115, 100, 90, 65], [0, 8], [11]],
       ['Tutors', 'tutor near me', 'tutors', [125, 105, 110, 75, 85, 80, 90, 85, 160, 110, 105, 65], [0, 8], [3, 5, 11]],
       ['Swimming lessons', 'swimming lessons near me', 'childrens-classes', [115, 100, 105, 100, 105, 105, 130, 120, 125, 80, 70, 50], [0, 6, 7, 8], [9, 10, 11]],
-      ['Soft play', 'soft play near me', 'childrens-classes', [125, 130, 90, 105, 85, 65, 100, 115, 90, 105, 95, 90], [0, 1], [5]],
     ],
   },
   {
@@ -141,8 +138,6 @@ export const searches = [
   {
     name: 'Travel and places to stay',
     rows: [
-      ['Hotels', 'hotels near me', 'bnbs-and-holiday-lets', [100, 95, 90, 90, 90, 90, 105, 105, 100, 130, 105, 95], [9], []],
-      ['B&Bs', 'bed and breakfast near me', 'bnbs-and-holiday-lets', [85, 85, 105, 105, 110, 110, 125, 145, 90, 85, 90, 70], [7], [1, 9, 11]],
       ['Holiday cottages', 'holiday cottages', 'bnbs-and-holiday-lets', [140, 105, 105, 100, 105, 100, 120, 120, 90, 85, 60, 60], [0, 6, 7], [10, 11]],
       ['Glamping', 'glamping', 'bnbs-and-holiday-lets', [90, 80, 95, 120, 120, 120, 155, 170, 85, 70, 50, 50], [4, 5, 6, 7], [1, 9, 10, 11]],
       ['Travel agents', 'travel agents near me', 'travel-agents', [130, 100, 100, 100, 110, 115, 115, 115, 100, 85, 70, 65], [0], [10, 11]],
