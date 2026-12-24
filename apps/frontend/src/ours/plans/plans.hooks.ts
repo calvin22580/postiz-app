@@ -119,6 +119,8 @@ export interface AutumnOffer {
   // what one payment is, in minor units
   minor: number;
   channels: number;
+  // the plan has team members and they can be invited
+  teamMembers?: boolean;
   agreement: AutumnPlan['agreement'];
 }
 

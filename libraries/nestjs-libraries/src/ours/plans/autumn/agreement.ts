@@ -9,7 +9,8 @@ import timezone from 'dayjs/plugin/timezone';
 import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { COMPANY, companyLine } from '@gitroom/nestjs-libraries/ours/email/email.layout';
-import { pricingDisplay } from '../plans.config';
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites';
+import { PlanDefinition, pricingDisplay } from '../plans.config';
 import { STANDARD_TRIAL_DAYS } from './client';
 import { biggerPlansOnSale, Offer, STANDARD_OFFER, startsYear } from './offers';
 
@@ -169,6 +170,16 @@ export function paymentReminder(
   };
 }
 
+// What a plan comes with, wherever it is told. Team members are named only while
+// they can be invited (ours/README.md, "Team invitations").
+export const planIncludes = ({ limits, teamMembers }: PlanDefinition) =>
+  `includes up to ${limits.channels} connected channels${teamMembers && teamInvitesOn() ? ', and you can invite your team' : ''}.`;
+// Said before and after a move to a plan that pauses the people who were invited.
+export const losesTeam = (from: PlanDefinition, to: PlanDefinition) =>
+  from.teamMembers && !to.teamMembers && teamInvitesOn()
+    ? [`${to.name} doesn’t include team members. When you move, anyone who joined by invitation is paused and can’t open the business.`]
+    : [];
+
 // OURS (2026-12-24): a move up is paid for the day it's made, so it can be
 // taken back like a first payment; a person does it, because the plan carries on.
 export const MOVED_UP_REFUND = `If you change your mind within ${REFUND_DAYS} days of moving to a bigger plan, email ${COMPANY.contactEmail}: we’ll put you back on the plan you had and refund what you paid to move.`;
@@ -205,8 +216,9 @@ export function moveAgreement(
           : `Nothing is taken today. You keep ${from.plan.name} until the ${from.interval} you’ve paid for ends, and move to ${name} ${when}.`,
         `${price} is taken ${when}, and then every ${to.interval}. The plan carries on, and so do the payments, until you cancel.`,
       ]),
-    `${name} includes up to ${limits.channels} connected channels.${
+    `${name} ${planIncludes(to.plan)}${
       today === null && limits.channels < from.plan.limits.channels ? ` Until you move, you can’t connect more than ${limits.channels}.` : ''}`,
+    ...losesTeam(from.plan, to.plan),
     ...(today === null ? ['You can take this back on the Plan and usage page any time before then.'] : []),
     year && today !== null
       ? `Changed your mind? Choose “Cancel for a full refund” within ${REFUND_DAYS} days. Your plan ends straight away, and we’ll refund everything you’ve paid for the year${credit > 0 ? ': what we take today, and what we take off for the rest of the month' : ''}.`
@@ -237,7 +249,6 @@ export function planAgreement(
   const email = COMPANY.contactEmail;
   const paid = firstPayment ?? starts;
   const refundUntil = planDate(refundEnds(paid));
-  const { channels } = offer.plan.limits;
   const today = emailed ? `on ${planDate(starts)}` : `today (${planDate(starts)})`;
 
   const key = [
@@ -272,7 +283,7 @@ export function planAgreement(
     {
       heading: 'What you get',
       lines: [
-        `${name} ${offer.plan.name}: schedule your own posts and publish them to the channels you connect. It includes up to ${channels} connected channels.`,
+        `${name} ${offer.plan.name}: schedule your own posts and publish them to the channels you connect. It ${planIncludes(offer.plan)}`,
         'It’s an online service you use in a web browser, with an internet connection and your own accounts on the channels you connect. ' +
           'Each channel sets its own rules, and what it allows can change.',
         'It starts as soon as your payment method is accepted, and carries on until your plan ends.',

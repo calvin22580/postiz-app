@@ -424,6 +424,22 @@ describe('what a business is told', () => {
       'Nothing is taken today. You keep paying by the month until the month you’ve paid for ends, and you start paying for Standard by the year on 30/12/2026.');
   });
 
+  it('names team members only while they can be invited', () => {
+    const lines = (from: string, to: string) => moveAgreement({ from: offer(from), to: offer(to), today: null, on: at(now + 10 * day), currency: 'GBP' }).join(' ');
+    const paused = 'Standard doesn’t include team members. When you move, anyone who joined by invitation is paused and can’t open the business.';
+    const down = () => planNotice(plan({ planId: 'team_month' }), plan({ planId: 'team_month', nextPlanId: 'standard', nextStartsAt: at(now + 10 * day) }))!.lines.join(' ');
+    const starts = (id: string) => planAgreement({ starts: at(now), firstPayment: null, currency: 'GBP', offer: offer(id) }).full[0].lines[0];
+    const all = () => [lines('standard', 'team_month'), lines('team_month', 'standard'), down(), starts('pro_year')].join(' ');
+    expect(all()).not.toMatch(/invit/);
+    vi.stubEnv('OURS_TEAM_INVITES', 'true');
+    expect(lines('standard', 'team_month')).toContain('Team includes up to 10 connected channels, and you can invite your team.');
+    expect(lines('team_month', 'pro_month')).not.toContain('paused');
+    expect(lines('team_month', 'standard')).toContain(`Standard includes up to 5 connected channels. Until you move, you can’t connect more than 5. ${paused}`);
+    expect(down()).toContain(paused);
+    expect(starts('pro_year')).toContain('It includes up to 30 connected channels, and you can invite your team.');
+    expect(starts('standard')).toContain('It includes up to 5 connected channels.');
+  });
+
   it('names the plan that ended', () => {
     const gone = plan({ status: 'none', planId: null, startedAt: null });
     expect(planNotice(plan({ planId: 'pro_month' }), gone)).toMatchObject({ subject: 'Your Pro plan has ended', action: 'To carry on, choose a plan on Plan and usage:' });

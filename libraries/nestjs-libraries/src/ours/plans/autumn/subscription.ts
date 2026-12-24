@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
@@ -73,7 +74,8 @@ export type AutumnPlanView = {
   // what they can start or move to (and the one they have), or empty while
   // Standard is the only one on sale. agreement: what must be read before
   // starting it, as above
-  offers: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; agreement: PlanAgreement | null }[];
+  // teamMembers: the plan has them and they can be invited (ours/team)
+  offers: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; teamMembers: boolean; agreement: PlanAgreement | null }[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
   // admins only. The payment method Autumn would charge: its key, sent back
@@ -725,7 +727,8 @@ export class AutumnSubscription {
         on: day(plan!.nextStartsAt ?? plan!.periodEnd),
       },
       offers: onSale.length < 2 || trialOnlyMode() ? [] : onSale.map((o) => ({
-        id: o.id, name: o.plan.name, interval: o.interval, minor: o.minor, channels: o.plan.limits.channels, agreement: null,
+        id: o.id, name: o.plan.name, interval: o.interval, minor: o.minor, channels: o.plan.limits.channels,
+        teamMembers: !!o.plan.teamMembers && teamInvitesOn(), agreement: null,
       })),
       pricing: { locale, vatRegistered, vatRate },
       // with no plan yet, what Standard comes with

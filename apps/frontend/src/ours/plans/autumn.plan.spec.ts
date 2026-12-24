@@ -504,6 +504,16 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-move-confirm')).toBeNull();
   });
 
+  it('says which plans they can invite their team on', async () => {
+    for (const teamMembers of [true, false]) {
+      request.mockResolvedValueOnce(reply(plan({ ...paying, offers: offers.map((offer) => ({ ...offer, teamMembers })) })));
+      mount();
+      fireEvent.click(await screen.findByTestId('plan-change-open'));
+      expect(text(screen.getByTestId('plan-offer-pro_month')).includes('Up to 30 connected channels, and you can invite your team')).toBe(teamMembers);
+      cleanup();
+    }
+  });
+
   it('shows a move that is booked, with its own price, and lets them stay', async () => {
     const next = { id: 'pro_year', name: 'Pro', minor: 47000, interval: 'year', channels: 30, on: '2027-01-10' } as const;
     request.mockResolvedValueOnce(reply(plan({ ...paying, next })));

@@ -78,7 +78,7 @@ export const OfferPicker: FC<{
                   {price(offer.minor)}{data.pricing.vatRegistered ? ' + VAT' : ''} a {offer.interval}
                 </span>
                 <span className="text-[13px] text-textItemBlur">
-                  Up to {offer.channels} connected channels
+                  Up to {offer.channels} connected channels{offer.teamMembers && ', and you can invite your team'}
                   {saved > 0 && `. ${price(saved)} less than 12 monthly payments`}
                 </span>
               </span>

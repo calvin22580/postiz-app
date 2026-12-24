@@ -10,7 +10,7 @@ import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, EARLY_REMINDER_DAYS, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planPage, PlanSection, priceOf, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
+import { appPage, EARLY_REMINDER_DAYS, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
@@ -154,8 +154,9 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date):
         `You keep ${name}, paid by the ${offer.interval}, until then, and nothing has been taken today. After that you’re on ${to.plan.name}, paid by the ${to.interval}.`,
         // without its first line, which says what this email is about
         ...(reminder ? reminder.lines.slice(1) : [charged(to, on)]),
-        `${to.plan.name} includes up to ${to.plan.limits.channels} connected channels.${
+        `${to.plan.name} ${planIncludes(to.plan)}${
           smaller ? ` Until you move, you can’t connect more than ${to.plan.limits.channels}.` : ''}`,
+        ...losesTeam(offer.plan, to.plan),
       ],
       action: 'You can take this back, or cancel your plan, on Plan and usage:',
       email: true,
@@ -170,7 +171,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date):
     return {
       subject: same ? `You now pay for ${name} by the ${offer.interval}` : `You’re now on ${name}`,
       lines: [
-        `${same ? `You’ve changed from paying for ${name} by the ${from!.interval} to paying by the ${offer.interval}` : `You’ve moved ${from ? `from ${from.plan.name} ` : ''}to ${name}, paid by the ${offer.interval}`}. It includes up to ${limits.channels} connected channels.`,
+        `${same ? `You’ve changed from paying for ${name} by the ${from!.interval} to paying by the ${offer.interval}` : `You’ve moved ${from ? `from ${from.plan.name} ` : ''}to ${name}, paid by the ${offer.interval}`}. It ${planIncludes(offer.plan)}`,
         ...(today && isMoveUp(from!, offer) ? [`You paid the difference for the rest of the ${offer.interval} today. ${MOVED_UP_REFUND}`] : []),
         // its 14 days are in an email of their own (paidNotice)
         ...(today && startsYear(from!, offer) ? ['You paid for the year today, less the rest of the month you’d already paid for.'] : []),

@@ -261,6 +261,11 @@ owner can still change a role or remove someone (`useTeamsShown`,
 `apps/frontend/src/ours/team/team.invites.tsx`). Upstream's own condition for
 the tab, `user.tier.team_members`, still applies as well.
 
+While they are on, Plan and usage, the plan emails and what is read before
+starting or changing a plan say which plans can invite a team, and that moving
+to one that can't pauses the people who were invited (`planIncludes` and
+`losesTeam`, `ours/plans/autumn/agreement.ts`).
+
 How an invitation works:
 
 - The owner invites users and admins; an admin invites users. The link goes by
