@@ -841,7 +841,7 @@ export const CalendarColumn: FC<{
     const cell = getDate.format(format);
     return posts.filter(
       (post) => postDates.get(post).format(format) === cell
-    );
+    ).sort((a, b) => postDates.get(a).valueOf() - postDates.get(b).valueOf()); // OURS (2026-12-24): a day's posts in time order, so "+ Show more" hides the latest (QA R32-004)
   }, [posts, postDates, display, getDate]);
   const [showAll, setShowAll] = useState(false);
   const showAllFunc = useCallback(() => {
