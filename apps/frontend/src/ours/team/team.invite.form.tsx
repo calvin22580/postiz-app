@@ -84,7 +84,7 @@ export const OursInviteMember: FC = () => {
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
             We’ll email them a link that works once, only for that address, for {INVITE_DAYS} days.
           </p>
-          <Button type="submit" className="mt-[10px] rounded-[8px]" loading={form.formState.isSubmitting}>
+          <Button type="submit" className="mt-[10px] rounded-[8px]" loading={form.formState.isSubmitting} disabled={form.formState.isSubmitting}>
             Send invitation
           </Button>
         </div>

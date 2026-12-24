@@ -76,17 +76,17 @@ export class TeamInviteRepository {
     return this._invites.model.oursTeamInvite.findMany({
       where: { organizationId, email: { not: null }, expiresAt: { gt: now } },
       orderBy: { sentAt: 'asc' },
-      select: { id: true, email: true, role: true, invitedBy: true, sentAt: true, expiresAt: true },
+      select: { id: true, email: true, role: true, invitedBy: true, sentAt: true, expiresAt: true, tokenHash: true },
     });
   }
 
   // One row per person waiting, so a new link always replaces the last one,
-  // and only the one that was checked (seen; undefined for none). Nothing is
+  // and only the one that was checked (seen, told by its link; undefined for none). Nothing is
   // saved when someone else changed it while the email was going, or when the
   // person joined: the first write waits for an acceptance of the last link, so
   // the reads after it see the new member.
   save(
-    organizationId: string, email: string, seen: { sentAt: Date } | undefined,
+    organizationId: string, email: string, seen: { tokenHash: string } | undefined,
     invite: { role: TeamRole; tokenHash: string; invitedBy: string; sentAt: Date; expiresAt: Date }
   ): Promise<'saved' | 'joined' | 'changed'> {
     return this._transaction.model.$transaction(async (tx) => {
@@ -95,9 +95,9 @@ export class TeamInviteRepository {
         where: { organizationId, user: { email, deletedAt: null } }, select: { id: true },
       });
       await tx.oursTeamInvite.updateMany({ where, data: { email } });
-      const last = await tx.oursTeamInvite.findFirst({ where, select: { id: true, sentAt: true, expiresAt: true } });
+      const last = await tx.oursTeamInvite.findFirst({ where, select: { id: true, tokenHash: true, expiresAt: true } });
       // one that has run out was not shown, and nobody can use it
-      const unchanged = last ? +last.sentAt === +(seen?.sentAt ?? 0) || last.expiresAt <= invite.sentAt : !seen;
+      const unchanged = last ? last.tokenHash === seen?.tokenHash || last.expiresAt <= invite.sentAt : !seen;
       if (!unchanged) return (await joined()) ? 'joined' as const : 'changed' as const;
       if (last) await tx.oursTeamInvite.update({ where: { id: last.id }, data: invite, select: { id: true } });
       else await tx.oursTeamInvite.create({ data: { ...where, ...invite }, select: { id: true } });
@@ -112,9 +112,9 @@ export class TeamInviteRepository {
   }
 
   // Only the one that was checked, not one that has replaced it since.
-  async withdraw(organizationId: string, { id, sentAt }: { id: string; sentAt: Date }) {
+  async withdraw(organizationId: string, { id, tokenHash }: { id: string; tokenHash: string }) {
     const { count } = await this._invites.model.oursTeamInvite.deleteMany({
-      where: { organizationId, id, sentAt, email: { not: null } },
+      where: { organizationId, id, tokenHash, email: { not: null } },
     });
     return count === 1;
   }

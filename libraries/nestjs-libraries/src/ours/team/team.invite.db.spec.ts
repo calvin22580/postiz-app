@@ -178,8 +178,9 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     const stands = async (email: string) => (await repository.waiting(org)).filter((row) => row.email === email).map((row) => row.role);
     // the owner makes it an admin's after someone else looked at it
     const seen = await invite();
-    await new Promise((resolve) => setTimeout(resolve, 5));
     await invite(seen.email, 'ADMIN');
+    // even when both were sent in the same millisecond
+    await db.oursTeamInvite.updateMany({ where: { id: seen.id }, data: { sentAt: seen.sentAt } });
     expect(await repository.save(org, seen.email, seen, fields('USER'))).toBe('changed');
     expect(await repository.withdraw(org, seen)).toBe(false);
     expect(await stands(seen.email)).toEqual(['ADMIN']);
@@ -198,7 +199,7 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
       await db.$transaction(async (tx) => {
         const { id } = one;
         if (change === 'withdrawn') await tx.oursTeamInvite.delete({ where: { id } });
-        else await tx.oursTeamInvite.update({ where: { id }, data: { sentAt: new Date(Date.now() + 5), tokenHash: randomUUID() } });
+        else await tx.oursTeamInvite.update({ where: { id }, data: { tokenHash: randomUUID() } });
         saving = repositories[1].save(org, one.email, one, fields('USER'));
         await new Promise((resolve) => setTimeout(resolve, 200));
       });

@@ -39,15 +39,15 @@ const setup = () => {
     members: async () => members.map(full),
     business: async (id: string) => (id === ORG ? { id, name: 'Corner Café' } : null),
     waiting: async (organizationId: string) => rows.filter((r) => r.organizationId === organizationId && r.email && +r.expiresAt > Date.now()),
-    save: vi.fn(async (organizationId: string, email: string, seen: { sentAt: Date } | undefined, invite: Omit<Row, 'id' | 'organizationId' | 'email'>) => {
+    save: vi.fn(async (organizationId: string, email: string, seen: { tokenHash: string } | undefined, invite: Omit<Row, 'id' | 'organizationId' | 'email'>) => {
       const row = rows.find((r) => r.organizationId === organizationId && r.email === email);
-      if (row?.sentAt !== seen?.sentAt) return 'changed';
+      if (row?.tokenHash !== seen?.tokenHash) return 'changed';
       if (row) Object.assign(row, invite);
       else rows.push({ id: `invite-${rows.length}`, organizationId, email, ...invite });
       return 'saved';
     }),
-    withdraw: async (organizationId: string, { id, sentAt }: { id: string; sentAt: Date }) => {
-      const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.sentAt === sentAt && r.email);
+    withdraw: async (organizationId: string, { id, tokenHash }: { id: string; tokenHash: string }) => {
+      const i = rows.findIndex((r) => r.organizationId === organizationId && r.id === id && r.tokenHash === tokenHash && r.email);
       return i >= 0 && !!rows.splice(i, 1);
     },
     byToken: async (tokenHash: string) => rows.find((r) => r.tokenHash === tokenHash) ?? null,
