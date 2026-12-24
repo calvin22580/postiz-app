@@ -26,7 +26,7 @@ it('has a price to read before the trial button, and nothing that leads nowhere'
   for (const path of paths) {
     const page = html(path);
     expect(page.querySelectorAll('h1'), path).toHaveLength(1);
-    expect(page.querySelector('.hero .small')!.textContent, path).toContain('then £29 a month unless you cancel. Card needed');
+    expect(page.querySelector('.hero .small')!.textContent, path).toMatch(/then (?:from )?£29 a month unless you cancel\. Card needed/);
     for (const link of page.querySelectorAll('header a.btn, .hero a.btn:not(.btn-ghost)')) {
       expect(link.getAttribute('href'), path).toBe('#pricing');
     }

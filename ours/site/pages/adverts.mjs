@@ -61,7 +61,7 @@ const example = (slug, esc) => {
   return `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><h3>${esc(business)}</h3><p>${esc(copy)}</p></li>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry, trialUrl }) => adverts.map((advert) => ({
+export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry, trialUrl, allPlans }) => adverts.map((advert) => ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
@@ -71,7 +71,7 @@ export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry,
     lede: advert.lede,
     ctas: `<a class="btn" href="#pricing">Start free trial</a>
         <a class="btn btn-ghost" href="#how">See how it works</a>`,
-    small: `Free for 14 days, then ${price} a month unless you cancel. Card needed to start.`,
+    small: `Free for 14 days, then ${allPlans ? 'from ' : ''}${price} a month unless you cancel. Card needed to start.`,
   }),
   body: `<section id="how">
     <div class="wrap">
@@ -120,8 +120,8 @@ ${advert.examples ? `
   <section id="pricing">
     <div class="wrap">
       <div class="section-head">
-        <h2>${price} a month, <span class="hl">after 14 days free</span></h2>
-        <p>One price in pounds for up to 5 connected accounts. We’re not registered for VAT, so none is added.</p>
+        <h2>${allPlans ? 'From ' : ''}${price} a month, <span class="hl">after 14 days free</span></h2>
+        <p>${allPlans ? 'Pick from four plans by how many channels you need, all priced in pounds.' : 'One price in pounds for up to 5 connected accounts.'} We’re not registered for VAT, so none is added.</p>
       </div>
       <div class="year"><dl>
         <dt>Today</dt><dd>Verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</dd>
