@@ -607,7 +607,9 @@ happen on another day.
   false), Autumn voids it about ten minutes later, and doesn't call the plan unpaid
   (seen 24/12/2026). If they try again sooner, for any plan, we void it first
   (`dropUnpaid`), so nobody can pay for both. If it can't be voided, because it may
-  have just been paid, nothing more is taken.
+  have just been paid, nothing more is taken. While it is open Autumn leaves the credit
+  for the rest of the month out of its quote (seen 24/12/2026: £374 shown, £345.11
+  taken), so the price is checked again once it's void, and never goes over what they saw.
 - A move is one agreement, not two: `planStartedAt` stays and `movedAt` is when
   the new plan began. So a move never gives a second free trial, and a move to a
   plan paid by the month never gives a second 14 days.
