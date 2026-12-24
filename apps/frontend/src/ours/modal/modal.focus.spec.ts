@@ -430,7 +430,7 @@ describe('OursModalFocus in the modal manager', () => {
     open('editor', buttons('first'), { askClose: true });
     await act(async () => escape());
     expect(dialogs()).toHaveLength(2);
-    expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
+    expect(document.body.textContent).toContain('Anything you haven’t saved here will be discarded.');
     expect(active()).toBe(dialogs()[1]);
     await act(async () => escape());
     expect(dialogs()).toHaveLength(1);
@@ -493,11 +493,11 @@ describe('OursModalFocus in the modal manager', () => {
     await tick();
     expect(sheet()).toBeNull();
     expect(dialogs()).toHaveLength(1);
-    expect(document.body.textContent).not.toContain('Are you sure');
+    expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
     expect(active().id).toBe('cog');
     // with the sheet gone, Escape is the modal's again
     await act(async () => escape());
-    expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
+    expect(document.body.textContent).toContain('Anything you haven’t saved here will be discarded.');
   });
 
   it('asks once when Escape is pressed in Edit Time Slots', async () => {

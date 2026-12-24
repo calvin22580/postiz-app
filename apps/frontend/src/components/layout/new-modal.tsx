@@ -17,6 +17,7 @@ import clsx from 'clsx';
 import { EventEmitter } from 'events';
 import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
+import { closeWindowQuestion } from '@gitroom/frontend/ours/modal/close.question'; // OURS (2026-12-24): what closing a modal that can lose work does
 
 interface OpenModalInterface {
   title?: any;
@@ -108,7 +109,7 @@ export const Component: FC<{
   const t = useT(); // OURS (2026-12-21): names the close button
   const closeModalFunction = useCallback(async () => {
     if (modal.askClose) {
-      const open = await decision.open();
+      const open = await decision.open(closeWindowQuestion(t)); // OURS (2026-12-24): say what closing does, not "close this modal?" (QA R24-008)
       if (!open) {
         return;
       }

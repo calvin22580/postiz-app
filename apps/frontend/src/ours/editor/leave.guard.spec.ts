@@ -24,7 +24,7 @@ const Editor = ({ off = false, saved = false }) => {
   return h('div', { id: 'editor' }, open && h(BottomSheet, { title: 'Settings', onClose: () => setOpen(false) }, 'Tags'));
 };
 const editor = () => document.getElementById('editor');
-const asked = () => document.body.textContent?.includes('Are you sure you want to close this modal?');
+const asked = () => document.body.textContent?.includes('Anything you haven’t saved here will be discarded.');
 const answer = (label: string) =>
   act(async () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === label)!.click());
 const settle = () => act(() => new Promise((r) => setTimeout(r, 60)));
@@ -69,7 +69,7 @@ describe('Back while the editor is open', () => {
     expect(asked()).toBe(false);
     await back();
     expect(asked()).toBe(true);
-    await answer('No');
+    await answer('Keep editing');
     expect(editor()).not.toBeNull();
     expect(location.pathname).toBe('/launches');
     // and again, as often as it is pressed
@@ -90,7 +90,7 @@ describe('Back while the editor is open', () => {
   it('closes the editor when the answer is yes, and the next Back leaves the calendar as before', async () => {
     await open();
     await back();
-    await answer('Yes');
+    await answer('Close');
     await settle();
     expect(editor()).toBeNull();
     expect(location.search).toBe('?display=week');
@@ -124,7 +124,7 @@ describe('Back while the editor is open', () => {
     await settle();
     expect(asked()).toBe(true);
     expect(location.pathname + location.search).toBe('/launches?display=week');
-    await answer('Yes');
+    await answer('Close');
     await settle();
     expect(history.state).toEqual({ page: 'calendar' });
     expect(next).toHaveBeenCalledTimes(1);
@@ -145,7 +145,7 @@ describe('Back while the editor is open', () => {
     // and this one is the owner's
     await back();
     expect(asked()).toBe(true);
-    await answer('Yes');
+    await answer('Close');
     await settle();
     expect(history.state).toEqual({ page: 'calendar' });
   });

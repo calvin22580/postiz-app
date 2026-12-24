@@ -67,7 +67,7 @@ describe('bottom sheet Escape with React rooted on document', () => {
       expect(sheet()).toBeNull();
       expect(heard).toEqual([]);
       expect(dialogs()).toHaveLength(1);
-      expect(document.body.textContent).not.toContain('Are you sure');
+      expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
 
       // focus falls to the page's body while the sheet is open (the focused
       // control inside it was removed): Escape still closes just the sheet
@@ -82,12 +82,12 @@ describe('bottom sheet Escape with React rooted on document', () => {
       expect(sheet()).toBeNull();
       expect(heard).toEqual([]);
       expect(dialogs()).toHaveLength(1);
-      expect(document.body.textContent).not.toContain('Are you sure');
+      expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
 
       // with the sheet gone, upstream's hook on document hears Escape again
       await act(async () => escape());
       expect(heard).toEqual(['Escape']);
-      expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
+      expect(document.body.textContent).toContain('Anything you haven’t saved here will be discarded.');
     } finally {
       document.removeEventListener('keydown', listen);
       act(() => modals?.closeAll());

@@ -109,11 +109,11 @@ describe('the desktop date picker in Create Post (R05-007)', () => {
     await act(async () => escape());
     await tick();
     expect(screen.queryByRole('dialog', { name: 'Date and time' })).toBeNull();
-    expect(document.body.textContent).not.toContain('Are you sure');
+    expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
     expect(active()).toBe(date);
     // with the picker closed, Escape is the editor's again
     await act(async () => escape());
-    expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
+    expect(document.body.textContent).toContain('Anything you haven’t saved here will be discarded.');
   });
 
   it("closes only the picker on Escape after focus fell to the page's body", async () => {
@@ -130,7 +130,7 @@ describe('the desktop date picker in Create Post (R05-007)', () => {
     await act(async () => escape());
     await tick();
     expect(screen.queryByRole('dialog', { name: 'Date and time' })).toBeNull();
-    expect(document.body.textContent).not.toContain('Are you sure');
+    expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
   });
 
   it('keeps Tab in the open picker and Close returns focus to the date, not the page', async () => {
@@ -186,7 +186,7 @@ describe('a panel that is a sheet only on phones (R05-009)', () => {
     await act(async () => escape());
     await tick();
     expect(screen.queryByRole('dialog', { name: 'Kite A Settings' })).toBeNull();
-    expect(document.body.textContent).not.toContain('Are you sure');
+    expect(document.body.textContent).not.toContain('Anything you haven’t saved here will be discarded.');
     expect(active()).toBe(cog);
   });
 
