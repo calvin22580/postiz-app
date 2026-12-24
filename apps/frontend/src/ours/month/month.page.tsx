@@ -574,7 +574,7 @@ export const MonthPage: FC = () => {
       <Shell>
         {heading}
         <p className="text-[16px] leading-[1.6] text-textItemBlur" data-testid="month-after-trial">
-          Four weeks of posts, written for you from what you tell us about your business. We write your first month once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.
+          Four weeks of posts, written for you from what you tell us about your business. You can have your first one written once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.
         </p>
         <Link
           href="/launches"

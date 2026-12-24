@@ -4,13 +4,13 @@
 // approval. The posts are caption drafts, so the owner edits, turns down and
 // approves them through CaptionService, and nothing is scheduled before that.
 // Off unless OURS_MONTH=true.
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { OursMonthStatus, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
-import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   CAPTION_PLATFORMS,
@@ -84,6 +84,7 @@ const goesUsed = (months: StoredMonth[]) =>
 export const MONTH_WRITE_AHEAD_DAYS = 10;
 // News takes a minute or two.
 const NEWS_STALE_AFTER_MS = 10 * 60 * 1000;
+const SWEEP_MS = 5 * 60 * 1000;
 // how long the owner has to say yes to a post about it before it is due
 const NEWS_LEAD_MINUTES = 60;
 // what they told us within this many days before a month starts, it knows too
@@ -110,7 +111,7 @@ const customerBudgetUsd = () => Number(process.env.OURS_MONTH_CUSTOMER_MAX_USD) 
 const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still write your own posts in the calendar.';
 // Whether the free trial comes with a month too, or it waits for the paid plan.
 const isMonthInTrial = () => process.env.OURS_MONTH_IN_TRIAL === 'true';
-const AFTER_TRIAL = 'We write your month of posts once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.';
+const AFTER_TRIAL = 'You can have your month of posts written once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.';
 
 export const createMonthMaker = (budgetUsd = monthBudgetUsd()): MonthMaker & MonthNewsWriter =>
   captionWriterName() === 'anthropic'
@@ -206,8 +207,9 @@ export const nextMonthStart = (tz: string, written?: Pick<StoredMonth, 'monthSta
 };
 
 @Injectable()
-export class MonthService {
+export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
+  private _timer?: NodeJS.Timeout;
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -221,6 +223,28 @@ export class MonthService {
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService
   ) {}
+
+  onApplicationBootstrap() {
+    if (!isMonthEnabled()) return;
+    this._timer = setInterval(() => void this.sweep(), SWEEP_MS);
+    this._timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this._timer) clearInterval(this._timer);
+  }
+
+  // Finishes what a restart cut off, whether or not the owner comes back to
+  // look: posts it was taking off the calendar would go out otherwise. Never
+  // throws.
+  async sweep() {
+    try {
+      const cutOff = await this._monthRepository.cutOff(new Date(Date.now() - STALE_AFTER_MS), new Date(Date.now() - NEWS_STALE_AFTER_MS));
+      for (const { organizationId } of cutOff) await this.months(organizationId);
+    } catch (e) {
+      this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
+    }
+  }
 
   // The month screen: the latest month (or another whose posts are still going
   // out, when the owner asks for it), which business it belongs to, and when
@@ -302,7 +326,8 @@ export class MonthService {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
-    await this.assertRoomFor(orgId, monthBudgetUsd());
+    // with what a piece of news still being worked on may cost
+    await this.assertRoomFor(orgId, monthBudgetUsd() + (months.some((m) => m.newsStartedAt) ? NEWS_BUDGET_USD : 0));
     const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
     if (!month) {
       return this.getMonth(orgId);
@@ -323,6 +348,7 @@ export class MonthService {
     earlier: StoredMonth[] = [],
     maker?: MonthMaker
   ) {
+    const costs = this.costsFor(orgId);
     try {
       maker ??= createMonthMaker();
       await this._brandMemoryService.learn(orgId);
@@ -352,12 +378,13 @@ export class MonthService {
           platforms,
           photos,
           from: month.monthStart,
+          onCall: costs.onCall,
         });
       } catch (e) {
-        if (e instanceof MonthMakerError) await this.logCosts(orgId, e);
+        if (e instanceof MonthMakerError) await costs.logRest(e);
         throw e;
       }
-      await this.logCosts(orgId, output);
+      await costs.logRest(output);
       const drafts = output.month.ideas.flatMap((idea) => draftsOf(orgId, month, idea, facts));
       this._logger.log(`Month for org=${orgId} (${maker.name}): ${output.month.ideas.length} ideas, ${drafts.length} posts, left out ${output.dropped.length}, doubts ${output.doubts.length}`);
       if (!drafts.length) {
@@ -440,6 +467,7 @@ export class MonthService {
     const newsWith = (changes: Partial<MonthNews>) =>
       [...newsOf(month).slice(0, -1), { ...told, ...changes }] as unknown as Prisma.InputJsonValue;
     const finish = (changes: Partial<MonthNews>) => this._monthRepository.finishNews(orgId, month.id, startedAt, newsWith(changes));
+    const costs = this.costsFor(orgId);
     let found: Partial<MonthNews> & Pick<MonthNews, 'clashes'>;
     try {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
@@ -467,12 +495,13 @@ export class MonthService {
           photos: await this._photoService.forMonth(orgId, coming.ideas.flatMap(cardsOf).map((c) => c.photoId)),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
+          onCall: costs.onCall,
         });
       } catch (e) {
-        if (e instanceof MonthMakerError) await this.logCosts(orgId, e);
+        if (e instanceof MonthMakerError) await costs.logRest(e);
         throw e;
       }
-      await this.logCosts(orgId, { ...output, extraCostUsd: 0 });
+      await costs.logRest({ ...output, extraCostUsd: 0 });
       const { idea, needs, forUs, doubts } = output;
       const wrong = this.wrongNow(output.clashes, before, await this.postsIn(orgId, months));
       found = {
@@ -612,7 +641,13 @@ export class MonthService {
       await this._monthRepository.failMonth(orgId, stuck.id, stuck.startedAt, 'Writing your month took too long. Please try again.');
     }
     if (waiting) {
-      const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED', errorMessage: NEWS_ERROR } : n));
+      const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED' as const, errorMessage: NEWS_ERROR } : n));
+      // saved, but cut off before every post it makes wrong was off the calendar
+      const last = news[news.length - 1];
+      if (last?.clashes.some((c) => c.off === false)) {
+        const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
+        last.clashes = await this.takeOff(orgId, [waiting, ...later], last.clashes);
+      }
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }
     return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
@@ -672,12 +707,24 @@ export class MonthService {
     }
   }
 
-  private async logCosts(orgId: string, { usages, checkUsages, extraCostUsd }: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) {
-    for (const usage of usages) await this._aiUsageService.logCall(orgId, MONTH_FEATURE, usage);
-    for (const usage of checkUsages) await this._aiUsageService.logCall(orgId, MONTH_CHECK_FEATURE, usage);
-    if (extraCostUsd) {
-      await this._aiUsageService.logDataCall(orgId, MONTH_FEATURE, { provider: 'anthropic', endpoint: 'managed-agents-session', costUsd: extraCostUsd });
-    }
+  // Each call is logged as it is billed, so a restart half-way doesn't hide it
+  // from the customer's limit; what a maker only tells us at the end, then.
+  private costsFor(orgId: string) {
+    const logged: { usage: AiCallUsage; feature: string; saved: Promise<unknown> }[] = [];
+    const onCall = (usage: AiCallUsage, checking: boolean) => {
+      const feature = checking ? MONTH_CHECK_FEATURE : MONTH_FEATURE;
+      if (logged.some((l) => l.usage === usage && l.feature === feature)) return;
+      logged.push({ usage, feature, saved: this._aiUsageService.logCall(orgId, feature, usage) });
+    };
+    const logRest = async ({ usages, checkUsages, extraCostUsd }: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) => {
+      usages.forEach((usage) => onCall(usage, false));
+      checkUsages.forEach((usage) => onCall(usage, true));
+      await Promise.all(logged.map((l) => l.saved));
+      if (extraCostUsd) {
+        await this._aiUsageService.logDataCall(orgId, MONTH_FEATURE, { provider: 'anthropic', endpoint: 'managed-agents-session', costUsd: extraCostUsd });
+      }
+    };
+    return { onCall, logRest };
   }
 
   // The posts the last thing they told us makes wrong, an idea at a time, in

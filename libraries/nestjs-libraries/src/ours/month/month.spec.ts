@@ -1083,7 +1083,12 @@ describe('our own steps', () => {
 
   it('counts an answer that broke off as all it could have been', async () => {
     const { client } = answers([plan, written('Green streaks mean it is full.'), { problems: [] }, new Anthropic.APIConnectionError({ message: 'gone' })]);
-    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', 1).make(input);
+    const billed: { usage: unknown; checking: boolean }[] = [];
+    const onCall = (usage: unknown, checking: boolean) => void billed.push({ usage, checking });
+    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', 1).make({ ...input, onCall });
+    // each told as it happened, the writer's and the Checker's apart
+    expect(billed.filter((b) => !b.checking).map((b) => b.usage)).toEqual(out.usages);
+    expect(billed.filter((b) => b.checking).map((b) => b.usage)).toEqual(out.checkUsages);
     expect(out.month.ideas.length).toBe(1);
     expect(out.usages[2].outputTokens).toBeGreaterThan(20_000);
     const spent = [...out.usages, ...out.checkUsages].reduce((sum, u) => sum + costUsd(u.model, u)!, 0);

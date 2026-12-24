@@ -248,8 +248,8 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
 
   // What every step of one month shares: its costs, its times, and what the
   // month went on without.
-  private begin() {
-    const spend: MonthSpend = { usages: [], checkUsages: [], budgetUsd: this._budgetUsd };
+  private begin({ onCall }: MonthMakerInput) {
+    const spend: MonthSpend = { usages: [], checkUsages: [], budgetUsd: this._budgetUsd, onCall };
     const steps: MonthMakerOutput['steps'] = [];
     const unfinished: MonthProblem[] = [];
     const timed = async <T>(name: string, run: () => Promise<T>) => {
@@ -287,7 +287,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
   }
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
-    const begun = this.begin();
+    const begun = this.begin(input);
     const { spend, steps, unfinished, timed, ask, attempt } = begun;
     const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
     const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
@@ -369,7 +369,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
   // Something the owner told us once the month was written: the posts it makes
   // wrong, and one of its own when it makes a good one.
   async addNews(input: MonthNewsInput): Promise<MonthNewsOutput> {
-    const { spend, timed, ask } = this.begin();
+    const { spend, timed, ask } = this.begin(input);
     const { month } = input;
     const content =
       `${businessBlock(input)}${channelsBlock(input)}\n\n` +
@@ -425,7 +425,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
 
   // The drawings alone, for a month that is already written.
   async draw(written: Month, input: MonthMakerInput): Promise<MonthMakerOutput> {
-    const begun = this.begin();
+    const begun = this.begin(input);
     const { spend, steps, unfinished } = begun;
     const month = await this.withDrawings({ ...written, drawings: [] }, input, begun);
     return { month, doubts: unfinished, dropped: [], usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };

@@ -57,6 +57,15 @@ export class MonthRepository {
     });
   }
 
+  // Businesses whose month, or a piece of news, a restart cut off.
+  cutOff(writingSince: Date, newsSince: Date) {
+    return this._month.model.oursMonth.findMany({
+      where: { OR: [{ status: OursMonthStatus.WRITING, startedAt: { lt: writingSince } }, { newsStartedAt: { lt: newsSince } }] },
+      distinct: ['organizationId'],
+      select: { organizationId: true },
+    });
+  }
+
   getMonth(orgId: string, id: string) {
     return this._month.model.oursMonth.findFirst({
       where: { organizationId: orgId, id },
