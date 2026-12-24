@@ -665,9 +665,10 @@ export class PlanService {
   // Connecting another channel: checked when the owner starts connecting one.
   // Reconnecting a channel the organisation already has doesn't add one.
   // refreshId is its internal id (the app) or its id (the public API).
-  // newChannels: how many channels this request adds (a page picker can add
-  // several pages of one login at once, see ChannelLimitGuard)
-  async assertCanAddChannel(orgId: string, refreshId?: string, newChannels = 1) {
+  // pages: how many pages of one login a page picker adds at once (see
+  // ChannelLimitGuard). The login is a channel already and the first page takes
+  // its place, so it isn't counted as used.
+  async assertCanAddChannel(orgId: string, refreshId?: string, pages = 0) {
     if (
       refreshId &&
       ((await this._integrationService.getIntegrationByInternalId(orgId, refreshId)) ||
@@ -687,14 +688,14 @@ export class PlanService {
       if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
       throw stop(e.message, e.getStatus());
     }
-    const used = await this.channelsUsed(orgId);
-    if (used + newChannels > plan.limits.channels) {
+    const used = (await this.channelsUsed(orgId)) - (pages ? 1 : 0);
+    if (used + (pages || 1) > plan.limits.channels) {
       const { billedBy } = row as { billedBy?: AutumnAccess };
       const movingTo = billedBy?.movingTo;
-      const pages = newChannels > 1 && used < plan.limits.channels;
+      const someFit = !!pages && used < plan.limits.channels;
       throw stop(
-        movingTo ? movingMessage(movingTo, used, pages)
-        : pages
+        movingTo ? movingMessage(movingTo, used, someFit)
+        : someFit
           ? pagesLimitMessage(plan, used, undefined, billedBy)
           : channelLimitMessage(plan, used, undefined, billedBy)
       );

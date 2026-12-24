@@ -413,15 +413,19 @@ describe('PlanService', () => {
   });
 
   it('counts every page picked at once against the channel limit', async () => {
-    // one channel already, so a Growth plan (4 channels) has room for 3 more
-    const { service } = makeService({ plan: active('growth'), channels: [{ disabled: false }] });
+    // one channel and the login the pages came with, whose place the first page
+    // takes, so a Growth plan (4 channels) has room for 3 pages
+    const { service } = makeService({ plan: active('growth'), channels: [{ disabled: false }, { disabled: false }] });
     await expect(service.assertCanAddChannel('org-1', undefined, 3)).resolves.toBeUndefined();
     const error = await service.assertCanAddChannel('org-1', undefined, 4).catch((e) => e);
     expect(error.getStatus()).toBe(PLAN_LIMIT_STATUS);
     expect(error.getResponse()).toMatchObject({ planLimit: 'channels' });
     expect(error.message).toContain('you’re using 1. Pick up to 3 pages');
+    // the login took the last place, so one page still fits
+    const last = makeService({ plan: active('starter'), channels: [{ disabled: false }, { disabled: false }] });
+    await expect(last.service.assertCanAddChannel('org-1', undefined, 2)).rejects.toThrow('you’re using 1. Pick one page');
     // a full plan keeps the usual message
-    const full = makeService({ plan: active('starter'), channels: [{ disabled: false }, { disabled: false }] });
+    const full = makeService({ plan: active('starter'), channels: [{ disabled: false }, { disabled: false }, { disabled: false }] });
     await expect(full.service.assertCanAddChannel('org-1', undefined, 2)).rejects.toThrow('Remove one to connect another');
   });
 
