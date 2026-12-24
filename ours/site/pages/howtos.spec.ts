@@ -54,7 +54,7 @@ it('says in words what the figures say', () => {
   const busy = (trade: string) => rows.find(([name]) => name === trade)![4];
   const text = page.querySelector('main')!.textContent!;
   expect(page.querySelectorAll('.searches tbody tr')).toHaveLength(rows.length);
-  expect(page.querySelectorAll('.bars .busy')).toHaveLength(rows.flatMap((row) => row[4]).length);
+  expect(page.querySelectorAll('.spark .busy')).toHaveLength(rows.flatMap((row) => row[4]).length);
   expect(text).toContain(`Searches for gardeners go from ${values('Gardeners')[11]} in December to ${values('Gardeners')[3]} in April and ${values('Gardeners')[4]} in May`);
   expect(text).toContain(`Chimney sweeps go from ${values('Chimney sweeps')[4]} in May to ${values('Chimney sweeps')[8]} in September`);
   const peak = (trade: string) => values(trade).indexOf(Math.max(...values(trade)));

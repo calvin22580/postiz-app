@@ -18,6 +18,7 @@
   let editing;
   let edited = false;
   let moved = false;
+  let guide; // the month of a guide that isn't one of the homepage's businesses
 
   function render(message, selected) {
     calendar.replaceChildren();
@@ -38,8 +39,9 @@
       if (post.art) thumbnail.src = post.art;
       else thumbnail.remove();
       card.classList.toggle('words', !post.art);
-      slot.textContent = days[post.day].slice(0, 3) + ' · ' + post.time;
-      card.querySelector('h4 img').src = '/platforms/' + post.channel + '.png';
+      slot.firstChild.textContent = days[post.day].slice(0, 3) + ' · ';
+      slot.lastChild.textContent = post.time;
+      card.querySelector('h3 img').src = '/platforms/' + post.channel + '.png';
       network.textContent = channels[post.channel];
       card.querySelector('p').textContent = post.copy;
       edit.hidden = false;
@@ -56,6 +58,7 @@
       empty.textContent = 'This week is empty. Pick a day to add a post.';
       calendar.append(empty);
     }
+    get('reset').hidden = !edited;
     get('feedback').textContent = message;
   }
 
@@ -76,11 +79,18 @@
     caption.focus();
   }
 
+  // A small screen starts with the first week (home.css).
+  function unfold() {
+    get('later').classList.remove('folded');
+    get('whole')?.remove();
+  }
+
   function reset(message) {
     edited = false;
     posts = sample.posts.slice();
     get('business').textContent = sample.name;
     render(message);
+    if (sample === guide) dispatchEvent(new CustomEvent('month', { detail: { key, posts: sample.posts } }));
   }
 
   caption.oninput = () => {
@@ -104,15 +114,17 @@
     const time = get('time').value;
     const channel = get('channel').value;
     const post = { ...editing, week, day, time, channel, copy };
-    if (editing) posts.splice(posts.indexOf(editing), 1);
+    posts = posts.filter(old => old !== editing);
     posts.push(post);
     edited = true;
     dialog.close();
+    if (week) unfold();
+    dispatchEvent(new CustomEvent('posted', { detail: post }));
     render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + (week ? ' in week ' + (week + 1) : '') + ' at ' + time + '.', post);
   };
   get('cancel').onclick = () => dialog.close();
   get('remove').onclick = () => {
-    posts.splice(posts.indexOf(editing), 1);
+    posts = posts.filter(post => post !== editing);
     edited = true;
     dialog.close();
     render('Post removed from the demo.');
@@ -120,7 +132,15 @@
   };
   buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
   get('add').onclick = () => openEditor(null, 0);
-  get('reset').onclick = () => reset('Example month restored.');
+  get('later').classList.add('folded');
+  get('whole').onclick = () => {
+    unfold();
+    get('later').querySelector('button').focus();
+  };
+  get('reset').onclick = () => {
+    reset('Example month restored.');
+    get('add').focus();
+  };
   // trade.js shows another trade's week. An open post or an edit is only replaced when the visitor picked it.
   addEventListener('trade', ({ detail }) => {
     if ((edited || dialog.open) && !detail.picked) return;
@@ -128,14 +148,15 @@
     sample = weeks[detail.slug];
     reset('');
   });
-  for (const id of ['week', 'add', 'reset', 'instructions']) get(id).hidden = false;
+  for (const id of ['week', 'add', 'instructions', 'how-to', 'whole']) get(id).hidden = false;
   reset('');
 
   if (key && !Object.hasOwn(weeks, key)) {
     fetch('/examples.json').then(response => response.json()).then(months => {
-      if (moved || edited || dialog.open || !Object.hasOwn(months, key)) return;
-      sample = months[key];
-      reset('');
+      if (moved || !Object.hasOwn(months, key)) return;
+      sample = guide = months[key];
+      // an open post or an edit stays; "Reset month" then shows the guide's month
+      if (!edited && !dialog.open) reset('');
     }).catch(() => {});
   }
 })();

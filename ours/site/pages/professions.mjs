@@ -3664,7 +3664,7 @@ export const professionResearch = {
     facts: [
       ['Word of mouth leads, social media counts', 'In a 2025 survey of 4,953 parents in England with children aged 14 or under, 43% got information about childcare by word of mouth, 36% from school and 22% from social media.', parents],
       ['Many parents still can’t find enough', 'In the same survey, 33% of parents whose children were all under five said there was too little information about local childcare. Opening hours, ages and spaces are worth repeating.', parents],
-      ['Looking starts in January', '“Nursery near me” is searched most in January, with rises in March and September. December is its lowest month.', ownSearches],
+      ['Looking starts in January', '“Nursery near me” is searched most in January, with rises in March and September. December is its lowest month.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Start with your Facebook Page, because parents share it. Add Instagram if someone will take photos of the room and the food each week.'],
@@ -3692,7 +3692,7 @@ export const professionResearch = {
     facts: [
       ['Past clients and family come first', 'In a 2026 survey of 3,802 people in England and Wales who had used a legal service, 21% chose a provider they or their family had used before and 18% followed a recommendation from family or friends.', legalChoice],
       ['Four in ten compare', 'In the same survey, 42% shopped around, and 11% found their provider by searching the internet. Prices and names that are easy to find help those people.', legalChoice],
-      ['There’s no January rush for divorce', 'We looked at UK Google searches for “divorce solicitor”. They stay at much the same level from January to April and are a little higher in May and October. “Make a will” is different: it’s highest in March.', ownSearches],
+      ['There’s no January rush for divorce', 'We looked at UK Google searches for “divorce solicitor”. They stay at much the same level from January to April and are a little higher in May and October. “Make a will” is different: it’s highest in March.', ownSearches, 'Steady'],
     ],
     plan: [
       ['Where', 'Start with Facebook for wills, family and home moves. Instagram suits team news. Business clients are more likely to look on LinkedIn, which we’re still adding.'],
@@ -3720,7 +3720,7 @@ export const professionResearch = {
     facts: [
       ['Fixing it properly beats being cheap', 'In a survey of 2,000 UK drivers published in August 2026, 42% put reliability and correct repairs first when choosing a garage. 19% put cost first.', ['Motorists and garages (Tempcover, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/trust-between-uk-motorists-and-garages-explored/']],
       ['Clear work and prices matter most', 'In a separate survey of 2,000 drivers published in October 2025, 47% said transparent work and pricing mattered most to them, and 28% struggled to find a garage they fully trust.', ['Driver challenges with garages (FixMyCar, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/survey-reveals-top-driver-challenges-with-garages/']],
-      ['Two rushes you can see coming', 'September and October are the top months for “MOT near me”. Air con is a sharper rush: in June, “car air con regas” is searched more than three times as often as usual.', ownSearches],
+      ['Two rushes you can see coming', 'September and October are the top months for “MOT near me”. Air con is a sharper rush: in June, “car air con regas” is searched more than three times as often as usual.', ownSearches, 'September'],
     ],
     plan: [
       ['Where', 'Start with Facebook, where local people ask each other for a good garage. Keep your opening hours and phone number right on Google.'],
@@ -3805,7 +3805,7 @@ export const professionResearch = {
       ['Near, then recommended', 'The competition regulator’s survey asked 1,757 UK pet owners who’d joined their practice in the last ten years why they chose it. 68% gave its location, 44% a recommendation and 17% online reviews. The survey ran in November 2024.', vetChoice],
       ['Half looked at one practice', 'In the same group, 51% considered only one practice. Most were choosing for routine care or before they needed any, so a healthy week is a good time to be seen.', vetChoice],
       ['Cats and rabbits miss their boosters', 'In PDSA’s 2026 report, 82% of dogs had regular boosters, against 66% of cats and 54% of rabbits. A friendly reminder to cat and rabbit owners is a useful post.', ['Preventive care, PAW Report 2026 (PDSA)', 'https://www.pdsa.org.uk/what-we-do/pdsa-animal-wellbeing-report/paw-report-2026/preventive']],
-      ['Summer is flea season online', 'Owners search “flea treatment for cats” most in August. “Vets near me” is at its highest in July and August too.', ownSearches],
+      ['Summer is flea season online', 'Owners search “flea treatment for cats” most in August. “Vets near me” is at its highest in July and August too.', ownSearches, 'August'],
     ],
     plan: [
       ['Where', 'Facebook first, because warnings and lost-pet posts get shared in local groups. Use Instagram if a nurse enjoys taking photos.'],
@@ -3860,7 +3860,7 @@ export const professionResearch = {
     facts: [
       ['People who use advisers trust them', 'In a June 2026 survey for Aviva, 81% of people who had used a financial adviser found them trustworthy. Financial influencers scored 56%.', ['Financial information online (Aviva)', 'https://www.aviva.co.uk/financial-advice/knowledge-centre/financial-information-online/']],
       ['Most don’t check credentials', 'In a 2026 survey of 2,000 UK credit card holders, 76% said they wouldn’t check a financial professional’s credentials before following advice. Show them how.', ['Britons fail to check credentials (Zable, in The Intermediary)', 'https://theintermediary.co.uk/2026/07/76-of-britons-fail-to-check-credentials-before-following-financial-advice/']],
-      ['Pension questions come early in the year', 'From January to March, “pension advice” is searched about a quarter more than usual. It drops to its lowest in December.', ownSearches],
+      ['Pension questions come early in the year', 'From January to March, “pension advice” is searched about a quarter more than usual. It drops to its lowest in December.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook reaches people nearing retirement and their families. Many advisers also use LinkedIn, which we’re still adding, so post there by hand for now.'],
@@ -3887,8 +3887,8 @@ export const professionResearch = {
     lead: 'Show how you solve a problem, from first sketch to finished room. We found no good UK survey of how people choose an architect, so these facts are about when and how often they hire one.',
     facts: [
       ['One in four renovators hired one', 'In a 2025 survey of UK homeowners on Houzz, 25% of the 508 who had renovated in 2024 hired an architect. That was five points up on the year before.', ['UK Houzz and Home study 2025 (Houzz)', 'https://st.hzcdn.com/static/econ/2025HHUK.pdf']],
-      ['Home projects are half of planning', 'Councils in England decided 36,800 householder applications from July to September 2026. That was half of all their decisions, and 91% were granted.', ['Planning applications in England, July to September 2026 (GOV.UK)', 'https://www.gov.uk/government/statistics/planning-applications-in-england-july-to-september-2026/planning-applications-in-englandjuly-to-september-2026-statistical-release']],
-      ['Fees first, then permission', 'January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.', ownSearches],
+      ['Home projects are half of planning', 'Councils in England decided 36,800 householder applications from July to September 2026. That was half of all their decisions, and 91% were granted.', ['Planning applications in England, July to September 2026 (GOV.UK)', 'https://www.gov.uk/government/statistics/planning-applications-in-england-july-to-september-2026/planning-applications-in-englandjuly-to-september-2026-statistical-release'], 'Half'],
+      ['Fees first, then permission', 'January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Instagram for drawings, models and finished rooms. Add Facebook if you do extensions and lofts for local families. If you also work for developers, post on LinkedIn by hand.'],
@@ -3916,7 +3916,7 @@ export const professionResearch = {
     facts: [
       ['Pay decides it', 'In an August 2026 survey of 1,043 UK jobseekers, 41% said they wouldn’t apply without salary information, and 66% called pay the most important part of a job advert.', ['Candidate Behaviour Barometer 2026 (CV-Library, in Onrec)', 'https://www.onrec.com/node/129440']],
       ['Posts won’t fill every job', 'Of 791 UK organisations that tried to recruit, 14% named unpaid posts on sites such as Facebook among their most effective methods. Use posts beside your job boards, not in place of them.', ['Resourcing and talent planning report 2026 (CIPD)', 'https://www.cipd.org/globalassets/media/knowledge/knowledge-hub/reports/2026-pdfs/9218-resource-and-talent-planning-2026-report-web.pdf']],
-      ['Two rushes a year', 'January and October are the high points for “recruitment agency near me”. August is nearly a third below average, so use it to get ready.', ownSearches],
+      ['Two rushes a year', 'January and October are the high points for “recruitment agency near me”. August is nearly a third below average, so use it to get ready.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook for local, shift and temporary work. LinkedIn matters for office and senior roles. We’re still adding it, so post those there yourself for now.'],
@@ -3969,7 +3969,7 @@ export const professionResearch = {
   'mortgage-brokers': {
     lead: 'Explain one step at a time, for the person who’s too embarrassed to ask. Most people with a recent mortgage used a broker, so your job is to be the one they’ve already heard of.',
     facts: [
-      ['Six in ten use a broker', 'In a February 2026 survey of 2,059 UK adults, six in ten of those who had taken out a mortgage in the past five years used a broker.', ['Should you use a mortgage broker? (Which?)', 'https://www.which.co.uk/news/article/should-you-use-a-broker-to-get-a-mortgage-a4Hfu2W2oWa9']],
+      ['Six in ten use a broker', 'In a February 2026 survey of 2,059 UK adults, six in ten of those who had taken out a mortgage in the past five years used a broker.', ['Should you use a mortgage broker? (Which?)', 'https://www.which.co.uk/news/article/should-you-use-a-broker-to-get-a-mortgage-a4Hfu2W2oWa9'], '6 in 10'],
       ['It’s the reassurance they value', 'A lender’s 2026 survey asked 500 UK adults who had recently bought, remortgaged or spoken to a broker. 84% said brokers give them a sense of security.', ['Broker survey, June 2026 (Santander)', 'https://www.santander.co.uk/about-santander/media-centre/press-releases/mortgage-brokers-continue-to-score-with-homeowners']],
       ['January is your month', '“Mortgage broker near me” has its lowest month in December. In January it’s more than a third above average.', ownSearches],
     ],
@@ -3999,7 +3999,7 @@ export const professionResearch = {
     facts: [
       ['Directories, search and word of mouth', 'In a 2026 survey of 1,000 families who support or organise someone’s care, 55% used NHS or council directories, 40% online search and 38% word of mouth. Among those paying for it themselves, search (50%) and word of mouth (48%) came first.', familyCare],
       ['Reputation comes before cost', 'In the same survey, 30% said reputation shaped their final choice and 29% said safety. 25% said cost. The survey covered all kinds of care, not only care homes.', familyCare],
-      ['Two times of year to be ready', 'Families search “care homes near me” all year, slightly more in January and October. “Respite care near me” is different, with its peak in July.', ownSearches],
+      ['Two times of year to be ready', 'Families search “care homes near me” all year, slightly more in January and October. “Respite care near me” is different, with its peak in July.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook. It’s where families, staff and neighbours will look for you, and relatives like to see what’s going on.'],
@@ -4027,7 +4027,7 @@ export const professionResearch = {
     facts: [
       ['Many still go to the GP', 'In a survey of 2,014 UK people in early 2026, 41% said they’d go to an optician first with an eye problem. 23% would go to their GP and 13% to a pharmacy.', opticalSurvey],
       ['Younger people shop around', 'In the same survey, 33% of people who’d had a recent sight test compared practices first. Among 16 to 44 year olds it was 49%. Of those who bought glasses, 83% did so where they had the test.', opticalSurvey],
-      ['New year, new glasses', 'January is about 30% above average for “eye test near me”. If you’d like to talk about contact lenses, October is their top month.', ownSearches],
+      ['New year, new glasses', 'January is about 30% above average for “eye test near me”. If you’d like to talk about contact lenses, October is their top month.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook for families and older patients, Instagram for frames.'],
@@ -4055,7 +4055,7 @@ export const professionResearch = {
     facts: [
       ['Many choices are already made', 'In a 2025 survey of 1,500 people who had arranged a funeral in the past four years, 46% said the person who died had named the funeral director they wanted.', costOfDying],
       ['Four in ten compare prices', 'In the same survey, 39% compared prices, and most of those did it online. A clear price list helps people who can’t face ringing round.', costOfDying],
-      ['Wishes often go unsaid', 'Over half of the people arranging a funeral didn’t know whether the person wanted to be buried or cremated. A gentle post can start that conversation.', costOfDying],
+      ['Wishes often go unsaid', 'Over half of the people arranging a funeral didn’t know whether the person wanted to be buried or cremated. A gentle post can start that conversation.', costOfDying, 'Over half'],
       ['Cost questions rise in January', '“Funeral cost” is searched about a quarter more than usual in January. There’s a smaller rise in September.', ownSearches],
     ],
     plan: [
@@ -4083,7 +4083,7 @@ export const professionResearch = {
     lead: 'Teach something small in public. Parents find it hard to tell from a search who’s any good, so let them see how you explain things.',
     facts: [
       ['Nearly three in ten have had a tutor', 'In a 2025 survey of secondary school pupils aged 11 to 17 in England and Wales, 29% of the 2,958 who were asked had had private tuition at some point. In London it was 45%.', ['Private Tutoring 2026 (Sutton Trust)', 'https://www.suttontrust.com/wp-content/uploads/2026/02/Private-Tutoring-2026.pdf']],
-      ['Parents ask other parents', 'Researchers spoke to 42 parents in England who had paid for tuition. Many relied on recommendations, and one said of searching online: “how do I trust them?” It’s a small study, but a useful one.', ['Parental choice of private tuition (British Educational Research Journal)', 'https://discovery.ucl.ac.uk/id/eprint/10216416/1/British%20Educational%20Res%20J%20-%202025%20-%20Holloway%20-%20Parental%20choice%20of%20private%20tuition%20%20Valuing%20attention%20%20judging%20quality%20and.pdf']],
+      ['Parents ask other parents', 'Researchers spoke to 42 parents in England who had paid for tuition. Many relied on recommendations, and one said of searching online: “how do I trust them?” It’s a small study, but a useful one.', ['Parental choice of private tuition (British Educational Research Journal)', 'https://discovery.ucl.ac.uk/id/eprint/10216416/1/British%20Educational%20Res%20J%20-%202025%20-%20Holloway%20-%20Parental%20choice%20of%20private%20tuition%20%20Valuing%20attention%20%20judging%20quality%20and.pdf'], 'Trust'],
       ['September, then January', 'In September, “tutor near me” is searched more than half as often again as usual. January comes second.', ownSearches],
     ],
     plan: [
@@ -4111,7 +4111,7 @@ export const professionResearch = {
     facts: [
       ['Show where the money goes', 'In a January 2026 survey of 4,681 people in England and Wales, 55% said most of the money reaching the cause was key to their trust. 51% said making a real difference.', ['Public trust in charities 2026 (Charity Commission)', 'https://www.gov.uk/government/publications/research-into-public-trust-in-charities-and-research-with-charity-trustees-2026/public-trust-in-charities-2026']],
       ['People who see it give more', 'In a UK survey of 12,913 people, 51% of those who’d noticed local charities doing good had given locally. Among everyone else, it was 26%.', ['Local giving research 2026 (CAF, reported by Civil Society)', 'https://www.civilsociety.co.uk/news/people-seeing-positive-impact-of-charities-locally-twice-as-likely-to-donate-caf-finds.html']],
-      ['New year, new volunteers', 'For four years in a row, January has been the top month for “volunteering near me”. It’s about 40% above average.', ownSearches],
+      ['New year, new volunteers', 'For four years in a row, January has been the top month for “volunteering near me”. It’s about 40% above average.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook for volunteers, events and local groups. Instagram if you have good pictures of the work.'],
@@ -4136,8 +4136,8 @@ export const professionResearch = {
   surveyors: {
     lead: 'Be the person who explains it properly. Buyers mostly start with a friend’s recommendation, and they don’t always know there are three levels of survey.',
     facts: [
-      ['A friend’s word comes first', 'RICS held six discussion groups with 34 UK buyers in April 2026. Friends and family were the main place to start. Without a name, people turned to searches, reviews and the RICS directory.', surveyViews],
-      ['The levels are a mystery', 'In the same groups, buyers knew there was a “basic” and an “in-depth” survey but not much more. First-time buyers knew least.', surveyViews],
+      ['A friend’s word comes first', 'RICS held six discussion groups with 34 UK buyers in April 2026. Friends and family were the main place to start. Without a name, people turned to searches, reviews and the RICS directory.', surveyViews, 'Friends'],
+      ['The levels are a mystery', 'In the same groups, buyers knew there was a “basic” and an “in-depth” survey but not much more. First-time buyers knew least.', surveyViews, 'Unsure'],
       ['March starts it', '“Home buyers survey” rises to almost a fifth above average in March and stays up through spring. December is the low.', ownSearches],
     ],
     plan: [
@@ -4217,7 +4217,7 @@ export const professionResearch = {
     lead: 'Teach one thing in every post, and say when you have a space. More instructors had room in late 2025 than the year before, so don’t assume learners will find you.',
     facts: [
       ['More instructors had space', 'In October 2025, 45% of the 3,448 driving instructors who answered a government survey could take new pupils. In September 2024 it was 37%.', instructorSurvey],
-      ['Half charge £36 to £40', 'That was the most common price for an hour in the same survey. Nearly half had put theirs up in the past year, and about as many hadn’t.', instructorSurvey],
+      ['Half charge £36 to £40', 'That was the most common price for an hour in the same survey. Nearly half had put theirs up in the past year, and about as many hadn’t.', instructorSurvey, '£36 to £40'],
       ['January fills diaries', '“Driving instructor near me” falls well below average in December, then jumps to about a quarter above it in January.', ownSearches],
     ],
     plan: [
@@ -4245,7 +4245,7 @@ export const professionResearch = {
     facts: [
       ['Many assume it’s all regulated', 'In a summer 2026 survey of 1,000 UK adults who’d used a health or beauty practitioner, 46% believed aesthetic practitioners were regulated by law.', practitionerSurvey],
       ['Reviews lead, photos follow', 'In the same survey, 36% of people looking for non-surgical treatments were swayed by five-star reviews. 29% relied on before-and-after photos or testimonials on social media.', practitionerSurvey],
-      ['Few check a register', 'Across all the practitioners in the survey, not just clinics, about one in six people had used a verified source, such as an official register, before booking.', practitionerSurvey],
+      ['Few check a register', 'Across all the practitioners in the survey, not just clinics, about one in six people had used a verified source, such as an official register, before booking.', practitionerSurvey, '1 in 6'],
     ],
     plan: [
       ['Where', 'Instagram first, with captions that would make sense without the photo. Facebook if that’s where your older clients are.'],
@@ -4269,7 +4269,7 @@ export const professionResearch = {
   audiologists: {
     lead: 'Help someone act a few years sooner. Most hearing aid owners who answered wished they’d had them earlier, so talk about the moments people are missing.',
     facts: [
-      ['A third waited over six years', 'A 2025 UK survey asked 718 hearing aid owners how long they’d known about their hearing loss before getting one. A third said more than six years. About half said three years or less.', hearingSurvey],
+      ['A third waited over six years', 'A 2025 UK survey asked 718 hearing aid owners how long they’d known about their hearing loss before getting one. A third said more than six years. About half said three years or less.', hearingSurvey, 'A third'],
       ['Seven in ten wish they’d gone sooner', 'In the same survey, 71% of the 523 owners who answered said so. A better social life was the reason most of them gave.', hearingSurvey],
       ['January brings tests', 'The change is gentle. “Hearing test” is about 12% above average in January and March, and lowest in December.', ownSearches],
     ],
@@ -4298,7 +4298,7 @@ export const professionResearch = {
     facts: [
       ['They don’t know you can treat it', 'In a spring 2025 poll of 7,029 adults in England, some said they’d be unlikely to go to a pharmacy for the seven Pharmacy First conditions. 29% of them didn’t know it could treat them, though more said they’d rather see a doctor.', pharmacyFirst],
       ['Those who come are glad', 'In the same poll, 44% had been to a pharmacy for at least one of the seven, and 86% of those said it went well.', pharmacyFirst],
-      ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches],
+      ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches, 'October'],
     ],
     plan: [
       ['Where', 'Facebook, including your village or neighbourhood group if its rules allow.'],
@@ -4323,7 +4323,7 @@ export const professionResearch = {
   'solar-and-heat-pump-installers': {
     lead: 'Money comes first for most homeowners, but a third of those without panels also want to know more about reliable installers. You can answer that one yourself.',
     facts: [
-      ['A third want to know who to trust', 'The government asked 2,152 homeowners without solar panels in spring 2026 what would encourage them, and they could pick several answers. 75% said better financial support, 50% a guarantee against faults and 35% more information about trusted, reliable installers.', energyAttitudes],
+      ['A third want to know who to trust', 'The government asked 2,152 homeowners without solar panels in spring 2026 what would encourage them, and they could pick several answers. 75% said better financial support, 50% a guarantee against faults and 35% more information about trusted, reliable installers.', energyAttitudes, '35%'],
       ['The money still puts them off', 'Of those unlikely to install panels, 55% said they cost too much, down from 63% a year before. 53% said they take too long to pay back.', energyAttitudes],
       ['March is the month', 'As the days get longer, people look up. “Solar panel installation” is searched about half as much again as usual in March.', ownSearches],
     ],
@@ -4436,7 +4436,7 @@ export const professionResearch = {
     facts: [
       ['Patients trust you', 'In early 2023, YouGov asked 1,014 UK adults and 502 recent patients about osteopaths. 96% of patients had a lot or a fair amount of confidence in them, against 46% of the public. Another 36% of the public didn’t know.', osteopathSurvey],
       ['Training counts', 'In the same survey, 91% of the public said recognised education or training was important for confidence in any health professional. Just as many said so about keeping skills up to date.', osteopathSurvey],
-      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” rises a little in August and is much the same the rest of the year, until December, when it’s about a quarter below average.', ownSearches],
+      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” rises a little in August and is much the same the rest of the year, until December, when it’s about a quarter below average.', ownSearches, 'Steady'],
     ],
     plan: [
       ['Where', 'Facebook for local people with a bad back. Instagram for short, simple movements.'],
@@ -4462,9 +4462,9 @@ export const professionResearch = {
   'childrens-classes': {
     lead: 'Post before the term starts, not when it does. Parents look in January, July and September, and they’ll want to know their child is safe with you.',
     facts: [
-      ['One in four Year 7s can’t swim 25 metres', 'Sport England’s 2025-26 survey of over 130,000 children in England found that 75% of Year 7 children could swim 25 metres unaided.', activeChildren],
+      ['One in four Year 7s can’t swim 25 metres', 'Sport England’s 2025-26 survey of over 130,000 children in England found that 75% of Year 7 children could swim 25 metres unaided.', activeChildren, '1 in 4'],
       ['Better-off children are more active', 'In the same survey, 57% of children from the best-off families were active for an hour a day on average. For the least well-off it was 42%.', activeChildren],
-      ['Two different peaks', '“Dance classes near me” is a January search, about 44% above average. “Holiday clubs near me” belongs to July, at nearly three times its average.', ownSearches],
+      ['Two different peaks', '“Dance classes near me” is a January search, about 44% above average. “Holiday clubs near me” belongs to July, at nearly three times its average.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook, where parents’ groups are. Ask the group’s admin before you post.'],
@@ -4579,7 +4579,7 @@ export const professionResearch = {
     facts: [
       ['It starts with something broken', 'In a late 2025 survey of 402 UK homeowners on Houzz who’d just done up a kitchen, were doing one or planned to start within six months, 37% said the old one had worn out or didn’t work. For 32% it was a new home they wanted to make their own.', ['Kitchen Trends Study 2026 (Houzz UK)', 'https://st.hzcdn.com/static/econ/UK2026HouzzKitchenTrendsReport.Final.pdf']],
       ['Most bathrooms get a professional', 'In June 2026 Houzz asked 569 UK homeowners with a bathroom project. 88% hired someone: 47% used a general tradesperson, 45% a bathroom fitter and 25% a bathroom designer. Some used more than one.', ['Bathroom Trends Study 2026 (Houzz UK, in kbbfocus)', 'https://kbbfocus.com/news/6510-key-findings-from-the-2026-uk-houzz-bathroom-trends-study']],
-      ['Quiet December, busy January', 'Kitchens and bathrooms go the same way. “Kitchen showroom near me” is 47% below average in December and about 38% above it a month later.', ownSearches],
+      ['Quiet December, busy January', 'Kitchens and bathrooms go the same way. “Kitchen showroom near me” is 47% below average in December and about 38% above it a month later.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Instagram for finished rooms and close-ups. Facebook for local people, opening hours and reviews.'],
@@ -4608,7 +4608,7 @@ export const professionResearch = {
       ['Online leads, shops aren’t far behind', 'In an August 2026 survey of 1,000 UK adults who’d bought a new bed or mattress in the past year, 55% bought online and 41% in a shop.', bedBuying],
       ['They won’t remember the brand', 'In the same survey, 40% couldn’t name the brand they’d bought. Talk about how it feels and how big it is before you mention the maker.', bedBuying],
       ['Some look on social media first', 'In the 2025 survey, also of 1,000 buyers, 20% had used social media to research a bed or mattress. Among people aged 25 to 34 it was 38%.', ['Bed-buying survey 2025 (National Bed Federation, in Interior Daily)', 'https://www.interiordaily.com/article/9753716/national-bed-federation-reveals-how-beds-budgets-and-behaviour-are-shifting-in-2025/']],
-      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, the best months are January and October.', ownSearches],
+      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, the best months are January and October.', ownSearches, 'December'],
     ],
     plan: [
       ['Where', 'Facebook for deliveries, sales and last ones left. Instagram for rooms and close-ups of fabric.'],
@@ -4638,7 +4638,7 @@ export const professionResearch = {
       ['Driving appeals, long hours don’t', 'In a September 2025 survey of 1,001 people in the UK aged 16 to 25, 58% found a driving career in transport appealing. Flexibility was the biggest draw at 47%, and long hours the biggest worry at 45%.', youngDrivers],
       ['Social media has a say', 'Asked what influences their choice of career, 33% of the same group said social media. Parents came first with 50%, so write a post a parent could forward.', youngDrivers],
       ['People want to know where it is', 'In Ofcom’s 2026 survey of 4,179 people who’d used a delivery company in the past six months, 79% wanted something improved. Better tracking came top with 18%, and following delivery instructions had 15%.', ['Experience of parcel delivery services 2026 (Yonder for Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/postal-services/monitoring-reports/2026-27/experience-of-parcel-delivery-services-2026-report.pdf']],
-      ['Both searches start the year high', 'Drivers and customers both look in January. “HGV driver jobs” is about 34% above average, and “haulage companies near me” about 23%.', ownSearches],
+      ['Both searches start the year high', 'Drivers and customers both look in January. “HGV driver jobs” is about 34% above average, and “haulage companies near me” about 23%.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook for drivers and local jobs. LinkedIn, which we’re still adding, is where transport managers and buyers are.'],
@@ -4692,7 +4692,7 @@ export const professionResearch = {
     facts: [
       ['Four in ten have been', 'YouGov asked 2,199 adults in Great Britain in 2024. 39% had had physiotherapy, and 83% of those said it had helped.', physioViews],
       ['Younger adults mostly haven’t', 'In the same poll, 18% of 18 to 24-year-olds had seen a physio, against 47% of people aged 55 and over. Don’t assume they know what happens.', physioViews],
-      ['Steady, then a drop', 'We only have clean figures for “private physio” in 2022. It stayed much the same from January to November, then fell by about a third in December.', ownSearches],
+      ['Steady, then a drop', 'We only have clean figures for “private physio” in 2022. It stayed much the same from January to November, then fell by about a third in December.', ownSearches, 'Steady'],
     ],
     plan: [
       ['Where', 'Instagram for short exercise videos. Facebook for older patients and local clubs.'],
@@ -4719,7 +4719,7 @@ export const professionResearch = {
     facts: [
       ['Price and place, then reviews', 'YouGov asked 2,108 UK adults in July 2025 for the most important thing when they book somewhere to stay. Price and location got 26% each, reviews 18% and cleanliness 12%.', hotelFactors],
       ['Tired photos lose people', 'In the same poll, 62% said they wouldn’t book a place that looked dirty or outdated in photos or reviews. Poor or missing reviews would stop 56%, and hidden fees 44%.', hotelFactors],
-      ['Three peaks a year', '“Spa hotels” is highest in January. “Last minute hotels” peaked every August from 2022 to 2025. “Hotel gift voucher” peaked every December, at more than three times its average month.', ownSearches],
+      ['Three peaks a year', '“Spa hotels” is highest in January. “Last minute hotels” peaked every August from 2022 to 2025. “Hotel gift voucher” peaked every December, at more than three times its average month.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Instagram for rooms and food. Facebook for the people nearby who come for lunch, a treatment or a party.'],
@@ -4744,8 +4744,8 @@ export const professionResearch = {
   'artists-and-makers': {
     lead: 'Social media is where many UK artists sell, and it isn’t enough by itself. Use it to send people to your shop, your next fair or your commission list.',
     facts: [
-      ['It’s where artists sell most often', 'A 2025 survey of 271 visual artists in the UK asked how they sell. About half used their own social media, more than any other way. Galleries and their own websites came next.', artistIncome],
-      ['More than one way to sell', 'In that survey, artists with five or more ways to sell were more likely to earn more. Selling through social media wasn’t strongly linked with a higher income. It can’t tell us what caused what.', artistIncome],
+      ['It’s where artists sell most often', 'A 2025 survey of 271 visual artists in the UK asked how they sell. About half used their own social media, more than any other way. Galleries and their own websites came next.', artistIncome, 'About half'],
+      ['More than one way to sell', 'In that survey, artists with five or more ways to sell were more likely to earn more. Selling through social media wasn’t strongly linked with a higher income. It can’t tell us what caused what.', artistIncome, 'Five or more'],
       ['November, every year', '“Craft fairs near me” was busiest in November in all four years. “Handmade gifts” runs at about twice its average in November and December.', ownSearches],
     ],
     plan: [
@@ -4773,7 +4773,7 @@ export const professionResearch = {
     facts: [
       ['Three in ten are impulse buys', 'NielsenIQ says 30% of UK book purchases in the year to July 2026 weren’t planned at all. Another 28% were planned down to the book and the time.', ['Impulse vs planning (NielsenIQ)', 'https://nielseniq.com/global/en/insights/commentary/2026/impulse-vs-planning-how-do-uk-consumers-shop-for-books/']],
       ['Friends and bookshops came first', 'In 2022, Nielsen asked 1,293 people in the UK aged 14 to 25 how they find books. 41% said friends and 36% bookshops. Online, it was YouTube (34%), then TikTok (32%).', ['Young adults discovering books (The Bookseller)', 'https://thebookseller.com/news/youtube-narrowly-beats-tiktok-for-young-adults-discovering-books-online-according-to-nielsen-report']],
-      ['Two seasons', '“Summer reading books” peaked in July in all four years. “New books” is at its highest in November.', ownSearches],
+      ['Two seasons', '“Summer reading books” peaked in July in all four years. “New books” is at its highest in November.', ownSearches, 'July'],
     ],
     plan: [
       ['Where', 'Go where you already chat about books. Instagram and Facebook groups suit most writers, and Bluesky is worth a look too.'],
@@ -4799,7 +4799,7 @@ export const professionResearch = {
     facts: [
       ['Willing, but put off by price', 'YouGov found in 2024 that 77% of Britons would be willing to see a show at the theatre, and 31% had been to one in the past year. Of those who hadn’t been or wouldn’t go, 57% named ticket prices among their top three reasons.', ['Why people don’t go to the theatre (YouGov)', 'https://yougov.com/en-gb/articles/48829-the-cost-of-theatre-tickets-is-the-main-reason-people-dont-go']],
       ['Cheaper seats would help', 'In May 2024, a survey of 2,016 adults in Great Britain for Norwich Theatre found that 55% said lower prices would encourage them to go more often. If you have cheaper seats, say so every time.', ['Cultural experiences research (Norwich Theatre)', 'https://norwichtheatre.org/britons-missing-vital-cultural-experiences-finds-new-research-by-norwich-theatre']],
-      ['Panto starts early', '“Pantomime near me” begins to climb in September and peaked every December from 2022 to 2025, at more than five times its average month.', ownSearches],
+      ['Panto starts early', '“Pantomime near me” begins to climb in September and peaked every December from 2022 to 2025, at more than five times its average month.', ownSearches, 'December'],
     ],
     plan: [
       ['Where', 'Facebook for families and groups who book together. Instagram for rehearsals, sets and cast.'],

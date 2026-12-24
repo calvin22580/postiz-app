@@ -28,6 +28,7 @@
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/guide.css">
 <link rel="stylesheet" href="/pages.css">
 <script defer src="/guide.js"></script>
 <script type="application/ld+json">
@@ -88,19 +89,19 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
       <a href="/#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -108,83 +109,87 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Roofers</span></li></ol></nav>
       <h1>5 Facebook posts for <span class="hl">roofers</span></h1>
       <p class="lede">Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.</p>
     </div>
+    <div class="panel"><div class="single"><article>
+            <div class="by"><span class="initial" aria-hidden="true">R</span><p><b class="business">Example roofer</b><span class="slot">Monday 08:00</span></p><span class="when"><img src="/platforms/facebook.png" width="24" height="24" alt="Facebook"></span></div>
+            <img class="photo" src="/photos/surveyors-2.webp" width="840" height="600" alt="A brick chimney on a tiled roof">
+            <p class="acts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.</p>
+          </article></div></div>
   </div>
 
-  <section id="small-repairs">
-    <div class="wrap narrow prose">
-      <h2>1. Let people know you take small repairs</h2>
-      <blockquote class="example-post"><p id="post-1" tabindex="-1">Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-1" aria-label="Copy “Let people know you take small repairs”" hidden>Copy</button><p role="status"></p></div>
-      <p>Name the smallest job you actually take on. Someone with a single loose tile may be wondering whether it’s worth getting in touch.</p>
+  <section id="posts">
+    <div class="wrap">
+      <ol class="drafts five" role="list">
+        <li id="small-repairs">
+          <h2>Let people know you take small repairs</h2>
+          <blockquote><p id="post-1" tabindex="-1">Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.</p></blockquote>
+          <div class="copy-row"><button data-copy="post-1" aria-label="Copy “Let people know you take small repairs”" hidden>Copy</button><p role="status"></p></div>
+          <p>Name the smallest job you actually take on. Someone with a single loose tile may be wondering whether it’s worth getting in touch.</p>
+        </li>
+        <li id="local-work">
+          <h2>Tell people where you can visit</h2>
+          <blockquote><p id="post-2" tabindex="-1">We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.</p></blockquote>
+          <div class="copy-row"><button data-copy="post-2" aria-label="Copy “Tell people where you can visit”" hidden>Copy</button><p role="status"></p></div>
+          <p>Replace the towns and timing with your real plans. Make clear whether the slot is for a quote or for the work itself. Update the post once those visits are booked.</p>
+        </li>
+        <li id="finished-job">
+          <h2>Explain one detail in a job photo</h2>
+          <blockquote><p id="post-3" tabindex="-1">See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.</p></blockquote>
+          <div class="copy-row"><button data-copy="post-3" aria-label="Copy “Explain one detail in a job photo”" hidden>Copy</button><p role="status"></p></div>
+          <p>Use a photo you have permission to share and explain what changed. Leave out the house number. Describe this job without guessing what’s causing someone else’s damp patch.</p>
+        </li>
+        <li id="garage-roof">
+          <h2>Help someone ask for a garage roof quote</h2>
+          <blockquote><p id="post-4" tabindex="-1">Thinking of replacing a garage roof in York? A useful first message can be as simple as “Single garage in Acomb, flat roof, looking to replace it this summer.” Send it privately and we’ll arrange a look before we price the work.</p></blockquote>
+          <div class="copy-row"><button data-copy="post-4" aria-label="Copy “Help someone ask for a garage roof quote”" hidden>Copy</button><p role="status"></p></div>
+          <p>Give people the first sentence. Roof type, rough location and timing are enough to start a conversation. Skip anything they’d have to measure or climb up to check.</p>
+        </li>
+        <li id="written-quote">
+          <h2>Show what your written quote covers</h2>
+          <blockquote><p id="post-5" tabindex="-1">When we quote for new fascia boards, we list the boards, access equipment and removal of the old boards separately. Want a written quote for yours? Message us with your area and whether it’s the front, the back or both.</p></blockquote>
+          <div class="copy-row"><button data-copy="post-5" aria-label="Copy “Show what your written quote covers”" hidden>Copy</button><p role="status"></p></div>
+          <p>List only the items your own quotes cover. If you charge for a visit, say so before asking anyone to book.</p>
+        </li>
+      </ol>
     </div>
   </section>
 
-  <section id="local-work">
-    <div class="wrap narrow prose">
-      <h2>2. Tell people where you can visit</h2>
-      <blockquote class="example-post"><p id="post-2" tabindex="-1">We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-2" aria-label="Copy “Tell people where you can visit”" hidden>Copy</button><p role="status"></p></div>
-      <p>Replace the towns and timing with your real plans. Make clear whether the slot is for a quote or for the work itself. Update the post once those visits are booked.</p>
-    </div>
-  </section>
-
-  <section id="finished-job">
-    <div class="wrap narrow prose">
-      <h2>3. Explain one detail in a job photo</h2>
-      <blockquote class="example-post"><p id="post-3" tabindex="-1">See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-3" aria-label="Copy “Explain one detail in a job photo”" hidden>Copy</button><p role="status"></p></div>
-      <p>Use a photo you have permission to share and explain what changed. Leave out the house number. Describe this job without guessing what’s causing someone else’s damp patch.</p>
-    </div>
-  </section>
-
-  <section id="garage-roof">
-    <div class="wrap narrow prose">
-      <h2>4. Help someone ask for a garage roof quote</h2>
-      <blockquote class="example-post"><p id="post-4" tabindex="-1">Thinking of replacing a garage roof in York? A useful first message can be as simple as “Single garage in Acomb, flat roof, looking to replace it this summer.” Send it privately and we’ll arrange a look before we price the work.</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-4" aria-label="Copy “Help someone ask for a garage roof quote”" hidden>Copy</button><p role="status"></p></div>
-      <p>Give people the first sentence. Roof type, rough location and timing are enough to start a conversation. Skip anything they’d have to measure or climb up to check.</p>
-    </div>
-  </section>
-
-  <section id="written-quote">
-    <div class="wrap narrow prose">
-      <h2>5. Show what your written quote covers</h2>
-      <blockquote class="example-post"><p id="post-5" tabindex="-1">When we quote for new fascia boards, we list the boards, access equipment and removal of the old boards separately. Want a written quote for yours? Message us with your area and whether it’s the front, the back or both.</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-5" aria-label="Copy “Show what your written quote covers”" hidden>Copy</button><p role="status"></p></div>
-      <p>List only the items your own quotes cover. If you charge for a visit, say so before asking anyone to book.</p>
-    </div>
-  </section>
-
-  <section id="reply">
-    <div class="wrap narrow prose">
-      <h2>What to send back in a private message</h2>
-      <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
-      <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
-      <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+  <section id="reply" class="band butter">
+    <div class="wrap split">
+      <div><h2>What to send back in a private message</h2></div>
+      <div class="say">
+        <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
+        <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
+        <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+      </div>
     </div>
   </section>
 
   <section id="next">
-    <div class="wrap narrow prose">
-      <h2>Turn one roofing job into a week of posts</h2>
-      <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
-      <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
-      <p>For other jobs, see our <a href="/social-media-for/tradespeople/">social media guide for tradespeople</a>.</p>
+    <div class="wrap split">
+      <div><h2>Turn one roofing job into a week of posts</h2></div>
+      <div class="say">
+        <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
+        <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
+        <p>For other jobs, see our <a href="/social-media-for/tradespeople/">social media guide for tradespeople</a>.</p>
+      </div>
     </div>
   </section>
 
   <section class="closing">
     <div class="wrap">
-      <h2>Want to plan your own month?</h2>
       <div>
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Get next month’s posts done today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trade-roofers">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -203,7 +208,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

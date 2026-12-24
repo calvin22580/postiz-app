@@ -37,6 +37,7 @@ export const guides = [
     ],
     trouble: 'No spare custom connector slot? Leave your existing connections in place. If a team connector is missing, check which Claude organisation you’re using and ask its owner about access.',
     example: 'We take bread orders until Thursday for Friday collection. Write a friendly reminder for our Facebook Page. Show me the words first.',
+    reply: 'Ordering bread for Friday? Send us your order by Thursday and we’ll have it ready to collect.',
   },
   {
     slug: 'chatgpt', name: 'ChatGPT', icon: 'browser', surface: 'Plugins on the web',
@@ -51,6 +52,7 @@ export const guides = [
     ],
     trouble: 'Can’t see Kanosena after installing? Check the workspace, open a new chat and try @ again. If only read tools appear, check workspace policy and the access you granted. A chat response alone doesn’t mean a draft was saved.',
     example: 'Customers ask when to bring in a bike for a service. Ask me for our booking process, then turn my answer into a short post. Don’t include customer details.',
+    reply: 'How does someone book a service with you, and what should they look out for on the bike?',
   },
   {
     slug: 'codex', name: 'Codex CLI', icon: 'shell', surface: 'Personal terminal setup',
@@ -67,6 +69,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
     ],
     trouble: 'If sign-in returns to an old session, reopen Codex and check the list again before doing anything else. A managed policy may restrict servers. Don’t add a second entry or share a configuration file to diagnose it.',
     example: 'We’ve finished a website refresh. Ask which changes are public, then draft a plain English update. Leave client names and project files out.',
+    reply: 'Which changes can customers already see, and what would you like them to do next?',
   },
   {
     slug: 'claude-code', name: 'Claude Code', icon: 'code', surface: 'In one project',
@@ -80,6 +83,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
     ],
     trouble: 'Can’t see the server in another project? A local entry belongs to the folder you added it in. Return to that folder and check /mcp. If a team manages your servers, check with its owner before changing anything.',
     example: 'We’ve just fitted a new shop sign. Ask me about the lettering and colours. Leave out customer details. Draft a caption using only my answers, without reading project files.',
+    reply: 'What does the new sign say, and which colours did you choose?',
   },
   {
     slug: 'mcp', name: 'Other MCP apps', icon: 'plug', surface: 'Gemini CLI and compatibility checks',
@@ -95,6 +99,7 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
     ],
     trouble: 'If registration fails, stop. Never edit callbacks, use a relay or share secrets. Check with your administrator or draft in chat.',
     example: 'We mend worn jacket cuffs. Ask me what to look for before they fray, then write a quick care tip for our page. Show me the post in chat.',
+    reply: 'What do you look for on a cuff before it starts to fray?',
   },
 ];
 
@@ -134,7 +139,7 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
 }
 
 function guideLinks(current) {
-  return `<nav class="client-list" aria-label="Setup guides">
+  return `<nav class="client-list" aria-label="${current ? 'Other setup guides' : 'Setup guides'}">
           ${guides.filter(g => g !== current).map(g => `<a id="${g.slug}" href="${AI_PATH}${g.slug}/">
             <svg aria-hidden="true" viewBox="0 0 32 32" width="44" height="44"><path d="${icons[g.icon]}"/></svg>
             <span><strong>${g.name}</strong><small>${g.surface}</small></span>
@@ -147,28 +152,24 @@ function start(guide, path, esc) {
   const instructions = !guide ? '<a href="#setup">Choose your assistant</a> or use this general prompt.'
     : guide.slug === 'claude' || guide.slug === 'chatgpt' ? 'Paste this into ' + client + ' for <a href="#setup">manual setup</a>.'
     : 'In ' + client + ', review any proposed setting or use the <a href="#setup">manual steps</a>.';
-  return `<div class="wrap guide-start">
-      <div class="chat-card" id="chat-only">
-        <h2>Draft in chat</h2>
-        <p>For chat only, copy just this prompt. Turn tools off. No Kanosena login needed. Your assistant and its provider see your answers. Leave out personal details.</p>
-        <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
-        <button class="btn btn-violet" id="copy-chat" hidden>Copy chat prompt</button>
-        <p role="status" id="chat-status"></p>
-        <a href="/#try">Try the calendar</a>
-      </div>
-      <div class="prompt-card" id="connect">
-        <h2 id="request">Save a draft for review</h2>
+  return `<section>
+      <div class="wrap prompt-card" id="connect">
+        <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Use the connection prompt on its own. Start with a post in chat. Connecting is optional.</p>
         <p>AI assistants may not be switched on for your account. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <h3>When to choose Cancel</h3>
         <p>If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
+        <h3>Signing in</h3>
         <p>Sign in yourself in a browser. Check your app supports remote MCP with OAuth, PKCE and automatic registration. Sign-in may be unavailable.</p>
         <p>Your app may request read and write access together. ${readOnly}</p>
+        <h3>What the app can read</h3>
         <p>With <b>Read-only access</b>, new drafts stay in chat. The app and its provider can still receive unpublished work.</p>
         <ul class="permissions">
           <li>Draft, scheduled, published and failed posts and their settings</li>
           <li>Channels, posting rules, media library links and upload status</li>
           <li>Shared profile facts, contact details, sources and writing preferences</li>
         </ul>
+        <h3>What to allow for one draft</h3>
         <p><b>Draft access.</b> If offered, tick only <b>Allow draft saves</b> for single posts. This may include destination lookups on connected platforms. Checks may fetch media links. Shortening can send links elsewhere along with your business ID.</p>
         <p><b>Leave these extras off</b> if shown separately.</p>
         <ul class="permissions">
@@ -176,10 +177,11 @@ function start(guide, path, esc) {
           <li><b>Permanently delete waiting drafts</b> from any assistant in this business, including replies. You can’t undo this.</li>
         </ul>
         <p>Choices apply to this connection only. Existing connections can still work on older installations. ${draftConsent} Unchanged read-only connections can stay as they are. Reducing access? <a href="#connections">Disconnect old entries first</a>.</p>
+        <h3>Your connection prompt</h3>
         <p>${instructions} If your app doesn’t list <b>saveDraftsForReview</b>, keep the post in chat. Never use a scheduling tool instead. Confirm the exact draft before saving. The connection can’t schedule or publish.</p>
         <div class="prompt-actions">
-          <button class="btn btn-butter" id="copy-request" hidden>Copy connection prompt</button>
-          <a href="${path}prompt.txt" type="text/plain">Plain text</a>
+          <button class="btn" id="copy-request" hidden>Copy connection prompt</button>
+          <a class="btn-line" href="${path}prompt.txt" type="text/plain">Plain text</a>
         </div>
         <p role="status" id="copy-status"></p>
         <details>
@@ -187,16 +189,39 @@ function start(guide, path, esc) {
           <p id="first-request" tabindex="0">${esc(connectionPrompt(guide))}</p>
         </details>
       </div>
-    </div>`;
+    </section>`;
 }
 
+// The way that needs no connection, account or permission.
+const chatOnly = () => `<section class="band butter" id="chat-only">
+      <div class="wrap split">
+        <div>
+          <h2>Draft in chat</h2>
+          <p>For chat only, copy just this prompt. Turn tools off. No Kanosena login needed. Your assistant and its provider see your answers. Leave out personal details.</p>
+        </div>
+        <div>
+          <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
+          <div class="prompt-actions">
+            <button class="btn" id="copy-chat" hidden>Copy chat prompt</button>
+            <a class="btn-line" href="/#try">Try the calendar</a>
+          </div>
+          <p role="status" id="chat-status"></p>
+        </div>
+      </div>
+    </section>`;
+
 function overview() {
-  return `<section class="wrap guide-block" id="setup">
-      <h2>Choose your assistant</h2>
-      <p>${setupWarning}</p>
-      <p>Choose a guide for one setup prompt. Support depends on your app and workspace. Claude Code and Codex CLI may offer one missing setting for you to approve. VS Code and Cursor desktop registration is blocked. Gemini CLI is untested.</p>
-      ${guideLinks()}
-      ${address()}
+  return `<section id="setup">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Choose your assistant</h2>
+          <div>
+            <p>Choose a guide for one setup prompt. Support depends on your app and workspace. Claude Code and Codex CLI may offer one missing setting for you to approve. VS Code and Cursor desktop registration is blocked. Gemini CLI is untested.</p>
+            <p>${setupWarning}</p>
+          </div>
+        </div>
+        ${guideLinks()}
+      </div>
     </section>`;
 }
 
@@ -211,54 +236,79 @@ function address() {
 
 function clientPage(guide) {
   const list = guide.slug === 'mcp' ? 'ul' : 'ol';
-  return `<section class="wrap guide-block" id="setup">
-      <h2>${guide.slug === 'mcp' ? 'Choose your app' : 'Set up ' + guide.name}</h2>
-      <p>Check <a href="#connect">what you’ll share</a> first. ${setupWarning}</p>
-      <p>Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
-      <${list} class="setup-list">
-        ${guide.steps.map(([title, text, extra = '']) => `<li><h3>${title}</h3><p>${text}</p>${extra}</li>`).join('\n        ')}
-      </${list}>
-      ${address()}
-      <details class="help"><summary>Trouble connecting?</summary><p>${guide.trouble}</p></details>
+  return `<section class="band" id="setup">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>${guide.slug === 'mcp' ? 'Choose your app' : 'Set up ' + guide.name}</h2>
+          <div>
+            <p>Check <a href="#connect">what you’ll share</a> first. ${setupWarning}</p>
+            <p>Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
+          </div>
+        </div>
+        <${list} class="setup-list">
+          ${guide.steps.map(([title, text, extra = '']) => `<li><h3>${title}</h3><p>${text}</p>${extra ? `<div>${extra}</div>` : ''}</li>`).join('\n          ')}
+        </${list}>
+        ${address()}
+        <details class="help"><summary>Trouble connecting?</summary><p>${guide.trouble}</p></details>
+      </div>
     </section>`;
 }
 
+const bakery = {
+  example: 'We make our cinnamon buns with fresh orange zest. Write a short post about the flavour for our Facebook Page. Let me check it in chat.',
+  reply: 'We put fresh orange zest in our cinnamon buns. Can you taste it? Come in, try one and tell us.',
+};
+
+// A drawing of the first two messages, so nobody has to picture it.
+function chat(guide, esc) {
+  const { example, reply } = guide ?? bakery;
+  return `<figure class="chat">
+        <figcaption>${guide?.slug === 'mcp' ? 'Your assistant' : guide?.name ?? 'Your assistant'}<small>Drawing with a made-up business</small></figcaption>
+        <p class="you">${esc(example)}</p>
+        <p>${esc(reply)}</p>
+      </figure>`;
+}
+
 function review(guide) {
-  const example = guide?.example ?? 'We make our cinnamon buns with fresh orange zest. Write a short post about the flavour for our Facebook Page. Let me check it in chat.';
-  return `<section class="owner-checks">
-      <div class="wrap guide-block">
+  const { example } = guide ?? bakery;
+  return `<section class="owner-checks" id="checks">
+      <div class="wrap">
         <h2>You choose what to share</h2>
-        <div class="guide-pair">
+        <div class="helps">
           <div>
             <h3>Sign in yourself</h3>
             <p>Check the app, <b>app.kanosena.com</b>, the return address, your account and business. Review every permission yourself. Never share passwords or codes. If sign-in fails, stop and <a href="mailto:support@kanosena.com">contact support</a>.</p>
-            <h3 id="connections">Changing access?</h3>
-            <p>Cancel leaves old connections unchanged. Reconnecting can add another. Each team member manages their own.</p>
-            <p>To reduce access, open <b>AI assistants → Connected apps</b> for this business first. Choose <b>Disconnect</b> on unwanted entries for this app, including all copies you can’t tell apart.</p>
-            <p>Remove the connection in your assistant too. Drafts and media stay in Kanosena. The app may keep information it received. Existing connections can still work on older installations.</p>
           </div>
           <div>
             <h3>Choose the destination</h3>
             <p>Ask “Which channels are connected to this business? Just list them.” Choose the account and, where needed, the exact channel or board. Sandbox channels are for tests only.</p>
             <p>No suitable channel or no permission to save? <a href="#chat-only">Keep the draft in chat</a>. You can connect a channel yourself in Kanosena later.</p>
           </div>
+          <div>
+            <h3 id="connections">Changing access?</h3>
+            <p>Cancel leaves old connections unchanged. Reconnecting can add another. Each team member manages their own.</p>
+            <p>To reduce access, open <b>AI assistants → Connected apps</b> for this business first. Choose <b>Disconnect</b> on unwanted entries for this app, including all copies you can’t tell apart.</p>
+            <p>Remove the connection in your assistant too. Drafts and media stay in Kanosena. The app may keep information it received. Existing connections can still work on older installations.</p>
+          </div>
         </div>
       </div>
     </section>
-    <section class="wrap guide-block guide-pair" id="review">
-      <div>
-        <h2>Give it the facts</h2>
-        <p>Share only public details about your business. Here’s a fictional example.</p>
-        <blockquote>“${example}”</blockquote>
-        <p>Before saving, check the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone. Confirm only that draft. Check again after any change or in a new chat.</p>
-      </div>
-      <div>
-        <h2>Find it in Calendar</h2>
-        <p>Open the full review link returned in chat. If you’re signed out, sign in, then reopen that link or go back to <a href="https://app.kanosena.com/connect-claude">AI assistants in Kanosena</a>.</p>
-        <p>Check the business. Look for <b>Draft from your link</b> or <b>Drafts for review</b>. Choose <b>Open in calendar</b> or <b>View day</b>. Only a verified match is highlighted. A day view alone doesn’t identify the draft.</p>
-        <p>Match the account, channel, time and preview. Use <b>Show more</b> if needed.</p>
-        <p>Read the full post in the Calendar editor. Check replies, links, media and local time. If a save is unclear, check here before trying again.</p>
-        <p><strong>Saving a draft from chat won’t publish it.</strong> An authorised team member can schedule in the Calendar editor.</p>
+    <section class="band" id="review">
+      <div class="wrap guide-pair">
+        <div>
+          <h2>Give it <span class="hl">the facts</span></h2>
+          <p>Share only public details about your business. Here’s a fictional example.</p>
+          <blockquote>“${example}”</blockquote>
+          <p>Before saving, check the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone. Confirm only that draft. Check again after any change or in a new chat.</p>
+        </div>
+        <div>
+          <h2>Find it in <span class="hl">Calendar</span></h2>
+          <p>Open the full review link returned in chat. If you’re signed out, sign in, then reopen that link or go back to <a href="https://app.kanosena.com/connect-claude">AI assistants in Kanosena</a>.</p>
+          <p>Check the business. Look for <b>Draft from your link</b> or <b>Drafts for review</b>. Choose <b>Open in calendar</b> or <b>View day</b>. Only a verified match is highlighted. A day view alone doesn’t identify the draft.</p>
+          <p>Match the account, channel, time and preview. Use <b>Show more</b> if needed.</p>
+          <p>Read the full post in the Calendar editor. Check replies, links, media and local time. If a save is unclear, check here before trying again.</p>
+          <p><strong>Saving a draft from chat won’t publish it.</strong> An authorised team member can schedule in the Calendar editor.</p>
+        </div>
       </div>
     </section>`;
 }
@@ -274,7 +324,14 @@ export function assistantPage(guide, esc) {
     eyebrow: guide?.surface ?? 'AI assistants',
     h1Html: guide?.slug === 'mcp' ? 'Connect via <span class="hl">MCP</span>' : guide ? 'Connect <span class="hl">' + guide.name + '</span>' : 'From chat to <span class="hl">Calendar</span>',
     lede: 'Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. ' + (guide?.lede ?? 'Check permissions before connecting.'),
-    body: start(guide, path, esc) + '\n    ' + (guide ? clientPage(guide) : overview()) + '\n    ' + review(guide) +
-      (guide ? `\n    <section class="wrap guide-block other-guides"><h2>Using another assistant?</h2>${guideLinks(guide)}</section>` : ''),
+    panel: chat(guide, esc),
+    body: guide
+      ? [start(guide, path, esc), clientPage(guide), chatOnly(), review(guide), `<section>
+      <div class="wrap">
+        <h2>Using another assistant?</h2>
+        ${guideLinks(guide)}
+      </div>
+    </section>`].join('\n    ')
+      : [overview(), chatOnly(), start(guide, path, esc), `<div class="wrap">${address()}</div>`, review(guide)].join('\n    '),
   };
 }

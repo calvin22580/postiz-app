@@ -2,7 +2,7 @@
 // for each trade, how to find a scheduled post, picture sizes (with templates
 // drawn by ours/site/render-size-templates.mjs) and setting up a Facebook Page.
 // The rules at the top of basics.mjs apply here too. Checked on 24/12/2026.
-import { CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, BASICS_PATH, faq, hero, sourceList, steps, table } from './basics.mjs';
+import { CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, BASICS_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
 import { SEARCHES_CHECKED, searches } from './searches.mjs';
 
 export const HOWTOS_CHECKED = '24/12/2026';
@@ -41,7 +41,7 @@ const monthBefore = (months) => stretches(months).map(([first]) => short((first 
 const bars = (name, values, busy) => {
   const top = 48;
   const height = (value) => Math.round((value / 240) * top * 10) / 10;
-  return `<svg class="bars" viewBox="0 0 166 ${top}" width="166" height="${top}" role="img" aria-label="${name}: ${values.map((value, month) => `${MONTHS[month]} ${value}`).join(', ')}"><path d="M0 ${top - height(100)}H166"/>${values.map((value, month) => `<rect${busy.includes(month) ? ' class="busy"' : ''} x="${month * 14}" y="${top - height(value)}" width="12" height="${height(value)}"><title>${MONTHS[month]}: ${value}</title></rect>`).join('')}</svg>`;
+  return `<svg class="spark" viewBox="0 0 166 ${top}" width="166" height="${top}" role="img" aria-label="${name}: ${values.map((value, month) => `${MONTHS[month]} ${value}`).join(', ')}"><path d="M0 ${top - height(100)}H166"/>${values.map((value, month) => `<rect${busy.includes(month) ? ' class="busy"' : ''} x="${month * 14}" y="${top - height(value)}" width="12" height="${height(value)}"><title>${MONTHS[month]}: ${value}</title></rect>`).join('')}</svg>`;
 };
 
 const count = (month, column) => all.filter((row) => row[column].includes(month)).length;
@@ -61,9 +61,17 @@ function searchesPage(esc, { hubPath }) {
       ctas: `<a class="btn btn-butter" href="#trades">Find your trade</a>
         <a class="btn btn-ghost" href="#how">How we worked it out</a>`,
       small: `Searches from 2022 to 2025, checked on ${SEARCHES_CHECKED}.`,
-    })}
-      <nav class="jump" aria-label="Kinds of business">${searches.map(({ name }) => `<a href="#${id(name)}">${esc(name)}</a>`).join('')}</nav>`,
-    body: `<section id="found">
+    })}`,
+    panel: answers(esc, [
+      ['Busy in January', `${count(0, 4)} of ${all.length}`, 'Gyms, dentists, builders and more'],
+      ['Quiet in December', `${count(11, 5)} of ${all.length}`, 'A good month to write for January'],
+      ['No clear peak', `${flat.length} of ${all.length}`, 'Steady enough to post all year'],
+    ]),
+    body: `<nav class="jump" aria-label="Kinds of business"><div class="wrap">
+    ${searches.map(({ name }) => `<a href="#${id(name)}">${esc(name)}</a>`).join('')}
+  </div></nav>
+
+  <section id="found">
     <div class="wrap">
       <div class="section-head">
         <h2>What <span class="hl">stood out</span></h2>
@@ -84,8 +92,8 @@ function searchesPage(esc, { hubPath }) {
         <h2>Month by month, <span class="hl">trade by trade</span></h2>
         <p>Purple bars are the busy months. The line is an average month. “Start posting” is the month before a busy spell begins, which is our suggestion.</p>
       </div>
-      <div class="months">
-      ${searches.map(({ name, rows }) => `<div class="year" id="${id(name)}">
+      <div class="kinds">
+      ${searches.map(({ name, rows }) => `<div id="${id(name)}">
         <h3>${esc(name)}</h3>
         <div class="table-wrap stacked searches" tabindex="0" role="region" aria-label="${esc(name)}: busy and quiet months">
         <table role="table">
@@ -117,13 +125,15 @@ function searchesPage(esc, { hubPath }) {
   </section>
 
   <section id="how">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>How we worked it out</h2>
-      <p>We used Google Ads’ estimates of how often people in the UK searched for each term every month from January 2022 to December 2025. Most are the words people type when they want someone local, such as “${esc(all.find(([trade]) => trade === 'Plumbers')[1])}”.</p>
-      <p>Searches have grown over those years. To stop that looking like a season, we compared each month with the twelve months around it, which takes in six months either side of those years, then averaged the four years and rounded to the nearest 5.</p>
-      <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${flat.length} of the ${all.length} have no busy month by that test, so we say they have no clear peak. We test the figures before rounding them, so a grey bar can look as tall as a purple one.</p>
-      <p>There are limits. Google <a href="https://support.google.com/google-ads/answer/3022575?hl=en-GB">rounds its figures and counts close variations</a> of a search together. The figures cover the whole UK, so a seaside town will look different. And a search isn’t a booking. We left out some big ones, such as restaurants, hotels and hairdressers, because their figures jump suddenly in a way that customers don’t. We left out others, such as physiotherapists, because the figures have gaps.</p>
-      <p>You’re welcome to quote these findings. Please link to this page so people can see how we got them.</p>
+      <div class="say">
+        <p>We used Google Ads’ estimates of how often people in the UK searched for each term every month from January 2022 to December 2025. Most are the words people type when they want someone local, such as “${esc(all.find(([trade]) => trade === 'Plumbers')[1])}”.</p>
+        <p>Searches have grown over those years. To stop that looking like a season, we compared each month with the twelve months around it, which takes in six months either side of those years, then averaged the four years and rounded to the nearest 5.</p>
+        <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${flat.length} of the ${all.length} have no busy month by that test, so we say they have no clear peak. We test the figures before rounding them, so a grey bar can look as tall as a purple one.</p>
+        <p>There are limits. Google <a href="https://support.google.com/google-ads/answer/3022575?hl=en-GB">rounds its figures and counts close variations</a> of a search together. The figures cover the whole UK, so a seaside town will look different. And a search isn’t a booking. We left out some big ones, such as restaurants, hotels and hairdressers, because their figures jump suddenly in a way that customers don’t. We left out others, such as physiotherapists, because the figures have gaps.</p>
+        <p>You’re welcome to quote these findings. Please link to this page so people can see how we got them.</p>
+      </div>
     </div>
   </section>
 
@@ -148,6 +158,11 @@ function findPage(esc) {
         <a class="btn btn-ghost" href="#missing">My post is missing</a>`,
       small: `Checked on ${HOWTOS_CHECKED}. Meta moves its menus often.`,
     })}`,
+    panel: answers(esc, [
+      ['Instagram app', 'Scheduled content', 'In your profile menu', 'instagram'],
+      ['Facebook app', 'Manage posts', 'On your Page', 'facebook'],
+      ['Meta Business Suite', 'Content, then Scheduled', 'For Facebook and Instagram'],
+    ]),
     body: `<section id="where">
     <div class="wrap">
       <div class="section-head">
@@ -218,11 +233,13 @@ function findPage(esc) {
     </div>
   </section>
 
-  <section id="next">
-    <div class="wrap narrow prose">
+  <section id="next" class="band butter">
+    <div class="wrap split">
       <h2>Keep one list</h2>
-      <p>Using two tools for the same account is an easy way to lose a post. Choose one and make it the only place you schedule. Our guide to <a href="${SCHEDULE_PATH}">scheduling Facebook and Instagram posts</a> compares the free ones.</p>
-      <p>Kanosena puts the posts for every account you connect on one calendar. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <div class="say">
+        <p>Using two tools for the same account is an easy way to lose a post. Choose one and make it the only place you schedule. Our guide to <a href="${SCHEDULE_PATH}">scheduling Facebook and Instagram posts</a> compares the free ones.</p>
+        <p>Kanosena puts the posts for every account you connect on one calendar. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      </div>
     </div>
   </section>
 
@@ -254,6 +271,11 @@ function sizesPage(esc) {
         <a class="btn btn-ghost" href="#sizes">See every size</a>`,
       small: `Checked on ${HOWTOS_CHECKED}. All sizes are in pixels, width first.`,
     })}`,
+    panel: answers(esc, [
+      ['Post', '1080 × 1350', 'Instagram and Facebook'],
+      ['Story or reel', '1080 × 1920', 'Keep the top and bottom clear'],
+      ['Facebook cover', '851 × 315', 'Check it on a phone too'],
+    ]),
     body: `<section id="sizes">
     <div class="wrap">
       <div class="section-head">
@@ -329,10 +351,12 @@ function sizesPage(esc) {
     </div>
   </section>
 
-  <section id="next">
-    <div class="wrap narrow prose">
+  <section id="next" class="band butter">
+    <div class="wrap split">
       <h2>Then get it posted</h2>
-      <p>See how to <a href="${SCHEDULE_PATH}">schedule Facebook and Instagram posts</a> for free, and the <a href="${TIMES_PATH}">best time to post in the UK</a>. New to Facebook for business? Start with <a href="${PAGE_PATH}">setting up a Page</a>.</p>
+      <div class="say">
+        <p>See how to <a href="${SCHEDULE_PATH}">schedule Facebook and Instagram posts</a> for free, and the <a href="${TIMES_PATH}">best time to post in the UK</a>. New to Facebook for business? Start with <a href="${PAGE_PATH}">setting up a Page</a>.</p>
+      </div>
     </div>
   </section>
 
@@ -357,6 +381,11 @@ function pagePage(esc, { hubPath }) {
         <a class="btn btn-ghost" href="#details">UK details to add</a>`,
       small: `Steps checked on ${HOWTOS_CHECKED}. Meta moves its menus often.`,
     })}`,
+    panel: answers(esc, [
+      ['Cost', 'Free', 'You can ignore the adverts', 'facebook'],
+      ['You’ll need', 'Your own profile', 'Customers follow the Page, not you'],
+      ['To hand', 'Logo, photo, hours', 'You can add the rest later'],
+    ]),
     body: `<section id="which">
     <div class="wrap">
       <div class="section-head">

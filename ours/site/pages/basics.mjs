@@ -243,23 +243,41 @@ export const table = (esc, caption, head, rows, size = '') => `<div class="table
           <caption>${esc(caption)}</caption>
           <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${esc(h)}</th>`).join('')}</tr></thead>
           <tbody role="rowgroup">
-            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row">${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
+            ${rows.map(([first, ...rest]) => `<tr role="row"><th role="rowheader" scope="row"${first.startsWith('Kanosena') ? ' data-ours' : ''}>${esc(first)}</th>${rest.map((c, i) => `<td role="cell" data-label="${esc(head[i + 1])}">${esc(c)}</td>`).join('')}</tr>`).join('\n            ')}
           </tbody>
         </table>
       </div>`;
 
-export const steps = (esc, items) => `<ol class="ideas" role="list">
+export const steps = (esc, items) => `<ol class="ideas numbered" role="list">
         ${items.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
       </ol>`;
 
 export const faq = (esc, items) => `<section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
+    <div class="wrap split">
+      <h2>Questions</h2>
       <div class="faq">
         ${items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n        ')}
       </div>
     </div>
   </section>`;
+
+// The page's answer at a glance, beside its heading: a label, the answer and what it leaves out.
+export const answers = (esc, items, note = '') => `<dl class="answers">
+        ${items.map(([label, answer, rest, icon]) => `<div><dt>${icon ? `<img src="/platforms/${icon}.png" width="28" height="28" alt="">` : ''}${esc(label)}</dt><dd><b>${esc(answer)}</b>${rest ? `<span>${esc(rest)}</span>` : ''}</dd></div>`).join('\n        ')}${note && `
+        <p>${esc(note)}</p>`}
+      </dl>`;
+
+// One month as a grid, with the days in the list picked out. The list beside it says the same in words.
+const grid = ({ name, dates }) => {
+  const number = new Date(name + ' 1, 2027').getMonth();
+  const first = (new Date(Date.UTC(2027, number, 1)).getUTCDay() + 6) % 7;
+  const length = new Date(Date.UTC(2027, number + 1, 0)).getUTCDate();
+  const kind = (day) => {
+    const found = dates.filter(({ iso }) => iso === `2027-${String(number + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+    return found.some(({ where }) => where?.startsWith('Bank holiday')) ? ' class="holiday"' : found.length ? ' class="date"' : '';
+  };
+  return `<div class="month" aria-hidden="true"><p>${name}<span>2027</span></p><ol>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<li>${day}</li>`).join('')}${Array.from({ length }, (_, i) => `<li${kind(i + 1)}${i ? '' : ` style="grid-column:${first + 1}"`}>${i + 1}</li>`).join('')}</ol></div>`;
+};
 
 function calendarPage(esc, { hubPath }) {
   return {
@@ -273,9 +291,13 @@ function calendarPage(esc, { hubPath }) {
       ctas: `<a class="btn btn-butter" href="${CALENDAR_PATH}${CALENDAR_FILE}.ics" download>Add to your calendar (.ics)</a>
         <a class="btn btn-ghost" href="${CALENDAR_PATH}${CALENDAR_FILE}.csv" download>Download the spreadsheet (.csv)</a>`,
       small: 'Free, with no email address needed.',
-    })}
-      <nav class="jump" aria-label="Months">${months.map((m) => `<a href="#${m.name.toLowerCase()}">${m.name}</a>`).join('')}</nav>`,
-    body: `<section id="use">
+    })}`,
+    panel: `<div class="single">${grid(months[2])}<p class="key"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p></div>`,
+    body: `<nav class="jump" aria-label="Months"><div class="wrap">
+    ${months.map((m) => `<a href="#${m.name.toLowerCase()}">${m.name}</a>`).join('')}
+  </div></nav>
+
+  <section id="use">
     <div class="wrap">
       <div class="section-head">
         <h2>Pick a few, <span class="hl">skip the rest</span></h2>
@@ -297,11 +319,14 @@ function calendarPage(esc, { hubPath }) {
       </div>
       <div class="months">
       ${months.map((m) => `<div class="year" id="${m.name.toLowerCase()}">
-        <h3>${m.name}</h3>
-        <p>${esc(m.intro)}</p>${m.dates.length ? `
-        <dl>
-          ${m.dates.map((d) => `<dt>${d.day || d.end ? esc(printed(d)) : `<time datetime="${d.iso}">${esc(printed(d))}</time>`}</dt><dd><b>${esc(d.name)}</b>${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}<br>${esc(d.idea)}</dd>`).join('\n          ')}
-        </dl>` : ''}
+        ${grid(m)}
+        <div>
+          <h3>${m.name}</h3>
+          <p>${esc(m.intro)}</p>${m.dates.length ? `
+          <dl>
+            ${m.dates.map((d) => `<div><dt>${d.day || d.end ? esc(printed(d)) : `<time datetime="${d.iso}">${esc(printed(d))}</time>`}</dt><dd><b>${esc(d.name)}</b>${d.where ? ` <span class="where${d.where.startsWith('Bank holiday') ? ' holiday' : ''}">${esc(d.where)}</span>` : ''}<br>${esc(d.idea)}</dd></div>`).join('\n            ')}
+          </dl>` : ''}
+        </div>
       </div>`).join('\n      ')}
       </div>
       <p class="fine">Checked on ${BASICS_CHECKED}. Sources: ${sourceList(esc, calendarSources)}. Easter, Mothering Sunday, Father’s Day, Black Friday and religious festivals are worked out from their usual calendar rules. Festivals that depend on the moon can move by a day or two.</p>
@@ -309,11 +334,13 @@ function calendarPage(esc, { hubPath }) {
     </div>
   </section>
 
-  <section id="next">
-    <div class="wrap narrow prose">
+  <section id="next" class="band butter">
+    <div class="wrap split">
       <h2>Turn a date into a post</h2>
+      <div class="say">
       <p>Pick your trade in our <a href="${hubPath}">guides by trade</a> for example posts and the advertising rules that apply to you. Then see <a href="${TIMES_PATH}">when to post</a> and <a href="${SCHEDULE_PATH}">how to schedule it</a>.</p>
       <p>Prefer to see a week laid out? <a href="/#try">Try the calendar demo</a> on our homepage. There’s no account to make and nothing gets posted.</p>
+      </div>
     </div>
   </section>
 
@@ -338,6 +365,10 @@ function schedulePage(esc, { accountsPath, access, compared }) {
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
       small: 'Steps and limits checked on 24/12/2026. Meta moves its menus often.',
     })}`,
+    panel: answers(esc, [
+      ['Facebook and Instagram', 'Meta Business Suite', 'Free. Needs a Facebook Page.', 'facebook'],
+      ['Instagram alone', 'The Instagram app', 'Free. Needs a public account.', 'instagram'],
+    ]),
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">
@@ -419,12 +450,14 @@ function schedulePage(esc, { accountsPath, access, compared }) {
     </div>
   </section>
 
-  <section id="kanosena">
-    <div class="wrap narrow prose">
+  <section id="kanosena" class="band butter">
+    <div class="wrap split">
       <h2>Do you need a scheduling tool?</h2>
+      <div class="say">
       <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
       <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
+      </div>
     </div>
   </section>
 
@@ -435,6 +468,30 @@ function schedulePage(esc, { accountsPath, access, compared }) {
   ])}`,
   };
 }
+
+// How many of the three studies pick each hour, worked out from their tables.
+const clock = (time) => (parseInt(time) % 12) + (time.endsWith('pm') ? 12 : 0);
+const hours = (cell) => cell.split(', ').flatMap((part) => {
+  const [from, to = `${(clock(part) % 12) + 1}${clock(part) + 1 >= 12 ? 'pm' : 'am'}`] = part.split(' to ');
+  return Array.from({ length: clock(to) - clock(from) }, (_, i) => clock(from) + i);
+});
+const spoken = (hour) => `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`;
+const chart = (esc, name, rows) => {
+  const day = Array.from({ length: 18 }, (_, i) => i + 5);
+  return `<figure class="heat">
+        <figcaption>How many of the three studies pick each hour for ${name}</figcaption>
+        <div aria-hidden="true">
+          <span></span>${day.map((hour) => `<i>${hour % 3 ? '' : spoken(hour)}</i>`).join('')}
+          ${rows.map(([weekday, ...studies]) => `<b>${weekday}</b>${day.map((hour) => {
+            const count = studies.filter((cell) => hours(cell).includes(hour)).length;
+            return `<span class="n${count}" title="${weekday} ${spoken(hour)}: ${count} of 3">${count || ''}</span>`;
+          }).join('')}`).join('\n          ')}
+        </div>
+      </figure>
+      <details class="numbers"><summary>See each study’s times</summary>
+      ${table(esc, `Best times to post on ${name}, by study`, ['Day', 'Sprout Social (UK)', 'Buffer (worldwide)', 'Hootsuite (worldwide)'], rows, ' fit')}
+      </details>`;
+};
 
 function timesPage(esc, { hubPath }) {
   return {
@@ -449,13 +506,17 @@ function timesPage(esc, { hubPath }) {
         <a class="btn btn-ghost" href="#test">Find your own time</a>`,
       small: `Studies checked on ${BASICS_CHECKED}.`,
     })}`,
+    panel: answers(esc, [
+      ['Instagram', '5pm to 7pm', 'Monday to Wednesday', 'instagram'],
+      ['Facebook', '8am to 9am, or 4pm to 6pm', 'The studies disagree, so test both', 'facebook'],
+    ]),
     body: `<section id="instagram">
     <div class="wrap">
       <div class="section-head">
         <h2>Instagram, <span class="hl">day by day</span></h2>
         <p>Early evening from Monday to Wednesday is where the studies overlap most. Later in the week they drift apart. Only Sprout Social’s figures are for the UK alone.</p>
       </div>
-      ${table(esc, 'Best times to post on Instagram, by study', ['Day', 'Sprout Social (UK)', 'Buffer (worldwide)', 'Hootsuite (worldwide)'], [
+      ${chart(esc, 'Instagram', [
         ['Monday', '5pm to 11pm', '7pm, 6pm, 8pm', '3pm to 9pm'],
         ['Tuesday', '5pm to 11pm', '7pm, 3pm, 5pm', '5am to 8am, 3pm to 7pm'],
         ['Wednesday', '5pm to 10pm', '12pm, 6pm, 8am', '5pm'],
@@ -463,7 +524,7 @@ function timesPage(esc, { hubPath }) {
         ['Friday', '5pm to 6pm', '10pm, 9pm, 6am', '4pm'],
         ['Saturday', '3pm to 4pm, 5pm to 7pm', '9pm, 10pm, 8pm', '11am, 5pm'],
         ['Sunday', '6pm to 7pm', '9pm, 10pm, 8pm', '12pm to 3pm'],
-      ], ' fit')}
+      ])}
     </div>
   </section>
 
@@ -473,7 +534,7 @@ function timesPage(esc, { hubPath }) {
         <h2>Facebook, <span class="hl">day by day</span></h2>
         <p>The UK study points to late afternoon. The two worldwide studies mostly favour mornings. That’s a good reason to test both.</p>
       </div>
-      ${table(esc, 'Best times to post on Facebook, by study', ['Day', 'Sprout Social (UK)', 'Buffer (worldwide)', 'Hootsuite (worldwide)'], [
+      ${chart(esc, 'Facebook', [
         ['Monday', '4pm to 8pm', '9pm, 10pm, 7pm', '5pm'],
         ['Tuesday', '3pm to 9pm', '8am, 7pm, 7am', '5am'],
         ['Wednesday', '4pm to 9pm', '8am, 9am, 6pm', '6am'],
@@ -481,7 +542,7 @@ function timesPage(esc, { hubPath }) {
         ['Friday', '4pm to 7pm', '8am, 7am, 6am', '6am'],
         ['Saturday', '5pm to 7pm', '10pm, 6am, 9pm', '6am'],
         ['Sunday', '5pm to 7pm', '10am, 9am, 8am', '8am'],
-      ], ' fit')}
+      ])}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Sprout Social, UK times', 'https://sproutsocial.com/insights/best-times-to-post-on-social-media-uk/'],
         ['Buffer, Instagram', 'https://buffer.com/resources/when-is-the-best-time-to-post-on-instagram'],
@@ -492,7 +553,7 @@ function timesPage(esc, { hubPath }) {
     </div>
   </section>
 
-  <section id="reason">
+  <section id="reason" class="band butter">
     <div class="wrap">
       <div class="section-head">
         <h2>Start with <span class="hl">what you want</span></h2>

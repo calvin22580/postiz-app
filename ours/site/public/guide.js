@@ -39,6 +39,7 @@
     const count = words.length ? items.filter((item) => !item.hidden).length : 0;
     for (const group of groups) group.hidden = words.length > 0 && group.id !== 'not-listed' && !group.querySelector('li:not([hidden])');
     get('found').textContent = !words.length ? '' : count ? `${count} ${count === 1 ? 'guide' : 'guides'}` : 'No guide for that yet. The ideas for any business still help.';
+    get('guides').classList.toggle('finding', words.length > 0);
     if (words.length && !count) {
       const any = get('any-trade');
       any.hidden = false;

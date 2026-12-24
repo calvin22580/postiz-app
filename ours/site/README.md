@@ -8,9 +8,11 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** a white page, the logo font for the main heading, one yellow
-  panel and one black band at the end. `public/look.css` holds what every page
-  shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+- **Design:** mostly white pages with purple buttons like the app's, one solid
+  button and one outlined button together, and pale purple behind what matters
+  most on the page (the example calendar and the app's own screens on the
+  homepage). Yellow is an accent: the logo, the chosen tab and the button in
+  the purple panel at the end. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
   tokens are the `--k-*` names from `ours/design-language/tokens.css`.
@@ -20,7 +22,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
-  headings, Instrument Sans for everything else, and Caveat for the one
+  the logo's name (and headings on the frozen pages), Instrument Sans for
+  everything else, and Caveat for the one
   word written by hand in the homepage headline. That page loads a file with
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so
@@ -78,8 +81,12 @@ list.
 The homepage opens on one kind of business at a time. `pages/showcase.mjs`
 holds each one's headline ending and three short example posts, and
 `public/trade.js` moves through them until the visitor picks one, presses
-Pause or has asked their device for less motion. The headline, posts,
-previews, guide link and calendar all follow. In the headline, the crossed-out
+Pause or has asked their device for less motion. The headline, calendar,
+open post, previews and guide link all follow. The calendar shows all three
+posts, the card beside it the second and the previews the first. A guide
+without a button here opens its own month, with no business picked. A wide screen
+shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
+the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
 "Schedule a month of social media posts".
 
