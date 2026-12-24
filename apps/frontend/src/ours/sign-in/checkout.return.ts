@@ -3,8 +3,9 @@
 // starts its free trial there).
 // Billing and approval still come from the server.
 // OURS (2026-12-22): and the First week page, which our emails link to.
+// OURS (2026-12-24): and Settings, which our emails' footers link to (settings.login.ts).
 export function isCheckoutReturn(path: string) {
-  return path === '/first-week' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
+  return path === '/first-week' || path === '/settings' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
 }
 
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {
