@@ -3121,8 +3121,10 @@ model OursApprovalLinkPost {
   // OursCaptionDraft.id
   draftId        String
   integrationId  String
-  // picked from the channel's own list (a Discord channel, a Pinterest board)
+  // picked from the channel's own list (a Discord channel, a Pinterest
+  // board), and its name there, to show the person what they say yes to
   choice         String?
+  choiceName     String?
   answer         OursApprovalAnswer?
   // the name they typed, what they asked for, and the version they saw
   answeredBy     String?

@@ -139,6 +139,7 @@ export interface Destination {
   // channel", "board"), and what was picked
   chooseLabel?: string;
   choice?: string;
+  choiceName?: string;
 }
 
 export const CaptionCard: FC<{

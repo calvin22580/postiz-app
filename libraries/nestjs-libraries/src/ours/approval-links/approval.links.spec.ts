@@ -26,6 +26,8 @@ const caption = (id: string, over: object = {}) => ({
   text: `Words of ${id}`,
   facts: [{ field: 'phone', value: '01632 960123' }],
   status: 'PENDING_APPROVAL',
+  channelId: null,
+  postId: null,
   calendar: null,
   notInProfile: [],
   graphic: { path: null, layout: 'card', photo: null },
@@ -41,7 +43,7 @@ const setup = () => {
   const member: { role: string | null } = { role: 'SUPERADMIN' };
   const works = (l: any) => !l.stoppedAt && l.expiresAt > new Date() && l.wrongCodes < MAX_WRONG_CODES;
   const repository = {
-    countWorking: async (org: string) => links.filter((l) => l.organizationId === org && works(l)).length,
+    countWorking: async (org: string, weekId: string) => links.filter((l) => l.organizationId === org && l.weekId === weekId && works(l)).length,
     create: async (org: string, link: any, items: any[]) => {
       links.push({ wrongCodes: 0, stoppedAt: null, openedAt: null, createdAt: new Date(), ...link, organizationId: org });
       posts.push(...items.map((p) => ({ answer: null, answeredBy: null, note: null, version: null, answeredAt: null, ...p, organizationId: org, linkId: link.id })));
@@ -135,7 +137,7 @@ describe('making a link', () => {
     expect(await create([{ ...seen(t.week, 'a')[0], photoVersion: 2 }])).toBe(409);
     expect(await create([{ id: 'zzz', version: 'v', integrationId: 'ch-1' }])).toBe(409);
     expect(await create([{ ...seen(t.week, 'a')[0], integrationId: 'other' }])).toBe(400);
-    expect(await create([...seen(t.week, 'a'), ...seen(t.week, 'a')])).toBe(400);
+    expect(await create([...seen(t.week, 'a'), ...seen(t.week, 'a')])).toBe(409);
     t.week.captions[0].platform = 'instagram';
     expect(await create(seen(t.week, 'a'))).toBe(400);
     t.week.captions[1].status = 'APPROVED';
@@ -150,6 +152,20 @@ describe('making a link', () => {
     expect(await status(make('a'))).toBe(400);
     await t.service.stop(ORG, true, t.links[0].id, ORG);
     expect(await status(make('a'))).toBe(200);
+    // last week's links don't count: they show nothing any more
+    t.week.id = 'week-2';
+    expect(await status(make('a'))).toBe(200);
+  });
+
+  it('names the board or channel picked from the channel’s own list', async () => {
+    t.captions.getChannels.mockResolvedValue({ sandboxEnabled: false, realEnabled: true, channels: [{ ...CHANNEL, choose: { list: 'boards', label: 'board' } }] } as any);
+    const posts = [{ ...seen(t.week, 'a')[0], choice: '42', choiceName: 'Spring menu' }];
+    const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
+    const { link } = await t.service.enter(made.url.split('#')[1], made.code);
+    expect((await t.service.view(link, 'x')).posts[0].channel).toBe('Harbour Lane, Spring menu');
+    const version = t.week.captions[0].version;
+    await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version });
+    expect(t.captions.approve.mock.calls[0].slice(0, 4)).toEqual([ORG, 'a', 'ch-1', '42']);
   });
 });
 
@@ -254,6 +270,21 @@ describe('looking', () => {
     const { posts } = await t.service.view(link, 'x');
     expect(posts.map((p) => p.state)).toEqual(['approved', 'closed', 'closed']);
     expect(posts[0].text).toBe('New words');
+    t.week.captions[0].calendar = { ...calendar, state: 'PUBLISHED' };
+    t.week.captions[1].calendar = { ...calendar, state: 'ERROR' };
+    const later = (await t.service.view(link, 'x')).posts;
+    expect(later.map((p) => [p.state, p.sent])).toEqual([['approved', true], ['closed', false], ['closed', false]]);
+  });
+
+  it('never calls a real post a test, or the reverse, when the owner approved it on another channel', async () => {
+    const { link } = await make('a', 'b');
+    const sandbox = { ...CHANNEL, id: 'ch-2', name: 'Practice', identifier: 'sandbox', platform: null };
+    t.captions.getChannels.mockResolvedValue({ sandboxEnabled: true, realEnabled: true, channels: [CHANNEL, sandbox] } as any);
+    Object.assign(t.week.captions[0], { status: 'APPROVED', channelId: 'ch-2' });
+    const { posts } = await t.service.view(link, 'x');
+    expect(posts.map((p) => [p.channel, p.test])).toEqual([['Practice', true], ['Harbour Lane', false]]);
+    t.week.captions[0].calendar = { publishDate: soon(50), state: 'QUEUE', deleted: false, edited: false, text: '', sandbox: false };
+    expect((await t.service.view(link, 'x')).posts[0].test).toBe(false);
   });
 });
 
@@ -293,6 +324,24 @@ describe('approving', () => {
     expect(error.message).not.toContain('plan');
     expect(t.told.mock.calls[0][2]).toContain('couldn’t schedule it');
     expect(t.posts[0].answer).toBeNull();
+  });
+
+  it('never says no to a post that was scheduled before something failed', async () => {
+    const { link } = await make('a', 'b');
+    t.captions.approve.mockImplementationOnce(async () => {
+      Object.assign(t.week.captions[0], { status: 'APPROVED', postId: 'post-1' });
+      throw new Error('database away');
+    });
+    const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: 'v' });
+    expect(view.posts[0]).toMatchObject({ state: 'approved', answer: { kind: 'APPROVED', by: 'Sam' } });
+    expect(t.told.mock.calls[0][2]).toContain('It’s scheduled');
+    // and when it can't look either, it says it doesn't know
+    t.captions.approve.mockImplementationOnce(async () => {
+      t.captions.getWeek.mockRejectedValueOnce(new Error('database away'));
+      throw new Error('database away');
+    });
+    expect(await status(t.service.approve(link, 'x', { id: 'b', name: 'Sam', version: 'v' }))).toBe(503);
+    expect(t.told.mock.calls[1][2]).toContain('couldn’t check whether it was scheduled');
   });
 
   it('stays approved when saying who fails', async () => {

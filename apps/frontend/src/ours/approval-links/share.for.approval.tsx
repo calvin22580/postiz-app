@@ -15,6 +15,13 @@ import { type ApprovalLink, useApprovalLinks } from '@gitroom/frontend/ours/appr
 const NAME_MAX = 60;
 const ENDED = { stopped: 'Switched off', locked: 'Stopped after too many wrong codes', ended: 'Finished' };
 
+// Shown this once: the server keeps neither.
+export interface MadeLink {
+  name: string;
+  url: string;
+  code: string;
+}
+
 const CopyLine: FC<{ label: string; value: string; testId: string }> = ({ label, value, testId }) => {
   const field = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
@@ -112,15 +119,15 @@ export const ShareForApproval: FC<{
   // words are being typed or saved, or an approval is on its way
   disabled: boolean;
   onChanged: () => Promise<unknown>;
-}> = ({ week, destinationFor, disabled, onChanged }) => {
+  made: MadeLink | null;
+  setMade: (made: MadeLink | null) => void;
+}> = ({ week, destinationFor, disabled, onChanged, made, setMade }) => {
   const fetch = useFetch();
   const { data, error, mutate } = useApprovalLinks();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // shown this once: the server keeps neither
-  const [made, setMade] = useState<{ name: string; url: string; code: string } | null>(null);
 
   const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
   // approved by link since this page loaded: show the posts as they are now
@@ -133,7 +140,7 @@ export const ShareForApproval: FC<{
     if (behind) onChanged().catch(() => setProblem('Some posts have been approved. Reload this page to see them.'));
   }, [behind]);
 
-  if (error && !data) {
+  if (error && !data && !made) {
     return (
       <p className="text-[14px]">
         We couldn’t check your approval links.{' '}
@@ -143,7 +150,8 @@ export const ShareForApproval: FC<{
       </p>
     );
   }
-  if (!data?.on) return null;
+  if (!data?.on && !made) return null;
+  const links = data?.links ?? [];
 
   const ready = week.captions.flatMap((caption) => {
     const to = destinationFor(caption);
@@ -154,8 +162,10 @@ export const ShareForApproval: FC<{
       : [];
   });
   const real = ready.some(({ to }) => to.real);
-  const channels = Array.from(new Set(ready.map(({ to }) => to.channelName)));
-  if (!ready.length && !data.links.length) return null;
+  const channels = Array.from(
+    new Set(ready.map(({ to }) => [to.channelName, to.choiceName].filter(Boolean).join(', ')))
+  );
+  if (!ready.length && !links.length && !made) return null;
 
   const send = async (doing: string, path: string, body: object, failed: string) => {
     if (busy) return null;
@@ -164,7 +174,7 @@ export const ShareForApproval: FC<{
     try {
       const res = await fetch(path, {
         method: 'POST',
-        body: JSON.stringify({ organizationId: data.organizationId, ...body }),
+        body: JSON.stringify({ organizationId: data?.organizationId, ...body }),
       });
       if (!res.ok) {
         const changed = res.status === 409;
@@ -195,6 +205,7 @@ export const ShareForApproval: FC<{
           photoVersion: caption.graphic.photo?.version ?? null,
           integrationId: to.channelId,
           choice: to.choice,
+          choiceName: to.choiceName,
         })),
       },
       'We couldn’t make the link.'
@@ -280,9 +291,9 @@ export const ShareForApproval: FC<{
 
       {problem && <p role="alert" className="text-[14px]">{problem}</p>}
 
-      {data.links.length > 0 && (
+      {links.length > 0 && (
         <ul className="flex flex-col gap-[14px]">
-          {data.links.map((link) => (
+          {links.map((link) => (
             <LinkRow
               key={link.id}
               link={link}

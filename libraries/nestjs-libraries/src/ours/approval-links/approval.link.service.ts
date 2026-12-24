@@ -6,6 +6,7 @@
 import { createHash, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { OursApprovalAnswer, type OursApprovalLink, type OursApprovalLinkPost, OursCaptionStatus } from '@prisma/client';
 import dayjs from 'dayjs';
@@ -15,7 +16,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { labelText } from '@gitroom/helpers/ours/channel.label';
 import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { CaptionService } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { CaptionService, changedSinceSeen, textVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import {
   approvalLinksOn, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, MAX_WRONG_CODES,
 } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
@@ -38,6 +39,9 @@ const ENDED = 'This link doesn’t work any more. Ask the person who sent it for
 const NOT_SCHEDULED =
   'We couldn’t schedule this post, so it isn’t approved. Please tell the person who sent you the link.';
 
+// The answer may have been taken: never say that it wasn't
+const UNSURE = 'We couldn’t check whether this post was scheduled. Open the link again to see.';
+
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 // The code's hash needs the token too, which isn't kept anywhere, so a copy
 // of the table is no help in guessing the code.
@@ -46,10 +50,6 @@ const makeCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 // typed by hand: any case, with or without the dash
 const cleanCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-// The owner's own changes to the words, not to the profile a graphic is
-// drawn from (captionVersion)
-const words = (version: string | null) => version?.split('~')[0];
 
 const waiting = (caption: Caption, minLeadMs: number) =>
   caption.status === OursCaptionStatus.PENDING_APPROVAL &&
@@ -102,33 +102,38 @@ export class ApprovalLinkService {
   // The token and code are shown this once: only their hashes are kept.
   async create(orgId: string, canManage: boolean, userId: string, body: CreateApprovalLinkDto) {
     this.assertOwner(orgId, canManage, body.organizationId);
-    if ((await this._repository.countWorking(orgId)) >= MAX_LINKS) {
-      throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
-    }
     const [{ week }, { channels }] = await Promise.all([
       this._captionService.getWeek(orgId),
       this._captionService.getChannels(orgId),
     ]);
-    const captions = new Map((week?.captions ?? []).map((caption) => [caption.id, caption]));
-    if (new Set(body.posts.map((post) => post.id)).size !== body.posts.length) {
-      throw new BadRequestException(CHANGED_SINCE_SEEN);
+    if (!week || new Set(body.posts.map((post) => post.id)).size !== body.posts.length) {
+      throw changedSinceSeen(CHANGED_SINCE_SEEN);
     }
+    if ((await this._repository.countWorking(orgId, week.id)) >= MAX_LINKS) {
+      throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
+    }
+    const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
     const times: number[] = [];
     const posts = body.posts.map((post) => {
       const caption = captions.get(post.id);
       // only what the owner has just looked at, and could approve themselves
       if (
-        !week || !caption || !waiting(caption, week.minLeadMs) || caption.version !== post.version ||
+        !caption || !waiting(caption, week.minLeadMs) || caption.version !== post.version ||
         (caption.graphic.photo?.version ?? null) !== (post.photoVersion ?? null)
       ) {
-        throw new ConflictException({ statusCode: 409, message: CHANGED_SINCE_SEEN, changedSinceSeen: true });
+        throw changedSinceSeen(CHANGED_SINCE_SEEN);
       }
       const channel = channels.find((c) => c.id === post.integrationId);
       if (!channel || (channel.platform && channel.platform !== caption.platform) || (channel.choose && !post.choice?.trim())) {
         throw new BadRequestException(`Choose a channel for your ${platformLabel(caption.platform)} posts first.`);
       }
       times.push(new Date(caption.scheduledFor).getTime());
-      return { draftId: post.id, integrationId: channel.id, choice: (channel.choose && post.choice?.trim()) || null };
+      return {
+        draftId: post.id,
+        integrationId: channel.id,
+        choice: (channel.choose && post.choice?.trim()) || null,
+        choiceName: (channel.choose && post.choiceName?.trim()) || null,
+      };
     });
     const token = makeSecureId(43);
     const code = makeCode();
@@ -136,7 +141,7 @@ export class ApprovalLinkService {
       orgId,
       {
         id: randomUUID(),
-        weekId: week!.id,
+        weekId: week.id,
         userId,
         name: body.name,
         tokenHash: hash(token),
@@ -191,17 +196,22 @@ export class ApprovalLinkService {
       name: link.name,
       timezone: week?.timezone ?? null,
       posts: shared.map(({ caption, post }) => {
-        const channel = channels.find((c) => c.id === post.integrationId);
         const { calendar } = caption;
-        // approved, then deleted or put back to a draft in the calendar
-        const pulled = !!calendar && (calendar.deleted || calendar.state === 'DRAFT');
+        // once approved, wherever it went: the owner can approve it in the
+        // app too, on another channel than the link's
+        const channelId = (caption.status === OursCaptionStatus.APPROVED && caption.channelId) || post.integrationId;
+        const channel = channels.find((c) => c.id === channelId);
+        const choiceName = channelId === post.integrationId && post.choiceName;
+        // approved, then deleted, put back to a draft or failed in the calendar
+        const pulled = !!calendar && (calendar.deleted || calendar.state === 'DRAFT' || calendar.state === 'ERROR');
         return {
           id: caption.id,
           version: caption.version,
           platform: platformLabel(caption.platform),
-          channel: channel ? labelText(channel.name, channel.suffix) : null,
+          channel: channel ? [labelText(channel.name, channel.suffix), choiceName].filter(Boolean).join(', ') : null,
           // a Sandbox channel: nothing is published
-          test: channel ? !channel.platform : false,
+          test: calendar?.sandbox ?? (channel ? !channel.platform : false),
+          sent: calendar?.state === 'PUBLISHED',
           when: this.when(calendar?.publishDate ?? caption.scheduledFor, week!.timezone),
           text: calendar?.edited ? calendar.text : caption.text,
           // the picture itself comes from picture() until the post has its own
@@ -227,6 +237,7 @@ export class ApprovalLinkService {
 
   async approve(link: OursApprovalLink, businessName: string, body: ApproveSharedDto) {
     const { caption, post, week } = await this.sharedPost(link, body.id);
+    const wasWaiting = caption.status === OursCaptionStatus.PENDING_APPROVAL;
     try {
       await this._captionService.approve(
         link.organizationId,
@@ -240,14 +251,22 @@ export class ApprovalLinkService {
     } catch (error) {
       // changed since they saw it, or answered elsewhere: they look again
       if (error instanceof HttpException && error.getStatus() === 409) throw error;
-      // anything else is for the owner to sort out (the plan, the channel)
       this._logger.error(`Approving draft=${post.draftId} by link=${link.id} failed: ${(error as Error)?.message}`);
-      if (caption.status === OursCaptionStatus.PENDING_APPROVAL) {
-        await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, but we couldn’t schedule it. Open your weekly posts to approve it yourself.`);
+      // It can fail after the post is scheduled, so look before saying no
+      const now = await this.sharedPost(link, body.id).catch(() => null);
+      if (!now) {
+        await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, and we couldn’t check whether it was scheduled. Open your weekly posts to see.`);
+        throw new ServiceUnavailableException(UNSURE);
       }
-      throw new BadRequestException(NOT_SCHEDULED);
+      if (!wasWaiting || now.caption.status !== OursCaptionStatus.APPROVED || !now.caption.postId) {
+        // for the owner to sort out (the plan, the channel)
+        if (wasWaiting) {
+          await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, but we couldn’t schedule it. Open your weekly posts to approve it yourself.`);
+        }
+        throw new BadRequestException(NOT_SCHEDULED);
+      }
     }
-    await this.record(link, post, body, OursApprovalAnswer.APPROVED, null);
+    await this.recordApproval(link, post, body);
     await this.tell(link, `${body.name} approved ${this.named(caption, week)}. It’s scheduled.`);
     return this.view(link, businessName);
   }
@@ -255,11 +274,7 @@ export class ApprovalLinkService {
   async askForChange(link: OursApprovalLink, businessName: string, body: AskForChangeDto) {
     const { caption, post, week } = await this.sharedPost(link, body.id);
     if (!waiting(caption, week.minLeadMs) || caption.version !== body.version) {
-      throw new ConflictException({
-        statusCode: 409,
-        message: 'This post has changed since you opened it. Check the latest version first.',
-        changedSinceSeen: true,
-      });
+      throw changedSinceSeen('This post has changed since you opened it. Check the latest version first.');
     }
     await this._repository.answer(link.organizationId, link.id, post.draftId, {
       answer: OursApprovalAnswer.CHANGE,
@@ -303,12 +318,10 @@ export class ApprovalLinkService {
   }
 
   // The post is scheduled by now, so a failure here is logged, not thrown.
-  private async record(
-    link: OursApprovalLink, post: OursApprovalLinkPost, body: ApproveSharedDto, answer: OursApprovalAnswer, note: string | null
-  ) {
+  private async recordApproval(link: OursApprovalLink, post: OursApprovalLinkPost, body: ApproveSharedDto) {
     try {
       await this._repository.answer(link.organizationId, link.id, post.draftId, {
-        answer, answeredBy: body.name, version: body.version, note,
+        answer: OursApprovalAnswer.APPROVED, answeredBy: body.name, version: body.version, note: null,
       });
     } catch (error) {
       this._logger.error(`Could not save who approved draft=${post.draftId} by link=${link.id}: ${(error as Error)?.message}`);
@@ -339,11 +352,12 @@ export class ApprovalLinkService {
       by: post.answeredBy,
       note: post.note,
       at: post.answeredAt,
-      // the owner has changed the words since they were asked to
+      // the owner has changed the words since they were asked to (a new
+      // brand colour gives the post a new version too, but isn't an answer)
       changedSince:
         post.answer === OursApprovalAnswer.CHANGE &&
         caption.status === OursCaptionStatus.PENDING_APPROVAL &&
-        words(post.version) !== words(caption.version),
+        textVersion(post.version ?? '') !== textVersion(caption.version),
     };
   }
 }

@@ -17,6 +17,7 @@ import { SeenCaptionDto } from '@gitroom/nestjs-libraries/ours/captions/dtos/cap
 import { NAME_LENGTH, NOTE_LENGTH } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 
 const NAME = 'Type a name, using letters and numbers.';
+const WHO = `Say who it’s for, in up to ${NAME_LENGTH} characters.`;
 const RELOAD_TO_CHECK = 'Open the posts again and check this one first.';
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -31,6 +32,11 @@ export class SharedPostDto extends SeenCaptionDto {
   @IsString()
   @MaxLength(100)
   choice?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  choiceName?: string;
 }
 
 // The screen sends the business it was showing: nothing is saved when the
@@ -44,9 +50,9 @@ export class ApprovalLinkDto {
 export class CreateApprovalLinkDto extends ApprovalLinkDto {
   // who it is for, as the owner knows them
   @Transform(trimmed)
-  @IsString({ message: NAME })
-  @MinLength(1, { message: NAME })
-  @MaxLength(NAME_LENGTH, { message: NAME })
+  @IsString({ message: WHO })
+  @MinLength(1, { message: WHO })
+  @MaxLength(NAME_LENGTH, { message: WHO })
   name: string;
 
   @IsArray()

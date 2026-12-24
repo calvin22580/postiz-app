@@ -13,7 +13,7 @@ export class ApprovalLinkMiddleware implements NestMiddleware {
   async use(req: Request, res: Response, next: NextFunction) {
     res.setHeader('Cache-Control', 'private, no-store');
     const { link, org } = await this._approvalLinkService.enter(req.body?.token, req.body?.code);
-    // the controllers read only their own fields from the body
+    // checked, and nothing after this needs them
     delete req.body.token;
     delete req.body.code;
     Object.assign(req, { org, approvalLink: link });

@@ -130,8 +130,9 @@ export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource
 // QA R13-001: whether a version the screen showed is still the post's own
 // (its updatedAt). Saving an edit replaces only the words, so a change to the
 // profile or brand kit a graphic is drawn from doesn't refuse it.
+export const textVersion = (version: string) => version.split('~')[0];
 const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
-  !!version && version.split('~')[0] === d.updatedAt.toISOString();
+  !!version && textVersion(version) === d.updatedAt.toISOString();
 // A post as the owner saw it, from an "Approve all"
 export interface SeenCaption {
   id: string;
@@ -160,7 +161,7 @@ const PICTURE_CHANGED =
   'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
-const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
+export const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
   new HttpException({ statusCode: 409, message, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>

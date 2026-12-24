@@ -3,6 +3,8 @@
 // page asks for nothing until the person types their code.
 export const dynamic = 'force-dynamic';
 import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { approvalLinksOn } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { ApproveByLinkPage } from '@gitroom/frontend/ours/approval-links/approve.by.link.page';
 
@@ -14,5 +16,6 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
+  if (!approvalLinksOn()) notFound();
   return <ApproveByLinkPage />;
 }

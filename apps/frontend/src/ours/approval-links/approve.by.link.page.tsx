@@ -2,14 +2,14 @@
 // OURS (2026-12-24): what someone with an approval link sees. Their code and
 // name first, then the posts. A post is approved only by pressing Approve and
 // then saying yes to the channel and time it goes out on.
-import { FC, FormEvent, useEffect, useState } from 'react';
+import { FC, FormEvent, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LogoTextComponent } from '@gitroom/frontend/ours/brand/logo-text';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { describeDetails, PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import {
-  type Entry, type SharedPost, type SharedPosts, UNREACHABLE, useApproveByLink, useSharedPicture, useSharedPosts,
+  type Entry, type SharedPost, type SharedPosts, useApproveByLink, useSharedPicture, useSharedPosts,
 } from '@gitroom/frontend/ours/approval-links/approval.links.hooks';
 
 const NOTE_MAX = 500;
@@ -17,8 +17,13 @@ const NAME_MAX = 60;
 // as the server takes it (approval.link.dto.ts)
 const NAME = String.raw`\s*[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’\-]*`;
 const NOT_NOW = 'We couldn’t schedule this post, so it isn’t approved. Please tell the person who sent you the link.';
+// the answer may have arrived, so this never says it didn't
+const UNSURE = 'We couldn’t check whether that went through. Check your internet connection, then open the link again to see.';
 const field =
   'min-h-[44px] w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[16px] outline-none focus:border-btnPrimary';
+
+// big enough for a thumb
+const buttons = 'flex flex-wrap gap-[10px] [&_button]:min-h-[44px]';
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex min-h-screen flex-col bg-newBgColorInner text-newTextColor [&_:focus-visible]:![outline:3px_solid_var(--new-btn-text)] [&_:focus-visible]:outline-offset-2">
@@ -71,6 +76,12 @@ const PostCard: FC<{
   // never approve a post whose picture they haven't seen
   const unseen = post.picture === true && !picture.data;
 
+  // the buttons change places: take the keyboard, and a screen reader, along
+  const confirming = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode === 'confirm') confirming.current?.focus();
+  }, [mode]);
+
   // a yes is to the version it was asked about
   useEffect(() => {
     setMode((current) => (current === 'confirm' ? 'view' : current));
@@ -93,7 +104,9 @@ const PostCard: FC<{
       setProblem(
         res.status === 409
           ? 'This post changed after you opened it. This is the latest version. Check it, then answer again.'
-          : res.status === 402 || res.status >= 500
+          : res.status === 408 || res.status >= 500
+          ? UNSURE
+          : res.status === 402
           ? NOT_NOW
           : (await readError(res)) || NOT_NOW
       );
@@ -102,7 +115,7 @@ const PostCard: FC<{
       await onAnswered();
     } catch {
       // the answer may have arrived: show the posts as they are now
-      setProblem(UNREACHABLE);
+      setProblem(UNSURE);
       setMode((current) => (current === 'confirm' ? 'view' : current));
       await onAnswered().catch((): void => undefined);
     } finally {
@@ -146,16 +159,22 @@ const PostCard: FC<{
           </p>
         </div>
       )}
-      {post.state === 'approved' && (
-        <p className="text-[14px]" data-testid="shared-approved">
-          {post.answer?.kind === 'APPROVED' && post.answer.by ? `Approved by ${post.answer.by}. ` : ''}
-          {post.test ? 'This is a test channel, so nothing is published.' : 'It goes out by itself at the time above.'}
-        </p>
-      )}
-      {problem && <p role="alert" className="text-[14px]">{problem}</p>}
+      <div role="status" className="empty:hidden">
+        {post.state === 'approved' && (
+          <p className="text-[14px]" data-testid="shared-approved">
+            {post.answer?.kind === 'APPROVED' && post.answer.by ? `Approved by ${post.answer.by}. ` : 'Approved. '}
+            {post.test
+              ? 'This is a test channel, so nothing is published.'
+              : post.sent
+              ? 'It has gone out.'
+              : 'It goes out by itself at the time above.'}
+          </p>
+        )}
+      </div>
+      {problem && post.state !== 'approved' && <p role="alert" className="text-[14px]">{problem}</p>}
 
       {post.state === 'waiting' && mode === 'view' && (
-        <div className="flex flex-wrap gap-[10px]">
+        <div className={buttons}>
           <PrimarySmallButton testId="shared-approve" disabled={busy || unseen} onClick={() => { setProblem(null); setMode('confirm'); }}>
             Approve
           </PrimarySmallButton>
@@ -165,13 +184,14 @@ const PostCard: FC<{
         </div>
       )}
       {post.state === 'waiting' && mode === 'confirm' && (
-        <div className="flex flex-col gap-[12px]" role="group" aria-label="Confirm" data-testid="shared-confirm">
-          <p className="text-[15px] leading-[1.6]">
+        <div ref={confirming} tabIndex={-1} className="flex flex-col gap-[12px] outline-none" role="group"
+          aria-labelledby={`confirm-${post.id}`} data-testid="shared-confirm">
+          <p id={`confirm-${post.id}`} className="text-[15px] leading-[1.6]">
             {post.test
               ? `Approve this for ${post.channel}? It’s a test channel, so nothing is published.`
               : `Publish this on ${post.channel} on ${post.when}?`}
           </p>
-          <div className="flex flex-wrap gap-[10px]">
+          <div className={buttons}>
             <PrimarySmallButton testId="shared-yes" disabled={busy || unseen} onClick={() => void answer('approve', {})}>
               {busy ? 'Approving…' : 'Yes, approve it'}
             </PrimarySmallButton>
@@ -201,7 +221,7 @@ const PostCard: FC<{
               className={clsx(field, 'py-[10px]')}
             />
           </label>
-          <div className="flex flex-wrap gap-[10px]">
+          <div className={buttons}>
             <button
               type="submit"
               data-testid="shared-send"
@@ -298,7 +318,7 @@ export const ApproveByLinkPage: FC = () => {
             : 'Nothing is waiting for you. Thank you.'}
         </p>
         {data.timezone && data.posts.length > 0 && (
-          <p className="text-[13px] text-textItemBlur">Times are in the {data.timezone.replace('_', ' ')} time zone.</p>
+          <p className="text-[13px] text-textItemBlur">Times are in the {data.timezone.replace(/_/g, ' ')} time zone.</p>
         )}
       </div>
       {data.posts.map((post) => (

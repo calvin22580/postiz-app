@@ -48,7 +48,7 @@ export const useApprovalLinks = () => {
       return body;
     },
     // answers arrive while the owner is on another page or app
-    { revalidateOnFocus: true }
+    { revalidateOnFocus: true, shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError) }
   );
 };
 
@@ -60,6 +60,8 @@ export interface SharedPost {
   channel: string | null;
   // a Sandbox channel: nothing is published
   test: boolean;
+  // its time has come and it went out
+  sent: boolean;
   when: string;
   text: string;
   // the address of the picture on an approved post; true: fetch it (useSharedPicture)

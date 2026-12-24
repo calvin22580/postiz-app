@@ -39,7 +39,7 @@ import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import { PHOTOS_KEY } from '@gitroom/frontend/ours/photos/photos.hooks';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
-import { ShareForApproval } from '@gitroom/frontend/ours/approval-links/share.for.approval';
+import { type MadeLink, ShareForApproval } from '@gitroom/frontend/ours/approval-links/share.for.approval';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -177,8 +177,8 @@ const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) 
   ...channels.filter((c) => !c.platform),
 ];
 
-type ChannelPicks = Partial<Record<Caption['platform'], { id: string; choice?: string }>>;
-type ReportChoice = (platform: Caption['platform'], id: string, choice?: string) => void;
+type ChannelPicks = Partial<Record<Caption['platform'], { id: string; choice?: string; choiceName?: string }>>;
+type ReportChoice = (platform: Caption['platform'], id: string, choice?: string, choiceName?: string) => void;
 
 const selectedChannel = (options: CaptionChannel[], picked?: { id: string }) =>
   picked ? options.find((c) => c.id === picked.id) : options[0];
@@ -209,9 +209,9 @@ const ChoiceSelect: FC<{
   // Only report a member of this picker's current list. Revoke it before
   // paint when either read starts, membership is lost or the picker closes.
   useLayoutEffect(() => {
-    report(platform, channel.id, selected);
+    report(platform, channel.id, selected, selected && choice?.name);
     return () => report(platform, channel.id);
-  }, [platform, channel.id, selected, report]);
+  }, [platform, channel.id, selected, choice?.name, report]);
 
   // Keep the keyboard at this choice across a retry. Leave it alone if
   // the owner tabs elsewhere while the provider responds.
@@ -891,7 +891,9 @@ const WeekList: FC<{
   covered: boolean;
   // OURS (2026-12-24): someone else can approve these posts by a link
   approvalLinks: boolean;
-}> = ({ week, availability, batch, onCardChanged, typedOpen, covered, approvalLinks }) => {
+  madeLink: MadeLink | null;
+  setMadeLink: (made: MadeLink | null) => void;
+}> = ({ week, availability, batch, onCardChanged, typedOpen, covered, approvalLinks, madeLink, setMadeLink }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -915,11 +917,11 @@ const WeekList: FC<{
   const [picked, setPicked] = useState<ChannelPicks>({});
   // Pin even the initially displayed picker, so a reordered list or removed
   // account cannot move its posts elsewhere. Ignore a previous picker's cleanup.
-  const report = useCallback<ReportChoice>((platform, id, choice) => {
+  const report = useCallback<ReportChoice>((platform, id, choice, choiceName) => {
     setPicked((all) => {
       const current = all[platform];
       if (current && (current.id !== id || current.choice === choice)) return all;
-      return { ...all, [platform]: { id, choice } };
+      return { ...all, [platform]: { id, choice, choiceName } };
     });
   }, []);
   const destinationFor = (caption: Caption): Destination | null => {
@@ -934,6 +936,7 @@ const WeekList: FC<{
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
       choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,
+      choiceName: channel.choose ? selection?.choiceName : undefined,
     };
   };
   const [filter, setFilter] = useState<Filter>('all');
@@ -1096,12 +1099,14 @@ const WeekList: FC<{
         typed={typed}
         saving={saving}
       />
-      {approvalLinks && !manualOnly && hasDrafts && (
+      {approvalLinks && hasDrafts && (!manualOnly || madeLink) && (
         <ShareForApproval
           week={week}
           destinationFor={destinationFor}
           disabled={typed > 0 || saving > 0 || batch.busy || batch.reloadFailed}
           onChanged={onCardChanged}
+          made={madeLink}
+          setMade={setMadeLink}
         />
       )}
       {week.captions.length > 0 && !shown.length && (
@@ -1166,6 +1171,9 @@ export const CaptionsPage: FC = () => {
   const { mutate: mutateWeek } = useSWRConfig();
   // review P1 #2: how many posts hold words the owner typed (WeekList says)
   const typedOpen = useRef(0);
+  // OURS (2026-12-24): a new approval link and its code are shown only once,
+  // so they're kept here: WeekList goes when a reload fails
+  const [madeLink, setMadeLink] = useState<MadeLink | null>(null);
   // QA R11-003: a post's version includes the brand kit its graphic is drawn
   // with, so the kit (its panel and the previews) reloads with the week.
   // This is the reload after "Approve all". While an owner's typed words are
@@ -1515,6 +1523,8 @@ export const CaptionsPage: FC = () => {
           typedOpen={typedOpen}
           covered={covered}
           approvalLinks={!!data.approvalLinks}
+          madeLink={madeLink}
+          setMadeLink={setMadeLink}
         />
       )}
 

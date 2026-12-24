@@ -12,14 +12,14 @@ Lets an owner send a client, partner or manager a private link to the week's wai
 
 - **Opening the link does nothing.** The page asks the API for nothing until the code is typed, and every address in the API is POST only. A mail scanner, a link preview or a forwarded link can't approve or even see a post.
 - **Two things are needed**, sent apart: a link nobody can guess (43 random characters) and an 8-character code. Ten wrong codes stop the link for good. The table keeps only hashes, and the code's hash needs the token, so a copy of the table opens nothing.
-- **The token is after the `#`**, so browsers don't send it to any server when the page opens. After that it goes in the body of each request, never in an address, so it isn't in our logs.
+- **The token is after the `#`**, so browsers don't send it to any server when the page opens. After that it goes in the body of each request, never in an address, so it isn't in our logs. Sentry isn't set up on the live site. If it ever is, it can keep request bodies: leave these addresses out of it first.
 - **A post at a time, with a question first**, naming the channel and time. The button waits until the picture has loaded.
 - **Only what they saw.** Approving goes through `CaptionService.approve`, the same call as the app's own button: the version shown is sent back, and a post changed since (words, picture, brand kit) is shown again instead of approved. The plan's limits apply too, by the same policy on the route.
 - **Only the posts on the link**, on the channels the owner chose when making it. Nothing else about the business can be read. A rejected post, or a week that has been replaced, disappears from the link.
-- **It ends by itself** when the last of its posts is due, when it is switched off, and when the person who made it leaves the team or stops being an admin. Every dead link gives the same answer.
+- **It ends by itself** when the last of its posts is due, when it is switched off, and when the person who made it leaves the team, closes their account or stops being an admin. Every dead link gives the same answer.
 - **The owner decides who.** Only an owner or admin can make a link. Making one is their approval for that person to say yes on their behalf, and the screen says that approved posts are published.
 
-When the plan or a channel refuses a post, the visitor is told only that it couldn't be scheduled. The owner gets the notification.
+When the plan or a channel refuses a post, the visitor is told only that it couldn't be scheduled. The owner gets the notification, unless upstream's own plan check (`STRIPE_PUBLISHABLE_KEY`, which we don't set) stops it before it reaches our code. If something fails after a post is scheduled, nobody is told it wasn't: we look again first.
 
 ## Where it is
 

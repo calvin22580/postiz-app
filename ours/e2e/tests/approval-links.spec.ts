@@ -115,6 +115,8 @@ test('someone without an account approves a post by a link, and only by saying y
     for (const request of asked) {
       expect(request).toMatch(/^(POST|OPTIONS) /);
       expect(request).not.toContain(token);
+      expect(request).not.toContain(code);
+      expect(request).not.toContain(code.replace('-', ''));
     }
     // nothing answers a plain visit, and other businesses' screens stay shut
     for (const path of ['open', 'approve', 'picture', 'change']) {

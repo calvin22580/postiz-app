@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 import { OursApprovalAnswer, Prisma, Role } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { MAX_WRONG_CODES } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
+import { enabledMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership';
 
 // Never the hashes: these rows are shown to the owner.
 const SHOWN = {
@@ -33,8 +34,9 @@ export class ApprovalLinkRepository {
     private _transaction: PrismaTransaction
   ) {}
 
-  countWorking(orgId: string) {
-    return this._links.model.oursApprovalLink.count({ where: { organizationId: orgId, ...working() } });
+  // This week's only: an older week's links show nothing any more.
+  countWorking(orgId: string, weekId: string) {
+    return this._links.model.oursApprovalLink.count({ where: { organizationId: orgId, weekId, ...working() } });
   }
 
   // False when the business was closed meanwhile. Holds its row until the
@@ -42,7 +44,7 @@ export class ApprovalLinkRepository {
   create(
     orgId: string,
     link: Omit<Prisma.OursApprovalLinkCreateManyInput, 'organizationId'> & { id: string },
-    posts: { draftId: string; integrationId: string; choice: string | null }[]
+    posts: { draftId: string; integrationId: string; choice: string | null; choiceName: string | null }[]
   ) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.organization.updateMany({ where: { id: orgId, deletedAt: null }, data: { deletedAt: null } });
@@ -101,11 +103,8 @@ export class ApprovalLinkRepository {
   async maker(orgId: string, userId: string) {
     const member = await this._members.model.userOrganization.findFirst({
       where: {
-        organizationId: orgId,
-        userId,
-        disabled: false,
+        ...enabledMember(userId, orgId),
         role: { in: [Role.ADMIN, Role.SUPERADMIN] },
-        organization: { deletedAt: null },
       },
       select: { role: true, organization: { select: { id: true, name: true, createdAt: true } } },
     });
