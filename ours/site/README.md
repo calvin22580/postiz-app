@@ -279,6 +279,12 @@ live in `pages/basics.mjs` (the first three) and `pages/howtos.mjs`.
   name or deleting a Page): Meta's menus again, so check the steps every few
   months. `facebook.com/help` doesn't let robots read it, so these rest on named
   guides that say when they checked it.
+- **Google review link**, **Replying to Google reviews** and **QR codes**
+  (`pages/reviews.mjs`): the steps and rules are from Google's help pages and the
+  CMA. Kanosena doesn't read reviews or post to Google, and the pages say so.
+  `public/qr-code.js` draws the code and the sign in the browser and sends
+  nothing. `public/qrcode-generator.js` is version 2.0.4 of that npm package (MIT
+  licence, kept in the file), unchanged, so don't edit it.
 - **Instagram and Facebook picture sizes**: the free templates are drawn by
   `render-size-templates.mjs`. Run it by hand when a size changes, the same way
   as the share cards. **Instagram safe zones** uses the same templates, one more
@@ -286,7 +292,7 @@ live in `pages/basics.mjs` (the first three) and `pages/howtos.mjs`.
   picture in the browser and never uploads it. Meta publishes figures for
   adverts only.
 
-Update `BASICS_CHECKED`, `HOWTOS_CHECKED` or `FACEBOOK_CHECKED`, and `lastModified()`, when the
+Update `BASICS_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED` or `REVIEWS_CHECKED`, and `lastModified()`, when the
 facts are checked again.
 
 Four comparison guides sit beside them (words in `pages/compare.mjs`): free

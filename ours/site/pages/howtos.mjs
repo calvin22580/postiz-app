@@ -580,7 +580,7 @@ function pagePage(esc, { hubPath }) {
         ['A recent job or product', 'One clear photo, what it was and how someone can ask for the same. Get the customer’s permission first.'],
         ['How to reach you', 'Your hours, the best way to get in touch and how soon you normally reply. Pin this one to the top.'],
       ])}
-      <p class="guide-link">For more, pick your trade in our <a href="${hubPath}">guides by trade</a>, or see <a href="${SEARCHES_PATH}">when customers search for it</a>.</p>
+      <p class="guide-link">For more, pick your trade in our <a href="${hubPath}">guides by trade</a>, or see <a href="${SEARCHES_PATH}">when customers search for it</a>. To send people to the Page, <a href="${BASICS_PATH}facebook-and-instagram-qr-codes/">print a QR code for it</a>.</p>
     </div>
   </section>
 

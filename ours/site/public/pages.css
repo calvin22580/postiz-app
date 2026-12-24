@@ -295,3 +295,24 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .checker{grid-template-columns:minmax(0,1fr)}
   .stage{width:min(100%,300px);margin:0 auto}
 }
+
+/* a QR code and the sign to print, drawn from a visitor's link */
+.checker input:is([type=url],[type=text]){width:100%;min-height:50px;padding:0 14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff;font:inherit;font-size:16px}
+.checker .ctas{gap:12px}
+.checker button{border:0;font:inherit;font-weight:600;cursor:pointer}
+.checker button:disabled{opacity:.45;cursor:default}
+.sign{display:grid;gap:16px;justify-items:center;padding:28px 20px;border-radius:20px;background:#fff;text-align:center;overflow-wrap:anywhere}
+.sign canvas{width:100%;height:auto}
+.sign [hidden]{display:none}
+.sign span{display:grid;place-items:center;width:100%;aspect-ratio:1;border:2px dashed var(--edge);border-radius:12px;color:var(--muted)}
+.split .sign p:first-child{font-size:26px;font-weight:600;line-height:1.15}
+.split .sign p:nth-of-type(2){font-size:18px;font-weight:600}
+.split .sign p:last-child{font-size:13px}
+.sign p:empty{display:none}
+@media print{
+  body:has(.sign) :is(header,footer,.hero,.closing,.skip,main>:not(#make),#make .wrap>:first-child,.controls){display:none!important}
+  body:has(.sign) :is(#make,.checker,.split){display:block;padding:0;background:none}
+  .sign{width:150mm;margin:20mm auto 0;padding:0;gap:10mm}
+  .split .sign p:first-child{font-size:44px}
+  .split .sign p:nth-of-type(2){font-size:28px}
+}

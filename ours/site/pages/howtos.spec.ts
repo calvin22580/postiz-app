@@ -2,9 +2,10 @@
 // OURS (2026-12-24): the busy months by trade, and the how-to guides beside it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ACCESS_PATH, LINK_PATH, NAME_PATH, facebookGuides } from './facebook.mjs';
 import { FIND_PATH, PAGE_PATH, SAFE_PATH, SEARCHES_PATH, SIZES_PATH, advert, howtos, templates } from './howtos.mjs';
+import { QR_PATH, REPLY_PATH, REVIEW_LINK_PATH, reviewGuides } from './reviews.mjs';
 import { searches } from './searches.mjs';
 import { site } from './site';
 import { trades } from './trades.mjs';
@@ -14,7 +15,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 const rows = searches.flatMap((group) => group.rows);
 
-it.each([...howtos, ...facebookGuides].map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
+it.each([...howtos, ...facebookGuides, ...reviewGuides].map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
   const page = html(path);
   const url = 'https://kanosena.com' + path;
   const graph = (doc: Document) => JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'];
@@ -94,7 +95,37 @@ it('checks a picture without sending it anywhere', () => {
   expect(html(SAFE_PATH).querySelector('script[src="/safe-zone.js"]')).toBeTruthy();
 });
 
+it('draws a QR code without sending the link anywhere', () => {
+  const page = html(QR_PATH);
+  const files = Array.from(page.querySelectorAll('script[src]'), (script) => script.getAttribute('src'));
+  expect(files).toEqual(['/qrcode-generator.js', '/qr-code.js']);
+  for (const file of files) expect(read(file!), file!).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|cookie/);
+  expect(read('qrcode-generator.js')).toContain('Copyright (c) 2009 Kazuhiko Arase');
+  const canvas = page.getElementById('code') as HTMLCanvasElement;
+  const fillRect = vi.fn();
+  vi.spyOn(canvas, 'getContext').mockReturnValue({ fillRect } as never);
+  new Function('document', 'window', read('qrcode-generator.js') + '\n' + read('qr-code.js'))(page, {});
+  const link = page.getElementById('link') as HTMLInputElement;
+  const type = (value: string) => {
+    fillRect.mockClear();
+    link.value = value;
+    link.dispatchEvent(new Event('input'));
+    return page.getElementById('goes')!.textContent;
+  };
+  expect(type('facebook.com/yourpage')).toBe('https://facebook.com/yourpage');
+  expect(fillRect.mock.calls.length).toBeGreaterThan(100);
+  expect(canvas.hidden).toBe(false);
+  for (const wrong of ['', 'not a link', 'javascript:alert(1)', 'https://a.com/' + 'z'.repeat(3000)]) {
+    expect(type(wrong), wrong.slice(0, 20)).toBe('');
+    expect(fillRect).not.toHaveBeenCalled();
+    expect((page.getElementById('print') as HTMLButtonElement).disabled).toBe(true);
+  }
+});
+
 it('links the how-to guides to each other', () => {
+  for (const path of [REVIEW_LINK_PATH, PAGE_PATH]) expect(html(path).querySelector(`main a[href^="${QR_PATH}"]`), path).toBeTruthy();
+  expect(html(REVIEW_LINK_PATH).querySelector(`main a[href="${REPLY_PATH}"]`)).toBeTruthy();
+  expect(html(REPLY_PATH).querySelector(`main a[href="${REVIEW_LINK_PATH}"]`)).toBeTruthy();
   for (const path of [LINK_PATH, NAME_PATH]) expect(html(path).querySelector(`main a[href^="${ACCESS_PATH}"]`), path).toBeTruthy();
   expect(html('/guides/schedule-facebook-and-instagram-posts/').querySelector(`main a[href="${FIND_PATH}"]`)).toBeTruthy();
   expect(html(PAGE_PATH).querySelector(`main a[href="${SIZES_PATH}"]`)).toBeTruthy();
