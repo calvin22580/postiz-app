@@ -308,7 +308,7 @@ export const industries = {
     facts: [
       ['December is quiet, January isn’t', 'One wedding marketer looked at five years of UK Google Trends data. Searches rose from December to January every year for venues, photographers, dresses, hair and make-up, florists and cakes.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/'], 'January'],
       ['The venue comes first', 'The same article says couples usually book the venue, then the photographer. Hair, make-up, flowers and cakes often come much later.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/'], 'Venue'],
-      ['Family photos have two peaks', 'March is the top month for people searching “family photographer near me”. They search more again in November.', ownSearches],
+      ['Family photos have two peaks', 'March is the top month for people searching “family photographer near me”. They search more again in November.', ownSearches, 'March'],
     ],
     plan: [
       ['Where', 'Start with Instagram for your work. Use Facebook for family, newborn and school photos. Add a few of the same pictures to your Google listing.'],

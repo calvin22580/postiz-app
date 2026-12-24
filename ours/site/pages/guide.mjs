@@ -22,7 +22,7 @@ const works = `Facebook Pages and Instagram professional accounts work with Kano
 const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
 // The example post whose photo says most about the work, counted from 0. The rest use their first.
 const COVERS = {
-  'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1, garages: 1,
+  'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1,
   builders: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
   'visitor-attractions': 1, 'childrens-classes': 2, 'travel-agents': 2, 'kitchen-and-bathroom-showrooms': 2, 'bed-and-furniture-shops': 1, 'hauliers-and-couriers': 1,
 };

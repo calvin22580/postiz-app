@@ -231,6 +231,7 @@ export const updates = [
     date: '12/12/2026',
     iso: '2026-12-12',
     title: 'Weekly drafts for X, Tumblr and Discord',
+    photo: 'writing',
     bodyHtml:
       'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them. New accounts don’t include weekly drafts.',
   },
@@ -240,7 +241,7 @@ export const updates = [
     title: 'Discord is open',
     icons: ['discord'],
     bodyHtml:
-      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '11/12/2026',
@@ -249,7 +250,7 @@ export const updates = [
     title: 'Tumblr is open',
     icons: ['tumblr'],
     bodyHtml:
-      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '11/12/2026',
@@ -257,7 +258,7 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '10/12/2026',
@@ -279,6 +280,7 @@ export const updates = [
     date: '20/11/2026',
     iso: '2026-11-20',
     title: 'Our website is live',
+    photo: 'register',
     bodyHtml:
       'kanosena.com now explains how Kanosena works, what we plan to charge after early access, and the promises we make about your posts and your data.',
   },

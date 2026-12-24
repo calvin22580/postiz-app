@@ -3419,7 +3419,7 @@ export const professionResearch = {
     facts: [
       ['They don’t know you can treat it', 'In a spring 2025 poll of 7,029 adults in England, some said they’d be unlikely to go to a pharmacy for the seven Pharmacy First conditions. 29% of them didn’t know it could treat them, though more said they’d rather see a doctor.', pharmacyFirst],
       ['Those who come are glad', 'In the same poll, 44% had been to a pharmacy for at least one of the seven, and 86% of those said it went well.', pharmacyFirst],
-      ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches],
+      ['Flu is an autumn job', '“Flu jab near me” peaked in October in 2022, 2023 and 2024, and in December in 2025. From March to July, hardly anyone searches for it.', ownSearches, 'October'],
     ],
     plan: [
       ['Where', 'Facebook, including your village or neighbourhood group if its rules allow.'],

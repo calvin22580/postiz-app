@@ -75,7 +75,7 @@ function freePage(esc, { accountsPath, trialShort }) {
     description: 'Meta Business Suite, Buffer, Metricool, Publer, Adobe Express and Later: how many accounts and posts each free plan gives you, and what’s missing.',
     heroContent: hero(esc, {
       h1Html: 'Free social media <span class="hl">schedulers</span> compared',
-      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first. Each has a limit worth knowing before you set it up.',
+      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the free plans</a>
         <a class="btn btn-ghost" href="#enough">Will free be enough?</a>`,
       small: `Published plan details, checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -151,19 +151,19 @@ function freePage(esc, { accountsPath, trialShort }) {
   };
 }
 
-// Each tool's lowest monthly price for up to five accounts, with VAT, dearest first.
+// Each tool's price for up to five accounts when paying monthly, with VAT, dearest first.
 const bars = (esc, price) => {
   const least = (tool, covers) => {
-    const { currency, monthly = Infinity, yearly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
-    return [tool, Number(inPounds(currency, Math.min(monthly, yearly)).slice(1))];
+    const { currency, monthly, yearly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
+    return [tool, Number(inPounds(currency, monthly ?? yearly).slice(1))];
   };
   const rows = [
     least('Hootsuite Essentials', '5'), least('Buffer Essentials', '5'), least('Later Starter', '1'), least('Metricool Starter', 'Up to 5'),
     ['Kanosena Standard', Number(price.slice(1))],
   ].sort(([, a], [, b]) => b - a);
-  return `<figure class="bars"><figcaption>Lowest monthly price for up to five accounts</figcaption>
+  return `<figure class="bars"><figcaption>A month, for up to five accounts</figcaption>
         <dl>${rows.map(([tool, pounds]) => `<div${tool.startsWith('Kanosena') ? ' class="ours"' : ''} style="--share:${Math.round((pounds / rows[0][1]) * 100)}%"><dt>${esc(tool)}</dt><dd>£${pounds}</dd></div>`).join('')}</dl>
-        <p>With VAT where the tool adds it. All but Kanosena’s are for paying a year at once. Later covers one account on each network.</p>
+        <p>With VAT where the tool adds it. Hootsuite’s is for paying a year at once, the only price on its page. Later covers one account on each network.</p>
       </figure>`;
 };
 
@@ -175,7 +175,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
     description: 'What Buffer, Hootsuite, Later, Metricool and Kanosena cost a small UK business, in pounds with VAT, and who each one suits.',
     heroContent: hero(esc, {
       h1Html: 'Hootsuite and Buffer <span class="hl">alternatives</span>, with UK prices',
-      lede: 'Many social media tools are priced in dollars or euros, with VAT on top. Here they are in pounds. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
+      lede: 'Here they are in pounds, with VAT. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
       ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
         <a class="btn btn-ghost" href="#choose">Who each one suits</a>`,
       small: `Prices checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -259,12 +259,12 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
 function costPage(esc, { hubPath, price }) {
   return {
     path: COST_PATH,
-    name: 'What social media management costs in the UK',
+    name: 'Social media management costs',
     title: 'Social media management costs in the UK | Kanosena',
     description: 'What small UK businesses pay for social media: your own time, a scheduling tool, a freelancer, an agency or a new hire, with published prices.',
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
-      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. Cheaper ones exist, from £99. A tool that only schedules can be free, and the smallest paid plans cost up to about £63 a month. You do the writing. Hiring someone full time starts at around £2,300 a month.',
+      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. A scheduling tool costs from nothing to about £63, and you do the writing.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
       small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,

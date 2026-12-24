@@ -466,13 +466,13 @@ const showcaseCards = () => {
         <button id="more" hidden>More</button>
       </div>
       <div class="desk">
+        ${calendar(available, esc)}
         <div class="opened">
           ${socialPost({ business: showcasePosts[0].business, ...showcasePosts[0].posts[1] })}
           <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
         </div>
-        ${calendar(available, esc)}
       </div>
-      <p class="note">Example posts for made-up businesses.<span id="how-to" hidden> Open one to change it, or pick a day to add your own.</span> <button id="pause" hidden>Pause examples</button></p>
+      <p class="note"><span id="how-to" hidden>Open a post to change it, or pick a day to add your own.</span> <button id="pause" hidden>Pause examples</button></p>
       <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
     </div>`;
 };
@@ -509,8 +509,9 @@ const cafe = (more = 2) => {
 // February 2027 starts on a Monday, so the days fill four whole weeks.
 const showcaseMonth = () => `<div class="pick" aria-hidden="true">
             <p><b>February 2027</b></p>
+            <div class="names">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<span>${day}</span>`).join('')}</div>
             <ol>${Array.from({ length: 28 }, (_, i) => `<li${i === 2 ? ' class="on"' : [0, 4, 7, 9, 11, 15, 17, 18, 21, 23, 26].includes(i) ? ' class="has"' : ''}>${i + 1}</li>`).join('')}</ol>
-            <p><span>Wednesday 3 February</span><span class="time">12:00</span><b class="go">Schedule</b></p>
+            <p><span>Wed 3 February</span><span class="time">12:00</span><b class="go">Schedule</b></p>
           </div>`;
 const showcasePhone = () => `<div class="phone" aria-hidden="true">
             <p><b>February</b><span>+ Create Post</span></p>
@@ -641,7 +642,8 @@ function aboutPage() {
     <div class="wrap split">
       <h2>What we do</h2>
       <div class="say">
-        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
+        <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
     </div>
@@ -692,11 +694,7 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
-    panel: answers(esc, [
-      ...(COMPANY.founder ? [['Founder and director', COMPANY.founder]] : []),
-      ['Company', COMPANY.legalName, `Number ${COMPANY.number}, registered in England and Wales`],
-      ['Questions', 'Email us', COMPANY.email],
-    ]),
+    panel: '<img class="photo" src="/photos/laptop.webp" width="840" height="600" alt="">',
     body,
   });
 }
@@ -704,13 +702,13 @@ function aboutPage() {
 const logo = (p, size = 48) => p.icon ? `<img src="/platforms/${p.icon}.png" width="${size}" height="${size}" loading="lazy" alt="">` : '';
 const shared = (p) => {
   const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
-  return `<dl><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></dl>`;
+  return `<dl><div><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd></div><div><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></div></dl>`;
 };
 const platformCard = (p) => `<li id="${p.icon}">
-          <div class="acct-top">${logo(p)}<h3>${esc(p.name)}</h3></div>${p.note ? `
-          <p class="acct-note">${esc(p.note)}</p>` : ''}
+          ${logo(p)}
+          <div><h3>${esc(p.name)}</h3>${p.note ? `<p>${esc(p.note)}</p>` : ''}
+          <a class="route" href="${channelPath(p)}">Scheduling guide<span> for ${esc(p.name)}</span></a></div>
           ${shared(p)}
-          <a class="route" href="${channelPath(p)}">Scheduling guide for ${esc(p.name)}</a>
         </li>`;
 // The ones new accounts can't connect fold away, so the page starts with the ones they can.
 const platformRow = (p) => `<details><summary><span>${esc(p.name)}</span><small>${p.review ? 'Limited until review' : p.limitedAccess ? 'Older accounts only' : 'On the way'}</small></summary>
@@ -721,7 +719,7 @@ function accountsPage() {
   const earlier = platforms.filter((p) => p.limitedAccess).sort((a, b) => Number(!!a.review) - Number(!!b.review));
   const next = platforms.filter((p) => p.status === 'next');
   const body = `<nav class="jump" aria-label="Account information"><div class="wrap">
-    ${links([['Accounts you can connect', '#now'], ['Our promises', '#promises'], ['For some older accounts', '#earlier'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}
+    ${links([['Accounts you can connect', '#now'], ['Before you connect', '#promises'], ['For some older accounts', '#earlier'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}
   </div></nav>
 
   <section id="now">
@@ -736,7 +734,7 @@ function accountsPage() {
     </div>
   </section>
 
-  <section id="promises" class="band butter">
+  <section id="promises" class="band">
     <div class="wrap">
       <h2>Before you connect</h2>
       <ul class="helps">
@@ -896,7 +894,6 @@ function updatesPage() {
     description: 'What’s new at Kanosena: new platforms, new guides and other changes that matter to the businesses we work with.',
     h1Html: 'What’s <span class="hl">new</span>',
     lede: 'We add a note here whenever something changes that matters to the businesses we work with.',
-    panel: `<ul class="answers latest">${updates.slice(0, 2).map((u) => `<li><a href="#${updateId(u)}"><time datetime="${u.iso}">${esc(u.date)}</time><b>${esc(u.title)}</b></a></li>`).join('')}</ul>`,
     body,
   });
 }

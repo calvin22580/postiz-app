@@ -55,6 +55,11 @@ it.each(slugs)('has been rebuilt since the words for %s last changed', (slug) =>
   for (const words of [lead, ...facts.map(([h, p]) => [h, p]), ...plan, ...dates, ...drafts].flat()) expect(text).toContain(words);
 });
 
+it.each(slugs)('has a figure above every finding on %s', (slug) => {
+  for (const { textContent } of page(slug).querySelectorAll('#customers li>b')) expect(textContent).toMatch(/\S/);
+  expect(page(slug).querySelector('main')!.textContent).not.toContain('undefined');
+});
+
 it('asks for the energy rating in every advert for a home', () => {
   const adverts = industries['estate-agents'].drafts.filter(([heading]) => ['New on the market', 'To let'].includes(heading));
   expect(adverts).toHaveLength(2);

@@ -1,6 +1,7 @@
 /* OURS (2026-12-22): the guides by trade and profession, and the page that
    lists them. look.css holds what they share with the homepage. */
 .posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-content:center;align-items:start;padding-bottom:14px}
+.by>p{min-width:0;overflow-wrap:anywhere}
 .posts article,#ideas article{border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .posts article:nth-child(2){margin-top:72px}
 :is(.posts,#ideas) .photo{aspect-ratio:1}
@@ -21,6 +22,8 @@
 #short dt{font-size:20px;letter-spacing:-.015em}
 #short dd{margin-top:8px}
 .section-head p{color:var(--k-ink)}
+#start .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
+#start h2{max-width:26ch}
 
 /* posts to copy */
 .drafts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:clamp(28px,3.6vw,52px)}
@@ -41,7 +44,8 @@ mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;
 .more a{display:inline-block;padding:8px 0;font-weight:600}
 
 /* what the research says, in big figures */
-.guide #customers{margin-top:var(--gap);padding-bottom:var(--gap);background:var(--k-butter);scroll-margin-top:0}
+.guide #customers,.guide #year,#not-listed{margin:var(--gap) max(20px,calc(50vw - 680px)) 0;padding-block:clamp(56px,7vw,104px);border-radius:28px;background:var(--tint);scroll-margin-top:40px}
+.guide #customers{background:var(--k-butter)}
 #customers h2{max-width:14em}
 .findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:40px clamp(24px,3.4vw,48px);margin-top:clamp(32px,4.4vw,64px)}
 .findings li{container-type:inline-size;display:flex;flex-direction:column;padding-top:20px;border-top:2px solid var(--k-ink)}
@@ -49,7 +53,8 @@ mark{padding:1px 5px;border-radius:5px;background:var(--k-butter);color:inherit;
 .findings h3{margin-top:18px;font-size:22px;line-height:1.25;letter-spacing:-.022em}
 .findings p{margin:8px 0 14px}
 .src{margin-top:auto;font-size:14px;line-height:1.45;color:var(--muted)}
-a.src{padding:8px 0;color:var(--k-ink)}
+a.src{color:var(--k-ink)}
+.src{padding:8px 0}
 #customers :is(.src,.fine){color:var(--k-ink)}
 
 /* ideas, with a post beside them */
@@ -70,7 +75,6 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .dates tbody td:nth-child(2){width:30%;font-weight:600}
 .dates td:nth-child(2) span{display:inline-block;padding:8px 14px;border-radius:10px;background:var(--k-butter)}
 .dates td:last-child{padding-right:0}
-.guide #year{margin-top:var(--gap);padding-bottom:var(--gap);background:var(--tint);scroll-margin-top:0}
 #year dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:clamp(28px,3.6vw,52px)}
 #year dl>div{padding:26px 28px 30px;border-radius:20px;background:#fff;box-shadow:inset 0 0 0 1px var(--line)}
 #year dt{font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.022em}
@@ -89,6 +93,7 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .tiles a{display:block;height:100%;text-decoration:none}
 .tiles a:hover{color:inherit}
 .tiles img{width:100%;height:auto;aspect-ratio:4/3;margin-bottom:16px;border-radius:16px;object-fit:cover;transition:opacity .15s}
+.tiles img[src*=hair]{object-position:top}
 .tiles a:hover img{opacity:.86}
 .tiles h3{font-size:20px;line-height:1.25;letter-spacing:-.02em}
 .tiles a:hover h3{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
@@ -107,6 +112,8 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .find label{display:block;margin-bottom:8px;font-weight:600}
 .find input{width:100%;min-height:64px;padding:0 20px;border:2px solid var(--k-ink);border-radius:14px;background:#fff;color:inherit;font:400 19px/1.4 var(--k-font-ui)}
 .find input::placeholder{color:#6F6A80}
+/* The box needs guide.js, so its place is kept until that arrives. */
+@media (scripting:enabled){.find[hidden]{display:block!important;visibility:hidden}}
 #best{margin-top:10px}
 #found{min-height:26px;margin-top:10px;font-size:16px;color:var(--muted)}
 .wall{gap:16px;align-items:stretch}
@@ -119,8 +126,6 @@ a.src{padding:8px 0;color:var(--k-ink)}
 .wall a:focus-visible span,.wall a:hover span{background:var(--k-butter)}
 .group{--gap:clamp(56px,6.4vw,96px)}
 .group h2{font-size:clamp(28px,3vw,42px)}
-#not-listed{--gap:clamp(56px,6.4vw,96px);margin-top:var(--gap);padding-bottom:var(--gap);background:var(--tint)}
-#not-listed+.closing{margin-top:0}
 #not-listed p{margin:0 0 14px;font-size:19px;color:var(--k-ink)}
 /* While someone is looking, the matches stand together without their headings. */
 .finding{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 24px;padding-top:clamp(36px,4vw,56px)}
@@ -139,6 +144,10 @@ main:has(.finding) .jump{display:none}
   }
 }
 
+@media (min-width:921px) and (max-width:1100px){
+  .posts{gap:0 14px}
+  .posts .by{gap:8px;padding:12px 12px 10px;font-size:15px}
+}
 @media (max-width:1100px){
   .five li:nth-child(n){grid-column:span 3}
   .five li:nth-child(5){grid-column:1/-1}
@@ -161,6 +170,7 @@ main:has(.finding) .jump{display:none}
   #short .wrap,#short dl,.drafts,.findings,#ideas>.wrap,#year dl{grid-template-columns:minmax(0,1fr)}
   #short .wrap{gap:14px}
   #short dl{margin-top:16px}
+  .guide #customers,.guide #year,#not-listed{margin-inline:8px;border-radius:22px}
   .drafts{gap:14px}
   .drafts li{padding:22px 20px}
   .findings{gap:32px}

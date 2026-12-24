@@ -59,6 +59,9 @@
       calendar.append(empty);
     }
     get('reset').hidden = !edited;
+    // Some examples only have a first week.
+    const whole = get('whole');
+    if (whole) whole.hidden = !posts.some(({ week }) => week);
     const said = document.createElement('span');
     said.textContent = message;
     get('feedback').replaceChildren(...(message ? [said] : []));
@@ -87,12 +90,15 @@
     get('whole')?.remove();
   }
 
+  // trade.js shows one of the example's own posts beside the calendar.
+  const restore = () => dispatchEvent(new CustomEvent(sample === guide ? 'month' : 'restored', { detail: { key, posts: sample.posts } }));
+
   function reset(message) {
     edited = false;
     posts = sample.posts.slice();
     get('business').textContent = sample.name;
     render(message);
-    if (sample === guide) dispatchEvent(new CustomEvent('month', { detail: { key, posts: sample.posts } }));
+    if (sample === guide) restore();
   }
 
   caption.oninput = () => {
@@ -129,6 +135,7 @@
     posts = posts.filter(post => post !== editing);
     edited = true;
     dialog.close();
+    restore();
     render('Post removed from the demo.');
     get('add').focus();
   };
@@ -141,6 +148,7 @@
   };
   get('reset').onclick = () => {
     reset('Example month restored.');
+    restore();
     get('add').focus();
   };
   // trade.js shows another trade's week. An open post or an edit is only replaced when the visitor picked it.
@@ -150,7 +158,7 @@
     sample = weeks[detail.slug];
     reset('');
   });
-  for (const id of ['week', 'add', 'instructions', 'how-to', 'whole']) get(id).hidden = false;
+  for (const id of ['week', 'add', 'instructions', 'how-to']) get(id).hidden = false;
   reset('');
 
   if (key && !Object.hasOwn(weeks, key)) {

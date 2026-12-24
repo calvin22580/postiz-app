@@ -143,7 +143,7 @@ const showcase = {
     ],
   },
   'financial-advisers': {
-    word: 'financial advisers',
+    word: 'advisers',
     posts: [
       { photo: 'meeting', alt: 'Two people going through papers at a table',
         copy: 'First meeting with us? Bring your questions and any pension letters you have. There’s nothing else to prepare.' },

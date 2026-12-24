@@ -80,7 +80,7 @@ export function calendar(platforms, esc) {
         <button id="whole" hidden>Show the whole month</button>
         <div class="demo-actions">
           <p id="feedback" role="status"></p>
-          <p class="cap">Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
+          <p class="cap">Example posts for a made-up business. Simulation only. Nothing is sent or published.<span id="instructions" hidden> Reload to clear your edits.</span></p>
         </div>
         <noscript><p class="cap">Turn on JavaScript to edit this example month.</p></noscript>
         <dialog id="writer" aria-labelledby="edit-title" aria-describedby="local">
