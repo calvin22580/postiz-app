@@ -79,6 +79,8 @@ export interface Month {
   news: MonthNews[];
   newsChanged: NewsChange[];
   canAddNews: boolean;
+  // they have told us as much as one month takes
+  newsFull: boolean;
 }
 
 // The channels a month can be written for, and the ones it is for unless the

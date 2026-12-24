@@ -78,6 +78,9 @@ export type BusinessLearning =
       // whether how they sound is learned too
       voice: boolean;
       allowance: { used: number; limit: number; resetsOn: string | null };
+      // what came of checking the month against when they are closed; null when
+      // there is nothing to say
+      month: { status: 'checking' | 'unchecked' | 'going-out' | 'changed' | 'left-off'; posts: number } | null;
     };
 
 export type LearningOn = Extract<BusinessLearning, { on: true }>;
@@ -95,7 +98,7 @@ export const useBusinessLearning = () => {
       return res.json();
     },
     {
-      refreshInterval: (data) => (data?.on && isReading(data.reading) ? 1500 : 0),
+      refreshInterval: (data) => (data?.on && isReading(data.reading) ? 1500 : data?.on && data.month?.status === 'checking' ? 5000 : 0),
       revalidateOnFocus: false,
     }
   );

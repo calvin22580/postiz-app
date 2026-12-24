@@ -157,7 +157,7 @@ export class MonthRepository {
 
   // One piece of news at a time: null while another is being worked on. It is
   // added to the ones before it, so what it changed is kept with it.
-  startNews(orgId: string, monthId: string, startedAt: Date, text: string) {
+  startNews(orgId: string, monthId: string, startedAt: Date, text: string, closure?: string) {
     const where = { organizationId: orgId, id: monthId };
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursMonth.updateMany({
@@ -177,6 +177,7 @@ export class MonthRepository {
         errorMessage: null,
         needs: '',
         clashes: [],
+        ...(closure && { closure }),
       };
       const news = [...before, told] as unknown as Prisma.JsonArray;
       await tx.oursMonth.updateMany({ where, data: { news: news as Prisma.InputJsonValue } });

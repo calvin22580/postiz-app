@@ -25,6 +25,9 @@ export const businessLearningOn = () => process.env.OURS_BUSINESS_LEARNING === '
 type StoredFact = Awaited<ReturnType<BusinessFactRepository['list']>>[number];
 
 const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil && f.trueUntil < day;
+// never the last day when it is only our estimate
+const lastDaySaid = (f: StoredFact) =>
+  f.trueUntil && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
 const withoutNote = (value: string) => value.replace(` ${BEFORE_VAT}`, '');
 // Once they have said yes, that is the whole price.
 const asksForVat = (f: Pick<StoredFact, 'status' | 'value'>) => f.status !== 'confirmed' && leavesOutVat(f);
@@ -168,8 +171,7 @@ export class BusinessFactService {
     if (!businessLearningOn()) return profileFacts;
     try {
       const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? today() : goodUntil) : !!f.trueUntil);
-      const said = (f: StoredFact) =>
-        goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
+      const said = (f: StoredFact) => (goodUntil && over(f, goodUntil) ? lastDaySaid(f) : f.value);
       const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
       // a price that waits for its VAT, also when they said yes to it before
       // the website mentioned any
@@ -195,6 +197,19 @@ export class BusinessFactService {
       this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
       return profileFacts;
     }
+  }
+
+  // When they are closed or booked up, said or changed since then: posts
+  // written before don't know. A fact only changes when the owner decides
+  // something about it, so that is when they said it.
+  async closuresSince(orgId: string, since: Date) {
+    if (!businessLearningOn()) return [];
+    const facts = await this._businessFactRepository.closuresSince(orgId, since);
+    return facts.map((f) => ({
+      key: `${f.id}:${f.trueUntil || ''}`,
+      saidAt: f.updatedAt,
+      text: `When we’re closed or booked up: ${lastDaySaid(f)}`,
+    }));
   }
 
   private clean(text: string) {

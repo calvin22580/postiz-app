@@ -506,6 +506,7 @@ describe('the facts bank', () => {
         if (key === 'organizationId_matchKey') return matches(row, is);
         if (is?.in) return is.in.includes(row[key]);
         if (is?.lt) return !!row[key] && row[key] < is.lt;
+        if (is?.gte) return !!row[key] && row[key] >= is.gte;
         return is && 'not' in Object(is) ? row[key] !== is.not : row[key] === is;
       });
     const table = {
@@ -567,6 +568,27 @@ describe('the facts bank', () => {
     // a blog post stays up
     expect(await values(service, null)).not.toContain('Two for one');
     expect(await values(service, null)).toContain('Dogs are welcome');
+  });
+
+  it('gives the closures said since the month was written, with the last day the owner or the page gave', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-06T10:00:00Z') });
+    const since = new Date('2027-01-04T09:00:00Z');
+    const closed = (over: object) => stored({ status: 'confirmed', category: 'closed', updatedAt: new Date('2027-01-05T09:00:00Z'), ...over });
+    const { service } = bank([
+      closed({ id: 'a', value: 'Closed for a funeral', trueUntil: '2027-01-14' }),
+      closed({ id: 'b', value: 'Fully booked', trueUntil: '2027-01-31', untilGiven: false }),
+      closed({ id: 'c', value: 'Known when it was written', updatedAt: new Date('2027-01-03T09:00:00Z') }),
+      closed({ id: 'd', value: 'Over already', trueUntil: '2027-01-05' }),
+      closed({ id: 'e', value: 'Not answered yet', status: 'suggested' }),
+      closed({ id: 'f', value: 'Another firm’s', organizationId: 'other' }),
+      closed({ id: 'g', value: 'Dogs are welcome', category: 'policy' }),
+    ]);
+    expect(await service.closuresSince('org', since)).toEqual([
+      { key: 'a:2027-01-14', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Closed for a funeral (only until 14 January 2027)' },
+      { key: 'b:2027-01-31', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Fully booked' },
+    ]);
+    vi.stubEnv('OURS_BUSINESS_LEARNING', '');
+    expect(await service.closuresSince('org', since)).toEqual([]);
   });
 
   it('asks for the whole price before one without VAT can be used', async () => {

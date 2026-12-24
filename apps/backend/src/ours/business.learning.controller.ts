@@ -8,6 +8,7 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
+import { MonthService } from '@gitroom/nestjs-libraries/ours/month/month.service';
 import {
   AddFactDto,
   AddSampleDto,
@@ -21,12 +22,14 @@ import {
 export class BusinessLearningController {
   constructor(
     private _businessLearningService: BusinessLearningService,
-    private _businessFactService: BusinessFactService
+    private _businessFactService: BusinessFactService,
+    private _monthService: MonthService
   ) {}
 
   @Get('/')
-  getOverview(@GetOrgFromRequest() org: Organization) {
-    return this._businessLearningService.overview(org.id);
+  async getOverview(@GetOrgFromRequest() org: Organization) {
+    const overview = await this._businessLearningService.overview(org.id);
+    return overview.on ? { ...overview, month: await this._monthService.closureCheck(org.id) } : overview;
   }
 
   @Post('/start')
@@ -35,18 +38,22 @@ export class BusinessLearningController {
   }
 
   @Post('/facts/confirm')
-  confirm(@GetOrgFromRequest() org: Organization, @Body() body: ConfirmFactsDto) {
-    return this._businessFactService.confirm(org.id, body.ids);
+  async confirm(@GetOrgFromRequest() org: Organization, @Body() body: ConfirmFactsDto) {
+    await this._businessFactService.confirm(org.id, body.ids);
+    await this._monthService.checkClosures(org.id);
   }
 
   @Post('/facts')
-  addFact(@GetOrgFromRequest() org: Organization, @Body() body: AddFactDto) {
-    return this._businessFactService.add(org.id, body.category, body.value, body.trueUntil);
+  async addFact(@GetOrgFromRequest() org: Organization, @Body() body: AddFactDto) {
+    const added = await this._businessFactService.add(org.id, body.category, body.value, body.trueUntil);
+    await this._monthService.checkClosures(org.id);
+    return added;
   }
 
   @Put('/facts/:id')
-  changeFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ChangeFactDto) {
-    return this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
+  async changeFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ChangeFactDto) {
+    await this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
+    await this._monthService.checkClosures(org.id);
   }
 
   @Post('/facts/:id/turn-down')

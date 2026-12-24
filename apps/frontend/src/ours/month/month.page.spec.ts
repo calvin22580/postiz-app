@@ -129,6 +129,7 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   news: [],
   newsChanged: [],
   canAddNews: true,
+  newsFull: false,
   ...over,
 });
 const TWO: MonthResponse['next']['channels'] = { connected: ['facebook', 'instagram'], chosen: ['facebook', 'instagram'], atMost: 3 };
@@ -646,7 +647,7 @@ describe('What the owner tells us since', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send it again' })); });
     expect(JSON.parse(mocks.serverFetch.mock.calls[0][1].body).text).toBe('We’re closed on Thursday');
     cleanup();
-    show(makeMonth({ canAddNews: false, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
+    show(makeMonth({ canAddNews: false, newsFull: true, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
     expect(screen.getByTestId('month-news').textContent).toContain('all the news one month can take');
     expect(screen.queryByTestId('month-news-send')).toBeNull();
   });

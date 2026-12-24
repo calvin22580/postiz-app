@@ -54,6 +54,20 @@ export class BusinessFactRepository {
     });
   }
 
+  closuresSince(orgId: string, since: Date) {
+    return this._facts.model.oursBusinessFact.findMany({
+      where: {
+        organizationId: orgId,
+        category: 'closed',
+        status: 'confirmed',
+        updatedAt: { gte: since },
+        OR: [{ trueUntil: null }, { trueUntil: { gte: today() } }],
+      },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      select: { ...FACT_SELECT, updatedAt: true },
+    });
+  }
+
   byIds(orgId: string, ids: string[]) {
     return this._facts.model.oursBusinessFact.findMany({
       where: { organizationId: orgId, id: { in: ids } },

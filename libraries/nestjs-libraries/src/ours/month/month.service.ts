@@ -88,6 +88,8 @@ export const MONTH_WRITE_AHEAD_DAYS = 10;
 // News takes a minute or two.
 const NEWS_STALE_AFTER_MS = 10 * 60 * 1000;
 const SWEEP_MS = 5 * 60 * 1000;
+// a check that broke off is tried once more, then the owner is told
+const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
 const NEWS_LEAD_MINUTES = 60;
 // what they told us within this many days before a month starts, it knows too
@@ -123,6 +125,9 @@ export const createMonthMaker = (budgetUsd = monthBudgetUsd()): MonthMaker & Mon
 
 const planOf = (month: StoredMonth) => month.plan as unknown as Month | null;
 const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
+// what the owner told us on this screen, without the closures from "What we've
+// learned": those are facts, which posts get as they stand today
+const ownNews = (month: StoredMonth) => newsOf(month).filter((n) => !n.closure);
 
 // The owner's news as a fact, in their own words and with the day they said it.
 const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at }: MonthNews, tz: string): MonthFact => ({
@@ -344,9 +349,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months).catch((e) =>
-      this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`)
-    );
+    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months)
+      .then(() => this.checkClosures(orgId))
+      .catch((e) => this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`));
     return this.getMonth(orgId);
   }
 
@@ -367,7 +372,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         ...profileFacts,
         // told once already, so it only counts for what still holds
         ...earlier.flatMap((m) =>
-          newsOf(m)
+          ownNews(m)
             .filter((n) => n.status !== 'FAILED' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
             .map((n) => newsFact(m, n, month.timezone))
         ),
@@ -439,28 +444,101 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (months[0].status === OursMonthStatus.WRITING) {
       throw new HttpException('We’re writing your next month. Tell us once it’s ready, so we can check that one too.', 409);
     }
-    const [now, ...later] = stillGoing(orgId, months);
-    if (now !== month) {
+    const going = stillGoing(orgId, months);
+    if (going[0] !== month) {
       throw new HttpException('Tell us on the month that’s going out now, and we’ll check this one too.', 400);
     }
-    if (newsOf(month).length >= MONTH_NEWS) {
+    // a closure we couldn't check, sent again, is still that check
+    const closure = newsOf(month).find((n) => n.status === 'FAILED' && n.text === text)?.closure;
+    if (!closure && ownNews(month).length >= MONTH_NEWS) {
       throw new HttpException('That’s all the news one month can take. You can still write your own posts in the calendar.', 400);
     }
+    await this.startNews(orgId, going, earliest, text, closure);
+    return this.getMonth(orgId);
+  }
+
+  private async startNews(orgId: string, [now, ...later]: StoredMonth[], earliest: Pick<MonthIdea, 'day' | 'time'>, text: string, closure?: string) {
     const { profile } = await this._businessProfileService.getProfile(orgId);
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
     await this.assertRoomFor(orgId, NEWS_BUDGET_USD);
-    const started = await this._monthRepository.startNews(orgId, monthId, new Date(), text);
+    const started = await this._monthRepository.startNews(orgId, now.id, new Date(), text, closure);
     if (!started) {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     // background, as for a month: the screen polls
-    this.runNews(orgId, [started, ...later], earliest, await this.factsFor(orgId, profile.fields as ProfileFields, month.monthStart), toneFromProfile(profile.fields)).catch((e) =>
-      this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`)
-    );
-    return this.getMonth(orgId);
+    this.runNews(orgId, [started, ...later], earliest, await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart), toneFromProfile(profile.fields))
+      .then(() => this.checkClosures(orgId))
+      .catch((e) => this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`));
+  }
+
+  // When the owner says under "What we've learned" that they are closed, the
+  // month already written doesn't know. It is told as news, so approved posts
+  // that are wrong now come off the calendar. One at a time: called again when
+  // a month or a piece of news is finished, or was cut off.
+  async checkClosures(orgId: string, months?: StoredMonth[]) {
+    if (!isMonthEnabled()) return;
+    try {
+      months ??= await this.months(orgId);
+      const going = stillGoing(orgId, months);
+      const next = (await this.closures(orgId, months)).find((c) => c.state === 'untold');
+      if (!next || months[0].status === OursMonthStatus.WRITING || going[0].newsStartedAt) return;
+      await this.startNews(orgId, going, earliestSlot(orgId, going[0].monthStart, going[0].timezone)!, next.text, next.key);
+    } catch (e) {
+      this._logger.error(`Could not check the month against a closure for org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // What came of that, for the "What we've learned" screen, which never fails
+  // because of it: the posts that need another look, those still going out
+  // because we couldn't take them off first, and those left off by a closure
+  // that no longer holds.
+  async closureCheck(orgId: string): Promise<{ status: 'checking' | 'unchecked' | 'going-out' | 'changed' | 'left-off'; posts: number } | null> {
+    if (!isMonthEnabled()) return null;
+    try {
+      const months = await this.months(orgId);
+      const going = stillGoing(orgId, months);
+      if (!going.length) return null;
+      const closures = await this.closures(orgId, months);
+      const busy = months[0].status === OursMonthStatus.WRITING || !!going[0].newsStartedAt;
+      if (closures.some((c) => c.state === 'checking' || (c.state === 'untold' && busy))) return { status: 'checking', posts: 0 };
+      if (closures.some((c) => c.state !== 'checked')) return { status: 'unchecked', posts: 0 };
+      const wrong = (await this.postsIn(orgId, going)).flatMap(({ month, post }) => {
+        const because = months.flatMap((told) =>
+          newsOf(told).filter((news) => news.closure && news.clashes.some((c) => isAbout(c, told, month, post) && isStillWrong(c, news, post)))
+        );
+        return because.length && goesOutAt(post).getTime() > Date.now() ? [{ post, holds: because.some((news) => closures.some((c) => c.told.includes(news))) }] : [];
+      });
+      const goingOut = wrong.filter(({ post, holds }) => holds && post.status === 'APPROVED' && stillToCome(post));
+      const held = wrong.filter(({ holds }) => holds);
+      const leftOff = wrong.filter(({ post, holds }) => !holds && post.calendar?.state === 'DRAFT');
+      if (goingOut.length) return { status: 'going-out', posts: goingOut.length };
+      if (held.length) return { status: 'changed', posts: held.length };
+      return leftOff.length ? { status: 'left-off', posts: leftOff.length } : null;
+    } catch (e) {
+      this._logger.error(`Could not say whether the month fits a closure for org=${orgId}: ${(e as Error)?.message}`);
+      return null;
+    }
+  }
+
+  // The closures told since the month going out now was started, and whether
+  // it has been checked against each as it stands now.
+  private async closures(orgId: string, months: StoredMonth[]) {
+    const [now] = stillGoing(orgId, months);
+    const closures = (now && (await this._businessFactService?.closuresSince(orgId, now.startedAt))) || [];
+    return closures.map((closure) => {
+      const told = months.flatMap(newsOf).filter((n) => n.closure === closure.key && new Date(n.at) >= closure.saidAt);
+      const state = told.some((n) => n.status === 'READY')
+        ? 'checked'
+        : told.some((n) => n.status === 'WRITING')
+          ? 'checking'
+          : told.length < CLOSURE_TRIES
+            ? 'untold'
+            : 'failed';
+      return { ...closure, told, state };
+    });
   }
 
   // months: the one the owner told us in, then any later one already written.
@@ -484,7 +562,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
       const plan = planOf(month)!;
       const news = { ...newsFact(month, told, month.timezone), trueFrom: dayjs(told.at).tz(month.timezone).format('YYYY-MM-DD') };
-      const known = [...profileFacts, ...newsOf(month).slice(0, -1).map((n) => newsFact(month, n, month.timezone)), news];
+      const known = [...profileFacts, ...ownNews(month).filter((n) => n.id !== told.id).map((n) => newsFact(month, n, month.timezone)), news];
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const before = await this.postsIn(orgId, months);
@@ -661,7 +739,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       }
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }
-    return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+    const now = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+    void this.checkClosures(orgId, now);
+    return now;
   }
 
   private async waitsForPaidPlan(orgId: string) {
@@ -796,7 +876,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         .map((n, i, { length }) => (i === length - 1 && month.newsStartedAt ? { ...n, status: 'WRITING' as const } : n))
         .reverse(),
       newsChanged: await this.changedBy(orgId, month, months),
-      canAddNews: stillGoing(orgId, months)[0] === month && newsOf(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
+      newsFull: ownNews(month).length >= MONTH_NEWS,
+      canAddNews: stillGoing(orgId, months)[0] === month && ownNews(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
       ideas: (plan?.ideas || []).map((idea) => {
         const posts = captions
           .filter((c) => c.monthIdea === idea.id)

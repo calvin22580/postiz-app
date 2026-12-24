@@ -255,6 +255,8 @@ export interface MonthNews {
   // the posts it makes wrong, by piece, as they stood when we checked them
   clashes: MonthClash[];
   checkedAt?: string;
+  // for a closure told under "What we've learned": which one, and its last day
+  closure?: string;
 }
 
 export interface MonthClash {

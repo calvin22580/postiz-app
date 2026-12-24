@@ -6,7 +6,7 @@
 import { FC, ReactNode, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { MONTH_NEWS, MONTH_NEWS_LENGTH } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MONTH_NEWS_LENGTH } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { isBusinessSwitchedRefusal } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { Notice } from '@gitroom/frontend/ours/captions/captions.page';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
@@ -162,7 +162,7 @@ export const NewsPanel: FC<{
           </PrimarySmallButton>
         </div>
       )}
-      {month.news.length >= MONTH_NEWS && !working && (
+      {month.newsFull && !working && (
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           That’s all the news one month can take. You can still write your own posts in the calendar.
         </p>
