@@ -120,7 +120,7 @@ export const paidSince = (
   return before.status !== 'past_due' && +readAt - +began < RECHECK_AFTER ? began : readAt;
 };
 type PlanRow = {
-  planId?: string | null; nextPlanId?: string | null; movedAt?: Date | null; earlyReminderFor?: Date | null; paidPlanId?: string | null;
+  planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; movedAt?: Date | null; earlyReminderFor?: Date | null; paidPlanId?: string | null;
   status: string; trialEndsAt: Date | null; periodEnd: Date | null;
   planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
   paidFrom: Date | null; refundAskedAt: Date | null;
@@ -129,6 +129,10 @@ type PlanRow = {
 // plan and then the same one again, so only another plan starts afresh.
 export const samePlan = <Row extends Pick<PlanRow, 'planStartedAt'>>(plan: Pick<PlanMoment, 'startedAt'>, row: Row | null) =>
   row && (!plan.startedAt || !row.planStartedAt || +plan.startedAt === +row.planStartedAt) ? row : null;
+// OURS (2026-12-24): the move they had booked, at its time, though Autumn listed
+// no plan for a moment before it (stillBooked). Not one bought another time.
+const cameAsBooked = (planId: string | null | undefined, startedAt: Date, row: Partial<PlanRow>) =>
+  !!planId && !row.planId && planId === row.nextPlanId && !!row.nextStartsAt && Math.abs(+startedAt - +row.nextStartsAt) < 60 * MINUTE;
 // OURS (2026-12-24): a business that moves to another of our plans carries on
 // with us, but Autumn starts the new plan afresh. So it keeps the day it first
 // started, and with it the free trial, the first payment and the reminders
@@ -137,8 +141,13 @@ const carriedOn = <Plan extends PlanMoment>(plan: Plan, row: Partial<PlanRow> | 
   if (!plan.startedAt || !row?.planStartedAt || +plan.startedAt === +row.planStartedAt) return plan;
   const known = !!row.movedAt && +row.movedAt === +plan.startedAt;
   const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !savedEnding(row as PlanRow & { ending: boolean });
-  return known || moves ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
+  return known || moves || cameAsBooked(plan.planId, plan.startedAt, row) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
 };
+// While Autumn lists no plan for a moment, the row keeps the move that was
+// booked, to know it by when it comes.
+const stillBooked = (plan: AutumnPlanState, row: PlanRow): AutumnPlanState =>
+  plan.status === 'none' && row.nextPlanId && !row.refundAskedAt
+    ? { ...plan, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt ?? null } : plan;
 // OURS (2026-12-23): Autumn may stop listing when a trial ended once it is
 // over, or list no plan for a moment, so the plan keeps the end last read.
 // Ended early by us in Stripe, it was over when we read that.
@@ -154,11 +163,15 @@ export const withTrialEnd = <Plan extends PlanMoment>(
 };
 // OURS (2026-12-24): the plan the period they are in was paid for in full. A
 // move up in it pays only the difference, so this stays until the next period.
-// Also while Autumn lists no plan for a moment, and when the same one is back.
+// Also while Autumn lists no plan for a moment, and when the same one is back
+// in the period they moved up in.
 const paidPlan = (plan: AutumnPlanState, row: PlanRow) => {
   const paid = row.paidPlanId ?? row.planId ?? null;
   if (!plan.planId) return paid;
-  const samePeriod = !row.planId || (plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER);
+  const samePeriod = row.planId
+    ? plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER
+    : plan.periodEnd && plan.movedAt && !cameAsBooked(plan.planId, plan.movedAt, row) &&
+      +plan.movedAt - +dayjs.utc(plan.periodEnd).subtract(1, offerOf(plan.planId).interval) > RECHECK_AFTER;
   return samePlan(plan, row) && samePeriod ? paid ?? plan.planId : plan.planId;
 };
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
@@ -198,10 +211,11 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-// paidFrom, refundAskedAt, carriedTrialEndsAt: only what the row said before
+// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor: only what the row said before
 // OURS (2026-12-24): planId: which of our plans, nextPlanId: a move that is booked
 export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'movedAt' | 'trialEndsAt' | 'periodEnd'> &
-  { planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null };
+  { planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null;
+    paidPlanId?: string | null; earlyReminderFor?: Date | null };
 
 // OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
 // started, because Autumn can briefly list no plan and then the same one again.
@@ -209,9 +223,10 @@ export const isNewPlan = (before: PlanMoment, plan: PlanMoment) =>
   plan.status !== 'none' &&
   (before.startedAt && plan.startedAt ? +plan.startedAt > +before.startedAt : before.status === 'none');
 
-// OURS (2026-12-24): the same business, now on another of our plans.
+// OURS (2026-12-24): the same business, now on another of our plans. Also when
+// Autumn listed none just before a move that was booked (cameAsBooked).
 export const movedPlan = (before: PlanMoment, plan: PlanMoment) =>
-  !!before.planId && !!plan.planId && before.planId !== plan.planId;
+  !!plan.planId && (before.planId ? before.planId !== plan.planId : !!plan.movedAt && before.nextPlanId === plan.planId);
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
@@ -474,7 +489,7 @@ export class AutumnRepository {
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       // two reads at the same moment: the one with the later plan is the newer
       if (+(row.syncedAt ?? 0) === +readAt && read.startedAt && row.planStartedAt && row.planStartedAt > read.startedAt) return null;
-      const plan = withTrialEnd(read, row, readAt);
+      const plan = stillBooked(withTrialEnd(read, row, readAt), row);
       const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
@@ -497,6 +512,7 @@ export class AutumnRepository {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,
         planId: row.planId, movedAt: row.movedAt, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt,
+        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
         isNewPlan(before, plan) || movedPlan(before, plan) || (plan.nextPlanId ?? null) !== (before.nextPlanId ?? null) ||

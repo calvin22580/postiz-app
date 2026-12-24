@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
-import { channelLimitMessage } from '../plan.service';
+import { channelLimitMessage, PlanService } from '../plan.service';
 import { autumnPlan } from './access';
 import { moveAgreement, paymentReminder, planAgreement } from './agreement';
 import { AutumnRepository, earlyReminder, PlanMoment, reminderPayment } from './autumn.repository';
@@ -192,6 +192,41 @@ describe('the saved plan after a move', () => {
     expect(held.row).toMatchObject({ planId: 'pro_month', paidPlanId: 'pro_month' });
   });
 
+  it('knows a booked move when it comes, though Autumn listed no plan just before it', async () => {
+    const booked = { ...row, planId: 'team_month', periodEnd: at(now + day), nextPlanId: 'standard', nextStartsAt: at(now + day) };
+    const standard = (from: number) => planState(customer([sub('standard', { started_at: from, current_period_end: now + 32 * day })]) as never, now);
+    const none = planState(customer([]) as never, now);
+    const { held, repository } = table(booked);
+    await repository.save(org, none, at(now));
+    expect(held.row).toMatchObject({ status: 'none', planId: null, nextPlanId: 'standard' });
+    expect(await repository.save(org, none, at(now + 60_000))).toBeNull();
+    await repository.save(org, standard(now + day), at(now + day + 60_000));
+    expect(held.row).toMatchObject({ planId: 'standard', nextPlanId: null, planStartedAt: start, movedAt: at(now + day), paidFrom: trialEnd, paidPlanId: 'standard' });
+    // the month after a longer one: still not a move up in the middle of it
+    const [from, to] = [Date.UTC(2027, 0, 31, 12), Date.UTC(2027, 1, 28, 12)];
+    const short = table({ ...booked, periodEnd: at(from), nextStartsAt: at(from) });
+    await short.repository.save(org, none, at(from - 60_000));
+    const before = await short.repository.save(org, planState(customer([sub('standard', { started_at: from, current_period_end: to })]) as never, from), at(from + 60_000));
+    expect(short.held.row).toMatchObject({ planStartedAt: start, paidPlanId: 'standard' });
+    // the last email said their plan had ended, so they hear of this one
+    expect(planNotice(before!, { ...before!, status: 'active', planId: 'standard', nextPlanId: null, movedAt: at(from), periodEnd: at(to) }, at(from))).toMatchObject({
+      subject: 'You’re now on Standard', lines: ['You’ve moved to Standard, paid by the month. It includes up to 5 connected channels.', '£29 is taken on 28/02/2027, and then every month until you cancel.'] });
+    // bought anew at another time, or after a full refund: a new start
+    for (const [over, from] of [[{}, now + 5 * day], [{}, now + day + 3 * 3_600_000], [{ refundAskedAt: at(now - day) }, now + day]] as const) {
+      const other = table({ ...booked, ...over });
+      await other.repository.save(org, none, at(now));
+      await other.repository.save(org, standard(from), at(from + 60_000));
+      expect(other.held.row).toMatchObject({ planStartedAt: at(from), movedAt: null, refundAskedAt: null });
+    }
+  });
+
+  it('doesn’t take a new year for the one they moved up in, when Autumn listed no plan as it began', async () => {
+    const { held, repository } = table({ ...row, planId: 'team_year', movedAt: at(now - 100 * day), paidPlanId: 'standard_year', periodEnd: at(now + day) });
+    await repository.save(org, planState(customer([]) as never, now), at(now + day - 60_000));
+    await repository.save(org, planState(customer([sub('team_year', { started_at: now - 100 * day, current_period_end: +dayjs.utc(now + day).add(1, 'year') })]) as never, now + day), at(now + day + 60_000));
+    expect(held.row).toMatchObject({ planId: 'team_year', planStartedAt: start, paidPlanId: 'team_year' });
+  });
+
   it('never lets a refund already asked for be asked again after a move', async () => {
     const { held, repository } = table({ ...row, refundAskedAt: at(now - day) });
     await repository.save(org, planState(customer([sub('team_month', { started_at: now })]) as never, now), at(now));
@@ -280,6 +315,12 @@ describe('reminders', () => {
     expect(moved).toContain('You’ve asked to move from Team, paid by the month, to Standard, paid by the month, on 20/06/2027.');
     expect(moved).toContain('You now pay £39 a month.');
     expect(moved).not.toContain('Your last payment was');
+    // it costs more: how much, from what they last paid in full
+    const dearer = (paid?: string) => paymentReminder({ payment, first: false, currency: 'GBP', monthlyFrom: at(now), offer: offer('pro_year'), was: offer('team_month'), ...(paid && { paid: offer(paid) }) }).lines[2];
+    expect(dearer('standard')).toBe('Your last full payment was £29, for Standard. This one is £441 more, because of that move.');
+    expect(paymentReminder({ payment, first: false, currency: 'GBP', monthlyFrom: at(now), offer: offer('team_month'), was: offer('ultimate_month'), paid: offer('standard') }).lines[2]).toBe(
+      'Your last full payment was £29, for Standard. This one is £10 more.');
+    expect(dearer()).toBe('Your last full payment was £39, for Team. This one is £431 more, because of that move.');
   });
 
   it('marks the earlier one apart from the later one', async () => {
@@ -329,6 +370,24 @@ describe('what a business is told', () => {
     // cancelled while a move was booked: one email, about the cancellation
     expect(planNotice(waiting, plan({ planId: 'team_month', status: 'canceling', ending: true }))?.subject).toBe('Your Team plan has been cancelled');
     expect(planNotice(plan({ planId: 'team_month' }), plan({ planId: 'team_month' }))).toBeNull();
+  });
+
+  it('says all a reminder would when it is booked too late for one', () => {
+    const soon = { periodEnd: at(now + 3 * day), paidPlanId: 'standard' };
+    const late = planNotice(plan(soon), plan({ ...soon, nextPlanId: 'team_year', nextStartsAt: soon.periodEnd }), at(now))!;
+    expect(late.lines).toEqual([
+      'You keep Standard, paid by the month, until then, and nothing has been taken today. After that you’re on Team, paid by the year.',
+      'Your plan renews on 23/12/2026. Unless you cancel before then, £374 is taken that day.',
+      'Your last full payment was £29, for Standard. This one is £345 more, because of that move.',
+      'After that, £374 is taken every year until you cancel. The next payment after this one is on 23/12/2027.',
+      'If you don’t cancel in time, the least you’ll pay on top of what you’ve paid already is £374.',
+      'To stop this payment, cancel by the end of 22/12/2026 (UK time). Choose “Cancel plan” on Plan and usage, or email support@kanosena.com.',
+      'Team includes up to 10 connected channels.',
+    ]);
+    // ten days before is too late for the earlier one before a year, but in time for the only one before a month
+    const booked = (nextPlanId: string) => planNotice(plan(), plan({ nextPlanId, nextStartsAt: at(now + 10 * day) }), at(now))!.lines;
+    expect(booked('team_year')).toHaveLength(7);
+    expect(booked('team_month')).toHaveLength(3);
   });
 
   it('talks about how it is paid for when only that changes', () => {
@@ -561,7 +620,9 @@ describe('moving', () => {
     expect(await kept.subscription.stay(org, true)).toMatchObject({ planName: 'Team', next: null });
     expect(kept.notices.stayed).toHaveBeenCalledTimes(1);
     const cancelling = failing('cancel_end_of_cycle', true);
-    await expect(cancelling.subscription.cancel(org, true)).rejects.toBeTruthy();
+    // refused, not unreachable: the screen reads the plan again
+    expect(await refused(cancelling.subscription.cancel(org, true))).toBe(
+      'We’ve taken back your move to Standard, but couldn’t cancel your plan just now. Please try again in a minute.');
     expect(cancelling.notices.stayed).toHaveBeenCalledTimes(1);
     const booking = failing('uncancel', false);
     await expect(booking.subscription.stay(org, true)).rejects.toBeTruthy();
@@ -581,7 +642,7 @@ describe('moving', () => {
     expect(await refused(subscription.start(org, true, 'card:visa:4242', true, 'GB', dates, 'pro_year'))).toContain('isn’t on sale');
   });
 
-  it('starts no plan with fewer channels than are connected, once there are bigger ones', async () => {
+  it('starts no plan with fewer channels than are connected, also once the bigger ones are off sale', async () => {
     const none = { row: { planId: null, status: 'none', planStartedAt: null, paidFrom: null }, channels: 60 };
     const { subscription } = setup([], none);
     const { dates } = (await subscription.overview(org, true)).offers[0].agreement!;
@@ -590,10 +651,10 @@ describe('moving', () => {
     expect(writes()).toEqual([]);
     await subscription.start(org, true, 'card:visa:4242', true, 'GB', dates, 'ultimate_month');
     expect(writes()).toHaveLength(1);
-    // as before while Standard is the only one
     vi.stubEnv('OURS_BIGGER_PLANS', '');
-    const before = setup([], none);
-    await before.subscription.start(org, true, 'card:visa:4242', true, 'GB', dates);
+    expect(await refused(setup([], { ...none, channels: 10 }).subscription.start(org, true, 'card:visa:4242', true, 'GB', dates))).toBe(
+      'Standard includes 5 connected channels and you have 10. Remove 5 first.');
+    await setup([], { ...none, channels: 5 }).subscription.start(org, true, 'card:visa:4242', true, 'GB', dates);
     expect(writes()).toHaveLength(1);
   });
 
@@ -609,7 +670,7 @@ describe('moving', () => {
     await subscription.refund(org, true);
     // one for each invoice to refund, so none is forgotten
     expect(plans.noteReview.mock.calls.map(([, note]) => [note.reference, note.invoiceId, note.amount])).toEqual([
-      [`asked_${org}_${+paidFrom}`, 'in_year', 27800], [`asked_${org}_${+paidFrom}_2`, 'in_up', 9520]]);
+      [`asked_${org}_${+paidFrom}_in_year`, 'in_year', 27800], [`asked_${org}_${+paidFrom}_in_up`, 'in_up', 9520]]);
     expect(notices.refundAsked).toHaveBeenCalledWith(org, at(now), 'GBP', offer('team_year'), 37320);
 
     // the move had been undone and refunded already
@@ -654,6 +715,19 @@ describe('channels while a smaller plan is booked', () => {
     expect(booked.row.billedBy.movingTo).toEqual({ name: 'Standard', channels: 5, on: at(now + 10 * day) });
     expect(autumnPlan(copy({ nextPlanId: 'ultimate_month' }), at(now)).plan.limits.channels).toBe(30);
   });
+
+  it('says how many pages still fit in the smaller plan', async () => {
+    const said = async (used: number, pages: number) => {
+      const service = new PlanService({} as never, {} as never);
+      vi.spyOn(service, 'current').mockResolvedValue(autumnPlan(copy({ nextPlanId: 'standard', nextStartsAt: at(now + 10 * day) }), at(now)) as never);
+      vi.spyOn(service, 'channelsUsed').mockResolvedValue(used);
+      return service.assertCanAddChannel(org, undefined, pages).then(() => 'fits', (e) => e.message.split('using ')[1]);
+    };
+    expect(await said(3, 2)).toBe('fits');
+    expect(await said(3, 3)).toBe('3. Pick up to 2 pages, or keep your current plan on Plan and usage.');
+    expect(await said(4, 3)).toBe('4. Pick one page, or keep your current plan on Plan and usage.');
+    expect(await said(5, 3)).toBe('5. Remove one to connect another, or keep your current plan on Plan and usage.');
+  });
 });
 
 describe('at the channel limit', () => {
@@ -669,6 +743,7 @@ describe('at the channel limit', () => {
       'Remove one to connect another. Team includes 10: you can move to it on Plan and usage once your free trial ends.');
     expect(said('standard', { nextPlanId: 'pro_year', nextStartsAt: at(now + 10 * day) })).toContain(
       'Remove one to connect another, or wait until you move to Pro (30 channels) on 30/12/2026.');
+    expect(said('standard', { status: 'canceling', ending: true })).toMatch(/Remove one to connect another\.$/);
     expect(said('ultimate_year', {}, 100)).toMatch(/Remove one to connect another\.$/);
     vi.stubEnv('OURS_BIGGER_PLANS', '');
     expect(said('standard')).toMatch(/Remove one to connect another\.$/);
