@@ -574,17 +574,18 @@ export class AutumnRepository {
   }
 
   // Sent: the next one is counted from this payment. Not if another plan has
-  // started since the row was read.
+  // started since the row was read, or the payment has moved to another day.
   async markReminded(organizationId: string, payment: Date, reminderFrom: Date | null) {
     await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, reminderFrom }, data: { reminderFrom: payment, reminderAt: null },
+      where: { organizationId, reminderFrom, OR: [{ trialEndsAt: payment }, { periodEnd: payment }] }, data: { reminderFrom: payment, reminderAt: null },
     });
   }
 
   // OURS (2026-12-24): the earlier of a yearly payment's two: the other is next.
   async markEarlyReminded(organizationId: string, payment: Date, reminderFrom: Date | null) {
     await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, reminderFrom }, data: { earlyReminderFor: payment, reminderAt: new Date(+payment - REMINDER_LEAD) },
+      where: { organizationId, reminderFrom, OR: [{ trialEndsAt: payment }, { periodEnd: payment }] },
+      data: { earlyReminderFor: payment, reminderAt: new Date(+payment - REMINDER_LEAD) },
     });
   }
 

@@ -442,6 +442,26 @@ describe('AutumnSubscription changes', () => {
     expect(calls().slice(1, 3).map((c) => c.method)).toEqual(['invoices.void', 'billing.attach']);
   });
 
+  it('saves that the last plan has ended before it charges for another', async () => {
+    const { subscription, customers } = service({ state: 'ready', planId: 'standard', status: 'active' });
+    const none = customer([], { payment_methods: [visa], ...used });
+    request
+      .mockResolvedValueOnce(reply(none))
+      .mockResolvedValueOnce(reply(none))
+      .mockImplementationOnce(async () => {
+        expect(customers.keep.mock.calls.map(([, plan]) => (plan as { status: string }).status)).toEqual(['none']);
+        return reply({ customer_id: org, payment_url: null });
+      })
+      .mockResolvedValue(reply(customer([standard()])));
+    await subscription.start(org, true, 'card:visa:4242', false, 'GB', today);
+    expect(calls().slice(0, 3).map((c) => c.method)).toEqual(['customers.get', 'customers.get', 'billing.attach']);
+
+    // bought in another tab meanwhile: nothing is charged
+    request.mockReset().mockResolvedValueOnce(reply(none)).mockResolvedValue(reply(customer([paid()])));
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({ status: 409 });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
+  });
+
   it('opens no checkout and no card page while new plans are switched off', async () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     const { subscription } = service();
