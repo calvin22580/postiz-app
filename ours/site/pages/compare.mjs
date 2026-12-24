@@ -166,7 +166,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `${tiers[0][3]} once a year (no VAT added)` : 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
@@ -325,7 +325,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
   <section id="kanosena">
     <div class="wrap narrow prose">
       <h2>Where Kanosena fits</h2>
-      <p>Kanosena is a scheduling tool ${allPlans ? 'from' : 'at'} ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
+      <p>Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
       <p>You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
     </div>
   </section>

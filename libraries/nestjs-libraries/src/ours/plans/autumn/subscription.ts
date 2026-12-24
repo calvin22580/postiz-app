@@ -11,7 +11,7 @@ import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
 import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, REFUND_DAYS, refundEnds } from './agreement';
-import { isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
+import { biggerPlansOnSale, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER } from './offers';
 import { carriedTrialOver, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
@@ -119,18 +119,24 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
 // month's isn't. Oldest first.
 const refundable = (
   invoices: AutumnBillingCustomer['invoices'],
-  row: { planId: string | null; planStartedAt: Date | null; periodEnd: Date | null; paidFrom: Date | null }
+  row: { planId: string | null; planStartedAt: Date | null; periodEnd: Date | null; paidFrom: Date | null },
+  refunded: (string | null)[]
 ) => {
   const { interval } = offerOf(row.planId);
   const yearFrom = interval === 'year' && row.periodEnd ? dayjs.utc(row.periodEnd).subtract(1, 'year').subtract(1, 'hour') : null;
   const since = Math.max(+(row.planStartedAt ?? row.paidFrom ?? 0) - 5 * 60_000, +(yearFrom ?? 0));
   const paid = invoices
-    .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
+    .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since && !refunded.includes(i.stripe_id))
     .sort((a, b) => a.created_at - b.created_at);
   return paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
 };
 const sumOf = (invoices: AutumnBillingCustomer['invoices']) => invoices.reduce((sum, i) => sum + Math.round(i.total * 100), 0);
+// what it was when Autumn can't say: a plan they have moved up to since paying
+// wasn't paid for in full, so then it isn't known
+const paidMinor = (row: { planId: string | null; paidPlanId: string | null }) =>
+  (row.paidPlanId ?? row.planId) === row.planId ? offerOf(row.planId).minor : null;
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
+const SEVERAL_METHODS = 'You have more than one saved payment method and none is the default. Please get in touch and we’ll sort it out.';
 const UNSURE = 'We didn’t get a clear answer from billing. Refresh this page in a minute and check your plan before you try again.';
 // as Stripe counts it: whole days of 24 hours
 const trialEnds = (from: Date) => new Date(+from + STANDARD_TRIAL_DAYS * 24 * 60 * 60_000);
@@ -205,8 +211,14 @@ export class AutumnSubscription {
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
           // several saved and none the default: the screen named none, and
           // Autumn might charge one of them
-          if (!method && customer.payment_methods.length) {
-            throw refused('You have more than one saved payment method and none is the default. Please get in touch and we’ll sort it out.');
+          if (!method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
+          // OURS (2026-12-24): after a bigger plan has ended
+          if (biggerPlansOnSale()) {
+            const { channels } = offer.plan.limits;
+            const used = await this.plans.channelsUsed(organizationId);
+            if (used > channels) {
+              throw refused(`${offer.plan.name} includes ${channels} connected channels and you have ${used}. Remove ${used - channels} first, or choose a bigger plan.`);
+            }
           }
           const fingerprint = await this.offeredTrial(organizationId, customer);
           if (!!fingerprint !== trial || (fingerprint && !(await this.repository.claimTrial(organizationId, fingerprint)))) {
@@ -281,16 +293,19 @@ export class AutumnSubscription {
         throw refused('Your plan has changed. Refresh this page to see it.');
       }
       const offer = offerOf(plan?.planId ?? row.planId);
-      const payments = refundable(customer?.invoices ?? [], { ...row, planId: offer.id });
+      const payments = refundable(
+        customer?.invoices ?? [], { ...row, planId: offer.id }, await this.repository.refundedInvoices(organizationId));
       const currency = (payments[0]?.currency || row.currency || DEFAULT_CURRENCY).toUpperCase();
-      const amount = payments.length ? sumOf(payments) : offer.minor;
-      // Support first, once for each first payment: if the rest fails, a person
-      // still refunds it and the owner can ask again.
-      await this.plans.noteReview(AUTUMN_PROVIDER, {
-        orgId: organizationId, externalId: organizationId, kind: 'refund-asked', reference: `asked_${organizationId}_${+paidFrom}`,
-        reason: 'within-14-days', invoiceId: payments[0]?.stripe_id,
-        amount, currency: currency.toLowerCase(), advice: 'refund-in-full',
-      });
+      const amount = payments.length ? sumOf(payments) : paidMinor(row);
+      // Support first, once for each payment to refund (a move up is a second
+      // one): if the rest fails, a person still refunds it and the owner can ask again.
+      for (const [i, payment] of (payments.length ? payments : [undefined]).entries()) {
+        await this.plans.noteReview(AUTUMN_PROVIDER, {
+          orgId: organizationId, externalId: organizationId, kind: 'refund-asked',
+          reference: `asked_${organizationId}_${+paidFrom}${i ? `_${i + 1}` : ''}`, reason: 'within-14-days', invoiceId: payment?.stripe_id,
+          amount: payment ? sumOf([payment]) : amount ?? undefined, currency: currency.toLowerCase(), advice: 'refund-in-full',
+        });
+      }
       if (!(await this.repository.askRefund(organizationId, paidFrom, askedAt))) throw refused(REFUND_ASKED);
       if (plan && !plan.ending) {
         await autumn.stop(organizationId, plan).catch(() => undefined);
@@ -331,7 +346,10 @@ export class AutumnSubscription {
         if ((quote.today === null) !== (shown.today === null) || quote.on !== shown.on || (quote.today ?? 0) > (shown.today ?? 0)) {
           throw refused(PRICE_CHANGED);
         }
-        if (quote.today !== null && (savedMethod(customer)?.key ?? null) !== paysWith) throw refused(CHANGED);
+        const method = savedMethod(customer);
+        if (quote.today !== null && (method?.key ?? null) !== paysWith) throw refused(CHANGED);
+        // as when starting: Autumn might charge one the screen didn't name
+        if (quote.today !== null && !method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
         const reply = await autumn.move(
           organizationId, planId, quote.today === null ? 'later' : 'now', appUrl('/plan?checkout=success')).catch((e) => {
           throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
@@ -352,6 +370,7 @@ export class AutumnSubscription {
       if (!plan.nextPlanId || !plan.planId) throw refused('You haven’t asked to move to another plan.');
       return this.fenced(organizationId, async () => {
         await autumn.cancel(organizationId, plan.planId!, 'uncancel');
+        await this.notices.stayed(organizationId, plan, plan.periodEnd ?? plan.trialEndsAt);
         return undefined;
       });
     });
@@ -365,7 +384,8 @@ export class AutumnSubscription {
     if (from === to) throw refused(`You already have ${to.plan.name}, paid by the ${to.interval}.`);
     if (plan.ending) throw refused('Your plan is set to end. Keep it first, then change it.');
     if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
-    if (plan.nextPlanId) throw refused(`You’ve already asked to move to ${offerOf(plan.nextPlanId).plan.name}. Take that back first.`);
+    const booked = offerOf(plan.nextPlanId);
+    if (plan.nextPlanId) throw refused(`You’ve already asked to move to ${booked.plan.name}, paid by the ${booked.interval}. Take that back first.`);
     const row = await this.repository.find(organizationId);
     if (samePlan(plan, row)?.refundAskedAt) throw refused(REFUND_ASKED);
     if (await this.repository.reversalHold(organizationId)) {
@@ -520,8 +540,8 @@ export class AutumnSubscription {
       view.paysWith = method?.key ?? null;
       view.card = method?.card ?? null;
       const now = view.refundUntil && (await this.repository.find(organizationId));
-      const payments = now ? refundable(customer.invoices, now) : [];
-      view.refundMinor = payments.length ? sumOf(payments) : null;
+      const payments = now ? refundable(customer.invoices, now, await this.repository.refundedInvoices(organizationId)) : [];
+      if (payments.length) view.refundMinor = sumOf(payments);
       view.invoices = customer.invoices
         .filter((i) => i.plan_ids.some(isOurPlan) && i.status !== 'draft')
         .sort((a, b) => b.created_at - a.created_at)
@@ -555,15 +575,15 @@ export class AutumnSubscription {
     };
   }
 
-  // The two dates about a full refund, from the saved row. Not offered on a
+  // The two dates about a full refund, and how much it is, from the saved row. Not offered on a
   // payment that has been refunded or disputed already.
-  private async refundDays(organizationId: string): Promise<Pick<AutumnPlanView, 'refundUntil' | 'refundBy'>> {
+  private async refundDays(organizationId: string): Promise<Pick<AutumnPlanView, 'refundUntil' | 'refundMinor' | 'refundBy'>> {
     const row = await this.repository.find(organizationId);
-    if (!row?.paidFrom || row.status === 'none') return { refundUntil: null, refundBy: null };
-    if (row.refundAskedAt) return { refundUntil: null, refundBy: day(daysAfter(row.refundAskedAt, REFUND_DAYS)) };
+    if (!row?.paidFrom || row.status === 'none') return { refundUntil: null, refundMinor: null, refundBy: null };
+    if (row.refundAskedAt) return { refundUntil: null, refundMinor: null, refundBy: day(daysAfter(row.refundAskedAt, REFUND_DAYS)) };
     const until = refundEnds(row.paidFrom);
     const offered = until >= new Date() && !(await this.repository.reversalHold(organizationId, row.planStartedAt));
-    return { refundUntil: offered ? day(until) : null, refundBy: null };
+    return { refundUntil: offered ? day(until) : null, refundMinor: offered ? paidMinor(row) : null, refundBy: null };
   }
 
   private view(

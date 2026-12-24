@@ -56,7 +56,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
-    askRefund: vi.fn().mockResolvedValue(true),
+    refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
     create: vi.fn().mockResolvedValue(false),

@@ -54,7 +54,7 @@ import {
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
-import { offersOnSale } from './autumn/offers';
+import { biggerPlansOnSale, offersOnSale } from './autumn/offers';
 import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
 import { features, hasFeature } from './autumn/validation';
 
@@ -279,8 +279,8 @@ export const planStatus = (
 
 // The next plan up that allows more of something, for the "move to …" hint.
 export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
-  // OURS (2026-12-24): with Autumn, what its plan screen has on sale
-  (autumnMode() ? offersOnSale().map((offer) => offer.plan).filter((p) => p.key !== current.key) : offersFor(current)).find((p) => p.limits[key] > current.limits[key]);
+  // OURS (2026-12-24): with Autumn, what its plan screen lets them move to
+  (autumnMode() ? (biggerPlansOnSale() && schedulerPlan(current.key) ? offersOnSale().map((offer) => offer.plan) : []) : offersFor(current)).find((p) => p.limits[key] > current.limits[key]);
 
 // OURS (2026-12-17): distinguish the resolved scheduler trial from the
 // ordinary trial without changing its persisted plan key or counters.
@@ -342,13 +342,21 @@ export const fairUseMessage = (
       ? `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}.`
       : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
 
+// OURS (2026-12-24): billedBy: with Autumn (autumn/access.ts), a move made in the
+// free trial waits for its end, and one already booked for its day
 export const channelLimitMessage = (
   plan: PlanDefinition,
   used: number,
-  trialOnly = trialOnlyMode()
+  trialOnly = trialOnlyMode(),
+  billedBy?: AutumnAccess
 ) => {
   const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
-  const ask = next
+  const up = billedBy?.movingUp;
+  const ask = up
+    ? `Remove one to connect another, or wait until you move to ${up.name} (${up.channels} channels)${up.on ? ` on ${formatDay(up.on)}` : ''}.`
+    : next && billedBy?.status === 'trialing'
+    ? `Remove one to connect another. ${next.name} includes ${next.limits.channels}: choose it on Plan and usage, and it starts when your free trial ends.`
+    : next
     ? `Remove one to connect another, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : 'Remove one to connect another.';
   const intro = planPhrase(plan);
@@ -365,10 +373,12 @@ const movingMessage = ({ name, channels, on }: NonNullable<AutumnAccess['movingT
 export const pagesLimitMessage = (
   plan: PlanDefinition,
   used: number,
-  trialOnly = trialOnlyMode()
+  trialOnly = trialOnlyMode(),
+  billedBy?: AutumnAccess
 ) => {
   const left = Math.max(0, plan.limits.channels - used);
-  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
+  // a move that has to wait doesn't help now
+  const next = trialOnly || billedBy?.movingUp || billedBy?.status === 'trialing' ? undefined : biggerPlan(plan, 'channels');
   const ask = next
     ? `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}.`;
@@ -678,12 +688,13 @@ export class PlanService {
     }
     const used = await this.channelsUsed(orgId);
     if (used + newChannels > plan.limits.channels) {
-      const movingTo = (row as { billedBy?: AutumnAccess }).billedBy?.movingTo;
+      const { billedBy } = row as { billedBy?: AutumnAccess };
+      const movingTo = billedBy?.movingTo;
       throw stop(
         movingTo ? movingMessage(movingTo, used)
         : newChannels > 1 && used < plan.limits.channels
-          ? pagesLimitMessage(plan, used)
-          : channelLimitMessage(plan, used)
+          ? pagesLimitMessage(plan, used, undefined, billedBy)
+          : channelLimitMessage(plan, used, undefined, billedBy)
       );
     }
   }

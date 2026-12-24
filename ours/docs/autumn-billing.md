@@ -62,7 +62,7 @@ workspaces from before the move").
 
 ## The local copy
 
-`ours_autumn_customer` holds the plan (`standard` or none), its status
+`ours_autumn_customer` holds the plan (an id from `offers.ts`, or none), a move that is booked (`nextPlanId`, `nextStartsAt`; "The bigger plans"), its status
 (`trialing`, `active`, `past_due`, `canceling` or `none`), whether it is set to
 end (`ending`: an unpaid plan that was cancelled stays `past_due`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
@@ -99,6 +99,8 @@ the daily check or the plan screen), the business is told once:
 | A payment failed | yes | no | failed payment |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
+| They moved to another plan, booked a move or took one back ("The bigger plans") | yes | yes, to the owner: what was paid, what is next and when | receipt, if paid |
+| A plan paid by the year renewed | yes | yes, to the owner: the notice of the new 14 days for a full refund | receipt |
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 Nothing is sent about a business that is closing or closed. A note or email that
@@ -150,9 +152,19 @@ provider has accepted it. So a failure or a restart doesn't lose one while there
 still time before the payment. After that the tries stop, and it is logged once
 Autumn shows the payment was taken. In a rare case (it was accepted but the answer
 didn't come back in time) it goes twice. One that goes
-later than promised is logged too. **If the price ever goes
-up**, the reminder must say what the last payment was and the difference: change
-`paymentReminder` with it.
+later than promised is logged too. When this payment is more than the last full one,
+because they moved to a bigger plan in between, the reminder must say what the last
+one was and the difference: `paidPlanId` holds the plan it was for. **If the price of a
+plan ever goes up**, `paymentReminder` must say the same about that.
+
+A plan paid by the year gets two reminders before **every** payment: one 35 to 28
+days before a renewal (12 to 10 days before the first payment after a free trial)
+and one 8 to 5 days before. The rules ask for two when a plan renews for 12 months
+or more. `earlyReminder` works out the first and `earlyReminderFor` holds the
+payment it has been sent for. A booked move to another plan is reminded about like
+any payment, at the new plan's price: twice when that one is paid by the year. Booked
+too late for a reminder, the email that confirms it takes that reminder's place. So
+from paying by the month to paying by the year it is always the first of the two.
 
 ## Autumn's webhooks
 
@@ -297,6 +309,15 @@ the last step "Confirm withdrawal", from the start of the trial (Directive (EU)
 2023/2673). Check those words against the Directive before `OURS_SELL_IN_EEA` is
 turned on: we couldn't open its text on 23/12/2026.
 
+**Plans paid by the year** have the same 14 days after every yearly payment, the
+first and each renewal (Calvin, 24/12/2026: "Full refund for 14 days, every year").
+After them nothing is refunded: the plan runs to the end of the year. `paidSince`
+moves `paidFrom` on at each renewal, and once more if that renewal's payment failed
+first, to the day it was paid. A move to a bigger plan inside the 14 days is
+a second payment, with a `refund-asked` entry of its own: refund both. An entry
+with no amount means Autumn couldn't be reached and they had moved up since paying:
+refund every invoice paid since the first payment or the renewal.
+
 ### Two plans on one customer
 
 A customer should never have Standard twice, but Autumn doesn't promise it. When a
@@ -324,6 +345,9 @@ says "We couldn’t reach billing" until a person ends one.
 7. Tell the customer what happened, and what was refunded.
 
 ### Ending access by hand
+
+If a move to another plan is booked, take that back first ("Stay on …", or
+uncancel the plan in Autumn's dashboard), or the plan they were moving to is left behind.
 
 End it in Stripe, as below. Checked in the rehearsal on 21/12/2026 with a paid
 test customer: Stripe's **Immediately** with **No refund** took nothing back,
@@ -391,7 +415,9 @@ Standard is scheduling only. Its channels and posts a month are what Autumn
 grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
 1,000,000-post ceiling), and AI work, search data and tracked searches are
 refused as on the scheduler Standard. No other plan is suggested in limit
-messages, because Standard is the only one on sale.
+messages while Standard is the only one on sale. With the bigger plans on sale, a
+message about the channel limit names the next plan up, and says when it would start
+if that isn't today. A plan can't be started with more channels connected than it has.
 
 Each scheduled post (a new post in the calendar, a published post given a new
 date, an approved weekly post) is counted for Autumn. A failed post retried on
@@ -490,6 +516,88 @@ A trial keeps the ending it started with, whatever the plan says later. On
 21/12/2026 a trial with a card, ended early, charged 29 GBP. Trials ending by
 themselves are still to be checked ("The rehearsal").
 
+## The bigger plans
+
+24/12/2026, off until `OURS_BIGGER_PLANS=true`. Calvin's decision: the same plans
+as Postiz, by the month and by the year.
+
+| Plan | Channels | A month | A year, paid once | Autumn ids |
+| --- | --- | --- | --- | --- |
+| Standard | 5 | £29 | £278 | `standard`, `standard_year` |
+| Team | 10 | £39 | £374 | `team_month`, `team_year` |
+| Pro | 30 | £49 | £470 | `pro_month`, `pro_year` |
+| Ultimate | 100 | £99 | £950 | `ultimate_month`, `ultimate_year` |
+
+`offers.ts` is the app's list and `TIERS` in `ours/autumn/catalogue.ts` is what is
+pushed to Autumn; `catalogue.spec.ts` checks they match. A plan differs from
+Standard in its channels (and in team members, once inviting them is ready, which
+no screen promises yet). None has AI features. **Never change an id or a price in
+place** once someone pays it: add a new one.
+
+The setting decides only what is **offered**. A plan somebody already has is
+recognised, limited, reminded about and refunded with the setting off, so turning
+it off stops new sales and moves and nothing else.
+
+### Moving between plans
+
+"Change plan" on the plan screen, for a plan that is running, paid and not set to end.
+`quoteMove` asks Autumn for the price (`billing.preview_attach`) and the screen shows
+it before the button; `move` asks again and refuses if it would now cost more or
+happen on another day.
+
+| The move | When | What is taken |
+| --- | --- | --- |
+| To a bigger plan paid the same way (month to month, year to year) | At once | The difference for the rest of the period, that day, to the card the screen named. The period stays as it is |
+| To a smaller plan, or between monthly and yearly | When the period already paid for ends | Nothing until then, then the new price |
+| Any move in the free trial | When the trial ends | Nothing until then, then the new price. The trial is neither lost nor started again |
+
+- A booked move can be taken back until it happens ("Stay on …"). One move at a
+  time. Cancelling takes a booked move back first (`stop` in `client.ts`), then
+  sets the plan to end.
+- With more channels than the smaller plan has, the move is refused and says how
+  many to remove. Once it is booked, no channel can be connected past the smaller
+  limit (`access.ts`), so nobody ends up over it on the day.
+- The email about a move taken back goes out when "Stay on …" is pressed, not when
+  the plan is next read, because cancelling takes a booked move back on its way.
+- A price Autumn quotes that makes no sense (below nothing, more than the full
+  price, or anything at all for a later move) is refused and logged, never charged.
+- A declined card changes nothing. If the bank wants the owner's approval, Stripe's
+  page opens for it.
+- A move is one agreement, not two: `planStartedAt` stays and `movedAt` is when
+  the new plan began. So a move never gives a second free trial, and a move to a
+  plan paid by the month never gives a second 14 days.
+- **Undoing a move up.** The screen, the email and the terms say: within 14 days,
+  email support, and we put them back on the plan they had and refund what they paid
+  to move. A person does it: refund that invoice in Stripe, then in Autumn move the
+  customer back to the old plan at once with no charge and no credit, and check
+  Plan and usage. The refund adds a `refund` entry, and a `renewal-not-stopped` one
+  that says `period-unknown`: a payment for part of a period doesn't tell us which
+  one, so the plan is left renewing (`reversals.ts`), as it should here. Close both,
+  because the plan can't be changed or refunded while they are open.
+
+### Putting them on sale
+
+In this order, each step with Calvin's yes at the time:
+
+1. Push the plans to Autumn's **live** side (`ours/autumn/README.md`). The preview must
+   add seven plans, change nothing about `standard` and delete nothing.
+2. Terms and website, before the app: `"biggerPlans": true` in `legal.defaults.json`
+   with that day's `lastUpdated`, and `LIVE_PLANS = 'all'` in
+   `ours/site/build-pages.mjs`; run `node ours/site/build-pages.mjs`, commit what
+   changes, deploy kanosena.com. The site shows the plans only once sign-up is open.
+3. `"OURS_BIGGER_PLANS": "true"` in `wrangler.jsonc`, and deploy the app.
+
+To stop selling them, undo step 3, then step 2. Leave them in Autumn.
+
+**Code from before 24/12/2026 doesn't know these plans.** It reads one as no plan,
+emails that Standard has ended and pauses a business that is still paying. So:
+
+- nobody starts or moves to one until the release with this code has finished its
+  change-over and been checked. If step 3 goes out in that same release, sign-up
+  opens only after that check;
+- once anyone has or has booked one, never roll back past it, only forward
+  (`ours/deploy/cloudflare/rollback.md`).
+
 ## Bringing in workspaces from before the move
 
 Step 8. There is no one-off migration: in `autumn` mode, the first time a
@@ -584,7 +692,7 @@ with Autumn's plan added to each business that would go with the account:
   held, and before any of upstream's cancellations, every one with a ready
   Autumn customer is read afresh from Autumn. Then:
   - a plan paid for since the copy was saved refuses;
-  - anything unexplained (another plan, an add-on, a scheduled plan) refuses
+  - anything unexplained (another plan, an add-on, a scheduled plan with none running) refuses
     with "We couldn't check billing";
   - otherwise each trial is set to end with its trial
     (`cancel_end_of_cycle`, never "cancel now"), then read again to be sure.

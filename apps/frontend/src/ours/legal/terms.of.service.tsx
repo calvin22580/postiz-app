@@ -277,12 +277,19 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
               the trial ends, your paid plan starts and we charge your card
               automatically, then every month{facts.biggerPlans && <>{' '}(or every year, if
               you chose to pay by the year)</>}, unless you cancel before the
-              trial ends. We will email you a reminder 8 to 5
-              days before your first payment, and then before a payment about
-              every six months. {facts.biggerPlans && <>If you pay by the year, we will
-              email you two reminders before each payment: one 35 to 28 days before it
-              (12 to 10 days before your first payment, if you start with a free
-              trial), and one 8 to 5 days before it. </>}If your trial started without a card, it
+              trial ends. {facts.biggerPlans
+                ? <>If you pay by the month, we will email you a reminder 8 to 5 days
+                  before your first payment after a free trial, and then before a
+                  payment about every six months. If you pay by the year, we will
+                  email you two reminders before each renewal: one 35 to 28 days
+                  before it, and one 8 to 5 days before it. If you start with a free trial, we
+                  will email you both before your first yearly payment too, the
+                  first of them 12 to 10 days before it. If you ask to move to another
+                  plan with less notice than that, the email that confirms the move
+                  takes the place of any reminder there is no longer time for.</>
+                : <>We will email you a reminder 8 to 5
+                  days before your first payment, and then before a payment about
+                  every six months.</>} If your trial started without a card, it
               ends by itself and we will not charge you.
             </p>
             <p>
@@ -352,7 +359,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 schedule new posts or connect new channels until the plan is
                 paid for again, at the latest from the end of the period that
                 payment covered. We will still try to publish posts you have
-                already scheduled, unless you cancel them.
+                already scheduled, unless you cancel them.{facts.biggerPlans && <>{' '}This does
+                not apply when we refund only what you paid to move to a bigger
+                plan.</>}
               </li>
               <li>
                 After those 14 days, cancelling stops future payments but does

@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { AutumnMove, AutumnOffer, AutumnPlan, useMoveQuote } from './plans.hooks';
 import { Button, Card, formatDate, money, Notice } from './plan.ui';
 
+const PAID = { month: 'monthly', year: 'yearly' } as const;
 const INTERVALS = [['month', 'Pay monthly'], ['year', 'Pay yearly']] as const;
 
 export const OfferPicker: FC<{
@@ -16,7 +17,9 @@ export const OfferPicker: FC<{
   value: string | null;
   onChange: (id: string | null) => void;
   label: string;
-}> = ({ data, offers, value, onChange, label }) => {
+  // opened by a button that has gone, so the focus moves here
+  focus?: boolean;
+}> = ({ data, offers, value, onChange, label, focus }) => {
   const chosen = offers.find(({ id }) => id === value);
   const [interval, setInterval] = useState<'month' | 'year'>(chosen?.interval ?? data.interval);
   const group = useId();
@@ -33,13 +36,14 @@ export const OfferPicker: FC<{
             key={paid}
             type="button"
             aria-pressed={interval === paid}
+            autoFocus={focus && interval === paid}
             data-testid={`plan-pay-${paid}`}
             onClick={() => {
               setInterval(paid);
               if (chosen && chosen.interval !== paid) onChange(other(chosen, paid)?.id ?? null);
             }}
             className={clsx(
-              'h-[36px] rounded-[10px] border px-[14px] text-[14px]',
+              'h-[36px] rounded-[10px] border px-[14px] text-[14px] focus-visible:ring-2 focus-visible:ring-btnPrimary',
               interval === paid ? 'border-btnPrimary font-[600]' : 'border-newBorder text-textItemBlur'
             )}
           >
@@ -96,13 +100,13 @@ export const BookedMove: FC<{
   <Notice testId="plan-next">
     <div className="flex flex-wrap items-center justify-between gap-[12px]">
       <span>
-        You’re moving to {next.name}{next.on ? ` on ${formatDate(next.on)}` : ' when this period ends'}.{' '}
+        {next.name === data.planName ? `You’re changing to paying for ${next.name} by the ${next.interval}` : `You’re moving to ${next.name}`}{next.on ? ` on ${formatDate(next.on)}` : ' when this period ends'}.{' '}
         {money(next.minor, data.price.currency, data.pricing.locale)}{data.pricing.vatRegistered ? ' + VAT' : ''} is charged then, and every {next.interval} after that until you cancel.
         {data.channels !== null && next.channels < data.channels && ` Until then you can’t connect more than ${next.channels} channels.`}
       </span>
       {onStay && (
         <Button disabled={busy} onClick={onStay} testId="plan-stay">
-          {staying ? 'Saving…' : `Stay on ${data.planName}`}
+          {staying ? 'Saving…' : next.name === data.planName ? `Keep paying ${PAID[data.interval]}` : `Stay on ${data.planName}`}
         </Button>
       )}
     </div>
@@ -120,9 +124,12 @@ export const ChangePlan: FC<{
   onMove: (body: object) => Promise<boolean>;
 }> = ({ data, pays, busy, moving, message, onMove }) => {
   const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const offers = data.offers.filter(({ id }) => id !== data.planId);
   const to = offers.find(({ id }) => id === picked);
+  // only how it is paid for changes
+  const same = to?.name === data.planName;
   const { data: move, error, isValidating, mutate } = useMoveQuote(data.organizationId, to?.id ?? null);
   // refused, perhaps because the price had changed: ask what it is now
   useEffect(() => {
@@ -142,20 +149,20 @@ export const ChangePlan: FC<{
       <div className="flex flex-wrap items-center justify-between gap-[12px]">
         <div className="flex flex-col gap-[2px]">
           <h2 className="text-[17px] font-[600]">Change plan</h2>
-          <p className="text-[14px] text-textItemBlur">Connect more channels or fewer, or pay by the year. We show you the cost first.</p>
+          <p className="text-[14px] text-textItemBlur">Connect more channels or fewer, or pay by the {data.interval === 'year' ? 'month' : 'year'}. We show you the cost first.</p>
         </div>
         {!open && (
-          <Button disabled={busy} onClick={() => setOpen(true)} testId="plan-change-open">
+          <Button disabled={busy} onClick={() => setOpen(true)} focus={closed} testId="plan-change-open">
             See the plans
           </Button>
         )}
       </div>
       {open && (
         <>
-          <OfferPicker data={data} offers={offers} value={to?.id ?? null} onChange={setPicked} label="Move to" />
+          <OfferPicker data={data} offers={offers} value={to?.id ?? null} onChange={setPicked} label="Move to" focus />
           {to && (
             <section className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder p-[16px] text-[14px] leading-[1.6]" aria-live="polite" data-testid="plan-move">
-              <h3 className="text-[15px] font-[600]">Before you move to {to.name}</h3>
+              <h3 className="text-[15px] font-[600]">{same ? `Before you change to paying ${PAID[to.interval]}` : `Before you move to ${to.name}`}</h3>
               {error ? (
                 <p data-testid="plan-move-refused">{error.message}</p>
               ) : !move ? (
@@ -174,10 +181,10 @@ export const ChangePlan: FC<{
                   ? 'Saving…'
                   : taken
                     ? `Move to ${to.name} and pay ${taken} today${pays ? ` with ${pays}` : ''}`
-                    : `Move to ${to.name}${move.on ? ` on ${formatDate(move.on)}` : ''}`}
+                    : `${same ? `Pay for ${to.name} ${PAID[to.interval]}` : `Move to ${to.name}`}${move.on ? ` ${same ? 'from' : 'on'} ${formatDate(move.on)}` : ''}`}
               </Button>
             )}
-            <Button disabled={busy} onClick={() => { setOpen(false); setPicked(null); }} testId="plan-change-close">
+            <Button disabled={busy} onClick={() => { setOpen(false); setPicked(null); setClosed(true); }} testId="plan-change-close">
               Not now
             </Button>
           </div>

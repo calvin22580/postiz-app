@@ -113,7 +113,7 @@ const FROM = ALL_PLANS ? 'from ' : '';
 const TRIAL_SHORT =
   `14-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
 const TRIAL_EXPIRY =
-  `When your trial ends, we charge your card ${ALL_PLANS ? 'for the plan you chose' : PRICE} automatically, then every month ${ALL_PLANS ? 'or year ' : ''}until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
+  `When your trial ends, we ${ALL_PLANS ? 'automatically charge your card for the plan you chose' : `charge your card ${PRICE} automatically`}, then every month ${ALL_PLANS ? 'or year ' : ''}until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const access = OPEN ? {
   nav: 'Price',
   footer: 'Price and trial',

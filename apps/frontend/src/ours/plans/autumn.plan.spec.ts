@@ -109,7 +109,7 @@ describe('Autumn plan screen', () => {
   });
 
   it('offers a full refund in its 14 days instead of a plain cancel, and says when the money comes back', async () => {
-    const paid = { status: 'active', trialEndsAt: null, periodEnd: '2027-02-03', refundUntil: '2027-01-17' } as const;
+    const paid = { status: 'active', trialEndsAt: null, periodEnd: '2027-02-03', refundUntil: '2027-01-17', refundMinor: 2900 } as const;
     request.mockResolvedValueOnce(reply(plan(paid)));
     confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     mount();
@@ -433,6 +433,144 @@ describe('Autumn plan screen', () => {
     mount();
     expect(await screen.findByTestId('plan-stale')).toBeTruthy();
     expect(screen.queryByTestId('plan-start')).toBeNull();
+  });
+
+  // OURS (2026-12-24): the bigger plans and paying by the year
+  const words = (line: string) => ({ dates: '20/12/2026', key: [line], full: [] });
+  const offers = ([
+    ['standard', 'Standard', 'month', 2900, 5], ['standard_year', 'Standard', 'year', 27800, 5],
+    ['pro_month', 'Pro', 'month', 4900, 30], ['pro_year', 'Pro', 'year', 47000, 30],
+  ] as const).map(([id, name, interval, minor, channels]) => ({ id, name, interval, minor, channels, agreement: words(`${id} terms`) }));
+  const paying = { status: 'active', trialEndsAt: null, periodEnd: '2027-01-10', paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' }, offers } as const;
+  const quote = (more: object = {}) => ({
+    organizationId: 'a', plan: 'pro_month', today: 1334, currency: 'GBP', on: '2027-01-10', lines: ['We take £13.34 today.'], ...more });
+
+  it('lets a new business choose a plan and how to pay, and starts the one it read about', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 14, offers })));
+    mount();
+    expect(text(await screen.findByTestId('plan-start'))).toBe('Start free trial, then pay £29 a month');
+    fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+    expect(text(screen.getByTestId('plan-agreement'))).toContain('pro_month terms');
+    // the same plan, paid by the year
+    fireEvent.click(screen.getByTestId('plan-pay-year'));
+    expect(text(screen.getByTestId('plan-offer-pro_year'))).toBe('Pro£470 a yearUp to 30 connected channels. £118 less than 12 monthly payments');
+    expect(text(screen.getByTestId('plan-agreement'))).toContain('pro_year terms');
+    expect(text(screen.getByTestId('plan-current'))).toContain('£470 a year');
+    expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £470 a year');
+    request.mockResolvedValueOnce(reply(plan({ ...none, redirect: 'https://checkout.stripe.com/s/1' })));
+    fireEvent.click(screen.getByTestId('plan-start'));
+    await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
+    expect(JSON.parse(request.mock.lastCall![1].body)).toEqual({ paysWith: null, trial: true, country: 'GB', dates: '20/12/2026', plan: 'pro_year' });
+  });
+
+  it('offers no other plan while Standard is the only one on sale, or while the plan is ending or unpaid', async () => {
+    for (const other of [{ offers: [] }, { status: 'canceling' }, { status: 'past_due' }, { salesOpen: false }, { canManage: false }, { current: false }, { refundBy: '2027-01-03' }] as const) {
+      request.mockResolvedValueOnce(reply(plan({ ...paying, ...other, ending: 'status' in other && other.status === 'canceling' })));
+      mount();
+      await screen.findByTestId('plan-current');
+      expect(screen.queryByTestId('plan-change'), JSON.stringify(other)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('says what a move costs before the button, and sends back what it showed', async () => {
+    request.mockResolvedValueOnce(reply(plan(paying)));
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-change-open'));
+    expect(screen.queryByTestId('plan-offer-standard')).toBeNull();
+    expect(screen.queryByTestId('plan-move-confirm')).toBeNull();
+    request.mockResolvedValueOnce(reply(quote()));
+    fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+    const button = await screen.findByTestId('plan-move-confirm');
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/move/quote', { method: 'POST', body: '{"plan":"pro_month"}' });
+    expect(text(screen.getByTestId('plan-move'))).toBe('Before you move to ProWe take £13.34 today.');
+    expect(text(button)).toBe('Move to Pro and pay £13.34 today with your Visa ending 4242');
+    request.mockResolvedValueOnce(reply(plan({ ...paying, planId: 'pro_month', planName: 'Pro', channels: 30, price: { minor: 4900, currency: 'GBP' } })));
+    fireEvent.click(button);
+    await waitFor(() => expect(text(screen.getByTestId('plan-current-name'))).toBe('Pro'));
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/move', {
+      method: 'POST', body: '{"plan":"pro_month","paysWith":"card:visa:4242","today":1334,"on":"2027-01-10"}' });
+    // closed again, with nothing chosen
+    expect(screen.queryByTestId('plan-offers')).toBeNull();
+  });
+
+  it('shows why a move is refused, and gives no button for it', async () => {
+    request.mockResolvedValueOnce(reply(plan(paying)));
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-change-open'));
+    request.mockResolvedValueOnce(reply({ message: 'Remove 2 first, then change your plan.' }, 409));
+    fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+    expect(text(await screen.findByTestId('plan-move-refused'))).toBe('Remove 2 first, then change your plan.');
+    expect(screen.queryByTestId('plan-move-confirm')).toBeNull();
+  });
+
+  it('shows a move that is booked, with its own price, and lets them stay', async () => {
+    const next = { id: 'pro_year', name: 'Pro', minor: 47000, interval: 'year', channels: 30, on: '2027-01-10' } as const;
+    request.mockResolvedValueOnce(reply(plan({ ...paying, next })));
+    mount();
+    expect(text(await screen.findByTestId('plan-next'))).toBe(
+      'You’re moving to Pro on 10/01/2027. £470 is charged then, and every year after that until you cancel.Stay on Standard');
+    // not "Renews on … at £29", and no second move
+    expect(screen.queryByTestId('plan-renews')).toBeNull();
+    expect(screen.queryByTestId('plan-change')).toBeNull();
+    request.mockResolvedValueOnce(reply(plan(paying)));
+    fireEvent.click(screen.getByTestId('plan-stay'));
+    expect(await screen.findByTestId('plan-renews')).toBeTruthy();
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/stay', { method: 'POST' });
+    cleanup();
+    // a smaller plan's channels count from now on, and the trial says the new price
+    request.mockResolvedValueOnce(reply(plan({ planId: 'pro_month', planName: 'Pro', channels: 30, offers: [...offers], next: { ...next, id: 'standard', name: 'Standard', minor: 2900, interval: 'month', channels: 5 } })));
+    mount();
+    expect(text(await screen.findByTestId('plan-next'))).toContain('£29 is charged then, and every month after that until you cancel. Until then you can’t connect more than 5 channels.');
+    expect(text(screen.getByTestId('plan-trial'))).toContain('Then you move to Standard at £29 a month');
+  });
+
+  it('names everything they get back when they have paid more than once', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...paying, planId: 'pro_month', planName: 'Pro', price: { minor: 4900, currency: 'GBP' }, refundUntil: '2027-01-17', refundMinor: 4234 })));
+    confirm.mockResolvedValueOnce(false);
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-refund-cancel'));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0][0]).toContain('we refund the £42.34 you’ve paid in full within 14 days.');
+    cleanup();
+    // not known just now
+    request.mockResolvedValueOnce(reply(plan({ ...paying, refundUntil: '2027-01-17', refundMinor: null })));
+    confirm.mockResolvedValueOnce(false);
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-refund-cancel'));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+    expect(confirm.mock.calls[1][0]).toContain('we refund what you’ve paid in full within 14 days.');
+  });
+
+  it('talks about how it is paid for when only that changes', async () => {
+    request.mockResolvedValueOnce(reply(plan({ ...paying, planId: 'standard', planName: 'Standard' })));
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-change-open'));
+    // the button is gone, so the focus is in the choices
+    expect(document.activeElement).toBe(screen.getByTestId('plan-pay-month'));
+    fireEvent.click(screen.getByTestId('plan-pay-year'));
+    request.mockResolvedValueOnce(reply(quote({ plan: 'standard_year', today: null, lines: ['Nothing is taken today.'] })));
+    fireEvent.click(screen.getByTestId('plan-offer-standard_year'));
+    expect(text(await screen.findByTestId('plan-move-confirm'))).toBe('Pay for Standard yearly from 10/01/2027');
+    expect(text(screen.getByTestId('plan-move'))).toContain('Before you change to paying yearly');
+    fireEvent.click(screen.getByTestId('plan-change-close'));
+    expect(document.activeElement).toBe(screen.getByTestId('plan-change-open'));
+    cleanup();
+    const next = { id: 'standard_year', name: 'Standard', minor: 27800, interval: 'year', channels: 5, on: '2027-01-10' } as const;
+    request.mockResolvedValueOnce(reply(plan({ ...paying, planName: 'Standard', next })));
+    mount();
+    expect(text(await screen.findByTestId('plan-next'))).toBe(
+      'You’re changing to paying for Standard by the year on 10/01/2027. £278 is charged then, and every year after that until you cancel.Keep paying monthly');
+  });
+
+  it('still reads a plan from a server that isn’t on this version yet', async () => {
+    const { offers: _o, interval: _i, next: _n, planName: _p, refundMinor: _r, ...older } = plan({ ...paying, refundUntil: '2027-01-17' });
+    request.mockResolvedValueOnce(reply(older));
+    confirm.mockResolvedValueOnce(false);
+    mount();
+    expect(text(await screen.findByTestId('plan-current-name'))).toBe('Standard');
+    fireEvent.click(screen.getByTestId('plan-refund-cancel'));
+    await waitFor(() => expect(confirm.mock.calls[0][0]).toContain('your £29 payment'));
   });
 
   it('refuses another business’s plan', async () => {

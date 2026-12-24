@@ -517,7 +517,10 @@ describe('launch wording', () => {
     expect(off).not.toMatch(/by the year|or year|Changing your plan/);
     const on = terms('true');
     expect(on).toContain('every month (or every year, if you chose to pay by the year), unless you cancel');
-    expect(on).toContain('one 35 to 28 days before it (12 to 10 days before your first payment, if you start with a free trial), and one 8 to 5 days before it. If your trial');
+    expect(on).toContain('If you pay by the year, we will email you two reminders before each renewal: one 35 to 28 days before it, and one 8 to 5 days before it. If you start with a free trial, we will email you both');
+    expect(on).toContain('the first of them 12 to 10 days before it. If you ask to move to another plan with less notice than that, the email that confirms the move takes the place of any reminder there is no longer time for. If your trial');
+    expect(off).toContain('unless you cancel before the trial ends. We will email you a reminder 8 to 5 days before your first payment, and then before a payment about every six months. If your trial');
+    expect(on).toContain('already scheduled, unless you cancel them. This does not apply when we refund only what you paid to move to a bigger plan.');
     expect(on).toContain('Your plan renews automatically each month or each year until you cancel it.');
     expect(on).toContain('from your first yearly payment, and from each renewal.');
     expect(on).toContain('not refund the month or year you are in');

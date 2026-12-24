@@ -23,6 +23,8 @@ export type AutumnAccess = {
   // OURS (2026-12-24): the smaller plan they have asked to move to, and when.
   // Until then no more channels than it includes can be connected.
   movingTo?: { name: string; channels: number; on: Date | null };
+  // the bigger one they have asked to move to, which they don't have yet
+  movingUp?: { name: string; channels: number; on: Date | null };
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -73,8 +75,10 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const { plan: sold } = offerOf(copy.planId);
   const channels = autumnGranted(balances, features.channels, sold.limits.channels);
   const next = findOffer(copy.nextPlanId)?.plan;
-  const movingTo = next && next.limits.channels < channels && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
-  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }) };
+  const move = next && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
+  const movingTo = move && move.channels < channels && move;
+  const movingUp = move && move.channels > channels && move;
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
   const plan: PlanDefinition = {
     ...sold,
     limits: {
