@@ -1144,6 +1144,7 @@ describe("upstream's password reset and activation resend", () => {
     await expect(inactive.resend()).resolves.toEqual({ success: true });
     expect(inactive.sendEmail).toHaveBeenCalledTimes(1);
     expect(inactive.sendEmail.mock.calls[0][1]).toBe('Activate your account');
+    expect(inactive.sendEmail.mock.calls[0][2]).toMatch(/<a href="[^"]+\/auth\/activate\/[^"]+">Activate your account<\/a>/); // QA R24-014: not "here"
     expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
   });
 
@@ -1173,7 +1174,7 @@ describe("upstream's password reset and activation resend", () => {
       const [to, subject, html] = owner.sendEmail.mock.calls[0] as unknown as string[];
       expect(to === owner.email).toBe(true);
       expect(subject).toBe('Reset your password');
-      expect(html).toContain(`${origin}/auth/forgot/reset-token`);
+      expect(html).toContain(`${origin}/auth/forgot/reset-token">Reset your password</a>`); // QA R24-014: not "here"
     }
 
     // A failed email or lookup looks the same too.

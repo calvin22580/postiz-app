@@ -107,7 +107,7 @@ export class AuthService {
         await this._emailService.sendEmailSync(
           body.email,
           'Activate your account',
-          `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">here</a> to activate your account`
+          `<a href="${process.env.FRONTEND_URL}/auth/activate/${obj.jwt}">Activate your account</a>` // OURS (2026-12-24): the link says what it does, not "here" (QA R24-014)
         );
         return obj;
       }
@@ -348,7 +348,7 @@ export class AuthService {
     await this._emailService.sendEmailSync(
       user.email,
       'Reset your password',
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`
+      `You have requested to reset your password. <br /><a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">Reset your password</a><br />The link will expire in 20 minutes` // OURS (2026-12-24): the link says what it does, not "here" (QA R24-014)
     );
   }
 
@@ -506,7 +506,7 @@ export class AuthService {
     await this._emailService.sendEmailSync(
       user.email,
       'Activate your account',
-      `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`,
+      `<a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">Activate your account</a>`, // OURS (2026-12-24): the link says what it does, not "here" (QA R24-014)
       undefined, privateActivation // OURS (2026-12-12): suppress raw delivery logs
     );
 
