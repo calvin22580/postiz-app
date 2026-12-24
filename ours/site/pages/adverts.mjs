@@ -81,7 +81,10 @@ export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry,
       </div>
       ${steps(esc, advert.steps)}
       <figure class="app-shot">
-        <img src="/screens/create-post.webp" width="1800" height="925" alt="Create Post in Kanosena, with Facebook and Instagram ticked, the words, a photo, a preview and the Schedule button">
+        <picture>
+          <source media="(max-width:700px)" srcset="/screens/create-post-phone.webp" width="1170" height="900">
+          <img src="/screens/create-post.webp" width="1800" height="925" alt="Create Post in Kanosena, with Facebook and Instagram chosen, the words, a photo and the day and time">
+        </picture>
         <figcaption class="cap">The real Kanosena, with a made-up café.</figcaption>
       </figure>
     </div>
