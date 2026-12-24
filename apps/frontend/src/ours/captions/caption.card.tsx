@@ -19,7 +19,7 @@ import {
   CHANGED_SINCE_SEEN_RELOAD,
   CHANGED_WHILE_EDITING,
   CHANGED_WHILE_EDITING_RELOAD,
-  isCaptionWeekResponse,
+  captionsIn,
   isChangedSinceSeen,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -217,7 +217,8 @@ export const CaptionCard: FC<{
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');
-  const profileFacts = caption.facts.filter((f) => f.field !== 'seasonal');
+  // and so is what the owner told us for a campaign, which its screen shows
+  const profileFacts = caption.facts.filter((f) => f.field !== 'seasonal' && f.field !== 'campaign');
   // editing and rewriting only exist while the post waits: if it is approved
   // (for example by "Approve all") or rejected meanwhile, the panels close
   const mode: Mode = caption.status === 'PENDING_APPROVAL' ? chosenMode : 'view';
@@ -372,9 +373,9 @@ export const CaptionCard: FC<{
   // returns, or as shown once reloaded. null: it couldn't be loaded.
   const reloadPost = async (): Promise<Caption | null> => {
     try {
-      const result = await onChanged();
-      if (!isCaptionWeekResponse(result)) return latestCaption.current;
-      return result.week?.captions.find((c) => c.id === caption.id) ?? null;
+      const captions = captionsIn(await onChanged());
+      if (!captions) return latestCaption.current;
+      return captions.find((c) => c.id === caption.id) ?? null;
     } catch {
       return null;
     }

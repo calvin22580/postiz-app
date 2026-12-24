@@ -89,6 +89,7 @@ import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/pe
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { CAMPAIGN_FIELD } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
@@ -210,6 +211,10 @@ const storedFact = (f: CaptionFact) => ({
   ...(f.source ? { source: f.source } : {}),
 });
 
+// What the owner told us about the campaign a post belongs to, if any
+const campaignFacts = (facts: unknown) =>
+  ((facts || []) as { field: string; value: string }[]).filter((f) => f.field === CAMPAIGN_FIELD);
+
 // Content engine E1: which post a signal is about.
 const signalTarget = (d: Pick<StoredCaptionDraft, 'id' | 'weekId' | 'platform' | 'theme'>) => ({
   draftId: d.id,
@@ -279,6 +284,12 @@ export class CaptionService {
         }
       }
     }
+    return { week: await this.show(orgId, week), nextWeekStart: nextWeek };
+  }
+
+  // A week and its posts, as the screen shows them. A campaign's posts are
+  // drafts too, so its screen gets them from here, with the same versions.
+  async show(orgId: string, week: StoredCaptionWeek) {
     const drafts =
       week.status === OursCaptionWeekStatus.READY
         ? await this._captionRepository.getDrafts(orgId, week.id)
@@ -294,10 +305,7 @@ export class CaptionService {
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
-      nextWeekStart: nextWeek,
-    };
+    return this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts));
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -937,6 +945,11 @@ export class CaptionService {
   ) {
     if (captionBudgetOn()) throw new HttpException('Rewrites are unavailable for this week.', 400);
     const draft = await this.waitingDraft(orgId, draftId);
+    // A campaign's post: a new version from the profile alone would lose what
+    // is being promoted, and its last day.
+    if (campaignFacts(draft.facts).length) {
+      throw new HttpException('A campaign’s posts can’t be written again yet. You can edit this one yourself.', 400);
+    }
     const { profile } = await this._businessProfileService.getProfile(orgId);
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Your business profile is being updated. Try again when it is ready.', 400);
@@ -1383,7 +1396,7 @@ export class CaptionService {
           d.editedAt && fields
             ? unsupportedDetails(
                 withoutCitedDates(d.text, ((d.facts || []) as unknown as CaptionFact[]).filter(isSeasonalFact)),
-                profileFacts
+                [...profileFacts, ...campaignFacts(d.facts)]
               )
             : [],
         graphic: {

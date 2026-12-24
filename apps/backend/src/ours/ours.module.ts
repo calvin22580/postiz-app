@@ -55,6 +55,9 @@ import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
 import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
+import { CampaignsController } from '@gitroom/backend/ours/campaigns.controller';
+import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.service';
+import { CampaignRepository } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
@@ -93,6 +96,7 @@ const authenticatedController = [
   PlanController,
   PerformanceController,
   BlogPostsController,
+  CampaignsController,
   SearchController,
   ConnectorController,
   FirstWeekController,
@@ -161,6 +165,8 @@ const publicController = [
     BrandMemoryRepository,
     BlogPostService,
     BlogPostRepository,
+    CampaignService,
+    CampaignRepository,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)

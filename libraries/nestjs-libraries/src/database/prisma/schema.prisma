@@ -3082,3 +3082,40 @@ model OursPostSend {
   @@index([organizationId, rootId])
   @@map("ours_post_send")
 }
+
+// OURS (2026-12-24): "Promote something". One offer, event, new thing or
+// quiet spell the owner told us about, and everything written for it. The
+// posts are OursCaptionDraft rows whose weekId is this campaign's id, so they
+// are approved and scheduled like a week's; the rest (adverts, email, signs)
+// is copied by the owner. Off unless OURS_CAMPAIGNS=true. Erased with the
+// organisation.
+enum OursCampaignStatus {
+  WRITING
+  READY
+  FAILED
+}
+
+model OursCampaign {
+  id             String             @id @default(uuid())
+  organizationId String
+  status         OursCampaignStatus @default(WRITING)
+  // the organisation's id while the campaign is being written, otherwise
+  // null: the unique key lets only one be written at a time
+  openKey        String?            @unique
+  // what the owner told us (CampaignBrief in ours/campaigns/campaign.plan.ts)
+  brief          Json
+  // the adverts, email and signs (CampaignPieces in campaign.checks.ts)
+  pieces         Json?
+  timezone       String
+  // anthropic | demo
+  writer         String?
+  // posts left out because they broke a rule
+  droppedCount   Int                @default(0)
+  errorMessage   String?
+  startedAt      DateTime           @default(now())
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId, startedAt])
+  @@map("ours_campaign")
+}
