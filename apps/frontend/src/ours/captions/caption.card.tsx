@@ -73,7 +73,7 @@ export const SecondaryButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'min-h-[38px] py-[6px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',
+      'min-h-[38px] py-[6px] px-[16px] rounded-[10px] border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',
       disabled && 'opacity-60'
     )}
   >
@@ -95,7 +95,7 @@ export const PrimarySmallButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'min-h-[38px] py-[6px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600] [overflow-wrap:anywhere]',
+      'min-h-[38px] py-[6px] px-[18px] rounded-[10px] bg-btnPrimary text-white text-[14px] font-[600] [overflow-wrap:anywhere]',
       disabled && 'opacity-60'
     )}
   >
@@ -360,7 +360,7 @@ export const CaptionCard: FC<{
         data-testid="caption-copy"
         onClick={copyText}
         disabled={!!busy}
-        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
+        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-[10px] bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
       >
         Copy text
       </button>

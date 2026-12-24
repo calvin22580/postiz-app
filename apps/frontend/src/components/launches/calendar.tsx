@@ -82,6 +82,7 @@ import { withFailedReason } from '@gitroom/frontend/ours/calendar/failed.post.no
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
+import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 // Extend dayjs with necessary plugins
@@ -614,6 +615,7 @@ export const WeekView = () => {
             </Fragment>
           ))}
           <WeekNowLine days={localizedDays.map((day) => day.date)} />
+          <WeekMorning />{/* OURS (2026-12-24): opens on the morning, not midnight */}
         </div>
       </div>
     </div>
@@ -1124,6 +1126,7 @@ export const CalendarColumn: FC<{
                   post={post}
                   integrations={integrations}
                   deletePost={deletePost(post)}
+                  showTime={display !== 'day'} // OURS (2026-12-24): Week and Month cards say when the post goes out
                 />
               </div>
             </div>
@@ -1314,6 +1317,7 @@ export const CalendarItem: FC<{
       title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
+        `k-card k-card-${display}`, // OURS (2026-12-24): dressed in ours/brand/app.look.ts
         'relative',
         state === 'ERROR' && 'rounded-[10px] ring-2 ring-red-500',
         state === 'PUBLISHED' && 'rounded-[10px] ring-2 ring-green-500'
