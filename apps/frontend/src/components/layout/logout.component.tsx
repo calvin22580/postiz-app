@@ -7,6 +7,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { setCookie } from '@gitroom/frontend/components/layout/layout.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable logout
+import { signOutOf, signOutQuestion } from '@gitroom/frontend/ours/sign-in/sign.out.question'; // OURS (2026-12-24): sign out, in the words of Sign In
 export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
   const fetch = useFetch();
   const { isGeneral, isSecured } = useVariables();
@@ -14,13 +15,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
 
   const logout = useCallback(async () => {
     if (
-      await deleteDialog(
-        t(
-          'are_you_sure_you_want_to_logout',
-          'Are you sure you want to logout?'
-        ),
-        t('yes_logout', 'Yes logout')
-      )
+      await deleteDialog(...signOutQuestion(t)) // OURS (2026-12-24): "Sign out?" with "Sign out" and "Stay signed in" (QA R24-010)
     ) {
       if (!isSecured) {
         setCookie('auth', '', -10);
@@ -34,7 +29,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
   }, []);
   return (
     <>
-      <div className="cursor-pointer" onClick={logout} {...keyboardButton({ label: isIcon ? t('logout', 'Log out') : undefined })} /* OURS (2026-12-21): reachable with Tab */>
+      <div className="cursor-pointer" onClick={logout} {...keyboardButton({ label: isIcon ? t('ours_sign_out_confirm', 'Sign out') : undefined })} /* OURS (2026-12-21): reachable with Tab */>
         {isIcon ? (
           <svg
             width="24"
@@ -44,7 +39,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
             xmlns="http://www.w3.org/2000/svg"
             data-tooltip-id="tooltip"
             data-tooltip-content={`
-            ${t('logout_from', 'Logout from')}${' '}
+            ${signOutOf(t)}${' '}
             ${isGeneral ? ' Postiz' : ' Gitroom'}
             `}
           >
@@ -55,7 +50,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
           </svg>
         ) : (
           <span className="text-red-400">
-            {t('logout_from', 'Logout from')}
+            {signOutOf(t)}{/* OURS (2026-12-24): the verb of Sign In */}
             {isGeneral ? ' Postiz' : ' Gitroom'}
           </span>
         )}

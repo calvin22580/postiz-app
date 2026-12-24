@@ -9,10 +9,11 @@ import { keyboardButton } from './keyboard.choice';
 
 const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn(), closeCurrent: vi.fn() }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => modals }));
-const confirm = vi.hoisted(() => ({ answer: false, asked: 0 }));
+const confirm = vi.hoisted(() => ({ answer: false, asked: 0, args: [] as unknown[] }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({
-  deleteDialog: async () => {
+  deleteDialog: async (...args: unknown[]) => {
     confirm.asked++;
+    confirm.args = args;
     return confirm.answer;
   },
 }));
@@ -307,10 +308,12 @@ describe('Repeat Post (R04-006)', () => {
 describe('Settings (R04-004)', () => {
   it('reaches Log out from the keyboard and still asks first', async () => {
     render(h(LogoutComponent));
-    const logout = screen.getByRole('button', { name: /Logout from/ });
+    const logout = screen.getByRole('button', { name: /Sign out of/ });
     expect(logout.tabIndex).toBe(0);
     await act(async () => { fireEvent.keyDown(logout, { key: 'Enter' }); });
     expect(confirm.asked).toBe(1);
+    // QA R24-010: not "Yes logout" and "No, cancel!"
+    expect(confirm.args).toEqual(['You can sign in again at any time.', 'Sign out', 'Sign out?', 'Stay signed in']);
   });
 
   // QA R21-006: an owner who logs out lands on sign-in, not sign-up
@@ -320,7 +323,7 @@ describe('Settings (R04-004)', () => {
     confirm.answer = true;
     try {
       render(h(LogoutComponent));
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Logout from/ })); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Sign out of/ })); });
       await vi.waitFor(() => expect(location.href).toBe('/auth/login'));
     } finally {
       confirm.answer = false;
@@ -330,7 +333,7 @@ describe('Settings (R04-004)', () => {
 
   it('names the icon version', () => {
     render(h(LogoutComponent, { isIcon: true }));
-    expect(screen.getByRole('button', { name: 'Log out' }).tabIndex).toBe(0);
+    expect(screen.getByRole('button', { name: 'Sign out' }).tabIndex).toBe(0);
   });
 });
 
