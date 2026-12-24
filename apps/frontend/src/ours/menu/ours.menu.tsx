@@ -3,6 +3,7 @@
 // logged line in components/layout/top.menu.tsx (called inside upstream's
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
+import { useBroughtStatus } from '@gitroom/frontend/ours/brought/brought.hooks';
 import { useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
@@ -42,6 +43,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     path: '/promote',
     hide: true,
   },
+  {
+    name: t('ours_what_this_brought_you', 'What this brought you'),
+    icon: null as ReactNode,
+    path: '/what-this-brought-you',
+    hide: true,
+  },
 ];
 
 export const useOursFirstMenu = (
@@ -53,6 +60,9 @@ export const useOursFirstMenu = (
   // "Promote" (one offer or event, a whole campaign) shows only while
   // campaigns are switched on
   const { data: campaigns } = useCampaignsStatus();
+  // "Results" (What this brought you, a page a month) shows only while it is
+  // switched on. On every plan: it counts the owner's own posts too.
+  const { data: brought } = useBroughtStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Weekly posts", and "What worked", which counts only those, show only on a
@@ -179,6 +189,31 @@ export const useOursFirstMenu = (
       path: '/results',
       hide,
     },
+    ...(brought?.on
+      ? [
+          {
+            name: t('ours_menu_results', 'Results'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-7 7-7s7 3 7 7M19 8v6M16 11h6"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/what-this-brought-you',
+          },
+        ]
+      : []),
     {
       name: t('ours_menu_plan', 'Plan'),
       icon: (

@@ -58,6 +58,9 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { CampaignsController } from '@gitroom/backend/ours/campaigns.controller';
 import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.service';
 import { CampaignRepository } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
+import { BroughtController, CountedLinkController } from '@gitroom/backend/ours/brought.controller';
+import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
+import { BroughtRepository } from '@gitroom/nestjs-libraries/ours/brought/brought.repository';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
@@ -97,6 +100,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   CampaignsController,
+  BroughtController,
   SearchController,
   ConnectorController,
   FirstWeekController,
@@ -105,13 +109,15 @@ const authenticatedController = [
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks, a reminder's stop link carries our own signature), or are
-// kept from visitors by our Worker (health)
+// their webhooks, a reminder's stop link carries our own signature), are kept
+// from visitors by our Worker (health), or are for anyone who taps an owner's
+// link (counted links)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
+  CountedLinkController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -167,6 +173,8 @@ const publicController = [
     BlogPostRepository,
     CampaignService,
     CampaignRepository,
+    BroughtService,
+    BroughtRepository,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)

@@ -3,6 +3,7 @@
 // and the signs. Each says where it goes and how to put it there. Nothing
 // here publishes, sends or spends anything.
 import { FC, ReactNode } from 'react';
+import Link from 'next/link';
 import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import type { Campaign } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 import { dayInWords, smallPrint } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
@@ -55,6 +56,13 @@ const LinkLine: FC<{ link: string | null; copy: string }> = ({ link, copy }) =>
   link && <Line label="Web address to use" text={link} copy={copy} />;
 
 const LABELLED = 'The web address has a label on the end, so your website’s statistics can show who came from here.';
+
+const COUNTED = (
+  <>
+    The web address is one of ours. It sends people straight to your page, and we count the clicks in{' '}
+    <Link href="/what-this-brought-you" className="underline">What this brought you</Link>.
+  </>
+);
 
 export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, brief } }) => {
   const ad = pieces?.google;
@@ -130,7 +138,7 @@ export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, link
   );
 };
 
-export const EmailPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links } }) => {
+export const EmailPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, emailCounted } }) => {
   const email = pieces?.email;
   return (
     <Piece
@@ -141,7 +149,7 @@ export const EmailPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, lin
         'Copy it into the service you send your emails with.',
         'Send it only to people who agreed to hear from you, or who bought from you and were given the chance to say no.',
         'Say who it’s from, and give a way to stop getting them. The law asks for both.',
-        ...(links.email ? [LABELLED] : []),
+        ...(links.email ? [emailCounted ? COUNTED : LABELLED] : []),
       ] : undefined}
     >
       {!email ? <LeftOut /> : (

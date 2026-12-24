@@ -68,6 +68,13 @@ describe('containerPath', () => {
     expect(containerPath('/.well-known/openai-apps-challenge')).toBe('/api/.well-known/openai-apps-challenge');
   });
 
+  it('gives an owner’s counted link its short address, and nothing else under it', () => {
+    expect(containerPath('/go/abc2345')).toBe('/api/ours/go/abc2345');
+    for (const path of ['/go', '/go/', '/go/abc/x', '/go/..', '/go/%2e%2e', '/go/a%2fb', '/gone/abc2345']) {
+      expect(containerPath(path), path).toBe(path);
+    }
+  });
+
   it('leaves every other path, and any path with dot segments, as it is', () => {
     expect(containerPath('/launches')).toBe('/launches');
     expect(containerPath('/.well-known/openai-apps-challenge/x')).toBe('/.well-known/openai-apps-challenge/x');

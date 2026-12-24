@@ -3119,3 +3119,57 @@ model OursCampaign {
   @@index([organizationId, startedAt])
   @@map("ours_campaign")
 }
+
+// OURS (2026-12-24): "What this brought you" (ours/brought), one page a month.
+// A web address of ours the owner uses somewhere (their Instagram bio, a post,
+// an email) that counts the click and sends the person on to the owner's page.
+// Works for as long as the row is there, also while the page is switched off.
+// Erased with the organisation.
+model OursCountedLink {
+  id             String   @id @default(uuid())
+  organizationId String
+  // the end of the address, the same for everyone who clicks it
+  code           String   @unique
+  // where the owner uses it, in their words
+  label          String
+  // the page it opens
+  url            String
+  // the campaign ("Promote something") whose email it was made for
+  campaignId     String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@map("ours_counted_link")
+}
+
+// Clicks on a counted link, added up for each day. Nothing about the person
+// who clicked is kept.
+model OursLinkClicks {
+  id             String @id @default(uuid())
+  organizationId String
+  linkId         String
+  // the day in the business's time zone, YYYY-MM-DD
+  day            String
+  clicks         Int    @default(0)
+
+  @@unique([linkId, day])
+  @@index([organizationId, day])
+  @@map("ours_link_clicks")
+}
+
+// The owner's answer to "Did a post bring you work?" for one month.
+model OursMonthAnswer {
+  id             String   @id @default(uuid())
+  organizationId String
+  // YYYY-MM
+  month          String
+  // yes | no | unsure
+  answer         String
+  note           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, month])
+  @@map("ours_month_answer")
+}

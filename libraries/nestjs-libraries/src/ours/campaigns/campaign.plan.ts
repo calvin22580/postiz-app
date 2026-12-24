@@ -243,7 +243,7 @@ export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
   };
 };
 
-const validLink = (link: string) => {
+export const validLink = (link: string) => {
   try {
     const url = new URL(link);
     return !/[<>]/.test(link) && /^https?:$/.test(url.protocol) && !url.username && !url.password && /\.[a-z]{2,}$/i.test(url.hostname);

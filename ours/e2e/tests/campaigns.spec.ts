@@ -94,9 +94,13 @@ test('one offer becomes posts, adverts, an email and a sign, and only approved p
     await open('google');
     await expect(page.getByTestId('campaign-google')).toContainText('Pin this one to Description position 1');
     await expect(page.getByTestId('campaign-google')).toContainText(print);
-    await expect(await open('meta')).toContainText('utm_source=facebook');
+    await expect(await open('meta')).toContainText('harbourlane.example.com/tea?utm_source=facebook');
     await expect(await open('website')).toContainText(print);
     await expect(await open('email')).toContainText(print);
+    // with "What this brought you" on, the email's link counts its clicks
+    if ((await (await page.request.get(`${BACKEND}/ours/brought/status`, { headers: { auth: await authOf(page) } })).json()).on) {
+      await expect(page.getByTestId('campaign-email')).toContainText('/ours/go/');
+    }
     await page.getByTestId('campaign-copy-email-subject').click();
     await expect(page.getByTestId('campaign-copy-email-subject')).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Afternoon tea for two for £18');

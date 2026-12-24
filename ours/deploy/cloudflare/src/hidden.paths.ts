@@ -31,11 +31,14 @@ export function normalisePath(pathname: string): string {
 // OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
 // and so does ChatGPT's domain check file, but the backend that serves them is
 // under /api. The assistant connector
-// (libraries/nestjs-libraries/src/ours/connector) answers them there. A path
+// (libraries/nestjs-libraries/src/ours/connector) answers them there. The same
+// goes for the short address of an owner's counted link, /go/<code>
+// (libraries/nestjs-libraries/src/ours/brought). A path
 // with "." or ".." segments is never rewritten, so it cannot step out of
 // /api/.well-known into another /api route.
 export function containerPath(pathname: string): string {
   if (segments(pathname).some((segment) => segment === '.' || segment === '..')) return pathname;
+  if (/^\/go\/[a-z0-9]+$/i.test(pathname)) return `/api/ours${pathname}`;
   return pathname.startsWith('/.well-known/oauth-authorization-server') ||
     pathname.startsWith('/.well-known/oauth-protected-resource') ||
     pathname === '/.well-known/openai-apps-challenge'

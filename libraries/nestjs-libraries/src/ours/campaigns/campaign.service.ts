@@ -22,6 +22,7 @@ import {
   CaptionWriterError,
   CaptionWriterWithUsageError,
 } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
+import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import {
@@ -87,7 +88,8 @@ export class CampaignService {
     private _businessProfileService: BusinessProfileService,
     private _aiUsageService: AiUsageService,
     private _planService: PlanService,
-    private _brandMemoryService: BrandMemoryService
+    private _brandMemoryService: BrandMemoryService,
+    private _broughtService: BroughtService
   ) {}
 
   private assertOn() {
@@ -144,6 +146,8 @@ export class CampaignService {
     }
     const brief = this.briefOf(campaign);
     const pieces = campaign.pieces as unknown as CampaignPieces | null;
+    const email = taggedLink(brief.link, 'email', 'email', brief);
+    const counted = pieces?.email ? await this._broughtService.campaignAddress(orgId, id, brief.headline, email) : null;
     return {
       organizationId: orgId,
       campaign: {
@@ -159,8 +163,10 @@ export class CampaignService {
         links: {
           google: taggedLink(brief.link, 'google', 'cpc', brief),
           meta: taggedLink(brief.link, 'facebook', 'paid_social', brief),
-          email: taggedLink(brief.link, 'email', 'email', brief),
+          email: counted || email,
         },
+        // the email's address is one we count the clicks on (ours/brought)
+        emailCounted: !!counted,
         // the posts exactly as the weekly screen shows a week's, so its cards
         // approve, edit and reject them
         posts:
