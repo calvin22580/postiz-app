@@ -424,7 +424,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
 
 ${footer}`;
 }
@@ -450,8 +450,15 @@ const picture = ({ photo, alt }, wait = '') => `<img class="photo" src="${photo}
 
 const initial = business => `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span>`;
 
+// A post as it looks once it is out: the homepage's open one, and a guide's examples.
+const socialPost = ({ business, channel, when, photo, alt, words }, wait) => `<article>
+            <div class="by">${initial(business)}<p><b class="business">${esc(business)}</b><span class="slot">${when}</span></p><span class="when"><img src="/platforms/${channel}.png" width="24" height="24" alt="${esc(examples[channel].name)}"></span></div>
+            ${picture({ photo: photo.replace(/^(?!\/)(.*)$/, '/photos/$1.webp'), alt }, wait ? ' loading="lazy"' : '')}
+            <p class="acts">${HEART}${BUBBLE}${SEND}</p>
+            <p class="copy">${esc(words)}</p>
+          </article>`;
+
 const showcaseCards = () => {
-  const post = showcasePosts[0].posts[1];
   return `<div class="stage">
       <div class="chips">
         <div id="pick" role="group" aria-label="Your business" hidden>
@@ -461,12 +468,7 @@ const showcaseCards = () => {
       </div>
       <div class="desk">
         <div class="opened">
-          <article>
-            <div class="by">${initial(showcasePosts[0].business)}<p><b class="business">${esc(showcasePosts[0].business)}</b><span class="slot">${post.when}</span></p><span class="when"><img src="/platforms/${post.channel}.png" width="24" height="24" alt="${esc(examples[post.channel].name)}"></span></div>
-            ${picture(post)}
-            <p class="acts">${HEART}${BUBBLE}${SEND}</p>
-            <p class="copy">${esc(post.words)}</p>
-          </article>
+          ${socialPost({ business: showcasePosts[0].business, ...showcasePosts[0].posts[1] })}
           <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
         </div>
         ${calendar(available, esc)}

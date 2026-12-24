@@ -193,8 +193,8 @@ export const industries = {
     lead: 'Post ahead of the weeks when people look for gifts, and copy what growing shops spend time on. We found no reliable UK figure for how many shop sales start on social media.',
     facts: [
       ['Growing shops tell their story', 'In a 2026 survey of 650 independent retailers in England, Scotland and Wales, 39% of growing shops were putting effort into telling their brand’s story, against 20% of shrinking ones. That doesn’t prove one causes the other.', ['Voices of Retail 2026 (Faire and Spring Fair)', 'https://www.springfair.com/news/voices-retail-2026-high-street-refuses-stand-still']],
-      ['Gift searches start early', 'By February, Mother’s Day gift searches are already at twice their average. The peak is in March.', ownSearches],
-      ['Summer counts too', 'Searches for “gift shop near me” are highest in December, but August comes second.', ownSearches],
+      ['Gift searches start early', 'By February, Mother’s Day gift searches are already at twice their average. The peak is in March.', ownSearches, 'February'],
+      ['Summer counts too', 'Searches for “gift shop near me” are highest in December, but August comes second.', ownSearches, 'August'],
     ],
     plan: [
       ['Where', 'Use Instagram for the things you sell and Facebook for local people and events. Bank holiday hours go on Google as well as on your posts.'],
@@ -277,7 +277,7 @@ export const industries = {
   'pet-businesses': {
     lead: 'Be easy to check, easy to book and clearly local. That’s our suggestion: we found no UK survey on how owners choose a groomer, walker or boarder.',
     facts: [
-      ['Grooming is steady most of the year', 'There’s no real rush to wait for. “Dog groomer near me” barely moves on Google, with small highs in May and August and a low in December.', ownSearches],
+      ['Grooming is steady most of the year', 'There’s no real rush to wait for. “Dog groomer near me” barely moves on Google, with small highs in May and August and a low in December.', ownSearches, 'All year'],
       ['Boarding searches peak in May', 'Searches for “dog boarding near me” are highest in May, before the summer holidays. Post your free dates in April.', ownSearches],
       ['January is for walkers', 'Searches for dog walkers and puppy classes are highest in January.', ownSearches],
     ],
@@ -306,8 +306,8 @@ export const industries = {
   'photographers-and-weddings': {
     lead: 'Couples start looking in January. Be ready with your free dates, your recent work and a post that shows who you are.',
     facts: [
-      ['December is quiet, January isn’t', 'One wedding marketer looked at five years of UK Google Trends data. Searches rose from December to January every year for venues, photographers, dresses, hair and make-up, florists and cakes.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/']],
-      ['The venue comes first', 'The same article says couples usually book the venue, then the photographer. Hair, make-up, flowers and cakes often come much later.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/']],
+      ['December is quiet, January isn’t', 'One wedding marketer looked at five years of UK Google Trends data. Searches rose from December to January every year for venues, photographers, dresses, hair and make-up, florists and cakes.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/'], 'January'],
+      ['The venue comes first', 'The same article says couples usually book the venue, then the photographer. Hair, make-up, flowers and cakes often come much later.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/'], 'Venue'],
       ['Family photos have two peaks', 'March is the top month for people searching “family photographer near me”. They search more again in November.', ownSearches],
     ],
     plan: [
@@ -335,8 +335,8 @@ export const industries = {
     lead: 'Friends, family and searching online are the top sources of holiday ideas. Give past guests something to pass on, and post your gaps early enough to fill them.',
     facts: [
       ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online and 24% said social media. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
-      ['People plan with dogs in January', 'If you take dogs, say so in your winter posts. January is the top month for “dog friendly cottages”.', ownSearches],
-      ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches],
+      ['People plan with dogs in January', 'If you take dogs, say so in your winter posts. January is the top month for “dog friendly cottages”.', ownSearches, 'January'],
+      ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches, 'July'],
     ],
     plan: [
       ['Where', 'Start with Facebook for past guests, and Instagram for the views, the rooms and the area. Check the directions on Google by following them yourself.'],

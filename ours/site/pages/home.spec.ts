@@ -274,7 +274,7 @@ describe('calendar preview', () => {
     const link = guide.querySelector('.hero .start a')!;
     expect(link.getAttribute('href')).toBe('/?example=' + slug + '#try');
     await start('?example=' + slug);
-    const copy = Array.from(guide.querySelectorAll('#example .copy'), el => el.textContent);
+    const copy = Array.from(guide.querySelectorAll('#example .copy, #ideas .copy'), el => el.textContent);
     expect(copy).toHaveLength(3);
     expect(Array.from(get('calendar').querySelectorAll('p'), el => el.textContent)).toEqual(copy);
     expect(guide.querySelector('.hero .note')?.textContent).toMatch(/a made-up business.*Simulation only/);
