@@ -549,7 +549,7 @@ describe('the facts bank', () => {
       stored({ id: 'b', status: 'suggested', value: 'Suggested' }),
       stored({ id: 'c', status: 'turned-down', value: 'Turned down' }),
     ]);
-    expect(await service.forPosts('org', profile)).toEqual([...profile, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    expect(await service.forPosts('org', profile)).toEqual([...profile, { id: 'learned.a', field: 'learned', value: 'Dogs are welcome' }]);
     table.findMany.mockRejectedValueOnce(new Error('database is away'));
     expect(await service.forPosts('org', profile)).toEqual(profile);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
@@ -912,8 +912,9 @@ describe('a whole read', () => {
       getProfile: vi.fn(async () => ({ profile: null })),
     };
     const memory = { settled: vi.fn(async () => []), startWith: vi.fn(async (_org: string, l: object[]) => l.length) };
-    const usage = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
+    const usage = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null), spentUsd: vi.fn(async (..._: unknown[]) => 0) };
     const plans = {
+      assertActive: vi.fn(async () => undefined),
       claim: vi.fn(async () => ({ metric: 'profileBuilds', period: '2026-12' })),
       allowance: vi.fn(async () => ({ used: 1, limit: 3, resetsOn: null })),
       releaseStale: vi.fn(async () => false),
@@ -1020,6 +1021,45 @@ describe('a whole read', () => {
     expect(t.plans.claim).toHaveBeenCalledTimes(2);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     await expect(t.service.start('org', 'user', 'https://93.184.216.34/')).rejects.toThrow(/Not found/);
+  });
+
+  it('gives an owner whose plan has no website reads one, once, when that is switched on', async () => {
+    vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
+    const t = setUp();
+    const run = vi.spyOn(t.service, 'run').mockResolvedValue(undefined);
+    const start = () => t.service.start('org', 'user', 'https://93.184.216.34/');
+    t.plans.allowance.mockResolvedValue({ used: 0, limit: 0, resetsOn: null });
+    t.plans.claim.mockRejectedValue(new Error('Not in your plan'));
+    // off: the plan answers, as before
+    expect(await t.service.overview('org')).toMatchObject({ allowance: { limit: 0 } });
+    await expect(start()).rejects.toThrow('Not in your plan');
+
+    vi.stubEnv('OURS_LEARNING_FIRST_READ', 'true');
+    expect(await t.service.overview('org')).toMatchObject({ allowance: { used: 0, limit: 1 } });
+    await start();
+    expect(t.plans.assertActive).toHaveBeenCalledWith('org');
+    expect(t.readings.start).toHaveBeenCalledWith('org', 'https://93.184.216.34/', 'user', null);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(t.plans.claim).toHaveBeenCalledTimes(1);
+
+    // a failed one can be tried again, until that has cost too much
+    t.readings.get.mockResolvedValue({ status: 'FAILED', finishedAt: null, startedAt: new Date(), updatedAt: new Date() });
+    await start();
+    expect(run).toHaveBeenCalledTimes(2);
+    t.usage.spentUsd.mockResolvedValue(2);
+    await expect(start()).rejects.toMatchObject({ status: 403 });
+    t.usage.spentUsd.mockResolvedValue(0.8);
+    t.readings.get.mockResolvedValue({ status: 'READY', finishedAt: new Date(), startedAt: new Date(), updatedAt: new Date() });
+    expect(await t.service.overview('org')).toMatchObject({ allowance: { used: 1, limit: 1 } });
+    await expect(start()).rejects.toThrow('You’ve used the website read');
+    expect(run).toHaveBeenCalledTimes(2);
+
+    // a plan that has its own is counted as before
+    t.plans.allowance.mockResolvedValue({ used: 1, limit: 3, resetsOn: null });
+    t.plans.claim.mockResolvedValue({ metric: 'profileBuilds', period: '2026-12' });
+    expect(await t.service.overview('org')).toMatchObject({ allowance: { used: 1, limit: 3 } });
+    await start();
+    expect(t.plans.claim).toHaveBeenCalledTimes(2);
   });
 
   it('ends a read a restart cut off, and gives its allowance back once', async () => {

@@ -31,12 +31,19 @@ const STALE_AFTER_MS = 10 * 60 * 1000;
 const TOO_LONG = 'Reading your website took too long. Please try again.';
 // the profile is about the business as a whole, so its main pages are enough
 const PROFILE_PAGES = 11;
+// Whether an owner whose plan has no website reads gets one, once.
+const firstReadOn = () => process.env.OURS_LEARNING_FIRST_READ === 'true';
+// It costs us about a dollar. Tries that fail part-way stop here, so they
+// can't go on for ever.
+const FIRST_READ_MAX_USD = 2;
 
 export const createBusinessLearner = (): BusinessLearner =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
 
 const isRunning = (r: Pick<StoredReading, 'status'>) =>
   r.status === OursReadingStatus.READING || r.status === OursReadingStatus.LEARNING;
+
+type Allowance = Awaited<ReturnType<PlanService['allowance']>>;
 
 // The read took too long, or its row is gone: it stops and saves nothing.
 class ReadingReplacedError extends Error {}
@@ -72,6 +79,7 @@ export class BusinessLearningService {
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'profileBuilds'),
     ]);
+    const first = await this.firstRead(orgId, allowance, reading);
     return {
       on: true as const,
       reading: reading && {
@@ -92,8 +100,18 @@ export class BusinessLearningService {
       websiteUrl: reading?.websiteUrl || profile?.websiteUrl || '',
       // whether how they sound is learned too
       voice: brandMemoryOn(),
-      allowance,
+      allowance: first || allowance,
     };
+  }
+
+  // The one read of an owner whose plan has none, as an allowance; null when
+  // the plan's own counts. Used once a read has finished, however long ago.
+  private async firstRead(orgId: string, allowance: Allowance, reading: StoredReading | null) {
+    if (allowance.limit || !firstReadOn()) return null;
+    const used =
+      !!reading?.finishedAt ||
+      (await this._aiUsageService.spentUsd(orgId, [LEARNING_FACTS_FEATURE, LEARNING_VOICE_FEATURE, LEARNING_PAGES_FEATURE], new Date(0))) >= FIRST_READ_MAX_USD;
+    return { used: Number(used), limit: 1, resetsOn: null as string | null };
   }
 
   // A read that hasn't moved for too long (for example after a restart)
@@ -129,16 +147,22 @@ export class BusinessLearningService {
     if (current && isRunning(current)) {
       return this.overview(orgId);
     }
-    // one website read from the plan's monthly allowance
-    const ticket = await this._planService.claim(orgId, 'profileBuilds');
+    // one website read from the plan's monthly allowance, or their first one,
+    // which the plan doesn't count
+    const first = await this.firstRead(orgId, await this._planService.allowance(orgId, 'profileBuilds'), current);
+    if (first?.used) {
+      throw new HttpException('You’ve used the website read that comes with your plan. You can still tell us about your business yourself.', 403);
+    }
+    if (first) await this._planService.assertActive(orgId);
+    const ticket = first ? null : await this._planService.claim(orgId, 'profileBuilds');
     let started: StoredReading | null = null;
     try {
-      started = await this._businessReadingRepository.start(orgId, url.toString(), userId, ticket.period);
+      started = await this._businessReadingRepository.start(orgId, url.toString(), userId, ticket?.period ?? null);
     } finally {
       if (!started) await this._planService.giveBack(orgId, ticket);
     }
     if (started) {
-      if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, started.startedAt.toISOString());
+      if (ticket?.period === null) this._planService.trackAttempt(orgId, ticket, started.startedAt.toISOString());
       // background: the request returns now, the screen polls for progress
       this.run(orgId, url, started.startedAt, ticket).catch((e) =>
         this._logger.error(`Learning crashed for org=${orgId}: ${e?.message}`)
@@ -147,7 +171,7 @@ export class BusinessLearningService {
     return this.overview(orgId);
   }
 
-  async run(orgId: string, url: URL, startedAt: Date, ticket?: UsageTicket, learner: BusinessLearner = createBusinessLearner()) {
+  async run(orgId: string, url: URL, startedAt: Date, ticket?: UsageTicket | null, learner: BusinessLearner = createBusinessLearner()) {
     const progress = async (status: OursReadingStatus, p: Prisma.InputJsonValue) => {
       const { count } = await this._businessReadingRepository.progress(orgId, startedAt, status, p);
       if (!count) throw new ReadingReplacedError();

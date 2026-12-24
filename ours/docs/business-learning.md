@@ -43,6 +43,7 @@ A read uses one website read from the plan (`profileBuilds`) and gives it back i
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_BUSINESS_LEARNING` | off | `true` turns it on. The API answers `{ "on": false }` and the screens are as before without it. |
+| `OURS_LEARNING_FIRST_READ` | off | `true` gives an owner whose plan has no website reads one, once, in the free trial too. It costs us about 80p. One that fails can be tried again until the tries have cost $2. |
 | `OURS_BRAND_MEMORY` | off | Needed for the voice half. Without it only facts are learned. |
 | `OURS_AI_LEARNING_FACTS_MODEL` | `claude-sonnet-5-6` | The model that lists the facts. Compare with `ours/eval/learning` before changing it (see "Which model lists the facts"). |
 | `OURS_FIRECRAWL` | off | `when-empty` opens a page through Firecrawl when our own reader can't make sense of the site's answer or finds no text on it (sites that need JavaScript). A site that refuses us, drops the connection or is too slow isn't tried again that way. `all` opens every page through it. |
@@ -65,7 +66,7 @@ Opus 5.5 cost about twice as much as Sonnet on three other websites, and its lis
 ## Switching on
 
 1. **The privacy words first.** They are in the pages already, hidden behind `businessLearning` in `legal.defaults.json`. The owner approved them on 23/12/2026, word for word, so changed words need a new yes. On the day, set `businessLearning` to `true` and `lastUpdated` to that day, update the dates in `legal.spec.ts` and in `lastModified()` (`ours/site/build-pages.mjs`), run `node ours/site/build-pages.mjs` and commit what it changes. A test fails if `wrangler.jsonc` sets `OURS_BUSINESS_LEARNING` before that.
-2. **The plan.** Reading a website uses `profileBuilds`, so owners on a plan with none can't start one.
+2. **The plan.** Reading a website uses `profileBuilds`, so owners on a plan with none can't start one, unless `OURS_LEARNING_FIRST_READ=true`, which gives them one.
 3. Set `OURS_BUSINESS_LEARNING=true` in `ours/deploy/cloudflare/wrangler.jsonc` and deploy.
 
 To switch off, remove the variable. What was learned stays. Posts stop using the facts straight away. The voice lessons are part of brand memory, so they stay in use while `OURS_BRAND_MEMORY` is on, and the owner can switch each one off.

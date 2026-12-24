@@ -189,7 +189,7 @@ export class BusinessFactService {
         ...confirmed
           .filter((f) => !ended(f))
           .sort((a, b) => Number(b.category === 'closed') - Number(a.category === 'closed'))
-          .map((f, i) => ({ id: `${LEARNED_FIELD}.${i}`, field: LEARNED_FIELD, value: said(f) }) as const),
+          .map((f) => ({ id: `${LEARNED_FIELD}.${f.id.slice(0, 8)}`, field: LEARNED_FIELD, value: said(f) }) as const),
       ];
     } catch (e) {
       this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
