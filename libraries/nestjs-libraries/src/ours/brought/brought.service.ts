@@ -13,7 +13,7 @@ import { calendarText, PerformanceService } from '@gitroom/nestjs-libraries/ours
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { broughtOn, isClick, linkBase, LINKS_MAX, MonthAnswer, Visit } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
-import { isMonth, monthOf, monthPlus, monthRange } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
+import { dayStart, isMonth, monthOf, monthPlus, monthRange } from '@gitroom/nestjs-libraries/ours/brought/brought.month';
 import { ClickLimit } from '@gitroom/nestjs-libraries/ours/brought/brought.limit';
 import { BroughtRepository, StoredLink } from '@gitroom/nestjs-libraries/ours/brought/brought.repository';
 
@@ -68,16 +68,22 @@ export class BroughtService {
     if (asked && (!isMonth(asked) || asked > current)) {
       throw new HttpException('Pick a month that has started.', 400);
     }
-    const [firstOut, all, clicked] = await Promise.all([
+    const [firstOut, all, firstClicks] = await Promise.all([
       this._broughtRepository.firstOut(orgId),
       this._broughtRepository.links(orgId),
-      this._broughtRepository.clicked(orgId),
+      this._broughtRepository.firstClicks(orgId),
     ]);
-    // A campaign's own link is made when the campaign is opened. Until someone
-    // clicks it we can't say it was ever sent, so a 0 for it would mean nothing.
-    const links = all.filter((link) => !link.campaignId || clicked.has(link.id));
+    // A campaign's own link is made when the campaign is opened. Before its
+    // first click we can't say it was ever sent, so a 0 would mean nothing.
+    const links = all
+      .flatMap((link) => {
+        const firstClick = firstClicks.get(link.id);
+        if (!link.campaignId) return [{ ...link, since: link.createdAt }];
+        return firstClick ? [{ ...link, since: dayStart(firstClick, tz) }] : [];
+      })
+      .sort((a, b) => a.since.getTime() - b.since.getTime());
     // the first month with anything in it
-    const first = [firstOut, links[0]?.createdAt]
+    const first = [firstOut, links[0]?.since]
       .flatMap((date) => (date ? [monthOf(date, tz)] : []))
       .sort()[0];
 
@@ -138,12 +144,12 @@ export class BroughtService {
     return rows
       .flatMap(({ integration, publishDate, publishedAt, intervalInDays, ...post }) => {
         const times = recorded.has(post.id)
-          ? sends.filter((send) => send.postId === post.id).map((send) => ({ at: send.createdAt, releaseURL: send.releaseURL }))
+          ? sends.filter((send) => send.postId === post.id).map((send) => ({ at: send.updatedAt, releaseURL: send.releaseURL }))
           : [{ at: publishedAt ?? publishDate, releaseURL: post.releaseURL }];
         return times.map((time) => ({
           ...post,
           ...time,
-          repeats: !!intervalInDays || times.length > 1,
+          repeats: !!intervalInDays || (recorded.get(post.id) || 0) > 1,
           channelId: integration.id,
           channel: integration.customName || integration.name,
           sandbox: integration.providerIdentifier === SANDBOX_IDENTIFIER,
@@ -207,14 +213,14 @@ export class BroughtService {
   }
 
   // Null when there was nothing to count with: no counted link existed yet.
-  private clicksSummary(links: StoredLink[], clicks: Map<string, number>, from: Date, to: Date) {
-    const then = links.filter((link) => link.createdAt < to);
+  private clicksSummary(links: (StoredLink & { since: Date })[], clicks: Map<string, number>, from: Date, to: Date) {
+    const then = links.filter((link) => link.since < to);
     if (!then.length) return null;
     const counted = then.map((link) => ({ ...this.shown(link), clicks: clicks.get(link.id) || 0 }));
     return {
       total: counted.reduce((sum, link) => sum + link.clicks, 0),
-      // set when the first link was made partway through the month
-      since: then[0].createdAt > from ? then[0].createdAt : null,
+      // set when we started counting partway through the month
+      since: then[0].since > from ? then[0].since : null,
       links: counted.sort((a, b) => b.clicks - a.clicks),
     };
   }

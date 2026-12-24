@@ -52,9 +52,9 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await page.goto('/launches');
   await page.locator('a[href="/what-this-brought-you"]').first().click();
   await expect(page.getByTestId('brought-heading')).toHaveText('What this brought you');
-  await expect(page.getByTestId('brought-posts-out')).toHaveText('0posts went out');
+  await expect(page.getByTestId('brought-posts-out')).toHaveText('0posts that we have a record of');
   await expect(page.getByTestId('brought-clicks-total')).toContainText('We don’t know');
-  await expect(page.getByTestId('brought-posts')).toContainText('Nothing went out');
+  await expect(page.getByTestId('brought-posts')).toContainText('We have no record of a post going out');
   await expect(page.getByTestId('brought-question')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/brought-empty.png', fullPage: true });
 
@@ -92,7 +92,7 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await expect(link).toContainText('Instagram bio');
   // counted from now, and 0 is a real 0 from here on
   await expect(page.getByTestId('brought-link-clicks')).toHaveText('0 clicks');
-  await expect(page.getByTestId('brought-clicks')).toContainText('Your first counted link was made on');
+  await expect(page.getByTestId('brought-clicks')).toContainText('We started counting on');
   const address = (await page.getByTestId('brought-link-address').textContent())!;
 
   // two taps from a phone count; a link preview, a HEAD check and a prefetch don't

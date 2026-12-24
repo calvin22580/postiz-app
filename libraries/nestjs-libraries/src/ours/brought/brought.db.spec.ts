@@ -48,7 +48,7 @@ describe.skipIf(!onThisMachine(url))('what this brought you on PostgreSQL', () =
     const failed = await post('failed', { state: 'ERROR' });
     await post('test', { state: 'ERROR', integrationId: sandbox });
     const send = (postId: string, at: string, state: 'SENT' | 'UNCONFIRMED' = 'SENT', rootId = postId) =>
-      db.oursPostSend.create({ data: { organizationId, postId, rootId, workflowId: randomUUID(), runId: 'r', state, createdAt: day(at) } });
+      db.oursPostSend.create({ data: { organizationId, postId, rootId, workflowId: randomUUID(), runId: 'r', state, createdAt: day('2026-11-29'), updatedAt: day(at) } });
     await send(repeating, '2026-12-08');
     await send(repeating, '2026-12-15');
     await send(repeating, '2027-01-05', 'UNCONFIRMED');
@@ -84,14 +84,14 @@ describe.skipIf(!onThisMachine(url))('what this brought you on PostgreSQL', () =
     const org = mine.organizationId;
 
     const sends = await repository.sends(org, FROM, TO);
-    expect(sends.filter((s) => s.postId === s.rootId).map((s) => [s.postId, s.createdAt])).toEqual([
+    expect(sends.filter((s) => s.postId === s.rootId).map((s) => [s.postId, s.updatedAt])).toEqual([
       [mine.repeating, day('2026-12-15')], [mine.repeating, day('2026-12-08')],
     ]);
     // asked with the other business's ids too, as a mistake in the service would
     const ids = [mine.repeating, other.repeating, other.once];
     const posts = await repository.posts(org, ids, FROM, TO);
     expect(posts.map((p) => p.content).sort()).toEqual(['Kett Plumbing once', 'Kett Plumbing repeating']);
-    expect(await repository.recorded(org, [...ids, mine.once])).toEqual(new Set([mine.repeating]));
+    expect(await repository.recorded(org, [...ids, mine.once])).toEqual(new Map([[mine.repeating, 2]]));
     expect(await repository.firstOut(org)).toEqual(day('2026-12-05'));
 
     await repository.changeLink(org, mine.link.id, 'https://kett.test/new');
@@ -108,7 +108,7 @@ describe.skipIf(!onThisMachine(url))('what this brought you on PostgreSQL', () =
     await repository.addClick(org, mine.link.id, '2027-01-02');
     await repository.addClick(other.organizationId, other.link.id, '2026-12-20');
     expect(await repository.clicks(org, '2026-12')).toEqual(new Map([[mine.link.id, 10]]));
-    expect(await repository.clicked(org)).toEqual(new Set([mine.link.id]));
+    expect(await repository.firstClicks(org)).toEqual(new Map([[mine.link.id, '2026-12-20']]));
   });
 
   it('puts a repeating post’s problem in the month it happened, and leaves out one that went out after all', async () => {

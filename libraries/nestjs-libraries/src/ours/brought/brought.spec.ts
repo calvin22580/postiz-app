@@ -78,13 +78,16 @@ describe('the service', () => {
     createdAt: new Date('2026-11-20T09:00:00Z'), ...over,
   });
   // each time the sender's record says a post went out
-  const send = (postId: string, at: string, rootId = postId) => ({ postId, rootId, releaseURL: `https://social.test/${postId}/${at.slice(0, 10)}`, createdAt: new Date(at) });
+  const send = (postId: string, at: string, rootId = postId) => ({ postId, rootId, releaseURL: `https://social.test/${postId}/${at.slice(0, 10)}`, updatedAt: new Date(at) });
   const make = (rows: ReturnType<typeof row>[] = [], links: ReturnType<typeof link>[] = [], sends: ReturnType<typeof send>[] = []) => {
     const within = (date: Date, from: Date, to: Date) => date >= from && date < to;
     const repo = {
       // as the queries do it
-      sends: vi.fn(async (_org: string, from: Date, to: Date) => sends.filter((x) => within(x.createdAt, from, to))),
-      recorded: vi.fn(async (_org: string, ids: string[]) => new Set(sends.map((x) => x.postId).filter((id) => ids.includes(id)))),
+      sends: vi.fn(async (_org: string, from: Date, to: Date) => sends.filter((x) => within(x.updatedAt, from, to))),
+      recorded: vi.fn(async (_org: string, ids: string[]) => new Map(ids.flatMap((id) => {
+        const times = sends.filter((x) => x.postId === id).length;
+        return times ? [[id, times] as const] : [];
+      }))),
       posts: vi.fn(async (_org: string, ids: string[], from: Date, to: Date) =>
         rows.filter((r) => ids.includes(r.id) || within(r.publishedAt ?? r.publishDate, from, to))),
       failed: vi.fn(async (..._args: unknown[]) => 0),
@@ -100,7 +103,7 @@ describe('the service', () => {
       changeLink: vi.fn(async () => true),
       addClick: vi.fn(async () => ({ id: 'x' })),
       clicks: vi.fn(async () => new Map<string, number>()),
-      clicked: vi.fn(async () => new Set<string>()),
+      firstClicks: vi.fn(async () => new Map<string, string>()),
       answer: vi.fn(async (_org: string, _month: string) => null as { answer: string; note: string | null; updatedAt: Date } | null),
       saveAnswer: vi.fn(async () => ({ id: 'a' })),
     };
@@ -181,15 +184,15 @@ describe('the service', () => {
     const { service, performance } = make([stopped, failing], [], sends);
     const days = async (month: string) =>
       (await service.overview('o1', true, month, NOW)).posts.list.map((p) => [p.id.split(':')[0], p.at.toISOString().slice(0, 10), p.url, p.repeats]);
-    expect(await days('2026-10')).toEqual([['r', '2026-10-10', 'https://social.test/r/2026-10-10', false]]);
+    expect(await days('2026-10')).toEqual([['r', '2026-10-10', 'https://social.test/r/2026-10-10', true]]);
     expect(await days('2026-11')).toEqual([
       ['f', '2026-11-12', 'https://social.test/f/2026-11-12', true],
-      ['r', '2026-11-07', 'https://social.test/r/2026-11-07', false],
+      ['r', '2026-11-07', 'https://social.test/r/2026-11-07', true],
       ['f', '2026-11-05', 'https://social.test/f/2026-11-05', true],
     ]);
     // a platform's figures are about its last time only, so none are shown
-    expect(performance.reported).toHaveBeenLastCalledWith('o1', ['r']);
-    expect(await days('2026-12')).toEqual([['r', '2026-12-05', 'https://social.test/r/2026-12-05', false]]);
+    expect(await days('2026-12')).toEqual([['r', '2026-12-05', 'https://social.test/r/2026-12-05', true]]);
+    for (const [, ids] of performance.reported.mock.calls as unknown[][]) expect(ids).toEqual([]);
   });
 
   it('puts a post sent around midnight in one month only', async () => {
@@ -241,9 +244,12 @@ describe('the service', () => {
     const { service, repo } = make([row('a', '2026-12-10T09:00:00Z')], [link({ campaignId: 'c1' })]);
     expect(await service.overview('o1', true, undefined, NOW)).toMatchObject({ clicks: null, links: [], linksLeft: 20 });
     // its first click shows that the email went out with it
-    repo.clicked.mockResolvedValue(new Set(['l1']));
+    repo.firstClicks.mockResolvedValue(new Map([['l1', '2026-12-03']]));
     repo.clicks.mockResolvedValue(new Map([['l1', 1]]));
-    expect((await service.overview('o1', true, undefined, NOW)).clicks).toMatchObject({ total: 1, links: [{ id: 'l1', clicks: 1 }] });
+    expect((await service.overview('o1', true, undefined, NOW)).clicks)
+      .toMatchObject({ total: 1, since: new Date('2026-12-03T00:00:00Z'), links: [{ id: 'l1', clicks: 1 }] });
+    // and nothing is claimed about the month it was only made in
+    expect((await service.overview('o1', true, '2026-11', NOW)).clicks).toBeNull();
   });
 
   it('gives clicks for the links that existed, and says from when it counted', async () => {

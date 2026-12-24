@@ -203,7 +203,7 @@ export const LinksCard: FC<Edits & { data: Brought; since: string | null; monthN
             : !clicks
             ? `You had no counted links in ${monthName}, so we don’t know if anyone clicked.`
             : since
-            ? `Your first counted link was made on ${since}, so earlier clicks aren’t in here.`
+            ? `We started counting on ${since}, so earlier clicks aren’t in here.`
             : `How many times each one was clicked in ${monthName}.`}
         </p>
       </div>

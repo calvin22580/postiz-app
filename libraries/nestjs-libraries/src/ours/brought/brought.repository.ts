@@ -29,23 +29,25 @@ export class BroughtRepository {
   ) {}
 
   // Every time a post really went out in this time, from the record the sender
-  // keeps (ours/publishing/post.send.ts): a repeating post has one for each.
+  // keeps (ours/publishing/post.send.ts): a repeating post has one for each. A
+  // record can be older than its send, from a try that was refused, and isn't
+  // changed once it says SENT.
   sends(orgId: string, from: Date, to: Date) {
     return this._send.model.oursPostSend.findMany({
-      where: { organizationId: orgId, state: 'SENT', createdAt: { gte: from, lt: to } },
-      orderBy: { createdAt: 'desc' },
-      select: { rootId: true, postId: true, releaseURL: true, createdAt: true },
+      where: { organizationId: orgId, state: 'SENT', updatedAt: { gte: from, lt: to } },
+      orderBy: { updatedAt: 'desc' },
+      select: { rootId: true, postId: true, releaseURL: true, updatedAt: true },
     });
   }
 
-  // Which of these posts have a record of being sent, at any time.
+  // How often each of these posts was ever sent, for those with a record.
   async recorded(orgId: string, postIds: string[]) {
-    const rows = await this._send.model.oursPostSend.findMany({
+    const rows = await this._send.model.oursPostSend.groupBy({
+      by: ['postId'],
       where: { organizationId: orgId, state: 'SENT', postId: { in: postIds } },
-      distinct: ['postId'],
-      select: { postId: true },
+      _count: { _all: true },
     });
-    return new Set(rows.map((row) => row.postId));
+    return new Map(rows.map((row) => [row.postId, row._count._all]));
   }
 
   // Whole posts (never a comment under one): those with these ids, and those
@@ -172,14 +174,14 @@ export class BroughtRepository {
     return new Map(rows.map((r) => [r.linkId, r._sum.clicks || 0]));
   }
 
-  // Which links were ever clicked.
-  async clicked(orgId: string) {
-    const rows = await this._clicks.model.oursLinkClicks.findMany({
+  // The day (YYYY-MM-DD) of each link's first click, for those ever clicked.
+  async firstClicks(orgId: string) {
+    const rows = await this._clicks.model.oursLinkClicks.groupBy({
+      by: ['linkId'],
       where: { organizationId: orgId },
-      distinct: ['linkId'],
-      select: { linkId: true },
+      _min: { day: true },
     });
-    return new Set(rows.map((row) => row.linkId));
+    return new Map(rows.map((row) => [row.linkId, row._min.day!]));
   }
 
   answer(orgId: string, month: string) {

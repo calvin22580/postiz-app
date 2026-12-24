@@ -37,7 +37,7 @@ const OWNER_SAID: Record<MonthAnswer, string> = { yes: 'Yes', no: 'Not that the 
 const InShort: FC<{ data: Brought }> = ({ data: { posts: p, clicks, question } }) => (
   <div className="grid grid-cols-3 gap-[12px] mobile:grid-cols-1" data-testid="brought-short">
     <Fact value={count(p.out)} testId="brought-posts-out">
-      {p.out === 1 ? 'post' : 'posts'} went out{p.channels.length > 0 && ` on ${listOf(p.channels.slice(0, 3))}${p.channels.length > 3 ? ` and ${p.channels.length - 3} more` : ''}`}
+      {p.out === 0 ? 'posts that we have a record of' : p.out === 1 ? 'post went out' : 'posts went out'}{p.channels.length > 0 && ` on ${listOf(p.channels.slice(0, 3))}${p.channels.length > 3 ? ` and ${p.channels.length - 3} more` : ''}`}
     </Fact>
     {clicks ? (
       <Fact value={count(clicks.total)} testId="brought-clicks-total">{clicks.total === 1 ? 'click' : 'clicks'} on your counted links</Fact>
@@ -154,7 +154,7 @@ const PostsCard: FC<{ data: Brought }> = ({ data: { posts: p, month } }) => (
     <h2 className="text-[17px] font-[600]">Posts that went out</h2>
     {p.out === 0 ? (
       <p className="text-[15px] leading-[1.6]">
-        Nothing went out in {nameOf(month)}.{' '}
+        We have no record of a post going out in {nameOf(month)}.{' '}
         <Link href="/launches" className="underline">Open Calendar</Link>
       </p>
     ) : (
@@ -224,6 +224,7 @@ const CantSee: FC = () => (
       <li>Clicks on adverts you run. Google Ads and Meta Ads Manager count those.</li>
       <li>Likes and views for posts you made yourself in the calendar, or that repeat. We only collect those for posts we wrote that go out once.</li>
       <li>Posts you’ve deleted here, or on a channel you’ve disconnected.</li>
+      <li>The earlier times a post went out, if you’ve changed it since and sent it again.</li>
     </ul>
   </Card>
 );

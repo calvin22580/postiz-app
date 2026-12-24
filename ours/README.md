@@ -1550,8 +1550,9 @@ With `OURS_WHAT_IT_BROUGHT=true`, the menu gets "Results"
   the ones made in the calendar. Sandbox posts and posts with a problem are
   named apart. Each time a post went out comes from the sender's own record
   (`ours_post_send`), so a repeating post counts every time, also after it is
-  stopped or changed. Sending a post again from the calendar starts its record
-  afresh. Likes and views come from "What worked", for posts we wrote that go
+  stopped. Saving it in the calendar to go out again clears that record
+  (`clearSends`), so its earlier times are lost and the page says "no record",
+  never "nothing went out". Keeping them would take a change to the sender. Likes and views come from "What worked", for posts we wrote that go
   out once. Views are never added up, because platforms count them differently.
 - **Counted links**: an address of ours the owner puts in one place (a bio, an
   email signature) that counts the click and sends the person on (302) to the
@@ -1560,7 +1561,7 @@ With `OURS_WHAT_IT_BROUGHT=true`, the menu gets "Results"
   nor are more than 30 clicks an hour on one link from one network (Redis holds
   a keyed digest for that hour, never an address).
   We never change a link inside an owner's post. A campaign's email link
-  becomes a counted one, and shows up on the page after its first click.
+  becomes a counted one, and is on the page from the day of its first click.
   Upstream's own link shorteners aren't used: they need an account elsewhere
   and change the links inside posts. Adverts keep the page's own address, because Google
   turns down an advert whose link goes through another site
