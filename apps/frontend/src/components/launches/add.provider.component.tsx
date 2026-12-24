@@ -150,6 +150,7 @@ export const UrlModal: FC<{
       </button>
       <FormProvider {...methods}>
         <form
+          method="post" /* OURS (2026-12-24): sent by POST (QA R36-001) */
           className="gap-[8px] flex flex-col"
           onSubmit={methods.handleSubmit(submit)}
         >
@@ -240,6 +241,7 @@ export const CustomVariables: FC<{
     <div className="rounded-[4px] relative">
       <FormProvider {...methods}>
         <form
+          method="post" /* OURS (2026-12-24): sent by POST (QA R36-001) */
           className="gap-[8px] flex flex-col pt-[10px]"
           onSubmit={methods.handleSubmit(submit)}
         >
