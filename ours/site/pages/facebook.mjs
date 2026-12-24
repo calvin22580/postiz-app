@@ -128,7 +128,7 @@ function linkPage(esc, { accountsPath }) {
       <div class="say">
         <p>On a computer, switch to the Page and open Settings, then Linked accounts. Choose Instagram, then Disconnect.</p>
         <p>If your own Facebook profile is joined to Instagram too, that’s separate. In the Instagram app, open Settings, Accounts Centre, then Accounts. Pick the Facebook account and remove it.</p>
-        <p>Before you unlink, look for anything waiting to go out. Meta Business Suite and most scheduling tools post to Instagram through the Page, so <a href="${FIND_PATH}">check your scheduled posts</a> first.</p>
+        <p>Before you unlink, look for anything waiting to go out. Meta Business Suite and many scheduling tools post to Instagram through the Page, so <a href="${FIND_PATH}">check your scheduled posts</a> first.</p>
         <p class="fine">Source: ${sourceList(esc, [SOURCES.socialChamp])}.</p>
       </div>
     </div>
@@ -194,7 +194,7 @@ function accessPage(esc) {
       ${steps(esc, [
         ['Open Page access', 'Click your picture, choose See all profiles and pick the Page. Open Settings and privacy, Settings, Page setup, then Page access.'],
         ['Choose the kind', 'Click Add new beside Facebook access or Task access. Search for the person by name or email, and check the photo is really them.'],
-        ['Send the invitation', 'Leave full control off unless they need it. Click Give access and enter your password. They have 30 days to accept, and can’t do anything until they do.'],
+        ['Send the invitation', 'Leave full control off unless they need it. Click Give access and enter your password. They usually have 30 days to accept, and can’t do anything until they do.'],
       ])}
       <p class="guide-link">If your Page sits in a business portfolio, do it in Meta Business Suite instead: Settings, Accounts, Pages, then Assign people. For an agency, choose Assign partner.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.leadsie])}.</p>
@@ -241,7 +241,7 @@ function accessPage(esc) {
       </div>
       <ul class="helps">
         <li><b>Ask everyone who’s ever helped</b><span>Old staff, a web designer, an agency, a relative. Ask them to open Page access and tell you who’s listed.</span></li>
-        <li><b>Look for a business portfolio</b><span>If one holds your Page and you still have full control of the Page, you can ask it to let go. It has 30 days to answer, and you can ask again.</span></li>
+        <li><b>Look for a business portfolio</b><span>If one holds your Page and you still have full control of the Page, you can ask it to let go. It has 30 days to answer. If it says no you can ask again, but no answer means the Page stays where it is.</span></li>
         <li><b>Recover the old account</b><span>If the only person with control is locked out of Facebook, sort out their account first.</span></li>
         <li><b>Ask Meta</b><span>It has forms for Pages held by someone who’s left. Expect to show ID and proof that the business is yours, such as your registration. Meta decides, and doesn’t say how long it takes.</span></li>
       </ul>
@@ -260,7 +260,7 @@ function accessPage(esc) {
   </section>
 
   ${faq(esc, [
-    ['Can customers see who runs my Page?', 'No. Only the other people who run it can see the list, under Page access.'],
+    ['Can customers see who runs my Page?', 'No. Only the Page’s admins can see the list, under Page access.'],
     ['How do I remove myself from a Facebook Page?', 'Switch to the Page, open Page access, find your own name and choose Remove access. Make sure somebody else has full control first.'],
     ['Can I add an admin who isn’t on Facebook?', 'No. They need their own Facebook account. For someone who only writes the posts, a shared document or a scheduling tool may be simpler.'],
   ])}`,
@@ -345,7 +345,7 @@ function namePage(esc) {
         ['Tell people', 'Post the old name and the new one together, and pin it. Change the profile picture the same day.'],
         ['Fix the rest', 'Instagram, Google, your website, email signature, invoices and van. A new trading name doesn’t change a limited company’s registered name. You do that at Companies House.'],
       ])}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.birdeyeName, SOURCES.username])}.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.boom, SOURCES.username, SOURCES.birdeyeName])}.</p>
     </div>
   </section>
 
@@ -377,9 +377,9 @@ function namePage(esc) {
 
   ${faq(esc, [
     ['Will I lose followers if I change the name?', 'No. Changing the name keeps your followers and your earlier posts, because it’s still the same Page.'],
-    ['How often can I change my Facebook Page name?', 'Meta doesn’t publish a number. In December 2026 the box where you change it warned of a 60 day wait before the next change.'],
+    ['How often can I change my Facebook Page name?', 'Meta doesn’t publish a number. One guide, checked in December 2026, saw a warning on screen of a 60-day wait before the next change.'],
     ['Will my Page’s web address change with the name?', 'No. The username at the end of the address is separate. You can change it on a computer, in the same part of the settings.'],
-    ['Why can’t I find the button to delete my Page?', 'You may still be using Facebook as yourself, so switch to the Page first. You also need full control. If the Page is in a business portfolio, it may have to be removed from there first.'],
+    ['Why can’t I find the button to delete my Page?', 'You may still be using Facebook as yourself, so switch to the Page first. You also need full control. If it’s still not there, ask whoever set the Page up whether a business portfolio holds it.'],
   ])}`,
   };
 }

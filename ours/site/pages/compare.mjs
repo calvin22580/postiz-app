@@ -82,10 +82,13 @@ const AI_SOURCES = {
   megHow: ['How Meet Meg works', 'https://meetmeg.ai/how-it-works'],
   megTerms: ['Meet Meg terms', 'https://meetmeg.ai/terms'],
   postra: ['Postra pricing', 'https://postra.co.uk/pricing/'],
+  postraPlans: ['Postra’s plans compared', 'https://postra.co.uk/compare/'],
   postraTerms: ['Postra terms', 'https://postra.co.uk/terms/'],
   bufferAi: ['Buffer’s AI Assistant', 'https://buffer.com/ai-assistant'],
   asa: ['Using AI in adverts (Advertising Standards Authority)', 'https://www.asa.org.uk/advice-online/use-of-generative-artificial-intelligence-ai.html'],
 };
+
+const COMPANIES_HOUSE = 'https://find-and-update.company-information.service.gov.uk/company/';
 
 const OWN_SITE = 'We make Kanosena, one of the tools on this page, so weigh our view with that in mind.';
 
@@ -403,13 +406,13 @@ function aiToolsPage(esc, { hubPath, price }) {
     path: AI_TOOLS_PATH,
     name: 'AI social media tools with UK prices',
     title: 'AI social media tools for UK businesses: prices compared',
-    description: 'What AI tools that write your social posts cost in the UK, from free to £79 a month and up, who runs each one and what to check before you pay.',
+    description: 'What AI tools that write your social posts cost in the UK, from free to about £95 a month, who runs each one and what to check before you pay.',
     heroContent: hero(esc, {
       h1Html: 'AI social media tools, with <span class="hl">UK prices</span>',
       lede: 'Tools that plan and write posts for a UK business cost from £19 to about £95 a month on their smallest plans. You can also get help with the words for free. Kanosena isn’t one of these: with us, you write your own posts.',
       ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
         <a class="btn btn-ghost" href="#before">Check before you pay</a>`,
-      small: `Each company’s own pages, read on ${AI_TOOLS_CHECKED}. We haven’t tested these tools. ${OWN_SITE}`,
+      small: `Each company’s own pages, read on ${AI_TOOLS_CHECKED}. We haven’t tested these tools. We make Kanosena, a scheduling tool, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
       ['Help with the words', 'Free', 'Buffer’s assistant, or any chatbot'],
@@ -420,17 +423,17 @@ function aiToolsPage(esc, { hubPath, price }) {
     <div class="wrap">
       <div class="section-head">
         <h2>What they <span class="hl">cost</span></h2>
-        <p>The smallest plan you can buy today. All of them plan or write posts for you, then send them out.</p>
+        <p>The smallest paid plan on each price list. All of them plan or write posts for you, then send them out.</p>
       </div>
       ${table(esc, 'AI social media tools and their UK prices', ['Tool', 'Made for', 'Price a month', 'What you get', 'Free trial'], [
-        ['Postra', 'Any business', '£19. No VAT added', '4 accounts and 400 posts, with AI for words, pictures and video. Posts to 16 platforms', '5 days, card not needed'],
+        ['Postra', 'Any business', '£19. No VAT added', '4 accounts and 400 posts, with AI for words, pictures and video. Facebook, Instagram, TikTok, LinkedIn and Pinterest. Others need a bigger plan', '5 days, card not needed'],
         ['Venuesmith', 'Pubs, bars, restaurants and cafés', '£49', '1 location and 60 posts on Instagram and Facebook', '14 days, card not needed'],
-        ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first', '14 days, card not needed'],
-        ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram, Facebook and Google. It’s early access, with one picture a post', '14 days, card not needed'],
-        ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people', '14 days, card not needed'],
-        ['Pip Social', 'Pubs and restaurants', '£79 plus VAT, so about £95', '1 venue, paid three months at a time. Includes £20 a month of adverts on Facebook and Instagram', '45 days'],
+        ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first. There’s a small free plan after the trial', '14 days, card not needed'],
+        ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram and Facebook, with one picture each. It’s early access. The pricing page lists Google Business too, but its terms don’t', '14 days, card not needed'],
+        ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people. Its terms, dated August 2026, still describe a waiting list, so check it’s open', '14 days, card not needed'],
+        ['Pip Social', 'Pubs and restaurants', '£79 plus VAT, so about £95', '1 venue, paid three months at a time. Includes £20 a month of adverts on Facebook and Instagram', '45 days. Doesn’t say if you need a card'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postra, AI_SOURCES.venuesmith, AI_SOURCES.meg, AI_SOURCES.megHow, AI_SOURCES.readyPip, AI_SOURCES.readyPipTerms, AI_SOURCES.mitch, AI_SOURCES.pip])}. Where we don’t mention VAT, the tool’s pricing page doesn’t either, so ask. We left out tools that don’t publish a price or don’t say they can post for you.</p>
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postra, AI_SOURCES.postraPlans, AI_SOURCES.venuesmith, AI_SOURCES.meg, AI_SOURCES.megHow, AI_SOURCES.readyPip, AI_SOURCES.readyPipTerms, AI_SOURCES.mitch, AI_SOURCES.mitchTerms, AI_SOURCES.pip])}. Where we don’t mention VAT, the tool’s pricing page doesn’t either, so ask. We left out tools that don’t publish a price or don’t say they can post for you.</p>
     </div>
   </section>
 
@@ -464,7 +467,7 @@ function aiToolsPage(esc, { hubPath, price }) {
         ['Mitch', 'Getmitch.ai LLC, under the law of Colorado in the US', 'Yes'],
         ['Pip Social', 'FortitudeOS Ltd, company 17347903, set up in July 2026', 'Yes'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postraTerms, AI_SOURCES.venuesmith, AI_SOURCES.venuesmithTerms, AI_SOURCES.megHow, AI_SOURCES.megTerms, AI_SOURCES.readyPipTerms, AI_SOURCES.mitchTerms, AI_SOURCES.mitch, AI_SOURCES.pipTerms])}. You can look up a UK company by its number at ${sourceList(esc, [['Companies House', 'https://find-and-update.company-information.service.gov.uk/']])}.</p>
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postraTerms, AI_SOURCES.venuesmith, AI_SOURCES.venuesmithTerms, AI_SOURCES.megHow, AI_SOURCES.megTerms, AI_SOURCES.readyPipTerms, AI_SOURCES.mitchTerms, AI_SOURCES.mitch, AI_SOURCES.pipTerms])}. The dates come from Companies House: ${sourceList(esc, [['Rivoro Studio', COMPANIES_HOUSE + '17226090'], ['Ready Pip', COMPANIES_HOUSE + '17265908'], ['FortitudeOS', COMPANIES_HOUSE + '17347903']])}. You can look up any UK company there by its number.</p>
     </div>
   </section>
 
@@ -507,7 +510,7 @@ function aiToolsPage(esc, { hubPath, price }) {
   </section>
 
   ${faq(esc, [
-    ['What is the best AI tool for social media for a small UK business?', 'We can’t name a best one, because we haven’t tested them side by side. If you run a pub or restaurant, look at Venuesmith, Ready Pip or Pip Social. If you’re in the trades, look at Mitch. For any other business, compare Postra and Meet Meg. Try the free way first.'],
+    ['What is the best AI tool for social media for a small UK business?', 'We can’t name a best one, because we haven’t tested them side by side. If you run a pub or restaurant, look at Venuesmith, Ready Pip or Pip Social. If you’re in the trades, look at Mitch, once you’ve checked it’s open. For any other business, compare Postra and Meet Meg. Try the free way first.'],
     ['Can AI run my social media for me?', 'It can suggest ideas, write drafts and send them out. It can’t know what happened in your business this week, take the photo or answer a customer properly. Somebody still has to check each post.'],
     ['Is there a free AI tool for social media posts?', 'Yes. Buffer’s AI Assistant works on its free plan, and most chatbots have a free version. Both can help with the words, and you’ll need to check them.'],
     ['Do I have to say a post was written by AI?', 'Not usually, in the UK. The Advertising Standards Authority looks at whether people would be misled. Each platform can have its own rules on top, so check there too.'],

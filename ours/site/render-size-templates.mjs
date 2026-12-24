@@ -23,7 +23,7 @@ const note = {
 
 const page = ({ file, width, height }) => `<!doctype html><meta charset="utf-8"><style>
     @font-face {font-family:Instrument; font-weight:400 700; src:url(data:font/woff2;base64,${font})}
-    body {margin:0; width:${width}px; height:${height}px; position:relative; overflow:hidden; font:600 44px/1.25 Instrument; color:#4f23d9; text-align:center}
+    body {margin:0; width:${width}px; height:${height}px; position:relative; overflow:hidden; font:600 44px/1.25 Instrument; color:#4f23d9; text-align:center; text-shadow:0 0 10px #fff, 0 0 10px #fff, 0 0 10px #fff}
     div {position:absolute; display:flex; align-items:center; justify-content:center; background:rgb(107 59 255/.3)}
     p {position:absolute; inset:0; margin:auto; width:70%; height:fit-content}
     svg {position:absolute; inset:0}

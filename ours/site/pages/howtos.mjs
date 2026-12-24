@@ -412,14 +412,15 @@ function safePage(esc) {
         ['Safe zones in pixels (AdSap, November 2026)', 'https://adsap.ai/blog/instagram-reels-stories-safe-zones'],
         ['Meta’s pages compared (Primores, November 2026)', 'https://primores.org/blog/meta-ads-safe-zones/'],
         ['Instagram sizes (Buffer)', 'https://buffer.com/resources/instagram-image-size/'],
-      ])}. Meta only gives figures for adverts. The ones for ordinary stories and reels are a common rule of thumb, so leave a little more if you can.</p>
+      ])}. Meta only gives figures for adverts. For ordinary stories and reels the guides disagree: they leave from 250 to 672 pixels at the bottom. Our 340 sits between them.</p>
     </div>
   </section>
 
   <section id="check" class="band butter">
     <div class="wrap split">
       <div><h2>Check your own picture</h2>
-        <p>Choose a story or a reel cover and see what would be covered. It stays on your device: nothing is uploaded or saved.</p></div>
+        <p>See what would be covered on a story or a reel cover. Your picture stays on your device: nothing is uploaded or saved.</p>
+        <noscript><p>The checker needs JavaScript. The templates below work without it.</p></noscript></div>
       <div class="checker">
         <div class="controls" hidden>
           <p><label for="picture">Your picture</label><input id="picture" type="file" accept="image/*"></p>
@@ -465,10 +466,10 @@ function safePage(esc) {
   </section>
 
   ${faq(esc, [
-    ['What is the safe zone for an Instagram story?', 'On a 1080 × 1920 picture, keep words and faces out of the top 250 pixels and the bottom 340. That leaves 1330 pixels in the middle.'],
-    ['Is the safe zone different for reels?', 'We use the same one for both. On a reel, keep words away from the right side near the bottom as well, because the buttons sit there.'],
+    ['What is the safe zone for an Instagram story?', 'On a 1080 × 1920 picture, we suggest keeping words and faces out of the top 250 pixels and the bottom 340. That leaves 1330 in the middle. Instagram doesn’t publish a figure for ordinary stories.'],
+    ['Is the safe zone different for reels?', 'We use the same one for both. If your reel has a long caption, use the advert template instead, because it leaves more room at the bottom. Keep words away from the right side near the bottom too, where the buttons sit.'],
     ['What is the safe zone for an Instagram advert?', 'Meta’s ads guide says to leave about 14% at the top, 35% at the bottom and 6% at each side. On 1080 × 1920 that’s 269, 672 and 65 pixels.'],
-    ['Do these work for Facebook stories and reels?', 'The advert figures for Facebook reels are the same. For Facebook stories, 250 pixels at the top and 340 at the bottom is enough.'],
+    ['Do these work for Facebook stories and reels?', 'They’re a reasonable guide. For an ordinary Facebook story or reel, use the story and reel template. For a paid advert, use the advert one, and check the preview in Ads Manager.'],
   ])}`,
   };
 }

@@ -12,6 +12,8 @@
 
   input.onchange = () => {
     const [file] = input.files;
+    yours.hidden = true;
+    say('');
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => { yours.src = reader.result; };
