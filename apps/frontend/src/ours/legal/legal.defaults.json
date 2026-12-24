@@ -8,7 +8,7 @@
   "lastUpdated": "24/12/2026",
   "effectiveDate": "19/11/2026",
   "inForce": true,
-  "paidPlans": false,
+  "paidPlans": true,
   "signupSource": false,
   "firstWeek": false,
   "reviewed": false

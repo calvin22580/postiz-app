@@ -61,8 +61,10 @@
     "CLOUDFLARE_BUCKET_URL": "https://media.kanosena.com",
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
-    // Protect the no-card cutover. Opening a test requires a separate review.
-    "OURS_TRIAL_ONLY": "true",
+    // OURS (2026-12-24): "false" opens payments (Standard, through Autumn). To
+    // stop new ones, set "true" and deploy: plans already bought carry on. A payment
+    // page that is already open still works: expire it in Stripe, or wait 24 hours.
+    "OURS_TRIAL_ONLY": "false",
     "OURS_PUBLIC_TRIALS": "false",
     "OURS_PUBLIC_TRIAL_CAP": "0",
     // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
@@ -135,8 +137,8 @@
     // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
     "X_OAUTH_VERSION": "2",
     // OURS (2026-12-24): plans and payments go through Autumn, with the live
-    // Autumn and Stripe keys (both stored as secrets). Payments stay closed while
-    // OURS_TRIAL_ONLY is "true". Never go back to "stripe" while anyone pays
+    // Autumn and Stripe keys (both stored as secrets). Payments are open while
+    // OURS_TRIAL_ONLY is "false". Never go back to "stripe" while anyone pays
     // through Autumn: see "Going back" in ours/docs/go-live.md.
     "OURS_BILLING_MODE": "autumn",
     "OURS_AUTUMN_ALLOW_LIVE": "true",
