@@ -297,7 +297,8 @@ without asking.
    reminder arrives, 7 to 8 days before the first payment. If it doesn't come, email
    everyone on a trial by hand before theirs charges (few, while places are
    capped), and don't raise the number of places until it is fixed. After that
-   Calvin cancels it, or keeps it: the first automatic £29 is then seen too.
+   Calvin cancels it, or keeps it: the first automatic £29 is then seen too. (That was
+   a 14-day trial. A 7-day one, from after 25/12/2026, is reminded 3 days before.)
 
 Watch daily for the first week:
 

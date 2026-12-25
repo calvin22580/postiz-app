@@ -30,9 +30,9 @@ export const REMINDER_DAYS = { first: 8, last: 5, sent: 7.5 };
 export const EARLY_REMINDER_DAYS = { first: 35, last: 28, sent: 32.5 };
 // OURS (2026-12-25): nearer to the first payment after a free trial, which is
 // now 7 days long. One that started when it was 14 days keeps the reminders its
-// owner was told about.
+// owner was told about: told apart half-way, as neither is always to the hour.
 export const trialLength = (starts: Date, ends: Date) => Math.round((+ends - +starts) / 86400_000);
-export const trialReminders = (days: number) => days > STANDARD_TRIAL_DAYS
+export const trialReminders = (days: number) => days > 10
   ? { early: { first: 12, last: 10, sent: 11 }, last: REMINDER_DAYS }
   : { early: { first: 6, last: 5, sent: 5.75 }, last: { first: 4, last: 2, sent: 3 } };
 

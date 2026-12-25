@@ -171,7 +171,7 @@ trial come nearer to it (`trialReminders`):
 
 | Trial | By the month | By the year |
 |---|---|---|
-| 7 days (or fewer) | 4 to 2 days before, sent 3 before | 6 to 5 (sent 5 and three quarters) and 4 to 2 |
+| 7 days (up to 10) | 4 to 2 days before, sent 3 before | 6 to 5 (sent 5 and three quarters) and 4 to 2 |
 | Longer: started when it was 14 days | 8 to 5 days before, sent 7 and a half before | 12 to 10 (sent 11) and 8 to 5 |
 
 The length is worked out from the plan's own dates, so a trial that was running when

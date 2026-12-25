@@ -17,7 +17,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
-import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
+import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
@@ -725,6 +725,12 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(trialTakesCard({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
     expect(trialTakesCard({ OURS_BILLING_MODE: 'stripe' })).toBe(false);
     expect(trialTakesCard({})).toBe(false);
+    // OURS (2026-12-25): what a search result says
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    expect(generateMetadata().description).toMatch(new RegExp(`^Start a ${STANDARD_TRIAL_DAYS}-day free trial of [^.]+\\.$`));
+    vi.stubEnv('OURS_BILLING_MODE', '');
+    expect(generateMetadata().description).toMatch(/^Start a 14-day free trial of .+ No card needed\.$/);
+    vi.unstubAllEnvs();
   });
 
   // OURS (2026-12-22): the label in the link they followed.

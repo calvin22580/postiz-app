@@ -405,6 +405,9 @@ describe('AutumnNotices', () => {
     };
     expect([await sent(14, 7.6), await sent(14, 7.5), await sent(7, 6.9), await sent(7, 3.1), await sent(7, 3)]).toEqual([0, 1, 0, 0, 1]);
     expect(warn).not.toHaveBeenCalled();
+    // neither is always to the hour
+    expect([await sent(8, 7.5), await sent(8, 3), await sent(13, 7.5)]).toEqual([0, 1, 1]);
+    expect(warn).not.toHaveBeenCalled();
     // too late for the days a 14-day one was promised
     expect(await sent(14, 3)).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
