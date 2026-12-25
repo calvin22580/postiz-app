@@ -190,27 +190,39 @@ footer, so not while connecting a channel or approving an assistant
 (`apps/frontend/src/ours/support/`, rendered by our footer, so no upstream file
 changes; upstream's own Discord button stays off while
 `NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
-WhatsApp once a number is set, email always, and the help pages for an owner
-who has the guided first week. WhatsApp is a plain `wa.me` link: no script, no cookie.
+live chat once it is set up, email always, and the help pages for an owner who
+has the guided first week.
+
+The chat is Crisp's own page in a frame. It loads only when the customer presses
+"Chat with us", so there is no script or cookie from Crisp before that, and its
+script never runs in our pages. The button says it saves a cookie. Nothing about
+the customer is passed to it: they type their own email address, and that doesn't
+prove whose account it is, so refunds, cancelling and deleting still need an
+email from the account's address.
 
 | Variable | Default |
 |----------|---------|
-| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | empty; digits only with the country code, such as `447700900123`. Anything else counts as not set. Read when the frontend is built, so changing it needs a new build |
+| `NEXT_PUBLIC_SUPPORT_CHAT` | empty; the Website ID from Crisp (Settings, Workspace, Setup & Integrations). Public, not a secret. Anything else counts as not set. Read when the frontend is built, so changing it needs a new build |
 
-To switch WhatsApp on, only with the owner's yes, because the number becomes
-public (this repository included):
+To switch live chat on, only with the owner's yes to the privacy wording:
 
-1. Check a message to the number arrives in the WhatsApp Business app.
-2. Put the number in `support.defaults.json`, not only the variable (the
-   kanosena.com privacy page is built from the defaults), and set `lastUpdated`
-   in `legal.defaults.json` to the day of release, with the privacy page's date
-   in `lastModified()` (`ours/site/build-pages.mjs`). The privacy policy's WhatsApp
+1. In Crisp, turn on "Force visitors to identify themselves" by email, and sign the
+   data processing agreement.
+2. Try the chat with `NEXT_PUBLIC_SUPPORT_CHAT` set on a local copy: a message
+   reaches the phone app, a reply shows in the chat, and check what a visitor who
+   has left gets. Check the cookie's name and life against section 11 of the
+   privacy policy.
+3. Put the ID in `support.defaults.json`, not only the variable (the kanosena.com
+   privacy page is built from the defaults), and set `lastUpdated` in
+   `legal.defaults.json` to the day of release, with the privacy page's date in
+   `lastModified()` (`ours/site/build-pages.mjs`). The privacy policy's live chat
    wording appears by itself.
-3. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
-   the site together.
+4. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
+   the site together. A chat on kanosena.com itself also needs
+   `frame-src https://go.crisp.chat` in `ours/site/public/_headers`.
 
 The reply time in `support.ts` is a promise. Give the same one on kanosena.com
-and in WhatsApp's greeting and away messages, and change them together.
+and in the chat's own messages, and change them together.
 
 ## Dates and time zone
 

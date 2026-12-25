@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 import { PrivacyPolicy } from '@gitroom/frontend/ours/legal/privacy.policy';
-import { support, whatsappLink, whatsappNumber } from './support';
+import { chatId, chatLink, support } from './support';
 import { SupportButton } from './support.button';
 
 const firstWeek = vi.hoisted(() => ({ data: undefined as { on: boolean } | undefined }));
@@ -15,45 +15,62 @@ vi.mock('@gitroom/frontend/ours/first-week/first.week.hooks', () => ({
   useFirstWeekActions: () => ({}),
 }));
 
-// a number Ofcom keeps for made-up use
-const NUMBER = '447700900123';
+// made up
+const CHAT = '00000000-aaaa-4bbb-8ccc-000000000000';
 const button = () => screen.getByRole('button', { name: 'Help' });
+const chatButton = () => screen.queryByRole('button', { name: /^Chat with us/ });
+const frame = () => document.querySelector('iframe');
 const links = () => screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
 
 afterEach(() => {
   cleanup();
-  support.whatsapp = '';
+  support.chat = '';
   firstWeek.data = undefined;
 });
 
-it('takes only a full number with its country code', () => {
-  expect(whatsappNumber(NUMBER)).toBe(NUMBER);
-  for (const wrong of [undefined, '', '07700900123', '+447700900123', '44 7700 900123', '4477']) {
-    expect(whatsappNumber(wrong)).toBe('');
+it('takes only a full Website ID', () => {
+  expect(chatId(CHAT)).toBe(CHAT);
+  for (const wrong of [undefined, '', 'abc', CHAT.slice(1), `${CHAT}&x=1`, ` ${CHAT}`]) {
+    expect(chatId(wrong)).toBe('');
   }
 });
 
-it('offers email alone until a WhatsApp number is set', () => {
+it('offers email alone until a chat is set', () => {
   render(createElement(SupportButton));
   expect(links()).toEqual([]);
   fireEvent.click(button());
+  expect(chatButton()).toBeNull();
   expect(links()).toEqual(['mailto:support@kanosena.com']);
   // Tab goes from the button into what it opened
   expect(button().compareDocumentPosition(screen.getByRole('link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText(support.reply)).toBeTruthy();
 });
 
-it('puts WhatsApp first, and the help pages last while they exist', () => {
-  support.whatsapp = NUMBER;
+it('shows the help pages last while they exist', () => {
   firstWeek.data = { on: true };
   render(createElement(SupportButton));
   fireEvent.click(button());
-  expect(links()).toEqual([
-    whatsappLink(NUMBER, 'Hi, I’d like some help with Kanosena.'),
-    'mailto:support@kanosena.com',
-    '/help.html',
-  ]);
-  expect(links()[0]).toMatch(/^https:\/\/wa\.me\/447700900123\?text=Hi%2C%20I/);
+  expect(links()).toEqual(['mailto:support@kanosena.com', '/help.html']);
+});
+
+it('loads nothing from Crisp until the customer asks for the chat, then keeps it', () => {
+  support.chat = CHAT;
+  render(createElement(SupportButton));
+  expect(frame()).toBeNull();
+  fireEvent.click(button());
+  expect(frame()).toBeNull();
+  expect(chatButton()?.textContent).toContain('cookie');
+  fireEvent.click(chatButton()!);
+  const first = frame();
+  expect(first?.getAttribute('src')).toBe(chatLink(CHAT));
+  expect(document.activeElement).toBe(first);
+  expect(screen.getByText(support.reply)).toBeTruthy();
+  // closing hides the chat, and opening shows the same one
+  fireEvent.click(button());
+  expect(document.getElementById('ours-support')?.classList.contains('hidden')).toBe(true);
+  fireEvent.click(button());
+  expect(frame()).toBe(first);
+  expect(document.getElementById('ours-support')?.classList.contains('hidden')).toBe(false);
 });
 
 it('closes with the button, Escape or a click outside', () => {
@@ -72,10 +89,11 @@ it('closes with the button, Escape or a click outside', () => {
   expect(open()).toBe('false');
 });
 
-it('explains WhatsApp in the privacy policy only while there is a number', () => {
-  const policy = (number: string) =>
-    renderToStaticMarkup(createElement(PrivacyPolicy, { facts: legalFacts({ NEXT_PUBLIC_SUPPORT_WHATSAPP: number }) }));
-  expect(policy(NUMBER)).toContain('If you message us on WhatsApp');
-  expect(policy(NUMBER)).toContain('With WhatsApp, if you choose to message us there.');
-  expect(policy('0770')).not.toContain('WhatsApp');
+it('explains the live chat in the privacy policy only while there is one', () => {
+  const policy = (chat: string) =>
+    renderToStaticMarkup(createElement(PrivacyPolicy, { facts: legalFacts({ NEXT_PUBLIC_SUPPORT_CHAT: chat }) }));
+  for (const words of ['If you open our live chat', 'Crisp IM SAS', 'crisp-client (cookie)']) {
+    expect(policy(CHAT)).toContain(words);
+    expect(policy('abc')).not.toContain(words);
+  }
 });

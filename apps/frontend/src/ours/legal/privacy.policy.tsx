@@ -126,10 +126,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>Messages to us:</strong> what you send when you contact
             support.
-            {facts.whatsapp && (
+            {facts.liveChat && (
               <>
-                {' '}If you message us on WhatsApp, we also see your phone
-                number and the name and photo on your WhatsApp profile.
+                {' '}If you open our live chat, that includes the contact
+                details you give there and technical details such as your IP
+                address, rough location and browser.
               </>
             )}
           </li>
@@ -1020,6 +1021,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   ],
                 ]
               : []),
+            ...(facts.liveChat
+              ? [
+                  [
+                    'Crisp IM SAS',
+                    'Runs our live chat, only if you open it. It holds your messages, the contact details you give there, and technical details such as your IP address, rough location and browser',
+                    'European Union (Netherlands and Germany, with backups in Ireland)',
+                  ],
+                ]
+              : []),
           ]}
         />
         <p>We also share personal data:</p>
@@ -1036,19 +1046,6 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             what it receives under your agreement with them, as a separate
             controller, not as our service provider.
           </li>
-          {facts.whatsapp && (
-            <li>
-              <strong>With WhatsApp, if you choose to message us there.</strong>{' '}
-              WhatsApp handles your messages and phone number under{' '}
-              <a
-                href="https://www.whatsapp.com/legal/privacy-policy"
-                className="text-btnPrimary underline underline-offset-2"
-              >
-                its own privacy policy
-              </a>
-              , as a separate controller. You can always email {email} instead.
-            </li>
-          )}
           <li>
             <strong>With your team:</strong> people you invite to your {name}{' '}
             account can see its content and connected accounts.
@@ -1243,6 +1240,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
             ],
+            ...(facts.liveChat
+              ? [
+                  [
+                    'crisp-client (cookie)',
+                    'Set by Crisp only if you open our live chat. Keeps your chat going when you come back',
+                    'Up to 6 months',
+                  ],
+                ]
+              : []),
           ]}
         />
       </Section>

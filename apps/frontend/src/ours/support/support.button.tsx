@@ -4,11 +4,10 @@
 // upstream's own <Support /> (Discord) stays untouched and off.
 import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
-import { support, whatsappLink } from '@gitroom/frontend/ours/support/support';
+import { chatLink, support } from '@gitroom/frontend/ours/support/support';
 
 const row = clsx(
   'flex min-h-[44px] flex-col justify-center rounded-[10px] border border-newBorder px-[14px] py-[8px] hover:bg-newBgLineColor',
@@ -17,8 +16,12 @@ const row = clsx(
 
 export const SupportButton: FC = () => {
   const [open, setOpen] = useState(false);
+  // Nothing loads from Crisp until the customer asks for the chat. After that
+  // the frame stays, hidden while closed, so they don't lose their place.
+  const [chat, setChat] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
   // the help pages exist only while the guided first week is on
   const { data: firstWeek } = useFirstWeek();
   const email = legalFacts().contactEmail;
@@ -41,6 +44,11 @@ export const SupportButton: FC = () => {
     };
   }, [open]);
 
+  // The button that asked for the chat is gone by now, so the chat gets the focus.
+  useEffect(() => {
+    if (chat) frame.current?.focus();
+  }, [chat]);
+
   // The button comes first, so Tab goes from it into what it opens.
   return (
     <div
@@ -60,34 +68,46 @@ export const SupportButton: FC = () => {
         </svg>
         Help
       </button>
-      {open && (
+      {(open || chat) && (
         <section
           id="ours-support"
           aria-labelledby="ours-support-title"
-          className="flex w-[320px] max-w-[calc(100vw-24px)] flex-col gap-[12px] rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] shadow-menu"
+          className={clsx(
+            'max-w-[calc(100vw-24px)] flex-col gap-[12px] rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] shadow-menu',
+            open ? 'flex' : 'hidden',
+            chat ? 'h-[600px] max-h-[calc(100dvh-96px)] w-[380px]' : 'w-[320px]'
+          )}
         >
           <h2 id="ours-support-title" className="text-[17px] font-[600] leading-[1.35]">Need a hand?</h2>
           <p className="text-textItemBlur">{support.reply}</p>
-          {support.whatsapp && (
-            <a
-              href={whatsappLink(support.whatsapp, `Hi, I’d like some help with ${brand.name}.`)}
-              target="_blank" rel="noopener noreferrer" className={row}
-            >
-              <span className="font-[600]">Message us on WhatsApp</span>
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
+          {chat ? (
+            <>
+              <p className="text-[13px] text-textItemBlur">
+                Leave your email address in the chat, so we can still reach you if you’ve gone. Please don’t send passwords or card numbers.
+              </p>
+              <iframe ref={frame} src={chatLink(support.chat)} title="Live chat" className="min-h-0 w-full flex-1 rounded-[10px] border border-newBorder" />
+            </>
+          ) : (
+            <>
+              {support.chat && (
+                <button type="button" onClick={() => setChat(true)} className={clsx(row, 'text-start')}>
+                  <span className="font-[600]">Chat with us</span>
+                  <span className="text-[13px] text-textItemBlur">Opens a chat run by Crisp, which saves a cookie on this device to keep your chat going.</span>
+                </button>
+              )}
+              <a href={`mailto:${email}`} className={row}>
+                <span className="font-[600]">Email us</span>
+                <span className="text-[13px] text-textItemBlur">{email}</span>
+              </a>
+              {firstWeek?.on && (
+                <a href="/help.html" target="_blank" rel="noopener" className={row}>
+                  <span className="font-[600]">Read the help pages</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              )}
+              <p className="text-[13px] text-textItemBlur">Please don’t send passwords or card numbers.</p>
+            </>
           )}
-          <a href={`mailto:${email}`} className={row}>
-            <span className="font-[600]">Email us</span>
-            <span className="text-[13px] text-textItemBlur">{email}</span>
-          </a>
-          {firstWeek?.on && (
-            <a href="/help.html" target="_blank" rel="noopener" className={row}>
-              <span className="font-[600]">Read the help pages</span>
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          )}
-          <p className="text-[13px] text-textItemBlur">Please don’t send passwords or card numbers.</p>
         </section>
       )}
     </div>
