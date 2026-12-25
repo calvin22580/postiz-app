@@ -113,6 +113,7 @@ it('shows all four plans, by the month and by the year, once they are on sale', 
   expect(rows).toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels}`, `£${month}`, `£${year}`]));
   expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
   expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
+  expect(home.querySelector('#pricing')!.textContent).toContain('Each yearly renewal gets the same 14 days.');
   const app = JSON.parse(home.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'][2];
   expect(app.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '29', highPrice: '99', priceCurrency: 'GBP', offerCount: 4 });
   const files = publicFiles().filter((file) => basename(file) === 'index.html');
