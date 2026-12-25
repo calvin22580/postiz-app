@@ -14,8 +14,8 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { FirstWeekAnswerDto, RemindersDto } from './dtos/first.week.dto';
 import {
-  DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, REMINDER_DAYS, REMINDER_WORDING, reminderProvider, STILL_STARTING,
-  WEEK_DAYS,
+  DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_WORDING, reminderProvider,
+  STILL_STARTING, WEEK_DAYS,
 } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 
@@ -99,7 +99,8 @@ export class FirstWeekService {
     const over = plan.status === 'none' || (plan.status === 'canceling' && !!stops && stops <= now);
     const published = posts.find((p) => p.state === 'PUBLISHED');
     const seen: Partial<OursFirstWeek> = {
-      startedAt: row.startedAt ?? (!hasPlan ? null : trialEndsAt ? new Date(+trialEndsAt - STANDARD_TRIAL_DAYS * DAY) : now),
+      // OURS (2026-12-25): the plan's own start: not every trial is as long as today's
+      startedAt: row.startedAt ?? (!hasPlan ? null : trialEndsAt ? plan.planStartedAt ?? new Date(+trialEndsAt - STANDARD_TRIAL_DAYS * DAY) : now),
       trialEndsAt,
       channelAt: row.channelAt ?? found.find((c) => ready.has(c.id))?.createdAt ?? null,
       scheduledAt: row.scheduledAt ?? posts[0]?.createdAt ?? null,
@@ -235,7 +236,8 @@ export class FirstWeekService {
   // Asked once, while a reminder could still be sent.
   private asksAboutReminders(row: OursFirstWeek, now: Date) {
     return !!reminderProvider() && row.reminders === null && !!row.startedAt && !row.leftAt && !row.publishedAt && !row.dismissedAt &&
-      +now < +row.startedAt + (REMINDER_DAYS[REMINDER_DAYS.length - 1] - 1) * DAY;
+      +now < +row.startedAt + (REMINDER_DAYS[REMINDER_DAYS.length - 1] - 1) * DAY &&
+      !!row.trialEndsAt && +now < +row.trialEndsAt - QUIET_BEFORE_TRIAL_END - DAY;
   }
 
   // The question to ask now, if any: one on day 3, one when they have paid

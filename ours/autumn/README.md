@@ -1,7 +1,7 @@
 # Kanosena pricing in Autumn
 
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
-(29 a month in GBP, with a 14-day free trial that starts with a card and
+(29 a month in GBP, with a 7-day free trial that starts with a card and
 pays for Standard when it ends, unless cancelled) and two organisation settings. Euros and dollars
 are ready behind a switch (below). Since 24/12/2026 it also holds Team, Pro, Ultimate and
 each plan paid by the year (`TIERS` in `catalogue.ts`), which the app sells only with

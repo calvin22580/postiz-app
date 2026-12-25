@@ -129,7 +129,8 @@ Schedule 23). Everyone is told the same thing; nobody is asked which they are.
 
 The server writes all of it from the real price, trial length and dates, so the
 screen and the email can't differ. Every line is a promise: the 14-day refund
-(`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`),
+(`REFUND_DAYS`), the reminders 8 to 5 days before a payment (`REMINDER_DAYS`) and 4 to 2 days
+before the one that ends a free trial (`trialReminders`),
 paying by card and the 5-working-day reply to complaints all have to be true
 before sales open.
 
@@ -138,7 +139,7 @@ before sales open.
 23/12/2026. The same rules ask for a reminder before the first payment after a
 free trial, then before the last payment in each six months. `reminderPayment`
 (`autumn.repository.ts`) works out which payment is next; `reminderAt` holds when
-to send it (7 and a half days before) and `reminderFrom` the last payment
+to send it (`reminderLead`) and `reminderFrom` the last payment
 reminded about, or the day a plan without a trial started. So a plan with a trial
 gets one before its first payment, then six months after that, and so on.
 
@@ -158,12 +159,27 @@ one was and the difference: `paidPlanId` holds the plan it was for. **If the pri
 plan ever goes up**, `paymentReminder` must say the same about that.
 
 A plan paid by the year gets two reminders before **every** payment: one 35 to 28
-days before a renewal (12 to 10 days before the first payment after a free trial)
-and one 8 to 5 days before. The rules ask for two when a plan renews for 12 months
+days before a renewal and one 8 to 5 days before. The rules ask for two when a plan renews for 12 months
 or more. `earlyReminder` works out the first and `earlyReminderFor` holds the
 payment it has been sent for. A booked move to another plan is reminded about like
 any payment, at the new plan's price: twice when that one is paid by the year. Booked
 too late for a reminder, the email that confirms it takes that reminder's place.
+
+25/12/2026: the free trial is 7 days (`STANDARD_TRIAL_DAYS`), so 8 to 5 days before
+its first payment would be before it began. The reminders of a payment that ends a
+trial come nearer to it (`trialReminders`):
+
+| Trial | By the month | By the year |
+|---|---|---|
+| 7 days (up to 10) | 4 to 2 days before, sent 3 before | 6 to 5 (sent 5 and three quarters) and 4 to 2 |
+| Longer: started when it was 14 days | 8 to 5 days before, sent 7 and a half before | 12 to 10 (sent 11) and 8 to 5 |
+
+The length is worked out from the plan's own dates, so a trial that was running when
+this went live keeps its 14 days and the reminders its owner was promised. The law
+sets no number of days: it must be soon enough to decide and cancel, and inside the
+days we state before they start (Digital Markets, Competition and Consumers Act
+2024, section 259). Mastercard's own rule (3 to 7 days before) [leaves out trials of
+7 days or less](https://support.stripe.com/questions/guidance-for-mastercard-recurring-billing-compliance-updates).
 
 ## Autumn's webhooks
 
@@ -525,7 +541,7 @@ pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
 
 How a free trial turns into a paid plan (Calvin's decision, 22/12/2026; Postiz
 does the same): the owner gives a card to start it, Stripe holds a
-subscription in trial, and Standard is charged automatically when the 14 days
+subscription in trial, and Standard is charged automatically when the 7 days
 end, unless they cancelled first (`card_required`, `on_end: bill`). The screen,
 the sign-up form and the terms all say so before a card is asked for. We
 email a reminder before the first payment ("Reminders"). Stripe can send one too,
@@ -658,7 +674,7 @@ workspace nobody uses is never brought in and never billed.
 
 | Plan before the move | What it gets |
 |---|---|
-| None (an owner invite, or never opened) | No plan, with the 14-day free trial there to start, by the one-trial-per-address rule |
+| None (an owner invite, or never opened) | No plan, with the 7-day free trial there to start, by the one-trial-per-address rule |
 | Free trial, still running | Standard with a no-card free trial of the days it had left that **never charges** (it was promised that), rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
 | Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
 | A paid plan, a trial with no end date on record, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
@@ -698,7 +714,7 @@ a card (`countries.ts`), and the answer is kept in `country`.
   the card's country on each payment in Stripe is the record.
 - **When a customer outside the UK starts**, an email goes to
   `OURS_BILLING_REVIEW_EMAIL` with their country and the date of the first
-  payment. For a trial that is about 14 days' warning.
+  payment. For a trial that is about 7 days' warning.
   - **EU, private customer or no valid EU VAT number:** VAT at their country's
     rate is due from the first payment, out of the £29. Register for the
     non-Union One Stop Shop (one registration for the whole EU; Ireland's is in
@@ -880,7 +896,7 @@ aliases of one, so each workspace gets its own trial.
 
 1. Sign up a workspace. Within a minute it is a customer in Autumn's test
    dashboard with no plan, and scheduling is refused. Plan and usage offers the
-   14-day free trial with £29 and the date of the first payment. Start it with
+   7-day free trial with £29 and the date of the first payment. Start it with
    Stripe's `4242 4242 4242 4242`: Stripe's page shows nothing due today. Back
    on Plan and usage the trial is running, Stripe has one subscription in
    trial and no payment, and Autumn's `trials_used` lists the workspace.
