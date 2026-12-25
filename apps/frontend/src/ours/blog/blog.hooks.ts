@@ -76,16 +76,18 @@ export type BlogOverview =
       posts: BlogPost[];
     };
 
-// How soon to look again at a post on its way to the website: often at first,
-// then each minute while a site that doesn't answer is tried again (up to
-// about an hour and a half).
+// How soon to look again at the posts for the website: when the next one is
+// due (within the hour), often just after, then each minute while a site that
+// doesn't answer is tried again (up to about an hour and a half).
+const MINUTE = 60 * 1000;
 const lookAgain = (posts: BlogPost[]) => {
-  const late = posts.flatMap((p) =>
-    p.site?.state === 'SCHEDULED' ? [Date.now() - new Date(p.site.date).getTime()] : []
-  ).filter((ms) => ms >= 0);
-  if (!late.length) return 0;
-  const latest = Math.min(...late);
-  return latest < 3 * 60 * 1000 ? 5000 : latest < 2 * 60 * 60 * 1000 ? 60000 : 0;
+  const waits = posts.flatMap((p) => {
+    if (p.site?.state !== 'SCHEDULED') return [];
+    const late = Date.now() - new Date(p.site.date).getTime();
+    if (late < 0) return [Math.min(Math.max(-late, 5000), 60 * MINUTE)];
+    return late < 3 * MINUTE ? [5000] : late < 120 * MINUTE ? [MINUTE] : [];
+  });
+  return waits.length ? Math.min(...waits) : 0;
 };
 
 export const useBlogPosts = () => {

@@ -786,8 +786,8 @@ changed or removed in the calendar, is never published twice, and counts
 towards the plan's monthly posts. The approval, the link (`sitePostId`) and the
 calendar post are saved in one transaction: all or none. The card then says
 where the post is, read from the calendar each time. A post approved earlier,
-or taken out of the calendar before its website was asked to take it, can
-still be sent; one that failed is tried again from the calendar. Words with a
+or taken out of the calendar before we tried to send it, can still be sent;
+one that failed is tried again from the calendar. Words with a
 "<" that would reach the website as code are refused, not sent. The search
 description isn't sent: WordPress has no field of its own for it, only SEO
 plug-ins do, so the card says to copy it. The kinds of website are listed in

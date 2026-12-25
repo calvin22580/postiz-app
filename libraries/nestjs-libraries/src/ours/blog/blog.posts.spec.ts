@@ -516,6 +516,12 @@ describe('BlogPostService', () => {
     // first rewrite: the owner's edited words become the earlier version
     repo.getPost.mockResolvedValue(waiting({ body: 'My own words.', editedAt: edited, facts: [{ id: 'services.0' }] }));
     await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null);
+    // only over the words it was written from
+    expect((repo.saveRewrite.mock.calls[0] as any)[2]).toEqual({
+      title: 'Getting your boiler ready for winter',
+      description: 'Why a boiler service before winter is worth booking.',
+      body: 'My own words.',
+    });
     let saved = (repo.saveRewrite.mock.calls[0] as any)[3];
     expect(saved.previous).toEqual({
       title: 'Getting your boiler ready for winter',
