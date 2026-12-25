@@ -218,12 +218,12 @@ noscript .cap{padding:0 24px 20px}
 .guides .all a{font-weight:600;color:var(--k-violet-deep)}
 .guides a::after{opacity:0}
 .guides :is(a:hover,a:focus-visible,.all a)::after{opacity:1}
-.peek{position:absolute;inset:0 0 0 auto;width:calc((100% - clamp(24px,5vw,76px))*.6296);border-radius:20px;overflow:hidden;opacity:0;transition:opacity .25s}
+.peek{position:absolute;inset:0 0 0 auto;width:calc((100% - clamp(24px,5vw,76px))*.6296);border-radius:20px;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .25s}
 .peek>img{width:100%;height:100%;object-fit:cover}
 .peek>div{position:absolute;left:28px;bottom:28px;width:min(340px,calc(100% - 56px));padding-bottom:16px;border-radius:16px;background:#fff;box-shadow:0 20px 40px -20px rgba(18,18,18,.5);font-size:16px;line-height:1.5}
 .peek .by img{margin-left:auto;border-radius:6px}
 .peek p+p{padding:0 18px}
-.guides li:is(:hover,:focus-within) .peek,.guides:not(:has(li:not(.all):is(:hover,:focus-within))) li:first-child .peek{opacity:1}
+.guides li:is(:hover,:focus-within) .peek,.guides:not(:has(li:not(.all):is(:hover,:focus-within))) li:first-child .peek{opacity:1;pointer-events:auto}
 .any{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;margin-top:28px;font-size:16px;color:var(--muted)}
 .any span{grid-column:1/-1}
 .any a{color:var(--k-ink);font-weight:600;line-height:44px}
