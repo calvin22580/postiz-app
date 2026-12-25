@@ -77,6 +77,8 @@ header{view-transition-name:header}
 .counter fieldset label:hover span{box-shadow:inset 0 0 0 1px var(--k-ink)}
 .counter fieldset :checked+span,.counter fieldset label:hover :checked+span{background:var(--k-violet);box-shadow:none;color:#fff}
 .counter fieldset :focus-visible+span{outline:3px solid var(--k-violet);outline-offset:3px}
+/* The sum needs reach.js. */
+@media (scripting:none){.counter fieldset{display:none}}
 .counter+.cap{margin-top:20px}
 .grid{display:grid;gap:clamp(12px,1.5vw,20px);padding:clamp(18px,2.6vw,36px);border-radius:20px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
 .grid>div{display:grid;grid-template-columns:32px repeat(4,minmax(0,1fr));gap:clamp(10px,1.4vw,18px);align-items:center;transition:opacity .2s}
@@ -314,8 +316,8 @@ noscript .cap{padding:0 24px 20px}
 @media (min-width:921px){#whole{display:none}}
 @media (max-width:640px){
   .hero .lede{font-size:18px}
-  /* Always one line, so nothing below moves when the business changes. */
-  .trade{font-size:min(5vw,28px);white-space:nowrap}
+  /* The business gets its own line, so nothing below moves when it changes. */
+  .trade #word{display:block}
   .outcome{font-size:min(9.6vw,54px);line-height:1.08}
   .fix{padding-top:1.12em}
   .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:20px}
@@ -388,4 +390,7 @@ noscript .cap{padding:0 24px 20px}
 @media (forced-colors:active){
   .was{display:none}
   .now{position:static;transform:none}
+  .counter fieldset span{border:1px solid}
+  .counter fieldset :checked+span{border-width:3px}
+  .grid{forced-color-adjust:none}
 }

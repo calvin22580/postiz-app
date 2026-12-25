@@ -572,6 +572,11 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   pick('places', 2);
   expect(sum()).toBe('Write 56 posts. Show up 112 times.');
   expect(lit()).toBe(2);
+  expect(reach.querySelector<HTMLElement>('.grid')!.dataset.pace).toBe('14');
+  // Back to the page: the browser puts the choices back without a change event.
+  reach.querySelector<HTMLInputElement>('[name=places][value="4"]')!.checked = true;
+  dispatchEvent(new Event('pageshow'));
+  expect(sum()).toBe('Write 56 posts. Show up 224 times.');
   // It counts posts, so it must never read as a promise of views or sales.
   expect(reach.textContent).toContain('This counts posts, not views');
   expect(reach.textContent).toContain('not sales');

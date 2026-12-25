@@ -15,6 +15,6 @@
   }
 
   section.addEventListener('change', draw);
-  // A browser can bring back the last choice when somebody returns to the page.
-  draw();
+  // Coming back to the page, a browser brings back the last choice after this script has run.
+  addEventListener('pageshow', draw);
 })();

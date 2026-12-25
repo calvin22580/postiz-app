@@ -89,7 +89,7 @@ without a button here opens its own month, with no business picked. A wide scree
 shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
-"Schedule a month of social media posts".
+"Stay in front of customers all month".
 
 A business without a
 guide carries its own name, times and ideas there, and links to the list of
