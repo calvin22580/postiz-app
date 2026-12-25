@@ -32,7 +32,7 @@ a:hover{color:var(--k-violet-deep)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :is(a,button,summary,input,select,textarea):focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
 .wrap{max-width:calc(1240px + 2*var(--side));margin:0 auto;padding:0 var(--side)}
-.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;color:var(--k-ink);padding:8px 12px;z-index:10}
 h2{font-size:clamp(33px,3.9vw,56px);line-height:1.06;font-weight:700;letter-spacing:-.038em;text-wrap:balance}
 h3{text-wrap:balance;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.01em}
 .cap{font-size:14px;line-height:1.5;color:var(--muted)}
@@ -43,7 +43,7 @@ section{padding-top:var(--gap);scroll-margin-top:calc(12px - var(--gap))}
 .btn:hover{background:var(--k-violet-deep);color:#fff}
 /* The quieter button beside the main one. */
 :is(.start,.ctas) a:not(.btn),.btn-line{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600;text-decoration:none;transition:box-shadow .15s}
-:is(:is(.start,.ctas) a:not(.btn),.btn-line):hover{color:inherit;box-shadow:inset 0 0 0 1px var(--k-ink)}
+:is(:is(.start,.ctas) a:not(.btn),.btn-line):hover{color:var(--k-ink);box-shadow:inset 0 0 0 1px var(--k-ink)}
 /* The line above a heading that says what the section is. */
 .kicker{margin-bottom:10px;font-size:16px;font-weight:600;color:var(--k-violet-deep)}
 
@@ -238,6 +238,8 @@ footer a:hover{color:#fff}
 .legal{margin-top:44px;padding:22px 0 96px;border-top:1px solid #35313F;font-size:14px;color:#A9A4B8}
 .support{position:fixed;right:20px;bottom:20px;z-index:4;display:flex;align-items:center;gap:9px;min-height:52px;padding:0 20px 0 16px;border-radius:26px;background:#fff;color:var(--k-ink);font-weight:600;text-decoration:none;box-shadow:0 0 0 1px rgba(18,18,18,.1),0 12px 30px -10px rgba(0,0,0,.6)}
 .support:hover{background:var(--k-butter);color:var(--k-ink)}
+/* Two rings, because it can be over white, purple or black. */
+.support:focus-visible{outline-color:var(--k-ink);box-shadow:0 0 0 3px #fff,0 0 0 9px #fff}
 
 @media (max-width:920px){
   .closing .phone{display:none}
@@ -292,14 +294,14 @@ footer a:hover{color:#fff}
 }
 /* Windows' high contrast colours paint over ours, so outlines do their work. */
 @media (forced-colors:active){
-  :is(.btn,.btn-line,.start a,.chips button){border:1px solid}
+  :is(.btn,.btn-line,.start a,.chips button,.support){border:1px solid}
   .chips [aria-pressed=true]{border-width:3px}
 }
 /* A guide or the year on paper: the words, without what only works on a screen. */
 @media print{
   header,footer,.support,.jump,.crumbs,.closing,.start,.ctas,.copy-row,.stage,.find,#other-trades,.more{display:none!important}
   .side{display:block}
-  .hero,.hero :is(h1,h1 *,p){background:none!important;color:#121212!important}
+  .hero,.hero :is(h1,h1 *,p,.eyebrow){background:none!important;color:#121212!important}
   .side .top{padding:0 var(--side)}
   .hero .panel{display:none!important}
   main{--gap:28px!important}

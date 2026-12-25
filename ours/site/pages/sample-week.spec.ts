@@ -182,7 +182,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     const closing = page.querySelector('.closing');
     if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
 
-    // someone to ask, in the corner of every page
+    // someone to ask, in the corner of every marketing page
     expect(page.querySelectorAll('aside > a.support'), path).toHaveLength(1);
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));

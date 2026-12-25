@@ -114,7 +114,7 @@ a.src{color:var(--k-ink)}
 /* finding a guide */
 .find{max-width:480px;margin-top:32px}
 .find label{display:block;margin-bottom:8px;font-weight:600}
-.find input{width:100%;min-height:64px;padding:0 20px;border:0;border-radius:16px;background:#fff;color:var(--k-ink);font:400 18px/1.4 var(--k-font-ui)}
+.find input{width:100%;min-height:64px;padding:0 20px;border:2px solid #fff;border-radius:16px;background:#fff;color:var(--k-ink);font:400 18px/1.4 var(--k-font-ui)}
 .find input::-webkit-search-cancel-button{appearance:none}
 .find input::placeholder{color:#6F6A80}
 /* The box needs guide.js, so its place is kept until that arrives. */

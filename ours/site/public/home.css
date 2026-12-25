@@ -16,7 +16,7 @@ main>:not(.hero,.closing) a:not(.btn):hover{color:inherit}
 main summary::after{background-image:linear-gradient(currentColor,currentColor),linear-gradient(currentColor,currentColor)}
 
 /* the trade at the top */
-.hero{padding:clamp(36px,4.4vw,68px) 0 0;border:0;background:none;text-align:center}
+.hero{padding:clamp(36px,4.4vw,68px) 0 0;text-align:center}
 .hero .start{justify-content:center;margin-top:30px}
 .start .btn{min-height:64px;padding:0 34px;border-radius:14px;font-size:20px;letter-spacing:-.015em}
 .hero .lede{max-width:35em;margin:26px auto 0;font-size:clamp(18px,1.6vw,22px);text-wrap:balance}
