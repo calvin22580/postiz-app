@@ -44,8 +44,9 @@ describe('kanosena.com legal pages', () => {
     expect(home).toContain('Google API Services User Data Policy');
     expect(home).toContain('sexual or intimate images');
     // Google's brand check compares the consent screen's app name with the
-    // homepage: the name leads the main heading and the name tag
-    expect(home).toMatch(/<h1><span class="name">Kanosena<\/span>/);
+    // homepage: the name leads the page beside the logo, the title and the name tag
+    expect(home).toMatch(/<a class="brand" href="\/" aria-label="Kanosena home">.*<span>Kanosena<\/span><\/a>/);
+    expect(home).toContain('<title>Kanosena | ');
     expect(home).toContain('<meta name="application-name" content="Kanosena">');
   });
 

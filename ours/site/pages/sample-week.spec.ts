@@ -42,9 +42,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   // the main button goes to the price and how to cancel, never straight to sign-up
   const heroPrimary = home.querySelector('.hero a.btn');
   expect(heroPrimary?.getAttribute('href')).toBe('#pricing');
-  expect(heroPrimary?.textContent).toBe('Start free trial');
-  expect(home.querySelector('.hero .small')?.textContent).toBe(
-    'Free for 14 days, then £29 a month unless you cancel. Card needed to start.');
+  expect(heroPrimary?.textContent).toBe(`Start a ${TRIAL_DAYS}-day trial for £0`);
+  expect(home.querySelector('.hero .small')?.textContent).toBe('Then £29 a month unless you cancel.');
   expect(home.querySelector('#menu a[href="#try"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
@@ -72,8 +71,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
-  expect(home.querySelector('h1')?.textContent).toContain('social media posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write your posts in one go');
+  expect(home.querySelector('h1')?.textContent).toContain('social posts');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write your social media posts in one go');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');

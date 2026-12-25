@@ -96,7 +96,15 @@ without a button here opens its own month, with no business picked. A wide scree
 shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
-"Stay in front of customers all month".
+"Stay in front of customers all month". The picture beside the business in the
+headline is the one from its open post.
+
+The homepage is dark, while the app, the example posts and the coloured cards
+on it stay light: `home.css` sets the two sets of colours at its top. Its
+industries section shows nine lines of work as big cards (`SHOWN` in
+`build-pages.mjs`, each with one of its example posts), then links every guide.
+The trial's length is `TRIAL_DAYS` in `build-pages.mjs`, and a test keeps it the
+same as the app's.
 
 A business without a
 guide carries its own name, times and ideas there, and links to the list of
