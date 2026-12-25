@@ -190,7 +190,7 @@ export const HELP_PAGES = {
       <>
         <Section id="start" title="Start your free trial">
           <Steps>
-            <li>Open {plan} and choose your country.</li>
+            <li>Sign in, open {plan} and choose your country.</li>
             <li>Read “Before you start”. It shows the price and the date of your first payment.</li>
             <li>Choose the button that starts your free trial. Stripe’s secure page opens. Add your card there. You pay nothing that day.</li>
           </Steps>
@@ -269,7 +269,7 @@ export const HELP_PAGES = {
         <Section id="before" title="Before you start">
           <List>
             <li>Deleting your account can’t be undone. It deletes your business, channels and posts from {brand.name}, and scheduled posts won’t go out.</li>
-            <li>If you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account.</li>
+            <li>If you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account. Any days left on your plan end with your account.</li>
             <li>If you’re on a free trial, you don’t need to cancel. Deleting your account ends the trial and you won’t be charged.</li>
           </List>
         </Section>
@@ -278,7 +278,7 @@ export const HELP_PAGES = {
             <li>Open <Link href="/settings">Settings</Link>, then Global Settings.</li>
             <li>Choose Delete Account, then Yes, delete my account.</li>
           </Steps>
-          <p>If it says your organisation still has a subscription, cancel your plan, then choose Check again.</p>
+          <p>If it says your organisation still has a subscription, cancel your plan, then choose Check again. If your last payment failed, email us instead.</p>
           <p>
             If you can’t sign in, or it still won’t let you, email <Email address={legalFacts().contactEmail} /> from the email address
             on your account, with the subject “Delete my data”.
