@@ -101,6 +101,11 @@ export class ApprovalLinkService {
       this._repository.postsOf(orgId, links.map((link) => link.id)),
       this._captionService.getChannels(orgId),
     ]);
+    // a link stops when its maker leaves or stops being an admin
+    const makers = new Map<string, boolean>();
+    for (const { userId: maker } of links) {
+      if (!makers.has(maker)) makers.set(maker, !!(await this._repository.maker(orgId, maker)));
+    }
     const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
     return {
       organizationId: orgId,
@@ -111,7 +116,7 @@ export class ApprovalLinkService {
         createdAt: link.createdAt,
         expiresAt: link.expiresAt,
         openedAt: link.openedAt,
-        state: stateOf(link),
+        state: stateOf(link) === 'working' && !makers.get(link.userId) ? ('left' as const) : stateOf(link),
         // only whoever made it can share a new version on it
         mine: link.userId === userId,
         posts: posts
@@ -123,6 +128,7 @@ export class ApprovalLinkService {
               id: post.draftId,
               place,
               real: !!channel?.platform,
+              closed: caption.status === OursCaptionStatus.PENDING_APPROVAL && (!channel || !waiting(caption, week.minLeadMs)),
               // it waits for the owner to share it again
               changed: !!channel && waiting(caption, week.minLeadMs) && unshared(caption, post),
               // the same words, on a picture drawn or touched up since
@@ -239,7 +245,6 @@ export class ApprovalLinkService {
     const { channels } = await this._captionService.getChannels(link.organizationId);
     return {
       businessName,
-      name: link.name,
       timezone: week?.timezone ?? null,
       posts: shared.map(({ caption, post }) => {
         const { calendar } = caption;
@@ -287,6 +292,7 @@ export class ApprovalLinkService {
     const { caption, post, week } = await this.sharedPost(link, body.id);
     // The version the owner shared, the one this person saw and (checked again
     // as it is approved) the post as it is now are all the same one.
+    if (caption.status === OursCaptionStatus.PENDING_APPROVAL && !asShared(caption, post)) throw changedSinceSeen(CHANGED);
     if (body.version !== post.sharedVersion || keptPhoto(body.photoVersion) !== post.sharedPhoto) throw changedSinceSeen(CHANGED);
     // switched off, or its maker has left, since this request came in
     if (
@@ -378,7 +384,9 @@ export class ApprovalLinkService {
   private placeOf(channels: Channels, caption: Caption, post: OursApprovalLinkPost) {
     const channelId = (caption.status === OursCaptionStatus.APPROVED && caption.channelId) || post.integrationId;
     const channel = channels.find((c) => c.id === channelId);
-    const choiceName = channelId === post.integrationId && post.choiceName;
+    // approved in the app, it may have gone to another board or Discord channel
+    const byLink = caption.status !== OursCaptionStatus.APPROVED || post.answer === OursApprovalAnswer.APPROVED;
+    const choiceName = byLink && channelId === post.integrationId && post.choiceName;
     return {
       channel,
       place: channel ? [labelText(channel.name, channel.suffix), choiceName].filter(Boolean).join(', ') : null,

@@ -23,6 +23,8 @@ export interface LinkPost {
   // connected any more. real: a yes publishes it
   place: string | null;
   real: boolean;
+  // still waiting, but its time has passed or its channel has gone
+  closed: boolean;
   // it was changed since the owner shared it, so it can't be approved by
   // this link until they share it again. pictureOnly: the words are the same
   changed: boolean;
@@ -37,7 +39,8 @@ export interface ApprovalLink {
   expiresAt: string;
   openedAt: string | null;
   // stopped: switched off. locked: too many wrong codes. ended: out of time.
-  state: 'working' | 'stopped' | 'locked' | 'ended';
+  // left: whoever made it isn't an owner or admin any more.
+  state: 'working' | 'stopped' | 'locked' | 'ended' | 'left';
   // this person made it: only they can share a new version on it
   mine: boolean;
   posts: LinkPost[];
@@ -93,7 +96,6 @@ export interface SharedPost {
 
 export interface SharedPosts {
   businessName: string;
-  name: string;
   timezone: string | null;
   posts: SharedPost[];
 }

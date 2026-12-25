@@ -110,6 +110,8 @@ test('someone without an account approves a post by a link, and only by saying y
     const again = page.getByTestId('approval-changed');
     await expect(again).toContainText('Fresh rolls from 9am.');
     await expect(again).toContainText('to Sandbox · Harbour Lane');
+    await expect(again).toContainText('can’t approve it until you share the new version.');
+    await expect(again).toContainText('Its picture may have changed too');
     await expect(again.getByTestId('approval-share-again')).toBeDisabled();
     await again.getByTestId('share-again-post').getByRole('checkbox').check();
     await expect(again.getByTestId('share-summary')).toContainText('without asking you again');

@@ -252,6 +252,8 @@ describe('looking', () => {
     expect(view.posts[0].when).toMatch(/^\w+day \d{2}\/\d{2}\/\d{4} at \d{2}:\d{2}$/);
     // nothing about the rest of the week, the profile or the business's ids
     const text = JSON.stringify(view);
+    // nor what the owner calls this person
+    expect(text).not.toContain('Sam');
     for (const secret of ['Words of b', 'Words of c', 'Private theme', '01632', ORG, 'ch-1']) expect(text).not.toContain(secret);
     await t.service.picture(link, 'a');
     expect(await status(t.service.picture(link, 'c'))).toBe(404);
@@ -320,7 +322,7 @@ describe('approving', () => {
     expect(await status(t.service.picture(link, 'a'))).toBe(409);
     // neither the old version nor the new one can be approved or answered
     for (const version of [SEEN, newer]) {
-      if (version === newer) expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version }))).toBe(409);
+      expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version }))).toBe(409);
       expect(await status(t.service.askForChange(link, 'x', { id: 'a', name: 'Sam', version, note: 'No' }))).toBe(409);
     }
     expect(t.captions.approve).not.toHaveBeenCalled();
@@ -367,10 +369,21 @@ describe('approving', () => {
     const yes = () => status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }));
     t.member.role = null;
     expect(await yes()).toBe(404);
+    expect((await t.service.overview(ORG, true, 'user-2')).links[0]).toMatchObject({ state: 'left', mine: false });
     t.member.role = 'ADMIN';
     await t.service.stop(ORG, true, 'user-1', link.id, ORG);
     expect(await yes()).toBe(404);
     expect(t.captions.approve).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t name a board the owner may not have used, when they approve it themselves', async () => {
+    t.captions.getChannels.mockResolvedValue({ sandboxEnabled: false, realEnabled: true, channels: [{ ...CHANNEL, choose: { list: 'boards', label: 'board' } }] } as any);
+    const posts = [{ ...seen(t.week, 'a')[0], choice: '42', choiceName: 'Spring menu' }];
+    await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
+    const place = async () => (await t.service.overview(ORG, true, 'user-1')).links[0].posts[0].place;
+    expect(await place()).toBe('Harbour Lane, Spring menu');
+    Object.assign(t.week.captions[0], { status: 'APPROVED', channelId: 'ch-1' });
+    expect(await place()).toBe('Harbour Lane');
   });
 
   it('counts another photo as a change', async () => {

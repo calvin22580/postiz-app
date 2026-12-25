@@ -13,7 +13,12 @@ import {
 import { type ApprovalLink, type LinkPost, useApprovalLinks } from '@gitroom/frontend/ours/approval-links/approval.links.hooks';
 
 const NAME_MAX = 60;
-const ENDED = { stopped: 'Switched off', locked: 'Stopped after too many wrong codes', ended: 'Finished' };
+const ENDED = {
+  stopped: 'Switched off',
+  locked: 'Stopped after too many wrong codes',
+  ended: 'Finished',
+  left: 'Stopped working: the person who made it isn’t an owner or admin any more',
+};
 
 // A post that could be approved now, and where it would go
 interface Ready {
@@ -115,11 +120,20 @@ const WhatAYesDoes: FC<{ posts: { place: string | null; real: boolean }[] }> = (
   );
 };
 
-const statusOf = ({ answer, changed }: LinkPost, caption: Caption) =>
+const pictureNote = ({ graphic }: Caption, pictureOnly: boolean) =>
+  pictureOnly
+    ? 'The words are the same. Its picture has changed: look at it below first.'
+    : graphic.path || graphic.photo || graphic.layout
+    ? 'Its picture may have changed too: look at it below first.'
+    : undefined;
+
+const statusOf = ({ answer, changed, closed }: LinkPost, caption: Caption) =>
   caption.status === 'APPROVED'
     ? answer?.kind === 'APPROVED' && answer.by ? `Approved by ${answer.by}` : 'Approved'
     : caption.status === 'REJECTED'
     ? 'Rejected'
+    : closed
+    ? 'Not going out'
     : changed
     ? 'Changed since you shared it'
     : answer?.kind === 'CHANGE' && !answer.changedSince
@@ -142,11 +156,14 @@ const LinkRow: FC<{
   });
   const changed = link.state === 'working' ? posts.filter((post) => post.changed) : [];
   const chosen = changed.filter(({ caption }) => ticks.includes(versionTick(caption)));
-  const count = (kind: 'APPROVED' | 'CHANGE') => link.posts.filter((p) => p.answer?.kind === kind).length;
-  const approved = count('APPROVED');
+  const approved = link.posts.filter((p) => p.answer?.kind === 'APPROVED').length;
+  // still to do: not changed or approved since
+  const toChange = posts.filter(
+    ({ answer, caption }) => answer?.kind === 'CHANGE' && !answer.changedSince && caption.status === 'PENDING_APPROVAL'
+  ).length;
   const answers = [
     approved && `${approved} approved`,
-    count('CHANGE') && `${count('CHANGE')} to change`,
+    toChange && `${toChange} to change`,
   ].filter(Boolean).join(', ');
   return (
     <li className="flex flex-col gap-[10px] border-t border-newBorder pt-[14px]" data-testid="approval-link" data-state={link.state}>
@@ -158,10 +175,10 @@ const LinkRow: FC<{
               ? `Works until ${newDayjs(link.expiresAt).format('dddd DD/MM/YYYY [at] HH:mm')}`
               : ENDED[link.state]}
             {' · '}
-            {answers || (link.openedAt ? 'Opened, no answer yet' : 'Not opened yet')}
+            {answers || (link.openedAt ? 'Opened' : 'Not opened yet')}
           </span>
         </div>
-        {link.state === 'working' && (
+        {(link.state === 'working' || link.state === 'left') && (
           <SecondaryButton testId="approval-link-stop" onClick={onStop} disabled={stopping}>
             {stopping ? 'Switching off…' : 'Switch off'}
           </SecondaryButton>
@@ -183,7 +200,7 @@ const LinkRow: FC<{
         <div className="flex flex-col items-start gap-[10px] rounded-[8px] border border-newBorder p-[12px] text-[14px] leading-[1.5]" data-testid="approval-changed">
           <p>
             {changed.length === 1 ? 'This post has' : 'These posts have'} changed since you shared{' '}
-            {changed.length === 1 ? 'it' : 'them'}, so {link.name} can’t approve {changed.length === 1 ? 'it' : 'them'} until
+            {changed.length === 1 ? 'it' : 'them'}, so {link.name} can’t approve {changed.length === 1 ? 'it' : 'them'} until{' '}
             {link.mine ? 'you share' : 'the person who made this link shares'} the new{' '}
             {changed.length === 1 ? 'version' : 'versions'}.
           </p>
@@ -194,7 +211,7 @@ const LinkRow: FC<{
                   key={caption.id}
                   caption={caption}
                   place={place}
-                  note={pictureOnly ? 'The words are the same. The picture has changed: look at it below first.' : undefined}
+                  note={pictureNote(caption, pictureOnly)}
                   checked={ticks.includes(versionTick(caption))}
                   onChange={() => setTicks((all) => toggled(all, versionTick(caption)))}
                   testId="share-again-post"

@@ -148,7 +148,9 @@ const PostCard: FC<{
       <div className="flex flex-wrap items-start justify-between gap-[8px]">
         <div className="flex flex-col gap-[2px]">
           <h2 className="text-[16px] font-[600]">{post.platform}</h2>
-          <span className="text-[14px] text-textItemBlur">{post.when}</span>
+          <span className="text-[14px] text-textItemBlur [overflow-wrap:anywhere]">
+            {post.when}{post.channel && `, on ${post.channel}`}
+          </span>
         </div>
         <span className={clsx('k-sticker', post.state === 'approved' ? 'k-sticker-ok' : post.state === 'closed' ? 'k-sticker-off' : 'k-sticker-wait')}>
           {post.state === 'approved' ? 'Approved' : post.state === 'closed' ? 'Not going out' : post.state === 'changed' ? 'Being changed' : 'Waiting for you'}
