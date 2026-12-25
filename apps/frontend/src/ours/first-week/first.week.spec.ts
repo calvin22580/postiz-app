@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 // OURS (2026-12-22): the guided first week's screens: the starter posts, the
 // way back after connecting a channel, the footer line and the questions.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
 import { FirstWeekPrompt } from './first.week.prompt';
+import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
 import { StopReminders } from './stop.reminders';
 import { checkoutLogin, isCheckoutReturn } from '../sign-in/checkout.return';
+import { REFUND_DAYS, REMINDER_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 
 const router = { push: vi.fn(), replace: vi.fn() };
 const request = vi.fn();
@@ -183,5 +188,56 @@ describe('links from our emails', () => {
     stop.mockImplementation(async () => new Response('', { status: 400 }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop reminders' }));
     await screen.findByTestId('reminders-not-stopped');
+  });
+});
+
+// OURS (2026-12-25)
+describe('help with the trial, refunds and deleting an account', () => {
+  const read = (page: HelpKey) => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    vi.stubEnv('OURS_FIRST_WEEK_FROM', '2026-12-25');
+    return render(createElement(Help, { page })).container.textContent!.replace(/\s+/g, ' ');
+  };
+  const source = (path: string) => readFileSync(join(__dirname, path), 'utf8');
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('gives the same days as the plan screen and its emails', () => {
+    const trial = read('trial');
+    expect(trial).toContain(`The trial lasts ${STANDARD_TRIAL_DAYS} days`);
+    expect(trial).toContain(`a reminder ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the first payment`);
+    expect(trial).toContain(`${REFUND_DAYS} days after your first payment`);
+    expect(read('cancel')).toContain(`In the ${REFUND_DAYS} days after your first payment`);
+  });
+  it('names buttons as the screens do', () => {
+    const cancel = read('cancel');
+    const plan = source('../plans/autumn.plan.tsx');
+    for (const label of ['Cancel plan', 'Cancel my plan', 'Cancel for a full refund', 'Cancel and refund me', 'Keep my plan']) {
+      expect(cancel).toContain(label);
+      expect(plan).toContain(label);
+    }
+    expect(read('trial')).toContain('Card and billing details');
+    expect(plan).toContain('Card and billing details');
+    const account = read('account');
+    for (const label of ['Delete Account', 'Yes, delete my account']) {
+      expect(account).toContain(label);
+      expect(source('../../components/settings/delete-account.component.tsx')).toContain(`'${label}'`);
+    }
+    expect(account).toContain('Check again');
+    expect(source('../account/deletion.billing.tsx')).toContain('Check again');
+  });
+  // the price and the dates are on Plan and usage, which knows them
+  it('says no price, and its links between pages work', () => {
+    const pages = Object.values(HELP_PAGES).map(({ path }) => path as string);
+    for (const page of Object.keys(HELP_PAGES) as HelpKey[]) {
+      expect(read(page)).not.toMatch(/[£€$]\d/);
+      for (const link of document.querySelectorAll('a[href^="/help-"]')) {
+        const [path, id] = link.getAttribute('href')!.split('#');
+        expect(pages).toContain(path);
+        if (!id) continue;
+        const { container } = render(createElement(Help, { page: Object.keys(HELP_PAGES)[pages.indexOf(path)] as HelpKey }));
+        expect(container.querySelector(`#${id}`)).not.toBeNull();
+      }
+      cleanup();
+    }
   });
 });

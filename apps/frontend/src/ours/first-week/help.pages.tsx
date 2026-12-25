@@ -1,8 +1,9 @@
 // OURS (2026-12-22): the short help pages of the guided first week, readable
 // without signing in: /help.html and one page per job. Plain steps in our
 // screens' own words. Another company's menus change without notice, so those
-// steps say what to look for and link to its own help page. Money questions
-// are answered on Plan and usage and in the terms, never here.
+// steps say what to look for and link to its own help page.
+// OURS (2026-12-25): the pages about the trial, refunds and deleting an account
+// say no price or date (Plan and usage does), and nothing the terms don't.
 import { FC, ReactNode } from 'react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -27,6 +28,7 @@ const Before: FC<{ channel: string }> = ({ channel }) => (
 );
 
 const firstWeek = <Link href="/first-week">Your first week</Link>;
+const plan = <Link href="/plan">Plan and usage</Link>;
 
 interface HelpPage {
   path: string;
@@ -180,6 +182,123 @@ export const HELP_PAGES = {
       </>
     ),
   },
+  trial: {
+    path: '/help-trial-payment.html',
+    title: 'Your free trial and first payment',
+    about: 'What happens when you start, when you pay, and what to do if a payment fails.',
+    body: () => (
+      <>
+        <Section id="start" title="Start your free trial">
+          <Steps>
+            <li>Open {plan} and choose your country.</li>
+            <li>Read “Before you start”. It shows the price and the date of your first payment.</li>
+            <li>Choose the button that starts your free trial. Stripe’s secure page opens. Add your card there. You pay nothing that day.</li>
+          </Steps>
+          <p>The trial lasts 14 days, and there’s one for each owner.</p>
+        </Section>
+        <Section id="payment" title="Your first payment">
+          <List>
+            <li>When the trial ends, your plan carries on. We take the first payment from your card that day, then one every month until you cancel.</li>
+            <li>We email you a reminder 8 to 5 days before the first payment.</li>
+            <li>{plan} shows the date your trial ends. To be sure you won’t be charged, cancel by the end of the day before (UK time).</li>
+          </List>
+          <p>You also have 14 days after your first payment to <Link href="/help-cancel-refund.html#refund">cancel for a full refund</Link>.</p>
+        </Section>
+        <Section id="failed" title="If a payment doesn’t go through">
+          <p>
+            Open {plan}, choose Card and billing details and update your card. Until the payment goes through, you can’t schedule new
+            posts or connect channels. We’ll still try to publish posts you’ve already scheduled.
+          </p>
+        </Section>
+      </>
+    ),
+  },
+  cancel: {
+    path: '/help-cancel-refund.html',
+    title: 'Cancel your plan or get a refund',
+    about: 'How to cancel, what you get back, and what happens to your posts.',
+    body: () => (
+      <>
+        <Section id="trial" title="During your free trial">
+          <p>
+            Open {plan}, choose Cancel plan, then Cancel my plan. You can carry on using {brand.name} until the trial ends, and you
+            won’t be charged.
+          </p>
+        </Section>
+        <Section id="refund" title="In the 14 days after your first payment">
+          <p>
+            Open {plan}, choose Cancel for a full refund, then Cancel and refund me. Your plan ends straight away. The whole payment
+            goes back to the card you paid with, within 14 days. We take nothing off for the days you used.
+          </p>
+          <p>This is for the first payment of a plan, not later ones.</p>
+        </Section>
+        <Section id="later" title="After those 14 days">
+          <p>
+            Open {plan}, choose Cancel plan, then Cancel my plan. Your plan carries on until the end of the month you’ve paid for, then
+            ends. That month isn’t refunded when you cancel. If your last payment failed, we may still try to take it, because it’s for
+            the month you’re in.
+          </p>
+          <p>
+            You can also ask for a refund within 120 days of your last payment. We’ll refund at most one month’s fee, once per account,
+            unless we’ve already given you the 14-day refund. Email <Email address={legalFacts().contactEmail} /> from the email address
+            on your account. A refund ends your plan.
+          </p>
+        </Section>
+        <Section id="email" title="You can cancel by email too">
+          <p>
+            Email <Email address={legalFacts().contactEmail} /> and tell us you’re cancelling. You don’t need to give a reason. The{' '}
+            <Link href={`${legalPaths.terms}#fees`}>terms of service</Link> have the full details.
+          </p>
+        </Section>
+        <Section id="after" title="Your posts, and changing your mind">
+          <List>
+            <li>When your plan ends, you can’t schedule new posts or connect channels. We’ll still try to publish posts you’ve already scheduled. To stop one, open it in your <Link href="/launches">calendar</Link> and delete it.</li>
+            <li>If you chose Cancel plan, you can choose Keep my plan any time before it ends. Your payments then carry on.</li>
+            <li>Cancelling doesn’t delete your account. For that, see <Link href="/help-delete-account.html">Delete your account</Link>.</li>
+          </List>
+        </Section>
+      </>
+    ),
+  },
+  account: {
+    path: '/help-delete-account.html',
+    title: 'Delete your account',
+    about: 'What to do first, the steps, and what happens to your posts.',
+    body: () => (
+      <>
+        <Section id="before" title="Before you start">
+          <List>
+            <li>Deleting your account can’t be undone. It deletes your business, channels and posts from {brand.name}, and scheduled posts won’t go out.</li>
+            <li>If you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account.</li>
+            <li>If you’re on a free trial, you don’t need to cancel. Deleting your account ends the trial and you won’t be charged.</li>
+          </List>
+        </Section>
+        <Section id="steps" title="Delete it">
+          <Steps>
+            <li>Open <Link href="/settings">Settings</Link>, then Global Settings.</li>
+            <li>Choose Delete Account, then Yes, delete my account.</li>
+          </Steps>
+          <p>If it says your organisation still has a subscription, cancel your plan, then choose Check again.</p>
+          <p>
+            If you can’t sign in, or it still won’t let you, email <Email address={legalFacts().contactEmail} /> from the email address
+            on your account, with the subject “Delete my data”.
+          </p>
+        </Section>
+        <Section id="after" title="What’s left afterwards">
+          <List>
+            <li>Posts that are already published stay on Facebook, Instagram and anywhere else they went. Delete those there.</li>
+            <li>We keep a few things, such as billing records. <Link href={legalPaths.dataDeletion}>How to delete your data</Link> lists them, and shows how to remove our access on each platform.</li>
+          </List>
+        </Section>
+        <Section id="channel" title="If you only want to remove one channel">
+          <p>
+            Open your <Link href="/launches">calendar</Link>, choose the three dots beside the channel, then Delete. This also deletes
+            its posts from your calendar, and scheduled ones won’t go out.
+          </p>
+        </Section>
+      </>
+    ),
+  },
 } satisfies Record<string, HelpPage>;
 
 export type HelpKey = keyof typeof HELP_PAGES;
@@ -213,7 +332,7 @@ export const Help: FC<{ page?: HelpKey }> = ({ page }) => {
   }
   return (
     <LegalPage title="Help" current="/help.html" facts={legalFacts()} plain>
-      <p>Short guides to getting your first posts out. To see where you’re up to, open {firstWeek}.</p>
+      <p>Short guides to your first posts, your plan and your account. To see where you’re up to, open {firstWeek}.</p>
       <ul className="flex flex-col gap-[18px]">
         {Object.values(HELP_PAGES).map(({ path, title, about }) => (
           <li key={path} className="flex flex-col">

@@ -11,9 +11,9 @@ Helps the owner of a small business get from sign-up to their first published po
 2. **A menu entry and a line in the footer** on every other screen, until the week is done or they choose "I don't need this guide".
 3. **One welcome email** when the trial starts, and **up to three reminders** (days 1, 3 and 5) for owners who press "Yes, remind me".
 4. **Two short questions**: "What nearly stopped you?" from day 3 ("What's making it hard to get started?" if no post is out yet), and "Why did you stay?" or "Why did you decide not to stay?" for 30 days after the first payment or a cancellation. One tap, an optional note, or Skip. Each is asked once, and only one of the last two. Someone who paid without a free trial isn't asked why they stayed.
-5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-first-post`, `help-post-problem`, all `.html`).
+5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-first-post`, `help-post-problem`, `help-trial-payment`, `help-cancel-refund`, `help-delete-account`, all `.html`).
 
-Money questions are answered on Plan and usage and in the terms. Only the welcome email repeats the price and the date of the first charge, taken from the same plan data as Plan and usage.
+The help pages say how the trial, paying, cancelling and refunds work, in step with the terms and `autumn/agreement.ts`, but no price or date: those are on Plan and usage. When the terms, the plan screen's buttons or Delete Account change, change these pages too. Only the welcome email repeats the price and the date of the first charge, taken from the same plan data as Plan and usage.
 
 ## Who gets it
 
