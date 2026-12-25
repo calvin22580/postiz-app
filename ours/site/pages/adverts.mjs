@@ -125,9 +125,10 @@ ${advert.examples ? `
         <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>
         <p><b>For 14 days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
+        <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder 8 to 5 days before that payment${allPlans ? ', and an earlier one too if you pay by the year' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
         <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
         <p class="fine">${esc(trialShort)}</p>
-        <p class="fine">We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
+        <p class="fine">Disabled channels still count towards ${allPlans ? 'your plan’s limit' : 'the 5'}. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
       </div>
     </div>
   </section>
@@ -139,6 +140,6 @@ ${advert.examples ? `
     ['Who runs Kanosena?', `${COMPANY.legalName}, a company registered in England and Wales, number ${COMPANY.number}. We’re small and new. Email ${COMPANY.email} and we’ll help.`],
   ])}
 ${advert.note ? `
-  <section class="wrap"><p class="fine">${esc(advert.note)}</p></section>
+  <section><div class="wrap"><p class="fine">${esc(advert.note)}</p></div></section>
 ` : ''}`,
 }));

@@ -34,7 +34,7 @@ it('has a price to read before the trial button, and nothing that leads nowhere'
       expect(page.getElementById(link.getAttribute('href')!.slice(1)), link.outerHTML).toBeTruthy();
     }
     for (const link of page.querySelectorAll('main a[href^="/"], main img')) {
-      const file = (link.getAttribute('href') ?? link.getAttribute('src'))!;
+      const file = (link.getAttribute('href') ?? link.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(root, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }
   }

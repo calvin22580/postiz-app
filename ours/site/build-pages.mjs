@@ -643,8 +643,8 @@ const promiseList = () =>
   promises.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
 
 // Four posts from a business's example month.
-const run = (posts) => `<ul class="run">
-          ${posts.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
+const run = (slug) => `<ul class="run">
+          ${monthOf(available, slug).posts.filter(({ art }) => art).slice(0, 4).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
         </ul>`;
 
 function aboutPage() {
@@ -657,7 +657,6 @@ function aboutPage() {
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.unshift(['Founder and director', esc(COMPANY.founder)]);
-  const month = monthOf(available).posts.filter(({ art }) => art).slice(0, 4);
   const body = `<section id="what">
     <div class="wrap split what">
       <div class="say">
@@ -705,7 +704,7 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: `We help small businesses stay in front of their customers, with one calendar to plan a month of posts in. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
-    panel: `${run(month)}
+    panel: `${run()}
         <p class="note">Part of a month planned for a made-up café.</p>`,
     pageClosing: siteClosing('', false),
     body,
@@ -1104,7 +1103,7 @@ for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run: (slug) => run(monthOf(available, slug).posts.filter(({ art }) => art).slice(0, 4)) }) : []) {
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
