@@ -86,6 +86,8 @@ ${WIDE} {
 ${stacked('.k-card-month')}
 }
 ${TABLET} {
+  .k-card-week [data-testid="sandbox-calendar-marker"] > * { padding-inline: 5px; }
+  .k-card-week [data-testid="sandbox-calendar-marker"] span { letter-spacing: 0; }
   .k-card:not(.k-card-day) > .bg-newColColor { column-gap: 4px; }
   .k-card:not(.k-card-day) > .bg-newColColor > .whitespace-nowrap:last-child { font-size: 11px; letter-spacing: -.02em; }
 }
@@ -101,9 +103,11 @@ const settings = `
 .bg-sixth.border-fifth.rounded-\\[4px\\] { border-radius: 14px; background: ${PANEL}; border-color: ${LINE}; }
 .bg-sixth.border-fifth.rounded-\\[4px\\] > .mt-\\[4px\\], form h3.text-\\[20px\\] { font-weight: 600; }`;
 
-// Media: the file's name on a plain dark edge rather than a grey bar.
+// Media: the file's name on a plain dark edge rather than a grey bar, and no
+// edge for a file without one.
 const media = `
-.truncate.absolute.bg-black\\/60 { inset-inline: 0; bottom: 0; padding: 5px 10px; border-radius: 0 0 6px 6px; font-size: 12px; text-align: start; }`;
+.truncate.absolute.bg-black\\/60 { inset-inline: 0; bottom: 0; padding: 5px 10px; border-radius: 0 0 6px 6px; font-size: 12px; text-align: start; }
+.truncate.absolute.bg-black\\/60:empty { display: none; }`;
 
 export const appLookCss = () =>
   [menu, controls, calendar, card, settings, media].join('\n');
