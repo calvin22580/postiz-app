@@ -193,11 +193,20 @@ describe('Autumn plan screen', () => {
     }
   });
 
+  it('names no day to cancel by once it has passed in the UK', async () => {
+    // 02:00 in the UK on the trial's last day, still the day before in New York
+    setUserTimezone('America/New_York');
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 3, 2), toFake: ['Date'] });
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    expect(text(await screen.findByTestId('plan-trial'))).toContain('Cancel before it ends and you won’t be charged.');
+  });
+
   it('lets an admin cancel during the trial, without a charge', async () => {
     request.mockResolvedValueOnce(reply(plan()));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
-      'Then Standard continues at £29 a month, charged automatically. Cancel before then and you won’t be charged.'
+      'Then Standard continues at £29 a month, charged automatically. Cancel by the end of 02/01/2027 (UK time) to be sure you won’t be charged.'
     );
     // it will charge, so the card can be put right even when none is known here
     expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
