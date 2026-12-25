@@ -38,6 +38,8 @@ it('offers email alone until a WhatsApp number is set', () => {
   expect(links()).toEqual([]);
   fireEvent.click(button());
   expect(links()).toEqual(['mailto:support@kanosena.com']);
+  // Tab goes from the button into what it opened
+  expect(button().compareDocumentPosition(screen.getByRole('link')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText(support.reply)).toBeTruthy();
 });
 
@@ -62,7 +64,7 @@ it('closes with the button, Escape or a click outside', () => {
   fireEvent.click(button());
   expect(open()).toBe('false');
   fireEvent.click(button());
-  fireEvent.keyDown(screen.getByRole('link'), { key: 'Escape' });
+  fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(open()).toBe('false');
   expect(document.activeElement).toBe(button());
   fireEvent.click(button());

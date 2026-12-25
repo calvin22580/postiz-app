@@ -28,20 +28,38 @@ export const SupportButton: FC = () => {
     const outside = (event: Event) => {
       if (!area.current?.contains(event.target as Node)) setOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
   }, [open]);
 
+  // The button comes first, so Tab goes from it into what it opens.
   return (
     <div
       ref={area}
-      className="fixed bottom-[20px] end-[20px] z-[90] flex flex-col items-end gap-[10px] text-[14px] text-newTextColor mobile:bottom-[12px] mobile:end-[12px]"
-      onKeyDown={(event) => {
-        if (!open || event.key !== 'Escape') return;
-        setOpen(false);
-        button.current?.focus();
-      }}
+      className="fixed bottom-[20px] end-[20px] z-[110] flex flex-col-reverse items-end gap-[10px] text-[14px] text-newTextColor mobile:bottom-[12px] mobile:end-[12px]"
     >
+      <button
+        ref={button} id="ours-support-button" type="button" aria-expanded={open} aria-controls={open ? 'ours-support' : undefined}
+        onClick={() => setOpen(!open)}
+        className={clsx('flex min-h-[44px] items-center gap-[8px] rounded-full bg-btnPrimary px-[18px] font-[600] text-white shadow-menu', focusRing)}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+          />
+        </svg>
+        Help
+      </button>
       {open && (
         <section
           id="ours-support"
@@ -72,19 +90,6 @@ export const SupportButton: FC = () => {
           <p className="text-[13px] text-textItemBlur">Please don’t send passwords or card numbers.</p>
         </section>
       )}
-      <button
-        ref={button} id="ours-support-button" type="button" aria-expanded={open} aria-controls={open ? 'ours-support' : undefined}
-        onClick={() => setOpen(!open)}
-        className={clsx('flex min-h-[44px] items-center gap-[8px] rounded-full bg-btnPrimary px-[18px] font-[600] text-white shadow-menu', focusRing)}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"
-            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-          />
-        </svg>
-        Help
-      </button>
     </div>
   );
 };

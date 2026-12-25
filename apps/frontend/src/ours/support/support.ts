@@ -15,7 +15,7 @@ export const support = {
     process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || defaults.whatsapp
   ),
   // One person answers, so this must stay a promise one person can keep.
-  // kanosena.com says the same.
+  // When kanosena.com or WhatsApp's own messages give a time, it is this one.
   reply: 'A real person reads every message and replies within one working day.',
 };
 
