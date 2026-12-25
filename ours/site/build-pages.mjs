@@ -260,7 +260,7 @@ const reviewFooter = `<footer>
 `;
 
 const destinations = [
-  ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Guides by trade', HUB_PATH],
+  ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Industries', HUB_PATH],
   ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], [access.footer, '/#pricing'],
 ];
 // Keep the reviewed legal frame intact, including its original menu labels.

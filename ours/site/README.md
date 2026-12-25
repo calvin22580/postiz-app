@@ -8,7 +8,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** white pages, big quiet headings in Instrument Sans, and one strong
+- **Design:** white pages (the homepage is dark), big headings in Instrument Sans, and one strong
   colour. A purple panel carries the product: the calendar on the
   homepage, a post on each guide. Pale purple bands and thin rules separate the
   rest, yellow marks the promises, the chosen tab and the last button, and every
@@ -203,8 +203,8 @@ and a page it had never judged before passed for other developers when the
 site's front page kept failing. Keep it true to the privacy policy's "Google
 user data" block.
 
-The name "Kanosena" must stay in the main heading of both the homepage and
-this page, and in the `application-name` tag: Google compares the consent
+The name "Kanosena" must stay in the main heading of both the homepage (where
+only screen readers and search engines get it, under the logo) and this page, and in the `application-name` tag: Google compares the consent
 screen's app name with the page. While Google's OAuth branding human review
 (submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
 so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X. The connected accounts page explains how to check availability in a workspace.

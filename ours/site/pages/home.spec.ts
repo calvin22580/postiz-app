@@ -430,7 +430,7 @@ describe('your business', () => {
   it('reads as one plain headline, without the crossed-out word', () => {
     const heading = page().querySelector('h1')!;
     expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
-      'Stay in front of customers all month with social posts for cafés');
+      'Kanosena Stay in front of customers all month with social posts for cafés');
     expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
   });
 
