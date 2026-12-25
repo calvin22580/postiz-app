@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/guide.css">
 <script defer src="/guide.js"></script>
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -48,7 +49,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/social-media-for/recruiters/#breadcrumb"
    }
@@ -119,19 +120,19 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
-      <a href="/#try">Try the calendar</a>
+      <a href="/?example=recruiters#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -139,43 +140,45 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Recruitment agencies</span></li></ol></nav>
       <h1>Social media for <em>recruiters</em></h1>
       <p class="lede">A job title and “DM me” won’t do it. Put the pay, the place and the hours in the post, then use the days between vacancies to help people get hired.</p>
       <p class="start"><a class="btn" href="/?example=recruiters#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
+      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
     </div>
-    <div class="posts" id="example">
+    <div class="panel posts" id="example">
       <article>
-        <img class="photo" src="/photos/interview.webp" width="840" height="600" loading="lazy" alt="Two people talking at a table, one with a clipboard">
-        <div><p class="when"><span class="slot">Monday 08:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">Interview this week? Check the journey the night before, and take two questions to ask them.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">R</span><p><b class="business">Example recruitment agency</b><span class="slot">Monday 08:00</span></p><span class="when"><img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></span></div>
+            <img class="photo" src="/photos/interview.webp" width="840" height="600" alt="Two people talking at a table, one with a clipboard">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Interview this week? Check the journey the night before, and take two questions to ask them.</p>
+          </article>
       <article>
-        <img class="photo" src="/photos/writing.webp" width="840" height="600" loading="lazy" alt="A hand writing notes in a meeting">
-        <div><p class="when"><span class="slot">Wednesday 12:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">Hiring? Put the salary in the advert. It saves time for you and for the people applying.</p></div>
-      </article>
-      <article>
-        <img class="photo" src="/photos/fair.webp" width="840" height="600" loading="lazy" alt="People at long tables listening to a talk">
-        <div><p class="when"><span class="slot">Thursday 09:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">We’re speaking at the college careers day today from 10am. Bring your CV and we’ll read it with you.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">R</span><p><b class="business">Example recruitment agency</b><span class="slot">Wednesday 12:00</span></p><span class="when"><img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></span></div>
+            <img class="photo" src="/photos/writing.webp" width="840" height="600" alt="A hand writing notes in a meeting">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Hiring? Put the salary in the advert. It saves time for you and for the people applying.</p>
+          </article>
+      <p class="note">Example recruitment agency: a made-up business. Simulation only, nothing is scheduled.</p>
     </div>
-    <p class="note">Example recruitment agency: a made-up business. Simulation only, nothing is scheduled.</p>
   </div>
 
-  <div class="wrap guide">
-    <nav class="jump" aria-label="In this guide"><p>In this guide</p>
-      <a href="#short">In short</a>
-      <a href="#customers">How people choose</a>
-      <a href="#ideas">What to post</a>
-      <a href="#fill-in">Posts to copy</a>
-      <a href="#start">When to start</a>
-      <a href="#year">Your year</a>
-      <a href="#rules">Advertising rules</a>
-      <a href="#questions">Questions</a>
-    </nav>
-    <div>
-      <section id="short">
+  <nav class="jump" aria-label="In this guide"><div class="wrap">
+    <a href="#short">In short</a>
+    <a href="#fill-in">Posts to copy</a>
+    <a href="#customers">How people choose</a>
+    <a href="#ideas">What to post</a>
+    <a href="#start">When to start</a>
+    <a href="#year">Your year</a>
+    <a href="#rules">Advertising rules</a>
+    <a href="#questions">Questions</a>
+  </div></nav>
+
+  <div class="guide">
+    <section id="short">
+      <div class="wrap">
         <h2>In short</h2>
         <p>Put the pay in the post. Four in ten jobseekers say they won’t apply without it, and a job post that hides it wastes your week as well as theirs.</p>
         <dl>
@@ -183,94 +186,113 @@
           <div><dt>How often</dt><dd>Three a week: two jobs and one piece of help. Take filled jobs down the same day.</dd></div>
           <div><dt>What you can connect</dt><dd>Facebook Pages and Instagram professional accounts work with Kanosena today. LinkedIn isn’t ready yet. <a href="/connected-accounts/">See the full list</a>.</dd></div>
         </dl>
-      </section>
+      </div>
+    </section>
 
-      <section id="customers">
-        <h2>How do people choose a recruitment agency?</h2>
-        <ul class="findings">
-          <li><h3>Pay decides it</h3><p>In an August 2026 survey of 1,043 UK jobseekers, 41% said they wouldn’t apply without salary information, and 66% called pay the most important part of a job advert.</p><a class="src" href="https://www.onrec.com/node/129440">Candidate Behaviour Barometer 2026 (CV-Library, in Onrec)</a></li>
-          <li><h3>Posts won’t fill every job</h3><p>Of 791 UK organisations that tried to recruit, 14% named unpaid posts on sites such as Facebook among their most effective methods. Use posts beside your job boards, not in place of them.</p><a class="src" href="https://www.cipd.org/globalassets/media/knowledge/knowledge-hub/reports/2026-pdfs/9218-resource-and-talent-planning-2026-report-web.pdf">Resourcing and talent planning report 2026 (CIPD)</a></li>
-          <li><h3>Two rushes a year</h3><p>January and October are the high points for “recruitment agency near me”. August is nearly a third below average, so use it to get ready.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
-        </ul>
-        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
-      </section>
-
-      <section id="ideas">
-        <h2>What should a recruitment agency post?</h2>
-        <p class="intro">Mostly for candidates, with a few for the people who hire them.</p>
-        <ul class="ideas">
-          <li><h3>One job, properly described</h3><p>Your agency’s full name, the work, the pay, the place, temporary or permanent, and what people need to apply.</p></li>
-          <li><h3>What the job is really like</h3><p>The early start, the parking, the team. Ask someone who does it.</p></li>
-          <li><h3>Interview help</h3><p>One question, and what the employer wants to learn from it.</p></li>
-          <li><h3>Who you’ll speak to</h3><p>Your consultants, the work they cover and their direct number.</p></li>
-          <li><h3>Advice for employers</h3><p>How long hiring takes you, and what slows it down.</p></li>
-          <li><h3>Filled</h3><p>Say when a job has gone. It’s polite, and it shows the others are real.</p></li>
-        </ul>
-      </section>
-
-      <section id="fill-in">
-        <h2>Posts to copy and fill in</h2>
-        <p class="intro">Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
+    <section id="fill-in">
+      <div class="wrap">
+        <div class="section-head"><h2>Posts to copy and fill in</h2>
+          <p>Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p></div>
         <ul class="drafts">
           <li>
             <h3>A job that’s open</h3>
-            <blockquote class="example-post"><p id="post-1" tabindex="-1"><mark>[Job title]</mark> in <mark>[place]</mark>. <mark>[Temporary or permanent]</mark>. <mark>[Pay]</mark> for <mark>[hours]</mark>. You’ll need <mark>[minimum experience, training and qualifications]</mark>. The work is <mark>[what they’ll do]</mark>. Apply by <mark>[how]</mark>. <mark>[Full business name]</mark>.</p></blockquote>
+            <blockquote><p id="post-1" tabindex="-1"><mark>[Job title]</mark> in <mark>[place]</mark>. <mark>[Temporary or permanent]</mark>. <mark>[Pay]</mark> for <mark>[hours]</mark>. You’ll need <mark>[minimum experience, training and qualifications]</mark>. The work is <mark>[what they’ll do]</mark>. Apply by <mark>[how]</mark>. <mark>[Full business name]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-1" aria-label="Copy “A job that’s open”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The place of work, if the employer agrees</dd><dt>When</dt><dd>As soon as it’s confirmed</dd><dt>Check</dt><dd>Have the employer’s written yes.</dd></dl>
           </li>
           <li>
             <h3>This one’s gone</h3>
-            <blockquote class="example-post"><p id="post-2" tabindex="-1">We’ve filled the <mark>[job title]</mark> job in <mark>[place]</mark>. Thanks to everyone who applied. We’ll reply to all of you by <mark>[day]</mark>. We have <mark>[number]</mark> more like it.</p></blockquote>
+            <blockquote><p id="post-2" tabindex="-1">We’ve filled the <mark>[job title]</mark> job in <mark>[place]</mark>. Thanks to everyone who applied. We’ll reply to all of you by <mark>[day]</mark>. We have <mark>[number]</mark> more like it.</p></blockquote>
             <div class="copy-row"><button data-copy="post-2" aria-label="Copy “This one’s gone”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The old post, marked filled</dd><dt>When</dt><dd>The day it’s filled</dd><dt>Check</dt><dd>Only promise replies you’ll send.</dd></dl>
           </li>
           <li>
             <h3>A question they’ll ask</h3>
-            <blockquote class="example-post"><p id="post-3" tabindex="-1">At a <mark>[type of job]</mark> interview you’ll probably be asked “<mark>[question]</mark>”. They want to know <mark>[what it shows]</mark>. Have <mark>[example]</mark> ready.</p></blockquote>
+            <blockquote><p id="post-3" tabindex="-1">At a <mark>[type of job]</mark> interview you’ll probably be asked “<mark>[question]</mark>”. They want to know <mark>[what it shows]</mark>. Have <mark>[example]</mark> ready.</p></blockquote>
             <div class="copy-row"><button data-copy="post-3" aria-label="Copy “A question they’ll ask”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>A notebook with the question on it</dd><dt>When</dt><dd>Sunday evening</dd><dt>Check</dt><dd>Ask a client which question they use.</dd></dl>
           </li>
           <li>
             <h3>A day in the job</h3>
-            <blockquote class="example-post"><p id="post-4" tabindex="-1">A <mark>[job title]</mark> shift at <mark>[type of employer]</mark> starts at <mark>[time]</mark>. The hard part is <mark>[honest detail]</mark>. The good part is <mark>[honest detail]</mark>. Would it suit you?</p></blockquote>
+            <blockquote><p id="post-4" tabindex="-1">A <mark>[job title]</mark> shift at <mark>[type of employer]</mark> starts at <mark>[time]</mark>. The hard part is <mark>[honest detail]</mark>. The good part is <mark>[honest detail]</mark>. Would it suit you?</p></blockquote>
             <div class="copy-row"><button data-copy="post-4" aria-label="Copy “A day in the job”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Gloves, boots or a headset, with no logo</dd><dt>When</dt><dd>Midweek</dd><dt>Check</dt><dd>Check it with someone who does it.</dd></dl>
           </li>
           <li>
             <h3>For employers</h3>
-            <blockquote class="example-post"><p id="post-5" tabindex="-1">We’ve been looking for <mark>[job title]</mark> for <mark>[time]</mark>. What’s stopping people is <mark>[reason]</mark>. The last one we filled offered <mark>[change]</mark>.</p></blockquote>
+            <blockquote><p id="post-5" tabindex="-1">We’ve been looking for <mark>[job title]</mark> for <mark>[time]</mark>. What’s stopping people is <mark>[reason]</mark>. The last one we filled offered <mark>[change]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-5" aria-label="Copy “For employers”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>You at your desk</dd><dt>When</dt><dd>Tuesday morning</dd><dt>Check</dt><dd>Don’t make the employer easy to guess.</dd></dl>
           </li>
           <li>
             <h3>Who to ring</h3>
-            <blockquote class="example-post"><p id="post-6" tabindex="-1"><mark>[Name]</mark> looks after <mark>[type of work]</mark> in <mark>[area]</mark>. Ring them on <mark>[number]</mark> between <mark>[times]</mark>. They’d rather have a call than a perfect CV.</p></blockquote>
+            <blockquote><p id="post-6" tabindex="-1"><mark>[Name]</mark> looks after <mark>[type of work]</mark> in <mark>[area]</mark>. Ring them on <mark>[number]</mark> between <mark>[times]</mark>. They’d rather have a call than a perfect CV.</p></blockquote>
             <div class="copy-row"><button data-copy="post-6" aria-label="Copy “Who to ring”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Them on the phone</dd><dt>When</dt><dd>Once a month</dd><dt>Check</dt><dd>Check the number works.</dd></dl>
           </li>
         </ul>
-      </section>
-      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">Ask for an invitation</a></p>
+        <button class="btn-line" id="every">Show all 6 posts</button>
+      </div>
+    </section>
+    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
 
-      <section id="start">
-        <h2>When should a recruitment agency start posting?</h2>
-        <p class="intro">Start a few weeks ahead of each busy time, while people are still deciding.</p>
+    <section id="customers">
+      <div class="wrap">
+        <h2>How do people choose a recruitment agency?</h2>
+        <ul class="findings">
+          <li><b aria-hidden="true">41%</b><h3>Pay decides it</h3><p>In an August 2026 survey of 1,043 UK jobseekers, 41% said they wouldn’t apply without salary information, and 66% called pay the most important part of a job advert.</p><a class="src" href="https://www.onrec.com/node/129440">Candidate Behaviour Barometer 2026 (CV-Library, in Onrec)</a></li>
+          <li><b aria-hidden="true">14%</b><h3>Posts won’t fill every job</h3><p>Of 791 UK organisations that tried to recruit, 14% named unpaid posts on sites such as Facebook among their most effective methods. Use posts beside your job boards, not in place of them.</p><a class="src" href="https://www.cipd.org/globalassets/media/knowledge/knowledge-hub/reports/2026-pdfs/9218-resource-and-talent-planning-2026-report-web.pdf">Resourcing and talent planning report 2026 (CIPD)</a></li>
+          <li><b aria-hidden="true">January</b><h3>Two rushes a year</h3><p>January and October are the high points for “recruitment agency near me”. August is nearly a third below average, so use it to get ready.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
+        </ul>
+        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
+      </div>
+    </section>
+
+    <section id="ideas">
+      <div class="wrap">
+        <div>
+          <h2>What should a recruitment agency post?</h2>
+          <p class="intro">Mostly for candidates, with a few for the people who hire them.</p>
+          <ul>
+            <li><h3>One job, properly described</h3><p>Your agency’s full name, the work, the pay, the place, temporary or permanent, and what people need to apply.</p></li>
+            <li><h3>What the job is really like</h3><p>The early start, the parking, the team. Ask someone who does it.</p></li>
+            <li><h3>Interview help</h3><p>One question, and what the employer wants to learn from it.</p></li>
+            <li><h3>Who you’ll speak to</h3><p>Your consultants, the work they cover and their direct number.</p></li>
+            <li><h3>Advice for employers</h3><p>How long hiring takes you, and what slows it down.</p></li>
+            <li><h3>Filled</h3><p>Say when a job has gone. It’s polite, and it shows the others are real.</p></li>
+          </ul>
+        </div>
+        <article>
+            <div class="by"><span class="initial" aria-hidden="true">R</span><p><b class="business">Example recruitment agency</b><span class="slot">Thursday 09:00</span></p><span class="when"><img src="/platforms/large/instagram.png" width="24" height="24" alt="Instagram"></span></div>
+            <img class="photo" src="/photos/fair.webp" width="840" height="600" loading="lazy" alt="People at long tables listening to a talk">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">We’re speaking at the college careers day today from 10am. Bring your CV and we’ll read it with you.</p>
+          </article>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="wrap">
+        <div class="section-head"><h2>When should a recruitment agency start posting?</h2>
+          <p>Start a few weeks ahead of each busy time, while people are still deciding.</p></div>
         <table class="dates" role="table"><caption>When to start posting in 2027</caption>
           <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Busy time</th><th role="columnheader" scope="col">Start posting</th><th role="columnheader" scope="col">What to say</th></tr></thead>
           <tbody role="rowgroup">
-            <tr role="row"><th role="rowheader" scope="row">New year job hunt <span>January</span></th><td role="cell" data-label="Start posting">Late December</td><td role="cell" data-label="What to say">What you’re hiring for, with the pay</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Minimum wage changes <span>April</span></th><td role="cell" data-label="Start posting">Mid March</td><td role="cell" data-label="What to say">New rates on every live advert</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Autumn rush <span>September and October</span></th><td role="cell" data-label="Start posting">Mid August</td><td role="cell" data-label="What to say">What employers are asking for this year</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Christmas temps <span>October and November</span></th><td role="cell" data-label="Start posting">Early September</td><td role="cell" data-label="What to say">Shifts, dates and hourly pay</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Getting ready for January <span>December</span></th><td role="cell" data-label="Start posting">Early December</td><td role="cell" data-label="What to say">CV checks before the holidays</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">New year job hunt <span>January</span></th><td role="cell" data-label="Start posting"><span>Late December</span></td><td role="cell" data-label="What to say">What you’re hiring for, with the pay</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Minimum wage changes <span>April</span></th><td role="cell" data-label="Start posting"><span>Mid March</span></td><td role="cell" data-label="What to say">New rates on every live advert</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Autumn rush <span>September and October</span></th><td role="cell" data-label="Start posting"><span>Mid August</span></td><td role="cell" data-label="What to say">What employers are asking for this year</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Christmas temps <span>October and November</span></th><td role="cell" data-label="Start posting"><span>Early September</span></td><td role="cell" data-label="What to say">Shifts, dates and hourly pay</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Getting ready for January <span>December</span></th><td role="cell" data-label="Start posting"><span>Early December</span></td><td role="cell" data-label="What to say">CV checks before the holidays</td></tr>
           </tbody>
         </table>
         <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="year">
-        <h2>Your year at a glance</h2>
-        <dl class="rows">
+    <section id="year">
+      <div class="wrap">
+        <div class="section-head"><h2>Your year at a glance</h2></div>
+        <dl>
           <div><dt>January</dt><dd>The highest month for “recruitment agency near me” and most job searches.</dd></div>
           <div><dt>February and March</dt><dd>Still busy, including for people who want temporary work.</dd></div>
           <div><dt>April</dt><dd>Pay rates change with the National Minimum Wage. Check every advert that’s still up.</dd></div>
@@ -279,51 +301,63 @@
           <div><dt>December</dt><dd>Searches fall away. Line up your January posts.</dd></div>
         </dl>
         <p class="more"><a href="/guides/uk-social-media-calendar/">Download the UK social media calendar for 2027</a></p>
-      </section>
+      </div>
+    </section>
 
-      <section id="rules">
-        <h2>Advertising rules for recruiters</h2>
-        <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
-        <ul class="rows">
-          <li><h3>Name your agency, and say if it’s temporary or permanent</h3><div><p>In England, Scotland and Wales, every job advert must give your full business name and make clear which kind of work it is. Northern Ireland has its own rules.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></div></li>
-          <li><h3>If you give the pay, give the rest</h3><div><p>An advert that mentions a rate of pay must also say what the work is, where it is, and the least experience, training and qualifications needed.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></div></li>
-          <li><h3>Only advertise jobs that exist</h3><div><p>You need the employer’s written authority and the details of the role before you advertise it. Take the post down once the job is filled.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></div></li>
-          <li><h3>Don’t charge people for finding them work</h3><div><p>Agencies can’t charge for finding or trying to find someone a job, apart from some work in entertainment and modelling. If you sell something else, such as CV writing, don’t make it a condition.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></div></li>
-          <li><h3>Watch for words that shut people out</h3><div><p>Job adverts must not discriminate. Phrases such as “recent graduate” or “highly experienced” can put people off because of their age, so use them only when the job really needs it.</p><a class="src" href="https://www.gov.uk/employer-preventing-discrimination/recruitment">Discrimination in recruitment (GOV.UK)</a></div></li>
-        </ul>
-        <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p>
-      </section>
+    <section id="rules">
+      <div class="wrap split">
+        <div><h2>Advertising rules for recruiters</h2>
+          <p>A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p></div>
+        <div><ul>
+            <li><h3>Name your agency, and say if it’s temporary or permanent</h3><p>In England, Scotland and Wales, every job advert must give your full business name and make clear which kind of work it is. Northern Ireland has its own rules.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></li>
+            <li><h3>If you give the pay, give the rest</h3><p>An advert that mentions a rate of pay must also say what the work is, where it is, and the least experience, training and qualifications needed.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></li>
+            <li><h3>Only advertise jobs that exist</h3><p>You need the employer’s written authority and the details of the role before you advertise it. Take the post down once the job is filled.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></li>
+            <li><h3>Don’t charge people for finding them work</h3><p>Agencies can’t charge for finding or trying to find someone a job, apart from some work in entertainment and modelling. If you sell something else, such as CV writing, don’t make it a condition.</p><a class="src" href="https://www.gov.uk/government/publications/conduct-regulations-2003-guidance-for-employment-agencies-and-employment-businesses/overview-of-the-conduct-regulations-2003">Conduct Regulations overview (GOV.UK)</a></li>
+            <li><h3>Watch for words that shut people out</h3><p>Job adverts must not discriminate. Phrases such as “recent graduate” or “highly experienced” can put people off because of their age, so use them only when the job really needs it.</p><a class="src" href="https://www.gov.uk/employer-preventing-discrimination/recruitment">Discrimination in recruitment (GOV.UK)</a></li>
+          </ul>
+          <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p></div>
+      </div>
+    </section>
 
-      <section id="questions">
-        <h2>Questions</h2>
+    <section id="questions">
+      <div class="wrap split">
+        <div><h2>Questions</h2>
+          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p></div>
         <div class="faq">
           <details><summary>Do recruiters need more than LinkedIn?</summary><p>It depends on the jobs. LinkedIn suits office and senior roles. For warehouse, care, driving or hospitality work, people nearby may be easier to reach on Facebook.</p></details>
           <details><summary>Do we have to put the salary in a job post?</summary><p>Not by law at the moment, though the government has said it plans to change that. If you do mention pay, you must also give the work, the place and the minimum requirements.</p></details>
           <details><summary>Can we post a candidate’s success story?</summary><p>Yes, with their clear permission and their new employer’s. Don’t hint that everyone gets the same result.</p></details>
         </div>
-        <p class="more">New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="other-trades">
+    <section id="other-trades">
+      <div class="wrap">
         <h2>More guides</h2>
-        <ul class="guides">
-          <li><a href="/social-media-for/manufacturers/">Manufacturers and engineers</a></li>
-          <li><a href="/social-media-for/care-homes/">Care homes</a></li>
-          <li><a href="/social-media-for/mortgage-brokers/">Mortgage brokers</a></li>
-          <li><a href="/social-media-for/funeral-directors/">Funeral directors</a></li>
-          <li><a href="/social-media-for/insurance-brokers/">Insurance brokers</a></li>
-          <li><a href="/social-media-for/">All guides</a></li>
+        <ul class="tiles">
+          <li><a href="/social-media-for/manufacturers/"><img src="/photos/milling.webp" width="840" height="600" loading="lazy" alt=""><h3>Manufacturers and engineers</h3></a></li>
+          <li><a href="/social-media-for/care-homes/"><img src="/photos/care-homes-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Care homes</h3></a></li>
+          <li><a href="/social-media-for/mortgage-brokers/"><img src="/photos/mortgage-brokers-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Mortgage brokers</h3></a></li>
+          <li><a href="/social-media-for/funeral-directors/"><img src="/photos/funeral-directors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Funeral directors</h3></a></li>
+          <li><a href="/social-media-for/insurance-brokers/"><img src="/photos/insurance-brokers-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Insurance brokers</h3></a></li>
+          <li class="all"><a href="/social-media-for/"><h3>All guides</h3><p>49 trades and professions</p></a></li>
         </ul>
-      </section>
-    </div>
+      </div>
+    </section>
   </div>
 
   <section class="closing">
     <div class="wrap">
-      <h2>Want to plan your own month?</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>New: warehouse shift leader</p></div></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Three things to cut from your CV</p></div><img src="/photos/mortgage-brokers-3.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Didn’t get it?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Video interview?</p></div><img src="/photos/laptop.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Employers</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>Phone interview today?</p></div><img src="/photos/it-support-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trade-recruiters">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -342,7 +376,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

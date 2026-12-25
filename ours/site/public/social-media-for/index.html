@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/guide.css">
 <script defer src="/guide.js"></script>
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -47,7 +48,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/social-media-for/#breadcrumb"
    },
@@ -207,6 +208,15 @@
     },
     {
      "@id": "https://kanosena.com/guides/best-time-to-post-uk/#webpage"
+    },
+    {
+     "@id": "https://kanosena.com/guides/free-social-media-schedulers/#webpage"
+    },
+    {
+     "@id": "https://kanosena.com/guides/hootsuite-and-buffer-alternatives/#webpage"
+    },
+    {
+     "@id": "https://kanosena.com/guides/social-media-management-cost-uk/#webpage"
     }
    ]
   },
@@ -240,19 +250,19 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
       <a href="/#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -260,8 +270,8 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Social media guides</span></li></ol></nav>
       <h1>Social media guides for <em>your line of work</em></h1>
       <p class="lede">What to post, when to start and the advertising rules to know, with posts to copy. Free to read, with no sign-up.</p>
@@ -269,118 +279,153 @@
         <label for="find">What do you do?</label>
         <input id="find" type="search" autocomplete="off" placeholder="Try “plumber” or “dentist”">
         <p id="found" role="status"></p>
+        <a id="best" class="btn" hidden></a>
+      </div>
+    </div>
+    <div class="panel inside">
+      <div class="card">
+        <p class="from"><img src="/photos/evening.webp" width="840" height="600" alt=""><span>From the guide for<b>Restaurants and cafés</b></span></p>
+        <h2>This week’s special</h2>
+        <blockquote>This week’s special is <mark>[dish]</mark>, with <mark>[two or three main ingredients]</mark>. It’s on from <mark>[day]</mark> to <mark>[day]</mark>, or until it runs out. <mark>[How to book or order]</mark>.</blockquote>
+        <dl>
+          <div><dt>Start posting for Valentine’s Day</dt><dd><mark>Second week of January</mark></dd></div>
+          <div><dt>The rule to know</dt><dd>Drinks posts have their own rules</dd></div>
+        </dl>
+        <a href="/social-media-for/restaurants-and-cafes/">Open this guide</a>
       </div>
     </div>
   </div>
 
+  <nav class="jump" aria-label="Kinds of work"><div class="wrap">
+    <a href="#food-shops-and-beauty">Food and shops</a>
+    <a href="#home-and-property">Property</a>
+    <a href="#professional-services-and-industry">Professional</a>
+    <a href="#health-care-and-pets">Health and pets</a>
+    <a href="#leisure-and-events">Leisure</a>
+    <a href="#cars-and-driving">Cars</a>
+    <a href="#childcare-education-and-charities">Children and charities</a>
+    <a href="#any-trade">For any business</a>
+  </div></nav>
+
   <div class="wrap" id="guides">
-    <section class="group">
-      <h2>Professional services and industry</h2>
-      <ul class="tiles">
-        <li data-find="accountants and bookkeepers tax deadlines, making tax digital and how you describe your firm. bookkeeper tax adviser payroll"><a href="/social-media-for/accountants/"><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p></a></li>
-        <li data-find="law firms plain-english explainers, fees and what the sra expects. solicitor solicitors lawyer conveyancer conveyancing wills family law"><a href="/social-media-for/law-firms/"><h3>Law firms</h3><p>Plain-English explainers, fees and what the SRA expects.</p></a></li>
-        <li data-find="banks, building societies and credit unions branch news, scam warnings and the fca’s rules for posts. building society credit union bank branch savings lender"><a href="/social-media-for/banks/"><h3>Banks, building societies and credit unions</h3><p>Branch news, scam warnings and the FCA’s rules for posts.</p></a></li>
-        <li data-find="financial advisers pensions in plain words, tax year dates and approval first. ifa independent financial adviser financial advice wealth manager pension adviser financial planner"><a href="/social-media-for/financial-advisers/"><h3>Financial advisers</h3><p>Pensions in plain words, tax year dates and approval first.</p></a></li>
-        <li data-find="architects projects from sketch to site, and who may use the title. architecture practice architectural designer planning drawings extensions loft conversions"><a href="/social-media-for/architects/"><h3>Architects</h3><p>Projects from sketch to site, and who may use the title.</p></a></li>
-        <li data-find="recruitment agencies job posts with the pay in, and what the law says to include. recruiter recruitment consultant recruitment agency employment agency temp agency staffing headhunter"><a href="/social-media-for/recruiters/"><h3>Recruitment agencies</h3><p>Job posts with the pay in, and what the law says to include.</p></a></li>
-        <li data-find="manufacturers and engineers the shop floor, apprentices and what “made in britain” means. factory engineering firm fabricator machine shop maker cnc"><a href="/social-media-for/manufacturers/"><h3>Manufacturers and engineers</h3><p>The shop floor, apprentices and what “Made in Britain” means.</p></a></li>
-        <li data-find="mortgage brokers first-time buyers, deals that are ending and fca rules. mortgage adviser mortgage advisor remortgage first-time buyer mortgages protection adviser"><a href="/social-media-for/mortgage-brokers/"><h3>Mortgage brokers</h3><p>First-time buyers, deals that are ending and FCA rules.</p></a></li>
-        <li data-find="funeral directors calm answers, clear prices and what not to post. undertaker funeral home funeral celebrant memorial mason cremation"><a href="/social-media-for/funeral-directors/"><h3>Funeral directors</h3><p>Calm answers, clear prices and what not to post.</p></a></li>
-        <li data-find="insurance brokers cover explained simply, and claims you can stand behind. insurance broker commercial insurance insurance adviser landlord insurance fleet insurance"><a href="/social-media-for/insurance-brokers/"><h3>Insurance brokers</h3><p>Cover explained simply, and claims you can stand behind.</p></a></li>
-        <li data-find="it support and cyber security firms plain warnings, quick fixes and badges used properly. it support managed service provider computer repair cyber security it consultant tech company"><a href="/social-media-for/it-support/"><h3>IT support and cyber security firms</h3><p>Plain warnings, quick fixes and badges used properly.</p></a></li>
-        <li data-find="hauliers and couriers find drivers and customers, and keep phones out of the cab. haulage haulier courier logistics transport company lorry hgv man and van delivery driver"><a href="/social-media-for/hauliers-and-couriers/"><h3>Hauliers and couriers</h3><p>Find drivers and customers, and keep phones out of the cab.</p></a></li>
-      </ul>
-    </section>
-    <section class="group">
-      <h2>Health, care and pets</h2>
-      <ul class="tiles">
-        <li data-find="dental practices new patients, oral health tips and what the gdc expects. dentist orthodontist hygienist"><a href="/social-media-for/dental-practices/"><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p></a></li>
-        <li data-find="dog groomers and pet businesses free slots, first visits and the rules on licences and claims. dog groomer dog walker pet sitter kennels cattery dog trainer"><a href="/social-media-for/pet-businesses/"><h3>Dog groomers and pet businesses</h3><p>Free slots, first visits and the rules on licences and claims.</p></a></li>
-        <li data-find="therapists and counsellors being found without breaking confidence or making claims. counsellor counselling therapy psychotherapist psychologist cbt couples counselling"><a href="/social-media-for/therapists-and-counsellors/"><h3>Therapists and counsellors</h3><p>Being found without breaking confidence or making claims.</p></a></li>
-        <li data-find="vets new price list rules, seasonal warnings and medicines you can’t advertise. vet veterinary practice veterinary surgery animal hospital vet nurse"><a href="/social-media-for/vets/"><h3>Vets</h3><p>New price list rules, seasonal warnings and medicines you can’t advertise.</p></a></li>
-        <li data-find="care homes ordinary days, honest fees and photos with real consent. nursing home residential care dementia care respite care home care agency carer"><a href="/social-media-for/care-homes/"><h3>Care homes</h3><p>Ordinary days, honest fees and photos with real consent.</p></a></li>
-        <li data-find="opticians eye tests, frames and who gets a free nhs test. optometrist optical practice eye tests glasses contact lenses hearing tests"><a href="/social-media-for/opticians/"><h3>Opticians</h3><p>Eye tests, frames and who gets a free NHS test.</p></a></li>
-        <li data-find="aesthetic and skin clinics honest results, no pressure, and what you can’t advertise. aesthetics clinic skin clinic laser clinic dermal filler chemical peel microneedling cosmetic clinic"><a href="/social-media-for/aesthetic-clinics/"><h3>Aesthetic and skin clinics</h3><p>Honest results, no pressure, and what you can’t advertise.</p></a></li>
-        <li data-find="audiologists and hearing centres help families spot the signs, without overselling. audiologist hearing aids hearing test hearing centre hearing aid dispenser ear wax removal"><a href="/social-media-for/audiologists/"><h3>Audiologists and hearing centres</h3><p>Help families spot the signs, without overselling.</p></a></li>
-        <li data-find="pharmacies what you can treat, when to come in and which words to avoid. pharmacy chemist community pharmacy travel clinic flu jab pharmacy first"><a href="/social-media-for/pharmacies/"><h3>Pharmacies</h3><p>What you can treat, when to come in and which words to avoid.</p></a></li>
-        <li data-find="osteopaths and chiropractors explain what you do, and stick to what you can prove. osteopath chiropractor back pain clinic sports injury sports massage"><a href="/social-media-for/osteopaths-and-chiropractors/"><h3>Osteopaths and chiropractors</h3><p>Explain what you do, and stick to what you can prove.</p></a></li>
-      </ul>
-    </section>
-    <section class="group">
-      <h2>Childcare, education and charities</h2>
-      <ul class="tiles">
-        <li data-find="nurseries and childminders funded hours, open days and keeping children’s photos private. nursery childminder pre-school playgroup childcare day nursery"><a href="/social-media-for/nurseries-and-childminders/"><h3>Nurseries and childminders</h3><p>Funded hours, open days and keeping children’s photos private.</p></a></li>
-        <li data-find="tutors and tuition centres exam dates, how you teach and proof parents can trust. private tutor tuition centre maths tutor 11 plus tutor music teacher language teacher"><a href="/social-media-for/tutors/"><h3>Tutors and tuition centres</h3><p>Exam dates, how you teach and proof parents can trust.</p></a></li>
-        <li data-find="charities and community groups where the money went, volunteers and the fundraising rules. charity community group food bank hospice voluntary group social enterprise charity shop"><a href="/social-media-for/charities/"><h3>Charities and community groups</h3><p>Where the money went, volunteers and the fundraising rules.</p></a></li>
-        <li data-find="swim schools, dance schools and children’s classes fill each term early, without showing a child’s face. swimming lessons dance school gymnastics club football coaching drama classes holiday club music lessons baby classes"><a href="/social-media-for/childrens-classes/"><h3>Swim schools, dance schools and children’s classes</h3><p>Fill each term early, without showing a child’s face.</p></a></li>
-      </ul>
-    </section>
-    <section class="group">
-      <h2>Home and property</h2>
-      <ul class="tiles">
-        <li data-find="plumbers, electricians and other trades finished jobs, seasonal reminders and the rules on logos and reviews. plumber electrician builder heating engineer gas engineer boiler roofer roofing plasterer painter decorator joiner carpenter tiler kitchen fitter bathroom fitter locksmith handyman"><a href="/social-media-for/tradespeople/"><h3>Plumbers, electricians and other trades</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p></a></li>
-        <li data-find="estate agents listings, local guides and the material information rules. property real estate realtor"><a href="/social-media-for/estate-agents/"><h3>Estate agents</h3><p>Listings, local guides and the material information rules.</p></a></li>
-        <li data-find="gardeners and landscapers before and afters, busy months, nesting birds and garden waste. landscaping tree surgeon lawn care garden design"><a href="/social-media-for/gardeners-and-landscapers/"><h3>Gardeners and landscapers</h3><p>Before and afters, busy months, nesting birds and garden waste.</p></a></li>
-        <li data-find="builders long projects, stage by stage, and contracts signed at home. builder building company extensions loft conversions renovation construction"><a href="/social-media-for/builders/"><h3>Builders</h3><p>Long projects, stage by stage, and contracts signed at home.</p></a></li>
-        <li data-find="surveyors survey levels in plain english, and what rics lets you say. surveyor chartered surveyor building surveyor home survey party wall surveyor valuer"><a href="/social-media-for/surveyors/"><h3>Surveyors</h3><p>Survey levels in plain English, and what RICS lets you say.</p></a></li>
-        <li data-find="solar and heat pump installers real numbers, fair grant wording and jobs people can see. solar panels solar installer heat pump installer battery storage ev charger installer renewable energy"><a href="/social-media-for/solar-and-heat-pump-installers/"><h3>Solar and heat pump installers</h3><p>Real numbers, fair grant wording and jobs people can see.</p></a></li>
-        <li data-find="letting agents what landlords must do in 2027, and fair adverts for tenants. letting agent lettings property management landlord services student lettings block management"><a href="/social-media-for/letting-agents/"><h3>Letting agents</h3><p>What landlords must do in 2027, and fair adverts for tenants.</p></a></li>
-        <li data-find="kitchen and bathroom showrooms finished rooms, honest sale prices and what a fitting week is like. kitchen showroom bathroom showroom kitchen designer bathroom designer kitchen fitter bathroom fitter kbb"><a href="/social-media-for/kitchen-and-bathroom-showrooms/"><h3>Kitchen and bathroom showrooms</h3><p>Finished rooms, honest sale prices and what a fitting week is like.</p></a></li>
-        <li data-find="roofers five facebook posts that invite quotes, and a reply to adapt. roofing roof repairs guttering"><a href="/social-media-for/roofers/"><h3>Roofers</h3><p>Five Facebook posts that invite quotes, and a reply to adapt.</p></a></li>
-      </ul>
-    </section>
-    <section class="group">
-      <h2>Cars and driving</h2>
-      <ul class="tiles">
-        <li data-find="garages and mot centres mot rushes, honest repairs and prices with vat in. garage mechanic mot centre car repairs tyres bodyshop"><a href="/social-media-for/garages/"><h3>Garages and MOT centres</h3><p>MOT rushes, honest repairs and prices with VAT in.</p></a></li>
-        <li data-find="used car dealers history, honest photos and prices with the fees in. car dealer used cars car sales van sales motorbike dealer car showroom"><a href="/social-media-for/car-dealers/"><h3>Used car dealers</h3><p>History, honest photos and prices with the fees in.</p></a></li>
-        <li data-find="driving instructors and schools fill your diary, explain the new test rules, claim pass rates fairly. driving school driving lessons adi intensive driving course automatic driving lessons"><a href="/social-media-for/driving-instructors/"><h3>Driving instructors and schools</h3><p>Fill your diary, explain the new test rules, claim pass rates fairly.</p></a></li>
-      </ul>
-    </section>
-    <section class="group">
+    <section class="group" id="food-shops-and-beauty">
       <h2>Food, shops and beauty</h2>
       <ul class="tiles">
-        <li data-find="restaurants and cafés specials, bookings, events and the drinks advertising rules. bar coffee shop takeaway bakery caterer food truck"><a href="/social-media-for/restaurants-and-cafes/"><h3>Restaurants and cafés</h3><p>Specials, bookings, events and the drinks advertising rules.</p></a></li>
-        <li data-find="hair and beauty salons your work, free appointments, vouchers and the botox advertising rule. hairdresser barber nail salon beautician beauty therapist massage tattoo makeup artist spa"><a href="/social-media-for/hair-and-beauty-salons/"><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p></a></li>
-        <li data-find="independent shops new stock, gift dates and the rules for sales and giveaways. retail boutique gift shop florist bookshop butcher deli"><a href="/social-media-for/independent-shops/"><h3>Independent shops</h3><p>New stock, gift dates and the rules for sales and giveaways.</p></a></li>
-        <li data-find="butchers and farm shops what’s in, how to cook it and where it came from. butcher farm shop deli greengrocer fishmonger pick your own meat box"><a href="/social-media-for/butchers-and-farm-shops/"><h3>Butchers and farm shops</h3><p>What’s in, how to cook it and where it came from.</p></a></li>
-        <li data-find="pubs roasts, quiz nights and beer gardens, and who can be in the photo. pub bar inn gastropub landlord publican brewery taproom"><a href="/social-media-for/pubs/"><h3>Pubs</h3><p>Roasts, quiz nights and beer gardens, and who can be in the photo.</p></a></li>
-        <li data-find="bed and furniture shops try it in store, will it fit, and sales that are really sales. bed shop furniture shop sofa shop mattress shop antiques upholsterer carpet shop interiors shop"><a href="/social-media-for/bed-and-furniture-shops/"><h3>Bed and furniture shops</h3><p>Try it in store, will it fit, and sales that are really sales.</p></a></li>
+        <li data-find="restaurants and cafés specials, bookings, events and the drinks advertising rules. bar coffee shop takeaway bakery caterer food truck"><a href="/social-media-for/restaurants-and-cafes/"><img src="/photos/evening.webp" width="840" height="600" loading="lazy" alt=""><h3>Restaurants and cafés</h3><p>Specials, bookings, events and the drinks advertising rules.</p></a></li>
+        <li data-find="hair and beauty salons your work, free appointments, vouchers and the botox advertising rule. hairdresser barber nail salon beautician beauty therapist massage tattoo makeup artist spa"><a href="/social-media-for/hair-and-beauty-salons/"><img src="/photos/hair.webp" width="840" height="600" loading="lazy" alt=""><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p></a></li>
+        <li data-find="independent shops new stock, gift dates and the rules for sales and giveaways. retail boutique gift shop florist bookshop butcher deli"><a href="/social-media-for/independent-shops/"><img src="/photos/mugs.webp" width="840" height="600" loading="lazy" alt=""><h3>Independent shops</h3><p>New stock, gift dates and the rules for sales and giveaways.</p></a></li>
+        <li data-find="butchers and farm shops what’s in, how to cook it and where it came from. butcher farm shop deli greengrocer fishmonger pick your own meat box"><a href="/social-media-for/butchers-and-farm-shops/"><img src="/photos/butchers-and-farm-shops-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Butchers and farm shops</h3><p>What’s in, how to cook it and where it came from.</p></a></li>
+        <li data-find="pubs roasts, quiz nights and beer gardens, and who can be in the photo. pub bar inn gastropub landlord publican brewery taproom"><a href="/social-media-for/pubs/"><img src="/photos/pubs-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Pubs</h3><p>Roasts, quiz nights and beer gardens, and who can be in the photo.</p></a></li>
+        <li data-find="bed and furniture shops try it in store, will it fit, and sales that are really sales. bed shop furniture shop sofa shop mattress shop antiques upholsterer carpet shop interiors shop"><a href="/social-media-for/bed-and-furniture-shops/"><img src="/photos/bed-and-furniture-shops-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Bed and furniture shops</h3><p>Try it in store, will it fit, and sales that are really sales.</p></a></li>
       </ul>
     </section>
-    <section class="group">
+    <section class="group" id="home-and-property">
+      <h2>Home and property</h2>
+      <ul class="tiles">
+        <li data-find="plumbers, electricians and other trades finished jobs, seasonal reminders and the rules on logos and reviews. plumber electrician builder heating engineer gas engineer boiler roofer roofing plasterer painter decorator joiner carpenter tiler kitchen fitter bathroom fitter locksmith handyman"><a href="/social-media-for/tradespeople/"><img src="/photos/boiler.webp" width="840" height="600" loading="lazy" alt=""><h3>Plumbers, electricians and other trades</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p></a></li>
+        <li data-find="estate agents listings, local guides and the material information rules. property real estate realtor"><a href="/social-media-for/estate-agents/"><img src="/photos/house.webp" width="840" height="600" loading="lazy" alt=""><h3>Estate agents</h3><p>Listings, local guides and the material information rules.</p></a></li>
+        <li data-find="gardeners and landscapers before and afters, busy months, nesting birds and garden waste. landscaping tree surgeon lawn care garden design"><a href="/social-media-for/gardeners-and-landscapers/"><img src="/photos/lawn.webp" width="840" height="600" loading="lazy" alt=""><h3>Gardeners and landscapers</h3><p>Before and afters, busy months, nesting birds and garden waste.</p></a></li>
+        <li data-find="builders long projects, stage by stage, and contracts signed at home. builder building company extensions loft conversions renovation construction"><a href="/social-media-for/builders/"><img src="/photos/builders-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Builders</h3><p>Long projects, stage by stage, and contracts signed at home.</p></a></li>
+        <li data-find="surveyors survey levels in plain english, and what rics lets you say. surveyor chartered surveyor building surveyor home survey party wall surveyor valuer"><a href="/social-media-for/surveyors/"><img src="/photos/surveyors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Surveyors</h3><p>Survey levels in plain English, and what RICS lets you say.</p></a></li>
+        <li data-find="solar and heat pump installers real numbers, fair grant wording and jobs people can see. solar panels solar installer heat pump installer battery storage ev charger installer renewable energy"><a href="/social-media-for/solar-and-heat-pump-installers/"><img src="/photos/solar-and-heat-pump-installers-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Solar and heat pump installers</h3><p>Real numbers, fair grant wording and jobs people can see.</p></a></li>
+        <li data-find="letting agents what landlords must do in 2027, and fair adverts for tenants. letting agent lettings property management landlord services student lettings block management"><a href="/social-media-for/letting-agents/"><img src="/photos/letting-agents-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Letting agents</h3><p>What landlords must do in 2027, and fair adverts for tenants.</p></a></li>
+        <li data-find="kitchen and bathroom showrooms finished rooms, honest sale prices and what a fitting week is like. kitchen showroom bathroom showroom kitchen designer bathroom designer kitchen fitter bathroom fitter kbb"><a href="/social-media-for/kitchen-and-bathroom-showrooms/"><img src="/photos/kitchen-and-bathroom-showrooms-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Kitchen and bathroom showrooms</h3><p>Finished rooms, honest sale prices and what a fitting week is like.</p></a></li>
+        <li data-find="roofers five facebook posts that invite quotes, and a reply to adapt. roofing roof repairs guttering"><a href="/social-media-for/roofers/"><img src="/photos/surveyors-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Roofers</h3><p>Five Facebook posts that invite quotes, and a reply to adapt.</p></a></li>
+      </ul>
+    </section>
+    <section class="group" id="professional-services-and-industry">
+      <h2>Professional services and industry</h2>
+      <ul class="tiles">
+        <li data-find="accountants and bookkeepers tax deadlines, making tax digital and how you describe your firm. bookkeeper tax adviser payroll"><a href="/social-media-for/accountants/"><img src="/photos/desk.webp" width="840" height="600" loading="lazy" alt=""><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p></a></li>
+        <li data-find="law firms plain-english explainers, fees and what the sra expects. legal solicitor solicitors lawyer conveyancer conveyancing wills family law"><a href="/social-media-for/law-firms/"><img src="/photos/chambers.webp" width="840" height="600" loading="lazy" alt=""><h3>Law firms</h3><p>Plain-English explainers, fees and what the SRA expects.</p></a></li>
+        <li data-find="banks, building societies and credit unions branch news, scam warnings and the fca’s rules for posts. building society credit union bank branch savings lender"><a href="/social-media-for/banks/"><img src="/photos/branch.webp" width="840" height="600" loading="lazy" alt=""><h3>Banks, building societies and credit unions</h3><p>Branch news, scam warnings and the FCA’s rules for posts.</p></a></li>
+        <li data-find="financial advisers pensions in plain words, tax year dates and approval first. ifa independent financial adviser financial advice wealth manager pension adviser financial planner"><a href="/social-media-for/financial-advisers/"><img src="/photos/meeting.webp" width="840" height="600" loading="lazy" alt=""><h3>Financial advisers</h3><p>Pensions in plain words, tax year dates and approval first.</p></a></li>
+        <li data-find="architects projects from sketch to site, and who may use the title. architecture practice architectural designer planning drawings extensions loft conversions"><a href="/social-media-for/architects/"><img src="/photos/model.webp" width="840" height="600" loading="lazy" alt=""><h3>Architects</h3><p>Projects from sketch to site, and who may use the title.</p></a></li>
+        <li data-find="recruitment agencies job posts with the pay in, and what the law says to include. recruiter recruitment consultant recruitment agency employment agency temp agency staffing headhunter"><a href="/social-media-for/recruiters/"><img src="/photos/interview.webp" width="840" height="600" loading="lazy" alt=""><h3>Recruitment agencies</h3><p>Job posts with the pay in, and what the law says to include.</p></a></li>
+        <li data-find="manufacturers and engineers the shop floor, apprentices and what “made in britain” means. factory engineering firm fabricator machine shop maker cnc"><a href="/social-media-for/manufacturers/"><img src="/photos/milling.webp" width="840" height="600" loading="lazy" alt=""><h3>Manufacturers and engineers</h3><p>The shop floor, apprentices and what “Made in Britain” means.</p></a></li>
+        <li data-find="mortgage brokers first-time buyers, deals that are ending and fca rules. mortgage adviser mortgage advisor remortgage first-time buyer mortgages protection adviser"><a href="/social-media-for/mortgage-brokers/"><img src="/photos/mortgage-brokers-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Mortgage brokers</h3><p>First-time buyers, deals that are ending and FCA rules.</p></a></li>
+        <li data-find="funeral directors calm answers, clear prices and what not to post. undertaker funeral home funeral celebrant memorial mason cremation"><a href="/social-media-for/funeral-directors/"><img src="/photos/funeral-directors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Funeral directors</h3><p>Calm answers, clear prices and what not to post.</p></a></li>
+        <li data-find="insurance brokers cover explained simply, and claims you can stand behind. insurance broker commercial insurance insurance adviser landlord insurance fleet insurance"><a href="/social-media-for/insurance-brokers/"><img src="/photos/insurance-brokers-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Insurance brokers</h3><p>Cover explained simply, and claims you can stand behind.</p></a></li>
+        <li data-find="it support and cyber security firms plain warnings, quick fixes and badges used properly. it support managed service provider computer repair cyber security it consultant tech company"><a href="/social-media-for/it-support/"><img src="/photos/it-support-1.webp" width="840" height="600" loading="lazy" alt=""><h3>IT support and cyber security firms</h3><p>Plain warnings, quick fixes and badges used properly.</p></a></li>
+        <li data-find="hauliers and couriers find drivers and customers, and keep phones out of the cab. haulage haulier courier logistics transport company lorry hgv man and van delivery driver"><a href="/social-media-for/hauliers-and-couriers/"><img src="/photos/hauliers-and-couriers-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Hauliers and couriers</h3><p>Find drivers and customers, and keep phones out of the cab.</p></a></li>
+      </ul>
+    </section>
+    <section class="group" id="health-care-and-pets">
+      <h2>Health, care and pets</h2>
+      <ul class="tiles">
+        <li data-find="dental practices new patients, oral health tips and what the gdc expects. dentist orthodontist hygienist"><a href="/social-media-for/dental-practices/"><img src="/photos/surgery.webp" width="840" height="600" loading="lazy" alt=""><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p></a></li>
+        <li data-find="dog groomers and pet businesses free slots, first visits and the rules on licences and claims. dog groomer dog walker pet sitter kennels cattery dog trainer"><a href="/social-media-for/pet-businesses/"><img src="/photos/brush.webp" width="840" height="600" loading="lazy" alt=""><h3>Dog groomers and pet businesses</h3><p>Free slots, first visits and the rules on licences and claims.</p></a></li>
+        <li data-find="therapists and counsellors being found without breaking confidence or making claims. counsellor counselling therapy psychotherapist psychologist cbt couples counselling"><a href="/social-media-for/therapists-and-counsellors/"><img src="/photos/therapists-and-counsellors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Therapists and counsellors</h3><p>Being found without breaking confidence or making claims.</p></a></li>
+        <li data-find="vets new price list rules, seasonal warnings and medicines you can’t advertise. vet veterinary practice veterinary surgery animal hospital vet nurse"><a href="/social-media-for/vets/"><img src="/photos/vets-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Vets</h3><p>New price list rules, seasonal warnings and medicines you can’t advertise.</p></a></li>
+        <li data-find="care homes ordinary days, honest fees and photos with real consent. nursing home residential care dementia care respite care home care agency carer"><a href="/social-media-for/care-homes/"><img src="/photos/care-homes-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Care homes</h3><p>Ordinary days, honest fees and photos with real consent.</p></a></li>
+        <li data-find="opticians eye tests, frames and who gets a free nhs test. optometrist optical practice eye tests glasses contact lenses hearing tests"><a href="/social-media-for/opticians/"><img src="/photos/opticians-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Opticians</h3><p>Eye tests, frames and who gets a free NHS test.</p></a></li>
+        <li data-find="aesthetic and skin clinics honest results, no pressure, and what you can’t advertise. aesthetics clinic skin clinic laser clinic dermal filler chemical peel microneedling cosmetic clinic"><a href="/social-media-for/aesthetic-clinics/"><img src="/photos/aesthetic-clinics-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Aesthetic and skin clinics</h3><p>Honest results, no pressure, and what you can’t advertise.</p></a></li>
+        <li data-find="audiologists and hearing centres help families spot the signs, without overselling. audiologist hearing aids hearing test hearing centre hearing aid dispenser ear wax removal"><a href="/social-media-for/audiologists/"><img src="/photos/audiologists-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Audiologists and hearing centres</h3><p>Help families spot the signs, without overselling.</p></a></li>
+        <li data-find="pharmacies what you can treat, when to come in and which words to avoid. pharmacy chemist community pharmacy travel clinic flu jab pharmacy first"><a href="/social-media-for/pharmacies/"><img src="/photos/pharmacies-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Pharmacies</h3><p>What you can treat, when to come in and which words to avoid.</p></a></li>
+        <li data-find="osteopaths and chiropractors explain what you do, and stick to what you can prove. osteopath chiropractor back pain clinic sports injury sports massage"><a href="/social-media-for/osteopaths-and-chiropractors/"><img src="/photos/osteopaths-and-chiropractors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Osteopaths and chiropractors</h3><p>Explain what you do, and stick to what you can prove.</p></a></li>
+      </ul>
+    </section>
+    <section class="group" id="leisure-and-events">
       <h2>Leisure and events</h2>
       <ul class="tiles">
-        <li data-find="gyms and fitness studios beginners, class spaces and the rules on results and prices. personal trainer pt yoga pilates fitness martial arts dance"><a href="/social-media-for/gyms-and-studios/"><h3>Gyms and fitness studios</h3><p>Beginners, class spaces and the rules on results and prices.</p></a></li>
-        <li data-find="photographers and wedding suppliers dates left, real weddings, and permission to share pictures. photographer videographer florist cake maker wedding venue wedding planner dj events"><a href="/social-media-for/photographers-and-weddings/"><h3>Photographers and wedding suppliers</h3><p>Dates left, real weddings, and permission to share pictures.</p></a></li>
-        <li data-find="b&amp;bs and holiday lets gaps to fill, past guests and what your adverts must show. bed and breakfast guest house guesthouse hotel airbnb holiday cottage campsite glamping"><a href="/social-media-for/bnbs-and-holiday-lets/"><h3>B&amp;Bs and holiday lets</h3><p>Gaps to fill, past guests and what your adverts must show.</p></a></li>
-        <li data-find="museums and visitor attractions fill the school holidays, and show the day as it really is. museum farm park zoo historic house castle heritage railway theme park garden days out"><a href="/social-media-for/visitor-attractions/"><h3>Museums and visitor attractions</h3><p>Fill the school holidays, and show the day as it really is.</p></a></li>
-        <li data-find="travel agents places you’ve been, honest prices and the atol line. travel agency holiday company tour operator homeworker cruise agent travel consultant"><a href="/social-media-for/travel-agents/"><h3>Travel agents</h3><p>Places you’ve been, honest prices and the ATOL line.</p></a></li>
+        <li data-find="gyms and fitness studios beginners, class spaces and the rules on results and prices. personal trainer pt yoga pilates fitness martial arts dance"><a href="/social-media-for/gyms-and-studios/"><img src="/photos/gym.webp" width="840" height="600" loading="lazy" alt=""><h3>Gyms and fitness studios</h3><p>Beginners, class spaces and the rules on results and prices.</p></a></li>
+        <li data-find="photographers and wedding suppliers dates left, real weddings, and permission to share pictures. photographer videographer florist cake maker wedding venue wedding planner dj events"><a href="/social-media-for/photographers-and-weddings/"><img src="/photos/camera.webp" width="840" height="600" loading="lazy" alt=""><h3>Photographers and wedding suppliers</h3><p>Dates left, real weddings, and permission to share pictures.</p></a></li>
+        <li data-find="b&amp;bs and holiday lets gaps to fill, past guests and what your adverts must show. bed and breakfast guest house guesthouse hotel airbnb holiday cottage campsite glamping"><a href="/social-media-for/bnbs-and-holiday-lets/"><img src="/photos/eggs.webp" width="840" height="600" loading="lazy" alt=""><h3>B&amp;Bs and holiday lets</h3><p>Gaps to fill, past guests and what your adverts must show.</p></a></li>
+        <li data-find="museums and visitor attractions fill the school holidays, and show the day as it really is. museum farm park zoo historic house castle heritage railway theme park garden days out"><a href="/social-media-for/visitor-attractions/"><img src="/photos/visitor-attractions-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Museums and visitor attractions</h3><p>Fill the school holidays, and show the day as it really is.</p></a></li>
+        <li data-find="travel agents places you’ve been, honest prices and the atol line. travel agency holiday company tour operator homeworker cruise agent travel consultant"><a href="/social-media-for/travel-agents/"><img src="/photos/travel-agents-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Travel agents</h3><p>Places you’ve been, honest prices and the ATOL line.</p></a></li>
+      </ul>
+    </section>
+    <section class="group" id="cars-and-driving">
+      <h2>Cars and driving</h2>
+      <ul class="tiles">
+        <li data-find="garages and mot centres mot rushes, honest repairs and prices with vat in. garage mechanic mot centre car repairs tyres bodyshop"><a href="/social-media-for/garages/"><img src="/photos/garages-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Garages and MOT centres</h3><p>MOT rushes, honest repairs and prices with VAT in.</p></a></li>
+        <li data-find="used car dealers history, honest photos and prices with the fees in. car dealer used cars car sales van sales motorbike dealer car showroom"><a href="/social-media-for/car-dealers/"><img src="/photos/car-dealers-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Used car dealers</h3><p>History, honest photos and prices with the fees in.</p></a></li>
+        <li data-find="driving instructors and schools fill your diary, explain the new test rules, claim pass rates fairly. driving school driving lessons adi intensive driving course automatic driving lessons"><a href="/social-media-for/driving-instructors/"><img src="/photos/driving-instructors-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Driving instructors and schools</h3><p>Fill your diary, explain the new test rules, claim pass rates fairly.</p></a></li>
+      </ul>
+    </section>
+    <section class="group" id="childcare-education-and-charities">
+      <h2>Childcare, education and charities</h2>
+      <ul class="tiles">
+        <li data-find="nurseries and childminders funded hours, open days and keeping children’s photos private. nursery childminder pre-school playgroup childcare day nursery"><a href="/social-media-for/nurseries-and-childminders/"><img src="/photos/nurseries-and-childminders-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Nurseries and childminders</h3><p>Funded hours, open days and keeping children’s photos private.</p></a></li>
+        <li data-find="tutors and tuition centres exam dates, how you teach and proof parents can trust. private tutor tuition centre maths tutor 11 plus tutor music teacher language teacher"><a href="/social-media-for/tutors/"><img src="/photos/tutors-2.webp" width="840" height="600" loading="lazy" alt=""><h3>Tutors and tuition centres</h3><p>Exam dates, how you teach and proof parents can trust.</p></a></li>
+        <li data-find="charities and community groups where the money went, volunteers and the fundraising rules. charity community group food bank hospice voluntary group social enterprise charity shop"><a href="/social-media-for/charities/"><img src="/photos/charities-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Charities and community groups</h3><p>Where the money went, volunteers and the fundraising rules.</p></a></li>
+        <li data-find="swim schools, dance schools and children’s classes fill each term early, without showing a child’s face. swimming lessons dance school gymnastics club football coaching drama classes holiday club music lessons baby classes"><a href="/social-media-for/childrens-classes/"><img src="/photos/childrens-classes-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Swim schools, dance schools and children’s classes</h3><p>Fill each term early, without showing a child’s face.</p></a></li>
       </ul>
     </section>
 
     <section class="group" id="any-trade">
       <h2>For any business</h2>
-      <ul class="tiles">
+      <ul class="tiles plain">
         <li data-find="uk social media calendar 2027 bank holidays, big days and key tax dates, with a post idea for each. free to download."><a href="/guides/uk-social-media-calendar/"><h3>UK social media calendar 2027</h3><p>Bank holidays, big days and key tax dates, with a post idea for each. Free to download.</p></a></li>
         <li data-find="how to schedule facebook and instagram posts the free ways to do it, step by step, and the limits to know about."><a href="/guides/schedule-facebook-and-instagram-posts/"><h3>How to schedule Facebook and Instagram posts</h3><p>The free ways to do it, step by step, and the limits to know about.</p></a></li>
         <li data-find="best time to post in the uk what three big studies say, where they disagree and how to find your own time."><a href="/guides/best-time-to-post-uk/"><h3>Best time to post in the UK</h3><p>What three big studies say, where they disagree and how to find your own time.</p></a></li>
+        <li data-find="free social media schedulers compared what six free plans really give you, and where each one stops."><a href="/guides/free-social-media-schedulers/"><h3>Free social media schedulers compared</h3><p>What six free plans really give you, and where each one stops.</p></a></li>
+        <li data-find="hootsuite and buffer alternatives what each tool costs a small uk business, in pounds with vat."><a href="/guides/hootsuite-and-buffer-alternatives/"><h3>Hootsuite and Buffer alternatives</h3><p>What each tool costs a small UK business, in pounds with VAT.</p></a></li>
+        <li data-find="what social media management costs uk prices for doing it yourself, a tool, a freelancer, an agency or a new hire."><a href="/guides/social-media-management-cost-uk/"><h3>What social media management costs</h3><p>UK prices for doing it yourself, a tool, a freelancer, an agency or a new hire.</p></a></li>
       </ul>
-    </section>
-
-    
-    <section class="group" id="not-listed">
-      <h2>Can’t find yours?</h2>
-      <p class="intro">You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="/connected-accounts/">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule. Email <a href="mailto:support@kanosena.com">support@kanosena.com</a> and tell us what you do: it helps us choose the next guide.</p>
     </section>
   </div>
 
+  <section class="group" id="not-listed">
+    <div class="wrap split">
+      <h2>Can’t find yours?</h2>
+      <div><p>You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="/connected-accounts/">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
+        <p>Email <a href="mailto:support@kanosena.com">support@kanosena.com</a> and tell us what you do: it helps us choose the next guide.</p></div>
+    </div>
+  </section>
+
   <section class="closing">
     <div class="wrap">
-      <h2>Want to plan your own month?</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trades">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -399,7 +444,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

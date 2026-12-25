@@ -20,7 +20,7 @@ export const CHECKED = '27/11/2026';
 // The list of guides shows them in these groups, in this order. Each guide says
 // its `group`, `one` (for headings such as "What should a dentist post?") and
 // `also`: other names people might type in the search box.
-export const groups = ['Professional services and industry', 'Health, care and pets', 'Childcare, education and charities', 'Home and property', 'Cars and driving', 'Food, shops and beauty', 'Leisure and events'];
+export const groups = ['Food, shops and beauty', 'Home and property', 'Professional services and industry', 'Health, care and pets', 'Leisure and events', 'Cars and driving', 'Childcare, education and charities'];
 
 export const trades = [
   {

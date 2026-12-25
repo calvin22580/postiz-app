@@ -42,40 +42,50 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
       <a href="/#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
+      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/roofers/">Roofers</a></li><li><span aria-current="page">Sample week</span></li></ol></nav>
       <h1>One roofing job. <span class="hl">Five posts.</span></h1>
       <p class="lede">Try five prewritten Facebook drafts for a fictional UK roofer. No account needed, no edits are sent and nothing gets posted.</p>
+      <p class="ctas"><a class="btn" href="#week">Review the five posts</a></p>
+    </div>
+    <div class="panel">
+      <aside class="single" aria-labelledby="note">
+        <img class="photo" src="/photos/surveyors-2.webp" width="840" height="600" alt="A brick chimney on a tiled roof">
+        <div class="note">
+          <h2 id="note">The roofer’s note</h2>
+          <p>“Took 42 clay tiles off a porch. Kept 36. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
+          <p>“We show customers a photo of what’s under the tiles. For a written quote on a small repair, we ask them to message us privately with their area and what’s wrong.”</p>
+        </div>
+      </aside>
     </div>
   </div>
 
-  <div class="wrap workspace">
-    <aside aria-labelledby="note">
-      <div class="note">
-        <h2 class="hand" id="note">The roofer’s note</h2>
-        <p>“Took 42 clay tiles off a porch. Kept 36. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
-      </div>
-      <p class="facts">“We show customers a photo of what’s under the tiles. For a written quote on a small repair, we ask them to message us privately with their area and what’s wrong.”</p>
-    </aside>
+  <section id="week">
+   <div class="wrap split">
+    <div>
+      <h2>Keep, edit <span class="hl">or skip</span></h2>
+      <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
+    </div>
 
     <div class="review" id="review" tabindex="-1">
       <div id="controls" hidden>
@@ -87,6 +97,7 @@
       </div>
       <noscript>Read all five drafts below. Turn on JavaScript to try editing and choosing posts.</noscript>
 
+      <p class="by"><span class="initial" aria-hidden="true">R</span><b>Example roofer</b> <img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></p>
       <div id="drafts">
         <article>
           <h2 tabindex="-1"><span>Monday</span> The job</h2>
@@ -131,26 +142,37 @@
       <div id="results" hidden>
         <h2 id="summary" tabindex="-1"></h2>
         <p id="outcome"></p>
-        <a href="#trial">Ask for an invitation</a>
+        <a href="#trial">See the free trial</a>
         <div id="kept"></div>
       </div>
-      <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
     </div>
-  </div>
+   </div>
+  </section>
 
-  <div class="wrap">
-    <p class="guide-link"><a href="/?example=roofers#try">Try a separate roofing example in the calendar</a>. Your edits stay here. Want more quote enquiries? <a href="/social-media-for/roofers/">Try five Facebook posts for roofers</a>.</p>
-  </div>
-
-  <section id="trial" class="wrap" aria-labelledby="ask">
-    <div>
-      <h2 id="ask">Ready to schedule your own posts?</h2>
-      <p>New accounts are by invitation for now. Email us what your business does and where you work, or <a href="/#how">see how it works</a>.</p>
+  <section>
+    <div class="wrap split">
+      <h2>More for roofers</h2>
+      <div class="say">
+        <p><a href="/?example=roofers#try">Try a separate roofing example in the calendar</a>. Your edits stay here.</p>
+        <p>Want more quote enquiries? <a href="/social-media-for/roofers/">Try five Facebook posts for roofers</a>.</p>
+      </div>
     </div>
-    <div>
-      <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-      <p>Nothing you typed on this sample page is sent.</p>
-      <p>Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+  </section>
+
+  <section id="trial" class="closing" aria-labelledby="ask">
+    <div class="wrap">
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>1</b>Mon</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">08:00</p><p>Just one slipped slate?</p></div></li><li><span><b>2</b>Tue</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">08:00</p><p>We’re booking quote visits in Selby</p></div></li><li><span><b>3</b>Wed</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">08:00</p><p>See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.</p></div></li><li><span><b>4</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">08:00</p><p>Thinking of replacing a garage roof in York?</p></div></li><li><span><b>5</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">08:00</p><p>When we quote for new fascia boards</p></div></li></ul>
+          </div>
+      <div>
+        <h2 id="ask">Ready to schedule your own posts?</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=sample-week">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. <a href="/#pricing">See the price and trial</a>.</p>
+          <p>Nothing you typed on this sample page is sent. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -167,7 +189,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>
@@ -188,3 +210,4 @@
 </footer>
 </body>
 </html>
+

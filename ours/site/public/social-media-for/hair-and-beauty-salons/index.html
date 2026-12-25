@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/guide.css">
 <script defer src="/guide.js"></script>
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -47,7 +48,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/social-media-for/hair-and-beauty-salons/#breadcrumb"
    }
@@ -118,19 +119,19 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
-      <a href="/#try">Try the calendar</a>
+      <a href="/?example=hair-and-beauty-salons#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -138,43 +139,45 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Hair and beauty salons</span></li></ol></nav>
       <h1>Social media for <em>hair and beauty salons</em></h1>
       <p class="lede">An empty chair on Friday needs an early reminder. A colour care tip can wait until the weekend. Try putting both in your salon calendar.</p>
       <p class="start"><a class="btn" href="/?example=hair-and-beauty-salons#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
+      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
     </div>
-    <div class="posts" id="example">
+    <div class="panel posts" id="example">
       <article>
-        <img class="photo" src="/photos/hair.webp" width="840" height="600" loading="lazy" alt="Long, straight red hair seen from behind">
-        <div><p class="when"><span class="slot">Monday 09:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">Weekends fill up quickly. If you have a date coming up, book now so we can fit you in.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">S</span><p><b class="business">Example salon</b><span class="slot">Monday 09:00</span></p><span class="when"><img src="/platforms/large/instagram.png" width="24" height="24" alt="Instagram"></span></div>
+            <img class="photo" src="/photos/hair.webp" width="840" height="600" alt="Long, straight red hair seen from behind">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Weekends fill up quickly. If you have a date coming up, book now so we can fit you in.</p>
+          </article>
       <article>
-        <img class="photo" src="/photos/voucher.webp" width="840" height="600" loading="lazy" alt="A blank card and envelope beside two white roses">
-        <div><p class="when"><span class="slot">Wednesday 12:30</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.</p></div>
-      </article>
-      <article>
-        <img class="photo" src="/photos/rinse.webp" width="840" height="600" loading="lazy" alt="Hair being washed at a salon basin">
-        <div><p class="when"><span class="slot">Friday 18:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">S</span><p><b class="business">Example salon</b><span class="slot">Wednesday 12:30</span></p><span class="when"><img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></span></div>
+            <img class="photo" src="/photos/voucher.webp" width="840" height="600" alt="A blank card and envelope beside two white roses">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.</p>
+          </article>
+      <p class="note">Example salon: a made-up business. Simulation only, nothing is scheduled.</p>
     </div>
-    <p class="note">Example salon: a made-up business. Simulation only, nothing is scheduled.</p>
   </div>
 
-  <div class="wrap guide">
-    <nav class="jump" aria-label="In this guide"><p>In this guide</p>
-      <a href="#short">In short</a>
-      <a href="#customers">How people choose</a>
-      <a href="#ideas">What to post</a>
-      <a href="#fill-in">Posts to copy</a>
-      <a href="#start">When to start</a>
-      <a href="#year">Your year</a>
-      <a href="#rules">Advertising rules</a>
-      <a href="#questions">Questions</a>
-    </nav>
-    <div>
-      <section id="short">
+  <nav class="jump" aria-label="In this guide"><div class="wrap">
+    <a href="#short">In short</a>
+    <a href="#fill-in">Posts to copy</a>
+    <a href="#customers">How people choose</a>
+    <a href="#ideas">What to post</a>
+    <a href="#start">When to start</a>
+    <a href="#year">Your year</a>
+    <a href="#rules">Advertising rules</a>
+    <a href="#questions">Questions</a>
+  </div></nav>
+
+  <div class="guide">
+    <section id="short">
+      <div class="wrap">
         <h2>In short</h2>
         <p>People ask friends, then check your prices, your location and your work. Show real results, then use your posts to fill gaps in the diary.</p>
         <dl>
@@ -182,94 +185,113 @@
           <div><dt>How often</dt><dd>Three posts a week: two results and one gap or tip. Try posting gaps on Sunday evening, then again on the day.</dd></div>
           <div><dt>What you can connect</dt><dd>Facebook Pages and Instagram professional accounts work with Kanosena today. LinkedIn isn’t ready yet. <a href="/connected-accounts/">See the full list</a>.</dd></div>
         </dl>
-      </section>
+      </div>
+    </section>
 
-      <section id="customers">
-        <h2>How do people choose a hair or beauty salon?</h2>
-        <ul class="findings">
-          <li><h3>Price, location and word of mouth</h3><p>In a survey of 716 salon guests in the UK and Ireland at the end of 2024, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make your prices and location easy to find.</p><a class="src" href="https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success">Client survey (Phorest, in Hairdressers Journal)</a></li>
-          <li><h3>Lots of people book late</h3><p>Treatwell’s own figures for 2025 to 2026 say 47% of its appointments are booked within 24 hours and 52% outside normal working hours. It doesn’t say whether that’s the UK only. A gap tomorrow is still worth a post today.</p><a class="src" href="https://professionalbeauty.co.uk/beauty-booking-trends-appointments-booked-within-24-hours">Booking trends 2026 (Treatwell, in Professional Beauty)</a></li>
-          <li><h3>The second visit is the hard one</h3><p>The same report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.</p><a class="src" href="https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success">Client survey (Phorest, in Hairdressers Journal)</a></li>
-        </ul>
-        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
-      </section>
-
-      <section id="ideas">
-        <h2>What should a hair or beauty salon post?</h2>
-        <p class="intro">Start with the chair, the colour and the person holding the scissors.</p>
-        <ul class="ideas">
-          <li><h3>Recent work, with permission</h3><p>A fresh cut, a colour, a set of nails. Ask the client before you post, and say which service it was.</p></li>
-          <li><h3>Gaps in the book</h3><p>A free slot on Thursday afternoon is worth a quick post. Give the day, the time and how to book.</p></li>
-          <li><h3>Meet the team</h3><p>Introduce each stylist, barber or therapist: what they love doing and which days they work.</p></li>
-          <li><h3>Aftercare tips</h3><p>How to keep a colour bright or make a blow-dry last. Useful posts get saved and shared.</p></li>
-          <li><h3>Services and prices</h3><p>A clear reminder of what you offer and what it costs, kept in line with your website.</p></li>
-          <li><h3>Gift vouchers</h3><p>Ahead of birthdays, Valentine’s Day, Mothering Sunday and Christmas.</p></li>
-        </ul>
-      </section>
-
-      <section id="fill-in">
-        <h2>Posts to copy and fill in</h2>
-        <p class="intro">Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
+    <section id="fill-in">
+      <div class="wrap">
+        <div class="section-head"><h2>Posts to copy and fill in</h2>
+          <p>Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p></div>
         <ul class="drafts">
           <li>
             <h3>One result, explained</h3>
-            <blockquote class="example-post"><p id="post-1" tabindex="-1"><mark>[First name]</mark> wanted <mark>[what they asked for]</mark>. We did <mark>[service]</mark> over <mark>[time]</mark>. It will need <mark>[upkeep]</mark> in about <mark>[number]</mark> weeks. To talk about yours, book a consultation at <mark>[link]</mark>.</p></blockquote>
+            <blockquote><p id="post-1" tabindex="-1"><mark>[First name]</mark> wanted <mark>[what they asked for]</mark>. We did <mark>[service]</mark> over <mark>[time]</mark>. It will need <mark>[upkeep]</mark> in about <mark>[number]</mark> weeks. To talk about yours, book a consultation at <mark>[link]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-1" aria-label="Copy “One result, explained”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Before and after, in the same light and from the same angle</dd><dt>When</dt><dd>Tuesday to Thursday</dd><dt>Check</dt><dd>Get written permission. Don’t use filters.</dd></dl>
           </li>
           <li>
             <h3>A gap this week</h3>
-            <blockquote class="example-post"><p id="post-2" tabindex="-1"><mark>[Stylist]</mark> has a gap on <mark>[day]</mark> at <mark>[time]</mark>, enough for <mark>[service]</mark>. Book at <mark>[link]</mark> or message us.</p></blockquote>
+            <blockquote><p id="post-2" tabindex="-1"><mark>[Stylist]</mark> has a gap on <mark>[day]</mark> at <mark>[time]</mark>, enough for <mark>[service]</mark>. Book at <mark>[link]</mark> or message us.</p></blockquote>
             <div class="copy-row"><button data-copy="post-2" aria-label="Copy “A gap this week”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The chair, or a recent result</dd><dt>When</dt><dd>Sunday evening, then the day before</dd><dt>Check</dt><dd>Take it down when it goes.</dd></dl>
           </li>
           <li>
             <h3>Make it last</h3>
-            <blockquote class="example-post"><p id="post-3" tabindex="-1">If you’ve just had <mark>[service]</mark>, here’s how to keep it looking good: <mark>[tip one]</mark>, <mark>[tip two]</mark>. Ask us if you’re unsure.</p></blockquote>
+            <blockquote><p id="post-3" tabindex="-1">If you’ve just had <mark>[service]</mark>, here’s how to keep it looking good: <mark>[tip one]</mark>, <mark>[tip two]</mark>. Ask us if you’re unsure.</p></blockquote>
             <div class="copy-row"><button data-copy="post-3" aria-label="Copy “Make it last”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The product or the technique</dd><dt>When</dt><dd>The week after a busy spell</dd><dt>Check</dt><dd>Use tips your team really gives, with no medical claims.</dd></dl>
           </li>
           <li>
             <h3>How long it really takes</h3>
-            <blockquote class="example-post"><p id="post-4" tabindex="-1">A <mark>[service]</mark> here usually takes <mark>[time]</mark> and starts from <mark>[total price]</mark>. Longer or thicker hair may need more. We’ll always tell you before we start.</p></blockquote>
+            <blockquote><p id="post-4" tabindex="-1">A <mark>[service]</mark> here usually takes <mark>[time]</mark> and starts from <mark>[total price]</mark>. Longer or thicker hair may need more. We’ll always tell you before we start.</p></blockquote>
             <div class="copy-row"><button data-copy="post-4" aria-label="Copy “How long it really takes”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Mid-appointment, with permission</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>Your “from” price must be one people really pay, with any VAT included. Only promise to tell people first if you always do.</dd></dl>
           </li>
           <li>
             <h3>Meet the stylist</h3>
-            <blockquote class="example-post"><p id="post-5" tabindex="-1"><mark>[First name]</mark> works <mark>[days]</mark> and loves doing <mark>[type of work]</mark>. Trained in <mark>[real training]</mark>. Book with them at <mark>[link]</mark>.</p></blockquote>
+            <blockquote><p id="post-5" tabindex="-1"><mark>[First name]</mark> works <mark>[days]</mark> and loves doing <mark>[type of work]</mark>. Trained in <mark>[real training]</mark>. Book with them at <mark>[link]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-5" aria-label="Copy “Meet the stylist”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Them at work</dd><dt>When</dt><dd>When someone joins, then twice a year</dd><dt>Check</dt><dd>Check the training and the spelling with them.</dd></dl>
           </li>
           <li>
             <h3>First visit</h3>
-            <blockquote class="example-post"><p id="post-6" tabindex="-1">Never been in? You’ll be met by <mark>[name]</mark>, we’ll talk through what you want, and nothing starts until you’ve agreed the price. Parking is <mark>[where]</mark>.</p></blockquote>
+            <blockquote><p id="post-6" tabindex="-1">Never been in? You’ll be met by <mark>[name]</mark>, we’ll talk through what you want, and nothing starts until you’ve agreed the price. Parking is <mark>[where]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-6" aria-label="Copy “First visit”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The front door and reception</dd><dt>When</dt><dd>Once a month</dd><dt>Check</dt><dd>Only promise what always happens.</dd></dl>
           </li>
         </ul>
-      </section>
-      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">Ask for an invitation</a></p>
+        <button class="btn-line" id="every">Show all 6 posts</button>
+      </div>
+    </section>
+    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
 
-      <section id="start">
-        <h2>When should a hair or beauty salon start posting?</h2>
-        <p class="intro">Start a few weeks ahead of each busy time, while people are still deciding.</p>
+    <section id="customers">
+      <div class="wrap">
+        <h2>How do people choose a hair or beauty salon?</h2>
+        <ul class="findings">
+          <li><b aria-hidden="true">61%</b><h3>Price, location and word of mouth</h3><p>In a survey of 716 salon guests in the UK and Ireland at the end of 2024, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make your prices and location easy to find.</p><a class="src" href="https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success">Client survey (Phorest, in Hairdressers Journal)</a></li>
+          <li><b aria-hidden="true">47%</b><h3>Lots of people book late</h3><p>Treatwell’s own figures for 2025 to 2026 say 47% of its appointments are booked within 24 hours and 52% outside normal working hours. It doesn’t say whether that’s the UK only. A gap tomorrow is still worth a post today.</p><a class="src" href="https://professionalbeauty.co.uk/beauty-booking-trends-appointments-booked-within-24-hours">Booking trends 2026 (Treatwell, in Professional Beauty)</a></li>
+          <li><b aria-hidden="true">29%</b><h3>The second visit is the hard one</h3><p>The same report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.</p><a class="src" href="https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success">Client survey (Phorest, in Hairdressers Journal)</a></li>
+        </ul>
+        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
+      </div>
+    </section>
+
+    <section id="ideas">
+      <div class="wrap">
+        <div>
+          <h2>What should a hair or beauty salon post?</h2>
+          <p class="intro">Start with the chair, the colour and the person holding the scissors.</p>
+          <ul>
+            <li><h3>Recent work, with permission</h3><p>A fresh cut, a colour, a set of nails. Ask the client before you post, and say which service it was.</p></li>
+            <li><h3>Gaps in the book</h3><p>A free slot on Thursday afternoon is worth a quick post. Give the day, the time and how to book.</p></li>
+            <li><h3>Meet the team</h3><p>Introduce each stylist, barber or therapist: what they love doing and which days they work.</p></li>
+            <li><h3>Aftercare tips</h3><p>How to keep a colour bright or make a blow-dry last. Useful posts get saved and shared.</p></li>
+            <li><h3>Services and prices</h3><p>A clear reminder of what you offer and what it costs, kept in line with your website.</p></li>
+            <li><h3>Gift vouchers</h3><p>Ahead of birthdays, Valentine’s Day, Mothering Sunday and Christmas.</p></li>
+          </ul>
+        </div>
+        <article>
+            <div class="by"><span class="initial" aria-hidden="true">S</span><p><b class="business">Example salon</b><span class="slot">Friday 18:00</span></p><span class="when"><img src="/platforms/large/instagram.png" width="24" height="24" alt="Instagram"></span></div>
+            <img class="photo" src="/photos/rinse.webp" width="840" height="600" loading="lazy" alt="Hair being washed at a salon basin">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.</p>
+          </article>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="wrap">
+        <div class="section-head"><h2>When should a hair or beauty salon start posting?</h2>
+          <p>Start a few weeks ahead of each busy time, while people are still deciding.</p></div>
         <table class="dates" role="table"><caption>When to start posting in 2027</caption>
           <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Busy time</th><th role="columnheader" scope="col">Start posting</th><th role="columnheader" scope="col">What to say</th></tr></thead>
           <tbody role="rowgroup">
-            <tr role="row"><th role="rowheader" scope="row">Bridal hair and make-up <span>January to April</span></th><td role="cell" data-label="Start posting">Early January</td><td role="cell" data-label="What to say">Trials, and how far ahead to book</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Spray tans <span>May and June</span></th><td role="cell" data-label="Start posting">Mid April</td><td role="cell" data-label="What to say">Patch tests, and timing before an event</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Summer holidays <span>July and August</span></th><td role="cell" data-label="Start posting">Mid June</td><td role="cell" data-label="What to say">Nails, lashes and cuts before going away</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Back to school <span>Late August</span></th><td role="cell" data-label="Start posting">Early August</td><td role="cell" data-label="What to say">Children’s appointments</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Christmas <span>December 2027</span></th><td role="cell" data-label="Start posting">Early November</td><td role="cell" data-label="What to say">Which weeks are nearly full</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Bridal hair and make-up <span>January to April</span></th><td role="cell" data-label="Start posting"><span>Early January</span></td><td role="cell" data-label="What to say">Trials, and how far ahead to book</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Spray tans <span>May and June</span></th><td role="cell" data-label="Start posting"><span>Mid April</span></td><td role="cell" data-label="What to say">Patch tests, and timing before an event</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Summer holidays <span>July and August</span></th><td role="cell" data-label="Start posting"><span>Mid June</span></td><td role="cell" data-label="What to say">Nails, lashes and cuts before going away</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Back to school <span>Late August</span></th><td role="cell" data-label="Start posting"><span>Early August</span></td><td role="cell" data-label="What to say">Children’s appointments</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Christmas <span>December 2027</span></th><td role="cell" data-label="Start posting"><span>Early November</span></td><td role="cell" data-label="What to say">Which weeks are nearly full</td></tr>
           </tbody>
         </table>
         <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="year">
-        <h2>Your year at a glance</h2>
-        <dl class="rows">
+    <section id="year">
+      <div class="wrap">
+        <div class="section-head"><h2>Your year at a glance</h2></div>
+        <dl>
           <div><dt>January</dt><dd>New year, new look. Quieter weeks are a good time to promote services people have been putting off.</dd></div>
           <div><dt>February</dt><dd>Valentine’s Day (14 February): treatments and gift vouchers.</dd></div>
           <div><dt>March or April</dt><dd>Mothering Sunday, three weeks before Easter Sunday. Vouchers and treat days.</dd></div>
@@ -278,50 +300,62 @@
           <div><dt>November and December</dt><dd>Party season. Post your December hours early and remind people to book.</dd></div>
         </dl>
         <p class="more"><a href="/guides/uk-social-media-calendar/">Download the UK social media calendar for 2027</a></p>
-      </section>
+      </div>
+    </section>
 
-      <section id="rules">
-        <h2>Advertising rules for hair and beauty salons</h2>
-        <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
-        <ul class="rows">
-          <li><h3>You can’t advertise Botox to the public</h3><div><p>Botox and other anti-wrinkle injections are prescription-only medicines. The Advertising Standards Authority says these may not be advertised to the public, and its warnings have focused on social media. Its guidance explains what you can say about consultations instead.</p><a class="src" href="https://www.asa.org.uk/news/botox-frequently-asked-questions-faqs.html">Botox: frequently asked questions (ASA)</a></div></li>
-          <li><h3>Results photos must be honest</h3><div><p>Don’t use filters or edits that make a treatment look more effective than it is. For before and after photos, keep signed and dated proof that they’re genuine.</p><a class="src" href="https://www.asa.org.uk/Advice-Training-on-the-rules/Advice-Online-Database/Before-and-After-Photos.aspx">Before and after photos (ASA)</a></div></li>
-          <li><h3>Ask before you post a client</h3><div><p>Get a client’s agreement before you post their photo, even if their face isn’t shown.</p></div></li>
-          <li><h3>Prices and offers must be real</h3><div><p>If a post mentions a price or a discount, it should match what clients pay, with any VAT included, and say when it ends.</p><a class="src" href="https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary">Clear and accurate prices (CMA)</a></div></li>
-        </ul>
-        <p class="fine">General information, checked on 27/11/2026 and 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p>
-      </section>
+    <section id="rules">
+      <div class="wrap split">
+        <div><h2>Advertising rules for hair and beauty salons</h2>
+          <p>A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p></div>
+        <div><ul>
+            <li><h3>You can’t advertise Botox to the public</h3><p>Botox and other anti-wrinkle injections are prescription-only medicines. The Advertising Standards Authority says these may not be advertised to the public, and its warnings have focused on social media. Its guidance explains what you can say about consultations instead.</p><a class="src" href="https://www.asa.org.uk/news/botox-frequently-asked-questions-faqs.html">Botox: frequently asked questions (ASA)</a></li>
+            <li><h3>Results photos must be honest</h3><p>Don’t use filters or edits that make a treatment look more effective than it is. For before and after photos, keep signed and dated proof that they’re genuine.</p><a class="src" href="https://www.asa.org.uk/Advice-Training-on-the-rules/Advice-Online-Database/Before-and-After-Photos.aspx">Before and after photos (ASA)</a></li>
+            <li><h3>Ask before you post a client</h3><p>Get a client’s agreement before you post their photo, even if their face isn’t shown.</p></li>
+            <li><h3>Prices and offers must be real</h3><p>If a post mentions a price or a discount, it should match what clients pay, with any VAT included, and say when it ends.</p><a class="src" href="https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary">Clear and accurate prices (CMA)</a></li>
+          </ul>
+          <p class="fine">General information, checked on 27/11/2026 and 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p></div>
+      </div>
+    </section>
 
-      <section id="questions">
-        <h2>Questions</h2>
+    <section id="questions">
+      <div class="wrap split">
+        <div><h2>Questions</h2>
+          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p></div>
         <div class="faq">
           <details><summary>What if someone takes the last appointment?</summary><p>Take the time out of the post and ask people to join your waiting list. You can edit it until it goes out.</p></details>
           <details><summary>Can I share a client photo?</summary><p>Get their agreement first. Check that nobody else appears in the background or in the mirror.</p></details>
           <details><summary>When should I schedule aftercare tips?</summary><p>Try the evening after a busy day of appointments, while clients are thinking about caring for their new style.</p></details>
         </div>
-        <p class="more">New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="other-trades">
+    <section id="other-trades">
+      <div class="wrap">
         <h2>More guides</h2>
-        <ul class="guides">
-          <li><a href="/social-media-for/aesthetic-clinics/">Aesthetic and skin clinics</a></li>
-          <li><a href="/social-media-for/photographers-and-weddings/">Photographers and wedding suppliers</a></li>
-          <li><a href="/social-media-for/independent-shops/">Independent shops</a></li>
-          <li><a href="/social-media-for/butchers-and-farm-shops/">Butchers and farm shops</a></li>
-          <li><a href="/social-media-for/pubs/">Pubs</a></li>
-          <li><a href="/social-media-for/">All guides</a></li>
+        <ul class="tiles">
+          <li><a href="/social-media-for/aesthetic-clinics/"><img src="/photos/aesthetic-clinics-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Aesthetic and skin clinics</h3></a></li>
+          <li><a href="/social-media-for/photographers-and-weddings/"><img src="/photos/camera.webp" width="840" height="600" loading="lazy" alt=""><h3>Photographers and wedding suppliers</h3></a></li>
+          <li><a href="/social-media-for/independent-shops/"><img src="/photos/mugs.webp" width="840" height="600" loading="lazy" alt=""><h3>Independent shops</h3></a></li>
+          <li><a href="/social-media-for/butchers-and-farm-shops/"><img src="/photos/butchers-and-farm-shops-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Butchers and farm shops</h3></a></li>
+          <li><a href="/social-media-for/pubs/"><img src="/photos/pubs-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Pubs</h3></a></li>
+          <li class="all"><a href="/social-media-for/"><h3>All guides</h3><p>49 trades and professions</p></a></li>
         </ul>
-      </section>
-    </div>
+      </div>
+    </section>
   </div>
 
   <section class="closing">
     <div class="wrap">
-      <h2>Want to plan your own month?</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Two gaps on Thursday afternoon</p></div></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Fresh towels, clean basins, kettle on</p></div><img src="/photos/aesthetic-clinics-3.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>First time here?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Tea or coffee?</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>How often should you trim long hair?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>The treatment room is open again</p></div><img src="/photos/aesthetic-clinics-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trade-hair-and-beauty-salons">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -340,7 +374,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

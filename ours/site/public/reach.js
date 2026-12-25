@@ -1,0 +1,20 @@
+// OURS (2026-12-25): the homepage sum of how often, times how many accounts.
+// The page already shows five posts a week on five accounts without this script.
+(() => {
+  const section = document.getElementById('reach');
+  const grid = section.querySelector('.grid');
+  const picked = name => Number(section.querySelector(`[name=${name}]:checked`).value);
+
+  function draw() {
+    const written = picked('pace') * 4;
+    const places = picked('places');
+    document.getElementById('written').textContent = written;
+    document.getElementById('shown').textContent = written * places;
+    grid.dataset.pace = picked('pace');
+    Array.from(grid.children).forEach((row, i) => row.classList.toggle('off', i >= places));
+  }
+
+  section.addEventListener('change', draw);
+  // Coming back to the page, a browser brings back the last choice after this script has run.
+  addEventListener('pageshow', draw);
+})();
