@@ -194,6 +194,11 @@ main [open]>summary::after{transform:rotate(45deg)}
 .tiers thead th{padding-top:0;border-top:0;font-size:14px;vertical-align:bottom}
 .tiers tbody th{font-size:20px;font-weight:600;letter-spacing:-.018em}
 .tiers tr>:last-child{padding-right:0}
+@media (max-width:400px){
+  .tiers :is(th,td){padding-right:8px;font-size:14px}
+  .tiers thead th{font-size:12.5px}
+  .tiers tbody th{font-size:16px}
+}
 
 /* closing and footer: one block of colour at the end of every page */
 .closing{--in:clamp(56px,5.6vw,80px);margin-top:var(--gap);padding:var(--in) 0;background:var(--k-violet);color:#fff;scroll-margin-top:0}

@@ -582,7 +582,7 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   dispatchEvent(new Event('pageshow'));
   expect(sum()).toBe('Write 56 posts. Show up 224 times.');
   pick('places', 30);
-  expect(sum()).toBe('Write 56 posts. Show up 1680 times.');
+  expect(sum()).toBe('Write 56 posts. Show up 1,680 times.');
   expect(get('further').textContent).toBe('and 25 more accounts');
   expect(get('further').hidden).toBe(false);
   pick('places', 5);

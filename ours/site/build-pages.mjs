@@ -51,7 +51,7 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-25',
+  '/': '2026-12-26',
   '/sample-week/': '2026-12-25',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-25'])),
   [ACCOUNTS_PATH]: '2026-12-25',
@@ -64,9 +64,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
   [ROOFERS_PATH]: '2026-12-25',
   [ABOUT_PATH]: '2026-12-25',
-  [PRIVACY_PATH]: '2026-12-24',
-  [TERMS_PATH]: '2026-12-24',
-  [DELETION_PATH]: '2026-12-24',
+  [PRIVACY_PATH]: '2026-12-26',
+  [TERMS_PATH]: '2026-12-26',
+  [DELETION_PATH]: '2026-12-26',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte

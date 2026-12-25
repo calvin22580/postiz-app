@@ -11,7 +11,7 @@
     const written = picked('pace') * 4;
     const places = picked('places');
     document.getElementById('written').textContent = written;
-    document.getElementById('shown').textContent = written * places;
+    document.getElementById('shown').textContent = (written * places).toLocaleString('en-GB');
     grid.dataset.pace = picked('pace');
     rows.forEach((row, i) => row.classList.toggle('off', i >= places));
     if (!further) return;
