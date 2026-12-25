@@ -109,6 +109,20 @@ describe.skipIf(!onThisMachine(url))('removing an unfinished channel on PostgreS
     }
   });
 
+  it('waits for a Page that is being saved, then leaves the channel', async () => {
+    const channel = await login();
+    let removing: Promise<boolean> | undefined;
+    let answered = false;
+    await clients[1].$transaction(async (tx) => {
+      await tx.integration.update({ where: { id: channel.id }, data: { internalId: `page-${randomUUID()}`, inBetweenSteps: false } });
+      removing = repository.remove(org, channel.id, channel).finally(() => (answered = true));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(answered).toBe(false);
+    });
+    expect(await removing).toBe(false);
+    expect((await row(channel.id)).deletedAt).toBeNull();
+  });
+
   it('never removes a channel whose Page is chosen at the same moment', async () => {
     let chosen = 0;
     for (let i = 0; i < 40; i++) {

@@ -16,8 +16,9 @@ export class UnfinishedChannelRepository {
 
   // Everything is asked again in the one write, so a Page chosen since `find`
   // keeps its channel. The flag alone isn't enough: upstream also sets it on a
-  // working channel whose login fails while it posts, and that one has posts
-  // (deleted posts keep their row, so they count too).
+  // working channel whose login fails. That one has its Page's id, not the
+  // login's, or, when it is old enough to have the same id twice, has posts
+  // (a deleted post keeps its row, so it counts too).
   async remove(organizationId: string, id: string, login: { providerIdentifier: string; internalId: string }) {
     const { count } = await this._channels.model.integration.updateMany({
       where: {

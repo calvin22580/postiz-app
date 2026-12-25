@@ -183,6 +183,7 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,
     HealthService,

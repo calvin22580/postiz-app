@@ -295,6 +295,8 @@ What a member may do, on top of upstream's own rules, while the setting is on:
   (`DELETE /ours/unfinished-channels/:id`, `ours/channels/`): the login was done,
   no Page or account was ever chosen, and it has never had a post. We don't
   store who started it, so it can be a colleague's, who then signs in again.
+  A Google or LinkedIn login left until its token was renewed stays for the
+  owner or an admin to delete.
 - Only the owner sees the business's API key. A business that had admins before
   the setting was on should renew its key (`POST /user/api-key/rotate`).
 

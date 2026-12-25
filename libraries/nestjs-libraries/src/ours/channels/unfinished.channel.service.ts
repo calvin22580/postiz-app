@@ -16,6 +16,9 @@ export class UnfinishedChannelService {
   ) {}
 
   // False, and nothing changes, for a channel that isn't plainly unfinished.
+  // That includes a Google or LinkedIn login whose token was renewed before a
+  // Page was chosen: upstream clears its flag then, so the owner or an admin
+  // has to delete it. Facebook and Instagram logins aren't renewed.
   async remove(orgId: string, id: string) {
     const channel = await this._repository.find(orgId, id);
     if (!channel || channel.internalId !== channel.rootInternalId) return { removed: false };
