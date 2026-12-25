@@ -98,7 +98,7 @@ const LIVE = 'open';
 // OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
 // bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
 // shows once sign-up is open.
-const LIVE_PLANS = 'one';
+const LIVE_PLANS = 'all';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
