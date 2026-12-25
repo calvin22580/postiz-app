@@ -176,6 +176,8 @@ main:has(.finding) .jump{display:none}
   #short .wrap{gap:14px}
   #short dl{margin-top:16px}
   .guide #customers,.guide #year,#not-listed{margin-inline:8px;border-radius:20px}
+  .drafts.five{grid-template-columns:minmax(0,1fr)}
+  .five li:nth-child(n){grid-column:auto}
   .drafts{gap:14px}
   .drafts li{padding:22px 20px}
   .findings{gap:32px}

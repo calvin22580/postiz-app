@@ -30,6 +30,8 @@
   };
   if (contents.length) {
     addEventListener('scroll', mark, { passive: true });
+    // Picking a section beside the last one doesn't scroll the page.
+    addEventListener('hashchange', mark);
     mark();
   }
 
