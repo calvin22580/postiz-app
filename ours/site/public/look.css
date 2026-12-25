@@ -24,6 +24,8 @@ h1,h2,h3,h4,p,ul,ol,dl,dd,figure{margin:0;padding:0}
 ul,ol{list-style:none}
 img,svg{display:block;flex:none}
 p,li,dd{text-wrap:pretty}
+/* Example posts are cut off after a few lines, so each line is filled. */
+:is(.planner,.phone,.previews,.compose,.run) p{text-wrap:wrap}
 a{color:inherit;text-underline-offset:4px}
 a:hover{color:var(--k-violet-deep)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
