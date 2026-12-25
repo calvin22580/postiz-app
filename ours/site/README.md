@@ -101,6 +101,10 @@ need an entry: add one only for a profession the homepage should show.
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
+"Write 20 posts. Show up 100 times." is a sum of posts over four weeks, worked
+out by `public/reach.js`. Its accounts stop at what Standard allows. It counts
+posts, never views or sales, and the research under it names whose it is.
+
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
 café month remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. Choosing an empty day opens

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { STANDARD_CHANNELS } from '../../autumn/catalogue';
 import { months } from './months.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
@@ -24,7 +25,7 @@ it('has a complete static sample and limits new connections to supported account
   for (const id of ['week', 'add', 'reset']) expect(home.getElementById(id)?.hidden).toBe(true);
   expect(home.querySelector('form, iframe, #chat, #first-request, header [href*="ai-assistants"]')).toBeNull();
   // The one request reads more example months from this site. It sends nothing.
-  const scripts = read('demo.js') + read('trade.js') + read('marketing.js');
+  const scripts = read('demo.js') + read('trade.js') + read('reach.js') + read('marketing.js');
   expect(scripts.replace("fetch('/examples.json')", '')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|innerHTML)\b/,
   );
@@ -550,4 +551,28 @@ describe('your business', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('gyms');
   });
+});
+
+it('counts posts written and posts shown, up to the accounts the plan allows', async () => {
+  document.body.innerHTML = page().body.innerHTML;
+  const reach = get('reach');
+  const pick = (name: string, value: number) =>
+    reach.querySelector<HTMLInputElement>(`[name=${name}][value="${value}"]`)!.click();
+  const sum = () => reach.querySelector('h2')!.textContent;
+  const lit = () => reach.querySelectorAll('.grid > div:not(.off)').length;
+  expect(sum()).toBe('Write 20 posts. Show up 100 times.');
+  expect(reach.querySelectorAll('[name=places]')).toHaveLength(STANDARD_CHANNELS);
+  expect(reach.querySelectorAll('.grid > div')).toHaveLength(STANDARD_CHANNELS);
+  vi.resetModules();
+  const modulePath = '../public/reach.js';
+  await import(modulePath);
+  expect(sum()).toBe('Write 20 posts. Show up 100 times.');
+  pick('pace', 14);
+  expect(sum()).toBe('Write 56 posts. Show up 280 times.');
+  pick('places', 2);
+  expect(sum()).toBe('Write 56 posts. Show up 112 times.');
+  expect(lit()).toBe(2);
+  // It counts posts, so it must never read as a promise of views or sales.
+  expect(reach.textContent).toContain('This counts posts, not views');
+  expect(reach.textContent).toContain('not sales');
 });

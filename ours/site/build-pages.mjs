@@ -500,6 +500,10 @@ const showcasePreviews = () => {
 const connectRows = () => available.slice(0, 6).map(({ icon }, i) =>
   `<li><img src="/platforms/large/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
 
+// Four weeks for each of five accounts, with a morning and an afternoon for every day.
+const reachRows = () => ['facebook', 'instagram', 'bluesky', 'tumblr', 'discord'].map(icon =>
+  `<div><img src="/platforms/large/${icon}.png" width="32" height="32" loading="lazy" alt="">${`<p>${'<i></i>'.repeat(14)}</p>`.repeat(4)}</div>`).join('');
+
 // February 2027 starts on a Monday, so the days fill four whole weeks.
 const showcaseMonth = () => `<div class="pick" aria-hidden="true">
             <p><b>February 2027</b></p>
@@ -1050,6 +1054,7 @@ function template(file, path) {
     .replace('<!-- showcase -->', showcaseCards)
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- connect -->', connectRows)
+    .replace('<!-- reach -->', reachRows)
     .replace('<!-- month -->', showcaseMonth)
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
