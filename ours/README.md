@@ -183,6 +183,33 @@ location, backups) are text in `privacy.policy.tsx`, not settings.
 Changing `NEXT_PUBLIC_BRAND_*` needs a frontend restart (it is applied at build
 time).
 
+## Customer support
+
+A Help button sits in the bottom corner of every signed-in screen
+(`apps/frontend/src/ours/support/`, rendered by our footer, so no upstream file
+changes; upstream's own Discord button stays off while
+`NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
+WhatsApp once a number is set, email always, and the help pages while the
+guided first week is on. WhatsApp is a plain `wa.me` link: no script, no cookie.
+
+| Variable | Default |
+|----------|---------|
+| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | empty; digits only with the country code, such as `447700900123`. Anything else counts as not set |
+
+To switch WhatsApp on, only with the owner's yes, because the number becomes
+public (this repository included):
+
+1. Check a message to the number arrives in the WhatsApp Business app.
+2. Put the number in `support.defaults.json`, not only the variable (the
+   kanosena.com privacy page is built from the defaults), and set `lastUpdated`
+   in `legal.defaults.json` to the day of release. The privacy policy's WhatsApp
+   wording appears by itself.
+3. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
+   the site together.
+
+The reply time in `support.ts` is a promise. kanosena.com and WhatsApp's
+greeting and away messages say the same, so change them together.
+
 ## Dates and time zone
 
 Customers who have not chosen their own settings see UK dates: DD/MM/YYYY, a

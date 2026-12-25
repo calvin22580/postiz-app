@@ -3,6 +3,8 @@
 // An empty value is shown on the page as a visible [FILL IN] marker, never
 // guessed. The optional ICO number is left out of the page while empty. See ours/README.md ("Legal pages").
 import defaults from './legal.defaults.json';
+import supportDefaults from '@gitroom/frontend/ours/support/support.defaults.json';
+import { whatsappNumber } from '@gitroom/frontend/ours/support/support';
 
 export type LegalFacts = {
   companyName: string;
@@ -25,6 +27,9 @@ export type LegalFacts = {
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
   firstWeek: boolean;
+  // Customers can message us on WhatsApp. The privacy policy says what that
+  // shares only while this is on: it follows the number the Help button uses.
+  whatsapp: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -54,6 +59,9 @@ export const legalFacts = (
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',
+  whatsapp: !!whatsappNumber(
+    env.NEXT_PUBLIC_SUPPORT_WHATSAPP || supportDefaults.whatsapp
+  ),
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
 });

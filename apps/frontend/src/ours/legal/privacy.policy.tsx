@@ -126,6 +126,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>Messages to us:</strong> what you send when you contact
             support.
+            {facts.whatsapp && (
+              <>
+                {' '}If you message us on WhatsApp, we also see your phone
+                number and the name and photo on your WhatsApp profile.
+              </>
+            )}
           </li>
           {facts.firstWeek && (
             <>
@@ -1030,6 +1036,19 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             what it receives under your agreement with them, as a separate
             controller, not as our service provider.
           </li>
+          {facts.whatsapp && (
+            <li>
+              <strong>With WhatsApp, if you choose to message us there.</strong>{' '}
+              WhatsApp handles your messages and phone number under{' '}
+              <a
+                href="https://www.whatsapp.com/legal/privacy-policy"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                its own privacy policy
+              </a>
+              , as a separate controller. You can always email {email} instead.
+            </li>
+          )}
           <li>
             <strong>With your team:</strong> people you invite to your {name}{' '}
             account can see its content and connected accounts.

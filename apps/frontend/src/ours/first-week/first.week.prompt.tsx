@@ -31,7 +31,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
     }
     if (!skip) toaster.show('Thank you. That helps us make it better.', 'success');
     // the button that was pressed is gone with the question
-    document.getElementById('first-week-help')?.focus({ preventScroll: true });
+    document.getElementById('ours-support-button')?.focus({ preventScroll: true });
   };
 
   return (
@@ -98,13 +98,6 @@ export const FirstWeekPrompt: FC = () => {
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      <a
-        id="first-week-help" href="/help.html" target="_blank" rel="noopener"
-        className={clsx('me-[16px] rounded-[4px] hover:text-newTextColor hover:underline', focusRing)}
-      >
-        Help
-        <span className="sr-only"> (opens in a new tab)</span>
-      </a>
       {/* not over the plan screen, where they may be deciding */}
       {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
     </>

@@ -1,0 +1,90 @@
+'use client';
+// OURS (2026-12-25): the Help button in the corner of every signed-in screen,
+// and the ways to reach a person that it opens. Rendered by OursFooter, so
+// upstream's own <Support /> (Discord) stays untouched and off.
+import { FC, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
+import { support, whatsappLink } from '@gitroom/frontend/ours/support/support';
+
+const row = clsx(
+  'flex min-h-[44px] flex-col justify-center rounded-[10px] border border-newBorder px-[14px] py-[8px] hover:bg-newBgLineColor',
+  focusRing
+);
+
+export const SupportButton: FC = () => {
+  const [open, setOpen] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // the help pages exist only while the guided first week is on
+  const { data: firstWeek } = useFirstWeek();
+  const email = legalFacts().contactEmail;
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (!area.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  return (
+    <div
+      ref={area}
+      className="fixed bottom-[20px] end-[20px] z-[90] flex flex-col items-end gap-[10px] text-[14px] text-newTextColor mobile:bottom-[12px] mobile:end-[12px]"
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      {open && (
+        <section
+          id="ours-support"
+          aria-labelledby="ours-support-title"
+          className="flex w-[320px] max-w-[calc(100vw-24px)] flex-col gap-[12px] rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] shadow-menu"
+        >
+          <h2 id="ours-support-title" className="text-[17px] font-[600] leading-[1.35]">Need a hand?</h2>
+          <p className="text-textItemBlur">{support.reply}</p>
+          {support.whatsapp && (
+            <a
+              href={whatsappLink(support.whatsapp, `Hi, I’d like some help with ${brand.name}.`)}
+              target="_blank" rel="noopener noreferrer" className={row}
+            >
+              <span className="font-[600]">Message us on WhatsApp</span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+          <a href={`mailto:${email}`} className={row}>
+            <span className="font-[600]">Email us</span>
+            <span className="text-[13px] text-textItemBlur">{email}</span>
+          </a>
+          {firstWeek?.on && (
+            <a href="/help.html" target="_blank" rel="noopener" className={row}>
+              <span className="font-[600]">Read the help pages</span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+          <p className="text-[13px] text-textItemBlur">Please don’t send passwords or card numbers.</p>
+        </section>
+      )}
+      <button
+        ref={button} id="ours-support-button" type="button" aria-expanded={open} aria-controls={open ? 'ours-support' : undefined}
+        onClick={() => setOpen(!open)}
+        className={clsx('flex min-h-[44px] items-center gap-[8px] rounded-full bg-btnPrimary px-[18px] font-[600] text-white shadow-menu', focusRing)}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5Z"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+          />
+        </svg>
+        Help
+      </button>
+    </div>
+  );
+};
