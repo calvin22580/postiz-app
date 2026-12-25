@@ -95,7 +95,9 @@ it('gives the same dates in the page, the calendar file and the spreadsheet', ()
   const page = html(CALENDAR_PATH);
   expect(Array.from(page.querySelectorAll('#dates dd b'), (el) => el.textContent)).toEqual(days.map((day) => day.name));
   expect(page.querySelectorAll('.hero a[download]')).toHaveLength(2);
-  expect(page.querySelector('form, script:not([type="application/ld+json"])')).toBeNull();
+  expect(page.querySelector('form')).toBeNull();
+  // Its one script only marks the month being read in the menu.
+  expect(Array.from(page.querySelectorAll('script:not([type="application/ld+json"])'), (s) => s.getAttribute('src'))).toEqual(['/marketing.js']);
 
   const ics = read(CALENDAR_PATH + CALENDAR_FILE + '.ics');
   expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
