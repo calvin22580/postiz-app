@@ -46,7 +46,7 @@ To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everyt
 **The reminders are treated as marketing.** They encourage someone to use a service they are deciding whether to pay for, which is likely to be direct marketing, and sole traders have the same protection as individuals ([ICO on business-to-business marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/)). So:
 
 - They go only to the person who pressed "Yes, remind me". We keep who, when and the exact words (`REMINDER_WORDING`).
-- Three at most, all in the first seven days of the trial, at least a day apart, 9am to 6pm London time. None once a post is out, or waiting on a channel that can take it. None after a cancellation, and none in the last 8 days of the trial (Stripe writes about the first charge about 7 days before it).
+- Three at most, all in the first seven days of the trial, at least a day apart, 9am to 6pm London time. None once a post is out, or waiting on a channel that can take it. None after a cancellation, and none in the last 3 days of the trial (`QUIET_BEFORE_TRIAL_END`): our email about the first payment goes then. So on a 7-day trial only the first two are ever sent.
 - "I don't need this guide" stops them too.
 - If you change how many there are or when they go, change `REMINDER_WORDING` with it. People who said yes before then agreed to the old words.
 - Every one has a stop link, and the mail app's own unsubscribe button works.

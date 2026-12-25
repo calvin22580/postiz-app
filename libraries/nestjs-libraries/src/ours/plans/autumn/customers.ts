@@ -9,8 +9,8 @@
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { settledPlan } from './access';
-import { autumnMode } from '../plans.config';
-import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { autumnMode, trialDays } from '../plans.config';
+import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
 import { isOurPlan } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
@@ -230,8 +230,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // a carried trial only checks this workspace's own trial in Autumn
       const ownTrialUsed = customer.trials_used.some(
         (t) => isOurPlan(t.plan_id) && t.customer_id === organizationId);
+      // OURS (2026-12-25): it keeps the length it was given, not Standard's 7 days
       const daysLeft = claim.carriedTrialEndsAt
-        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), STANDARD_TRIAL_DAYS) : undefined;
+        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), trialDays()) : undefined;
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.

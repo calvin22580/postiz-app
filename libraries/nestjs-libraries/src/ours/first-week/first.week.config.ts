@@ -40,6 +40,10 @@ export const REMINDER_WORDING =
 // before the week that REMINDER_WORDING promises is over.
 export const REMINDER_DAYS = [1, 3, 5];
 export const REMINDERS_END = 7;
+// OURS (2026-12-25): and none from when we email the owner about their first
+// payment (reminderLead in autumn.repository.ts), so on a 7-day trial the last
+// is the one on day 3.
+export const QUIET_BEFORE_TRIAL_END = 3 * DAY;
 
 // What counts as a full first week.
 export const WEEK_DAYS = 3;

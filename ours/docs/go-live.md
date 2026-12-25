@@ -116,7 +116,7 @@ afterwards, every charge failed with "No such product".
    step 2: the price is sent as a bare 29, in whatever that currency is.
 2. In `ours/autumn`: `npx atmn push -p` and read the preview (it writes the price as
    "$29"; the currency is Autumn's default, checked in step 1). It must create
-   Standard at £29 a month with the 14-day trial and its two features (channels,
+   Standard at £29 a month with the free trial (7 days since 25/12/2026, 14 before) and its two features (channels,
    scheduled posts), in GBP only, and delete nothing. Then apply it, and check
    that Standard's trial needs a card and says "Bill customer" on its end, and that
    the live side blocks plans with an unpaid renewal

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export const generateMetadata = (): Metadata => ({
   title: `Start a free trial | ${brand.name}`,
-  description: `Start a 14-day free trial of ${brand.name}.${trialTakesCard() ? '' : ' No card needed.'}`,
+  description: `Start a ${trialTakesCard() ? '7-day free trial' : '14-day free trial'} of ${brand.name}.${trialTakesCard() ? '' : ' No card needed.'}`,
 });
 
 export default async function TrialPage(params: { searchParams: Promise<{ from?: string | string[] }> }) {
