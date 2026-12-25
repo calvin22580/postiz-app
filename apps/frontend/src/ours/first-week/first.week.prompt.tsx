@@ -12,8 +12,8 @@ import { FirstWeek, useFirstWeek, useFirstWeekActions } from '@gitroom/frontend/
 export const focusRing =
   'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
 
-// Above the Help button. One question, a few answers to tap and room for a line of text. Skipping it
-// is an answer too: it never comes back.
+// One question, a few answers to tap and room for a line of text. Skipping it
+// is an answer too: it never comes back. It sits above the Help button.
 const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ question }) => {
   const { answer } = useFirstWeekActions();
   const toaster = useToaster();

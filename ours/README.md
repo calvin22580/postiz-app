@@ -198,7 +198,9 @@ The chat is Crisp's own page in a frame. It loads only when the customer presses
 script never runs in our pages. The button says it saves a cookie. Nothing about
 the customer is passed to it: they type their own email address, and that doesn't
 prove whose account it is, so refunds, cancelling and deleting still need an
-email from the account's address.
+email from the account's address. The chat isn't tied to the sign-in either:
+signing out doesn't clear it, so on a shared computer the next person may see it.
+Safari may not remember a chat between visits.
 
 | Variable | Default |
 |----------|---------|
@@ -210,7 +212,7 @@ To switch live chat on, only with the owner's yes to the privacy wording:
    data processing agreement.
 2. Try the chat with `NEXT_PUBLIC_SUPPORT_CHAT` set on a local copy: a message
    reaches the phone app, a reply shows in the chat, and check what a visitor who
-   has left gets. Check the cookie's name and life against section 11 of the
+   has left gets, and what they see when they come back (in Safari too). Check the cookie's name and life against section 11 of the
    privacy policy.
 3. Put the ID in `support.defaults.json`, not only the variable (the kanosena.com
    privacy page is built from the defaults), and set `lastUpdated` in
@@ -220,6 +222,9 @@ To switch live chat on, only with the owner's yes to the privacy wording:
 4. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
    the site together. A chat on kanosena.com itself also needs
    `frame-src https://go.crisp.chat` in `ours/site/public/_headers`.
+
+Crisp keeps chats until someone deletes them, and the privacy policy says support
+messages go two years after the last contact, so delete old ones there too.
 
 The reply time in `support.ts` is a promise. Give the same one on kanosena.com
 and in the chat's own messages, and change them together.

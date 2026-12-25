@@ -65,8 +65,11 @@ it('loads nothing from Crisp until the customer asks for the chat, then keeps it
   expect(first?.getAttribute('src')).toBe(chatLink(CHAT));
   expect(document.activeElement).toBe(first);
   expect(screen.getByText(support.reply)).toBeTruthy();
+  // it stays while the customer tries things on the screen
+  fireEvent.pointerDown(document.body);
+  expect(document.getElementById('ours-support')?.classList.contains('hidden')).toBe(false);
   // closing hides the chat, and opening shows the same one
-  fireEvent.click(button());
+  fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
   expect(document.getElementById('ours-support')?.classList.contains('hidden')).toBe(true);
   fireEvent.click(button());
   expect(frame()).toBe(first);
@@ -92,7 +95,7 @@ it('closes with the button, Escape or a click outside', () => {
 it('explains the live chat in the privacy policy only while there is one', () => {
   const policy = (chat: string) =>
     renderToStaticMarkup(createElement(PrivacyPolicy, { facts: legalFacts({ NEXT_PUBLIC_SUPPORT_CHAT: chat }) }));
-  for (const words of ['If you open our live chat', 'Crisp IM SAS', 'crisp-client (cookie)']) {
+  for (const words of ['If you open our live chat', 'Crisp IM SAS', 'crisp-client (cookies)']) {
     expect(policy(CHAT)).toContain(words);
     expect(policy('abc')).not.toContain(words);
   }

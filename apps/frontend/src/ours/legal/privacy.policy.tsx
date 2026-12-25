@@ -1243,9 +1243,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ...(facts.liveChat
               ? [
                   [
-                    'crisp-client (cookie)',
-                    'Set by Crisp only if you open our live chat. Keeps your chat going when you come back',
-                    'Up to 6 months',
+                    'Names starting crisp-client (cookies)',
+                    'Set by Crisp only if you open our live chat, so that it can keep your chat going when you come back',
+                    'Up to 6 months after you last open the chat',
                   ],
                 ]
               : []),
