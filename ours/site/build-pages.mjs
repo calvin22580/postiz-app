@@ -685,7 +685,7 @@ function aboutPage() {
     title: 'About Kanosena | Kanosena',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: `We make a calendar for planning your social posts. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
+    lede: `We help small businesses stay in front of their customers, with one calendar to plan a month of posts in. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
     panel: `<ul class="run">
           ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
         </ul>
