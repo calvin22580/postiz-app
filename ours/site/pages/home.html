@@ -32,8 +32,9 @@
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/home.css">
 <script defer src="/marketing.js"></script>
-<script defer src="/demo.js"></script>
 <script defer src="/trade.js"></script>
+<script defer src="/reach.js"></script>
+<script defer src="/demo.js"></script>
 </head>
 <body>
 <!-- header -->
@@ -41,8 +42,8 @@
   <div class="hero">
     <div class="wrap">
       <h1><span class="name">Kanosena</span> <span class="audience">for UK businesses</span>
-        <span class="outcome"><span>Schedule a <span class="fix"><i class="was" aria-hidden="true"></i><span class="now">month</span></span></span> <span>of social media posts</span> <span class="trade">for <em id="word"><!-- word --></em></span></span></h1>
-      <p class="lede">Write a post once, tick your accounts and pick a time. Kanosena puts it everywhere you’ve chosen.</p>
+        <span class="outcome"><span>Stay in front of customers</span> <span>all <span class="fix"><i class="was" aria-hidden="true"></i><span class="now">month</span></span></span></span> <span class="trade">with social media posts for <em id="word"><!-- word --></em></span></h1>
+      <p class="lede">Write your posts in one go and pick the times. Kanosena puts them out while you get on with the day job.</p>
       <!-- open -->
       <p class="start"><a class="btn" href="#pricing">Start free trial</a> <a href="#try">Try the calendar first</a></p>
       <p class="small">Free for 14 days, then <!-- price --> a month unless you cancel. Card needed to start.</p>
@@ -55,59 +56,93 @@
     <!-- showcase -->
   </div>
 
-  <section id="how">
+  <div class="wrap works">
+    <p id="works">Accounts you can connect</p>
+    <ul class="networks" aria-labelledby="works"><!-- networks --></ul>
+    <p class="soon">LinkedIn isn’t ready yet. <a href="/connected-accounts/#next">See what’s on the way</a></p>
+    <ul class="proof">
+      <li><b>Meta App Review</b> Our Facebook and Instagram connection passed on 09/12/2026.</li>
+      <li><b>A UK company</b> Kanosena is a trading name of Steady Lamp Ltd, founded by Calvin Holloway. <a href="/about/#who">Who we are</a></li>
+      <li><b>Open source</b> Anyone can check <a href="https://github.com/calvin22580/postiz-app">our source code</a>.</li>
+      <li><b>Your data</b> Read our <a href="/privacy/">privacy policy</a>, or <a href="/data-deletion/">ask us to delete it</a>.</li>
+    </ul>
+  </div>
+
+  <section id="reach">
     <div class="wrap">
-      <div class="same">
+      <div class="counter">
         <div>
-          <h2>Write it once. <br>Check it everywhere.</h2>
-          <p>See a preview of your post before it goes out.</p>
-          <ul class="networks" aria-label="Accounts you can connect"><!-- networks --></ul>
+          <h2 aria-live="polite" aria-atomic="true">Write <span id="written">20</span> posts. <span class="shown">Show up <b id="shown">100</b> times.</span></h2>
+          <p class="intro">Each post goes to every account you tick. More places and more often means more chances for customers to see you.</p>
+          <fieldset><legend>How often</legend>
+            <label><input type="radio" name="pace" value="3"><span>3 a week</span></label>
+            <label><input type="radio" name="pace" value="5" checked><span>5 a week</span></label>
+            <label><input type="radio" name="pace" value="7"><span>Every day</span></label>
+            <label><input type="radio" name="pace" value="14"><span>Twice a day</span></label>
+          </fieldset>
+          <fieldset><legend>How many accounts</legend>
+            <label><input type="radio" name="places" value="1"><span>1</span></label>
+            <label><input type="radio" name="places" value="2"><span>2</span></label>
+            <label><input type="radio" name="places" value="3"><span>3</span></label>
+            <label><input type="radio" name="places" value="4"><span>4</span></label>
+            <label><input type="radio" name="places" value="5" checked><span>5</span></label>
+          </fieldset>
         </div>
-        <!-- previews -->
+        <div class="grid" data-pace="5" aria-hidden="true"><!-- reach --></div>
       </div>
-      <p class="cap">A made-up business, with simplified drawings of the previews in Kanosena.</p>
-      <ol class="steps" role="list">
-        <li><h3>Connect an account</h3><p><!-- open -->Verify your email, create your account and start your free trial.<!-- /open --><!-- invitation -->Once you’re invited, verify your email.<!-- /invitation --> In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></li>
-        <li><h3>Write the post</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo.</p></li>
-        <li><h3>Pick a time</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p></li>
-      </ol>
-      <figure class="screens">
-        <img src="/screens/create-post.webp" width="1800" height="925" loading="lazy" alt="Create Post in Kanosena, with Facebook and Instagram ticked, the words, a photo, a preview and the Schedule button">
-        <img src="/screens/month.webp" width="720" height="1120" loading="lazy" alt="A month of posts in Kanosena’s calendar on a phone">
-        <figcaption class="cap">The real Kanosena, with a made-up café.</figcaption>
-      </figure>
+      <p class="cap">Over four weeks. This counts posts, not views: how many people see each one depends on the platform and the post.</p>
+      <ul class="because">
+        <li><h3>Be in more places</h3><p>40.7 million UK adults visited both Facebook (including Messenger) and Instagram in May 2026.</p><p class="cap"><a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Ofcom, Online Nation 2026</a></p></li>
+        <li><h3>Post more often</h3><p>Instagram accounts grew their followers about twice as fast in weeks with 3 to 5 posts as in weeks with one or two.</p><p class="cap"><a href="https://buffer.com/resources/how-often-to-post-on-instagram/">Buffer, 2.1 million posts</a></p></li>
+        <li><h3>Keep it going</h3><p>People who posted in at least 20 weeks out of 26 got about 5 times the likes, comments and shares per post of those who posted in 4 or fewer.</p><p class="cap"><a href="https://buffer.com/resources/consistent-posting-study/">Buffer, over 100,000 users</a></p></li>
+      </ul>
+      <p class="cap">This is Ofcom’s and Buffer’s research, not ours. The Buffer studies show a link, not proof that posting more is the cause. They count followers and responses, not sales, and didn’t look at Kanosena customers.</p>
     </div>
   </section>
 
-  <section class="tint">
+  <section id="how">
     <div class="wrap">
-      <div class="section-head">
-        <h2>See the whole month in one place</h2>
-        <p>Every post for every account sits in one calendar. Try it here with a made-up month: open a post to change it, or pick a day to add one.</p>
-      </div>
-      <!-- calendar -->
-      <p class="after">Ready to plan your own? <a href="#pricing"><!-- open -->See the price and free trial<!-- /open --><!-- invitation -->Ask for an invitation<!-- /invitation --></a></p>
+      <h2>Busy week? Your posts are already lined up.</h2>
+      <ol class="steps" role="list">
+        <li>
+          <div><p class="kicker">Step 1</p><h3>Bring your accounts together</h3><p><!-- open -->Verify your email, create your account and start your free trial.<!-- /open --><!-- invitation -->Once you’re invited, verify your email.<!-- /invitation --> In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></div>
+          <ul class="connect" aria-hidden="true"><!-- connect --></ul>
+        </li>
+        <li>
+          <div><p class="kicker">Step 2</p><h3>Write it once, not once per app</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo. You see a preview before it goes out.</p></div>
+          <!-- previews -->
+        </li>
+        <li class="bold">
+          <div><p class="kicker">Step 3</p><h3>Pick a time, then get on with your day</h3><p>Check the words, the accounts and the time, then choose <b>Schedule</b>. Edit or cancel it any time before it goes out.</p><p>Kanosena works in your web browser, on a computer or a phone, so there’s nothing to install. You can close it once a post is scheduled.</p></div>
+          <!-- month -->
+          <!-- phone -->
+        </li>
+      </ol>
+      <p class="cap stand-in">Simplified drawings of Kanosena, with a made-up café.</p>
     </div>
   </section>
 
   <section id="trades">
     <div class="wrap">
-      <h2>What to post, for your line of work</h2>
-      <p class="intro">Free guides with posts to copy, the dates that matter and the rules to know.</p>
+      <div class="section-head">
+        <h2>Stuck for what to post? Start here.</h2>
+        <p>Free guides for your line of work, with posts to copy, the dates that matter and the rules to know.</p>
+      </div>
       <ul class="guides">
         <!-- trades -->
       </ul>
-      <p class="any">For any business: <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
+      <p class="any"><span>For any business</span> <a href="/guides/uk-social-media-calendar/">UK social media calendar 2027</a> <a href="/guides/schedule-facebook-and-instagram-posts/">How to schedule posts for free</a> <a href="/guides/best-time-to-post-uk/">Best time to post in the UK</a></p>
     </div>
   </section>
 
   <section id="control">
     <div class="wrap">
-      <h2>You decide what goes out</h2>
-      <dl class="facts">
-        <!-- facts -->
-      </dl>
-      <p class="who">Kanosena is a trading name of Steady Lamp Ltd, a UK software company founded by Calvin Holloway. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.</p>
+      <div class="yours">
+        <h2>Nothing goes out without your say-so</h2>
+        <dl class="facts">
+          <!-- facts -->
+        </dl>
+      </div>
     </div>
   </section>
 
@@ -120,7 +155,7 @@
           <a class="btn" href="<!-- access link -->">Ask for an invitation</a>
           <p class="cap">This opens an email to support@kanosena.com.</p>
         </div>
-        <dl class="when">
+        <dl class="stops">
           <div><dt>What to tell us</dt><dd>What your business does, where you work and which accounts you’d like to post to. You don’t need a website.</dd></div>
           <div><dt>What it costs</dt><dd>There’s nothing to pay. An invitation comes with a 14-day trial, and paid plans aren’t open yet. When the trial ends you can’t schedule new posts, but we won’t charge you. We’ll publish the price before plans open.</dd></div>
           <div><dt>In the meantime</dt><dd><a href="#try">Try the calendar</a> above, or <a href="/social-media-for/">find the guide for your work</a>. Neither needs an account.</dd></div>
@@ -135,21 +170,20 @@
           <a class="btn" href="<!-- trial link -->">Start free trial</a>
           <p class="cap">14-day free trial first, then charged to your card automatically each month unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
         </div>
-        <div>
-          <ul class="included">
-            <li>Schedule to up to 5 connected channels</li>
-            <li>One calendar for every post</li>
-            <li>Works on your phone and computer</li>
-            <li>Cancel any time, in the app</li>
-          </ul>
-          <dl class="when">
-            <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
-            <div><dt>For 14 days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
-            <div><dt>After that</dt><dd><!-- trial expiry --></dd></div>
-          </dl>
-          <p class="cap">Disabled channels still count towards the 5. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
-        </div>
+        <dl class="stops">
+          <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
+          <div><dt>For 14 days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
+          <div><dt>After that</dt><dd><!-- trial expiry --></dd></div>
+          <div><dt>Not for you?</dt><dd>Cancel within 14 days of your first payment and we refund it in full. We email you a reminder 8 to 5 days before that payment. It’s all in our <a href="/terms/#fees">terms</a>.</dd></div>
+        </dl>
+        <ul class="included">
+          <li>Schedule to up to 5 connected channels</li>
+          <li>One calendar for every post</li>
+          <li>Works on your phone and computer</li>
+          <li>Cancel any time, in the app</li>
+        </ul>
       </div>
+      <p class="cap under">Disabled channels still count towards the 5. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
       <!-- /open -->
     </div>
   </section>
@@ -161,6 +195,7 @@
         <p>Anything else? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
       <div class="faq">
+        <details><summary>What is Kanosena?</summary><p>Kanosena is a social media calendar for UK small businesses. You write a post once, choose which of your connected accounts it goes to, and pick the day and time. You write the posts yourself.</p></details>
         <details><summary>What if I don’t know what to post?</summary><p>Start with <a href="/social-media-for/">the guide for your line of work</a>. Each one has posts to copy, the times of year to plan for and the advertising rules to know. They’re free and you don’t need an account.</p></details>
         <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>For Facebook and Instagram, yes. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you post in more places than that, or want one calendar for all of them.</p></details>
         <details><summary>Do I need to install anything?</summary><p>No. Kanosena works in your web browser, on a computer or a phone. You can close it once a post is scheduled.</p></details>
@@ -181,18 +216,18 @@
   </section>
 
   <section id="google">
-    <div class="wrap">
-      <div class="section-head">
+    <div class="wrap split">
+      <div>
         <h2>Connecting Google Business Profile</h2>
         <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
       </div>
-      <ul class="promises">
-        <li><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
+      <div><ul class="promises">
+        <li><div><h3>You connect it with Google's own <span>sign-in</span></h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
         <li><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
         <li><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
         <li><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
       </ul>
-      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
+      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p></div>
     </div>
   </section>
 

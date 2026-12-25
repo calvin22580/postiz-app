@@ -46,7 +46,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/guides/free-social-media-schedulers/#breadcrumb"
    }
@@ -93,7 +93,7 @@
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
@@ -107,17 +107,21 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Free social media schedulers compared</span></li></ol></nav>
       <h1>Free social media <span class="hl">schedulers</span> compared</h1>
-      <p class="lede">If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first. Each has a limit worth knowing before you set it up.</p>
+      <p class="lede">If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="#compare">Compare the free plans</a>
         <a class="btn btn-ghost" href="#enough">Will free be enough?</a>
       </div>
       <p class="small">Published plan details, checked on 22/12/2026. We make Kanosena, one of the tools on this page, so weigh our view with that in mind.</p>
     </div>
+    <div class="panel"><dl class="answers">
+        <div><dt>Facebook and Instagram only</dt><dd><b>Meta Business Suite</b><span>Free, and made for both</span></dd></div>
+        <div><dt>Other platforms too</dt><dd><b>Buffer, Publer or Adobe Express</b><span>Free plans, with 3 accounts each on Buffer and Publer</span></dd></div>
+      </dl></div>
   </div>
 
   <section id="compare">
@@ -165,7 +169,7 @@
         <h2>Will free <span class="hl">be enough?</span></h2>
         <p>Often, yes. Work it out from what you’ll really post, not what you hope to.</p>
       </div>
-      <ol class="ideas" role="list">
+      <ol class="ideas numbered" role="list">
         <li><h3>Count your accounts</h3><p>List the ones that bring you customers. A Facebook Page and an Instagram account make two. If that’s the whole list, Meta’s free tool covers it.</p></li>
         <li><h3>Count your posts</h3><p>Three posts a week is about 13 a month on each account. That’s just over Later’s 12. In Buffer or Publer, 10 waiting posts would last you a little over three weeks before a top-up.</p></li>
         <li><h3>Check what you’d miss</h3><p>Look at the last column of the table. Losing old posts after a day, or having no statistics, may matter more to you than the number of posts.</p></li>
@@ -173,18 +177,20 @@
     </div>
   </section>
 
-  <section id="pay">
-    <div class="wrap narrow prose">
+  <section id="pay" class="band butter">
+    <div class="wrap split">
       <h2>When it’s worth paying</h2>
+      <div class="say">
       <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="/guides/hootsuite-and-buffer-alternatives/">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
       <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="/connected-accounts/">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Whichever you pick, the <a href="/guides/uk-social-media-calendar/">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
+      </div>
     </div>
   </section>
 
   <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
+    <div class="wrap split">
+      <h2>Questions</h2>
       <div class="faq">
         <details><summary>Is Buffer free?</summary><p>Yes, there’s a free plan for up to 3 accounts, with 10 posts waiting on each at a time and one user. Paid plans charge for each account you connect.</p></details>
         <details><summary>Is Meta Business Suite free?</summary><p>Yes. It’s Meta’s own tool for Facebook Pages and Instagram business or creator accounts. You only pay if you choose to run ads or buy one of Meta’s paid subscriptions.</p></details>
@@ -196,10 +202,16 @@
 
   <section class="closing">
     <div class="wrap">
-      <h2>Get next month’s posts done today</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=guide-free-social-media-schedulers">Start free trial</a>
-        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=guide-free-social-media-schedulers">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>

@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/guide.css">
 <script defer src="/guide.js"></script>
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -47,7 +48,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/social-media-for/architects/#breadcrumb"
    }
@@ -124,11 +125,11 @@
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
-      <a href="/#try">Try the calendar</a>
+      <a href="/?example=architects#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
       <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
@@ -138,43 +139,45 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Architects</span></li></ol></nav>
       <h1>Social media for <em>architects</em></h1>
       <p class="lede">One project gives you months of posts: the sketch, the model, the frame going up, the first morning in the finished room. Show the thinking as well as the photograph.</p>
       <p class="start"><a class="btn" href="/?example=architects#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
+      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
     </div>
-    <div class="posts" id="example">
+    <div class="panel posts" id="example">
       <article>
-        <img class="photo" src="/photos/frame.webp" width="840" height="600" loading="lazy" alt="Roof timbers going up on a new building">
-        <div><p class="when"><span class="slot">Monday 08:30</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">On site this morning: the roof timbers are going up at the village hall.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">A</span><p><b class="business">Example architecture practice</b><span class="slot">Monday 08:30</span></p><span class="when"><img src="/platforms/large/instagram.png" width="24" height="24" alt="Instagram"></span></div>
+            <img class="photo" src="/photos/frame.webp" width="840" height="600" alt="Roof timbers going up on a new building">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">On site this morning: the roof timbers are going up at the village hall.</p>
+          </article>
       <article>
-        <img class="photo" src="/photos/model.webp" width="840" height="600" loading="lazy" alt="A wooden scale model of a building and the land around it">
-        <div><p class="when"><span class="slot">Wednesday 12:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">From drawing to model. This one goes to the client on Friday, so they can see how the building sits on the site.</p></div>
-      </article>
-      <article>
-        <img class="photo" src="/photos/drawings.webp" width="840" height="600" loading="lazy" alt="Hands marking up a building plan with a ruler">
-        <div><p class="when"><span class="slot">Friday 16:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">Thinking about an extension? Check whether you need planning permission before you pay for drawings.</p></div>
-      </article>
+            <div class="by"><span class="initial" aria-hidden="true">A</span><p><b class="business">Example architecture practice</b><span class="slot">Wednesday 12:00</span></p><span class="when"><img src="/platforms/large/instagram.png" width="24" height="24" alt="Instagram"></span></div>
+            <img class="photo" src="/photos/model.webp" width="840" height="600" alt="A wooden scale model of a building and the land around it">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">From drawing to model. This one goes to the client on Friday, so they can see how the building sits on the site.</p>
+          </article>
+      <p class="note">Example architecture practice: a made-up business. Simulation only, nothing is scheduled.</p>
     </div>
-    <p class="note">Example architecture practice: a made-up business. Simulation only, nothing is scheduled.</p>
   </div>
 
-  <div class="wrap guide">
-    <nav class="jump" aria-label="In this guide"><p>In this guide</p>
-      <a href="#short">In short</a>
-      <a href="#customers">How people choose</a>
-      <a href="#ideas">What to post</a>
-      <a href="#fill-in">Posts to copy</a>
-      <a href="#start">When to start</a>
-      <a href="#year">Your year</a>
-      <a href="#rules">Advertising rules</a>
-      <a href="#questions">Questions</a>
-    </nav>
-    <div>
-      <section id="short">
+  <nav class="jump" aria-label="In this guide"><div class="wrap">
+    <a href="#short">In short</a>
+    <a href="#fill-in">Posts to copy</a>
+    <a href="#customers">How people choose</a>
+    <a href="#ideas">What to post</a>
+    <a href="#start">When to start</a>
+    <a href="#year">Your year</a>
+    <a href="#rules">Advertising rules</a>
+    <a href="#questions">Questions</a>
+  </div></nav>
+
+  <div class="guide">
+    <section id="short">
+      <div class="wrap">
         <h2>In short</h2>
         <p>Show how you solve a problem, from first sketch to finished room. We found no good UK survey of how people choose an architect, so these facts are about when and how often they hire one.</p>
         <dl>
@@ -182,94 +185,113 @@
           <div><dt>How often</dt><dd>One or two a week. A single project can fill a month.</dd></div>
           <div><dt>What you can connect</dt><dd>Facebook Pages and Instagram professional accounts work with Kanosena today. LinkedIn isn’t ready yet. <a href="/connected-accounts/">See the full list</a>.</dd></div>
         </dl>
-      </section>
+      </div>
+    </section>
 
-      <section id="customers">
-        <h2>How do people choose an architect?</h2>
-        <ul class="findings">
-          <li><h3>One in four renovators hired one</h3><p>In a 2025 survey of UK homeowners on Houzz, 25% of the 508 who had renovated in 2024 hired an architect. That was five points up on the year before.</p><a class="src" href="https://st.hzcdn.com/static/econ/2025HHUK.pdf">UK Houzz and Home study 2025 (Houzz)</a></li>
-          <li><h3>Home projects are half of planning</h3><p>Councils in England decided 36,800 householder applications from July to September 2026. That was half of all their decisions, and 91% were granted.</p><a class="src" href="https://www.gov.uk/government/statistics/planning-applications-in-england-july-to-september-2026/planning-applications-in-englandjuly-to-september-2026-statistical-release">Planning applications in England, July to September 2026 (GOV.UK)</a></li>
-          <li><h3>Fees first, then permission</h3><p>January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
-        </ul>
-        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
-      </section>
-
-      <section id="ideas">
-        <h2>What should an architect post?</h2>
-        <p class="intro">It’s all on your desk already.</p>
-        <ul class="ideas">
-          <li><h3>The problem, then the plan</h3><p>A dark kitchen, an awkward stair, a tight site. Say what you changed and why.</p></li>
-          <li><h3>Models and sketches</h3><p>The version you threw away is often more interesting than the final one.</p></li>
-          <li><h3>On site this week</h3><p>What went in, what’s next and what it’s for.</p></li>
-          <li><h3>One detail</h3><p>A joint, a threshold, a window seat. Name the maker if they’re happy with that.</p></li>
-          <li><h3>How a project runs</h3><p>The stages, who does what and where the decisions fall.</p></li>
-          <li><h3>A year on</h3><p>Go back and ask how the building is used. That tells people more than opening day.</p></li>
-        </ul>
-      </section>
-
-      <section id="fill-in">
-        <h2>Posts to copy and fill in</h2>
-        <p class="intro">Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
+    <section id="fill-in">
+      <div class="wrap">
+        <div class="section-head"><h2>Posts to copy and fill in</h2>
+          <p>Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p></div>
         <ul class="drafts">
           <li>
             <h3>Before we drew anything</h3>
-            <blockquote class="example-post"><p id="post-1" tabindex="-1">The clients at <mark>[place]</mark> told us <mark>[problem]</mark>. The room faced <mark>[direction]</mark> and <mark>[other limit]</mark>. So the first thing we moved was <mark>[change]</mark>.</p></blockquote>
+            <blockquote><p id="post-1" tabindex="-1">The clients at <mark>[place]</mark> told us <mark>[problem]</mark>. The room faced <mark>[direction]</mark> and <mark>[other limit]</mark>. So the first thing we moved was <mark>[change]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-1" aria-label="Copy “Before we drew anything”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The room as it was</dd><dt>When</dt><dd>The start of a set of posts</dd><dt>Check</dt><dd>Get the clients’ yes to words and pictures.</dd></dl>
           </li>
           <li>
             <h3>The version we dropped</h3>
-            <blockquote class="example-post"><p id="post-2" tabindex="-1">This was our <mark>[first or second]</mark> idea for <mark>[project]</mark>. We liked <mark>[feature]</mark>. It didn’t work because <mark>[reason]</mark>. What we built instead is <mark>[solution]</mark>.</p></blockquote>
+            <blockquote><p id="post-2" tabindex="-1">This was our <mark>[first or second]</mark> idea for <mark>[project]</mark>. We liked <mark>[feature]</mark>. It didn’t work because <mark>[reason]</mark>. What we built instead is <mark>[solution]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-2" aria-label="Copy “The version we dropped”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The old sketch</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>Never blame the client or the council.</dd></dl>
           </li>
           <li>
             <h3>On site</h3>
-            <blockquote class="example-post"><p id="post-3" tabindex="-1">At <mark>[project]</mark> this week: <mark>[what went in]</mark>. It’ll do <mark>[job]</mark> once <mark>[next stage]</mark> is finished. Built by <mark>[builder]</mark>.</p></blockquote>
+            <blockquote><p id="post-3" tabindex="-1">At <mark>[project]</mark> this week: <mark>[what went in]</mark>. It’ll do <mark>[job]</mark> once <mark>[next stage]</mark> is finished. Built by <mark>[builder]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-3" aria-label="Copy “On site”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The work, with safety gear on</dd><dt>When</dt><dd>The day of the visit</dd><dt>Check</dt><dd>Ask the builder, and hide the address.</dd></dl>
           </li>
           <li>
             <h3>A detail</h3>
-            <blockquote class="example-post"><p id="post-4" tabindex="-1">Look at where the <mark>[part]</mark> meets the <mark>[part]</mark>. We made the gap <mark>[size]</mark> so that <mark>[reason]</mark>. Made by <mark>[maker]</mark> in <mark>[material]</mark>.</p></blockquote>
+            <blockquote><p id="post-4" tabindex="-1">Look at where the <mark>[part]</mark> meets the <mark>[part]</mark>. We made the gap <mark>[size]</mark> so that <mark>[reason]</mark>. Made by <mark>[maker]</mark> in <mark>[material]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-4" aria-label="Copy “A detail”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>A close-up in side light</dd><dt>When</dt><dd>Midweek</dd><dt>Check</dt><dd>Credit the maker by name.</dd></dl>
           </li>
           <li>
             <h3>How long it takes</h3>
-            <blockquote class="example-post"><p id="post-5" tabindex="-1">For a <mark>[project type]</mark> we usually allow <mark>[time]</mark> for drawings, <mark>[time]</mark> for permission and <mark>[time]</mark> on site. The part people forget is <mark>[stage]</mark>.</p></blockquote>
+            <blockquote><p id="post-5" tabindex="-1">For a <mark>[project type]</mark> we usually allow <mark>[time]</mark> for drawings, <mark>[time]</mark> for permission and <mark>[time]</mark> on site. The part people forget is <mark>[stage]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-5" aria-label="Copy “How long it takes”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>Drawings pinned to a wall</dd><dt>When</dt><dd>January</dd><dt>Check</dt><dd>Use your own past projects.</dd></dl>
           </li>
           <li>
             <h3>One year later</h3>
-            <blockquote class="example-post"><p id="post-6" tabindex="-1">We went back to <mark>[project]</mark> after <mark>[time]</mark>. They use <mark>[room]</mark> for <mark>[use]</mark>, which we didn’t expect. If we did it again we’d change <mark>[detail]</mark>.</p></blockquote>
+            <blockquote><p id="post-6" tabindex="-1">We went back to <mark>[project]</mark> after <mark>[time]</mark>. They use <mark>[room]</mark> for <mark>[use]</mark>, which we didn’t expect. If we did it again we’d change <mark>[detail]</mark>.</p></blockquote>
             <div class="copy-row"><button data-copy="post-6" aria-label="Copy “One year later”" hidden>Copy</button><p role="status"></p></div>
             <dl><dt>Photo</dt><dd>The room as it’s lived in</dd><dt>When</dt><dd>A year after finishing</dd><dt>Check</dt><dd>Tidy nothing without asking.</dd></dl>
           </li>
         </ul>
-      </section>
-      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
+        <button class="btn-line" id="every">Show all 6 posts</button>
+      </div>
+    </section>
+    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
 
-      <section id="start">
-        <h2>When should an architect start posting?</h2>
-        <p class="intro">Start a few weeks ahead of each busy time, while people are still deciding.</p>
+    <section id="customers">
+      <div class="wrap">
+        <h2>How do people choose an architect?</h2>
+        <ul class="findings">
+          <li><b aria-hidden="true">25%</b><h3>One in four renovators hired one</h3><p>In a 2025 survey of UK homeowners on Houzz, 25% of the 508 who had renovated in 2024 hired an architect. That was five points up on the year before.</p><a class="src" href="https://st.hzcdn.com/static/econ/2025HHUK.pdf">UK Houzz and Home study 2025 (Houzz)</a></li>
+          <li><b aria-hidden="true">Half</b><h3>Home projects are half of planning</h3><p>Councils in England decided 36,800 householder applications from July to September 2026. That was half of all their decisions, and 91% were granted.</p><a class="src" href="https://www.gov.uk/government/statistics/planning-applications-in-england-july-to-september-2026/planning-applications-in-englandjuly-to-september-2026-statistical-release">Planning applications in England, July to September 2026 (GOV.UK)</a></li>
+          <li><b aria-hidden="true">January</b><h3>Fees first, then permission</h3><p>January is the top month for “architect fees” and “loft conversion”. “Planning permission” has its turn in March.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
+        </ul>
+        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
+      </div>
+    </section>
+
+    <section id="ideas">
+      <div class="wrap">
+        <div>
+          <h2>What should an architect post?</h2>
+          <p class="intro">It’s all on your desk already.</p>
+          <ul>
+            <li><h3>The problem, then the plan</h3><p>A dark kitchen, an awkward stair, a tight site. Say what you changed and why.</p></li>
+            <li><h3>Models and sketches</h3><p>The version you threw away is often more interesting than the final one.</p></li>
+            <li><h3>On site this week</h3><p>What went in, what’s next and what it’s for.</p></li>
+            <li><h3>One detail</h3><p>A joint, a threshold, a window seat. Name the maker if they’re happy with that.</p></li>
+            <li><h3>How a project runs</h3><p>The stages, who does what and where the decisions fall.</p></li>
+            <li><h3>A year on</h3><p>Go back and ask how the building is used. That tells people more than opening day.</p></li>
+          </ul>
+        </div>
+        <article>
+            <div class="by"><span class="initial" aria-hidden="true">A</span><p><b class="business">Example architecture practice</b><span class="slot">Friday 16:00</span></p><span class="when"><img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></span></div>
+            <img class="photo" src="/photos/drawings.webp" width="840" height="600" loading="lazy" alt="Hands marking up a building plan with a ruler">
+            <p class="acts"><svg class="heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/></svg><svg class="thumb" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/></svg></p>
+            <p class="copy">Thinking about an extension? Check whether you need planning permission before you pay for drawings.</p>
+          </article>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="wrap">
+        <div class="section-head"><h2>When should an architect start posting?</h2>
+          <p>Start a few weeks ahead of each busy time, while people are still deciding.</p></div>
         <table class="dates" role="table"><caption>When to start posting in 2027</caption>
           <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Busy time</th><th role="columnheader" scope="col">Start posting</th><th role="columnheader" scope="col">What to say</th></tr></thead>
           <tbody role="rowgroup">
-            <tr role="row"><th role="rowheader" scope="row">Loft and extension plans <span>January to March</span></th><td role="cell" data-label="Start posting">Late December</td><td role="cell" data-label="What to say">How a small project runs, stage by stage</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Planning searches <span>March</span></th><td role="cell" data-label="Start posting">Mid February</td><td role="cell" data-label="What to say">What needs permission, with a link to the council</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Finished photographs <span>May to July</span></th><td role="cell" data-label="Start posting">Early April</td><td role="cell" data-label="What to say">Ask past clients if you can visit</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Planning next year <span>September and October</span></th><td role="cell" data-label="Start posting">Late August</td><td role="cell" data-label="What to say">How long drawings and permission take</td></tr>
-            <tr role="row"><th role="rowheader" scope="row">Models and details <span>November</span></th><td role="cell" data-label="Start posting">Late October</td><td role="cell" data-label="What to say">One drawing a week</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Loft and extension plans <span>January to March</span></th><td role="cell" data-label="Start posting"><span>Late December</span></td><td role="cell" data-label="What to say">How a small project runs, stage by stage</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Planning searches <span>March</span></th><td role="cell" data-label="Start posting"><span>Mid February</span></td><td role="cell" data-label="What to say">What needs permission, with a link to the council</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Finished photographs <span>May to July</span></th><td role="cell" data-label="Start posting"><span>Early April</span></td><td role="cell" data-label="What to say">Ask past clients if you can visit</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Planning next year <span>September and October</span></th><td role="cell" data-label="Start posting"><span>Late August</span></td><td role="cell" data-label="What to say">How long drawings and permission take</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Models and details <span>November</span></th><td role="cell" data-label="Start posting"><span>Late October</span></td><td role="cell" data-label="What to say">One drawing a week</td></tr>
           </tbody>
         </table>
         <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="year">
-        <h2>Your year at a glance</h2>
-        <dl class="rows">
+    <section id="year">
+      <div class="wrap">
+        <div class="section-head"><h2>Your year at a glance</h2></div>
+        <dl>
           <div><dt>January</dt><dd>Searches for loft conversions and architects’ fees are at their highest.</dd></div>
           <div><dt>March</dt><dd>The peak for “planning permission” searches in each year we checked.</dd></div>
           <div><dt>Spring and summer</dt><dd>Good light for site and finished photographs.</dd></div>
@@ -278,51 +300,63 @@
           <div><dt>December</dt><dd>Few people look. Say when the office closes.</dd></div>
         </dl>
         <p class="more"><a href="/guides/uk-social-media-calendar/">Download the UK social media calendar for 2027</a></p>
-      </section>
+      </div>
+    </section>
 
-      <section id="rules">
-        <h2>Advertising rules for architects</h2>
-        <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
-        <ul class="rows">
-          <li><h3>Only a registered architect can use the title</h3><div><p>It’s an offence to use “architect” in business if you aren’t on the Architects Register. Check job titles in captions, team posts and bios, especially for people still in training.</p><a class="src" href="https://arb.org.uk/about-arb/regulate-use-title-architect/title-protection-policy/">Title protection policy (ARB)</a></div></li>
-          <li><h3>A company name needs permission too</h3><div><p>A company can have “architect” in its name only if a registered architect controls and manages its architectural work, and it has to apply to the Architects Registration Board (ARB) first.</p><a class="src" href="https://arb.org.uk/about-arb/regulate-use-title-architect/title-protection-policy/">Title protection policy (ARB)</a></div></li>
-          <li><h3>Promote your work accurately</h3><div><p>The 2025 code asks architects to promote their services responsibly and accurately, and to explain their role to clients. Keep team pages up to date, and say what your practice did on a shared project.</p><a class="src" href="https://arb.org.uk/wp-content/uploads/The-Architects-Code-of-Conduct-and-Practice.pdf">The Architects Code (ARB)</a></div></li>
-          <li><h3>Use the ARB logo as it comes</h3><div><p>Registered architects can show the ARB logo with their registration number. Resize it in proportion, and don’t change it or put anything over it.</p><a class="src" href="https://arb.org.uk/architect-information/title-protection-toolkit/6-simple-ways-to-help-protect-your-title/use-the-arb-logo/">Use the ARB logo (ARB)</a></div></li>
-          <li><h3>It’s your building and their home</h3><div><p>Agree in writing what you can show, and leave out the address and anything that shows when a house is empty. Credit the photographer, the engineer and the builder.</p></div></li>
-        </ul>
-        <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p>
-      </section>
+    <section id="rules">
+      <div class="wrap split">
+        <div><h2>Advertising rules for architects</h2>
+          <p>A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p></div>
+        <div><ul>
+            <li><h3>Only a registered architect can use the title</h3><p>It’s an offence to use “architect” in business if you aren’t on the Architects Register. Check job titles in captions, team posts and bios, especially for people still in training.</p><a class="src" href="https://arb.org.uk/about-arb/regulate-use-title-architect/title-protection-policy/">Title protection policy (ARB)</a></li>
+            <li><h3>A company name needs permission too</h3><p>A company can have “architect” in its name only if a registered architect controls and manages its architectural work, and it has to apply to the Architects Registration Board (ARB) first.</p><a class="src" href="https://arb.org.uk/about-arb/regulate-use-title-architect/title-protection-policy/">Title protection policy (ARB)</a></li>
+            <li><h3>Promote your work accurately</h3><p>The 2025 code asks architects to promote their services responsibly and accurately, and to explain their role to clients. Keep team pages up to date, and say what your practice did on a shared project.</p><a class="src" href="https://arb.org.uk/wp-content/uploads/The-Architects-Code-of-Conduct-and-Practice.pdf">The Architects Code (ARB)</a></li>
+            <li><h3>Use the ARB logo as it comes</h3><p>Registered architects can show the ARB logo with their registration number. Resize it in proportion, and don’t change it or put anything over it.</p><a class="src" href="https://arb.org.uk/architect-information/title-protection-toolkit/6-simple-ways-to-help-protect-your-title/use-the-arb-logo/">Use the ARB logo (ARB)</a></li>
+            <li><h3>It’s your building and their home</h3><p>Agree in writing what you can show, and leave out the address and anything that shows when a house is empty. Credit the photographer, the engineer and the builder.</p></li>
+          </ul>
+          <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p></div>
+      </div>
+    </section>
 
-      <section id="questions">
-        <h2>Questions</h2>
+    <section id="questions">
+      <div class="wrap split">
+        <div><h2>Questions</h2>
+          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p></div>
         <div class="faq">
           <details><summary>Can an architectural designer use this guide?</summary><p>Yes, for the post ideas. Just don’t call yourself or the business an architect unless you’re on the Architects Register.</p></details>
           <details><summary>Do we need professional photographs?</summary><p>For the finished building, they help. For the months before that, a phone picture of a model or a wall going up is fine.</p></details>
           <details><summary>Can we post a design before it has permission?</summary><p>Ask the client first. If you do, say clearly that it’s a proposal and hasn’t been approved.</p></details>
         </div>
-        <p class="more">New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p>
-      </section>
+      </div>
+    </section>
 
-      <section id="other-trades">
+    <section id="other-trades">
+      <div class="wrap">
         <h2>More guides</h2>
-        <ul class="guides">
-          <li><a href="/social-media-for/builders/">Builders</a></li>
-          <li><a href="/social-media-for/surveyors/">Surveyors</a></li>
-          <li><a href="/social-media-for/recruiters/">Recruitment agencies</a></li>
-          <li><a href="/social-media-for/manufacturers/">Manufacturers and engineers</a></li>
-          <li><a href="/social-media-for/mortgage-brokers/">Mortgage brokers</a></li>
-          <li><a href="/social-media-for/">All guides</a></li>
+        <ul class="tiles">
+          <li><a href="/social-media-for/builders/"><img src="/photos/builders-3.webp" width="840" height="600" loading="lazy" alt=""><h3>Builders</h3></a></li>
+          <li><a href="/social-media-for/surveyors/"><img src="/photos/surveyors-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Surveyors</h3></a></li>
+          <li><a href="/social-media-for/recruiters/"><img src="/photos/interview.webp" width="840" height="600" loading="lazy" alt=""><h3>Recruitment agencies</h3></a></li>
+          <li><a href="/social-media-for/manufacturers/"><img src="/photos/milling.webp" width="840" height="600" loading="lazy" alt=""><h3>Manufacturers and engineers</h3></a></li>
+          <li><a href="/social-media-for/mortgage-brokers/"><img src="/photos/mortgage-brokers-1.webp" width="840" height="600" loading="lazy" alt=""><h3>Mortgage brokers</h3></a></li>
+          <li class="all"><a href="/social-media-for/"><h3>All guides</h3><p>49 trades and professions</p></a></li>
         </ul>
-      </section>
-    </div>
+      </div>
+    </section>
   </div>
 
   <section class="closing">
     <div class="wrap">
-      <h2>Get next month’s posts done today</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Planning, building control, party wall</p></div></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>The problem was a dark back room</p></div><img src="/photos/aesthetic-clinics-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>What does an architect charge?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>We measure everything before we draw a line</p></div><img src="/photos/builders-3.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Most extensions take longer</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>Foundations marked out and dug</p></div><img src="/photos/builders-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trade-architects">Start free trial</a>
-        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=trade-architects">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>

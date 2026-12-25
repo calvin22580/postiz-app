@@ -43,7 +43,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/channels/discord/#breadcrumb"
    }
@@ -90,7 +90,7 @@
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
@@ -104,53 +104,70 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/connected-accounts/">Connected accounts</a></li><li><span aria-current="page">Discord</span></li></ol></nav>
-      <div class="channel-intro">
-        <div>
-          <h1>Schedule a post for <span class="hl">Discord</span></h1>
-          <p class="lede">You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.</p>
-        </div>
-        <figure class="post-example">
-          <figcaption><img src="/platforms/discord.png" width="32" height="32" alt=""><span><b>Dice Cup Café</b>Fictional example</span></figcaption>
-          <blockquote>
-            <strong>#games-night</strong>
-            <p>Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.</p>
-          </blockquote>
-        </figure>
-        <div class="ctas">
-          <a class="btn btn-butter" href="/?example=discord#try">Plan this post in the demo</a>
-          <a href="#steps">How to schedule</a>
-        </div>
+      <h1>Schedule a post for <span class="hl">Discord</span></h1>
+      <p class="lede">You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.</p>
+      <div class="ctas">
+        <a class="btn btn-butter" href="/?example=discord#try">Plan this post in the demo</a>
+        <a href="#steps">How to schedule</a>
       </div>
     </div>
+    <div class="panel"><figure class="single post-example">
+        <figcaption><img src="/platforms/large/discord.png" width="40" height="40" alt=""><span><b>Dice Cup Café</b>Fictional example</span></figcaption>
+        <img class="post-art" src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
+        <blockquote>
+          <strong>#games-night</strong>
+          <p>Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.</p>
+        </blockquote>
+      </figure></div>
   </div>
 
-  <section id="steps" class="wrap">
-    <div class="section-head">
-      <h2>Invite the right players</h2>
-      <p>New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for Discord under <b>Add Channel</b>. <a href="/connected-accounts/#discord">See what we access</a>.</p>
+  <section id="steps">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Invite the right players</h2>
+        <p>New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for Discord under <b>Add Channel</b>. <a href="/connected-accounts/#discord">See what we access</a>.</p>
+      </div>
+      <ol class="ideas drawn" role="list">
+        <li><h3>Add the bot</h3><p>Connect Discord in Kanosena. Choose the café’s server on Discord and review the permissions before you authorise the bot.</p><div aria-hidden="true"><div class="connect"><p><img src="/platforms/large/discord.png" width="32" height="32" loading="lazy" alt=""><span>Discord</span><b class="on">Connected</b></p><p><img src="/platforms/large/facebook.png" width="32" height="32" loading="lazy" alt=""><span>Facebook</span><b>Connect</b></p><p><img src="/platforms/large/instagram.png" width="32" height="32" loading="lazy" alt=""><span>Instagram</span><b>Connect</b></p></div></div></li>
+        <li><h3>Pick a text channel</h3><p>Choose Create Post, then select the server and text channel. Seeing #games-night in a list doesn’t prove the bot can send there. Check its channel permissions.</p><div aria-hidden="true"><div class="compose"><p><img src="/platforms/large/discord.png" width="24" height="24" loading="lazy" alt=""><b>Dice Cup Café</b></p><img src="/photos/evening.webp" width="840" height="600" loading="lazy" alt=""><p>Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.</p></div></div></li>
+        <li><h3>Check who can reply</h3><p>Make sure newcomers can read and reply there. Check any mentions and pick a local time when someone can answer questions. Then choose Schedule.</p><div aria-hidden="true"><div class="pick"><p><b>February 2027</b></p><div><span><small>Mon</small>1</span><span><small>Tue</small>2</span><span class="on"><small>Wed</small>3</span><span><small>Thu</small>4</span><span><small>Fri</small>5</span><span><small>Sat</small>6</span><span><small>Sun</small>7</span></div><p><span class="time">12:00</span><b class="go">Schedule</b></p></div></div></li>
+      </ol>
+      <p class="fine">Simplified drawings of Kanosena, with a made-up business.</p>
     </div>
-    <ol class="ideas" role="list">
-      <li><h3>Add the bot</h3><p>Connect Discord in Kanosena. Choose the café’s server on Discord and review the permissions before you authorise the bot.</p></li>
-      <li><h3>Pick a text channel</h3><p>Choose Create Post, then select the server and text channel. Seeing #games-night in a list doesn’t prove the bot can send there. Check its channel permissions.</p></li>
-      <li><h3>Check who can reply</h3><p>Make sure newcomers can read and reply there. Check any mentions and pick a local time when someone can answer questions. Then choose Schedule.</p></li>
-    </ol>
   </section>
 
-  <section id="draft" class="wrap narrow prose">
-    <h2>Before you schedule</h2>
-    <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
-    <p><a href="/?example=discord#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
+  <section id="draft" class="band butter">
+    <div class="wrap split">
+      <h2>Before you schedule</h2>
+      <div class="say">
+        <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
+        <p><a href="/?example=discord#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="others">
+    <div class="wrap">
+      <h2>Other accounts you can connect</h2>
+      <ul class="logos plain"><li><a href="/channels/facebook/"><img src="/platforms/large/facebook.png" width="56" height="56" loading="lazy" alt=""><span>Facebook</span></a></li><li><a href="/channels/instagram/"><img src="/platforms/large/instagram.png" width="56" height="56" loading="lazy" alt=""><span>Instagram</span></a></li><li><a href="/channels/bluesky/"><img src="/platforms/large/bluesky.png" width="56" height="56" loading="lazy" alt=""><span>Bluesky</span></a></li><li><a href="/channels/tumblr/"><img src="/platforms/large/tumblr.png" width="56" height="56" loading="lazy" alt=""><span>Tumblr</span></a></li><li><a href="/channels/wordpress/"><img src="/platforms/large/wordpress.png" width="56" height="56" loading="lazy" alt=""><span>WordPress</span></a></li><li><a href="/channels/listmonk/"><img src="/platforms/large/listmonk.png" width="56" height="56" loading="lazy" alt=""><span>Listmonk</span></a></li></ul>
+    </div>
   </section>
 
   <section class="closing">
     <div class="wrap">
-      <h2>Get next month’s posts done today</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=channel-discord">Start free trial</a>
-        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=channel-discord">Start free trial</a>
+          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
