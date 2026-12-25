@@ -439,7 +439,7 @@ describe('your business', () => {
     chip('Dog groomers').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(word()).toBe('dog groomers');
-    expect(get('face').getAttribute('src')).toBe('/photos/puppy.webp');
+    expect(get('face').getAttribute('src')).toBe('/photos/groom.webp');
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
     const { posts } = businesses.find(({ slug }) => slug === 'pet-businesses')!;

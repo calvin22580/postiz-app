@@ -97,7 +97,7 @@ shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
 "Stay in front of customers all month". The picture beside the business in the
-headline is the one from its open post.
+headline is from its first post.
 
 The homepage is dark, while the app, the example posts and the coloured cards
 on it stay light: `home.css` sets the two sets of colours at its top. Its

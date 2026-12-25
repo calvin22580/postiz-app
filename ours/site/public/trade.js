@@ -57,7 +57,7 @@
     const { word, business, guide, posts } = all[at];
     sign(opened, business);
     get('word').textContent = word;
-    get('face').src = posts[1].photo;
+    get('face').src = posts[0].photo;
     get('face').hidden = false;
     get('guide').href = guide || '/social-media-for/';
     get('guide').textContent = guide ? 'Read the guide for ' + word : 'See our guides by trade';
