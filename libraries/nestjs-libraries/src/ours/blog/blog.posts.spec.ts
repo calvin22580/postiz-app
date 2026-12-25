@@ -36,6 +36,7 @@ import { PAID_PLANS, shownMetrics, TRIAL_PLAN } from '@gitroom/nestjs-libraries/
 import { limitMessage } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
 
 // A made-up business, as it would come out of a finished profile.
@@ -55,6 +56,9 @@ const FACTS = factsFromProfile(profileFields());
 
 const paragraph = (s: string) =>
   `${s} We keep things simple, explain what we find and tidy up before we go, so you always know where you stand.`;
+
+// the version the owner's page shows
+const SEEN = '2026-11-26T10:00:00.000Z';
 
 // A post the facts support, about 150 words.
 const goodRaw = (over: Partial<RawBlogPost> = {}): RawBlogPost => ({
@@ -268,7 +272,9 @@ const waiting = (over: Record<string, unknown> = {}) => ({
   approvedAt: null,
   rejectedAt: null,
   rejectReason: null,
+  sitePostId: null,
   startedAt: new Date(),
+  updatedAt: new Date(SEEN),
   ...over,
 });
 
@@ -290,18 +296,39 @@ const makeService = () => {
     giveBackRewrite: vi.fn(async () => ({ count: 1 })),
     saveRewrite: vi.fn(async () => true),
     keepPrevious: vi.fn(async () => true),
+    setSitePost: vi.fn(async () => true),
+    sitePosts: vi.fn(async () => [] as unknown[]),
   };
   const profiles = { getProfile: vi.fn(async () => ({ profile: { status: 'READY', fields: profileFields() } })) };
   const usage = { logCall: vi.fn(async () => null) };
   const plans = {
     claim: vi.fn(async (_org: string, metric: string) => ({ metric, period: '2026-11-01' })),
     giveBack: vi.fn(async () => undefined),
+    confirm: vi.fn(async () => undefined),
     allowance: vi.fn(async () => ({ used: 0, limit: 2, resetsOn: '2026-12-01' })),
   };
   const signals = { record: vi.fn(async () => null) };
   const memory = { brief: vi.fn(async () => '') };
-  const service = new BlogPostService(repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never);
-  return { service, repo, profiles, usage, plans, signals, memory };
+  const integrations = {
+    getIntegrationsList: vi.fn(async () => [
+      { id: 'wp-1', name: 'kettplumbing.example', providerIdentifier: 'wordpress' },
+      { id: 'fb-1', name: 'Kett Plumbing', providerIdentifier: 'facebook' },
+    ] as unknown[]),
+  };
+  const posts = {
+    mapTypeToPost: vi.fn(async (body: any) => body),
+    validatePosts: vi.fn(async () => [{ valid: true, errors: true as true | string, settingsError: '', tooLong: false, emptyContent: false }]),
+    createPost: vi.fn(async (_org: string, body: any, _method: string, _keep: boolean, calendar: any) => {
+      const { posts: saved } = await calendar(body.posts[0], async () => ({ posts: [{ id: 'cal-1' }] }));
+      return [{ postId: saved[0].id, integration: body.posts[0].integration.id }];
+    }),
+  };
+  const calendar = { save: vi.fn(async (_org: string, _before: unknown, write: any) => write('tx')) };
+  const service = new BlogPostService(
+    repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never,
+    integrations as never, posts as never, calendar as never
+  );
+  return { service, repo, profiles, usage, plans, signals, memory, integrations, posts, calendar };
 };
 
 const anthropicUsage = { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -409,27 +436,50 @@ describe('BlogPostService', () => {
     expect(repo.finish).toHaveBeenCalledWith('org-1', 'b3', expect.anything());
   });
 
-  it('approves only the words the owner saw, and records it for brand memory', async () => {
+  it('approves only the version the owner saw, and records it for brand memory', async () => {
     const { service, repo, signals } = makeService();
-    await service.approve('org-1', 'b1');
-    expect(repo.approve).toHaveBeenCalledWith('org-1', 'b1', {
-      title: 'Getting your boiler ready for winter',
-      description: 'Why a boiler service before winter is worth booking.',
-      body: 'Some words.',
-    });
+    await service.approve('org-1', 'b1', SEEN);
+    expect(repo.approve).toHaveBeenCalledWith(
+      'org-1',
+      'b1',
+      {
+        title: 'Getting your boiler ready for winter',
+        description: 'Why a boiler service before winter is worth booking.',
+        body: 'Some words.',
+      },
+      new Date(SEEN)
+    );
     expect(signals.record).toHaveBeenCalledWith('org-1', expect.objectContaining({ kind: 'approved', platform: 'blog', draftId: 'b1' }));
+    // changed between the check and the write
     repo.approve.mockResolvedValue(false);
-    await expect(service.approve('org-1', 'b1')).rejects.toMatchObject({ status: 409 });
+    await expect(service.approve('org-1', 'b1', SEEN)).rejects.toMatchObject({ status: 409 });
+    // changed since the page was opened: refused before anything else
+    repo.approve.mockClear();
+    await expect(service.approve('org-1', 'b1', '2026-11-26T09:00:00.000Z')).rejects.toMatchObject({
+      status: 409,
+      response: { changedSinceSeen: true },
+    });
+    expect(repo.approve).not.toHaveBeenCalled();
     repo.getPost.mockResolvedValue(waiting({ status: 'APPROVED' }));
-    await expect(service.approve('org-1', 'b1')).rejects.toMatchObject({ status: 400 });
+    await expect(service.approve('org-1', 'b1', SEEN)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('never saves an edit over a change made elsewhere since the editor opened', async () => {
+    const { service, repo, signals } = makeService();
+    const words = { title: 'Our winter boiler checklist', description: 'A short checklist for getting your boiler ready for the colder months in Exampleford.', body: 'word '.repeat(100) };
+    await expect(service.editWords('org-1', 'b1', words, '2026-11-26T09:00:00.000Z')).rejects.toMatchObject({ status: 409 });
+    expect(repo.editWords).not.toHaveBeenCalled();
+    repo.editWords.mockResolvedValue(false);
+    await expect(service.editWords('org-1', 'b1', words, SEEN)).rejects.toMatchObject({ status: 409 });
+    expect(signals.record).not.toHaveBeenCalled();
   });
 
   it('keeps the owner’s own words, and checks their shape', async () => {
     const { service, repo, signals } = makeService();
-    await expect(service.editWords('org-1', 'b1', { title: 'Hi', description: 'x', body: 'y' })).rejects.toMatchObject({ status: 400 });
+    await expect(service.editWords('org-1', 'b1', { title: 'Hi', description: 'x', body: 'y' }, SEEN)).rejects.toMatchObject({ status: 400 });
     const words = { title: 'Our winter boiler checklist', description: 'A short checklist for getting your boiler ready for the colder months in Exampleford.', body: 'word '.repeat(100) };
-    await service.editWords('org-1', 'b1', words);
-    expect(repo.editWords).toHaveBeenCalledWith('org-1', 'b1', expect.objectContaining({ title: 'Our winter boiler checklist' }));
+    await service.editWords('org-1', 'b1', words, SEEN);
+    expect(repo.editWords).toHaveBeenCalledWith('org-1', 'b1', expect.objectContaining({ title: 'Our winter boiler checklist' }), new Date(SEEN));
     expect(signals.record).toHaveBeenCalledWith('org-1', expect.objectContaining({ kind: 'edited', platform: 'blog' }));
   });
 
@@ -523,5 +573,183 @@ describe('BlogPostService', () => {
     await expect(service.rewrite('org-1', 'b1', undefined, { name: 'demo', write: vi.fn(), rewrite }, null)).rejects.toMatchObject({ status: 400 });
     expect(repo.giveBackRewrite).toHaveBeenCalledWith('org-1', 'b1');
     expect(plans.giveBack).toHaveBeenCalled();
+  });
+});
+
+describe('sending an approved blog post to the owner’s website (B2)', () => {
+  beforeEach(() => {
+    process.env.OURS_BLOG_POSTS = 'true';
+    process.env.OURS_BLOG_TO_SITE = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_BLOG_POSTS;
+    delete process.env.OURS_BLOG_TO_SITE;
+  });
+  const soon = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const body = 'We service boilers.\n\n## What we check\n\n- The flame & flue';
+  const calendarPost = (over: Record<string, unknown> = {}) => ({
+    id: 'cal-1',
+    state: 'QUEUE',
+    publishDate: new Date(),
+    deletedAt: null,
+    releaseId: null,
+    releaseURL: null,
+    content: '<p>We service boilers.</p><h2>What we check</h2><ul><li>The flame &amp; flue</li></ul>',
+    settings: JSON.stringify({ title: 'Getting your boiler ready for winter', type: 'posts', status: 'publish' }),
+    integration: { name: 'kettplumbing.example', customName: null },
+    ...over,
+  });
+
+  it('is off unless switched on, and offers nothing', async () => {
+    const { service, posts, integrations } = makeService();
+    delete process.env.OURS_BLOG_TO_SITE;
+    await expect(service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() })).rejects.toMatchObject({ status: 404 });
+    expect(await service.overview('org-1')).toMatchObject({ sites: { on: false, channels: [] } });
+    // it is part of blog posts, so it goes off with them
+    process.env.OURS_BLOG_TO_SITE = 'true';
+    delete process.env.OURS_BLOG_POSTS;
+    await expect(service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() })).rejects.toMatchObject({ status: 404 });
+    expect(integrations.getIntegrationsList).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('offers only connected websites that can take a post', async () => {
+    const { service, integrations } = makeService();
+    integrations.getIntegrationsList.mockResolvedValue([
+      { id: 'wp-1', name: 'one.example', customName: 'Shop site', providerIdentifier: 'wordpress' },
+      { id: 'wp-2', name: 'two.example', providerIdentifier: 'wordpress', disabled: true },
+      { id: 'wp-3', name: 'three.example', providerIdentifier: 'wordpress', refreshNeeded: true },
+      { id: 'fb-1', name: 'Kett Plumbing', providerIdentifier: 'facebook' },
+    ]);
+    const { sites } = (await service.overview('org-1')) as any;
+    expect(sites.channels).toEqual([{ id: 'wp-1', name: 'Shop site', suffix: null, identifier: 'wordpress' }]);
+  });
+
+  it('approves and schedules exactly the version the owner saw, in one step', async () => {
+    const { service, repo, posts, plans, signals } = makeService();
+    repo.getPost.mockResolvedValue(waiting({ body }));
+    const date = soon();
+    await service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date });
+    expect(plans.claim).toHaveBeenCalledWith('org-1', 'postsScheduled');
+    const sent = posts.createPost.mock.calls[0][1];
+    expect(sent.type).toBe('schedule');
+    expect(sent.date).toBe(date.slice(0, 19));
+    expect(sent.posts).toHaveLength(1);
+    expect(sent.posts[0]).toMatchObject({
+      integration: { id: 'wp-1' },
+      settings: { __type: 'wordpress', title: 'Getting your boiler ready for winter', type: 'posts', status: 'publish' },
+      value: [{ content: expect.stringContaining('The flame &amp; flue'), image: [] }],
+    });
+    // linked in the transaction that saves the calendar post
+    expect(repo.approve).toHaveBeenCalledWith('org-1', 'b1', expect.objectContaining({ body }), new Date(SEEN), { postId: 'cal-1', tx: 'tx' });
+    expect(signals.record).toHaveBeenCalledWith('org-1', expect.objectContaining({ kind: 'approved' }));
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('saves a draft on the website straight away, with no date needed', async () => {
+    const { service, posts } = makeService();
+    await service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', draft: true });
+    const sent = posts.createPost.mock.calls[0][1];
+    expect(sent.type).toBe('now');
+    expect(sent.posts[0].settings.status).toBe('draft');
+  });
+
+  it('sends nothing for another version, a past time, or a channel that isn’t their website', async () => {
+    const { service, repo, posts, plans, integrations } = makeService();
+    const refuse = (input: any, match: Record<string, unknown>) =>
+      expect(service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon(), ...input })).rejects.toMatchObject(match);
+    await refuse({ version: '2026-11-26T09:00:00.000Z' }, { status: 409 });
+    await refuse({ date: new Date(Date.now() - 1000).toISOString() }, { status: 400 });
+    await refuse({ date: undefined }, { status: 400 });
+    await refuse({ integrationId: 'fb-1' }, { status: 400 });
+    await refuse({ integrationId: 'someone-elses' }, { status: 400 });
+    integrations.getIntegrationsList.mockResolvedValue([{ id: 'wp-1', name: 'x', providerIdentifier: 'wordpress', disabled: true }]);
+    await refuse({}, { status: 400 });
+    integrations.getIntegrationsList.mockResolvedValue([{ id: 'wp-1', name: 'x', providerIdentifier: 'wordpress', refreshNeeded: true }]);
+    await refuse({}, { status: 400 });
+    repo.getPost.mockResolvedValue(waiting({ status: 'REJECTED' }));
+    await refuse({}, { status: 400 });
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('gives the allowance back and approves nothing when the post can’t be saved', async () => {
+    const { service, repo, posts, plans, signals } = makeService();
+    const send = () => service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() });
+    // changed between the check and the write
+    repo.approve.mockResolvedValueOnce(false);
+    await expect(send()).rejects.toMatchObject({ status: 409 });
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'No pictures here', settingsError: '', tooLong: false, emptyContent: false }]);
+    await expect(send()).rejects.toThrow('kettplumbing.example can’t take this post: No pictures here');
+    posts.createPost.mockRejectedValueOnce(new Error('database'));
+    await expect(send()).rejects.toMatchObject({ status: 400 });
+    expect(plans.giveBack).toHaveBeenCalledTimes(3);
+    expect(signals.record).not.toHaveBeenCalled();
+  });
+
+  it('keeps the approval when something fails after the calendar post was saved', async () => {
+    const { service, posts, plans } = makeService();
+    posts.createPost.mockImplementationOnce(async (_org, sent, _method, _keep, calendar) => {
+      await calendar(sent.posts[0], async () => ({ posts: [{ id: 'cal-1' }] }));
+      throw new Error('workflow');
+    });
+    await service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() });
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('sends a post approved earlier, but never one that is already on its way', async () => {
+    const { service, repo, posts, signals } = makeService();
+    const send = () => service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() });
+    repo.getPost.mockResolvedValue(waiting({ status: 'APPROVED', approvedAt: new Date() }));
+    await send();
+    expect(repo.setSitePost).toHaveBeenCalledWith('org-1', 'b1', null, { postId: 'cal-1', tx: 'tx' });
+    expect(repo.approve).not.toHaveBeenCalled();
+    expect(signals.record).not.toHaveBeenCalled();
+    // a second press at the same moment: the calendar post is rolled back
+    repo.setSitePost.mockResolvedValueOnce(false);
+    await expect(send()).rejects.toMatchObject({ status: 409 });
+
+    posts.createPost.mockClear();
+    repo.getPost.mockResolvedValue(waiting({ status: 'APPROVED', sitePostId: 'cal-1' }));
+    for (const row of [
+      calendarPost(),
+      calendarPost({ state: 'DRAFT' }),
+      calendarPost({ state: 'ERROR' }),
+      calendarPost({ state: 'PUBLISHED', releaseId: '7' }),
+      // on the website, though its calendar post was deleted
+      calendarPost({ state: 'PUBLISHED', releaseId: '7', deletedAt: new Date() }),
+      calendarPost({ state: 'ERROR', deletedAt: new Date() }),
+    ]) {
+      repo.sitePosts.mockResolvedValue([row]);
+      await expect(send()).rejects.toMatchObject({ status: 400 });
+    }
+    repo.sitePosts.mockResolvedValue([]);
+    await expect(send()).rejects.toMatchObject({ status: 400 });
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // taken out of the calendar before it went
+    repo.sitePosts.mockResolvedValue([calendarPost({ deletedAt: new Date() })]);
+    await send();
+    expect(repo.setSitePost).toHaveBeenLastCalledWith('org-1', 'b1', 'cal-1', { postId: 'cal-1', tx: 'tx' });
+  });
+
+  it('shows where a sent post stands, from the calendar', async () => {
+    const { service, repo } = makeService();
+    repo.latest.mockResolvedValue([waiting({ status: 'APPROVED', sitePostId: 'cal-1', body })]);
+    const shown = async (row: Record<string, unknown> | null) => {
+      repo.sitePosts.mockResolvedValue(row ? [calendarPost(row)] : []);
+      return ((await service.overview('org-1')) as any).posts[0].site;
+    };
+    expect(await shown({})).toMatchObject({ state: 'SCHEDULED', channel: 'kettplumbing.example', draft: false, edited: false, url: null });
+    expect(await shown({ content: '<p>Something else</p>' })).toMatchObject({ edited: true });
+    expect(await shown({ settings: '{"title":"Another title","status":"draft"}' })).toMatchObject({ edited: true, draft: true });
+    expect(await shown({ state: 'PUBLISHED', releaseId: '7', releaseURL: 'https://kettplumbing.example/boiler' })).toMatchObject({
+      state: 'SENT',
+      url: 'https://kettplumbing.example/boiler',
+    });
+    expect(await shown({ state: 'PUBLISHED', releaseId: '7', releaseURL: 'javascript:alert(1)' })).toMatchObject({ url: null });
+    expect(await shown({ state: 'ERROR' })).toMatchObject({ state: 'FAILED' });
+    expect(await shown({ state: 'DRAFT' })).toMatchObject({ state: 'HELD' });
+    expect(await shown({ deletedAt: new Date() })).toMatchObject({ state: 'REMOVED', canSendAgain: true });
+    expect(await shown(null)).toEqual({ state: 'GONE', canSendAgain: false });
   });
 });

@@ -747,7 +747,7 @@ edited). Every card says "Written by AI" (not in demo mode), as the privacy
 policy and terms promise. Approval is still
 Sandbox-only: see ARCHITECTURE.md "Approval before scheduling".
 
-## Blog posts (B1, off by default)
+## Blog posts (B1 and B2, off by default)
 
 With `OURS_BLOG_POSTS=true`, the weekly posts screen gets a card for a blog
 post for the owner's website. Code: `libraries/nestjs-libraries/src/ours/blog/`,
@@ -770,20 +770,40 @@ post for the owner's website. Code: `libraries/nestjs-libraries/src/ours/blog/`,
    counted as rewrites; the version before the rewrites stays one click away) or rejects with a one-tap reason. Approving only marks
    the post ready: the card then offers "Copy post" (formatted, for website
    editors), "Copy as HTML", "Copy as plain text", and the title and search
-   description separately. Nothing is published (WordPress publishing is B2).
+   description separately. Only the version the owner saw is approved, and an
+   edit never replaces a change made elsewhere since it was opened (409).
 
 One post waits for approval at a time. Posts count towards the plan's
 monthly blog posts (Starter 2, Growth 4, Pro 8, trial 1) when writing starts;
-the plans page lists them only while the feature is on. Costs are logged
+the plans page lists them only while the feature is on.
+
+**To the owner's website (B2, `OURS_BLOG_TO_SITE=true`).** An owner who has
+connected their WordPress site as a channel chooses, when approving, whether
+the post is published there on a date (the starting choice), saved there as a
+draft straight away, or copied by hand. It becomes an ordinary calendar post
+through upstream's posts service (`BlogPostService.send`), so it can be moved,
+changed or removed in the calendar, is never published twice, and counts
+towards the plan's monthly posts. The approval, the link (`sitePostId`) and the
+calendar post are saved in one transaction: all or none. The card then says
+where the post is, read from the calendar each time. A post approved earlier,
+or taken out of the calendar before it went, can still be sent. The search
+description isn't sent: WordPress has no field of its own for it, only SEO
+plug-ins do, so the card says to copy it. The kinds of website are listed in
+`ours/blog/blog.sites.ts`; Squarespace and GoDaddy stay copy and paste. We
+never ask for an owner's own password, only a WordPress application password.
+
+Costs are logged
 under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
-`POST /ours/blog-posts/write`, `POST /ours/blog-posts/:id/approve`,
+`POST /ours/blog-posts/write`, `POST /ours/blog-posts/:id/approve`, `POST /ours/blog-posts/:id/send` (B2),
 `PUT /ours/blog-posts/:id/words`, `POST /ours/blog-posts/:id/reject`,
 `PUT /ours/blog-posts/:id/reject-reason`, `POST /ours/blog-posts/:id/restore`,
-`POST /ours/blog-posts/:id/rewrite`, `POST /ours/blog-posts/:id/keep-previous`. Browser test: `ours/e2e/tests/blog.spec.ts`.
+`POST /ours/blog-posts/:id/rewrite`, `POST /ours/blog-posts/:id/keep-previous`. Browser tests: `ours/e2e/tests/blog.spec.ts`
+and `ours/e2e/tests/blog-to-site.spec.ts` (how to run it: FORK_RULES.md, "Our commands").
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_BLOG_POSTS` | off | `true` turns blog posts on (card, API and plan line). |
+| `OURS_BLOG_TO_SITE` | off | `true`, with `OURS_BLOG_POSTS`, lets an approved post go to the owner's connected website. |
 | `OURS_BLOG_CHECKER` | off | `true` runs the Blog Checker. Leave off until the long-post test set (`ours/eval/blog`) passes. |
 
 ## Post graphics

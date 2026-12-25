@@ -139,7 +139,7 @@ export interface SeenCaption {
   photoVersion?: number | null;
 }
 // what tells apart channels of the same name, as the calendar works it out
-const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
+export const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
   id: i.id,
   name: i.customName || i.name,
   identifier: i.providerIdentifier,
@@ -159,7 +159,7 @@ const PICTURE_CHANGED =
   'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
-const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
+export const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
   new HttpException({ statusCode: 409, message, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>

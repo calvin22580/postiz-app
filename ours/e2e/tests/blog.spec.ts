@@ -118,10 +118,15 @@ test('writes a blog post from the profile and the owner’s news, and copies it 
     const { posts } = await overview();
     expect(posts).toHaveLength(1);
     expect(posts[0].status).toBe('APPROVED');
-    const again = await page.request.post(`${BACKEND}/ours/blog-posts/${posts[0].id}/approve`, { headers: { auth } });
+    const { version, id } = (await overview()).posts[0];
+    const approve = (post: string, data: object) =>
+      page.request.post(`${BACKEND}/ours/blog-posts/${post}/approve`, { headers: { auth, 'content-type': 'application/json' }, data });
+    const again = await approve(id, { version });
     expect(again.status()).toBe(400);
-    const other = await page.request.post(`${BACKEND}/ours/blog-posts/not-a-real-id/approve`, { headers: { auth } });
-    expect(other.status()).toBe(404);
+    expect((await again.json()).message).toContain('already approved');
+    // a page from before approvals carried the version it showed
+    expect((await (await approve(id, {})).json()).message).toContain('Reload this page and check your blog post first.');
+    expect((await approve('not-a-real-id', { version })).status()).toBe(404);
     const more = await page.request.post(`${BACKEND}/ours/blog-posts/write`, { headers: { auth, 'content-type': 'application/json' }, data: {} });
     expect(more.status()).toBe(403);
   } finally {

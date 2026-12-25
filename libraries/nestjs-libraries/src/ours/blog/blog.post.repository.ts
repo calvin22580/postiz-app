@@ -27,11 +27,29 @@ const POST_SELECT = {
   approvedAt: true,
   rejectedAt: true,
   rejectReason: true,
+  sitePostId: true,
   startedAt: true,
+  updatedAt: true,
 } satisfies Prisma.OursBlogPostSelect;
 
 export type StoredBlogPost = Prisma.OursBlogPostGetPayload<{
   select: typeof POST_SELECT;
+}>;
+
+const SITE_POST_SELECT = {
+  id: true,
+  state: true,
+  publishDate: true,
+  deletedAt: true,
+  releaseId: true,
+  releaseURL: true,
+  content: true,
+  settings: true,
+  integration: { select: { name: true, customName: true } },
+} satisfies Prisma.PostSelect;
+
+export type StoredSitePost = Prisma.PostGetPayload<{
+  select: typeof SITE_POST_SELECT;
 }>;
 
 export interface BlogPostWords {
@@ -56,7 +74,7 @@ const noPrevious: Prisma.OursBlogPostUpdateManyMutationInput = {
 
 @Injectable()
 export class BlogPostRepository {
-  constructor(private _post: PrismaRepository<'oursBlogPost'>) {}
+  constructor(private _post: PrismaRepository<'oursBlogPost' | 'post'>) {}
 
   // the latest posts, newest first
   latest(orgId: string, take: number) {
@@ -124,9 +142,10 @@ export class BlogPostRepository {
     id: string,
     status: OursBlogPostStatus,
     data: Prisma.OursBlogPostUpdateManyMutationInput,
-    extra: Prisma.OursBlogPostWhereInput = {}
+    extra: Prisma.OursBlogPostWhereInput = {},
+    db: Pick<Prisma.TransactionClient, 'oursBlogPost'> = this._post.model
   ) {
-    const { count } = await this._post.model.oursBlogPost.updateMany({
+    const { count } = await db.oursBlogPost.updateMany({
       where: { organizationId: orgId, id, status, ...extra },
       data,
     });
@@ -153,27 +172,72 @@ export class BlogPostRepository {
     });
   }
 
-  // Only one approval can win, and only for the words the owner saw: an edit
-  // or rewrite in between makes it fail rather than approve other wording.
-  approve(orgId: string, id: string, words: BlogPostWords) {
+  // Only one approval can win, and only for the version the owner saw
+  // (updatedAt): an edit or rewrite in between makes it fail rather than
+  // approve other wording. site: the calendar post that takes it to the
+  // owner's website, in the transaction that saves that post.
+  approve(
+    orgId: string,
+    id: string,
+    words: BlogPostWords,
+    updatedAt: Date,
+    site?: { postId: string; tx: Prisma.TransactionClient }
+  ) {
     return this.whileStatus(
       orgId,
       id,
       OursBlogPostStatus.PENDING_APPROVAL,
-      { status: OursBlogPostStatus.APPROVED, openKey: null, approvedAt: new Date() },
-      words
+      {
+        status: OursBlogPostStatus.APPROVED,
+        openKey: null,
+        approvedAt: new Date(),
+        ...(site ? { sitePostId: site.postId } : {}),
+      },
+      { ...words, updatedAt },
+      site?.tx
     );
+  }
+
+  // An approved post goes to the website later. Only over the calendar post
+  // it had when the owner pressed Send (usually none), so two presses can't
+  // send it twice.
+  setSitePost(
+    orgId: string,
+    id: string,
+    previous: string | null,
+    site: { postId: string; tx: Prisma.TransactionClient }
+  ) {
+    return this.whileStatus(
+      orgId,
+      id,
+      OursBlogPostStatus.APPROVED,
+      { sitePostId: site.postId },
+      { sitePostId: previous },
+      site.tx
+    );
+  }
+
+  // The calendar posts of approved blog posts, as they are now: the owner can
+  // move, change or delete them in the calendar.
+  sitePosts(orgId: string, postIds: string[]) {
+    return this._post.model.post.findMany({
+      where: { organizationId: orgId, id: { in: postIds } },
+      select: SITE_POST_SELECT,
+    });
   }
 
   // Every change below only applies while the post is still waiting (or, for
   // restore and the reason, rejected), as for captions.
-  // the owner chose these words, so there's no earlier version to go back to
-  editWords(orgId: string, id: string, words: BlogPostWords) {
-    return this.whileStatus(orgId, id, OursBlogPostStatus.PENDING_APPROVAL, {
-      ...words,
-      editedAt: new Date(),
-      ...noPrevious,
-    });
+  // the owner chose these words, so there's no earlier version to go back to.
+  // Only over the version the editor opened (updatedAt).
+  editWords(orgId: string, id: string, words: BlogPostWords, updatedAt: Date) {
+    return this.whileStatus(
+      orgId,
+      id,
+      OursBlogPostStatus.PENDING_APPROVAL,
+      { ...words, editedAt: new Date(), ...noPrevious },
+      { updatedAt }
+    );
   }
 
   // back to the version before the AI rewrites

@@ -1,12 +1,39 @@
 'use client';
-// OURS: data for the blog post card on the review screen (blog posts B1).
+// OURS: data for the blog post card on the review screen (blog posts B1, B2).
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
 export type BlogPostStatus = 'WRITING' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'FAILED';
 
+// Where a post for the owner's website stands (B2), from its calendar post
+export type BlogSitePost =
+  | { state: 'GONE'; canSendAgain: false }
+  | {
+      state: 'SCHEDULED' | 'SENT' | 'FAILED' | 'HELD' | 'REMOVED';
+      channel: string;
+      // saved on the website as a draft, not published
+      draft: boolean;
+      date: string;
+      url: string | null;
+      // changed in the calendar after it was approved
+      edited: boolean;
+      canSendAgain: boolean;
+    };
+
+// The connected websites an approved post can go to
+export interface BlogSites {
+  on: boolean;
+  // the kinds of website we can send to, by name
+  kinds: string[];
+  channels: { id: string; name: string; suffix: string | null; identifier: string }[];
+}
+
 export interface BlogPost {
   id: string;
+  // the version shown, sent back with an approval or an edit
+  version: string;
+  // null: the owner copies the post into their website
+  site: BlogSitePost | null;
   status: BlogPostStatus;
   // the owner's answer to "Anything new to tell customers?"
   news: string | null;
@@ -42,9 +69,18 @@ export type BlogOverview =
       newsMax: number;
       // this month's answer, offered again after a failed or rejected post
       news: string | null;
+      sites: BlogSites;
       // newest first
       posts: BlogPost[];
     };
+
+// a post on its way to the website: worth looking again for a while
+const SENDING_MS = 15 * 60 * 1000;
+const isSending = (p: BlogPost) => {
+  if (p.site?.state !== 'SCHEDULED') return false;
+  const late = Date.now() - new Date(p.site.date).getTime();
+  return late >= 0 && late < SENDING_MS;
+};
 
 export const useBlogPosts = () => {
   const fetch = useFetch();
@@ -57,7 +93,7 @@ export const useBlogPosts = () => {
     },
     {
       refreshInterval: (data) =>
-        data?.on && data.posts.some((p) => p.status === 'WRITING') ? 1500 : 0,
+        !data?.on ? 0 : data.posts.some((p) => p.status === 'WRITING') ? 1500 : data.posts.some(isSending) ? 5000 : 0,
       revalidateOnFocus: false,
     }
   );

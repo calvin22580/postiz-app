@@ -3,14 +3,22 @@
 // answer to "Anything new to tell customers?") → writer (AI or demo) → the
 // Checker, when on → hard rules → saved, waiting for the owner. The owner
 // approves, edits, rewrites or rejects it, and copies an approved post into
-// their website. Nothing is published from here (that is B2). Writing a post
-// takes one unit of the plan's monthly `blogPosts` allowance; a post that
+// their website. With OURS_BLOG_TO_SITE=true (B2), an approved post can go to
+// a website the owner has connected as a channel instead: it becomes an
+// ordinary calendar post, published on its date or saved there as a draft.
+// Writing a post takes one unit of the plan's monthly `blogPosts` allowance; a post that
 // couldn't be written gives it back. Off unless OURS_BLOG_POSTS=true.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
-import { OursBlogPostStatus, Prisma } from '@prisma/client';
+import { CreationMethod, OursBlogPostStatus, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { channelSuffixes, labelText } from '@gitroom/helpers/ours/channel.label';
+import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -20,6 +28,9 @@ import {
   hasEnoughToWrite,
   toneFromProfile,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { changedSinceSeen, namedChannel } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
+import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import {
   CaptionWriterError,
   CaptionWriterWithUsageError,
@@ -34,6 +45,7 @@ import {
   BlogPostVersion,
   BlogPostWords,
   StoredBlogPost,
+  StoredSitePost,
 } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
 import {
   blogContentFromRaw,
@@ -44,7 +56,8 @@ import {
   groundBlogPost,
   unsupportedBlogDetails,
 } from '@gitroom/nestjs-libraries/ours/blog/blog.grounding';
-import { wordCount } from '@gitroom/nestjs-libraries/ours/blog/blog.text';
+import { blogHtml, wordCount } from '@gitroom/nestjs-libraries/ours/blog/blog.text';
+import { BLOG_SITES, blogSiteFor } from '@gitroom/nestjs-libraries/ours/blog/blog.sites';
 import {
   BlogContent,
   BlogFact,
@@ -75,6 +88,30 @@ const SHOWN = 6;
 const RECENT_TITLES = 10;
 
 export const blogPostsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BLOG_POSTS === 'true';
+
+// B2: approved posts can go to a connected website
+export const blogToSiteOn = (env: NodeJS.ProcessEnv = process.env) =>
+  blogPostsOn(env) && env.OURS_BLOG_TO_SITE === 'true';
+// Leave the scheduler a little time to pick a post up (as for captions).
+const MIN_LEAD_MS = 5 * 60 * 1000;
+
+const CHANGED_SINCE_SEEN =
+  'This post changed after you opened this page, so it wasn’t approved. Check the latest version before approving it.';
+const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Copy anything you want to keep, then cancel to see the latest version.';
+const ALREADY_SENT = 'This post is already in your calendar. Reload this page to see where it is.';
+
+// where and when the owner chose to send a post
+export interface BlogSend {
+  version: string;
+  integrationId: string;
+  draft?: boolean;
+  date?: string;
+}
+
+// Spacing and markup don't count: the calendar's editor lays a post out in its
+// own way as soon as it is opened and saved.
+const sameText = (a: string, b: string) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
 
 export const blogWriterName = (): BlogWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -144,7 +181,10 @@ export class BlogPostService {
     private _aiUsageService: AiUsageService,
     private _planService: PlanService,
     private _brandSignalService: BrandSignalService,
-    private _brandMemoryService: BrandMemoryService
+    private _brandMemoryService: BrandMemoryService,
+    private _integrationService: IntegrationService,
+    private _postsService: PostsService,
+    private _calendar: CalendarRepository
   ) {}
 
   private assertOn() {
@@ -166,9 +206,11 @@ export class BlogPostService {
       if (failed) await this._planService.releaseStale?.(orgId, 'blogPosts', stale.id);
       posts = await this._blogPostRepository.latest(orgId, SHOWN);
     }
-    const [{ profile }, allowance] = await Promise.all([
+    const [{ profile }, allowance, sites, sitePosts] = await Promise.all([
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'blogPosts'),
+      this.sites(orgId),
+      this.sitePosts(orgId, posts),
     ]);
     const profileFacts = profile?.fields ? factsFromProfile(profile.fields as ProfileFields) : [];
     // the answer is offered again only to try once more: when this month's
@@ -191,7 +233,8 @@ export class BlogPostService {
       maxRewrites: MAX_BLOG_REWRITES,
       newsMax: NEWS_MAX,
       news: retryNews,
-      posts: posts.map((p) => this.present(p, profileFacts)),
+      sites,
+      posts: posts.map((p) => this.present(p, profileFacts, sitePosts)),
     };
   }
 
@@ -306,12 +349,19 @@ export class BlogPostService {
     }
   }
 
-  async approve(orgId: string, id: string) {
+  // version: the post's version the owner saw, checked before anything else
+  // and again in the write, as for weekly posts (QA R11-003)
+  async approve(orgId: string, id: string, version: string) {
     this.assertOn();
-    const post = await this.waitingPost(orgId, id);
-    if (!(await this._blogPostRepository.approve(orgId, id, wordsOf(post)))) {
-      throw new HttpException('This post was changed a moment ago. Please check it and try again.', 409);
+    const post = await this.waitingPost(orgId, id, version);
+    if (!(await this._blogPostRepository.approve(orgId, id, wordsOf(post), post.updatedAt))) {
+      throw changedSinceSeen(CHANGED_SINCE_SEEN);
     }
+    await this.recordApproval(orgId, post);
+    return this.overview(orgId);
+  }
+
+  private async recordApproval(orgId: string, post: StoredBlogPost) {
     // Content engine E1: approved as written, or after the owner's own changes
     await this._brandSignalService.record(orgId, {
       kind: 'approved',
@@ -319,21 +369,211 @@ export class BlogPostService {
       after: asText(post),
       edited: !!post.editedAt,
     });
+  }
+
+  // B2: the owner's connected websites an approved post can go to.
+  private async sites(orgId: string) {
+    if (!blogToSiteOn()) {
+      return { on: false, kinds: [] as string[], channels: [] };
+    }
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    const suffixes = channelSuffixes(list.map(namedChannel));
+    return {
+      on: true,
+      kinds: BLOG_SITES.map((s) => s.label),
+      channels: list
+        .filter((i) => blogSiteFor(i.providerIdentifier) && !i.disabled && !i.inBetweenSteps && !i.refreshNeeded)
+        .map((i) => ({
+          id: i.id,
+          name: i.customName || i.name,
+          suffix: suffixes.get(i.id) || null,
+          identifier: i.providerIdentifier,
+        })),
+    };
+  }
+
+  // The calendar posts of these blog posts, by calendar post id.
+  private async sitePosts(orgId: string, posts: StoredBlogPost[]) {
+    const ids = posts.map((p) => p.sitePostId).filter((id): id is string => !!id);
+    const rows = ids.length ? await this._blogPostRepository.sitePosts(orgId, ids) : [];
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+
+  // B2: takes the words the owner saw to their website, as an ordinary
+  // calendar post: published on its date, or saved there as a draft straight
+  // away. Approves the post if it is still waiting. The approval, the link and
+  // the calendar post are saved together or not at all, so a post is never
+  // approved for a website it isn't going to, nor sent twice.
+  async send(orgId: string, id: string, input: BlogSend) {
+    this.assertOn();
+    if (!blogToSiteOn()) {
+      throw new HttpException('Not found', 404);
+    }
+    const found = await this.findPost(orgId, id);
+    const waiting = found.status !== OursBlogPostStatus.APPROVED;
+    const post = waiting ? await this.waitingPost(orgId, id, input.version) : found;
+    if (!waiting) {
+      if (input.version !== post.updatedAt.toISOString()) {
+        throw changedSinceSeen(ALREADY_SENT);
+      }
+      const site = this.presentSite(post, await this.sitePosts(orgId, [post]));
+      if (site && !site.canSendAgain) {
+        throw new HttpException(ALREADY_SENT, 400);
+      }
+    }
+    const draft = !!input.draft;
+    const at = input.date ? dayjs.utc(input.date) : null;
+    if (!draft && (!at?.isValid() || at.valueOf() < Date.now() + MIN_LEAD_MS)) {
+      throw new HttpException('Choose a time at least five minutes from now.', 400);
+    }
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    const integration = list.find((i) => i.id === input.integrationId);
+    const site = integration && blogSiteFor(integration.providerIdentifier);
+    if (!site) {
+      throw new HttpException('Choose one of your connected websites for this post.', 400);
+    }
+    const label = labelText(
+      integration.customName || integration.name,
+      channelSuffixes(list.map(namedChannel)).get(integration.id)
+    );
+    if (integration.disabled) {
+      throw new HttpException(approvalChannelDisabledMessage(label), 400);
+    }
+    if (integration.inBetweenSteps || integration.refreshNeeded) {
+      throw new HttpException(`${label} needs connecting again before it can take this post. You can do that in your calendar.`, 400);
+    }
+
+    // one scheduled post from the plan's monthly allowance
+    const ticket = await this._planService.claim(orgId, 'postsScheduled');
+    let postId: string | undefined;
+    // why the website's own rules refused the post, to tell the owner
+    let refused = '';
+    try {
+      const body = await this._postsService.mapTypeToPost(
+        {
+          type: draft ? 'now' : 'schedule',
+          shortLink: false,
+          date: (draft ? dayjs.utc() : at).format('YYYY-MM-DDTHH:mm:ss'),
+          tags: [],
+          posts: [
+            {
+              integration: { id: integration.id },
+              group: makeId(10),
+              settings: { __type: integration.providerIdentifier, ...site.settings(post.title, draft) },
+              value: [{ id: makeId(10), content: blogHtml(post.body), delay: 0, image: [] }],
+            },
+          ],
+        } as unknown as CreatePostDto,
+        orgId
+      );
+      const [validation] = await this._postsService.validatePosts(orgId, body.posts);
+      if (!validation?.valid || validation.errors !== true || validation.tooLong || validation.emptyContent) {
+        refused =
+          validation?.settingsError ||
+          (typeof validation?.errors === 'string' ? validation.errors : '') ||
+          (validation?.tooLong ? 'it is too long for this website' : '');
+        throw new Error(`post validation failed: ${refused || validation?.errors}`);
+      }
+      await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
+        const result = await this._calendar.save(
+          orgId,
+          undefined,
+          async (tx) => {
+            const saved = await write(tx);
+            const link = { postId: savedRootId(saved), tx };
+            const linked =
+              !!link.postId &&
+              (waiting
+                ? await this._blogPostRepository.approve(orgId, id, wordsOf(post), post.updatedAt, link)
+                : await this._blogPostRepository.setSitePost(orgId, id, post.sitePostId, link));
+            // rolls the calendar post back too
+            if (!linked) throw changedSinceSeen(waiting ? CHANGED_SINCE_SEEN : ALREADY_SENT);
+            return saved;
+          },
+          undefined,
+          undefined,
+          ticket.standardReservation,
+          ticket.schedulerHold,
+          ticket.track
+        );
+        // A later workflow error must not undo the approval of a saved post.
+        postId = savedRootId(result);
+        return result;
+      });
+    } catch (e) {
+      this._logger.error(`Sending blog post ${id} for org=${orgId} failed: ${(e as Error)?.message}`);
+      if (!postId) {
+        await this._planService.giveBack(orgId, ticket);
+        // changed since the owner saw it, here or in the calendar's own check
+        if (e instanceof HttpException && e.getStatus() === 409) {
+          throw changedSinceSeen(waiting ? CHANGED_SINCE_SEEN : ALREADY_SENT);
+        }
+        throw new HttpException(
+          refused ? `${label} can’t take this post: ${refused}` : 'We couldn’t send this post to your website. Please try again.',
+          400
+        );
+      }
+    }
+    if (ticket.period === null) await this._planService.confirm(orgId, ticket);
+    if (waiting) await this.recordApproval(orgId, post);
     return this.overview(orgId);
+  }
+
+  // Where a post for the owner's website stands, from its calendar post as it
+  // is now. null: it was approved to be copied.
+  private presentSite(p: StoredBlogPost, sitePosts: Map<string, StoredSitePost>) {
+    if (!p.sitePostId) return null;
+    const post = sitePosts.get(p.sitePostId);
+    // its calendar post is no longer there
+    if (!post) return { state: 'GONE' as const, canSendAgain: false };
+    let settings: Record<string, unknown> = {};
+    try {
+      settings = JSON.parse(post.settings || '{}') || {};
+    } catch {
+      // shown without what the settings would say
+    }
+    // reached the website, even if its calendar post was deleted since
+    const sent = post.state === 'PUBLISHED' || !!post.releaseId;
+    const state = sent
+      ? ('SENT' as const)
+      : post.state === 'ERROR'
+      ? post.deletedAt
+        ? ('GONE' as const)
+        : ('FAILED' as const)
+      : post.deletedAt
+      ? ('REMOVED' as const)
+      : post.state === 'DRAFT'
+      ? ('HELD' as const)
+      : ('SCHEDULED' as const);
+    return {
+      state,
+      channel: post.integration.customName || post.integration.name,
+      // saved on the website as a draft, not published
+      draft: settings.status === 'draft',
+      date: post.publishDate,
+      url: sent && /^https?:\/\//i.test(post.releaseURL || '') ? post.releaseURL : null,
+      // the owner changed the words in the calendar after approving them
+      edited:
+        !sameText(calendarText(post.content), calendarText(blogHtml(p.body))) || String(settings.title ?? '') !== p.title,
+      // taken out of the calendar before it reached the website
+      canSendAgain: state === 'REMOVED',
+    };
   }
 
   // The owner's own words are their claims about their own business, so they
   // are kept, but the screen points out details the facts don't have.
-  async editWords(orgId: string, id: string, input: Partial<BlogContent>) {
+  // version: the post's version when the editor opened, so a change made
+  // elsewhere since is never replaced unseen (QA R13-001).
+  async editWords(orgId: string, id: string, input: Partial<BlogContent>, version: string) {
     this.assertOn();
-    const post = await this.waitingPost(orgId, id);
+    const post = await this.waitingPost(orgId, id, version, CHANGED_WHILE_EDITING);
     const words = cleanBlogContent(input);
     const problem = blogShapeProblem(words);
     if (problem) {
       throw new HttpException(problem, 400);
     }
-    if (!(await this._blogPostRepository.editWords(orgId, id, words))) {
-      throw new HttpException('This post can only be changed while it is waiting for your approval.', 400);
+    if (!(await this._blogPostRepository.editWords(orgId, id, words, post.updatedAt))) {
+      throw changedSinceSeen(CHANGED_WHILE_EDITING);
     }
     if (asText(words) !== asText(post)) {
       await this._brandSignalService.record(orgId, {
@@ -550,8 +790,13 @@ export class BlogPostService {
     return post;
   }
 
-  private async waitingPost(orgId: string, id: string) {
+  // version: when given, the version the owner saw. Checked first, so a page
+  // showing an older one (even of a post since approved) reloads.
+  private async waitingPost(orgId: string, id: string, version?: string, changed = CHANGED_SINCE_SEEN) {
     const post = await this.findPost(orgId, id);
+    if (version !== undefined && version !== post.updatedAt.toISOString()) {
+      throw changedSinceSeen(changed);
+    }
     if (post.status === OursBlogPostStatus.APPROVED) {
       throw new HttpException('This post is already approved.', 400);
     }
@@ -570,11 +815,14 @@ export class BlogPostService {
     }
   }
 
-  private present(p: StoredBlogPost, profileFacts: BlogFact[]) {
+  private present(p: StoredBlogPost, profileFacts: BlogFact[], sitePosts: Map<string, StoredSitePost>) {
     const facts = (p.facts || []) as Pick<BlogFact, 'field' | 'value'>[];
     return {
       id: p.id,
+      // sent back with an approval or an edit
+      version: p.updatedAt.toISOString(),
       status: p.status,
+      site: this.presentSite(p, sitePosts),
       news: p.news,
       title: p.title,
       description: p.description,
