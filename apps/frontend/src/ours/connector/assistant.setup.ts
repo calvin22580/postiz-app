@@ -14,7 +14,7 @@ export const clients = {
   other: 'Other MCP apps',
 };
 export type Client = keyof typeof clients;
-export type Setup = { url: string; installLink: string; profileShared: boolean };
+export type Setup = { url: string; installLink: string; profileShared: boolean; scheduling?: boolean };
 const hosted = 'https://app.kanosena.com/api/connector';
 const name = brand.name;
 

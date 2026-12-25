@@ -3082,3 +3082,27 @@ model OursPostSend {
   @@index([organizationId, rootId])
   @@map("ours_post_send")
 }
+
+// OURS (2026-12-23): a post saved by an assistant connection that may also
+// schedule (ours/connector/connector.schedule.service.ts), and when that connection
+// scheduled it. One row for each post: a connection can schedule only what it
+// saved itself, once. Ids, the app's name and a hash of what was shown, never
+// content.
+model OursConnectorPost {
+  id             String    @id @default(uuid())
+  organizationId String
+  postId         String    @unique
+  // the approved connection (OAuthAuthorization) and who allowed it
+  connectionId   String
+  userId         String
+  app            String
+  savedAt        DateTime  @default(now())
+  // empty until it is scheduled
+  shownAt        DateTime?
+  shownHash      String?
+  scheduledAt    DateTime?
+  publishDate    DateTime?
+
+  @@index([organizationId, scheduledAt])
+  @@map("ours_connector_post")
+}

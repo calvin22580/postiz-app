@@ -1,5 +1,6 @@
 // OURS (2026-12-12): the signed-in assistant screen and connected apps.
-// Only the calendar editor can schedule an assistant draft.
+// Only the calendar editor can schedule an assistant draft, except for the
+// businesses named in OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.service.ts).
 import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { displayedLogin } from './connector.consent';
 import { createHmac } from 'node:crypto';
@@ -9,6 +10,7 @@ import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+import { SCHEDULING_LIMITS, schedulingAllowed } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 // OURS (2026-12-14): another tab can change both session cookies. The
 // request identity is authoritative. Never use body IDs as query scope.
@@ -57,6 +59,7 @@ export class ConnectorController {
       ...status, workspace: { id: org.id, name: org.name },
       ...(login ? {
         consent: login, draftSave: !!tools.draft, draftDelete: !!tools.remove, mediaImport: !!tools.import,
+        ...(tools['draft-schedule'] && schedulingAllowed(org.id) ? { scheduling: SCHEDULING_LIMITS } : {}),
         profileShared: tools.read.includes('businessProfileTool'),
         lookups: {
           discord: !!tools.draft?.includes('listDiscordChannels'),

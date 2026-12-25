@@ -1,7 +1,8 @@
 // OURS (2026-12-17): consume the scheduler hold in the same transaction as the post.
 // OURS (2026-12-17): bind the reservation to its paid period through commit.
-// OURS: only the signed-in calendar calls this service. Weekly approvals
-// already claim their own place before calling PostsService directly.
+// OURS: only the signed-in calendar calls this service, and an assistant the
+// owner let schedule (connector.schedule.service.ts), on the same terms. Weekly
+// approvals already claim their own place before calling PostsService directly.
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';

@@ -275,6 +275,23 @@ describe('assistant draft review', () => {
     });
   });
 
+  it('says which connection can schedule, and only where one was allowed to', async () => {
+    const connections = [true, undefined].map((schedule, i) => ({ ...overview.connections[0], id: 'app-' + i, choice: 'draft', schedule }));
+    request.mockResolvedValueOnce(Response.json({ ...overview, scheduling: true, connections }));
+    const page = render(view());
+    const [first, second] = await screen.findAllByTestId('connector-connection');
+    expect(first.textContent).toContain('Schedule the drafts it saves, without you pressing Schedule');
+    expect(second.textContent).not.toContain('Schedule the drafts');
+    expect(document.body.textContent).toContain('profile. Only a connection marked “Schedule the drafts it saves” can schedule. None can post at once.');
+    expect(document.body.textContent).toContain('You can schedule it there, or in the chat with an app you let schedule. Opening');
+    page.unmount();
+    request.mockResolvedValueOnce(Response.json({ ...overview, connections: connections.slice(1) }));
+    render(view());
+    await screen.findByTestId('connector-connection');
+    expect(document.body.textContent).toContain('No assistant permission here allows scheduling or publishing.');
+    expect(document.body.textContent).toContain('You can schedule it only there. Opening');
+  });
+
   it('keeps the empty state free of app actions', async () => {
     request.mockResolvedValueOnce(reply({ ...overview, connections: [] }));
     render(view());

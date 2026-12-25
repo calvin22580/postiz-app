@@ -1,10 +1,10 @@
 // OURS (2026-12-15): only AuthMiddleware's session, user and organisation.
 // Bind the displayed review to this request and the exact mounted choices.
-import { connectorApproval, type ConnectorCatalogue } from '@gitroom/nestjs-libraries/ours/connector/connector.grant';
+import { canSchedule, connectorApproval, type ConnectorCatalogue } from '@gitroom/nestjs-libraries/ours/connector/connector.grant';
 import type { ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision';
 import type { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import type { ApproveOAuthDto } from '@gitroom/nestjs-libraries/dtos/oauth/authorize-oauth.dto';
-import { connectorUrl } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
+import { connectorUrl, schedulingAllowed } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import { ConflictException } from '@nestjs/common';
 import type { Organization, User } from '@prisma/client';
 import type { Request } from 'express';
@@ -52,6 +52,10 @@ export async function reviewedApproval(
     throw new ConflictException('Reload to check your sign-in, business and permissions before allowing access.');
   }
   const approval = connectorApproval(choice, body, app);
+  // OURS (2026-12-23): only the businesses named for it can allow scheduling.
+  if (canSchedule(approval.connectorAccess) && !schedulingAllowed(org.id)) {
+    throw new ConflictException('Reload to review the available permissions.');
+  }
   if (!tools[approval.connectorAccess]) throw new ConflictException('Reload to review the available permissions.');
   return { ...approval, revision };
 }

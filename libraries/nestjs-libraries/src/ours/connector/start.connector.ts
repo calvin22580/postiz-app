@@ -1,3 +1,5 @@
+// OURS (2026-12-23): levels that may also schedule, for the businesses named in
+// OURS_MCP_CONNECTOR_SCHEDULE (connector.schedule.service.ts).
 // OURS (2026-12-14): route each validated grant to its own tool set.
 // OURS: starts the assistant connector's routes (connector.config.ts). Called
 // from apps/backend/src/main.ts in place of upstream's startMcp (one marked
@@ -12,6 +14,8 @@
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
 import { randomUUID } from 'node:crypto';
+import { type ConnectorCaller, runWithCaller } from './connector.caller';
+import { ConnectorScheduleService } from './connector.schedule.service';
 import { catalogueNames, connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
@@ -35,6 +39,7 @@ import {
   issuer,
   openAiChallenge,
   protectedResourceMetadata,
+  schedulingBusinesses,
   upstreamMcpOn,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import {
@@ -116,19 +121,24 @@ export const startConnector = async (
     }));
   };
   mount('read', reads);
-  if (upstream.integrationSchedulePostTool) {
-    const draft = { ...deps, access: 'draft' as const };
-    mount('draft', connectorTools(draft));
-    mount('remove', connectorTools({ ...draft, allowDelete: true }));
+  const scheduler = schedulingBusinesses().length ? app.get(ConnectorScheduleService, { strict: false }) : undefined;
+  const mountDrafts = (extra: '' | '-schedule') => {
+    const draft = { ...deps, access: 'draft' as const, ...(extra ? { scheduler } : {}) };
+    mount(`draft${extra}`, connectorTools(draft));
+    mount(`remove${extra}`, connectorTools({ ...draft, allowDelete: true }));
     if (upstream.uploadFromUrlTool) {
-      mount('import', connectorTools({ ...draft, allowImport: true }));
-      mount('both', connectorTools({ ...draft, allowDelete: true, allowImport: true }));
+      mount(`import${extra}`, connectorTools({ ...draft, allowImport: true }));
+      mount(`both${extra}`, connectorTools({ ...draft, allowDelete: true, allowImport: true }));
     }
+  };
+  if (upstream.integrationSchedulePostTool) {
+    mountDrafts('');
+    if (scheduler) mountDrafts('-schedule');
   }
   // OURS (2026-12-15): reject stale registries if settings change in place.
   // A restart builds the new sets. An older approval cannot acquire them.
   const currentCatalogue = () =>
-    connectorProfileOn() === profileOn &&
+    connectorProfileOn() === profileOn && !!schedulingBusinesses().length === !!scheduler &&
     (!catalogue.draft || (
       connectorService.supportsLookup('discord') === catalogue.draft.includes('listDiscordChannels') &&
       connectorService.supportsLookup('pinterest') === catalogue.draft.includes('listPinterestBoards')
@@ -150,7 +160,12 @@ export const startConnector = async (
           : null;
         const access = grant?.organization && connectorAccess(token, currentCatalogue());
         return access
-          ? { valid: true, subject: access, claims: { organization: grant.organization } }
+          ? {
+              valid: true, subject: access, claims: {
+                organization: grant.organization,
+                caller: { connectionId: grant.id, userId: grant.userId, token } satisfies ConnectorCaller,
+              },
+            }
           : {
               valid: false,
               error: 'invalid_token',
@@ -205,7 +220,7 @@ export const startConnector = async (
     if (!server) return res.sendStatus(401);
     endListenStream(req, res);
     fixAcceptHeader(req);
-    await runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {
+    await runWithCaller(claims!.caller as ConnectorCaller, () => runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {
       await server.startHTTP({
         url: resourceUrl,
         httpPath: resourceUrl.pathname,
@@ -213,7 +228,7 @@ export const startConnector = async (
         req,
         res,
       });
-    });
+    }));
   });
 
   Logger.log(`Assistant connector on at ${resource}`, 'Connector');

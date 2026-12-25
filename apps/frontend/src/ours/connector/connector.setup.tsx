@@ -180,7 +180,10 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
               </li>
               <li>
                 <strong>Draft access adds saves</strong> and supported destination lookups. Media checks can fetch links.
-                Shortening can send links and your business ID to another service. This connection can’t approve, schedule or publish.
+                Shortening can send links and your business ID to another service.{' '}
+                {setup.scheduling
+                  ? 'It can’t approve, schedule or publish unless you also tick scheduling.'
+                  : 'This connection can’t approve, schedule or publish.'}
               </li>
               <li>
                 <strong>Leave extras off.</strong> On connector 2.0.0, importing public media copies and permanently deleting any assistant’s waiting drafts
