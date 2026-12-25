@@ -46,7 +46,9 @@ it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {
     // A figure outside the brackets would be a made-up fact about the owner's business.
     expect(text.replace(/\[[^\]]+\]/g, ''), heading).not.toMatch(/\d|£|%/);
   }
-  for (const draft of page(slug).querySelectorAll('#fill-in .example-post')) expect(draft.querySelector('mark')).toBeTruthy();
+  const shown = page(slug).querySelectorAll('#fill-in blockquote');
+  expect(shown).toHaveLength(industries[slug as keyof typeof industries].drafts.length);
+  for (const draft of shown) expect(draft.querySelector('mark')).toBeTruthy();
 });
 
 it.each(slugs)('has been rebuilt since the words for %s last changed', (slug) => {

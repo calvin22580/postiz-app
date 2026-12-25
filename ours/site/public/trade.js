@@ -154,7 +154,8 @@
   // demo.js opened the month of a guide that isn't one of the businesses here.
   addEventListener('month', ({ detail: { key, posts } }) => {
     const post = posts.find(({ art }) => art) || posts[0];
-    if (at === shown) at = -1;
+    // A business the visitor has just picked still takes over once its pictures are here.
+    if (at === shown && !get('try').inert) at = -1;
     shown = -1;
     press();
     get('word').textContent = 'your business';
