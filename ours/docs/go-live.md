@@ -23,7 +23,7 @@ The live site bills through the old Stripe path in test mode
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
 | 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, the only ways to pay on Stripe's page are a card or a wallet that pays with one (Apple Pay, Google Pay, Link), and the terms say the same | All built and off, the terms included (23/12/2026). They promise things to each other, so all of it goes out in step 0, before D2 |
 | 2d | **The sign-up source label is switched on** (`signup-source.md`, "Switching it on"): its privacy wording and its setting go on together in D6, the day sign-up opens. An account made before that can never be given a label | Built, off. Calvin approved the wording and the assessment on 23/12/2026 |
-| 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
+| 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it were right too, on the evening of 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026 and question 3 on 23/12/2026; 1 has the coordinating agent's answer unless Calvin says otherwise; 4 needs Calvin's yes at the time |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
@@ -401,12 +401,16 @@ parts of Autumn billing.
 The local rehearsal passed all 14 steps, on test sides only. These did not get
 proved:
 
-- **What the owner is told when a trial turns into a paid plan by itself.** The
-  charge itself is proved: on 23/12/2026 a one-day trial with a working card
-  ended at 08:00 London and by 08:13 Autumn listed Standard as active and one
-  £29 test payment, taken at 08:01, with the next due on 23/01/2027. That
-  customer was made in Autumn's dashboard, so the app wasn't involved. A
-  workspace of the local app does the same on the evening of 23/12/2026.
+- **A trial turning into a paid plan by itself, on the live site.** It is proved
+  on the test side, twice on 23/12/2026. In the local app a trial with a working
+  card ended at 22:09 London. By 22:11 the app showed Standard as active, and
+  the owner had one note and one email, the notice of the 14 days for a full
+  refund, and nothing saying the trial had ended. The £29 test payment came after
+  that: it wasn't in the plan's invoices at 22:16, and was there, paid once, at
+  23:27. So a refund can be asked for before the money is taken
+  (`autumn-billing.md`, "A full refund in the first 14 days"). The app found the
+  change by its own check, without a webhook. The other trial was made in
+  Autumn's dashboard, and its £29 was taken a minute after it ended.
   The trials that shouldn't charge are proved too: five ended by themselves on
   22/12 and 23/12/2026, and Autumn then listed no plan and no invoice for any of
   them. They were one that never charges (as trials from before the move will)
@@ -414,7 +418,7 @@ proved:
   had no card, one with a card that declines, and one whose owner had closed
   their account. For the no-card and declining-card ones the app was running,
   and the owner got one note and one email.
-  All of this was read in Autumn, not in Stripe itself.
+  All of this was read in Autumn and the app, not in Stripe itself.
 - **Autumn's webhook when a trial that started with a card changes** (step 5's
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
