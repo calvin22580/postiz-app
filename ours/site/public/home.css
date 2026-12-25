@@ -12,15 +12,15 @@ main>:not(.hero,.closing) a:hover{color:inherit}
 .plan :focus-visible{outline-color:var(--k-ink)!important}
 header{background:var(--k-ink);box-shadow:0 1px 0 var(--dark-line)}
 header nav a:hover,#menu a:hover{color:inherit;text-decoration:underline;text-underline-offset:4px}
-:is(header,.hero,.help) .btn{background:var(--k-butter);color:var(--k-ink)}
-:is(header,.hero,.help) .btn:hover{background:#FFEA8A;color:var(--k-ink);text-decoration:none}
+:is(header,.start,.help) .btn{background:var(--k-butter);color:var(--k-ink)}
+:is(header,.start,.help) .btn:hover{background:#FFEA8A;color:var(--k-ink);text-decoration:none}
 .split a,.any a,.proof a{color:#fff}
 main summary::after{background-image:linear-gradient(currentColor,currentColor),linear-gradient(currentColor,currentColor)}
 
 /* the trade at the top */
 .hero{padding:clamp(36px,4.4vw,68px) 0 0;border:0;background:none;text-align:center}
 .hero .start{justify-content:center;margin-top:30px}
-.hero .btn{min-height:64px;padding:0 34px;border-radius:14px;font-size:20px;letter-spacing:-.015em}
+.start .btn{min-height:64px;padding:0 34px;border-radius:14px;font-size:20px;letter-spacing:-.015em}
 .hero .lede{max-width:35em;margin:26px auto 0;font-size:clamp(18px,1.6vw,22px);text-wrap:balance}
 .hero .small{margin-top:12px;font-size:16px}
 h1{max-width:none;margin:0;font-weight:700;font-size:clamp(36px,6.5vw,104px);line-height:1.04;letter-spacing:-.048em;text-wrap:wrap}
@@ -367,7 +367,7 @@ noscript .cap{padding:0 24px 20px}
 @media (min-width:921px){#whole{display:none}}
 @media (max-width:640px){
   .hero .lede{font-size:18px}
-  .hero .btn{padding-inline:16px;font-size:18px}
+  .start .btn{padding-inline:16px;font-size:18px}
   .hero .small{font-size:14px}
   h1{font-size:min(11.4vw,64px);line-height:1.04;text-wrap:balance}
   h1>span{display:inline}
