@@ -13,6 +13,7 @@ import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 // plain .mjs build helper (ours/site has no TypeScript build)
 import { pageBody } from './legal.mjs';
 import { site } from './site';
+import { TRIAL_DAYS } from '../../autumn/catalogue';
 
 const PUBLIC = join(__dirname, '..', 'public');
 const committed = (dir: string) => readFileSync(join(PUBLIC, dir, 'index.html'), 'utf8');
@@ -69,26 +70,26 @@ describe('kanosena.com legal pages', () => {
     }
   });
 
-  // every business starts on the app's 14-day trial, so no page may promise
+  // every business starts on the app's trial, so no page may promise
   // early access is free with no end date
-  it('every page describes the same 14-day free trial', () => {
+  it('every page describes the same free trial', () => {
     const open = site('open');
     for (const dir of ['', 'about', 'terms', 'social-media-for/tradespeople']) {
       const html = readFileSync(join(open, dir, 'index.html'), 'utf8');
-      expect(html).toMatch(/14-day free trial|free trial of 14 days/);
+      expect(html).toMatch(new RegExp(`${TRIAL_DAYS}-day free trial|free trial of ${TRIAL_DAYS} days`));
       for (const page of [html, committed(dir)]) {
         expect(page).not.toMatch(/free for our first businesses|free during early access|while we test/i);
       }
     }
     // before sign-up opens, the homepage says what an invitation comes with
-    expect(readFileSync(join(site('invitation'), 'index.html'), 'utf8')).toContain('An invitation comes with a 14-day trial');
+    expect(readFileSync(join(site('invitation'), 'index.html'), 'utf8')).toContain(`An invitation comes with a ${TRIAL_DAYS}-day trial`);
   });
 
   // OURS (2026-12-24): the paid plan's terms are published (go-live.md, D1)
   it('terms section 8 says when the card is charged, how to cancel and what is refunded', () => {
     const terms = committed('terms').match(/<main[^>]*>[\s\S]*?<\/main>/)?.[0] ?? '';
     const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
-    expect(fees).toContain('14-day free trial');
+    expect(fees).toContain(`${TRIAL_DAYS}-day free trial`);
     expect(fees).toContain('You add a payment card to start it and pay nothing during it');
     expect(fees).toMatch(/we charge your card automatically, then every month( \(or every year, if you chose to pay by the year\))?, unless you cancel before the trial ends/);
     expect(fees).toContain('You can cancel at any time on the Plan page');

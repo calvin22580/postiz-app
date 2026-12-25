@@ -56,7 +56,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
   // the price, the first payment and how to cancel sit beside the button
-  for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
+  for (const fact of ['£29 a month', `${TRIAL_DAYS}-day free trial`, 'add a card', 'You pay nothing that day',
     'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
     'a few trial places at a time']) expect(pricingText).toContain(fact);
   expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL + '?from=home');
@@ -198,7 +198,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
-    expect(page.body.textContent, path).not.toMatch(/has a 14-day free trial, then/);
+    expect(page.body.textContent, path).not.toMatch(/has a \d+-day free trial, then/);
   }
 });
 

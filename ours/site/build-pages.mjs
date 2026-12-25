@@ -80,7 +80,7 @@ const APP_REVIEW_PLATFORMS =
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
 // OURS (2026-12-25): the length of the trial. It must match TRIAL_DAYS in ours/autumn/catalogue.ts.
-const TRIAL_DAYS = 14;
+const TRIAL_DAYS = 7;
 // OURS (2026-12-24): the plans as [name, channels, a month, a year]. They must
 // match TIERS in ours/autumn/catalogue.ts. Shown with --plans all.
 const TIERS = [
