@@ -8,11 +8,13 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** white pages (the homepage is dark), big headings in Instrument Sans, and one strong
-  colour. A purple panel carries the product: the calendar on the
-  homepage, a post on each guide. Pale purple bands and thin rules separate the
-  rest, yellow marks the promises, the chosen tab and the last button, and every
-  page ends on purple and a black footer. Show the product or a real photo, never
+- **Design:** every page opens on near-black, with a big heading in Instrument
+  Sans, one part of it in yellow, and a yellow button. A purple panel beside it
+  carries the product: the calendar on the homepage, a post on each guide. The
+  homepage stays dark all the way down. The other pages turn white below, because
+  people read them. Pale purple bands and thin rules separate the rest, and every
+  page ends on purple and a black footer, with the support button in the corner.
+  Show the product or a real photo, never
   a cartoon or flat-colour drawing. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour

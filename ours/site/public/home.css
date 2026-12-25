@@ -2,19 +2,16 @@
 /* Only the letters in "month". To write another word by hand, use Caveat-Bold-latin.woff2. */
 @font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-month.woff2) format("woff2");font-weight:700;font-display:swap}
 /* The homepage is dark. The app, the posts and the cards on it stay light. */
-:root{--violet-light:#AC95FF;--on-dark:#B5B0C4;--dark-line:#312D3D;--dark-card:#1D1A26}
 body{background:var(--k-ink);color:#fff;--muted:var(--on-dark);--line:var(--dark-line);--rule:#4A4458;--edge:#5F5872}
 h2{font-size:clamp(36px,4.6vw,68px);line-height:1.04;font-weight:700;letter-spacing:-.042em}
 :is(.desk,.connect,.previews,.pick,.phone,#writer,#menu,.steps,.plan,.cards){color:var(--k-ink);--muted:#5B5868;--line:#E7E5EE;--rule:#BDB8CC;--edge:#D5D1E0}
-main>:not(.hero,.closing) a:not(.btn):hover,header .brand:hover{color:inherit}
+main>:not(.hero,.closing) a:not(.btn):hover{color:inherit}
 :focus-visible{outline-color:var(--k-butter)!important}
 :is(.desk,#writer,.steps,.plan,#menu) :focus-visible{outline-color:var(--k-violet)!important}
 .plan :focus-visible,.chips [aria-pressed=true]:focus-visible{outline-color:var(--k-ink)!important}
-header{background:var(--k-ink);box-shadow:0 1px 0 var(--dark-line)}
-header nav a:hover,#menu a:hover{color:inherit;text-decoration:underline;text-underline-offset:4px}
-:is(header,.start,.help) .btn{background:var(--k-butter);color:var(--k-ink)}
+:is(.start,.help) .btn{background:var(--k-butter);color:var(--k-ink)}
 .start a:not(.btn){color:var(--k-ink)}
-:is(header,.start,.help) .btn:hover{background:#FFEA8A;color:var(--k-ink);text-decoration:none}
+:is(.start,.help) .btn:hover{background:#FFEA8A;color:var(--k-ink)}
 .split a,.any a,.proof a{color:#fff}
 main summary::after{background-image:linear-gradient(currentColor,currentColor),linear-gradient(currentColor,currentColor)}
 
@@ -303,9 +300,6 @@ noscript .cap{padding:0 24px 20px}
 .help p{font-size:16px}
 .help .btn{width:100%;margin-top:20px}
 .split .help .cap{text-align:center;font-size:14px}
-.support{position:fixed;right:20px;bottom:20px;z-index:4;display:flex;align-items:center;gap:9px;min-height:52px;padding:0 20px 0 16px;border-radius:26px;background:#fff;color:var(--k-ink);font-weight:600;text-decoration:none;box-shadow:0 0 0 1px rgba(18,18,18,.1),0 12px 30px -10px rgba(0,0,0,.6)}
-.support:hover{background:var(--k-butter);color:var(--k-ink)}
-.legal{padding-bottom:96px}
 
 /* Google Business Profile */
 #google h2{font-size:24px;letter-spacing:-.015em}
@@ -396,8 +390,6 @@ noscript .cap{padding:0 24px 20px}
   .every{gap:8px}
   .every a{min-height:44px;padding:0 14px;font-size:15px}
   .help{max-width:none}
-  .support{right:12px;bottom:12px;width:52px;padding:0;justify-content:center}
-  .support span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:20px}
   #pick{margin:0 -8px;padding:3px 56px 3px 8px}
   .opened article{display:flex;margin:12px;flex-direction:column;min-height:500px}
@@ -459,6 +451,5 @@ noscript .cap{padding:0 24px 20px}
   .grid{forced-color-adjust:none}
 }
 @media print{
-  .support{display:none}
   body,main *{background:none!important;color:#121212!important}
 }

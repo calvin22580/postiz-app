@@ -215,7 +215,7 @@ function head({ title, description, path, type = 'article' }) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
 ${shareImage(path)}
-<meta name="theme-color" content="${reviewed ? '#6B3BFF' : '#FFFFFF'}">
+<meta name="theme-color" content="${reviewed ? '#6B3BFF' : '#121212'}">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${styles.map(name => `<link rel="stylesheet" href="/${name}.css">`).join('\n')}${prompt}${scripts.map(name => `\n<script defer src="/${name}.js"></script>`).join('')}`;
@@ -361,7 +361,11 @@ const siteClosing = (slug, drawn = true) => `<section class="closing">
     </div>
   </section>`;
 
-const renderFooter = (legalFrame = false) => `<footer>
+const stroke = (paths, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
+
+const renderFooter = (legalFrame = false) => `${legalFrame ? '' : `<aside aria-label="Support"><a class="support" href="mailto:${COMPANY.email}">${BUBBLE}<span>Email support</span></a></aside>
+`}<footer>
   <div class="wrap">
     <div class="foot">
       <div>
@@ -505,9 +509,7 @@ const showcaseCards = () => {
     </div>`;
 };
 
-const stroke = (paths, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const HEART = stroke('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/>');
-const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
 const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
 const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/>');
 
@@ -1110,7 +1112,6 @@ function template(file, path) {
     .replace('<!-- industries -->', industryCards)
     .replace('<!-- every industry -->', everyIndustry)
     .replace('<!-- guides -->', trades.length + 1)
-    .replace('<!-- bubble -->', () => BUBBLE)
     .replace('<!-- closing -->', () => siteClosing())
     .replace('<!-- footer -->', () => footer);
 }
