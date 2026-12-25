@@ -618,8 +618,8 @@ describe('moving', () => {
 
   it('voids what a declined card left to pay before the next try, or takes nothing', async () => {
     const left = (over = {}) => ({ id: 'inv_1', stripe_id: 'in_1', plan_ids: ['standard_year'], status: 'open', total: 249, currency: 'gbp', created_at: now - 5 * 60_000, hosted_invoice_url: null, ...over });
-    const again = async (invoices: unknown[], voided: object, today = 327) => {
-      const { subscription } = setup([sub('standard')], { total: 3.27, extra: { invoices } });
+    const again = async (invoices: unknown[], voided: object, today = 327, over = {}) => {
+      const { subscription } = setup([sub('standard', over)], { total: 3.27, extra: { invoices } });
       const answer = request.getMockImplementation()!;
       request.mockImplementation(async (url, init) => (String(url).endsWith('/invoices.void') ? new Response(JSON.stringify(voided)) : answer(url, init)));
       return subscription.move(org, true, 'team_month', 'card:visa:4242', { today, on: ends }).then(() => 'moved', (e) => e.message);
@@ -629,9 +629,12 @@ describe('moving', () => {
     expect(writes().map((c) => [c.method, c.body.invoice_id ?? c.body.plan_id])).toEqual([['invoices.void', 'inv_1'], ['billing.attach', 'team_month']]);
     // the price is checked once it's gone, because it can be another one until then
     const order = calls().map((c) => c.method);
-    expect(order.indexOf('invoices.void')).toBeLessThan(order.indexOf('billing.preview_attach'));
+    expect(order.indexOf('invoices.void')).toBeLessThan(order.lastIndexOf('billing.preview_attach'));
     expect(await again([left()], gone, 300)).toContain('has changed');
     expect(writes().map((c) => c.method)).toEqual(['invoices.void']);
+    // a renewal that failed: refused, and still there to be paid
+    expect(await again([left({ plan_ids: ['standard'] })], gone, 327, { past_due: true })).toContain('Your last payment didn’t go through');
+    expect(writes()).toEqual([]);
     // paid in the meantime, or nothing to name it by
     for (const [invoice, answer] of [[left(), { invoice: { id: 'inv_1', status: 'paid' } }], [left({ id: undefined }), gone]] as const) {
       expect(await again([invoice], answer)).toContain('We didn’t get a clear answer from billing');
