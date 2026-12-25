@@ -94,7 +94,7 @@ const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 // every page says accounts are by invitation, and the price, the trial and the
 // comparison guides stay out. At step D8 of ours/docs/go-live.md, change LIVE
 // to 'open' and build. The specs build both.
-const LIVE = 'invitation';
+const LIVE = 'open';
 // OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
 // bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
 // shows once sign-up is open.
