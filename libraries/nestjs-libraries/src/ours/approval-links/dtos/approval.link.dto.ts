@@ -47,9 +47,20 @@ export class ApprovalLinkDto {
   organizationId: string;
 }
 
-// The exact posts the owner chose, as they saw them. Also sent on its own, to
-// share posts again that changed since.
-export class SharePostsDto extends ApprovalLinkDto {
+// Posts that changed since they were shared, as the owner has now seen them.
+// Where each one goes was settled when the link was made.
+export class ShareAgainDto extends ApprovalLinkDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => SeenCaptionDto)
+  posts: SeenCaptionDto[];
+}
+
+export class CreateApprovalLinkDto extends ApprovalLinkDto {
+  // the exact posts the owner chose, as they saw them
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(100)
@@ -57,9 +68,7 @@ export class SharePostsDto extends ApprovalLinkDto {
   @ValidateNested({ each: true })
   @Type(() => SharedPostDto)
   posts: SharedPostDto[];
-}
 
-export class CreateApprovalLinkDto extends SharePostsDto {
   // who it is for, as the owner knows them
   @Transform(trimmed)
   @IsString({ message: WHO })

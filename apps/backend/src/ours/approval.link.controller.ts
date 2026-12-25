@@ -9,7 +9,7 @@ import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permis
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { ApprovalLinkService } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.service';
 import {
-  ApprovalLinkDto, ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, SharedPictureDto, SharePostsDto,
+  ApprovalLinkDto, ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, ShareAgainDto, SharedPictureDto,
 } from '@gitroom/nestjs-libraries/ours/approval-links/dtos/approval.link.dto';
 
 // The signed-in user's role in this organisation is users[0], as in
@@ -24,8 +24,8 @@ export class ApprovalLinksController {
   constructor(private _approvalLinkService: ApprovalLinkService) {}
 
   @Get('/')
-  getLinks(@GetOrgFromRequest() org: Organization) {
-    return this._approvalLinkService.overview(org.id, canManage(org));
+  getLinks(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User) {
+    return this._approvalLinkService.overview(org.id, canManage(org), user.id);
   }
 
   @Post('/')
@@ -34,13 +34,17 @@ export class ApprovalLinksController {
   }
 
   @Post('/:id/share')
-  shareAgain(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: SharePostsDto) {
-    return this._approvalLinkService.shareAgain(org.id, canManage(org), id, body);
+  shareAgain(
+    @GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Param('id') id: string, @Body() body: ShareAgainDto
+  ) {
+    return this._approvalLinkService.shareAgain(org.id, canManage(org), user.id, id, body);
   }
 
   @Post('/:id/stop')
-  stop(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ApprovalLinkDto) {
-    return this._approvalLinkService.stop(org.id, canManage(org), id, body.organizationId);
+  stop(
+    @GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Param('id') id: string, @Body() body: ApprovalLinkDto
+  ) {
+    return this._approvalLinkService.stop(org.id, canManage(org), user.id, id, body.organizationId);
   }
 }
 

@@ -1099,7 +1099,7 @@ const WeekList: FC<{
         typed={typed}
         saving={saving}
       />
-      {approvalLinks && hasDrafts && (!manualOnly || madeLink) && (
+      {approvalLinks && hasDrafts && (
         <ShareForApproval
           week={week}
           destinationFor={destinationFor}

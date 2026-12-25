@@ -3128,7 +3128,7 @@ model OursApprovalLinkPost {
   // the post and its photo as the owner last shared them. Changed since, it
   // can't be approved by the link until the owner shares it again.
   sharedVersion  String
-  sharedPhoto    Int?
+  sharedPhoto    String?
   answer         OursApprovalAnswer?
   // the name they typed, what they asked for, and the version they saw
   answeredBy     String?

@@ -118,7 +118,7 @@ describe('making a link', () => {
     expect(stored).not.toContain(made.token);
     expect(stored).not.toContain(made.code);
     expect(stored).not.toContain(made.code.replace('-', ''));
-    expect(JSON.stringify(await t.service.overview(ORG, true))).not.toMatch(/hash/i);
+    expect(JSON.stringify(await t.service.overview(ORG, true, 'user-1'))).not.toMatch(/hash/i);
     expect(t.captions.approve).not.toHaveBeenCalled();
   });
 
@@ -132,8 +132,8 @@ describe('making a link', () => {
     const body = { organizationId: ORG, name: 'Sam', posts: seen(t.week, 'a') } as any;
     expect(await status(t.service.create(ORG, false, 'u', body))).toBe(403);
     expect(await status(t.service.create('org-2', true, 'u', body))).toBe(409);
-    expect(await status(t.service.stop(ORG, false, 'x', ORG))).toBe(403);
-    expect(await t.service.overview(ORG, false)).toEqual({ organizationId: ORG, on: false, links: [] });
+    expect(await status(t.service.stop(ORG, false, 'user-1', 'x', ORG))).toBe(403);
+    expect(await t.service.overview(ORG, false, 'user-1')).toEqual({ organizationId: ORG, on: false, links: [] });
   });
 
   it('refuses posts that changed, are not waiting, or have nowhere to go', async () => {
@@ -155,7 +155,7 @@ describe('making a link', () => {
   it('stops at a few links at a time', async () => {
     for (let i = 0; i < MAX_LINKS; i++) await make('a');
     expect(await status(make('a'))).toBe(400);
-    await t.service.stop(ORG, true, t.links[0].id, ORG);
+    await t.service.stop(ORG, true, 'user-1', t.links[0].id, ORG);
     expect(await status(make('a'))).toBe(200);
     // last week's links don't count: they show nothing any more
     t.week.id = 'week-2';
@@ -188,7 +188,7 @@ describe('getting in', () => {
     expect(t.links[0].wrongCodes).toBe(0);
     for (let i = 0; i < MAX_WRONG_CODES; i++) expect(await status(t.service.enter(token, '2222-2222'))).toBe(403);
     expect(await status(t.service.enter(token, code))).toBe(404);
-    expect((await t.service.overview(ORG, true)).links[0].state).toBe('locked');
+    expect((await t.service.overview(ORG, true, 'user-1')).links[0].state).toBe('locked');
   });
 
   it('gives the same answer for a link that never was, ran out, was switched off, or whose maker has left', async () => {
@@ -202,7 +202,7 @@ describe('getting in', () => {
     link.expiresAt = soon(-1);
     expect(await message(token)).toBe(never);
     link.expiresAt = soon(1);
-    await t.service.stop(ORG, true, link.id, ORG);
+    await t.service.stop(ORG, true, 'user-1', link.id, ORG);
     expect(await message(token)).toBe(never);
     expect(await message(['x'])).toBe(never);
   });
@@ -275,6 +275,8 @@ describe('looking', () => {
     const { posts } = await t.service.view(link, 'x');
     expect(posts.map((p) => p.state)).toEqual(['approved', 'closed', 'closed']);
     expect(posts[0].text).toBe('New words');
+    // pulled back: what the owner writes now is their own again
+    expect(posts.slice(1).map((p) => [p.text, p.picture])).toEqual([[null, false], [null, false]]);
     t.week.captions[0].calendar = { ...calendar, state: 'PUBLISHED' };
     t.week.captions[1].calendar = { ...calendar, state: 'ERROR' };
     const later = (await t.service.view(link, 'x')).posts;
@@ -322,14 +324,16 @@ describe('approving', () => {
       expect(await status(t.service.askForChange(link, 'x', { id: 'a', name: 'Sam', version, note: 'No' }))).toBe(409);
     }
     expect(t.captions.approve).not.toHaveBeenCalled();
-    const changed = async () => (await t.service.overview(ORG, true)).links[0].posts.map((p) => p.changed);
+    const changed = async () => (await t.service.overview(ORG, true, 'user-1')).links[0].posts.map((p) => p.changed);
     expect(await changed()).toEqual([true, false]);
 
     // only an owner or admin, only what is on their screen now, only this link's posts
-    const again = (over: object, canManage = true, org = ORG) =>
-      status(t.service.shareAgain(ORG, canManage, id, { organizationId: org, posts: [{ ...seen(t.week, 'a')[0], ...over }] } as any));
+    const again = (over: object, canManage = true, org = ORG, who = 'user-1') =>
+      status(t.service.shareAgain(ORG, canManage, who, id, { organizationId: org, posts: [{ ...seen(t.week, 'a')[0], ...over }] } as any));
     expect(await again({}, false)).toBe(403);
     expect(await again({}, true, 'org-2')).toBe(409);
+    // another admin's word would outlast them: the link follows its maker
+    expect(await again({}, true, ORG, 'user-2')).toBe(403);
     expect(await again({ version: SEEN })).toBe(409);
     expect(await again(seen(t.week, 'c')[0])).toBe(409);
     expect(await changed()).toEqual([true, false]);
@@ -338,20 +342,51 @@ describe('approving', () => {
     expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }))).toBe(409);
     expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: newer }))).toBe(200);
 
-    await t.service.stop(ORG, true, id, ORG);
-    expect(await status(t.service.shareAgain(ORG, true, id, { organizationId: ORG, posts: seen(t.week, 'b') } as any))).toBe(400);
+    await t.service.stop(ORG, true, 'user-1', id, ORG);
+    expect(await status(t.service.shareAgain(ORG, true, 'user-1', id, { organizationId: ORG, posts: seen(t.week, 'b') } as any))).toBe(400);
+  });
+
+  it('never moves a post to another channel when it’s shared again', async () => {
+    const practice = { ...CHANNEL, id: 'ch-2', name: 'Practice', identifier: 'sandbox', platform: null };
+    t.captions.getChannels.mockResolvedValue({ sandboxEnabled: true, realEnabled: true, channels: [CHANNEL, practice] } as any);
+    const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts: [{ ...seen(t.week, 'a')[0], integrationId: 'ch-2' }] } as any);
+    const { link } = await t.service.enter(made.url.split('#')[1], made.code);
+    const version = '2026-12-24T10:00:00.000Z~1~2';
+    t.week.captions[0].version = version;
+    const post = async () => (await t.service.overview(ORG, true, 'user-1')).links[0].posts[0];
+    expect(await post()).toMatchObject({ place: 'Practice', real: false, changed: true, pictureOnly: false });
+    // the screen has gone back to the real page since
+    await t.service.shareAgain(ORG, true, 'user-1', link.id, { organizationId: ORG, posts: seen(t.week, 'a') } as any);
+    expect(await post()).toMatchObject({ place: 'Practice', real: false, changed: false });
+    await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version });
+    expect(t.captions.approve.mock.calls[0].slice(0, 3)).toEqual([ORG, 'a', 'ch-2']);
+  });
+
+  it('approves nothing once the link is switched off, or its maker has left, while a yes is on its way', async () => {
+    const { link } = await make('a');
+    const yes = () => status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN }));
+    t.member.role = null;
+    expect(await yes()).toBe(404);
+    t.member.role = 'ADMIN';
+    await t.service.stop(ORG, true, 'user-1', link.id, ORG);
+    expect(await yes()).toBe(404);
+    expect(t.captions.approve).not.toHaveBeenCalled();
   });
 
   it('counts another photo as a change', async () => {
-    t.week.captions[0].graphic.photo = { version: 1 };
-    const posts = [{ ...seen(t.week, 'a')[0], photoVersion: 1 }];
+    // real ones are times in milliseconds: too big for a database Int
+    const [first, second] = [1798156800123, 1798156800456];
+    t.week.captions[0].graphic.photo = { version: first };
+    const posts = [{ ...seen(t.week, 'a')[0], photoVersion: first }];
     const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
     const { link } = await t.service.enter(made.url.split('#')[1], made.code);
-    t.week.captions[0].graphic.photo = { version: 2 };
+    expect(t.posts[0].sharedPhoto).toBe(String(first));
+    t.week.captions[0].graphic.photo = { version: second };
     expect((await t.service.view(link, 'x')).posts[0].state).toBe('changed');
-    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: 2 }))).toBe(409);
-    t.week.captions[0].graphic.photo = { version: 1 };
-    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: 1 }))).toBe(200);
+    expect((await t.service.overview(ORG, true, 'user-1')).links[0].posts[0]).toMatchObject({ changed: true, pictureOnly: true });
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: second }))).toBe(409);
+    t.week.captions[0].graphic.photo = { version: first };
+    expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: first }))).toBe(200);
   });
 
   it('never approves a post that isn’t on the link', async () => {
@@ -428,7 +463,7 @@ describe('asking for a change', () => {
     const version = t.week.captions[0].version;
     await t.service.askForChange(link, 'x', { id: 'a', name: 'Sam', version, note: 'Say 10am, not 9am' });
     expect(t.captions.approve).not.toHaveBeenCalled();
-    const answer = async () => (await t.service.overview(ORG, true)).links[0].posts[0].answer;
+    const answer = async () => (await t.service.overview(ORG, true, 'user-1')).links[0].posts[0].answer;
     expect(await answer()).toMatchObject({ kind: 'CHANGE', by: 'Sam', note: 'Say 10am, not 9am', changedSince: false });
     // the note itself isn't in the notification, which makes links of addresses
     expect(t.told.mock.calls[0][2]).not.toContain('10am');

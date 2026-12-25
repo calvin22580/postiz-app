@@ -17,6 +17,19 @@ export interface ApprovalAnswer {
   changedSince: boolean;
 }
 
+export interface LinkPost {
+  id: string;
+  // the channel it goes to, settled when the link was made. null: not
+  // connected any more. real: a yes publishes it
+  place: string | null;
+  real: boolean;
+  // it was changed since the owner shared it, so it can't be approved by
+  // this link until they share it again. pictureOnly: the words are the same
+  changed: boolean;
+  pictureOnly: boolean;
+  answer: ApprovalAnswer | null;
+}
+
 export interface ApprovalLink {
   id: string;
   name: string;
@@ -25,9 +38,9 @@ export interface ApprovalLink {
   openedAt: string | null;
   // stopped: switched off. locked: too many wrong codes. ended: out of time.
   state: 'working' | 'stopped' | 'locked' | 'ended';
-  // changed: it was changed since the owner shared it, so it can't be
-  // approved by this link until they share it again
-  posts: { id: string; changed: boolean; answer: ApprovalAnswer | null }[];
+  // this person made it: only they can share a new version on it
+  mine: boolean;
+  posts: LinkPost[];
 }
 
 export interface ApprovalLinks {

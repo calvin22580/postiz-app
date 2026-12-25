@@ -10,7 +10,7 @@ import type { Caption, CaptionWeek } from '@gitroom/frontend/ours/captions/capti
 import {
   Destination, PLATFORMS, PrimarySmallButton, SecondaryButton,
 } from '@gitroom/frontend/ours/captions/caption.card';
-import { type ApprovalLink, useApprovalLinks } from '@gitroom/frontend/ours/approval-links/approval.links.hooks';
+import { type ApprovalLink, type LinkPost, useApprovalLinks } from '@gitroom/frontend/ours/approval-links/approval.links.hooks';
 
 const NAME_MAX = 60;
 const ENDED = { stopped: 'Switched off', locked: 'Stopped after too many wrong codes', ended: 'Finished' };
@@ -21,16 +21,17 @@ interface Ready {
   to: Destination;
 }
 const placeOf = (to: Destination) => [to.channelName, to.choiceName].filter(Boolean).join(', ');
-// a tick is for the post as it is on the screen: a change takes it off
-const tickOf = ({ id, version }: Caption) => `${id} ${version}`;
-const asSeen = ({ caption, to }: Ready) => ({
+const asSeen = (caption: Caption) => ({
   id: caption.id,
   version: caption.version,
   photoVersion: caption.graphic.photo?.version ?? null,
-  integrationId: to.channelId,
-  choice: to.choice,
-  choiceName: to.choiceName,
 });
+// a tick is for the post as it is on the screen, going where it says there: a
+// change to either takes it off
+const versionTick = (caption: Caption) => Object.values(asSeen(caption)).join(' ');
+const readyTick = ({ caption, to }: Ready) => [versionTick(caption), to.channelId, to.choice].join(' ');
+const toggled = (ticks: string[], tick: string) =>
+  ticks.includes(tick) ? ticks.filter((t) => t !== tick) : [...ticks, tick];
 
 // Shown this once: the server keeps neither.
 export interface MadeLink {
@@ -73,27 +74,74 @@ const CopyLine: FC<{ label: string; value: string; testId: string }> = ({ label,
   );
 };
 
-// Which post it is: its day, platform, where it goes, and how it starts
-const PostLine: FC<{ caption: Caption; to: Destination }> = ({ caption, to }) => (
-  <span className="flex min-w-0 flex-col">
-    <span className="font-[600]">
-      {newDayjs(caption.scheduledFor).format('dddd DD/MM [at] HH:mm')}, {PLATFORMS[caption.platform].label}, to {placeOf(to)}
+const headingOf = (caption: Caption, place: string | null) =>
+  `${newDayjs(caption.scheduledFor).format('dddd DD/MM [at] HH:mm')}, ${PLATFORMS[caption.platform].label}, ${
+    place ? `to ${place}` : 'on a channel that isn’t connected any more'
+  }`;
+
+// A post to tick: its day, platform, where it goes, and all of its words
+const PostTick: FC<{ caption: Caption; place: string | null; note?: string; checked: boolean; onChange: () => void; testId: string }> = ({
+  caption, place, note, checked, onChange, testId,
+}) => (
+  <label className="flex cursor-pointer items-start gap-[10px] text-[14px] leading-[1.5]" data-testid={testId}>
+    <input type="checkbox" checked={checked} onChange={onChange} className="mt-[3px] h-[18px] w-[18px] shrink-0" />
+    <span className="flex min-w-0 flex-col">
+      <span className="font-[600]">{headingOf(caption, place)}</span>
+      <span className="whitespace-pre-wrap text-textItemBlur [overflow-wrap:anywhere]">{caption.text}</span>
+      {note && <span>{note}</span>}
     </span>
-    <span className="line-clamp-2 text-textItemBlur [overflow-wrap:anywhere]">{caption.text}</span>
-  </span>
+  </label>
 );
+
+// What the owner agrees to by sharing these posts: the same words whether a
+// link is new or a changed post is shared again.
+const WhatAYesDoes: FC<{ posts: { place: string | null; real: boolean }[] }> = ({ posts }) => {
+  const real = Array.from(new Set(posts.flatMap((post) => (post.real && post.place ? [post.place] : []))));
+  const tests = posts.some((post) => !post.real);
+  return (
+    <div className="flex flex-col gap-[6px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[14px] leading-[1.6]" data-testid="share-summary">
+      <p>
+        {real.length
+          ? `When they approve a post, it’s published on ${listOf(real)} at its planned time, without asking you again.${
+              tests ? ' Posts to a test channel are never published.' : ''
+            }`
+          : 'When they approve a post, it’s scheduled without asking you again. These go to a test channel, so nothing is published.'}
+      </p>
+      <p>
+        If a post changes before they approve it, they can’t approve it until you share the new version. Once it’s
+        approved, your team can still change it in Calendar, and it goes out as changed.
+      </p>
+    </div>
+  );
+};
+
+const statusOf = ({ answer, changed }: LinkPost, caption: Caption) =>
+  caption.status === 'APPROVED'
+    ? answer?.kind === 'APPROVED' && answer.by ? `Approved by ${answer.by}` : 'Approved'
+    : caption.status === 'REJECTED'
+    ? 'Rejected'
+    : changed
+    ? 'Changed since you shared it'
+    : answer?.kind === 'CHANGE' && !answer.changedSince
+    ? 'Asked for a change'
+    : 'Waiting';
 
 const LinkRow: FC<{
   link: ApprovalLink;
   captions: Map<string, Caption>;
   stopping: boolean;
   onStop: () => void;
-  // posts changed since they were shared, as they are on this screen now
-  changed: Ready[];
   sharing: boolean;
   disabled: boolean;
-  onShareAgain: () => void;
-}> = ({ link, captions, stopping, onStop, changed, sharing, disabled, onShareAgain }) => {
+  onShareAgain: (posts: Caption[]) => void;
+}> = ({ link, captions, stopping, onStop, sharing, disabled, onShareAgain }) => {
+  const [ticks, setTicks] = useState<string[]>([]);
+  const posts = link.posts.flatMap((post) => {
+    const caption = captions.get(post.id);
+    return caption ? [{ ...post, caption }] : [];
+  });
+  const changed = link.state === 'working' ? posts.filter((post) => post.changed) : [];
+  const chosen = changed.filter(({ caption }) => ticks.includes(versionTick(caption)));
   const count = (kind: 'APPROVED' | 'CHANGE') => link.posts.filter((p) => p.answer?.kind === kind).length;
   const approved = count('APPROVED');
   const answers = [
@@ -119,19 +167,53 @@ const LinkRow: FC<{
           </SecondaryButton>
         )}
       </div>
-      {link.state === 'working' && changed.length > 0 && (
+      {posts.length > 0 && (
+        <details className="text-[14px] leading-[1.5]" data-testid="approval-link-posts">
+          <summary className="cursor-pointer">{posts.length === 1 ? 'The post on this link' : `The ${posts.length} posts on this link`}</summary>
+          <ul className="flex flex-col gap-[6px] pt-[8px]">
+            {posts.map((post) => (
+              <li key={post.id}>
+                {headingOf(post.caption, post.place)}. <span className="text-textItemBlur">{statusOf(post, post.caption)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {changed.length > 0 && (
         <div className="flex flex-col items-start gap-[10px] rounded-[8px] border border-newBorder p-[12px] text-[14px] leading-[1.5]" data-testid="approval-changed">
           <p>
             {changed.length === 1 ? 'This post has' : 'These posts have'} changed since you shared{' '}
             {changed.length === 1 ? 'it' : 'them'}, so {link.name} can’t approve {changed.length === 1 ? 'it' : 'them'} until
-            you share the new {changed.length === 1 ? 'version' : 'versions'}.
+            {link.mine ? 'you share' : 'the person who made this link shares'} the new{' '}
+            {changed.length === 1 ? 'version' : 'versions'}.
           </p>
-          <ul className="flex flex-col gap-[8px]">
-            {changed.map(({ caption, to }) => <li key={caption.id}><PostLine caption={caption} to={to} /></li>)}
-          </ul>
-          <SecondaryButton testId="approval-share-again" onClick={onShareAgain} disabled={disabled || sharing}>
-            {sharing ? 'Sharing…' : `Share the new ${changed.length === 1 ? 'version' : 'versions'}`}
-          </SecondaryButton>
+          {link.mine && (
+            <>
+              {changed.map(({ caption, place, pictureOnly }) => (
+                <PostTick
+                  key={caption.id}
+                  caption={caption}
+                  place={place}
+                  note={pictureOnly ? 'The words are the same. The picture has changed: look at it below first.' : undefined}
+                  checked={ticks.includes(versionTick(caption))}
+                  onChange={() => setTicks((all) => toggled(all, versionTick(caption)))}
+                  testId="share-again-post"
+                />
+              ))}
+              {chosen.length > 0 && <WhatAYesDoes posts={chosen} />}
+              <SecondaryButton
+                testId="approval-share-again"
+                onClick={() => onShareAgain(chosen.map(({ caption }) => caption))}
+                disabled={disabled || sharing || !chosen.length}
+              >
+                {sharing
+                  ? 'Sharing…'
+                  : chosen.length
+                  ? `Let them approve the new ${chosen.length === 1 ? 'version' : 'versions'}`
+                  : 'Choose at least one post'}
+              </SecondaryButton>
+            </>
+          )}
         </div>
       )}
       {link.posts.some((p) => p.answer?.kind === 'CHANGE') && (
@@ -190,7 +272,7 @@ export const ShareForApproval: FC<{
   }, [behind]);
 
   // an edit on this screen can leave a shared post behind its new version
-  const versions = week.captions.map(tickOf).join();
+  const versions = week.captions.map(versionTick).join();
   const shownVersions = useRef(versions);
   useEffect(() => {
     if (shownVersions.current === versions) return;
@@ -219,8 +301,7 @@ export const ShareForApproval: FC<{
       ? [{ caption, to }]
       : [];
   });
-  const chosen = ready.filter(({ caption }) => ticks.includes(tickOf(caption)));
-  const real = Array.from(new Set(chosen.filter(({ to }) => to.real).map(({ to }) => placeOf(to))));
+  const chosen = ready.filter((post) => ticks.includes(readyTick(post)));
   if (!ready.length && !links.length && !made) return null;
 
   const send = async (doing: string, path: string, body: object, failed: string) => {
@@ -255,7 +336,9 @@ export const ShareForApproval: FC<{
       '/ours/approval-links',
       {
         name: name.trim(),
-        posts: chosen.map(asSeen),
+        posts: chosen.map(({ caption, to }) => ({
+          ...asSeen(caption), integrationId: to.channelId, choice: to.choice, choiceName: to.choiceName,
+        })),
       },
       'We couldn’t make the link.'
     );
@@ -310,33 +393,25 @@ export const ShareForApproval: FC<{
             <div className="flex flex-wrap items-center justify-between gap-[10px]">
               <legend className="float-left text-[14px] font-[600]">Which posts can they approve?</legend>
               <button type="button" className="text-[14px] underline" data-testid="share-all"
-                onClick={() => setTicks(chosen.length === ready.length ? [] : ready.map(({ caption }) => tickOf(caption)))}>
+                onClick={() => setTicks(chosen.length === ready.length ? [] : ready.map(readyTick))}>
                 {chosen.length === ready.length ? 'Clear all' : `Choose all ${ready.length}`}
               </button>
             </div>
             {ready.map((post) => {
-              const tick = tickOf(post.caption);
+              const tick = readyTick(post);
               return (
-                <label key={post.caption.id} className="flex cursor-pointer items-start gap-[10px] text-[14px] leading-[1.5]" data-testid="share-post">
-                  <input
-                    type="checkbox"
-                    checked={ticks.includes(tick)}
-                    onChange={() => setTicks((all) => (all.includes(tick) ? all.filter((t) => t !== tick) : [...all, tick]))}
-                    className="mt-[3px] h-[18px] w-[18px] shrink-0"
-                  />
-                  <PostLine caption={post.caption} to={post.to} />
-                </label>
+                <PostTick
+                  key={post.caption.id}
+                  caption={post.caption}
+                  place={placeOf(post.to)}
+                  checked={ticks.includes(tick)}
+                  onChange={() => setTicks((all) => toggled(all, tick))}
+                  testId="share-post"
+                />
               );
             })}
           </fieldset>
-          {chosen.length > 0 && (
-            <p className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[14px] leading-[1.6]" data-testid="share-summary">
-              {real.length
-                ? `When they approve a post, it’s published on ${listOf(real)} at its planned time, without asking you again.`
-                : 'When they approve a post, it’s scheduled without asking you again. These go to a test channel, so nothing is published.'}{' '}
-              If a post changes after you share it, they can’t approve it until you share the new version.
-            </p>
-          )}
+          {chosen.length > 0 && <WhatAYesDoes posts={chosen.map(({ to }) => ({ place: placeOf(to), real: to.real }))} />}
           <div className="flex flex-wrap gap-[10px]">
             <button
               type="submit"
@@ -373,24 +448,20 @@ export const ShareForApproval: FC<{
 
       {links.length > 0 && (
         <ul className="flex flex-col gap-[14px]">
-          {links.map((link) => {
-            const changed = ready.filter(({ caption }) => link.posts.some((p) => p.id === caption.id && p.changed));
-            return (
-              <LinkRow
-                key={link.id}
-                link={link}
-                captions={captions}
-                stopping={busy === link.id}
-                changed={changed}
-                sharing={busy === `share ${link.id}`}
-                disabled={disabled || !!busy}
-                onShareAgain={() =>
-                  void send(`share ${link.id}`, `/ours/approval-links/${link.id}/share`, { posts: changed.map(asSeen) }, 'We couldn’t share the new version.')
-                }
-                onStop={() => void send(link.id, `/ours/approval-links/${link.id}/stop`, {}, 'We couldn’t switch the link off.')}
-              />
-            );
-          })}
+          {links.map((link) => (
+            <LinkRow
+              key={link.id}
+              link={link}
+              captions={captions}
+              stopping={busy === link.id}
+              sharing={busy === `share ${link.id}`}
+              disabled={disabled || !!busy}
+              onShareAgain={(posts) =>
+                void send(`share ${link.id}`, `/ours/approval-links/${link.id}/share`, { posts: posts.map(asSeen) }, 'We couldn’t share the new version.')
+              }
+              onStop={() => void send(link.id, `/ours/approval-links/${link.id}/stop`, {}, 'We couldn’t switch the link off.')}
+            />
+          ))}
         </ul>
       )}
     </section>

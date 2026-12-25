@@ -17,12 +17,12 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { labelText } from '@gitroom/helpers/ours/channel.label';
 import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { CaptionService, changedSinceSeen, textVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { CaptionService, changedSinceSeen, type SeenCaption, textVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import {
   approvalLinksOn, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, MAX_WRONG_CODES,
 } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import {
-  ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, SharedPostDto, SharePostsDto,
+  ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, ShareAgainDto,
 } from '@gitroom/nestjs-libraries/ours/approval-links/dtos/approval.link.dto';
 import { ApprovalLinkRepository, type SharedAs } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.repository';
 
@@ -31,6 +31,7 @@ dayjs.extend(timezone);
 
 type Week = NonNullable<Awaited<ReturnType<CaptionService['getWeek']>>['week']>;
 type Caption = Week['captions'][number];
+type Channels = Awaited<ReturnType<CaptionService['getChannels']>>['channels'];
 
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was changed. Reload this page first.';
@@ -58,9 +59,11 @@ const waiting = (caption: Caption, minLeadMs: number) =>
   new Date(caption.scheduledFor).getTime() > Date.now() + minLeadMs;
 
 const photoOf = (caption: Caption) => caption.graphic.photo?.version ?? null;
+// kept as text: a photo's version can be bigger than a database Int
+const keptPhoto = (version?: number | null) => (version == null ? null : String(version));
 // exactly as the owner shared it: its words, picture, channel and time
 const asShared = (caption: Caption, post: OursApprovalLinkPost) =>
-  caption.version === post.sharedVersion && photoOf(caption) === post.sharedPhoto;
+  caption.version === post.sharedVersion && keptPhoto(photoOf(caption)) === post.sharedPhoto;
 // the owner hasn't shared what it says now (approving a post ends this)
 const unshared = (caption: Caption, post: OursApprovalLinkPost) =>
   caption.status !== OursCaptionStatus.APPROVED && !asShared(caption, post);
@@ -88,12 +91,16 @@ export class ApprovalLinkService {
 
   // The owner's side, on the weekly posts screen: this week's links, and what
   // was said. canManage: an owner or admin, who may hand approving to someone.
-  async overview(orgId: string, canManage: boolean) {
+  async overview(orgId: string, canManage: boolean, userId: string) {
     const on = approvalLinksOn() && canManage;
     const { week } = on ? await this._captionService.getWeek(orgId) : { week: null };
     if (!week) return { organizationId: orgId, on, links: [] };
     const links = await this._repository.ofWeek(orgId, week.id);
-    const posts = await this._repository.postsOf(orgId, links.map((link) => link.id));
+    if (!links.length) return { organizationId: orgId, on, links: [] };
+    const [posts, { channels }] = await Promise.all([
+      this._repository.postsOf(orgId, links.map((link) => link.id)),
+      this._captionService.getChannels(orgId),
+    ]);
     const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
     return {
       organizationId: orgId,
@@ -105,14 +112,21 @@ export class ApprovalLinkService {
         expiresAt: link.expiresAt,
         openedAt: link.openedAt,
         state: stateOf(link),
+        // only whoever made it can share a new version on it
+        mine: link.userId === userId,
         posts: posts
           .filter((post) => post.linkId === link.id && captions.has(post.draftId))
           .map((post) => {
             const caption = captions.get(post.draftId)!;
+            const { channel, place } = this.placeOf(channels, caption, post);
             return {
               id: post.draftId,
+              place,
+              real: !!channel?.platform,
               // it waits for the owner to share it again
-              changed: waiting(caption, week.minLeadMs) && unshared(caption, post),
+              changed: !!channel && waiting(caption, week.minLeadMs) && unshared(caption, post),
+              // the same words, on a picture drawn or touched up since
+              pictureOnly: textVersion(caption.version) === textVersion(post.sharedVersion),
               answer: this.answerOf(post, caption),
             };
           }),
@@ -123,7 +137,25 @@ export class ApprovalLinkService {
   // The token and code are shown this once: only their hashes are kept.
   async create(orgId: string, canManage: boolean, userId: string, body: CreateApprovalLinkDto) {
     this.assertOwner(orgId, canManage, body.organizationId);
-    const { week, posts, lastAt } = await this.toShare(orgId, body.posts);
+    const [{ week, captions }, { channels }] = await Promise.all([
+      this.seenNow(orgId, body.posts),
+      this._captionService.getChannels(orgId),
+    ]);
+    const posts = body.posts.map((post, index): SharedAs => {
+      const { platform } = captions[index];
+      const channel = channels.find((c) => c.id === post.integrationId);
+      if (!channel || (channel.platform && channel.platform !== platform) || (channel.choose && !post.choice?.trim())) {
+        throw new BadRequestException(`Choose a channel for your ${platformLabel(platform)} posts first.`);
+      }
+      return {
+        draftId: post.id,
+        integrationId: channel.id,
+        choice: (channel.choose && post.choice?.trim()) || null,
+        choiceName: (channel.choose && post.choiceName?.trim()) || null,
+        sharedVersion: post.version,
+        sharedPhoto: keptPhoto(post.photoVersion),
+      };
+    });
     if ((await this._repository.countWorking(orgId, week.id)) >= MAX_LINKS) {
       throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
     }
@@ -138,7 +170,7 @@ export class ApprovalLinkService {
         name: body.name,
         tokenHash: hash(token),
         codeHash: codeHash(token, code),
-        expiresAt: lastAt,
+        expiresAt: new Date(Math.max(...captions.map((caption) => new Date(caption.scheduledFor).getTime()))),
       },
       posts
     );
@@ -148,28 +180,36 @@ export class ApprovalLinkService {
     return {
       url: `${process.env.FRONTEND_URL}/p/approve#${token}`,
       code: `${code.slice(0, CODE_LENGTH / 2)}-${code.slice(CODE_LENGTH / 2)}`,
-      ...(await this.overview(orgId, canManage)),
+      ...(await this.overview(orgId, canManage, userId)),
     };
   }
 
   // A post changed since it was shared, and the owner has looked at it again.
-  async shareAgain(orgId: string, canManage: boolean, id: string, body: SharePostsDto) {
+  // Only whoever made the link: it stops when they leave, and so does this.
+  async shareAgain(orgId: string, canManage: boolean, userId: string, id: string, body: ShareAgainDto) {
     this.assertOwner(orgId, canManage, body.organizationId);
-    const { week, posts } = await this.toShare(orgId, body.posts);
+    const { week } = await this.seenNow(orgId, body.posts);
     const link = (await this._repository.ofWeek(orgId, week.id)).find((made) => made.id === id);
     if (!link || stateOf(link) !== 'working') {
       throw new BadRequestException('This link has stopped working. Make a new one to share these posts.');
     }
+    if (link.userId !== userId) {
+      throw new ForbiddenException('Only the person who made this link can share a new version on it. You can make your own link.');
+    }
     const onLink = new Set((await this._repository.postsOf(orgId, [id])).map((post) => post.draftId));
-    if (posts.some((post) => !onLink.has(post.draftId))) throw changedSinceSeen(CHANGED_SINCE_SEEN);
-    await this._repository.shareAgain(orgId, id, posts);
-    return this.overview(orgId, canManage);
+    if (body.posts.some((post) => !onLink.has(post.id))) throw changedSinceSeen(CHANGED_SINCE_SEEN);
+    await this._repository.shareAgain(
+      orgId,
+      id,
+      body.posts.map((post) => ({ draftId: post.id, sharedVersion: post.version, sharedPhoto: keptPhoto(post.photoVersion) }))
+    );
+    return this.overview(orgId, canManage, userId);
   }
 
-  async stop(orgId: string, canManage: boolean, id: string, shownOrgId: string) {
+  async stop(orgId: string, canManage: boolean, userId: string, id: string, shownOrgId: string) {
     this.assertOwner(orgId, canManage, shownOrgId);
     await this._repository.stop(orgId, id);
-    return this.overview(orgId, canManage);
+    return this.overview(orgId, canManage, userId);
   }
 
   // The visitor's side. Which link this is, and the business as the person
@@ -203,11 +243,7 @@ export class ApprovalLinkService {
       timezone: week?.timezone ?? null,
       posts: shared.map(({ caption, post }) => {
         const { calendar } = caption;
-        // once approved, wherever it went: the owner can approve it in the
-        // app too, on another channel than the link's
-        const channelId = (caption.status === OursCaptionStatus.APPROVED && caption.channelId) || post.integrationId;
-        const channel = channels.find((c) => c.id === channelId);
-        const choiceName = channelId === post.integrationId && post.choiceName;
+        const { channel, place } = this.placeOf(channels, caption, post);
         // approved, then deleted, put back to a draft or failed in the calendar
         const pulled = !!calendar && (calendar.deleted || calendar.state === 'DRAFT' || calendar.state === 'ERROR');
         const state =
@@ -216,12 +252,13 @@ export class ApprovalLinkService {
             : !waiting(caption, week!.minLeadMs) || !channel
             ? ('closed' as const)
             : asShared(caption, post) ? ('waiting' as const) : ('changed' as const);
-        const hidden = unshared(caption, post);
+        // what the owner writes once it's pulled back is theirs again too
+        const hidden = pulled || unshared(caption, post);
         return {
           id: caption.id,
           version: caption.version,
           platform: platformLabel(caption.platform),
-          channel: channel ? [labelText(channel.name, channel.suffix), choiceName].filter(Boolean).join(', ') : null,
+          channel: place,
           // a Sandbox channel: nothing is published
           test: calendar?.sandbox ?? (channel ? !channel.platform : false),
           sent: calendar?.state === 'PUBLISHED',
@@ -250,7 +287,14 @@ export class ApprovalLinkService {
     const { caption, post, week } = await this.sharedPost(link, body.id);
     // The version the owner shared, the one this person saw and (checked again
     // as it is approved) the post as it is now are all the same one.
-    if (body.version !== post.sharedVersion || (body.photoVersion ?? null) !== post.sharedPhoto) throw changedSinceSeen(CHANGED);
+    if (body.version !== post.sharedVersion || keptPhoto(body.photoVersion) !== post.sharedPhoto) throw changedSinceSeen(CHANGED);
+    // switched off, or its maker has left, since this request came in
+    if (
+      !(await this._repository.byToken(link.tokenHash)) ||
+      !(await this._repository.maker(link.organizationId, link.userId))
+    ) {
+      throw new NotFoundException(ENDED);
+    }
     const wasWaiting = caption.status === OursCaptionStatus.PENDING_APPROVAL;
     try {
       await this._captionService.approve(
@@ -311,39 +355,34 @@ export class ApprovalLinkService {
     if (!canManage) throw new ForbiddenException('Only the owner or an admin can share posts for approval.');
   }
 
-  // The posts the owner chose, exactly as they saw them on the screen.
-  private async toShare(orgId: string, seen: SharedPostDto[]) {
-    const [{ week }, { channels }] = await Promise.all([
-      this._captionService.getWeek(orgId),
-      this._captionService.getChannels(orgId),
-    ]);
+  // The posts the owner chose, exactly as they are on their screen, and only
+  // ones they could approve themselves now.
+  private async seenNow(orgId: string, seen: SeenCaption[]) {
+    const { week } = await this._captionService.getWeek(orgId);
     if (!week || new Set(seen.map((post) => post.id)).size !== seen.length) throw changedSinceSeen(CHANGED_SINCE_SEEN);
-    const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
-    const times: number[] = [];
-    const posts = seen.map((post): SharedAs => {
-      const caption = captions.get(post.id);
-      // only what the owner has just looked at, and could approve themselves
+    const captions = seen.map((post) => {
+      const caption = week.captions.find((c) => c.id === post.id);
       if (
         !caption || !waiting(caption, week.minLeadMs) || caption.version !== post.version ||
         photoOf(caption) !== (post.photoVersion ?? null)
       ) {
         throw changedSinceSeen(CHANGED_SINCE_SEEN);
       }
-      const channel = channels.find((c) => c.id === post.integrationId);
-      if (!channel || (channel.platform && channel.platform !== caption.platform) || (channel.choose && !post.choice?.trim())) {
-        throw new BadRequestException(`Choose a channel for your ${platformLabel(caption.platform)} posts first.`);
-      }
-      times.push(new Date(caption.scheduledFor).getTime());
-      return {
-        draftId: post.id,
-        integrationId: channel.id,
-        choice: (channel.choose && post.choice?.trim()) || null,
-        choiceName: (channel.choose && post.choiceName?.trim()) || null,
-        sharedVersion: post.version,
-        sharedPhoto: post.photoVersion ?? null,
-      };
+      return caption;
     });
-    return { week, posts, lastAt: new Date(Math.max(...times)) };
+    return { week, captions };
+  }
+
+  // Where a post on a link goes. Once approved, wherever it went: the owner
+  // can approve it in the app too, on another channel than the link's.
+  private placeOf(channels: Channels, caption: Caption, post: OursApprovalLinkPost) {
+    const channelId = (caption.status === OursCaptionStatus.APPROVED && caption.channelId) || post.integrationId;
+    const channel = channels.find((c) => c.id === channelId);
+    const choiceName = channelId === post.integrationId && post.choiceName;
+    return {
+      channel,
+      place: channel ? [labelText(channel.name, channel.suffix), choiceName].filter(Boolean).join(', ') : null,
+    };
   }
 
   // The link's posts that the weekly screen still has. A week written since

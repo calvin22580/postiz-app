@@ -10,6 +10,7 @@ import { enabledMember } from '@gitroom/nestjs-libraries/ours/connector/connecto
 // Never the hashes: these rows are shown to the owner.
 const SHOWN = {
   id: true,
+  userId: true,
   weekId: true,
   name: true,
   wrongCodes: true,
@@ -32,7 +33,7 @@ export type SharedAs = {
   choice: string | null;
   choiceName: string | null;
   sharedVersion: string;
-  sharedPhoto: number | null;
+  sharedPhoto: string | null;
 };
 
 @Injectable()
@@ -82,10 +83,14 @@ export class ApprovalLinkRepository {
     });
   }
 
-  async shareAgain(orgId: string, linkId: string, posts: SharedAs[]) {
+  // The new version only: a post never moves to another channel this way.
+  async shareAgain(orgId: string, linkId: string, posts: Pick<SharedAs, 'draftId' | 'sharedVersion' | 'sharedPhoto'>[]) {
     await this._transaction.model.$transaction(
-      posts.map(({ draftId, ...data }) =>
-        this._posts.model.oursApprovalLinkPost.updateMany({ where: { organizationId: orgId, linkId, draftId }, data })
+      posts.map(({ draftId, sharedVersion, sharedPhoto }) =>
+        this._posts.model.oursApprovalLinkPost.updateMany({
+          where: { organizationId: orgId, linkId, draftId },
+          data: { sharedVersion, sharedPhoto },
+        })
       )
     );
   }
