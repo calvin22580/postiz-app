@@ -28,7 +28,7 @@ import {
   hasEnoughToWrite,
   toneFromProfile,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { changedSinceSeen, namedChannel } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { changedSinceSeen, MIN_LEAD_MS, namedChannel } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import {
@@ -92,14 +92,16 @@ export const blogPostsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BL
 // B2: approved posts can go to a connected website
 export const blogToSiteOn = (env: NodeJS.ProcessEnv = process.env) =>
   blogPostsOn(env) && env.OURS_BLOG_TO_SITE === 'true';
-// Leave the scheduler a little time to pick a post up (as for captions).
-const MIN_LEAD_MS = 5 * 60 * 1000;
 
 const CHANGED_SINCE_SEEN =
   'This post changed after you opened this page, so it wasn’t approved. Check the latest version before approving it.';
 const CHANGED_WHILE_EDITING =
   'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Copy anything you want to keep, then cancel to see the latest version.';
+const APPROVED_ELSEWHERE =
+  'This post was approved in another tab or window. Reload this page to see where it is.';
 const ALREADY_SENT = 'This post is already in your calendar. Reload this page to see where it is.';
+
+type SitePosts = Map<string, StoredSitePost & { channel: string; tried: boolean }>;
 
 // where and when the owner chose to send a post
 export interface BlogSend {
@@ -111,7 +113,12 @@ export interface BlogSend {
 
 // Spacing and markup don't count: the calendar's editor lays a post out in its
 // own way as soon as it is opened and saved.
-const sameText = (a: string, b: string) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+const sameWording = (a: string, b: string) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '');
+
+// The publisher turns an escaped "<" back into a real one (upstream's
+// stripHtmlValidation), so words such as "<b>" would reach the website as
+// code: not what the owner saw, and never something to publish unseen.
+const readsAsCode = (text: string) => /<[a-z/!?]/i.test(text);
 
 export const blogWriterName = (): BlogWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -393,10 +400,26 @@ export class BlogPostService {
   }
 
   // The calendar posts of these blog posts, by calendar post id.
-  private async sitePosts(orgId: string, posts: StoredBlogPost[]) {
+  // tried: the website was asked to take it, so it may be there.
+  private async sitePosts(orgId: string, posts: StoredBlogPost[]): Promise<SitePosts> {
     const ids = posts.map((p) => p.sitePostId).filter((id): id is string => !!id);
-    const rows = ids.length ? await this._blogPostRepository.sitePosts(orgId, ids) : [];
-    return new Map(rows.map((r) => [r.id, r]));
+    if (!ids.length) return new Map();
+    const [rows, sent, list] = await Promise.all([
+      this._blogPostRepository.sitePosts(orgId, ids),
+      this._blogPostRepository.sentSitePosts(orgId, ids),
+      this._integrationService.getIntegrationsList(orgId),
+    ]);
+    const suffixes = channelSuffixes(list.map(namedChannel));
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          ...r,
+          channel: labelText(r.integration.customName || r.integration.name, suffixes.get(r.integration.id)),
+          tried: !!r.publishedAt || !!r.error || sent.includes(r.id),
+        },
+      ])
+    );
   }
 
   // B2: takes the words the owner saw to their website, as an ordinary
@@ -414,12 +437,20 @@ export class BlogPostService {
     const post = waiting ? await this.waitingPost(orgId, id, input.version) : found;
     if (!waiting) {
       if (input.version !== post.updatedAt.toISOString()) {
-        throw changedSinceSeen(ALREADY_SENT);
+        throw changedSinceSeen(post.sitePostId ? ALREADY_SENT : APPROVED_ELSEWHERE);
       }
       const site = this.presentSite(post, await this.sitePosts(orgId, [post]));
       if (site && !site.canSendAgain) {
         throw new HttpException(ALREADY_SENT, 400);
       }
+    }
+    if (readsAsCode(post.title) || readsAsCode(post.body)) {
+      throw new HttpException(
+        `Your website would treat words that follow a “<” as code, so this post wouldn’t look as it does here. ${
+          waiting ? 'Edit it to take out the “<”, or copy it in yourself.' : 'Copy it into your website instead.'
+        }`,
+        400
+      );
     }
     const draft = !!input.draft;
     const at = input.date ? dayjs.utc(input.date) : null;
@@ -521,7 +552,7 @@ export class BlogPostService {
 
   // Where a post for the owner's website stands, from its calendar post as it
   // is now. null: it was approved to be copied.
-  private presentSite(p: StoredBlogPost, sitePosts: Map<string, StoredSitePost>) {
+  private presentSite(p: StoredBlogPost, sitePosts: SitePosts) {
     if (!p.sitePostId) return null;
     const post = sitePosts.get(p.sitePostId);
     // its calendar post is no longer there
@@ -532,29 +563,35 @@ export class BlogPostService {
     } catch {
       // shown without what the settings would say
     }
-    // reached the website, even if its calendar post was deleted since
+    const chosen = blogSiteFor(post.integration.providerIdentifier)?.read(settings);
+    // on the website, even if its calendar post was deleted since
     const sent = post.state === 'PUBLISHED' || !!post.releaseId;
+    // Deleted after it may have reached the website (it was scheduled again,
+    // or we never heard back): never offered again, or it could be there twice
+    if (!sent && post.deletedAt && (post.tried || post.state === 'ERROR')) {
+      return { state: 'GONE' as const, canSendAgain: false };
+    }
     const state = sent
       ? ('SENT' as const)
-      : post.state === 'ERROR'
-      ? post.deletedAt
-        ? ('GONE' as const)
-        : ('FAILED' as const)
       : post.deletedAt
       ? ('REMOVED' as const)
+      : post.state === 'ERROR'
+      ? ('FAILED' as const)
       : post.state === 'DRAFT'
       ? ('HELD' as const)
       : ('SCHEDULED' as const);
     return {
       state,
-      channel: post.integration.customName || post.integration.name,
+      channel: post.channel,
+      // the calendar won't send it until the owner sorts this out
+      channelOff: !sent && (post.integration.disabled || post.integration.refreshNeeded),
       // saved on the website as a draft, not published
-      draft: settings.status === 'draft',
+      draft: !!chosen?.draft,
       date: post.publishDate,
       url: sent && /^https?:\/\//i.test(post.releaseURL || '') ? post.releaseURL : null,
       // the owner changed the words in the calendar after approving them
       edited:
-        !sameText(calendarText(post.content), calendarText(blogHtml(p.body))) || String(settings.title ?? '') !== p.title,
+        !sameWording(calendarText(post.content), calendarText(blogHtml(p.body))) || (!!chosen && chosen.title !== p.title),
       // taken out of the calendar before it reached the website
       canSendAgain: state === 'REMOVED',
     };
@@ -703,7 +740,8 @@ export class BlogPostService {
           400
         );
       }
-      saved = await this._blogPostRepository.saveRewrite(orgId, id, {
+      // only over the words it was written from
+      saved = await this._blogPostRepository.saveRewrite(orgId, id, wordsOf(post), {
         ...wordsOf(fresh),
         facts: fresh.facts.map(storedFact) as Prisma.InputJsonValue,
         previous: previousVersion(post) || {
@@ -715,7 +753,7 @@ export class BlogPostService {
       if (saved && ticket.period === null) await this._planService.confirm(orgId, ticket);
       await signal(saved ? asText(fresh) : null);
       if (!saved) {
-        throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
+        throw new HttpException('This post was changed, approved or rejected while we were writing, so it was left as it is.', 409);
       }
     } finally {
       if (!saved && ticket.period === null) await this._planService.giveBack(orgId, ticket);
@@ -815,7 +853,7 @@ export class BlogPostService {
     }
   }
 
-  private present(p: StoredBlogPost, profileFacts: BlogFact[], sitePosts: Map<string, StoredSitePost>) {
+  private present(p: StoredBlogPost, profileFacts: BlogFact[], sitePosts: SitePosts) {
     const facts = (p.facts || []) as Pick<BlogFact, 'field' | 'value'>[];
     return {
       id: p.id,

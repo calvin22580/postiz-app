@@ -111,13 +111,17 @@ test('publishes the approved version on its date, and only the version the owner
     // nothing on the website before its date
     expect(await wordpress.posts(title)).toHaveLength(0);
 
-    // a second press from an old page adds nothing
-    const latest = (await (await page.request.get(`${BACKEND}/ours/blog-posts`, { headers })).json()).posts[0];
-    const again = await page.request.post(`${BACKEND}/ours/blog-posts/${id}/send`, {
-      headers,
-      data: { version: latest.version, integrationId: (await (await page.request.get(`${BACKEND}/ours/blog-posts`, { headers })).json()).sites.channels[0].id, draft: true },
-    });
-    expect(again.status()).toBe(400);
+    // sending it again adds nothing, from this page or an old one
+    const now = await (await page.request.get(`${BACKEND}/ours/blog-posts`, { headers })).json();
+    const sendAgain = async (seen: string) =>
+      (
+        await page.request.post(`${BACKEND}/ours/blog-posts/${id}/send`, {
+          headers,
+          data: { version: seen, integrationId: now.sites.channels[0].id, draft: true },
+        })
+      ).status();
+    expect(await sendAgain(now.posts[0].version)).toBe(400);
+    expect(await sendAgain(version)).toBe(409);
     expect(await calendarPosts(title)).toHaveLength(1);
 
     // its date comes (moved to now in the calendar)

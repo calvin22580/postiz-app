@@ -8,6 +8,8 @@ export interface BlogSite {
   label: string;
   // the channel's own settings for this post; draft: saved there, not published
   settings: (title: string, draft: boolean) => Record<string, unknown>;
+  // the same, read back from the calendar post
+  read: (settings: Record<string, unknown>) => { title: string; draft: boolean };
 }
 
 export const BLOG_SITES: BlogSite[] = [
@@ -16,6 +18,7 @@ export const BLOG_SITES: BlogSite[] = [
     label: 'WordPress',
     // "posts" is WordPress's own name for blog posts, on every site
     settings: (title, draft) => ({ title, type: 'posts', status: draft ? 'draft' : 'publish' }),
+    read: (settings) => ({ title: String(settings.title ?? ''), draft: settings.status === 'draft' }),
   },
 ];
 

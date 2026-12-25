@@ -109,7 +109,7 @@ const WRITING_ERROR = 'Something went wrong while writing your captions. Please 
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
-const MIN_LEAD_MS = 5 * 60 * 1000;
+export const MIN_LEAD_MS = 5 * 60 * 1000;
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
 export interface GraphicSource {

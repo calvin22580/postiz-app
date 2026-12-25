@@ -1,5 +1,6 @@
 import { Context } from '@temporalio/activity';
 import type { PrismaClient } from '@prisma/client';
+import { blogSiteFor } from '@gitroom/nestjs-libraries/ours/blog/blog.sites';
 import { runRoot } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
@@ -27,14 +28,28 @@ export function nameThePost(message: string, content?: string | null) {
   return `${sentence(message)} The post: “${text.length > 60 ? text.slice(0, 60).trimEnd() + '…' : text}”`;
 }
 
+// OURS (2026-12-25): the workflows say "published" for every post that went
+// out, also one the owner asked to be saved on their website as a draft.
+const PUBLISHED = /^Your post has been published on /;
+export function draftNotice(subject: string, message: string) {
+  const saved = 'Your post has been saved as a draft on ';
+  return { subject: subject.replace(PUBLISHED, saved), message: message.replace(PUBLISHED, saved) };
+}
+
 // The workflows don't pass the post, but their run is named after it.
 export async function runNotice(db: PrismaClient, organizationId: string, subject: string, message: string, type: string) {
   const notice = deliveryNotice(subject, message, type);
-  if (type === 'success') return notice;
+  if (type === 'success' && !PUBLISHED.test(subject)) return notice;
   try {
     const { workflowId } = Context.current().info.workflowExecution;
     const id = workflowId.startsWith('post_') && await runRoot(db, organizationId, workflowId);
-    const post = id && await db.post.findFirst({ where: { organizationId, id }, select: { content: true } });
+    const post = id && await db.post.findFirst({
+      where: { organizationId, id }, select: { content: true, settings: true, integration: { select: { providerIdentifier: true } } },
+    });
+    if (type === 'success') {
+      const site = post && blogSiteFor(post.integration.providerIdentifier);
+      return site?.read(JSON.parse(post.settings || '{}')).draft ? draftNotice(subject, message) : notice;
+    }
     return post ? { ...notice, message: nameThePost(notice.message, post.content) } : notice;
   } catch {
     return notice;

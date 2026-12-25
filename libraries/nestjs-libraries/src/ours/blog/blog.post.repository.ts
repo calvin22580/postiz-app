@@ -1,7 +1,7 @@
 // OURS: blog posts B1. Every query is scoped by organizationId (our tables
 // have no Prisma relation to upstream models).
 import { Injectable } from '@nestjs/common';
-import { OursBlogPostStatus, Prisma } from '@prisma/client';
+import { OursBlogPostStatus, OursPostSendState, Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 const isOpenPostTaken = (e: unknown) =>
@@ -41,11 +41,16 @@ const SITE_POST_SELECT = {
   state: true,
   publishDate: true,
   deletedAt: true,
+  // set once it has been published, and kept when it is scheduled again
+  publishedAt: true,
   releaseId: true,
   releaseURL: true,
+  error: true,
   content: true,
   settings: true,
-  integration: { select: { name: true, customName: true } },
+  integration: {
+    select: { id: true, name: true, customName: true, providerIdentifier: true, disabled: true, refreshNeeded: true },
+  },
 } satisfies Prisma.PostSelect;
 
 export type StoredSitePost = Prisma.PostGetPayload<{
@@ -74,7 +79,7 @@ const noPrevious: Prisma.OursBlogPostUpdateManyMutationInput = {
 
 @Injectable()
 export class BlogPostRepository {
-  constructor(private _post: PrismaRepository<'oursBlogPost' | 'post'>) {}
+  constructor(private _post: PrismaRepository<'oursBlogPost' | 'post' | 'oursPostSend'>) {}
 
   // the latest posts, newest first
   latest(orgId: string, take: number) {
@@ -226,6 +231,16 @@ export class BlogPostRepository {
     });
   }
 
+  // Those of them whose sending got as far as asking the website to take the
+  // post, whatever came of it.
+  async sentSitePosts(orgId: string, postIds: string[]) {
+    const rows = await this._post.model.oursPostSend.findMany({
+      where: { organizationId: orgId, rootId: { in: postIds }, state: { not: OursPostSendState.PREPARING } },
+      select: { rootId: true },
+    });
+    return rows.map((r) => r.rootId);
+  }
+
   // Every change below only applies while the post is still waiting (or, for
   // restore and the reason, rejected), as for captions.
   // the owner chose these words, so there's no earlier version to go back to.
@@ -302,22 +317,31 @@ export class BlogPostRepository {
 
   // previous: the version before the first of the rewrites since the owner
   // last chose the words, so going back after two rewrites returns the original
+  // from: the words it was written from, so it never replaces an edit saved
+  // while it was being written
   saveRewrite(
     orgId: string,
     id: string,
+    from: BlogPostWords,
     body: BlogPostWords & { facts: Prisma.InputJsonValue; previous: BlogPostVersion }
   ) {
-    return this.whileStatus(orgId, id, OursBlogPostStatus.PENDING_APPROVAL, {
-      title: body.title,
-      description: body.description,
-      body: body.body,
-      facts: body.facts,
-      editedAt: null,
-      previousTitle: body.previous.title,
-      previousDescription: body.previous.description,
-      previousBody: body.previous.body,
-      previousFacts: body.previous.facts,
-      previousEditedAt: body.previous.editedAt,
-    });
+    return this.whileStatus(
+      orgId,
+      id,
+      OursBlogPostStatus.PENDING_APPROVAL,
+      {
+        title: body.title,
+        description: body.description,
+        body: body.body,
+        facts: body.facts,
+        editedAt: null,
+        previousTitle: body.previous.title,
+        previousDescription: body.previous.description,
+        previousBody: body.previous.body,
+        previousFacts: body.previous.facts,
+        previousEditedAt: body.previous.editedAt,
+      },
+      from
+    );
   }
 }

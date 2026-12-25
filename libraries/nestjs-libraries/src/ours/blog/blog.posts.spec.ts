@@ -2,6 +2,7 @@
 // owner's own news, wait for the owner's approval, count towards the plan's
 // monthly blog posts, and log the cost of every AI call.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { emptyFields, ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
@@ -298,6 +299,7 @@ const makeService = () => {
     keepPrevious: vi.fn(async () => true),
     setSitePost: vi.fn(async () => true),
     sitePosts: vi.fn(async () => [] as unknown[]),
+    sentSitePosts: vi.fn(async () => [] as string[]),
   };
   const profiles = { getProfile: vi.fn(async () => ({ profile: { status: 'READY', fields: profileFields() } })) };
   const usage = { logCall: vi.fn(async () => null) };
@@ -514,7 +516,7 @@ describe('BlogPostService', () => {
     // first rewrite: the owner's edited words become the earlier version
     repo.getPost.mockResolvedValue(waiting({ body: 'My own words.', editedAt: edited, facts: [{ id: 'services.0' }] }));
     await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null);
-    let saved = (repo.saveRewrite.mock.calls[0] as any)[2];
+    let saved = (repo.saveRewrite.mock.calls[0] as any)[3];
     expect(saved.previous).toEqual({
       title: 'Getting your boiler ready for winter',
       description: 'Why a boiler service before winter is worth booking.',
@@ -525,7 +527,7 @@ describe('BlogPostService', () => {
     // second rewrite: still the version before the first one
     repo.getPost.mockResolvedValue(waiting({ body: 'The first rewrite.', previousTitle: 'Original', previousDescription: 'Original description.', previousBody: 'My own words.', previousFacts: [], previousEditedAt: edited }));
     await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null);
-    saved = (repo.saveRewrite.mock.calls[1] as any)[2];
+    saved = (repo.saveRewrite.mock.calls[1] as any)[3];
     expect(saved.previous).toMatchObject({ title: 'Original', body: 'My own words.', editedAt: edited });
 
     // going back
@@ -596,7 +598,9 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
     releaseURL: null,
     content: '<p>We service boilers.</p><h2>What we check</h2><ul><li>The flame &amp; flue</li></ul>',
     settings: JSON.stringify({ title: 'Getting your boiler ready for winter', type: 'posts', status: 'publish' }),
-    integration: { name: 'kettplumbing.example', customName: null },
+    publishedAt: null,
+    error: null,
+    integration: { id: 'wp-1', name: 'kettplumbing.example', customName: null, providerIdentifier: 'wordpress', disabled: false, refreshNeeded: false },
     ...over,
   });
 
@@ -673,6 +677,29 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 
+  // the publisher unescapes "<" (strip.html.validation.ts), so the website
+  // would get code the owner never saw as such
+  it('never sends words the website would read as code', async () => {
+    const { service, repo, posts } = makeService();
+    for (const over of [{ body: 'Use code <b>SAVE</b> today' }, { body: '<script>alert(1)</script>' }, { title: 'Email <joe@example.test>' }]) {
+      repo.getPost.mockResolvedValue(waiting(over));
+      await expect(service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() })).rejects.toThrow('as code');
+    }
+    expect(posts.createPost).not.toHaveBeenCalled();
+    repo.getPost.mockResolvedValue(waiting({ body: 'Ready in < 5 days & under £50' }));
+    await service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() });
+    const { content } = posts.createPost.mock.calls[0][1].posts[0].value[0];
+    expect(stripHtmlValidation('html', content, true)).toBe('<p>Ready in < 5 days & under £50</p>');
+  });
+
+  it('says a post was approved elsewhere, not sent, when it was only approved to copy', async () => {
+    const { service, repo } = makeService();
+    repo.getPost.mockResolvedValue(waiting({ status: 'APPROVED' }));
+    await expect(
+      service.send('org-1', 'b1', { version: '2026-11-26T09:00:00.000Z', integrationId: 'wp-1', date: soon() })
+    ).rejects.toThrow('approved in another tab');
+  });
+
   it('gives the allowance back and approves nothing when the post can’t be saved', async () => {
     const { service, repo, posts, plans, signals } = makeService();
     const send = () => service.send('org-1', 'b1', { version: SEEN, integrationId: 'wp-1', date: soon() });
@@ -719,10 +746,18 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
       // on the website, though its calendar post was deleted
       calendarPost({ state: 'PUBLISHED', releaseId: '7', deletedAt: new Date() }),
       calendarPost({ state: 'ERROR', deletedAt: new Date() }),
+      // scheduled again after it was published, or after we never heard back,
+      // and then deleted: it may still be on the website
+      calendarPost({ deletedAt: new Date(), publishedAt: new Date() }),
+      calendarPost({ deletedAt: new Date(), error: 'no answer' }),
     ]) {
       repo.sitePosts.mockResolvedValue([row]);
       await expect(send()).rejects.toMatchObject({ status: 400 });
     }
+    // deleted just as the website was being asked to take it
+    repo.sitePosts.mockResolvedValue([calendarPost({ deletedAt: new Date() })]);
+    repo.sentSitePosts.mockResolvedValueOnce(['cal-1']);
+    await expect(send()).rejects.toMatchObject({ status: 400 });
     repo.sitePosts.mockResolvedValue([]);
     await expect(send()).rejects.toMatchObject({ status: 400 });
     expect(posts.createPost).not.toHaveBeenCalled();
@@ -750,6 +785,9 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
     expect(await shown({ state: 'ERROR' })).toMatchObject({ state: 'FAILED' });
     expect(await shown({ state: 'DRAFT' })).toMatchObject({ state: 'HELD' });
     expect(await shown({ deletedAt: new Date() })).toMatchObject({ state: 'REMOVED', canSendAgain: true });
+    expect(await shown({ deletedAt: new Date(), publishedAt: new Date() })).toEqual({ state: 'GONE', canSendAgain: false });
     expect(await shown(null)).toEqual({ state: 'GONE', canSendAgain: false });
+    const off = { id: 'wp-1', name: 'kettplumbing.example', customName: null as string | null, providerIdentifier: 'wordpress', disabled: true, refreshNeeded: false };
+    expect(await shown({ integration: off })).toMatchObject({ state: 'SCHEDULED', channelOff: true });
   });
 });

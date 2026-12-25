@@ -4,7 +4,7 @@
 // edit, rewrite or reject it. An approved post is copied into their website
 // (formatted, as HTML or as plain text), or goes to a website they connected
 // (B2, blog.site.tsx). Hidden unless blog posts are switched on.
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -146,7 +146,7 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   const [showPrevious, setShowPrevious] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // with the version they were opened from, so saving never replaces a change
-  // made elsewhere since
+  // made elsewhere since: that is refused until the owner cancels and sees it
   const [words, setWords] = useState({ title: post.title, description: post.description, body: post.body, version: post.version });
   const site = useSiteChoice(data.sites);
   const [note, setNote] = useState('');
@@ -154,12 +154,13 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   const act = async (kind: NonNullable<typeof busy>, path: string, init: RequestInit, fallback: string) => {
     setBusy(kind);
     setError(null);
-    const res = await fetch(`/ours/blog-posts/${post.id}/${path}`, init);
+    const res = await fetch(`/ours/blog-posts/${post.id}/${path}`, init).catch((): null => null);
     setBusy(null);
-    if (!res.ok) {
-      setError((await readError(res)) || fallback);
-      // it may have changed elsewhere: show it as it is now
-      onChanged();
+    if (!res?.ok) {
+      setError((res && (await readError(res))) || fallback);
+      // it may have changed elsewhere: show it as it is now. Not under an
+      // open edit, whose words the owner may still want to copy.
+      if (kind !== 'save') onChanged();
       return false;
     }
     onChanged();
@@ -168,7 +169,7 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
 
   // the version on the screen, so nothing is approved unseen
   const approve = () =>
-    site.way === 'copy' || !site.body
+    site.way === 'copy'
       ? act(
           'approve',
           'approve',
@@ -392,7 +393,14 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
-          <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'save'}>
+          <SecondaryButton
+            onClick={() => {
+              setMode('view');
+              setError(null);
+              onChanged();
+            }}
+            disabled={busy === 'save'}
+          >
             Cancel
           </SecondaryButton>
         </div>
@@ -401,7 +409,7 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
           <div className="flex gap-[10px] flex-wrap">
             <PrimarySmallButton
               testId="blog-approve"
-              disabled={!!busy}
+              disabled={!!busy || (site.way !== 'copy' && !site.channel)}
               onClick={approve}
             >
               {busy === 'approve'
@@ -449,26 +457,38 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
 
 // An approved post that isn't on its way to a website can still be sent to
 // one: approved before it was connected, or taken out of the calendar since.
-const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void }> = ({ post, sites, onChanged }) => {
+const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void; onSent: () => void }> = ({
+  post,
+  sites,
+  onChanged,
+  onSent,
+}) => {
   const fetch = useFetch();
   const site = useSiteChoice(sites);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLFieldSetElement>(null);
+  // the button that opened it is gone, so the keyboard goes on from here
+  useEffect(() => {
+    if (open) picker.current?.focus();
+  }, [open]);
   const send = async () => {
     setBusy(true);
     setError(null);
     const res = await fetch(`/ours/blog-posts/${post.id}/send`, {
       method: 'POST',
       body: JSON.stringify({ version: post.version, ...site.body }),
-    });
+    }).catch((): null => null);
     setBusy(false);
-    if (!res.ok) {
-      setError((await readError(res)) || 'We couldn’t send this post to your website. Please try again.');
+    if (res?.ok) {
+      onSent();
+    } else {
+      setError((res && (await readError(res))) || 'We couldn’t send this post to your website. Please try again.');
     }
     onChanged();
   };
-  if (!site.channel) return <SitePicker sites={sites} choice={site} postId={post.id} />;
+  if (!sites.channels.length) return <SitePicker sites={sites} choice={site} postId={post.id} />;
   if (!open) {
     return (
       <div>
@@ -480,14 +500,14 @@ const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
   }
   return (
     <div className="flex flex-col gap-[12px]">
-      <SitePicker sites={sites} choice={site} postId={post.id} copy={false} disabled={busy} />
+      <SitePicker ref={picker} sites={sites} choice={site} postId={post.id} copy={false} disabled={busy} />
       {error && (
         <div role="alert" className="text-[14px]" data-testid="blog-send-error">
           <PlanMessage text={error} />
         </div>
       )}
       <div className="flex gap-[10px] flex-wrap">
-        <PrimarySmallButton testId="blog-send" disabled={busy} onClick={send}>
+        <PrimarySmallButton testId="blog-send" disabled={busy || !site.channel} onClick={send}>
           {busy ? 'Sending…' : site.way === 'draft' ? 'Save as a draft' : 'Schedule it'}
         </PrimarySmallButton>
         <SecondaryButton onClick={() => setOpen(false)} disabled={busy}>
@@ -499,6 +519,16 @@ const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
 };
 
 const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void }> = ({ post, sites, onChanged }) => {
+  const status = useRef<HTMLDivElement>(null);
+  // after sending, the picker goes: the keyboard goes on from where the post is
+  const [sent, setSent] = useState(false);
+  const state = post.site?.state;
+  useEffect(() => {
+    if (sent && state && state !== 'REMOVED') {
+      status.current?.focus();
+      setSent(false);
+    }
+  }, [sent, state]);
   const [expanded, setExpanded] = useState(false);
   return (
     <article className="flex flex-col gap-[14px]" data-testid="blog-post" data-status={post.status}>
@@ -515,9 +545,12 @@ const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
       <button type="button" onClick={() => setExpanded(!expanded)} className="self-start text-[14px] underline" data-testid="blog-expand">
         {expanded ? 'Hide the post' : 'Read the post'}
       </button>
-      {post.site && <SiteStatus site={post.site} />}
+      {/* always here, so a change of state is read out */}
+      <div ref={status} tabIndex={-1} aria-live="polite" className="outline-none empty:hidden">
+        {post.site && <SiteStatus site={post.site} />}
+      </div>
       {sites.on && (!post.site || post.site.canSendAgain) && (
-        <SendApproved post={post} sites={sites} onChanged={onChanged} />
+        <SendApproved post={post} sites={sites} onChanged={onChanged} onSent={() => setSent(true)} />
       )}
       <CopyPanel post={post} />
     </article>

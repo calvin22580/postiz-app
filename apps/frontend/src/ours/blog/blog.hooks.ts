@@ -11,6 +11,8 @@ export type BlogSitePost =
   | {
       state: 'SCHEDULED' | 'SENT' | 'FAILED' | 'HELD' | 'REMOVED';
       channel: string;
+      // disabled or needing to be connected again
+      channelOff: boolean;
       // saved on the website as a draft, not published
       draft: boolean;
       date: string;
@@ -74,12 +76,16 @@ export type BlogOverview =
       posts: BlogPost[];
     };
 
-// a post on its way to the website: worth looking again for a while
-const SENDING_MS = 15 * 60 * 1000;
-const isSending = (p: BlogPost) => {
-  if (p.site?.state !== 'SCHEDULED') return false;
-  const late = Date.now() - new Date(p.site.date).getTime();
-  return late >= 0 && late < SENDING_MS;
+// How soon to look again at a post on its way to the website: often at first,
+// then each minute while a site that doesn't answer is tried again (up to
+// about an hour and a half).
+const lookAgain = (posts: BlogPost[]) => {
+  const late = posts.flatMap((p) =>
+    p.site?.state === 'SCHEDULED' ? [Date.now() - new Date(p.site.date).getTime()] : []
+  ).filter((ms) => ms >= 0);
+  if (!late.length) return 0;
+  const latest = Math.min(...late);
+  return latest < 3 * 60 * 1000 ? 5000 : latest < 2 * 60 * 60 * 1000 ? 60000 : 0;
 };
 
 export const useBlogPosts = () => {
@@ -93,7 +99,7 @@ export const useBlogPosts = () => {
     },
     {
       refreshInterval: (data) =>
-        !data?.on ? 0 : data.posts.some((p) => p.status === 'WRITING') ? 1500 : data.posts.some(isSending) ? 5000 : 0,
+        !data?.on ? 0 : data.posts.some((p) => p.status === 'WRITING') ? 1500 : lookAgain(data.posts),
       revalidateOnFocus: false,
     }
   );
