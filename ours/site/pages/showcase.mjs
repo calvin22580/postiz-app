@@ -2,7 +2,7 @@
 // Pictures: public/photos/<name>.webp, listed with their sources in public/photos/photos.csv.
 import { trades } from './trades.mjs';
 
-// `word` finishes the headline: "Schedule a month of social media posts for …".
+// `word` finishes the headline: "… with social media posts for …".
 // A business with a guide takes its name, times and full wording from the example
 // week in trades.mjs, and its later weeks from the guide's ideas. The others say
 // so here. A guide that is not on the homepage needs nothing here: its example

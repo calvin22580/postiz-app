@@ -8,20 +8,18 @@
 h1{max-width:none;margin:0;font:600 16px/1.4 var(--k-font-ui);letter-spacing:0;color:var(--muted)}
 .outcome{display:block;margin-top:18px;color:var(--k-ink);font-size:clamp(36px,5.4vw,76px);line-height:1.02;letter-spacing:-.04em}
 .outcome>span{display:block}
-.outcome>span:nth-child(n+2){display:inline}
-.outcome em{font-style:normal;white-space:nowrap;color:var(--k-violet)}
+.trade{display:block;margin-top:20px;color:var(--k-ink);font-size:clamp(22px,2.2vw,32px);line-height:1.25;letter-spacing:-.025em}
+.trade em{font-style:normal;white-space:nowrap;color:var(--k-violet)}
 /* "week" crossed out by hand, with "month" written above it. The old word is
    drawn here, so readers and search engines only get "month". */
-.fix{position:relative;display:inline-block;margin-right:.07em;padding-top:.5em}
+.fix{position:relative;display:inline-block;margin-right:.07em;padding-top:.62em}
 .was::before{content:"week";color:#8E899C}
 .was::after{content:"";position:absolute;left:-4%;right:-4%;bottom:.32em;height:.32em;background:var(--k-violet);
   clip-path:polygon(0 62%,18% 48%,46% 34%,74% 20%,100% 0,100% 26%,76% 46%,48% 62%,20% 78%,0 100%)}
-.now{position:absolute;left:50%;top:-.28em;transform:translateX(-50%) rotate(-5deg);color:var(--k-violet);font:700 1.18em/1 "Caveat",cursive;letter-spacing:-.01em}
+.now{position:absolute;left:50%;top:-.17em;transform:translateX(-50%) rotate(-5deg);color:var(--k-violet);font:700 1.18em/1 "Caveat",cursive;letter-spacing:-.01em}
 /* When the business changes, the old month blends into the new one (trade.js). */
 :root{view-transition-name:none}
 header{view-transition-name:header}
-/* The words before it glide along as the last one gets longer or shorter, and nothing waits for them. */
-@media (min-width:641px){.outcome>span:nth-child(2){display:inline-block;view-transition-name:posts}}
 #word{display:inline-block;view-transition-name:word}
 ::view-transition{pointer-events:none}
 .desk{view-transition-name:desk}
@@ -202,6 +200,11 @@ noscript .cap{padding:0 24px 20px}
 .facts div{padding-top:18px;border-top:1px solid var(--rule)}
 .facts dt{font-size:22px;font-weight:600;letter-spacing:-.022em;line-height:1.25}
 .facts dd{margin-top:8px}
+#evidence .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:20px clamp(28px,5vw,76px);align-items:start}
+#evidence h2{grid-row:span 2}
+.times{font-size:clamp(20px,1.7vw,24px);font-weight:600;line-height:1.3}
+.times b{display:block;color:var(--k-violet);font-size:clamp(64px,8vw,112px);font-weight:600;line-height:1;letter-spacing:-.045em}
+.source{max-width:40em;color:var(--muted)}
 .closing{--in:clamp(64px,8vw,120px)}
 .closing h2{font-size:clamp(40px,5.4vw,76px)}
 .closing .phone{height:clamp(400px,34vw,500px)}
@@ -269,7 +272,7 @@ noscript .cap{padding:0 24px 20px}
   #more{display:none}
   .steps>li:nth-child(n){grid-column:1/-1}
   .any{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0 22px}
-  .yours,.plan{grid-template-columns:minmax(0,1fr)}
+  .yours,.plan,#evidence .wrap{grid-template-columns:minmax(0,1fr)}
   #week button{padding:0 8px}
   :is(#calendar,#later>div){display:block;min-height:0;background:none}
   .planner article{display:grid;grid-template-columns:96px minmax(0,1fr);margin:12px}
@@ -286,10 +289,10 @@ noscript .cap{padding:0 24px 20px}
 @media (min-width:921px){#whole{display:none}}
 @media (max-width:640px){
   .hero .lede{font-size:18px}
-  /* A line each, so nothing below moves when the business changes. */
+  /* Always one line, so nothing below moves when the business changes. */
+  .trade{font-size:min(5vw,28px);white-space:nowrap}
   .outcome{font-size:min(9.6vw,54px);line-height:1.08}
-  .outcome>span:nth-child(n+2){display:block}
-  .fix{padding-top:1em}
+  .fix{padding-top:1.12em}
   .stage{margin-inline:8px;padding:8px 8px 6px;border-radius:20px}
   #pick{margin:0 -8px;padding:3px 56px 3px 8px}
   .opened article{display:flex;margin:12px;flex-direction:column;min-height:500px}

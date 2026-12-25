@@ -72,7 +72,7 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
   expect(home.querySelector('h1')?.textContent).toContain('social media posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write a post once');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write your posts in one go');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');

@@ -104,7 +104,7 @@ const access = OPEN ? {
   line: TRIAL_SHORT,
   more: 'See the price and free trial',
   updates: 'the current price and trial',
-  closing: 'Plan next month’s posts today',
+  closing: 'Next month’s posts, sorted today',
   about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
   offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
 } : {
