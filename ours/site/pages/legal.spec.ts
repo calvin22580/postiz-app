@@ -90,7 +90,7 @@ describe('kanosena.com legal pages', () => {
     const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(fees).toContain('14-day free trial');
     expect(fees).toContain('You add a payment card to start it and pay nothing during it');
-    expect(fees).toContain('we charge your card automatically, then every month, unless you cancel before the trial ends');
+    expect(fees).toMatch(/we charge your card automatically, then every month( \(or every year, if you chose to pay by the year\))?, unless you cancel before the trial ends/);
     expect(fees).toContain('You can cancel at any time on the Plan page');
     expect(fees).toContain('Full refund in the first 14 days');
     expect(fees).toContain('Any posts you have already scheduled still go out unless you cancel them');

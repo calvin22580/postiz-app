@@ -39,6 +39,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { keyboardButton, keyboardDismiss } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel actions
 import { deleteChannelWarning, disableChannelQuestion } from '@gitroom/frontend/ours/calendar/channel.delete'; // OURS (2026-12-21): channel deletion warning; (2026-12-22) the Delete and Disable confirmations name the channel
+import { OursIfManagesChannels } from '@gitroom/frontend/ours/team/team.invites'; // OURS (2026-12-24): who may turn off or delete a channel
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 
 const RenameChannelModal: FC<{
@@ -722,6 +723,7 @@ export const Menu: FC<{
               {t('edit_time_slots', 'Edit Time Slots')}
             </div>
           </div>
+          <OursIfManagesChannels>{/* OURS (2026-12-24): a team member with the User role isn't offered these */}
           {canEnable && (
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
@@ -795,6 +797,7 @@ export const Menu: FC<{
             </div>
             <div className="text-[14px]">{t('delete', 'Delete')}</div>
           </div>
+          </OursIfManagesChannels>{/* OURS (2026-12-24) */}
         </div>
       )}
     </div>

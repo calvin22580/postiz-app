@@ -11,6 +11,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 import { settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
+import { isOurPlan } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
@@ -24,8 +25,14 @@ export type AutumnPlanState = {
   // an unpaid plan was cancelled too, which "past_due" alone doesn't say
   ending: boolean;
   startedAt: Date | null;
+  // OURS (2026-12-24): when Autumn started the plan they have since moved to.
+  // startedAt then stays the day they first started (autumn.repository.ts, carriedOn)
+  movedAt?: Date | null;
   trialEndsAt: Date | null;
   periodEnd: Date | null;
+  // OURS (2026-12-24): the plan they move to when the period ends, or null
+  nextPlanId: string | null;
+  nextStartsAt: Date | null;
   currency: string | null;
   balances: Record<string, { granted: number; remaining: number; resetsAt: number | null }>;
 };
@@ -45,15 +52,23 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
   return 'kt1_' + createHmac('sha256', secret).update('autumn-trial:' + name + '@' + host).digest('hex');
 }
 
-// What the workspace's Autumn customer says about its plan.
-const standardPlans = (customer: AutumnCustomer) => customer.subscriptions.filter((s) =>
-  s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+// What the workspace's Autumn customer says about its plan. scheduled: a move
+// to another of our plans that hasn't happened yet.
+const ourPlans = (customer: AutumnCustomer, status: 'active' | 'scheduled' = 'active') => customer.subscriptions.filter((s) =>
+  isOurPlan(s.plan_id) && s.status === status && !s.add_on && (s.scope ?? 'customer') === 'customer');
 
 export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
-  const subs = standardPlans(customer);
-  // Two would be a billing mistake to look at, never something to guess.
-  if (subs.length > 1) throw new AutumnUnavailable();
+  const subs = ourPlans(customer);
+  const booked = ourPlans(customer, 'scheduled');
+  // Two would be a billing mistake to look at, never something to guess. One
+  // due now with none running is the moment of a move: it is read again.
+  const moving = !subs.length && booked.some((s) => Math.abs(s.started_at - now) < 60 * 60_000);
+  if (subs.length > 1 || booked.length > 1 || moving) throw new AutumnUnavailable();
   const sub = subs[0];
+  const next = sub && booked[0];
+  // a plan they are moving from is marked as cancelled too, but the business
+  // carries on paying, so it isn't ending
+  const ending = sub?.canceled_at != null && !next;
   const balances: AutumnPlanState['balances'] = {};
   for (const b of Object.values(customer.balances)) {
     balances[b.feature_id] = { granted: b.granted, remaining: b.remaining, resetsAt: b.next_reset_at ?? null };
@@ -61,12 +76,12 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
   // Unpaid and cancelling matter more than "in trial", so they come first.
   const status: AutumnPlanState['status'] = !sub ? 'none'
     : sub.past_due ? 'past_due'
-    : sub.canceled_at != null ? 'canceling'
+    : ending ? 'canceling'
     : sub.trial_ends_at != null && sub.trial_ends_at > now ? 'trialing'
     : 'active';
   return {
-    planId: sub ? STANDARD_PLAN_ID : null, status, ending: sub?.canceled_at != null, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
-    periodEnd: date(sub?.current_period_end), currency: customer.currency ?? null, balances,
+    planId: sub?.plan_id ?? null, status, ending, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
+    periodEnd: date(sub?.current_period_end), nextPlanId: next?.plan_id ?? null, nextStartsAt: date(next?.started_at), currency: customer.currency ?? null, balances,
   };
 }
 
@@ -206,15 +221,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         customerId: organizationId, name: owner.name, email: owner.email, fingerprint,
       });
       // Autumn records the fingerprint but still gave a second trial when
-      // tested on 20/12/2026, so the one-trial rule is kept here: no Standard
-      // trial in Autumn for this fingerprint, and this workspace holds the
+      // tested on 20/12/2026, so the one-trial rule is kept here: no trial
+      // of ours in Autumn for this fingerprint, and this workspace holds the
       // fingerprint in our database (unique, so two at once can't both).
       await this.tellTwoPlans(organizationId, customer);
       const hasPlan = planState(customer).planId !== null;
-      const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+      const trialUsed = customer.trials_used.some((t) => isOurPlan(t.plan_id));
       // a carried trial only checks this workspace's own trial in Autumn
       const ownTrialUsed = customer.trials_used.some(
-        (t) => t.plan_id === STANDARD_PLAN_ID && t.customer_id === organizationId);
+        (t) => isOurPlan(t.plan_id) && t.customer_id === organizationId);
       const daysLeft = claim.carriedTrialEndsAt
         ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), STANDARD_TRIAL_DAYS) : undefined;
       // A trial carried over was already given before the move, so it is
@@ -250,10 +265,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
-  // OURS (2026-12-23): Standard twice would be charged twice, and planState
+  // OURS (2026-12-23): two of our plans would both be charged, and planState
   // refuses to guess between them, so support hears, once for each new one.
   private async tellTwoPlans(organizationId: string, customer: AutumnCustomer) {
-    const plans = standardPlans(customer);
+    const plans = ourPlans(customer);
     if (plans.length < 2) return;
     await this.plans.noteReview(AUTUMN_PROVIDER, {
       orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'standard-twice',
@@ -279,8 +294,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if (['trialing', 'active', 'past_due'].includes(plan.status) && (await this.repository.closure(organizationId)) === 'closed') {
       this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
       if (plan.status === 'trialing') {
-        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
-        plan = { ...plan, status: 'canceling', ending: true };
+        await autumn.stop(organizationId, plan);
+        plan = { ...plan, status: 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
       }
     }
     return this.keep(organizationId, plan, readAt, row);
@@ -296,8 +311,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     // reached. A person ends the plan too, so a failure waits for the next read.
     if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
       try {
-        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
-        plan = { ...plan, status: plan.status === 'past_due' ? 'past_due' : 'canceling', ending: true };
+        await autumn.stop(organizationId, plan);
+        plan = { ...plan, status: plan.status === 'past_due' ? 'past_due' : 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
       } catch {
         this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
       }

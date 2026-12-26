@@ -19,9 +19,7 @@ export const oauthSignInShown = (env: Env) =>
 
 export const signedOutSettingsLogin = (
   url: Pick<URL, 'href' | 'pathname' | 'searchParams'>,
-  env: Env,
-  // the invitation the proxy kept (only while OURS_TEAM_INVITES=true)
-  org?: string | false | null
+  env: Env
 ) => {
   // Settings itself, and any other address upstream would send to the empty
   // /auth?provider=GITHUB ("settings" anywhere in it, unless "google" is,
@@ -35,16 +33,5 @@ export const signedOutSettingsLogin = (
   // a fixed return, accepted by auth.return.ts (isCheckoutReturn), for
   // Settings itself only
   if (settings) login.searchParams.set('returnUrl', '/settings');
-  if (org) login.searchParams.set('org', org);
   return login;
 };
-
-// Upstream's invitation step (signed out on /auth… with ?org=) keeps the
-// invitation in a cookie and redirects to /, which drops the fixed Settings
-// return signedOutSettingsLogin gave. Go on to the sign-in form with that
-// return, and without org so the step doesn't run again (CodeRabbit on PR
-// 265). Anywhere else stays upstream's /.
-export const invitationNext = (url: Pick<URL, 'pathname' | 'searchParams'>) =>
-  url.pathname === '/auth/login' && url.searchParams.get('returnUrl') === '/settings'
-    ? '/auth/login?returnUrl=%2Fsettings'
-    : '/';
