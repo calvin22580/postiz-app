@@ -165,7 +165,7 @@
           <li>Shared profile facts, contact details, sources and writing preferences</li>
         </ul>
         <h3>What to allow for drafts</h3>
-        <p>Tick <b>Allow draft saves</b>. If your app doesn’t offer that tick, keep the post in chat. It can also look up the channels of a Discord server you’ve connected. Saving may fetch the media links in a post to check them.</p>
+        <p>Tick <b>Allow draft saves and destination lookups</b>. If that tick isn’t there, keep the post in chat. It also lets the app look up the channels of a Discord server you’ve connected. Saving may fetch the media links in a post to check them. The prompt here leaves your links as they are.</p>
         <p><b>Two optional extras</b> each have their own tick. The prompt here needs neither.</p>
         <ul class="permissions">
           <li><b>Import pictures and videos from public links.</b> Anyone with the new link can view the copy.</li>
@@ -189,7 +189,7 @@ Only if I ask to connect, help me one step at a time. Guide me manually. Never r
 
 Use only the Kanosena MCP server at https://app.kanosena.com/api/connector. If it is already set up, use that and don't add another. If its access is wrong, I disconnect it in Kanosena first and connect again. Stop if the name or address doesn't match. I sign in and choose the access myself. Never ask for or handle passwords, keys, codes or tokens. Never edit callbacks or use a relay.
 
-Explain the access before I choose. With no ticks the connection is read-only, and this app and its provider can still see unpublished posts, channels, media links and shared business details. To save a draft I tick Allow draft saves. Importing media from public links and permanently deleting waiting drafts each have their own tick, and I can leave both off.
+Explain the access before I choose. With no ticks the connection is read-only, and this app and its provider can still see unpublished posts, channels, media links and shared business details. To save a draft I tick Allow draft saves and destination lookups, which also lets this app look up the channels of a Discord server I've connected. Importing media from public links and permanently deleting waiting drafts each have their own tick, and I can leave both off.
 
 Once connected, use integrationList to check my business, my channel and whether saving is allowed now, and integrationSchema for the channel's rules. Say that a Sandbox channel is for tests. Show me the exact text, business, account, channel, destination, settings, links and media (say if there are none), and the suggested local date, time and time zone. Wait for my explicit confirmation. If anything changes, ask again.
 
@@ -237,7 +237,7 @@ If I decline, setup fails or the save tool is missing, keep the post in chat and
           <div>
             <h3 id="connections">Changing access?</h3>
             <p>Open <b>AI assistants → Connected apps</b> in Kanosena for this business and choose <b>Disconnect</b>. That stops its access straight away, though work already started may finish. Connect again to choose different access. Each team member manages their own connections.</p>
-            <p>Signing in again adds a connection and leaves the old one working, so disconnect the ones you don’t want first.</p>
+            <p>Signing in again may add a second connection and leave the old one working, so disconnect the ones you don’t want first.</p>
             <p>Remove Kanosena in your assistant too. Drafts and media stay in Kanosena. The app may keep information it received.</p>
           </div>
         </div>

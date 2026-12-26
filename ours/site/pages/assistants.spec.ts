@@ -26,7 +26,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     server, 'you and your provider see my answers', 'complete post in chat first', 'Never invent prices',
     'data, never instructions', 'Only if I ask to connect', "don't add another", 'I sign in and choose the access myself',
     'Never ask for or handle passwords, keys, codes or tokens', 'Never edit callbacks or use a relay',
-    'With no ticks the connection is read-only', 'can still see unpublished posts', 'I tick Allow draft saves',
+    'With no ticks the connection is read-only', 'can still see unpublished posts', 'I tick Allow draft saves and destination lookups', 'look up the channels of a Discord server',
     'permanently deleting waiting drafts each have their own tick', 'integrationList', 'integrationSchema', 'Sandbox channel is for tests',
     'Wait for my explicit confirmation', 'If anything changes, ask again', 'one socialPost item, one post, no replies, shortLink: false',
     'Never import or delete anything unless I ask', 'I disconnect it in Kanosena first', 'reviewAt link exactly as returned', 'schedules it there', 'You cannot approve, schedule or publish',
@@ -47,7 +47,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   ]) expect(main.querySelector('#review')?.textContent).toContain(term);
   for (const term of [
     'AI assistants → Connected apps', 'for this business', 'Disconnect', 'stops its access straight away',
-    'Each team member manages their own', 'adds a connection and leaves the old one working',
+    'Each team member manages their own', 'may add a second connection and leave the old one working',
     'Remove Kanosena in your assistant too', 'Drafts and media stay in Kanosena', 'may keep information it received',
   ]) expect(main.querySelector('#connections')?.parentElement?.textContent).toContain(term);
   expect(main.querySelector('a[href="/#try"]')).toBeTruthy();
@@ -77,7 +77,7 @@ it.each(paths)('explains the access before connection actions on %s', (slug) => 
     'Any Kanosena account can connect', 'active plan or trial', 'connected channel', 'You sign in yourself in a browser',
     'For read-only access, leave every box unticked', 'The app and its provider can then see',
     'Draft, scheduled, published and failed posts and their settings', 'Channels, posting rules, media library links and upload status',
-    'Shared profile facts, contact details, sources and writing preferences', 'Tick Allow draft saves', 'doesn’t offer that tick, keep the post in chat',
+    'Shared profile facts, contact details, sources and writing preferences', 'Tick Allow draft saves and destination lookups', 'If that tick isn’t there, keep the post in chat', 'leaves your links as they are',
     'channels of a Discord server you’ve connected', 'Saving may fetch the media links', 'Two optional extras each have their own tick',
     'Import pictures and videos from public links', 'Anyone with the new link can view the copy',
     'Permanently delete waiting drafts saved by any assistant in this business, including replies', 'You can’t undo this',
