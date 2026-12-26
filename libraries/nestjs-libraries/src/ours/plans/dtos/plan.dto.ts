@@ -2,7 +2,10 @@
 // OURS: request body for changing plan (Milestone 7).
 import { IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
 import { COUNTRIES } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
+import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { KNOWN_PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+
+const PAYS_WITH = /^(card:[a-z0-9_]{1,40}:\d{4}|type:[a-z0-9_]{1,40})$/;
 
 export class ChangePlanDto {
   @IsString()
@@ -29,7 +32,7 @@ export class ChangePlanDto {
 export class StartSubscriptionDto {
   @ValidateIf((_, value) => value !== null)
   @IsString()
-  @Matches(/^(card:[a-z0-9_]{1,40}:\d{4}|type:[a-z0-9_]{1,40})$/)
+  @Matches(PAYS_WITH)
   paysWith: string | null;
 
   // OURS (2026-12-22): true when the owner was shown the free trial, false
@@ -45,4 +48,36 @@ export class StartSubscriptionDto {
   // Refused when they would now be others.
   @IsString()
   dates: string;
+
+  // OURS (2026-12-24): which plan; Standard by the month when left out, as on
+  // a page opened before there were others
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(OFFERS.map((o) => o.id))
+  plan?: string;
+}
+
+// OURS (2026-12-24): moving to another plan, first to see what it costs.
+export class QuoteMoveDto {
+  @IsIn(OFFERS.map((o) => o.id))
+  plan: string;
+}
+
+export class MovePlanDto extends QuoteMoveDto {
+  // as in StartSubscriptionDto
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(PAYS_WITH)
+  paysWith: string | null;
+
+  // what they were shown: the amount taken today in minor units, or null for a
+  // move that waits, and the day it happens or is next paid for
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(0)
+  today: number | null;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  on: string | null;
 }

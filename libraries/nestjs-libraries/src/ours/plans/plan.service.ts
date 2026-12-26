@@ -54,6 +54,7 @@ import {
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
+import { biggerPlansOnSale, offersOnSale } from './autumn/offers';
 import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
 import { features, hasFeature } from './autumn/validation';
 
@@ -74,12 +75,12 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
     '(ours/docs/autumn-billing.md, “Ending access by hand”).',
   'head-off-dispute': 'This is an inquiry, not yet a dispute. Replying to the customer’s bank with evidence, ' +
     'or refunding the payment in full, can stop it becoming one.',
-  'refund-in-full': 'This customer cancelled within 14 days of their first payment. Refund it in full in Stripe and end their plan ' +
-    'there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
+  'refund-in-full': 'This customer cancelled within 14 days of their first payment, or of paying for a year. Refund the amount below in Stripe, ' +
+    'even if it is only part of that invoice (with no amount below, see the guide; an email like this comes for each payment to refund: a move to a bigger plan is one of its own, and so is the month before a change to paying by the year), and end their plan there, today if you can and always within 14 days (ours/docs/autumn-billing.md, “A full refund in the first 14 days”).',
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
-    'from when they asked, so do it today: refund it in full in Stripe and end their plan there (ours/docs/autumn-billing.md, ' +
+    'from when they asked, so do it today: refund the amount below in Stripe, with anything else they were emailed about, and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
-  'two-plans': 'This customer has Standard twice, and both carry on until a person ends one. Until then they could pay twice, and ' +
+  'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
 };
@@ -278,7 +279,8 @@ export const planStatus = (
 
 // The next plan up that allows more of something, for the "move to …" hint.
 export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
-  offersFor(current).find((p) => p.limits[key] > current.limits[key]);
+  // OURS (2026-12-24): with Autumn, what its plan screen lets them move to
+  (autumnMode() ? (biggerPlansOnSale() && schedulerPlan(current.key) ? offersOnSale().map((offer) => offer.plan) : []) : offersFor(current)).find((p) => p.limits[key] > current.limits[key]);
 
 // OURS (2026-12-17): distinguish the resolved scheduler trial from the
 // ordinary trial without changing its persisted plan key or counters.
@@ -287,7 +289,7 @@ const schedulingTrial = schedulerTrial(TRIAL_PLAN);
 // Do not convert an existing subscriber between the test and legacy families.
 // Scheduler Stripe tests allow a fresh purchase only after a permanent end.
 const offersFor = (plan: PlanDefinition, verifiedPilot = false) => {
-  // OURS (2026-12-21): with Autumn, Standard is the only plan on sale
+  // OURS (2026-12-21): with Autumn, plans are only sold on its own screen
   if (autumnMode()) return [];
   if (plan === schedulingTrial && !schedulerMode()) return [];
   if (standardMode() && (plan !== schedulingTrial || !verifiedPilot)) return [];
@@ -340,27 +342,44 @@ export const fairUseMessage = (
       ? `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}.`
       : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
 
+// OURS (2026-12-24): billedBy: with Autumn (autumn/access.ts), nobody can move in
+// the free trial or once the plan is set to end, and one already booked waits for its day
 export const channelLimitMessage = (
   plan: PlanDefinition,
   used: number,
-  trialOnly = trialOnlyMode()
+  trialOnly = trialOnlyMode(),
+  billedBy?: AutumnAccess
 ) => {
-  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
-  const ask = next
+  const next = trialOnly || billedBy?.status === 'canceling' ? undefined : biggerPlan(plan, 'channels');
+  const up = billedBy?.movingUp;
+  const ask = up
+    ? `Remove one to connect another, or wait until you move to ${up.name} (${up.channels} channels)${up.on ? ` on ${formatDay(up.on)}` : ''}.`
+    : next && billedBy?.status === 'trialing'
+    ? `Remove one to connect another. ${next.name} includes ${next.limits.channels}: you can move to it on Plan and usage once your free trial ends.`
+    : next
     ? `Remove one to connect another, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : 'Remove one to connect another.';
   const intro = planPhrase(plan);
   return `${intro[0].toUpperCase()}${intro.slice(1)} includes ${plan.limits.channels} connected channels, and you’re using ${used}. ${ask}`;
 };
 
+// OURS (2026-12-24): room on the plan they have, but not on the smaller one
+// they have asked to move to (autumn/access.ts). pages: too many picked at once,
+// though the smaller one has room for some
+const movingMessage = ({ name, channels, on }: NonNullable<AutumnAccess['movingTo']>, used: number, pages: boolean) =>
+  `You’re moving to ${name}${on ? ` on ${formatDay(on)}` : ''}, which includes ${channels} connected channels, and you’re using ${used}. ` +
+  `${!pages ? 'Remove one to connect another' : channels - used === 1 ? 'Pick one page' : `Pick up to ${channels - used} pages`}, or keep your current plan on Plan and usage.`;
+
 // Too many pages picked at once, though the plan still has room for some
 export const pagesLimitMessage = (
   plan: PlanDefinition,
   used: number,
-  trialOnly = trialOnlyMode()
+  trialOnly = trialOnlyMode(),
+  billedBy?: AutumnAccess
 ) => {
   const left = Math.max(0, plan.limits.channels - used);
-  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
+  // a move that has to wait doesn't help now
+  const next = trialOnly || billedBy?.movingUp || ['trialing', 'canceling'].includes(billedBy?.status ?? '') ? undefined : biggerPlan(plan, 'channels');
   const ask = next
     ? `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}.`;
@@ -458,8 +477,8 @@ export class PlanService {
     // the scheduler's test workspace only schedules, as in claimUnit()
     if (selected(orgId)) return { weeklyPosts: false, websiteReads: false };
     if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
-    // in Autumn, or brought over at the next plan check: Standard is the only
-    // plan there
+    // in Autumn, or brought over at the next plan check: our scheduler
+    // plans are the only ones there
     const inAutumn = autumnMode() && !!this._autumn &&
       (!!(await this._autumn.find(orgId)) || (await this._autumn.importable(orgId)));
     const plan = inAutumn
@@ -670,10 +689,14 @@ export class PlanService {
     }
     const used = await this.channelsUsed(orgId);
     if (used + newChannels > plan.limits.channels) {
+      const { billedBy } = row as { billedBy?: AutumnAccess };
+      const movingTo = billedBy?.movingTo;
+      const pages = newChannels > 1 && used < plan.limits.channels;
       throw stop(
-        newChannels > 1 && used < plan.limits.channels
-          ? pagesLimitMessage(plan, used)
-          : channelLimitMessage(plan, used)
+        movingTo ? movingMessage(movingTo, used, pages)
+        : pages
+          ? pagesLimitMessage(plan, used, undefined, billedBy)
+          : channelLimitMessage(plan, used, undefined, billedBy)
       );
     }
   }
@@ -1475,7 +1498,7 @@ export class PlanService {
     }
   }
 
-  private async channelsUsed(orgId: string) {
+  async channelsUsed(orgId: string) {
     // disabled channels count too: one can be enabled again without
     // connecting anything
     return (await this._integrationService.getIntegrationsList(orgId)).length;

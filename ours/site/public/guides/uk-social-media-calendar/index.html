@@ -29,6 +29,7 @@
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/pages.css">
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -46,7 +47,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-21",
+   "dateModified": "2026-12-25",
    "breadcrumb": {
     "@id": "https://kanosena.com/guides/uk-social-media-calendar/#breadcrumb"
    }
@@ -87,19 +88,19 @@
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter" href="/#try">Try it out</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
       <a href="/#try">Try the calendar</a>
       <a href="/social-media-for/">Guides</a>
-      <a href="/#pricing">Early access</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
@@ -107,19 +108,23 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">UK social media calendar 2027</span></li></ol></nav>
       <h1>UK social media <span class="hl">calendar 2027</span></h1>
       <p class="lede">54 dates worth planning around, picked for small businesses. Each one comes with a post idea, and we say when a holiday only applies in part of the UK.</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="/guides/uk-social-media-calendar/uk-social-media-dates-2027.ics" download>Add to your calendar (.ics)</a>
-        <a class="btn btn-ghost" href="/guides/uk-social-media-calendar/uk-social-media-dates-2027.csv" download>Download the spreadsheet (.csv)</a>
+        <a class="btn btn-butter" href="/guides/uk-social-media-calendar/uk-social-media-dates-2027.ics" download>Add to your calendar</a>
+        <a class="btn btn-ghost" href="/guides/uk-social-media-calendar/uk-social-media-dates-2027.csv" download>Get the spreadsheet</a>
       </div>
-      <p class="small">Free, with no email address needed.</p>
-      <nav class="jump" aria-label="Months"><a href="#january">January</a><a href="#february">February</a><a href="#march">March</a><a href="#april">April</a><a href="#may">May</a><a href="#june">June</a><a href="#july">July</a><a href="#august">August</a><a href="#september">September</a><a href="#october">October</a><a href="#november">November</a><a href="#december">December</a></nav>
+      <p class="small">Free, with no email address needed. An .ics file for your calendar, or a .csv file.</p>
     </div>
+    <div class="panel"><div class="single" aria-hidden="true"><div class="month"><p>March<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li class="date" style="grid-column:1">1</li><li>2</li><li>3</li><li class="date">4</li><li>5</li><li>6</li><li class="date">7</li><li class="date">8</li><li class="date">9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li class="holiday">17</li><li>18</li><li>19</li><li>20</li><li>21</li><li class="date">22</li><li>23</li><li>24</li><li>25</li><li class="holiday">26</li><li>27</li><li class="date">28</li><li class="holiday">29</li><li>30</li><li>31</li></ol></div><p class="key"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p></div></div>
   </div>
+
+  <nav class="jump" aria-label="Months"><div class="wrap">
+    <a href="#january">January</a><a href="#february">February</a><a href="#march">March</a><a href="#april">April</a><a href="#may">May</a><a href="#june">June</a><a href="#july">July</a><a href="#august">August</a><a href="#september">September</a><a href="#october">October</a><a href="#november">November</a><a href="#december">December</a>
+  </div></nav>
 
   <section id="use">
     <div class="wrap">
@@ -127,7 +132,7 @@
         <h2>Pick a few, <span class="hl">skip the rest</span></h2>
         <p>Nobody needs a post for every date. Choose the ones your customers would expect to hear from you about.</p>
       </div>
-      <ol class="ideas" role="list">
+      <ol class="ideas numbered" role="list">
         <li><h3>Mark your own dates first</h3><p>Your busy weeks, holidays, price changes and events matter more than any awareness day. Put those in, then add from the list below.</p></li>
         <li><h3>Work back from the decision</h3><p>People book Mothering Sunday lunch weeks ahead and a bank holiday pint on the day. Post when they’re choosing.</p></li>
         <li><h3>Always post your hours</h3><p>Bank holidays differ across the UK. A clear note about opening hours is the most useful post you can plan.</p></li>
@@ -141,130 +146,145 @@
         <h2>Month <span class="hl">by month</span></h2>
         <p>Bank holidays are marked. Where a date applies to part of the UK, we name it.</p>
       </div>
+      <div class="glance" aria-hidden="true">
+        <div class="month"><p>January<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li class="holiday" style="grid-column:5">1</li><li>2</li><li>3</li><li class="holiday">4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li class="date">25</li><li>26</li><li>27</li><li>28</li><li>29</li><li>30</li><li class="date">31</li></ol></div>
+        <div class="month"><p>February<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:1">1</li><li>2</li><li>3</li><li>4</li><li class="date">5</li><li class="date">6</li><li>7</li><li class="date">8</li><li class="date">9</li><li>10</li><li>11</li><li>12</li><li>13</li><li class="date">14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li></ol></div>
+        <div class="month"><p>March<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li class="date" style="grid-column:1">1</li><li>2</li><li>3</li><li class="date">4</li><li>5</li><li>6</li><li class="date">7</li><li class="date">8</li><li class="date">9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li class="holiday">17</li><li>18</li><li>19</li><li>20</li><li>21</li><li class="date">22</li><li>23</li><li>24</li><li>25</li><li class="holiday">26</li><li>27</li><li class="date">28</li><li class="holiday">29</li><li>30</li><li>31</li></ol></div>
+        <div class="month"><p>April<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:4">1</li><li>2</li><li>3</li><li>4</li><li>5</li><li class="date">6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li class="date">14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li class="date">21</li><li>22</li><li class="date">23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li>29</li><li>30</li></ol></div>
+        <div class="month"><p>May<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:6">1</li><li>2</li><li class="holiday">3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li class="date">16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li>29</li><li>30</li><li class="holiday">31</li></ol></div>
+        <div class="month"><p>June<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:2">1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li class="date">20</li><li>21</li><li>22</li><li>23</li><li class="date">24</li><li>25</li><li class="date">26</li><li>27</li><li class="date">28</li><li>29</li><li>30</li></ol></div>
+        <div class="month"><p>July<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:4">1</li><li class="date">2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li class="holiday">12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li>29</li><li class="date">30</li><li class="date">31</li></ol></div>
+        <div class="month"><p>August<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:7">1</li><li class="holiday">2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li class="date">12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li class="date">19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li>29</li><li class="holiday">30</li><li>31</li></ol></div>
+        <div class="month"><p>September<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:3">1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li>29</li><li>30</li></ol></div>
+        <div class="month"><p>October<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li class="date" style="grid-column:5">1</li><li>2</li><li>3</li><li>4</li><li class="date">5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li>26</li><li>27</li><li>28</li><li class="date">29</li><li>30</li><li class="date">31</li></ol></div>
+        <div class="month"><p>November<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:1">1</li><li>2</li><li>3</li><li>4</li><li class="date">5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li class="date">14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li>24</li><li>25</li><li class="date">26</li><li>27</li><li>28</li><li class="date">29</li><li class="holiday">30</li></ol></div>
+        <div class="month"><p>December<span>2027</span></p><ol><li>M</li><li>T</li><li>W</li><li>T</li><li>F</li><li>S</li><li>S</li><li style="grid-column:3">1</li><li>2</li><li>3</li><li class="date">4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li><li>17</li><li>18</li><li>19</li><li>20</li><li>21</li><li>22</li><li>23</li><li class="date">24</li><li class="date">25</li><li>26</li><li class="holiday">27</li><li class="holiday">28</li><li>29</li><li>30</li><li class="date">31</li></ol></div>
+      </div>
+      <p class="key" aria-hidden="true"><span class="holiday">Bank holiday</span><span class="date">Worth a post</span></p>
       <div class="months">
       <div class="year" id="january">
-        <h3>January</h3>
-        <p>Dry January and Veganuary run all month. People are also back at work and booking things they put off in December.</p>
-        <dl>
-          <dt><time datetime="2027-01-01">Fri 1 January</time></dt><dd><b>New Year’s Day</b> <span class="where">Bank holiday</span><br>Post your New Year hours a week before, and the day you’re back.</dd>
-          <dt><time datetime="2027-01-04">Mon 4 January</time></dt><dd><b>2nd January holiday (substitute day)</b> <span class="where">Bank holiday in Scotland</span><br>Serving customers in Scotland? Say whether you’re open and when orders restart.</dd>
-          <dt><time datetime="2027-01-25">Mon 25 January</time></dt><dd><b>Burns Night</b><br>A supper menu, a whisky or a ribbon of tartan in the window. Take bookings from the second week of January.</dd>
-          <dt><time datetime="2027-01-31">Sun 31 January</time></dt><dd><b>Self Assessment deadline</b><br>Online returns and tax for 2025 to 2026 are due by 11:59pm. It falls on a Sunday, so remind clients on a weekday.</dd>
-        </dl>
+          <h3>January</h3>
+          <p>Dry January and Veganuary run all month. People are also back at work and booking things they put off in December.</p>
+          <dl>
+            <div><dt><time datetime="2027-01-01">Fri 1 January</time></dt><dd><b>New Year’s Day</b> <span class="where holiday">Bank holiday</span><br>Post your New Year hours a week before, and the day you’re back.</dd></div>
+            <div><dt><time datetime="2027-01-04">Mon 4 January</time></dt><dd><b>2nd January holiday (substitute day)</b> <span class="where holiday">Bank holiday in Scotland</span><br>Serving customers in Scotland? Say whether you’re open and when orders restart.</dd></div>
+            <div><dt><time datetime="2027-01-25">Mon 25 January</time></dt><dd><b>Burns Night</b><br>A supper menu, a whisky or a ribbon of tartan in the window. Take bookings from the second week of January.</dd></div>
+            <div><dt><time datetime="2027-01-31">Sun 31 January</time></dt><dd><b>Self Assessment deadline</b><br>Online returns and tax for 2025 to 2026 are due by 11:59pm. It falls on a Sunday, so remind clients on a weekday.</dd></div>
+          </dl>
       </div>
       <div class="year" id="february">
-        <h3>February</h3>
-        <p>A short month with a lot in it. Pancake Day and Valentine’s Day fall in the same week this year.</p>
-        <dl>
-          <dt>Fri 5 February to 13 March</dt><dd><b>Men’s Six Nations</b><br>Showing the rugby? Post the kick-off time, whether to book and what’s on the menu before each round.</dd>
-          <dt><time datetime="2027-02-06">Sat 6 February</time></dt><dd><b>Lunar New Year</b><br>The Year of the Goat begins. If your family or team celebrates, share what you do.</dd>
-          <dt>Around Mon 8 February</dt><dd><b>Ramadan begins</b><br>Expected date, set by the sighting of the moon. If you’re opening later or serving iftar, tell people your hours.</dd>
-          <dt><time datetime="2027-02-09">Tue 9 February</time></dt><dd><b>Pancake Day</b><br>Easy to join in with: a favourite topping poll or a photo of the team’s best flip.</dd>
-          <dt><time datetime="2027-02-14">Sun 14 February</time></dt><dd><b>Valentine’s Day</b><br>It’s a Sunday. Take table, treatment and flower orders from the last week of January, and post your last order date.</dd>
-        </dl>
+          <h3>February</h3>
+          <p>A short month with a lot in it. Pancake Day and Valentine’s Day fall in the same week this year.</p>
+          <dl>
+            <div><dt>Fri 5 February to 13 March</dt><dd><b>Men’s Six Nations</b><br>Showing the rugby? Post the kick-off time, whether to book and what’s on the menu before each round.</dd></div>
+            <div><dt><time datetime="2027-02-06">Sat 6 February</time></dt><dd><b>Lunar New Year</b><br>The Year of the Goat begins. If your family or team celebrates, share what you do.</dd></div>
+            <div><dt>Around Mon 8 February</dt><dd><b>Ramadan begins</b><br>Expected date, set by the sighting of the moon. If you’re opening later or serving iftar, tell people your hours.</dd></div>
+            <div><dt><time datetime="2027-02-09">Tue 9 February</time></dt><dd><b>Pancake Day</b><br>Easy to join in with: a favourite topping poll or a photo of the team’s best flip.</dd></div>
+            <div><dt><time datetime="2027-02-14">Sun 14 February</time></dt><dd><b>Valentine’s Day</b><br>It’s a Sunday. Take table, treatment and flower orders from the last week of January, and post your last order date.</dd></div>
+          </dl>
       </div>
       <div class="year" id="march">
-        <h3>March</h3>
-        <p>Easter is early this year, so Mothering Sunday and the Easter weekend both land in March.</p>
-        <dl>
-          <dt><time datetime="2027-03-01">Mon 1 March</time></dt><dd><b>St David’s Day</b> <span class="where">Wales</span><br>Daffodils, Welsh cakes or a few words of Welsh from the team.</dd>
-          <dt><time datetime="2027-03-04">Thu 4 March</time></dt><dd><b>World Book Day</b><br>Parents need costumes at short notice. Others can share a book that helped them learn the trade.</dd>
-          <dt><time datetime="2027-03-07">Sun 7 March</time></dt><dd><b>Mothering Sunday</b><br>Start two or three weeks ahead. Post gift vouchers for people who’ve left it late.</dd>
-          <dt><time datetime="2027-03-08">Mon 8 March</time></dt><dd><b>International Women’s Day</b><br>Introduce a woman in your team or a supplier, in her own words and with her agreement.</dd>
-          <dt>Around Tue 9 March</dt><dd><b>Eid al-Fitr</b><br>Expected date, set by the sighting of the moon. Food, beauty and gift businesses are often busiest just before.</dd>
-          <dt><time datetime="2027-03-17">Wed 17 March</time></dt><dd><b>St Patrick’s Day</b> <span class="where">Bank holiday in Northern Ireland</span><br>Events and music for pubs. Businesses in Northern Ireland should post their hours.</dd>
-          <dt><time datetime="2027-03-22">Mon 22 March</time></dt><dd><b>Holi</b><br>A colourful day to share if you or your customers celebrate it.</dd>
-          <dt><time datetime="2027-03-26">Fri 26 March</time></dt><dd><b>Good Friday</b> <span class="where">Bank holiday</span><br>Post one clear list of hours for the whole weekend and pin it.</dd>
-          <dt><time datetime="2027-03-28">Sun 28 March</time></dt><dd><b>Easter Sunday, and the clocks go forward</b><br>Everyone loses an hour the same morning. Remind anyone with an early booking.</dd>
-          <dt><time datetime="2027-03-29">Mon 29 March</time></dt><dd><b>Easter Monday</b> <span class="where">Bank holiday except in Scotland</span><br>Say whether you’re open and when normal hours start again.</dd>
-        </dl>
+          <h3>March</h3>
+          <p>Easter is early this year, so Mothering Sunday and the Easter weekend both land in March.</p>
+          <dl>
+            <div><dt><time datetime="2027-03-01">Mon 1 March</time></dt><dd><b>St David’s Day</b> <span class="where">Wales</span><br>Daffodils, Welsh cakes or a few words of Welsh from the team.</dd></div>
+            <div><dt><time datetime="2027-03-04">Thu 4 March</time></dt><dd><b>World Book Day</b><br>Parents need costumes at short notice. Others can share a book that helped them learn the trade.</dd></div>
+            <div><dt><time datetime="2027-03-07">Sun 7 March</time></dt><dd><b>Mothering Sunday</b><br>Start two or three weeks ahead. Post gift vouchers for people who’ve left it late.</dd></div>
+            <div><dt><time datetime="2027-03-08">Mon 8 March</time></dt><dd><b>International Women’s Day</b><br>Introduce a woman in your team or a supplier, in her own words and with her agreement.</dd></div>
+            <div><dt>Around Tue 9 March</dt><dd><b>Eid al-Fitr</b><br>Expected date, set by the sighting of the moon. Food, beauty and gift businesses are often busiest just before.</dd></div>
+            <div><dt><time datetime="2027-03-17">Wed 17 March</time></dt><dd><b>St Patrick’s Day</b> <span class="where holiday">Bank holiday in Northern Ireland</span><br>Events and music for pubs. Businesses in Northern Ireland should post their hours.</dd></div>
+            <div><dt><time datetime="2027-03-22">Mon 22 March</time></dt><dd><b>Holi</b><br>A colourful day to share if you or your customers celebrate it.</dd></div>
+            <div><dt><time datetime="2027-03-26">Fri 26 March</time></dt><dd><b>Good Friday</b> <span class="where holiday">Bank holiday</span><br>Post one clear list of hours for the whole weekend and pin it.</dd></div>
+            <div><dt><time datetime="2027-03-28">Sun 28 March</time></dt><dd><b>Easter Sunday, and the clocks go forward</b><br>Everyone loses an hour the same morning. Remind anyone with an early booking.</dd></div>
+            <div><dt><time datetime="2027-03-29">Mon 29 March</time></dt><dd><b>Easter Monday</b> <span class="where holiday">Bank holiday except in Scotland</span><br>Say whether you’re open and when normal hours start again.</dd></div>
+          </dl>
       </div>
       <div class="year" id="april">
-        <h3>April</h3>
-        <p>Longer evenings and the new tax year. A good month for gardens, decorating and getting outdoor work booked in.</p>
-        <dl>
-          <dt><time datetime="2027-04-06">Tue 6 April</time></dt><dd><b>New tax year</b><br>Making Tax Digital for Income Tax now covers sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year. Bookkeepers can explain who’s affected.</dd>
-          <dt><time datetime="2027-04-14">Wed 14 April</time></dt><dd><b>Vaisakhi</b><br>Local processions can change parking and opening hours. Wish customers well if you’re part of it.</dd>
-          <dt><time datetime="2027-04-21">Wed 21 April</time></dt><dd><b>Passover begins (evening)</b><br>Food businesses can post what they’re making and their last order date.</dd>
-          <dt><time datetime="2027-04-23">Fri 23 April</time></dt><dd><b>St George’s Day</b> <span class="where">England</span><br>It’s a Friday. A themed special or a local event is enough.</dd>
-        </dl>
+          <h3>April</h3>
+          <p>Longer evenings and the new tax year. A good month for gardens, decorating and getting outdoor work booked in.</p>
+          <dl>
+            <div><dt><time datetime="2027-04-06">Tue 6 April</time></dt><dd><b>New tax year</b><br>Making Tax Digital for Income Tax now covers sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year. Bookkeepers can explain who’s affected.</dd></div>
+            <div><dt><time datetime="2027-04-14">Wed 14 April</time></dt><dd><b>Vaisakhi</b><br>Local processions can change parking and opening hours. Wish customers well if you’re part of it.</dd></div>
+            <div><dt><time datetime="2027-04-21">Wed 21 April</time></dt><dd><b>Passover begins (evening)</b><br>Food businesses can post what they’re making and their last order date.</dd></div>
+            <div><dt><time datetime="2027-04-23">Fri 23 April</time></dt><dd><b>St George’s Day</b> <span class="where">England</span><br>It’s a Friday. A themed special or a local event is enough.</dd></div>
+          </dl>
       </div>
       <div class="year" id="may">
-        <h3>May</h3>
-        <p>Two bank holiday weekends across the whole UK, at either end of the month.</p>
-        <dl>
-          <dt><time datetime="2027-05-03">Mon 3 May</time></dt><dd><b>Early May bank holiday</b> <span class="where">Bank holiday</span><br>Share your hours by the Thursday before, while people are making plans.</dd>
-          <dt>Around Sun 16 May</dt><dd><b>Eid al-Adha</b><br>Expected date, set by the sighting of the moon. Post order deadlines and any change to your hours.</dd>
-          <dt><time datetime="2027-05-31">Mon 31 May</time></dt><dd><b>Spring bank holiday</b> <span class="where">Bank holiday</span><br>Half term in many areas. Post what families can do with you that week.</dd>
-        </dl>
+          <h3>May</h3>
+          <p>Two bank holiday weekends across the whole UK, at either end of the month.</p>
+          <dl>
+            <div><dt><time datetime="2027-05-03">Mon 3 May</time></dt><dd><b>Early May bank holiday</b> <span class="where holiday">Bank holiday</span><br>Share your hours by the Thursday before, while people are making plans.</dd></div>
+            <div><dt>Around Sun 16 May</dt><dd><b>Eid al-Adha</b><br>Expected date, set by the sighting of the moon. Post order deadlines and any change to your hours.</dd></div>
+            <div><dt><time datetime="2027-05-31">Mon 31 May</time></dt><dd><b>Spring bank holiday</b> <span class="where holiday">Bank holiday</span><br>Half term in many areas. Post what families can do with you that week.</dd></div>
+          </dl>
       </div>
       <div class="year" id="june">
-        <h3>June</h3>
-        <p>Pride Month, wedding season and the start of a busy summer of sport.</p>
-        <dl>
-          <dt><time datetime="2027-06-20">Sun 20 June</time></dt><dd><b>Father’s Day</b><br>Gift ideas from early June, then a last order date.</dd>
-          <dt>Thu 24 June to 25 July</dt><dd><b>Women’s World Cup</b><br>Played in Brazil, so check UK kick-off times before you promise to show a match.</dd>
-          <dt><time datetime="2027-06-26">Sat 26 June</time></dt><dd><b>Armed Forces Day</b><br>If someone on your team has served and is happy to share it, let them tell the story.</dd>
-          <dt>Mon 28 June to 11 July</dt><dd><b>Wimbledon</b><br>Provisional dates. Strawberries, screens and shady tables all make a simple photo post.</dd>
-        </dl>
+          <h3>June</h3>
+          <p>Pride Month, wedding season and the start of a busy summer of sport.</p>
+          <dl>
+            <div><dt><time datetime="2027-06-20">Sun 20 June</time></dt><dd><b>Father’s Day</b><br>Gift ideas from early June, then a last order date.</dd></div>
+            <div><dt>Thu 24 June to 25 July</dt><dd><b>Women’s World Cup</b><br>Played in Brazil, so check UK kick-off times before you promise to show a match.</dd></div>
+            <div><dt><time datetime="2027-06-26">Sat 26 June</time></dt><dd><b>Armed Forces Day</b><br>If someone on your team has served and is happy to share it, let them tell the story.</dd></div>
+            <div><dt>Mon 28 June to 11 July</dt><dd><b>Wimbledon</b><br>Provisional dates. Strawberries, screens and shady tables all make a simple photo post.</dd></div>
+          </dl>
       </div>
       <div class="year" id="july">
-        <h3>July</h3>
-        <p>The Tour de France starts in Britain this year. School holidays begin too, on dates that vary by council.</p>
-        <dl>
-          <dt>Fri 2 July to 4 July</dt><dd><b>Tour de France in Britain</b><br>Edinburgh to Carlisle, Keswick to Liverpool, then Welshpool to Cardiff. On the route? Post road closures, hours and where to watch.</dd>
-          <dt><time datetime="2027-07-12">Mon 12 July</time></dt><dd><b>Battle of the Boyne</b> <span class="where">Bank holiday in Northern Ireland</span><br>Tell customers your hours for the holiday and the days around it.</dd>
-          <dt>Fri 30 July to 1 August</dt><dd><b>Tour de France Femmes in Britain</b><br>Leeds to Manchester, Manchester to Sheffield, then London. The same advice applies if you’re near the route.</dd>
-          <dt><time datetime="2027-07-31">Sat 31 July</time></dt><dd><b>Second Self Assessment payment</b><br>Due from people who make payments on account. A short reminder in mid July saves a surprise.</dd>
-        </dl>
+          <h3>July</h3>
+          <p>The Tour de France starts in Britain this year. School holidays begin too, on dates that vary by council.</p>
+          <dl>
+            <div><dt>Fri 2 July to 4 July</dt><dd><b>Tour de France in Britain</b><br>Edinburgh to Carlisle, Keswick to Liverpool, then Welshpool to Cardiff. On the route? Post road closures, hours and where to watch.</dd></div>
+            <div><dt><time datetime="2027-07-12">Mon 12 July</time></dt><dd><b>Battle of the Boyne</b> <span class="where holiday">Bank holiday in Northern Ireland</span><br>Tell customers your hours for the holiday and the days around it.</dd></div>
+            <div><dt>Fri 30 July to 1 August</dt><dd><b>Tour de France Femmes in Britain</b><br>Leeds to Manchester, Manchester to Sheffield, then London. The same advice applies if you’re near the route.</dd></div>
+            <div><dt><time datetime="2027-07-31">Sat 31 July</time></dt><dd><b>Second Self Assessment payment</b><br>Due from people who make payments on account. A short reminder in mid July saves a surprise.</dd></div>
+          </dl>
       </div>
       <div class="year" id="august">
-        <h3>August</h3>
-        <p>Holiday cover matters as much as offers. Tell people when you’re away and who to call. Scotland’s exam results come out on a separate day.</p>
-        <dl>
-          <dt><time datetime="2027-08-02">Mon 2 August</time></dt><dd><b>Summer bank holiday</b> <span class="where">Bank holiday in Scotland</span><br>Four weeks before the rest of the UK. Say so if you serve customers on both sides of the border.</dd>
-          <dt><time datetime="2027-08-12">Thu 12 August</time></dt><dd><b>A level results day</b> <span class="where">England, Wales and Northern Ireland</span><br>Congratulate a team member, or offer a table for the family. Ask before naming anyone.</dd>
-          <dt><time datetime="2027-08-19">Thu 19 August</time></dt><dd><b>GCSE results day</b> <span class="where">England, Wales and Northern Ireland</span><br>Taking on an apprentice or a Saturday helper? Post the job today.</dd>
-          <dt><time datetime="2027-08-30">Mon 30 August</time></dt><dd><b>Summer bank holiday</b> <span class="where">Bank holiday except in Scotland</span><br>The last long weekend before Christmas. Post your hours and any spare tables or slots.</dd>
-        </dl>
+          <h3>August</h3>
+          <p>Holiday cover matters as much as offers. Tell people when you’re away and who to call. Scotland’s exam results come out on a separate day.</p>
+          <dl>
+            <div><dt><time datetime="2027-08-02">Mon 2 August</time></dt><dd><b>Summer bank holiday</b> <span class="where holiday">Bank holiday in Scotland</span><br>Four weeks before the rest of the UK. Say so if you serve customers on both sides of the border.</dd></div>
+            <div><dt><time datetime="2027-08-12">Thu 12 August</time></dt><dd><b>A level results day</b> <span class="where">England, Wales and Northern Ireland</span><br>Congratulate a team member, or offer a table for the family. Ask before naming anyone.</dd></div>
+            <div><dt><time datetime="2027-08-19">Thu 19 August</time></dt><dd><b>GCSE results day</b> <span class="where">England, Wales and Northern Ireland</span><br>Taking on an apprentice or a Saturday helper? Post the job today.</dd></div>
+            <div><dt><time datetime="2027-08-30">Mon 30 August</time></dt><dd><b>Summer bank holiday</b> <span class="where holiday">Bank holiday except in Scotland</span><br>The last long weekend before Christmas. Post your hours and any spare tables or slots.</dd></div>
+          </dl>
       </div>
       <div class="year" id="september">
-        <h3>September</h3>
-        <p>No bank holidays, so it’s a good month to plan. Post back to school help early, then open Christmas bookings and take the photos you’ll need for winter.</p>
+          <h3>September</h3>
+          <p>No bank holidays, so it’s a good month to plan. Post back to school help early, then open Christmas bookings and take the photos you’ll need for winter.</p>
       </div>
       <div class="year" id="october">
-        <h3>October</h3>
-        <p>Black History Month in the UK. Boilers, gutters and winter tyres start to matter as the evenings draw in.</p>
-        <dl>
-          <dt>Fri 1 October to 13 November</dt><dd><b>Men’s Rugby World Cup</b><br>Played in Australia, so many matches will be in the UK morning. A breakfast opening could suit.</dd>
-          <dt><time datetime="2027-10-01">Fri 1 October</time></dt><dd><b>Rosh Hashanah begins (evening)</b><br>Jewish New Year. Post any change to your hours and wish customers well.</dd>
-          <dt><time datetime="2027-10-05">Tue 5 October</time></dt><dd><b>Register for Self Assessment</b><br>The deadline for people who need to send a return for the first time. Useful for anyone who started a business last tax year.</dd>
-          <dt><time datetime="2027-10-29">Fri 29 October</time></dt><dd><b>Diwali</b><br>Share sweets, lights or your own family’s traditions. Take orders at least two weeks before.</dd>
-          <dt><time datetime="2027-10-31">Sun 31 October</time></dt><dd><b>Halloween, and the clocks go back</b><br>Both on a Sunday. Post costume, pumpkin and party plans from the middle of the month.</dd>
-        </dl>
+          <h3>October</h3>
+          <p>Black History Month in the UK. Boilers, gutters and winter tyres start to matter as the evenings draw in.</p>
+          <dl>
+            <div><dt>Fri 1 October to 13 November</dt><dd><b>Men’s Rugby World Cup</b><br>Played in Australia, so many matches will be in the UK morning. A breakfast opening could suit.</dd></div>
+            <div><dt><time datetime="2027-10-01">Fri 1 October</time></dt><dd><b>Rosh Hashanah begins (evening)</b><br>Jewish New Year. Post any change to your hours and wish customers well.</dd></div>
+            <div><dt><time datetime="2027-10-05">Tue 5 October</time></dt><dd><b>Register for Self Assessment</b><br>The deadline for people who need to send a return for the first time. Useful for anyone who started a business last tax year.</dd></div>
+            <div><dt><time datetime="2027-10-29">Fri 29 October</time></dt><dd><b>Diwali</b><br>Share sweets, lights or your own family’s traditions. Take orders at least two weeks before.</dd></div>
+            <div><dt><time datetime="2027-10-31">Sun 31 October</time></dt><dd><b>Halloween, and the clocks go back</b><br>Both on a Sunday. Post costume, pumpkin and party plans from the middle of the month.</dd></div>
+          </dl>
       </div>
       <div class="year" id="november">
-        <h3>November</h3>
-        <p>The busiest month for offers. Decide early whether you want to join in, and only advertise a saving you can show.</p>
-        <dl>
-          <dt><time datetime="2027-11-05">Fri 5 November</time></dt><dd><b>Bonfire Night</b><br>It’s a Friday. Share event times, hot food or tips for keeping pets calm.</dd>
-          <dt><time datetime="2027-11-14">Sun 14 November</time></dt><dd><b>Remembrance Sunday</b><br>Keep it simple and pause any sales posts for the morning.</dd>
-          <dt><time datetime="2027-11-26">Fri 26 November</time></dt><dd><b>Black Friday</b><br>You don’t need a discount. A reminder that you’re open, local and bookable works too.</dd>
-          <dt><time datetime="2027-11-29">Mon 29 November</time></dt><dd><b>Cyber Monday</b><br>One for online shops and gift vouchers. Say when the offer ends.</dd>
-          <dt><time datetime="2027-11-30">Tue 30 November</time></dt><dd><b>St Andrew’s Day</b> <span class="where">Bank holiday in Scotland</span><br>Check whether your team and suppliers are working, then post your hours.</dd>
-        </dl>
+          <h3>November</h3>
+          <p>The busiest month for offers. Decide early whether you want to join in, and only advertise a saving you can show.</p>
+          <dl>
+            <div><dt><time datetime="2027-11-05">Fri 5 November</time></dt><dd><b>Bonfire Night</b><br>It’s a Friday. Share event times, hot food or tips for keeping pets calm.</dd></div>
+            <div><dt><time datetime="2027-11-14">Sun 14 November</time></dt><dd><b>Remembrance Sunday</b><br>Keep it simple and pause any sales posts for the morning.</dd></div>
+            <div><dt><time datetime="2027-11-26">Fri 26 November</time></dt><dd><b>Black Friday</b><br>You don’t need a discount. A reminder that you’re open, local and bookable works too.</dd></div>
+            <div><dt><time datetime="2027-11-29">Mon 29 November</time></dt><dd><b>Cyber Monday</b><br>One for online shops and gift vouchers. Say when the offer ends.</dd></div>
+            <div><dt><time datetime="2027-11-30">Tue 30 November</time></dt><dd><b>St Andrew’s Day</b> <span class="where holiday">Bank holiday in Scotland</span><br>Check whether your team and suppliers are working, then post your hours.</dd></div>
+          </dl>
       </div>
       <div class="year" id="december">
-        <h3>December</h3>
-        <p>Christmas Day and Boxing Day fall at the weekend, so the bank holidays move to Monday and Tuesday.</p>
-        <dl>
-          <dt><time datetime="2027-12-04">Sat 4 December</time></dt><dd><b>Small Business Saturday</b><br>Your day. Thank customers, name a neighbouring business you rate and post what’s special in the shop.</dd>
-          <dt><time datetime="2027-12-24">Fri 24 December</time></dt><dd><b>Christmas Eve, and Hanukkah begins (evening)</b><br>Post last collection times early in the day, then your emergency number if you have one.</dd>
-          <dt><time datetime="2027-12-25">Sat 25 December</time></dt><dd><b>Christmas Day</b><br>Schedule a short thank you in advance and take the day off.</dd>
-          <dt><time datetime="2027-12-27">Mon 27 December</time></dt><dd><b>Christmas Day bank holiday (substitute day)</b> <span class="where">Bank holiday</span><br>Easy to forget this one. Include it in the hours you post the week before.</dd>
-          <dt><time datetime="2027-12-28">Tue 28 December</time></dt><dd><b>Boxing Day bank holiday (substitute day)</b> <span class="where">Bank holiday</span><br>Say when normal hours, deliveries and bookings start again.</dd>
-          <dt><time datetime="2027-12-31">Fri 31 December</time></dt><dd><b>New Year’s Eve</b><br>Party tickets and last tables, or a look back at your favourite job of the year.</dd>
-        </dl>
+          <h3>December</h3>
+          <p>Christmas Day and Boxing Day fall at the weekend, so the bank holidays move to Monday and Tuesday.</p>
+          <dl>
+            <div><dt><time datetime="2027-12-04">Sat 4 December</time></dt><dd><b>Small Business Saturday</b><br>Your day. Thank customers, name a neighbouring business you rate and post what’s special in the shop.</dd></div>
+            <div><dt><time datetime="2027-12-24">Fri 24 December</time></dt><dd><b>Christmas Eve, and Hanukkah begins (evening)</b><br>Post last collection times early in the day, then your emergency number if you have one.</dd></div>
+            <div><dt><time datetime="2027-12-25">Sat 25 December</time></dt><dd><b>Christmas Day</b><br>Schedule a short thank you in advance and take the day off.</dd></div>
+            <div><dt><time datetime="2027-12-27">Mon 27 December</time></dt><dd><b>Christmas Day bank holiday (substitute day)</b> <span class="where holiday">Bank holiday</span><br>Easy to forget this one. Include it in the hours you post the week before.</dd></div>
+            <div><dt><time datetime="2027-12-28">Tue 28 December</time></dt><dd><b>Boxing Day bank holiday (substitute day)</b> <span class="where holiday">Bank holiday</span><br>Say when normal hours, deliveries and bookings start again.</dd></div>
+            <div><dt><time datetime="2027-12-31">Fri 31 December</time></dt><dd><b>New Year’s Eve</b><br>Party tickets and last tables, or a look back at your favourite job of the year.</dd></div>
+          </dl>
       </div>
       </div>
       <p class="fine">Checked on 21/12/2026. Sources: <a href="https://www.gov.uk/bank-holidays">UK bank holidays (GOV.UK)</a>, <a href="https://www.gov.uk/when-do-the-clocks-change">When the clocks change (GOV.UK)</a>, <a href="https://www.gov.uk/self-assessment-tax-returns/deadlines">Self Assessment deadlines (GOV.UK)</a>, <a href="https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax">Making Tax Digital for Income Tax (GOV.UK)</a>, <a href="https://worldbookday.com/">World Book Day</a>, <a href="https://smallbusinesssaturdayuk.com/">Small Business Saturday</a>, <a href="https://www.aqa.org.uk/exams-administration/results-days">Results days (AQA)</a>, <a href="https://www.irishrugby.ie/2026/03/09/guinness-mens-six-nations-fixtures-confirmed-for-2027">Six Nations fixtures (Irish Rugby)</a>, <a href="https://inside.fifa.com/news/fifa-womens-world-cup-brazil-2027-dates-confirmed">Women’s World Cup dates (FIFA)</a>, <a href="https://www.lta.org.uk/fan-zone/wimbledon-championships/news/what-is-the-schedule-for-wimbledon-2027">Wimbledon 2027 (LTA)</a>, <a href="https://www.bikeradar.com/racing/2027-tour-de-france-great-britain-grand-depart">Tour de France stages in Britain (BikeRadar)</a>, <a href="https://www.world.rugby/news/1020949/mens-rugby-world-cup-2027-schedule-revealed-with-first-tickets-available-from-18-february">Rugby World Cup schedule (World Rugby)</a>. Easter, Mothering Sunday, Father’s Day, Black Friday and religious festivals are worked out from their usual calendar rules. Festivals that depend on the moon can move by a day or two.</p>
@@ -272,17 +292,19 @@
     </div>
   </section>
 
-  <section id="next">
-    <div class="wrap narrow prose">
+  <section id="next" class="band butter">
+    <div class="wrap split">
       <h2>Turn a date into a post</h2>
+      <div class="say">
       <p>Pick your trade in our <a href="/social-media-for/">guides by trade</a> for example posts and the advertising rules that apply to you. Then see <a href="/guides/best-time-to-post-uk/">when to post</a> and <a href="/guides/schedule-facebook-and-instagram-posts/">how to schedule it</a>.</p>
       <p>Prefer to see a week laid out? <a href="/#try">Try the calendar demo</a> on our homepage. There’s no account to make and nothing gets posted.</p>
+      </div>
     </div>
   </section>
 
   <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
+    <div class="wrap split">
+      <h2>Questions</h2>
       <div class="faq">
         <details><summary>How do I add the dates to Google Calendar?</summary><p>Download the .ics file. On a computer, open Google Calendar, go to Settings, then Import and export, and choose the file. Outlook and Apple Calendar can open it directly. Put the dates in a separate calendar so you can hide them.</p></details>
         <details><summary>When are the bank holidays in 2027?</summary><p>In England and Wales they are 1 January, 26 March, 29 March, 3 May, 31 May, 30 August, 27 December and 28 December. Scotland and Northern Ireland have different days, which are marked in the list.</p></details>
@@ -293,10 +315,16 @@
 
   <section class="closing">
     <div class="wrap">
-      <h2>Want to plan your own month?</h2>
+      <div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
+          </div>
       <div>
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Ask for an invitation</a>
-        <p>New accounts are by invitation for now. Email us what your business does and where you work. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        <h2>Next month’s posts, sorted today</h2>
+        <div>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=guide-uk-social-media-calendar">Start free trial</a>
+          <p>14-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -315,7 +343,7 @@
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/#pricing">Early access</a>
+        <a href="/#pricing">Price and trial</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

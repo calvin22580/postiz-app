@@ -59,8 +59,8 @@ test('settings hide the developer screens', async ({ page }) => {
   await signUp(page);
   await page.goto('/settings');
   await expect(page.getByText('Global Settings').first()).toBeVisible();
-  // Off unless OURS_TEAM_INVITES=true, also by a direct link, and the server
-  // refuses an invitation too.
+  // Off without OURS_TEAM_INVITES=true and a plan with team members, also by a
+  // direct link, and the server refuses upstream's invitation either way.
   await expect(page.getByText('Teams', { exact: true })).toHaveCount(0);
   const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
   const invited = await page.request.post(`${BACKEND}/settings/team`, {

@@ -30,21 +30,31 @@
 <body>
 <!-- header -->
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
+      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/roofers/">Roofers</a></li><li><span aria-current="page">Sample week</span></li></ol></nav>
       <h1>One roofing job. <span class="hl">Five posts.</span></h1>
       <p class="lede">Try five prewritten Facebook drafts for a fictional UK roofer. No account needed, no edits are sent and nothing gets posted.</p>
+      <p class="ctas"><a class="btn" href="#week">Review the five posts</a></p>
+    </div>
+    <div class="panel">
+      <aside class="single" aria-labelledby="note">
+        <img class="photo" src="/photos/surveyors-2.webp" width="840" height="600" alt="A brick chimney on a tiled roof">
+        <div class="note">
+          <h2 id="note">The roofer’s note</h2>
+          <p>“Took 42 clay tiles off a porch. Kept 36. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
+          <p>“We show customers a photo of what’s under the tiles. For a written quote on a small repair, we ask them to message us privately with their area and what’s wrong.”</p>
+        </div>
+      </aside>
     </div>
   </div>
 
-  <div class="wrap workspace">
-    <aside aria-labelledby="note">
-      <div class="note">
-        <h2 class="hand" id="note">The roofer’s note</h2>
-        <p>“Took 42 clay tiles off a porch. Kept 36. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
-      </div>
-      <p class="facts">“We show customers a photo of what’s under the tiles. For a written quote on a small repair, we ask them to message us privately with their area and what’s wrong.”</p>
-    </aside>
+  <section id="week">
+   <div class="wrap split">
+    <div>
+      <h2>Keep, edit <span class="hl">or skip</span></h2>
+      <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
+    </div>
 
     <div class="review" id="review" tabindex="-1">
       <div id="controls" hidden>
@@ -56,6 +66,7 @@
       </div>
       <noscript>Read all five drafts below. Turn on JavaScript to try editing and choosing posts.</noscript>
 
+      <p class="by"><span class="initial" aria-hidden="true">R</span><b>Example roofer</b> <img src="/platforms/large/facebook.png" width="24" height="24" alt="Facebook"></p>
       <div id="drafts">
         <article>
           <h2 tabindex="-1"><span>Monday</span> The job</h2>
@@ -103,33 +114,37 @@
         <a href="#trial"><!-- open -->See the free trial<!-- /open --><!-- invitation -->Ask for an invitation<!-- /invitation --></a>
         <div id="kept"></div>
       </div>
-      <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
     </div>
-  </div>
+   </div>
+  </section>
 
-  <div class="wrap">
-    <p class="guide-link"><a href="/?example=roofers#try">Try a separate roofing example in the calendar</a>. Your edits stay here. Want more quote enquiries? <a href="/social-media-for/roofers/">Try five Facebook posts for roofers</a>.</p>
-  </div>
-
-  <section id="trial" class="wrap" aria-labelledby="ask">
-    <div>
-      <h2 id="ask">Ready to schedule your own posts?</h2>
-      <!-- open -->
-      <p><!-- trial short --> <a href="/#pricing">See the price and trial</a>.</p>
-      <!-- /open -->
-      <!-- invitation -->
-      <p>New accounts are by invitation for now. Email us what your business does and where you work, or <a href="/#how">see how it works</a>.</p>
-      <!-- /invitation -->
+  <section>
+    <div class="wrap split">
+      <h2>More for roofers</h2>
+      <div class="say">
+        <p><a href="/?example=roofers#try">Try a separate roofing example in the calendar</a>. Your edits stay here.</p>
+        <p>Want more quote enquiries? <a href="/social-media-for/roofers/">Try five Facebook posts for roofers</a>.</p>
+      </div>
     </div>
-    <div>
-      <!-- open -->
-      <a class="btn btn-butter" href="<!-- trial link -->">Start free trial</a>
-      <!-- /open -->
-      <!-- invitation -->
-      <a class="btn btn-butter" href="<!-- access link -->">Ask for an invitation</a>
-      <!-- /invitation -->
-      <p>Nothing you typed on this sample page is sent.</p>
-      <p>Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+  </section>
+
+  <section id="trial" class="closing" aria-labelledby="ask">
+    <div class="wrap">
+      <!-- phone -->
+      <div>
+        <h2 id="ask">Ready to schedule your own posts?</h2>
+        <div>
+          <!-- open -->
+          <a class="btn btn-butter" href="<!-- trial link -->">Start free trial</a>
+          <p><!-- trial short --> <a href="/#pricing">See the price and trial</a>.</p>
+          <!-- /open -->
+          <!-- invitation -->
+          <a class="btn btn-butter" href="<!-- access link -->">Ask for an invitation</a>
+          <p>New accounts are by invitation for now. Email us what your business does and where you work, or <a href="/#how">see how it works</a>.</p>
+          <!-- /invitation -->
+          <p>Nothing you typed on this sample page is sent. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+        </div>
+      </div>
     </div>
   </section>
 </main>

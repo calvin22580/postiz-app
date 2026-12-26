@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
-import { site } from './site';
+import { PUBLIC, site } from './site';
 import { trades } from './trades.mjs';
-import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
+import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
+const all = site('open', 'all');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const sample = read('sample-week/index.html');
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
@@ -72,7 +73,7 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
   expect(home.querySelector('h1')?.textContent).toContain('social media posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write a post once');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write your posts in one go');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
@@ -104,6 +105,33 @@ it('shows the price and channels Autumn sells', () => {
   ));
 });
 
+// OURS (2026-12-24): what goes live once the bigger plans are on sale
+it('shows all four plans, by the month and by the year, once they are on sale', () => {
+  const page = (file: string) => html(readFileSync(join(all, file), 'utf8'));
+  const home = page('index.html');
+  const rows = [...home.querySelectorAll('#pricing .tiers tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(rows).toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels}`, `£${month}`, `£${year}`]));
+  expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
+  expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
+  expect(home.querySelector('#pricing')!.textContent).toContain('Each yearly renewal gets the same 14 days.');
+  const app = JSON.parse(home.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'][2];
+  expect(app.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '29', highPrice: '99', priceCurrency: 'GBP', offerCount: 4 });
+  const files = publicFiles().filter((file) => basename(file) === 'index.html');
+  for (const file of files) {
+    const source = readFileSync(join(all, file), 'utf8');
+    expect(source, file).not.toMatch(/<!-- \/?(?:all plans|one plan|tiers) -->/);
+    // £29 is only ever the least you can pay, or Standard's own price
+    if (NON_MARKETING_PAGES.has(file)) continue;
+    expect(html(source).body.textContent, file).not.toMatch(/(?:then|it’s|at) £29 a month|one plan\b|No yearly plan/);
+  }
+  expect(page('guides/hootsuite-and-buffer-alternatives/index.html').querySelector('#prices table')!.textContent).toContain('£278 once a year');
+});
+
+it('sells the bigger plans only once the terms cover paying by the year', () => {
+  const live = (file: string) => readFileSync(join(PUBLIC, file), 'utf8');
+  if (live('index.html').includes('class="tiers"')) expect(live('terms/index.html')).toContain('every year');
+});
+
 it('connects a channel before composing the first post in the app', () => {
   const answers = [...html(read('index.html')).querySelectorAll('.faq details')];
   const written = answers.find((answer) => answer.querySelector('summary')?.textContent === 'Can I use posts I’ve already written?');
@@ -111,10 +139,10 @@ it('connects a channel before composing the first post in the app', () => {
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
     expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
   }
-  const steps = html(read('index.html')).querySelectorAll('#how li:not(.networks > li)');
+  const steps = html(read('index.html')).querySelectorAll('#how .steps > li');
   expect(steps[0]?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
   expect(steps[1]?.textContent).toContain('Create Post');
-  expect(steps[steps.length - 1]?.textContent).toContain('Schedule');
+  expect(steps[2]?.textContent).toContain('Schedule');
   for (const { slug } of trades) {
     const guide = html(read(`social-media-for/${slug}/index.html`));
     expect(guide.querySelector('#questions a[href="/#how"]'), slug).toBeTruthy();

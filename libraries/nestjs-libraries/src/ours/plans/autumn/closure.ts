@@ -3,17 +3,18 @@
 // (the local copy can lag), for ours/erasure/account.deletion.ts. Only while
 // Autumn bills (OURS_BILLING_MODE=autumn): its client refuses otherwise.
 import { autumnMode } from '../plans.config';
-import { autumn, AutumnCustomer, STANDARD_PLAN_ID } from './client';
+import { autumn, AutumnCustomer } from './client';
+import { isOurPlan } from './offers';
 import { planState } from './customers';
 
 export type AutumnClosureBlock = 'subscription' | 'unverified';
 
-// Anything planState doesn't read as Standard (another plan, an add-on, a
-// plan scheduled to start; Autumn lists only active and scheduled ones): a
-// person checks it.
+// Anything planState doesn't read as one of our plans or a move between them
+// (another plan, an add-on), or a move from no plan at all: a person checks it.
 const unexplained = (customer: AutumnCustomer) =>
+  (customer.subscriptions.some((s) => s.status === 'scheduled') && !customer.subscriptions.some((s) => s.status === 'active')) ||
   customer.subscriptions.some((s) =>
-    s.plan_id !== STANDARD_PLAN_ID || s.add_on || s.status !== 'active' || (s.scope ?? 'customer') !== 'customer');
+    !isOurPlan(s.plan_id) || s.add_on || !['active', 'scheduled'].includes(s.status) || (s.scope ?? 'customer') !== 'customer');
 
 // orgIds: the businesses that go and have an Autumn customer. Reads them all
 // first: a paid plan or an unpaid renewal is 'subscription' (the owner ends
@@ -27,12 +28,12 @@ export async function autumnClosureBlock(orgIds: string[], endTrials: boolean): 
   if (!autumnMode() || !orgIds.length) return null;
   const read = await Promise.all(orgIds.map(async (id) => ({ id, customer: await autumn.getCustomer(id) })));
   if (read.some(({ customer }) => unexplained(customer))) return 'unverified';
-  const plans = read.map(({ id, customer }) => ({ id, status: planState(customer).status }));
-  if (plans.some(({ status }) => status === 'active' || status === 'past_due')) return 'subscription';
-  for (const { id, status } of plans) {
-    if (status !== 'trialing') continue;
+  const plans = read.map(({ id, customer }) => ({ id, plan: planState(customer) }));
+  if (plans.some(({ plan: { status } }) => status === 'active' || status === 'past_due')) return 'subscription';
+  for (const { id, plan } of plans) {
+    if (plan.status !== 'trialing') continue;
     if (!endTrials) return 'unverified';
-    await autumn.cancel(id, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+    await autumn.stop(id, plan);
     const after = await autumn.getCustomer(id);
     if (unexplained(after)) return 'unverified';
     const now = planState(after).status;
