@@ -13,16 +13,10 @@ import { rememberConnect, rememberedConnect } from '@gitroom/frontend/ours/first
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
 
 // The sign-in that found nothing left an unfinished channel, which uses one of
-// the plan's channels and could be the reason a new one is refused. Only ever
-// that one: a finished channel has posts. Signing in again works without this.
+// the plan's channels and could be the reason a new one is refused. The server
+// removes it only while it is unfinished. Signing in again works without this.
 const removeUnfinished = async (fetch: ReturnType<typeof useFetch>, id: string, signal: AbortSignal) => {
-  try {
-    const { integrations } = await (await fetch('/integrations/list', { signal })).json();
-    if (!integrations.some((p: { id: string; inBetweenSteps: boolean }) => p.id === id && p.inBetweenSteps)) return;
-    await fetch('/integrations', { method: 'DELETE', body: JSON.stringify({ id }), signal });
-  } catch {
-    // Left where it is.
-  }
+  await fetch(`/ours/unfinished-channels/${id}`, { method: 'DELETE', signal }).catch(() => null);
 };
 
 export const NoPages: FC<{

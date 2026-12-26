@@ -23,9 +23,9 @@ const back = vi.fn();
 const channelQuota = { used: 0, total: 5 };
 const show = (Provider: any, props: object = { initialData: [], onBack: back, channelQuota }) =>
   render(h(SWRConfig, { value: { provider: () => new Map() } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props })));
-const answers = (body: object, list: object[] = []) => {
+const answers = (body: object) => {
   mock.fetch.mockImplementation(async (path: string) =>
-    new Response(JSON.stringify(path === '/integrations/list' ? { integrations: list } : path === '/integrations' ? {} : body)));
+    new Response(JSON.stringify(path.startsWith('/ours/') ? { removed: true } : body)));
 };
 const asked = () => mock.fetch.mock.calls.map(([path, init]) => [init?.method || 'GET', path].join(' '));
 
@@ -74,7 +74,7 @@ it('goes back to the sign-in with Try again', async () => {
   show(FacebookContinue);
   answers({ url: 'https://www.facebook.com/dialog/oauth' });
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
-  expect(asked()).toEqual(['GET /integrations/list', 'GET /integrations/social/facebook']);
+  expect(asked()).toEqual(['DELETE /ours/unfinished-channels/channel', 'GET /integrations/social/facebook']);
   expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
   expect(sessionStorage.length).toBe(0);
 });
@@ -102,20 +102,12 @@ it('doesn’t claim there is no Page when the list didn’t load', async () => {
   expect(await screen.findByRole('heading', { name: 'We couldn’t load your Pages or accounts' })).toBeTruthy();
 });
 
-it('frees the unfinished channel first, and never a finished one', async () => {
-  const again = async (list: object[]) => {
-    mock.fetch.mockReset();
-    show(FacebookContinue);
-    answers({ url: 'https://www.facebook.com/dialog/oauth' }, list);
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
-    cleanup();
-    return asked();
-  };
-  expect(await again([{ id: 'other', inBetweenSteps: true }, { id: 'channel', inBetweenSteps: true }])).toEqual([
-    'GET /integrations/list', 'DELETE /integrations', 'GET /integrations/social/facebook',
-  ]);
-  expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({ id: 'channel' });
-  expect(await again([{ id: 'channel', inBetweenSteps: false }])).not.toContain('DELETE /integrations');
+it('signs in again even when the unfinished channel couldn’t be removed', async () => {
+  show(FacebookContinue);
+  mock.fetch.mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://www.facebook.com/dialog/oauth' })));
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
 });
 
 it('still comes back to the guide after a long time away', async () => {
