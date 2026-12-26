@@ -14,7 +14,7 @@ import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.sa
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
-import { usePostingBlock } from '@gitroom/frontend/ours/editor/posting.block'; // OURS (2026-12-23): a channel's settings can grey out the post buttons
+import { POSTING_BLOCK_NOTE, PostingBlockNote, usePostingBlock } from '@gitroom/frontend/ours/editor/posting.block'; // OURS (2026-12-23): a channel's settings can grey out the post buttons
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
@@ -152,7 +152,6 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
-  const postingBlock = usePostingBlock(); // OURS (2026-12-23): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
@@ -399,6 +398,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   // OURS (2026-12-22): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
     () => ref.current.getAllValues(), !!props.onlyValues);
+  const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
   const schedule = useCallback(
     (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
       let republish = false;
@@ -1259,6 +1259,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             </div>
           </div>
         </div>
+        <PostingBlockNote reason={postingBlock} /> {/* OURS (2026-12-26): the reason in words, not only on hover */}
         <div className="select-none h-[84px] py-[20px] border-t border-newBorder flex items-center mobile:hidden">
           <div className="flex-1 flex ps-[20px] gap-[8px]">
             {/* keep a single tags component mounted, the tags sheet has its own */}
@@ -1325,6 +1326,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked || !!postingBlock // OURS (2026-12-23)
                   }
+                  aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                   onClick={schedule('schedule')}
                   className="text-white relative min-w-[180px] btnSub disabled:cursor-not-allowed disabled:opacity-80 outline-none gap-[8px] flex justify-center items-center h-[44px] rounded-[8px] bg-[#612BD3] ps-[20px] pe-[16px]"
                 >
@@ -1367,6 +1369,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     disabled={
                       selectedIntegrations.length === 0 || loading || locked || !!postingBlock // OURS (2026-12-23)
                     }
+                    aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
                       showPostNow ? 'flex' : 'hidden group-hover:flex'

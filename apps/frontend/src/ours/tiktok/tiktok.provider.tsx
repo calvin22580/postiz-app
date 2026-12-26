@@ -202,7 +202,8 @@ const TikTokSettings: FC<{ values?: any }> = () => {
     setValue('cannot_post_now', cannotPost, { shouldValidate: true });
   }, [cannotPost]);
 
-  // The post buttons stay grey until the post is one TikTok accepts.
+  // The post buttons are grey while TikTok says no, the video is too long or
+  // the disclosure is unfinished. The rest is checked on saving.
   const cannotPostNow = t('ours_tiktok_cannot_post', TIKTOK_CANNOT_POST_NOW);
   const promotesRequired = t(
     'ours_tiktok_promotes_required',

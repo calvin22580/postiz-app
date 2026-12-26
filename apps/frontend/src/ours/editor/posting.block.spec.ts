@@ -4,13 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement, FC } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MobileTopBar } from '@gitroom/frontend/components/new-launch/mobile.top.bar';
-import { useBlockPosting, usePostingBlock } from './posting.block';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { PostingBlockNote, useBlockPosting, usePostingBlock } from './posting.block';
 
 const Settings: FC<{ id?: string; reason?: string }> = ({ id, reason }) => {
   useBlockPosting(id, reason);
   return null;
 };
-const Editor: FC = () => createElement('output', null, usePostingBlock() ?? 'free');
+let applies: (id: string) => boolean = () => true;
+const Editor: FC = () => createElement('output', null, usePostingBlock(applies) ?? 'free');
 const editor = (...channels: { id?: string; reason?: string }[]) =>
   createElement(
     'div',
@@ -20,7 +22,17 @@ const editor = (...channels: { id?: string; reason?: string }[]) =>
   );
 const shown = () => screen.getByRole('status').textContent;
 
-afterEach(cleanup);
+const choose = (...channels: { id: string; name: string }[]) =>
+  useLaunchStore.setState({
+    integrations: channels as any,
+    selectedIntegrations: channels.map((integration) => ({ integration })) as any,
+  });
+
+afterEach(() => {
+  cleanup();
+  applies = () => true;
+  choose();
+});
 
 describe('posting block', () => {
   it('blocks while a channel gives a reason and lifts when it is settled', () => {
@@ -48,6 +60,32 @@ describe('posting block', () => {
     expect(shown()).toBe('free');
   });
 
+  it('leaves out channels this save does not send', () => {
+    applies = (id) => id !== 'a';
+    const { rerender } = render(editor({ id: 'a', reason: 'A' }));
+    expect(shown()).toBe('free');
+    rerender(editor({ id: 'a', reason: 'A' }, { id: 'b', reason: 'B' }));
+    expect(shown()).toBe('B');
+  });
+
+  it('names the channel only when several are chosen', () => {
+    const shop = { id: 'a', name: 'Shop' };
+    choose(shop);
+    const { unmount } = render(editor({ id: 'a', reason: 'Choose one' }));
+    expect(shown()).toBe('Choose one');
+    unmount();
+    choose(shop, { id: 'b', name: 'Cafe' });
+    render(editor({ id: 'a', reason: 'Choose one' }));
+    expect(shown()).toBe('Shop: Choose one');
+  });
+
+  it('says the reason in words, and nothing without one', () => {
+    const { rerender } = render(createElement(PostingBlockNote, { reason: 'Choose one' }));
+    expect(shown()).toBe('Choose one');
+    rerender(createElement(PostingBlockNote, {}));
+    expect(shown()).toBe('');
+  });
+
   it('greys out the phone actions with the reason, but not the draft', () => {
     const post = vi.fn();
     const draft = vi.fn();
@@ -66,7 +104,9 @@ describe('posting block', () => {
     fireEvent.click(screen.getByText('Post'));
     fireEvent.click(screen.getByText('Post Now'));
     expect(post).not.toHaveBeenCalled();
-    expect(screen.getByText('Choose one')).toBeTruthy();
+    expect(screen.getByText('Post Now').getAttribute('aria-describedby')).toBe(
+      screen.getByText('Choose one').id
+    );
     fireEvent.click(screen.getByText('Save as Draft'));
     expect(draft).toHaveBeenCalledOnce();
   });
