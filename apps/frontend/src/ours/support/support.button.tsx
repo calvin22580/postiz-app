@@ -84,7 +84,8 @@ export const SupportButton: FC = () => {
           {chat ? (
             <>
               <p className="text-[13px] text-textItemBlur">
-                Leave your email address in the chat, so we can still reach you if you’ve gone. Please don’t send passwords or card numbers.
+                Leave your email address in the chat, so we can still reach you if you’ve gone. Please don’t send passwords or card numbers. If the chat doesn’t
+                open, email <a href={`mailto:${email}`} className={clsx('rounded-[4px] underline underline-offset-2', focusRing)}>{email}</a>.
               </p>
               <iframe ref={frame} src={chatLink(support.chat)} title="Live chat" className="min-h-[320px] w-full flex-1 rounded-[10px] border border-newBorder" />
             </>

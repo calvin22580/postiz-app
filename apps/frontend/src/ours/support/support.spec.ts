@@ -64,6 +64,8 @@ it('loads nothing from Crisp until the customer asks for the chat, then keeps it
   const first = frame();
   expect(first?.getAttribute('src')).toBe(chatLink(CHAT));
   expect(document.activeElement).toBe(first);
+  // email stays, in case the chat doesn't load
+  expect(links()).toEqual(['mailto:support@kanosena.com']);
   expect(screen.getByText(support.reply)).toBeTruthy();
   // it stays while the customer tries things on the screen
   fireEvent.pointerDown(document.body);
