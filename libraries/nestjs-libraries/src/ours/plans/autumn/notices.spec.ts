@@ -405,6 +405,9 @@ describe('AutumnNotices', () => {
     expect(next('2027-08-31T12:00:00Z', '2028-02-29T12:00:00Z')).toBe('31/03/2028');
     expect(next('2027-08-31T12:00:00Z', '2028-08-31T12:00:00Z')).toBe('30/09/2028');
     expect(next('2027-01-05T12:00:00Z', '2027-01-05T12:00:00Z')).toBe('05/02/2027');
+    // paid by the year in between, from another day
+    expect(next('2027-01-31T12:00:00Z', '2028-03-05T12:00:00Z')).toBe('05/04/2028');
+    expect(next('2027-01-05T12:00:00Z', '2028-08-20T12:00:00Z')).toBe('20/09/2028');
   });
 
   it('tells us when a customer outside the UK starts, and only then', async () => {
