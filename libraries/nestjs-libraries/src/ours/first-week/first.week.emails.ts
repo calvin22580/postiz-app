@@ -16,10 +16,10 @@ import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { escapeHtml, oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
-import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { offerOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { DEFAULT_CURRENCY } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { pricingDisplay } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { DAY, firstWeekFrom, REMINDER_DAYS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
+import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 import { FirstWeekService, stopToken } from './first.week.service';
 
@@ -28,9 +28,6 @@ dayjs.extend(timezone);
 
 const MINUTE = 60_000;
 const SEND_TIMEOUT = 10_000;
-// Stripe writes to the owner about 7 days before the first charge: reminders
-// are finished by then.
-const QUIET_BEFORE_TRIAL_END = 8 * DAY;
 
 type Week = NonNullable<Awaited<ReturnType<FirstWeekService['current']>>>;
 
@@ -39,24 +36,26 @@ const link = (path: string, text: string) =>
 const date = (value: Date) => dayjs(value).tz(captionTimezone()).format('DD/MM/YYYY');
 
 // "£29 a month", the amount Plan and usage shows (autumn.plan.tsx).
-const monthly = (currency: string | null) => {
+// OURS (2026-12-24): or what the plan they are trying costs, by the month or year
+const planPrice = (currency: string | null, planId?: string | null) => {
+  const { minor, interval } = offerOf(planId);
   const { locale, vatRegistered } = pricingDisplay();
   const price = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: (currency || DEFAULT_CURRENCY).toUpperCase(),
     currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: STANDARD_MONTHLY_MINOR % 100 === 0 ? 0 : 2,
-  }).format(STANDARD_MONTHLY_MINOR / 100);
-  return `${price}${vatRegistered ? ' + VAT' : ''} a month`;
+    minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
+  }).format(minor / 100);
+  return `${price}${vatRegistered ? ' + VAT' : ''} a ${interval}`;
 };
 
 // Facts only, no offer and nothing to buy: that is what keeps it a service
 // message. It says what the card is charged and when, so nobody thinks the
 // trial just stops. Only for a trial that will charge (see welcome() below).
-export const welcomeEmail = (trialEndsAt: Date, currency: string | null) => ({
+export const welcomeEmail = (trialEndsAt: Date, currency: string | null, planId?: string | null) => ({
   subject: `Your ${brandName()} free trial has started`,
   html:
-    `<p>Your free trial has started. It ends on ${date(trialEndsAt)}. We’ll then charge your card ${escapeHtml(monthly(currency))}, unless you cancel first on ${link('/plan', 'Plan and usage')}. You can change your card there too.</p>` +
+    `<p>Your free trial has started. It ends on ${date(trialEndsAt)}. We’ll then charge your card ${escapeHtml(planPrice(currency, planId))}, unless you cancel first on ${link('/plan', 'Plan and usage')}. You can change your card there too.</p>` +
     `<p>${link('/first-week', 'Your first week')} lists the steps from connecting a channel to your first post. Nothing is posted until you schedule it.</p>` +
     `<p>${link('/help.html', 'Help')} has short guides and how to reach us.</p>`,
 });
@@ -110,7 +109,7 @@ export const remindersDue = (
   if (!row.startedAt || !row.trialEndsAt || !row.remindersAt) return null;
   if (+now > +row.trialEndsAt - QUIET_BEFORE_TRIAL_END || +now >= +row.startedAt + REMINDERS_END * DAY) return null;
   const hour = dayjs(now).tz(captionTimezone()).hour();
-  if (hour < 9 || hour >= 18) return null;
+  if (hour < REMINDER_HOURS.from || hour >= REMINDER_HOURS.until) return null;
   if (+now - Math.max(+row.remindersAt, +(row.lastReminderAt ?? 0)) < DAY) return null;
   const due = REMINDER_DAYS.filter((day) => +now >= +row.startedAt! + day * DAY).length;
   return due > row.remindersSent ? due : null;
@@ -191,7 +190,7 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
     if (!row.startedAt || !row.trialEndsAt || +now - +row.startedAt > 2 * DAY || row.trialEndsAt <= now) return;
     const owner = await this._plans.owner(orgId);
     if (!owner || !(await this._repository.claimWelcome(orgId, now))) return;
-    await this.deliver(this._mail.emailService, owner.email, welcomeEmail(row.trialEndsAt, trial.currency));
+    await this.deliver(this._mail.emailService, owner.email, welcomeEmail(row.trialEndsAt, trial.currency, trial.planId));
   }
 
   private async remind(orgId: string, { row, next }: Week, now: Date) {

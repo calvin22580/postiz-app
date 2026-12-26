@@ -8,9 +8,12 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** a white page, the logo font for the main heading, one yellow
-  panel and one black band at the end. `public/look.css` holds what every page
-  shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+- **Design:** white pages, big quiet headings in Instrument Sans, and one strong
+  colour. A purple panel carries the product: the calendar on the
+  homepage, a post on each guide. Pale purple bands and thin rules separate the
+  rest, yellow marks the promises, the chosen tab and the last button, and every
+  page ends on purple and a black footer. Show the product or a real photo, never
+  a cartoon or flat-colour drawing. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
   tokens are the `--k-*` names from `ours/design-language/tokens.css`.
@@ -20,21 +23,29 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
-  headings, Instrument Sans for everything else, and Caveat for the one
+  the logo's name (and headings on the frozen pages), Instrument Sans for
+  everything else, and Caveat for the one
   word written by hand in the homepage headline. That page loads a file with
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so
   the page doesn't jump.
-- **Two parts.** The site can go live before anyone can sign up. `public/` holds
-  that first part: every page says accounts are by invitation, and the price, the
-  trial and the three comparison guides are left out. The second part goes live
-  at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
-  in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
+- **Two parts.** `public/` holds the second part: sign-up is open, so its pages
+  show the price and the trial. Deploy it only while anyone can sign up (step D8
+  of `ours/docs/go-live.md`). In the first part every page says accounts are by
+  invitation, and the price, the trial and the comparison guides are left
+  out. To go back to it, change `LIVE` in `build-pages.mjs` to `invitation`,
+  build and commit. To look at it first, copy
   `ours/site/public` to a folder of its own and run
-  `node ours/site/build-pages.mjs --sign-up open --out <that folder>`. The words of each part sit in `access` in
+  `node ours/site/build-pages.mjs --sign-up invitation --out <that folder>`. The words of each part sit in `access` in
   `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
   comments in `home.html` and `sample-week.html`. The specs build and check both
   (`pages/site.ts`, `pages/access.spec.ts`).
+- **The bigger plans (second part, on from 26/12/2026).** `LIVE_PLANS` in `build-pages.mjs`
+  is `one` while Standard by the month is all we sell, and `all` while Team,
+  Pro, Ultimate and paying by the year are on sale (`ours/docs/autumn-billing.md`,
+  "Putting them on sale"). To look first, add `--plans all` to the command above.
+  The plans live once, in `TIERS`; the words that differ sit between
+  `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -45,7 +56,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   to cancel in the same section (a test checks). Other "free trial" links,
   the header's included, go to `#pricing`, which says it all. Keep the `#pricing`
   link for visitors with bookmarks.
-  Disabled channels count towards the five. New accounts can connect only the
+  Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
   Remove "a few trial places at a time" from the homepage once places aren't
   limited.
@@ -78,10 +89,14 @@ list.
 The homepage opens on one kind of business at a time. `pages/showcase.mjs`
 holds each one's headline ending and three short example posts, and
 `public/trade.js` moves through them until the visitor picks one, presses
-Pause or has asked their device for less motion. The headline, posts,
-previews, guide link and calendar all follow. In the headline, the crossed-out
+Pause or has asked their device for less motion. The headline, calendar,
+open post, previews and guide link all follow. The calendar shows all three
+posts, the card beside it the second and the previews the first. A guide
+without a button here opens its own month, with no business picked. A wide screen
+shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
+the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
-"Schedule a month of social media posts".
+"Stay in front of customers all month".
 
 A business without a
 guide carries its own name, times and ideas there, and links to the list of
@@ -93,13 +108,15 @@ need an entry: add one only for a profession the homepage should show.
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
-The two pictures of the app in `public/screens/` are real, taken from a local
-copy with a made-up café. Take them again when Create Post or the calendar
-changes, and leave out previews that show likes or comments.
+"Write 20 posts. Show up 100 times." is a sum of posts over four weeks, worked
+out by `public/reach.js`. Without the bigger plans, its accounts stop at what Standard allows. It counts
+posts, never views or sales, and the research under it names whose it is.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
 café month remains readable without scripts. `public/demo.js` adds a
-local editor with day, time and channel selection. The offline demo
+local editor with day, time and channel selection. Choosing an empty day opens
+it there. Changes to one business are kept while visitors look at another,
+and come back when that business is shown again, until Reset month. The offline demo
 simulates scheduling without a connection. For a first post in the app,
 use Add Channel in Calendar, then Create Post, then Schedule.
 On phones, open the Post menu to find that action. A reopened draft uses
@@ -148,10 +165,10 @@ example, a short walkthrough and a link
 to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
-copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. Add the guide in `pages/channels.mjs`. Its example is
-text only unless the platform insists on a picture, as Instagram does: then name
-a `photo` from `public/photos/` and its `alt`. Check the public workspace guard,
+add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
+`public/platforms/` are for the legal pages only. Add the guide in `pages/channels.mjs`. Where
+the platform takes a picture, name a `photo` from `public/photos/` and its `alt`,
+and set `attached: false` when the picture goes among the words instead. Check the public workspace guard,
 provider and current platform requirements before adding a guide. The build
 requires an example for every current channel open to new connections.
 

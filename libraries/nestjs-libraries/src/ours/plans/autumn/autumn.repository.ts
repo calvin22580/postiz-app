@@ -12,7 +12,8 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
 import { savedEnding } from './access';
-import { onCalendar } from './agreement';
+import { EARLY_REMINDER_DAYS, monthAfter, onCalendar, REMINDER_DAYS, trialLength, trialReminders } from './agreement';
+import { offerOf } from './offers';
 import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
@@ -45,6 +46,8 @@ export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
 // day after it, by the UK calendar, and the payment to remind about is the one
 // whose next comes after they end. A trial carried over from before the move
 // never charges.
+// OURS (2026-12-24): also every payment for a year, and the first one after a
+// move to another plan, which isn't what they paid last.
 const sixMonthsOver = (from: Date) =>
   onCalendar(from, (day) => {
     const start = day.startOf('day').add(1, 'day');
@@ -53,7 +56,7 @@ const sixMonthsOver = (from: Date) =>
     return end.date() === start.date() ? end : end.add(1, 'day');
   });
 export const reminderPayment = (
-  plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { status: string },
+  plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd' | 'planId' | 'nextPlanId'> & { status: string },
   row?: { reminderFrom: Date | null; carriedTrialEndsAt: Date | null; planStartedAt: Date | null; refundAskedAt?: Date | null } | null
 ) => {
   // a plan set to end is "canceling" or "past_due", never one of these, and one
@@ -62,15 +65,30 @@ export const reminderPayment = (
   const from = row?.reminderFrom;
   if (inTrialPeriod(plan)) return !row?.carriedTrialEndsAt && !(from && +from >= +plan.trialEndsAt!) ? plan.trialEndsAt : null;
   if (!plan.periodEnd || !from) return null;
-  // a month on as Stripe counts: in UTC, on the day of the month of the first
-  // payment, or the last day of a shorter month
-  const next = dayjs.utc(plan.periodEnd).add(1, 'month');
-  const first = dayjs.utc(plan.trialEndsAt ?? row.planStartedAt ?? from).date();
-  return next.date(Math.min(first, next.daysInMonth())).toDate() >= sixMonthsOver(from) ? plan.periodEnd : null;
+  if (plan.nextPlanId || offerOf(plan.planId).interval === 'year') return from < plan.periodEnd ? plan.periodEnd : null;
+  return monthAfter(plan.periodEnd, plan.trialEndsAt ?? row.planStartedAt ?? from) >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
-// Sent 7 and a half days before, so inside the "8 to 5 days" we promise
-// (REMINDER_DAYS) whatever the time of day, with two days to spare.
-export const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
+// OURS (2026-12-25): the days we promised to remind them in (agreement.ts):
+// nearer when the payment ends a free trial, by how long that trial is.
+type Reminded = Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { startedAt?: Date | null; planStartedAt?: Date | null };
+export const reminderDays = (plan: Reminded) => {
+  const from = plan.startedAt ?? plan.planStartedAt;
+  return inTrialPeriod(plan) ? trialReminders(from ? trialLength(from, plan.trialEndsAt!) : Infinity) : { early: EARLY_REMINDER_DAYS, last: REMINDER_DAYS };
+};
+// How long before the payment it is sent.
+export const reminderLead = (plan: Reminded) => reminderDays(plan).last.sent * RECHECK_AFTER;
+// OURS (2026-12-24): a payment that starts a year has an earlier reminder too
+// (section 259 of the Act): how long before it, inside reminderDays().early, or
+// null when that one has gone or there's only time for the other. For a move
+// to paying by the year too, unless it was booked too late for one (planDays).
+export const earlyReminder = (
+  plan: Reminded & Pick<PlanMoment, 'planId' | 'nextPlanId'>,
+  row: { earlyReminderFor?: Date | null } | null, payment: Date, now: Date
+) => {
+  if (offerOf(plan.nextPlanId ?? plan.planId).interval !== 'year' || +(row?.earlyReminderFor ?? 0) === +payment) return null;
+  if (+payment - +now < reminderLead(plan) + RECHECK_AFTER) return null;
+  return reminderDays(plan).early.sent * RECHECK_AFTER;
+};
 const REMINDER_RETRY = 30 * MINUTE;
 const REFUND_RETRY = 5 * MINUTE;
 // OURS (2026-12-23): the first payment of a plan, once it isn't in its trial
@@ -82,7 +100,29 @@ export const firstPaid = (
   if (!['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan)) return null;
   return plan.trialEndsAt && before?.status !== 'past_due' && +readAt - +plan.trialEndsAt < RECHECK_AFTER ? plan.trialEndsAt : readAt;
 };
+// OURS (2026-12-24): when the payment a full refund can be had for was made: a
+// plan's first one, then each one that starts another year, from the day that
+// year began, unless it took longer to go through. A move up keeps the year.
+const PAID_LATE = 35 * RECHECK_AFTER;
+export const paidSince = (
+  plan: Pick<PlanMoment, 'status' | 'startedAt' | 'trialEndsAt' | 'periodEnd' | 'planId'>, readAt: Date,
+  before?: { status: string; paidFrom?: Date | null } | null
+) => {
+  const from = before?.paidFrom;
+  if (!from) return firstPaid(plan, readAt, before);
+  if (!plan.periodEnd || !['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan) || offerOf(plan.planId).interval !== 'year') return from;
+  const began = dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate();
+  if (from >= began) {
+    // renewed, seen as paid, and only then did the payment fail: from when it is
+    // paid. Once, and only for the renewal, not for a later payment that failed.
+    const first = plan.trialEndsAt ?? plan.startedAt;
+    const renewal = !!first && +began - +first > RECHECK_AFTER;
+    return renewal && before.status === 'past_due' && +from - +began < RECHECK_AFTER && +readAt - +began < PAID_LATE ? readAt : from;
+  }
+  return before.status !== 'past_due' && +readAt - +began < RECHECK_AFTER ? began : readAt;
+};
 type PlanRow = {
+  planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; movedAt?: Date | null; earlyReminderFor?: Date | null; paidPlanId?: string | null;
   status: string; trialEndsAt: Date | null; periodEnd: Date | null;
   planStartedAt: Date | null; reminderFrom: Date | null; reminderAt: Date | null; carriedTrialEndsAt: Date | null;
   paidFrom: Date | null; refundAskedAt: Date | null;
@@ -91,23 +131,56 @@ type PlanRow = {
 // plan and then the same one again, so only another plan starts afresh.
 export const samePlan = <Row extends Pick<PlanRow, 'planStartedAt'>>(plan: Pick<PlanMoment, 'startedAt'>, row: Row | null) =>
   row && (!plan.startedAt || !row.planStartedAt || +plan.startedAt === +row.planStartedAt) ? row : null;
+// OURS (2026-12-24): the move they had booked, at its time, though Autumn listed
+// no plan for a moment before it (stillBooked). Not one bought another time.
+const cameAsBooked = (planId: string | null | undefined, startedAt: Date, row: Partial<PlanRow>) =>
+  !!planId && !row.planId && planId === row.nextPlanId && !!row.nextStartsAt && Math.abs(+startedAt - +row.nextStartsAt) < 60 * MINUTE;
+// OURS (2026-12-24): a business that moves to another of our plans carries on
+// with us, but Autumn starts the new plan afresh. So it keeps the day it first
+// started, and with it the free trial, the first payment and the reminders
+// already sent. Not after a plan that was ending: that is a new start.
+const carriedOn = <Plan extends PlanMoment>(plan: Plan, row: Partial<PlanRow> | null): Plan => {
+  if (!plan.startedAt || !row?.planStartedAt || +plan.startedAt === +row.planStartedAt) return plan;
+  const known = !!row.movedAt && +row.movedAt === +plan.startedAt;
+  const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !savedEnding(row as PlanRow & { ending: boolean });
+  return known || moves || cameAsBooked(plan.planId, plan.startedAt, row) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
+};
+// While Autumn lists no plan for a moment, the row keeps the move that was
+// booked, to know it by when it comes.
+const stillBooked = (plan: AutumnPlanState, row: PlanRow): AutumnPlanState =>
+  plan.status === 'none' && row.nextPlanId && !row.refundAskedAt
+    ? { ...plan, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt ?? null } : plan;
 // OURS (2026-12-23): Autumn may stop listing when a trial ended once it is
 // over, or list no plan for a moment, so the plan keeps the end last read.
 // Ended early by us in Stripe, it was over when we read that.
 export const withTrialEnd = <Plan extends PlanMoment>(
-  plan: Plan, row: Pick<PlanRow, 'planStartedAt'> & { trialEndsAt: Date | null } | null, readAt: Date
+  read: Plan, row: Partial<PlanRow> & Pick<PlanRow, 'planStartedAt' | 'trialEndsAt'> | null, readAt: Date
 ): Plan => {
+  const plan = carriedOn(read, row);
   const trialEndsAt = plan.trialEndsAt ? null : samePlan(plan, row)?.trialEndsAt;
   if (!trialEndsAt) return plan;
   if (trialEndsAt <= readAt) return { ...plan, trialEndsAt };
   if (plan.status === 'none') return plan;
   return { ...plan, trialEndsAt: inTrialPeriod({ trialEndsAt, periodEnd: plan.periodEnd }) ? trialEndsAt : readAt };
 };
+// OURS (2026-12-24): the plan the period they are in was paid for in full. A
+// move up in it pays only the difference, so this stays until the next period.
+// Also while Autumn lists no plan for a moment, and when the same one is back
+// in the period they moved up in.
+const paidPlan = (plan: AutumnPlanState, row: PlanRow) => {
+  const paid = row.paidPlanId ?? row.planId ?? null;
+  if (!plan.planId) return paid;
+  const samePeriod = row.planId
+    ? plan.periodEnd && row.periodEnd && Math.abs(+plan.periodEnd - +row.periodEnd) < RECHECK_AFTER
+    : plan.periodEnd && plan.movedAt && !cameAsBooked(plan.planId, plan.movedAt, row) &&
+      plan.movedAt > dayjs.utc(plan.periodEnd).subtract(1, offerOf(plan.planId).interval).toDate();
+  return samePlan(plan, row) && samePeriod ? paid ?? plan.planId : plan.planId;
+};
 const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const same = samePlan(plan, row);
   const reminderFrom = same?.reminderFrom ??
     (plan.status === 'none' || inTrialPeriod(plan) ? null : plan.trialEndsAt ?? plan.startedAt ?? readAt);
-  const days = { reminderFrom, paidFrom: same?.paidFrom ?? firstPaid(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null };
+  const days = { reminderFrom, paidFrom: paidSince(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null };
   const payment = reminderPayment(plan, {
     ...days, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null, planStartedAt: plan.startedAt ?? row?.planStartedAt ?? null,
   });
@@ -116,33 +189,47 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const waiting = payment && row?.reminderAt && +(reminderPayment(row, row) ?? 0) === +payment ? row.reminderAt : null;
   // its time has come, but Autumn doesn't say yet whether it was taken
   if (!payment || payment <= readAt) return { ...days, reminderAt: waiting };
-  const due = new Date(+payment - REMINDER_LEAD);
+  const early = earlyReminder(plan, same, payment, readAt);
+  const due = new Date(+payment - (early ?? reminderLead(plan)));
+  // booked with less notice than that: the email that confirms it says the same
+  if (plan.nextPlanId && plan.nextPlanId !== same?.nextPlanId && due <= readAt) {
+    return early ? { ...days, earlyReminderFor: payment, reminderAt: new Date(+payment - reminderLead(plan)) } : { ...days, reminderFrom: payment, reminderAt: null };
+  }
   return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
 };
 // A reminder still waiting when its payment was taken: the same plan has moved
-// on to a later period. Not one that ended, or whose payment failed or moved:
-// customers.ts logs every try that fails, so those are seen there.
-const missedReminder = (plan: AutumnPlanState, row: PlanRow) => {
+// on to a later period. Not one that ended, or whose payment failed or moved
+// (to paying by the year too): customers.ts logs every try that fails, so those
+// are seen there.
+const missedReminder = (plan: AutumnPlanState, row: PlanRow, readAt: Date) => {
   const payment = row.reminderAt && samePlan(plan, row) && reminderPayment(row, row);
-  return !!payment && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
+  return !!payment && payment <= readAt && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
     !!plan.periodEnd && plan.periodEnd > payment;
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // OURS (2026-12-21): the longest a plan change on the plan screen can hold
-// off account closure: well past the few Autumn calls it makes (8 s each).
+// off account closure: well past the few Autumn calls it makes (8 s each, or 25 s
+// for one that may charge a card).
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-// paidFrom, refundAskedAt, carriedTrialEndsAt: only what the row said before
-export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'trialEndsAt' | 'periodEnd'> &
-  { paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null };
+// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor: only what the row said before
+// OURS (2026-12-24): planId: which of our plans, nextPlanId: a move that is booked
+export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'movedAt' | 'trialEndsAt' | 'periodEnd'> &
+  { planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null;
+    paidPlanId?: string | null; earlyReminderFor?: Date | null };
 
 // OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
 // started, because Autumn can briefly list no plan and then the same one again.
 export const isNewPlan = (before: PlanMoment, plan: PlanMoment) =>
   plan.status !== 'none' &&
   (before.startedAt && plan.startedAt ? +plan.startedAt > +before.startedAt : before.status === 'none');
+
+// OURS (2026-12-24): the same business, now on another of our plans. Also when
+// Autumn listed none just before a move that was booked (cameAsBooked).
+export const movedPlan = (before: PlanMoment, plan: PlanMoment) =>
+  !!plan.planId && (before.planId ? before.planId !== plan.planId : !!plan.movedAt && before.nextPlanId === plan.planId);
 
 // Still in its free trial's period: the first paid one ends weeks later. The
 // status alone can't say, because a trial past its end reads as "active"
@@ -215,6 +302,15 @@ export class AutumnRepository {
       },
     });
     return count > 0;
+  }
+
+  // OURS (2026-12-24): invoices we know were refunded in full, so a later full
+  // refund never counts them again. Autumn goes on listing them as paid.
+  async refundedInvoices(organizationId: string) {
+    const rows = await this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'refund', invoiceId: { not: null } }, select: { invoiceId: true },
+    });
+    return rows.map((row) => row.invoiceId);
   }
 
   // A workspace with no row yet (made before the move, or by an owner
@@ -387,14 +483,15 @@ export class AutumnRepository {
     const copy = (plan: AutumnPlanState) => ({
       state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
-      attempts: 0, nextAttemptAt: nextCheck(plan, readAt), ...(plan.startedAt && { planStartedAt: plan.startedAt }),
+      attempts: 0, nextAttemptAt: nextCheck(plan, readAt), nextPlanId: plan.nextPlanId ?? null, nextStartsAt: plan.nextStartsAt ?? null,
+      ...(plan.startedAt && { planStartedAt: plan.startedAt, movedAt: plan.movedAt ?? null }),
     });
     for (let tries = 0; tries < 5; tries++) {
       const row = await this.find(organizationId);
       if (!row) {
         try {
           await this.customers.model.oursAutumnCustomer.create({
-            data: { organizationId, ...copy(read), ...planDays(read, null, readAt) }, select: { id: true },
+            data: { organizationId, ...copy(read), ...planDays(read, null, readAt), paidPlanId: read.planId }, select: { id: true },
           });
           return null;
         } catch (e) {
@@ -406,16 +503,17 @@ export class AutumnRepository {
       if (row.state === 'closed' || (row.syncedAt && row.syncedAt > readAt)) return null;
       // two reads at the same moment: the one with the later plan is the newer
       if (+(row.syncedAt ?? 0) === +readAt && read.startedAt && row.planStartedAt && row.planStartedAt > read.startedAt) return null;
-      const plan = withTrialEnd(read, row, readAt);
+      const plan = stillBooked(withTrialEnd(read, row, readAt), row);
       const days = planDays(plan, row, readAt);
       const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
         where: {
           organizationId, state: row.state, status: row.status, ending: row.ending, syncedAt: row.syncedAt,
           planStartedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
           reminderFrom: row.reminderFrom, reminderAt: row.reminderAt, paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt,
+          earlyReminderFor: row.earlyReminderFor,
         },
         data: {
-          ...copy(plan), ...days,
+          ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
           // a renewal still to be stopped (customers.ts, keep): tried again soon, then less often, at most an hour apart
           ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
@@ -423,13 +521,16 @@ export class AutumnRepository {
         },
       });
       if (!count) continue;
-      if (missedReminder(plan, row)) this.reminderMissed(organizationId);
+      if (missedReminder(plan, row, readAt)) this.reminderMissed(organizationId);
       const before = {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,
+        planId: row.planId, movedAt: row.movedAt, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt,
+        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
-        isNewPlan(before, plan) || (!!days.paidFrom && +days.paidFrom !== +(row.paidFrom ?? 0));
+        isNewPlan(before, plan) || movedPlan(before, plan) || (plan.nextPlanId ?? null) !== (before.nextPlanId ?? null) ||
+        (!!days.paidFrom && +days.paidFrom !== +(row.paidFrom ?? 0));
       return row.state === 'ready' && moved ? before : null;
     }
     // Only if other saves got in first every time: theirs are as fresh, and
@@ -479,10 +580,18 @@ export class AutumnRepository {
   }
 
   // Sent: the next one is counted from this payment. Not if another plan has
-  // started since the row was read.
+  // started since the row was read, or the payment has moved to another day.
   async markReminded(organizationId: string, payment: Date, reminderFrom: Date | null) {
     await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, reminderFrom }, data: { reminderFrom: payment, reminderAt: null },
+      where: { organizationId, reminderFrom, OR: [{ trialEndsAt: payment }, { periodEnd: payment }] }, data: { reminderFrom: payment, reminderAt: null },
+    });
+  }
+
+  // OURS (2026-12-24): the earlier of a yearly payment's two: the other is next.
+  async markEarlyReminded(organizationId: string, payment: Date, reminderFrom: Date | null, lead: number) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, reminderFrom, OR: [{ trialEndsAt: payment }, { periodEnd: payment }] },
+      data: { earlyReminderFor: payment, reminderAt: new Date(+payment - lead) },
     });
   }
 
