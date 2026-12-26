@@ -211,6 +211,13 @@ export const platforms = [
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
+    date: '26/12/2026',
+    iso: '2026-12-26',
+    title: 'Bigger plans, and room for your team',
+    bodyHtml:
+      'You can now pick from four plans, for up to 5, 10, 30 or 100 connected channels, and pay by the month or by the year. On Team, Pro and Ultimate you can invite the people you work with to share your calendar. <a href="/#pricing">See the plans and prices</a>.',
+  },
+  {
     date: '23/12/2026',
     iso: '2026-12-23',
     title: 'Guides for 49 trades and professions',

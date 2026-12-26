@@ -12,7 +12,7 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
 import { savedEnding } from './access';
-import { monthAfter, onCalendar } from './agreement';
+import { EARLY_REMINDER_DAYS, monthAfter, onCalendar, REMINDER_DAYS, trialLength, trialReminders } from './agreement';
 import { offerOf } from './offers';
 import { selected } from './scheduler.api';
 
@@ -68,20 +68,26 @@ export const reminderPayment = (
   if (plan.nextPlanId || offerOf(plan.planId).interval === 'year') return from < plan.periodEnd ? plan.periodEnd : null;
   return monthAfter(plan.periodEnd, plan.trialEndsAt ?? row.planStartedAt ?? from) >= sixMonthsOver(from) ? plan.periodEnd : null;
 };
-// Sent 7 and a half days before, so inside the "8 to 5 days" we promise
-// (REMINDER_DAYS) whatever the time of day, with two days to spare.
-export const REMINDER_LEAD = 7.5 * 24 * 60 * MINUTE;
+// OURS (2026-12-25): the days we promised to remind them in (agreement.ts):
+// nearer when the payment ends a free trial, by how long that trial is.
+type Reminded = Pick<PlanMoment, 'trialEndsAt' | 'periodEnd'> & { startedAt?: Date | null; planStartedAt?: Date | null };
+export const reminderDays = (plan: Reminded) => {
+  const from = plan.startedAt ?? plan.planStartedAt;
+  return inTrialPeriod(plan) ? trialReminders(from ? trialLength(from, plan.trialEndsAt!) : Infinity) : { early: EARLY_REMINDER_DAYS, last: REMINDER_DAYS };
+};
+// How long before the payment it is sent.
+export const reminderLead = (plan: Reminded) => reminderDays(plan).last.sent * RECHECK_AFTER;
 // OURS (2026-12-24): a payment that starts a year has an earlier reminder too
-// (section 259 of the Act): how long before it, inside EARLY_REMINDER_DAYS, or
+// (section 259 of the Act): how long before it, inside reminderDays().early, or
 // null when that one has gone or there's only time for the other. For a move
 // to paying by the year too, unless it was booked too late for one (planDays).
 export const earlyReminder = (
-  plan: Pick<PlanMoment, 'trialEndsAt' | 'periodEnd' | 'planId' | 'nextPlanId'>,
+  plan: Reminded & Pick<PlanMoment, 'planId' | 'nextPlanId'>,
   row: { earlyReminderFor?: Date | null } | null, payment: Date, now: Date
 ) => {
   if (offerOf(plan.nextPlanId ?? plan.planId).interval !== 'year' || +(row?.earlyReminderFor ?? 0) === +payment) return null;
-  if (+payment - +now < REMINDER_LEAD + RECHECK_AFTER) return null;
-  return (inTrialPeriod(plan) ? 11 : 32.5) * RECHECK_AFTER;
+  if (+payment - +now < reminderLead(plan) + RECHECK_AFTER) return null;
+  return reminderDays(plan).early.sent * RECHECK_AFTER;
 };
 const REMINDER_RETRY = 30 * MINUTE;
 const REFUND_RETRY = 5 * MINUTE;
@@ -184,10 +190,10 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   // its time has come, but Autumn doesn't say yet whether it was taken
   if (!payment || payment <= readAt) return { ...days, reminderAt: waiting };
   const early = earlyReminder(plan, same, payment, readAt);
-  const due = new Date(+payment - (early ?? REMINDER_LEAD));
+  const due = new Date(+payment - (early ?? reminderLead(plan)));
   // booked with less notice than that: the email that confirms it says the same
   if (plan.nextPlanId && plan.nextPlanId !== same?.nextPlanId && due <= readAt) {
-    return early ? { ...days, earlyReminderFor: payment, reminderAt: new Date(+payment - REMINDER_LEAD) } : { ...days, reminderFrom: payment, reminderAt: null };
+    return early ? { ...days, earlyReminderFor: payment, reminderAt: new Date(+payment - reminderLead(plan)) } : { ...days, reminderFrom: payment, reminderAt: null };
   }
   return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
 };
@@ -582,10 +588,10 @@ export class AutumnRepository {
   }
 
   // OURS (2026-12-24): the earlier of a yearly payment's two: the other is next.
-  async markEarlyReminded(organizationId: string, payment: Date, reminderFrom: Date | null) {
+  async markEarlyReminded(organizationId: string, payment: Date, reminderFrom: Date | null, lead: number) {
     await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, reminderFrom, OR: [{ trialEndsAt: payment }, { periodEnd: payment }] },
-      data: { earlyReminderFor: payment, reminderAt: new Date(+payment - REMINDER_LEAD) },
+      data: { earlyReminderFor: payment, reminderAt: new Date(+payment - lead) },
     });
   }
 
