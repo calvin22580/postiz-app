@@ -1,6 +1,6 @@
 'use client';
 
-import React, { FC, ReactNode, useState } from 'react';
+import React, { FC, ReactNode, useId, useState } from 'react'; // OURS (2026-12-26): useId links the reason to its buttons
 import clsx from 'clsx';
 import { useClickOutside } from '@mantine/hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -13,6 +13,7 @@ export interface MobileTopBarAction {
   label: string;
   variant: 'primary' | 'secondary' | 'tertiary';
   onClick: () => void;
+  blocked?: string; // OURS (2026-12-23): why this action is greyed out
 }
 
 const actionColors = {
@@ -34,6 +35,7 @@ export const MobileTopBar: FC<{
   const [open, setOpen] = useState(false);
   const ref = useClickOutside<HTMLDivElement>(() => setOpen(false));
   const single = actions.length === 1;
+  const reasonId = useId(); // OURS (2026-12-26)
 
   return (
     <div className="hidden mobile:flex sticky top-0 z-[450] h-[60px] items-center gap-[8px] px-[16px] bg-newBgColorInner select-none">
@@ -74,18 +76,23 @@ export const MobileTopBar: FC<{
             {actions.map((action, index) => (
               <button
                 key={index}
+                disabled={!!action.blocked} // OURS (2026-12-23): greyed out, the reason stands under the actions
+                title={action.blocked} // OURS (2026-12-23)
+                aria-describedby={action.blocked && reasonId} // OURS (2026-12-26)
                 onClick={() => {
                   setOpen(false);
                   action.onClick();
                 }}
                 className={clsx(
                   'h-[34px] rounded-[6px] text-[13px] font-[600]',
+                  action.blocked && 'opacity-50 cursor-not-allowed', // OURS (2026-12-23)
                   actionColors[action.variant]
                 )}
               >
                 {action.label}
               </button>
             ))}
+            {actions.find((p) => p.blocked) && <div id={reasonId} className="text-[12px] text-textColor">{actions.find((p) => p.blocked)?.blocked}</div>} {/* OURS (2026-12-23): phones have no hover */}
           </div>
         )}
       </div>
