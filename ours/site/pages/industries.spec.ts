@@ -46,13 +46,20 @@ it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {
     // A figure outside the brackets would be a made-up fact about the owner's business.
     expect(text.replace(/\[[^\]]+\]/g, ''), heading).not.toMatch(/\d|£|%/);
   }
-  for (const draft of page(slug).querySelectorAll('#fill-in .example-post')) expect(draft.querySelector('mark')).toBeTruthy();
+  const shown = page(slug).querySelectorAll('#fill-in blockquote');
+  expect(shown).toHaveLength(industries[slug as keyof typeof industries].drafts.length);
+  for (const draft of shown) expect(draft.querySelector('mark')).toBeTruthy();
 });
 
 it.each(slugs)('has been rebuilt since the words for %s last changed', (slug) => {
   const text = page(slug).querySelector('main')!.textContent;
   const { lead, facts, plan, dates, drafts } = industries[slug as keyof typeof industries];
   for (const words of [lead, ...facts.map(([h, p]) => [h, p]), ...plan, ...dates, ...drafts].flat()) expect(text).toContain(words);
+});
+
+it.each(slugs)('has a figure above every finding on %s', (slug) => {
+  for (const { textContent } of page(slug).querySelectorAll('#customers li>b')) expect(textContent).toMatch(/\S/);
+  expect(page(slug).querySelector('main')!.textContent).not.toContain('undefined');
 });
 
 it('asks for the energy rating in every advert for a home', () => {

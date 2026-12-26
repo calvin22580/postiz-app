@@ -10,7 +10,7 @@ export const PUBLIC = join(__dirname, '..', 'public');
 
 export function site(signUp?: 'open' | 'invitation', plans?: 'one' | 'all') {
   const out = mkdtempSync(join(tmpdir(), 'kanosena-site-'));
-  // Leave out the built pages, so a page the build no longer writes is missed.
+  // Leave out the built pages, so the specs fail on a page the build no longer writes.
   cpSync(PUBLIC, out, { recursive: true, filter: (file) => basename(file) !== 'index.html' });
   execFileSync(process.execPath, [join(__dirname, '..', 'build-pages.mjs'), ...(signUp ? ['--sign-up', signUp] : []), ...(plans ? ['--plans', plans] : []), '--out', out]);
   afterAll(() => rmSync(out, { recursive: true, force: true }));

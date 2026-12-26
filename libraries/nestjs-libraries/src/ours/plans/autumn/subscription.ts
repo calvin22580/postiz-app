@@ -397,17 +397,19 @@ export class AutumnSubscription {
   ) {
     return this.change(organizationId, canManage, (customer, plan) =>
       this.fenced(organizationId, async () => {
-        // before the price is checked: Autumn works out another one while a
-        // declined try's invoice is still open (24/12/2026)
-        await this.dropUnpaid(customer);
-        const { quote, when, taken } = await this.quote(organizationId, plan, planId);
-        if ((quote.today === null) !== (shown.today === null) || quote.on !== shown.on || taken > (shown.today ?? 0)) {
-          throw refused(PRICE_CHANGED);
-        }
+        // what can't be done is refused here, before an invoice is voided: it
+        // could be for a renewal that failed
+        let { quote, when, taken } = await this.quote(organizationId, plan, planId);
         const method = savedMethod(customer);
         if (quote.today !== null && (method?.key ?? null) !== paysWith) throw refused(CHANGED);
         // as when starting: Autumn might charge one the screen didn't name
         if (quote.today !== null && !method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
+        // Autumn works out another price while a declined try's invoice is
+        // still open (24/12/2026), so what counts is the one after it's void
+        if (await this.dropUnpaid(customer)) ({ quote, when, taken } = await this.quote(organizationId, plan, planId));
+        if ((quote.today === null) !== (shown.today === null) || quote.on !== shown.on || taken > (shown.today ?? 0)) {
+          throw refused(PRICE_CHANGED);
+        }
         const reply = await autumn.move(
           organizationId, planId, when, appUrl('/plan?checkout=success')).catch((e) => {
           throw e instanceof AutumnUnavailable ? refused(UNSURE) : e;
@@ -455,13 +457,16 @@ export class AutumnSubscription {
   // still be paid on Stripe's page, until Autumn voids it about ten minutes later.
   // It goes before the next try, or they could pay for both. One that can't be
   // voided may have been paid just now, so nothing more is taken.
+  // Returns whether there was one.
   private async dropUnpaid({ invoices }: AutumnBillingCustomer) {
-    for (const { id } of invoices.filter((i) => i.status === 'open' && i.plan_ids.some(isOurPlan) && +dayjs(i.created_at).add(1, 'day') > Date.now())) {
+    const open = invoices.filter((i) => i.status === 'open' && i.plan_ids.some(isOurPlan) && +dayjs(i.created_at).add(1, 'day') > Date.now());
+    for (const { id } of open) {
       if (!id) throw refused(UNSURE);
       await autumn.voidInvoice(id).catch(() => {
         throw refused(UNSURE);
       });
     }
+    return open.length > 0;
   }
 
   // taken: what Autumn would take right now, in minor units
