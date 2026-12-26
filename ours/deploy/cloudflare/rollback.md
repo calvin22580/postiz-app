@@ -104,6 +104,13 @@ If going back can't be avoided, hand the posts over once the old code is live
 4. A repeating post that has already gone out once stops. It starts again when
    it is next saved.
 
+<!-- OURS (2026-12-24): plans older code can't read. -->
+**Once anyone has bought or booked a bigger or yearly plan** (`planId` or
+`nextPlanId` in `ours_autumn_customer` is anything but `standard`), never go back
+past the commit that added them: older code reads those plans as none and pauses
+paying customers. Fix forward. Setting `OURS_BIGGER_PLANS` back to `false` is safe:
+it only stops new sales.
+
 `<PREVIOUS>` is the commit production ran before (6872fc14 for this release).
 `<RELEASE>` is the commit being backed out (84f61255, or the merge that put it
 on `main`).

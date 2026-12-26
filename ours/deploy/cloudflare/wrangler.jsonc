@@ -65,6 +65,14 @@
     // stop new ones, set "true" and deploy: plans already bought carry on. A payment
     // page that is already open still works: expire it in Stripe, or wait 24 hours.
     "OURS_TRIAL_ONLY": "false",
+    // OURS (2026-12-24): Team, Pro, Ultimate and paying by the year are on sale.
+    // To stop selling them, set "false" and deploy: plans already bought carry on.
+    // Once anyone has or has booked one, never roll back to code from before
+    // them (ours/deploy/cloudflare/rollback.md).
+    "OURS_BIGGER_PLANS": "true",
+    // OURS (2026-12-24): owners on Team, Pro and Ultimate can invite people. To
+    // switch it off, read ours/README.md, "Team invitations", first.
+    "OURS_TEAM_INVITES": "true",
     // OURS (2026-12-24): anyone outside the EU can sign up for the 14-day free
     // trial. 25 places in all, those already used included. The second number is
     // how many code emails sign-up may ever send (1 used before opening). To close

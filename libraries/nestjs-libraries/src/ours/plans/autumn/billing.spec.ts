@@ -223,7 +223,7 @@ describe('planState', () => {
     expect(parse({ canceled_at: now }).status).toBe('canceling');
     expect(parse({ past_due: true }).status).toBe('past_due');
     expect(parse()).toMatchObject({ planId: null, status: 'none', trialEndsAt: null });
-    expect(parse({ status: 'scheduled' }).status).toBe('none');
+    expect(parse({ status: 'scheduled', started_at: now + 14 * day }).status).toBe('none');
     expect(parse({ plan_id: 'ks_scheduler_standard_v1' }).status).toBe('none');
   });
 
@@ -602,7 +602,9 @@ describe('AutumnRepository', () => {
       held.before?.();
       held.before = undefined;
       const same = (v: unknown) => (v instanceof Date ? +v : v ?? null);
-      if (!held.row || Object.entries(where).some(([k, v]) => same(held.row![k]) !== same(v))) return { count: 0 };
+      const { OR, ...all } = where as { OR?: Record<string, unknown>[] };
+      const fits = (some: object) => Object.entries(some).every(([k, v]) => same(held.row![k]) === same(v));
+      if (!held.row || !fits(all) || (OR && !OR.some(fits))) return { count: 0 };
       held.row = { ...held.row, ...data };
       return { count: 1 };
     });
@@ -949,6 +951,9 @@ describe('AutumnRepository', () => {
       held.row = ready({ ...waiting, ...extra });
       await repository.save(org, plan, after);
     }
+    // changed to paying by the year first, so that payment never came
+    held.row = ready({ ...waiting, status: 'active', trialEndsAt: null, reminderFrom: new Date(+sooner - 200 * day) });
+    await repository.save(org, saved('active', { trialEndsAt: null, periodEnd: new Date(+sooner + 360 * day) }), new Date(+sooner - day));
     expect(warn).not.toHaveBeenCalled();
     held.row = ready(waiting);
     await repository.claimReminder(org, after);
