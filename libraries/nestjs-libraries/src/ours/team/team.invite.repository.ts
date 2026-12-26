@@ -191,21 +191,30 @@ export class TeamInviteRepository {
     return rows.map((row) => row.organizationId);
   }
 
-  // Pauses, or brings back, the people who joined by invitation. Never the
-  // owner, or anyone whose place in the business was made some other way: the
-  // two dates are the same only when the invitation made it.
-  async pause(organizationId: string, disabled: boolean) {
+  // The people who joined by invitation, paused or not. Never the owner, or
+  // anyone whose place in the business was made some other way: the two dates
+  // are the same only when the invitation made it.
+  private async joined(organizationId: string, disabled: boolean) {
     const joined = await this._invites.model.oursTeamInvite.findMany({
       where: { organizationId, acceptedBy: { not: null }, acceptedAt: { not: null } }, select: { acceptedBy: true, acceptedAt: true },
     });
-    if (!joined.length) return;
-    await this._members.model.userOrganization.updateMany({
-      where: {
-        organizationId, disabled: !disabled, role: { not: Role.SUPERADMIN },
-        OR: joined.map((row) => ({ userId: row.acceptedBy!, createdAt: row.acceptedAt! })),
-      },
-      data: { disabled },
-    });
+    return joined.length ? {
+      organizationId, disabled, role: { not: Role.SUPERADMIN },
+      OR: joined.map((row) => ({ userId: row.acceptedBy!, createdAt: row.acceptedAt! })),
+    } : null;
+  }
+
+  // The ones a plan with team members brings back.
+  async paused(organizationId: string) {
+    const where = await this.joined(organizationId, true);
+    if (!where) return [];
+    return (await this._members.model.userOrganization.findMany({ where, select: { userId: true } })).map((row) => row.userId);
+  }
+
+  // Pauses, or brings back, the people who joined by invitation.
+  async pause(organizationId: string, disabled: boolean) {
+    const where = await this.joined(organizationId, !disabled);
+    if (where) await this._members.model.userOrganization.updateMany({ where, data: { disabled } });
   }
 
   // An invitation nobody answered holds an address: gone a month after it ran out.
