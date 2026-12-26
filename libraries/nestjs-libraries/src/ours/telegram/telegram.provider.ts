@@ -1,9 +1,9 @@
 // OURS: Telegram connect for a bot that every customer shares, @KanosenaBot,
 // and so one inbox of messages. One reader at a time puts each connect code
-// away for the screen that waits for it, an administrator connects a group,
-// and nothing from a chat is logged. The words the bot posts, the connect link
-// and how posts are sent are upstream's TelegramProvider, unchanged. Used in
-// place of upstream's by marked lines in integrations/integration.manager.ts
+// away for the screen that waits for it, and an administrator connects a group.
+// Failures are logged by their code only. The words the bot posts, the connect
+// link and how posts are sent are upstream's TelegramProvider, unchanged. Used
+// in place of upstream's by marked lines in integrations/integration.manager.ts
 // and api/routes/integrations.controller.ts.
 import TelegramBot from 'node-telegram-bot-api';
 import dayjs from 'dayjs';
@@ -20,27 +20,40 @@ const codeKey = (word: string) => `telegramCode:${word}`;
 // read by authenticate, under upstream's name
 const pairKey = (word: string) => `telegramPair:${word}`;
 
-type Code = { chatId: number; messageId: number };
+type Code = Pick<TelegramBot.Message, 'chat' | 'message_id' | 'from' | 'sender_chat'>;
+
+const failure = (err: any) => err?.response?.body?.error_code || err?.code;
 
 export class OursTelegramProvider extends TelegramProvider {
   // The browser asks every two seconds. The place in the inbox is kept here,
   // so query.id isn't used.
   override async getBotId(query: { id?: number; word: string }) {
     await this.readInbox();
+    const paired = await ioRedis.get(pairKey(query.word));
+    if (paired) {
+      return { chatId: Number(paired) };
+    }
     const saved = await ioRedis.get(codeKey(query.word));
     if (!saved) {
       return {};
     }
 
-    const { chatId, messageId }: Code = JSON.parse(saved);
-    // Only the first answer posts in the chat. A phone that missed it asks again.
-    if (await ioRedis.set(pairKey(query.word), String(chatId), 'EX', HOUR, 'NX')) {
-      await this.greet(chatId, messageId);
+    const code: Code = JSON.parse(saved);
+    const allowed = await this.mayConnect(code);
+    if (allowed === false) {
+      // so that an administrator can post the same code
+      await ioRedis.del(codeKey(query.word));
     }
-    return { chatId };
+    if (!allowed) {
+      return {};
+    }
+    // Only the first answer posts in the chat. A phone that missed it asks again.
+    if (await ioRedis.set(pairKey(query.word), String(code.chat.id), 'EX', HOUR, 'NX')) {
+      await this.greet(code.chat.id, code.message_id);
+    }
+    return { chatId: code.chat.id };
   }
 
-  // As upstream's, without logging the chat.
   override async authenticate(params: { code: string; codeVerifier: string; refresh?: string }) {
     const chatId = await ioRedis.get(pairKey(params.codeVerifier));
     if (!chatId) {
@@ -49,7 +62,10 @@ export class OursTelegramProvider extends TelegramProvider {
     await ioRedis.del(pairKey(params.codeVerifier));
     await ioRedis.del(codeKey(params.codeVerifier));
 
-    const chat = await telegramBot.getChat(chatId);
+    const chat = await telegramBot.getChat(chatId).catch((err): undefined => {
+      console.log('Telegram connect: could not open the chat', failure(err));
+      return undefined;
+    });
     if (!chat?.id) {
       return 'No chat found';
     }
@@ -114,7 +130,7 @@ export class OursTelegramProvider extends TelegramProvider {
       }
     } catch (err: any) {
       // Nothing is lost: the next request reads the same messages again.
-      console.log('Telegram connect: could not read messages', err?.code, err?.response?.body?.error_code);
+      console.log('Telegram connect: could not read messages', failure(err));
     } finally {
       await ioRedis.del(INBOX);
     }
@@ -123,16 +139,22 @@ export class OursTelegramProvider extends TelegramProvider {
   private async keepCode(update: TelegramBot.Update) {
     const message = update.message || update.channel_post;
     const word = message?.text?.trim().match(/^\/connect(?:@\w+)? ([A-Za-z0-9]{10})$/)?.[1];
-    if (!word || !(await this.mayConnect(message!))) {
+    if (!word) {
       return;
     }
-    const code: Code = { chatId: message!.chat.id, messageId: message!.message_id };
+    const { id, type } = message!.chat;
+    const code = {
+      chat: { id, type },
+      message_id: message!.message_id,
+      ...(message!.from ? { from: { id: message!.from.id } } : {}),
+      ...(message!.sender_chat ? { sender_chat: { id: message!.sender_chat.id } } : {}),
+    };
     await ioRedis.set(codeKey(word), JSON.stringify(code), 'EX', HOUR, 'NX');
   }
 
   // Only its administrators can post in a channel. Anyone can write in a group.
-  private async mayConnect(message: TelegramBot.Message) {
-    const { chat, sender_chat, from } = message;
+  // Undefined when Telegram can't say now: the next request asks again.
+  private async mayConnect({ chat, sender_chat, from }: Code): Promise<boolean | undefined> {
     if (chat.type === 'channel') {
       return true;
     }
@@ -149,13 +171,26 @@ export class OursTelegramProvider extends TelegramProvider {
     try {
       const { status } = await telegramBot.getChatMember(chat.id, from.id);
       return status === 'administrator' || status === 'creator';
-    } catch (err: any) {
-      // refused: the bot has left, or may not see who the members are
-      if ([400, 403].includes(err?.response?.body?.error_code)) {
-        return false;
-      }
-      throw err;
+    } catch (err) {
+      // the bot has left, or may not see who the members are
+      return [400, 403].includes(failure(err)) ? false : undefined;
     }
+  }
+
+  override async getBotLinks() {
+    try {
+      return await super.getBotLinks();
+    } catch (err) {
+      throw new Error(`Telegram connect: could not read the bot's name (${failure(err)})`);
+    }
+  }
+
+  override async botIsAdmin(chatId: number, botId: number) {
+    const member = await telegramBot.getChatMember(chatId, botId).catch((): undefined => undefined);
+    return (
+      (member?.status === 'administrator' || member?.status === 'creator') &&
+      !!member.can_delete_messages
+    );
   }
 
   // Upstream's two messages. The channel is connected whether or not they work.
@@ -183,14 +218,15 @@ export class OursTelegramProvider extends TelegramProvider {
     }
   }
 
-  // The picture itself is handed over, not Telegram's address for it, which is
-  // only for the bot.
+  // The picture itself, for our own storage.
   private async picture(fileId?: string) {
     if (!fileId) {
       return '';
     }
     try {
-      const response = await fetch(await telegramBot.getFileLink(fileId));
+      const response = await fetch(await telegramBot.getFileLink(fileId), {
+        signal: AbortSignal.timeout(10000),
+      });
       return response.ok
         ? `data:image/jpeg;base64,${Buffer.from(await response.arrayBuffer()).toString('base64')}`
         : '';

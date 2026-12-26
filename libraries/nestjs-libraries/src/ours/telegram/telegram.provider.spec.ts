@@ -1,5 +1,6 @@
 // OURS: connecting Telegram, against a pretend bot and store. Nothing here
 // contacts Telegram; the chats and people are made up.
+import { inspect } from 'util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { bot, store, redis } = vi.hoisted(() => {
@@ -33,12 +34,17 @@ const OTHER = 'zY8xW5vU2t';
 const BOT = 1;
 const channel = { id: -1001, type: 'channel' };
 const group = { id: -1002, type: 'supergroup' };
+// as the library gives it: the whole answer, with the address that was asked
 const refused = (error_code: number) =>
-  Object.assign(new Error('refused'), { code: 'ETELEGRAM', response: { body: { error_code } } });
+  Object.assign(new Error('refused'), {
+    code: 'ETELEGRAM',
+    response: { body: { error_code }, request: { path: '/botSECRET/method' } },
+  });
 
 describe('Telegram connect', () => {
   const provider = new OursTelegramProvider();
   const log = vi.spyOn(console, 'log');
+  const error = vi.spyOn(console, 'error');
   // Telegram's side: messages wait until a later one is asked for
   let inbox: any[] = [];
   let next = 100;
@@ -53,6 +59,7 @@ describe('Telegram connect', () => {
     store.clear();
     inbox = [];
     log.mockImplementation(() => undefined);
+    error.mockImplementation(() => undefined);
     bot.getUpdates.mockImplementation(async ({ offset = 0 }: { offset?: number }) => {
       inbox = inbox.filter((u) => u.update_id >= offset);
       return inbox.slice(0, 100);
@@ -163,10 +170,25 @@ describe('Telegram connect', () => {
     expect(bot.getUpdates).not.toHaveBeenCalled();
   });
 
-  it('reads the same messages again after Telegram fails half way', async () => {
+  it('asks again about an administrator after Telegram fails', async () => {
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     bot.getChatMember.mockRejectedValueOnce(refused(502));
     expect(await ask()).toEqual({});
+    expect(await ask()).toEqual({ chatId: group.id });
+  });
+
+  it('keeps one chat that Telegram cannot answer for from holding up the others', async () => {
+    bot.getChatMember.mockRejectedValue(refused(429));
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
+    post(`/connect ${OTHER}`);
+    expect(await ask(WORD)).toEqual({});
+    expect(await ask(OTHER)).toEqual({ chatId: channel.id });
+  });
+
+  it('lets an administrator post a code that a member tried first', async () => {
+    post(`/connect ${WORD}`, group, { from: { id: 5 } });
+    expect(await ask()).toEqual({});
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
     expect(await ask()).toEqual({ chatId: group.id });
   });
 
@@ -177,6 +199,21 @@ describe('Telegram connect', () => {
     bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', invite_link: 'https://t.me/+secret' });
     await provider.authenticate({ code: 'x', codeVerifier: WORD });
     expect(log).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('logs only the code of a failure', async () => {
+    for (const method of [bot.getUpdates, bot.getMe]) method.mockRejectedValueOnce(refused(502));
+    await ask();
+    const links = await provider.getBotLinks().catch((err) => err);
+    post(`/connect ${WORD}`);
+    bot.getChatMember.mockRejectedValue(refused(403));
+    bot.getChat.mockRejectedValue(refused(403));
+    expect(await ask()).toEqual({ chatId: channel.id });
+    expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toBe('No chat found');
+    expect(links).toBeInstanceOf(Error);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(inspect([links, log.mock.calls, error.mock.calls], { depth: null })).not.toContain('SECRET');
   });
 
   it('hands over the saved chat once, with its picture', async () => {
