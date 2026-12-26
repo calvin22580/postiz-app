@@ -411,14 +411,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           the &quot;AI assistants&quot; page. If you do, we keep the name and
           return address the app registered with us, which account and person
           allowed it, the permissions you allowed, and the access code
-          we gave it. With your permission the app can see your connected
-          channels and their posting rules, your calendar posts and media,
-          and your business profile where the &quot;AI assistants&quot; page
-          says it is shared. If you tick &quot;Allow draft saves&quot;, it can
-          save drafts that wait for your approval and look up your Discord
-          channels and Pinterest boards; only if you tick those choices too
-          can it delete drafts it saved or import media from a web address.
-          It can never publish or schedule a post. What the app
+          we gave it. With your permission the app, and the company behind it,
+          can see your connected channels and their posting rules, your calendar
+          posts, including ones not published yet, your media, and your
+          business profile where the &quot;AI assistants&quot; page says it is
+          shared. The profile can include contact details and your writing
+          preferences. If you tick &quot;Allow draft saves&quot;, it can save
+          drafts that wait for your approval and look up your Discord channels
+          and Pinterest boards. We may open the media links in a draft to check
+          them. Only if you tick those choices too can it permanently delete
+          waiting drafts saved by any AI assistant for your business, or import
+          media from a web address. Anyone with the link to an imported copy can
+          view it. It can never publish or schedule a post. What the app
           receives is handled by the company that provides it, under your own
           agreement with them and their privacy policy, not by us (see
           section 6). You can disconnect an app at any time on the &quot;AI
