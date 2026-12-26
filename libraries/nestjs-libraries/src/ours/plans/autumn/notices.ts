@@ -13,7 +13,7 @@ import { trialOnlyMode } from '../plans.config';
 import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
-import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
+import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
 
 dayjs.extend(utc);
 
@@ -208,6 +208,9 @@ export function stayNotice(plan: { planId: string | null; nextPlanId: string | n
 // then. Once Stripe has moved it on to the first paid month, not at the
 // trial's end, or later when that payment first failed.
 // OURS (2026-12-24): each payment for a year starts 14 days of its own.
+// OURS (2026-12-26): told again, with the right days, when that first payment
+// failed after we had told them (firstPaidLate). Not when it was paid the same
+// day: the days are the ones they were told.
 export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
   const fresh = isNewPlan(before, plan);
   if (!fresh && before.refundAskedAt) return null;
@@ -215,12 +218,13 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   if (!later && !plan.trialEndsAt) return null;
   const paidFrom = later ? paidSince(plan, now, before) : firstPaid(plan, now, before);
   if (!paidFrom || (later && +paidFrom === +before.paidFrom!)) return null;
+  if (later && before.status === 'past_due' && before.planId === plan.planId && planDate(paidFrom) === planDate(before.paidFrom!)) return null;
   const offer = offerOf(plan.planId);
   const { name } = offer.plan;
   // a move that was booked for the day this year began
   const began = plan.periodEnd && offer.interval === 'year' ? dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate() : paidFrom;
   const moved = plan.movedAt && plan.periodEnd && +plan.movedAt > +dayjs.utc(plan.periodEnd).subtract(1, 'year').subtract(1, 'day');
-  const after = !later ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
+  const after = !later || firstPaidLate(plan, now, before) ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
   return {
     subject: after === 'year' ? `Your ${name} plan has renewed` : `Your ${name} plan has started`,
     lines: [

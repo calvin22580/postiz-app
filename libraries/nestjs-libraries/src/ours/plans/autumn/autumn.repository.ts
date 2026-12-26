@@ -104,12 +104,26 @@ export const firstPaid = (
 // plan's first one, then each one that starts another year, from the day that
 // year began, unless it took longer to go through. A move up keeps the year.
 const PAID_LATE = 35 * RECHECK_AFTER;
+// OURS (2026-12-26): the trial was over and read as paid, but Stripe takes the
+// money up to an hour later, and only then did it fail. So the day kept is the
+// trial's end: once it is paid, it counts from then. Only in the first month or
+// year, and once: the day kept is a later one after that.
+export const firstPaidLate = (
+  plan: Pick<PlanMoment, 'status' | 'trialEndsAt' | 'periodEnd' | 'planId'>, readAt: Date,
+  before: { status: string; paidFrom?: Date | null }
+) => {
+  const { trialEndsAt, periodEnd } = plan;
+  if (before.status !== 'past_due' || !['active', 'canceling'].includes(plan.status) || !trialEndsAt || !periodEnd || +(before.paidFrom ?? 0) !== +trialEndsAt) return false;
+  const first = dayjs.utc(trialEndsAt).add(1, offerOf(plan.planId).interval);
+  return !inTrialPeriod(plan) && +periodEnd < +first + RECHECK_AFTER && +readAt - +trialEndsAt < PAID_LATE;
+};
 export const paidSince = (
   plan: Pick<PlanMoment, 'status' | 'startedAt' | 'trialEndsAt' | 'periodEnd' | 'planId'>, readAt: Date,
   before?: { status: string; paidFrom?: Date | null } | null
 ) => {
   const from = before?.paidFrom;
   if (!from) return firstPaid(plan, readAt, before);
+  if (firstPaidLate(plan, readAt, before)) return readAt;
   if (!plan.periodEnd || !['active', 'canceling'].includes(plan.status) || inTrialPeriod(plan) || offerOf(plan.planId).interval !== 'year') return from;
   const began = dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate();
   if (from >= began) {

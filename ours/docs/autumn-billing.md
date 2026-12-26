@@ -286,7 +286,9 @@ The other outcomes:
 Anyone who cancels within 14 days of their first payment gets all of it back
 (Calvin, 23/12/2026; the law's own period for private customers). The row keeps
 the day of that payment (`paidFrom`: the day the trial ended, or the day it was
-paid if that payment first failed). Until the end of the 14th day the plan screen
+paid if that payment first failed). Stripe takes the money up to about an hour after
+the trial, so the plan can read as paid before that payment fails. Then the day is moved to when it
+is paid, once, and the owner gets the notice of the 14 days again with the new dates (`firstPaidLate`), unless it is paid the same day, when the dates are the same. Until the end of the 14th day the plan screen
 offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 `subscription.ts`). Pressing it:
 
