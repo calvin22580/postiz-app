@@ -124,6 +124,22 @@ describe('planNotice', () => {
       .toBe('Your free trial has ended and the first year of your Team plan has started.');
   });
 
+  it('does not tell the same 14 days twice when a failed payment is paid the same day', () => {
+    const told = { ...before('past_due', trialEnd, later), paidFrom: trialEnd };
+    const paid = before('active', trialEnd, later);
+    const hours = (n: number) => new Date(+trialEnd + n * (day / 24));
+    expect(paidNotice(told, paid, hours(3))).toBeNull();
+    expect(paidNotice(told, paid, hours(24))?.subject).toBe('Your Standard plan has started');
+    // a year that renewed, failed and was paid that day
+    const began = new Date('2028-01-05T10:00:00Z');
+    const year = { ...before('active', trialEnd, new Date('2029-01-05T10:00:00Z')), planId: 'team_year' };
+    const renewed = { ...year, status: 'past_due', paidFrom: began };
+    expect(paidNotice(renewed, year, new Date(+began + 3 * (day / 24)))).toBeNull();
+    expect(paidNotice(renewed, year, new Date(+began + day))?.subject).toBe('Your Team plan has renewed');
+    // another plan has a notice of its own
+    expect(paidNotice({ ...told, planId: 'team_month' }, paid, hours(3))).not.toBeNull();
+  });
+
   it('counts the 14 days by the calendar when the clocks change', () => {
     for (const [from, until] of [['2027-03-20T12:00:00Z', '2027-04-03T22:59:59.999Z'], ['2027-10-20T12:00:00Z', '2027-11-03T23:59:59.999Z'],
       ['2027-10-19T23:30:00Z', '2027-11-03T23:59:59.999Z']]) {
