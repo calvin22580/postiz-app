@@ -44,6 +44,8 @@ export const REMINDERS_END = 7;
 // plan's 7-day one has its email about the first payment (trialReminders in
 // agreement.ts). So on a 7-day trial the last is the one on day 3.
 export const QUIET_BEFORE_TRIAL_END = 3 * DAY;
+// Reminders go out from this hour until that one, on the caption clock.
+export const REMINDER_HOURS = { from: 9, until: 18 };
 
 // What counts as a full first week.
 export const WEEK_DAYS = 3;
