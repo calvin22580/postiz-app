@@ -523,7 +523,7 @@ export const POSTS_LENGTH = 65_000;
 const ownDescriptions = (name: string): Partial<Record<string, string>> => ({
   integrationList: 'List connected channels in this workspace with each channel’s status, the business this connection is signed in to and whether it can save drafts now. Set includeAvailable to true to add the platforms the owner can still connect.',
   // OURS (2026-12-15): long ranges can exceed a client's response limit.
-  postsListTool: `Read main calendar posts for a requested UTC date range. Returns up to ${POSTS_SHOWN} posts, earliest first, fewer when they are long, and notShown counts any left out. A busy calendar reads better in weeks or days, so narrow the range before reporting gaps. Includes drafts, scheduled, published and failed posts with their settings, attachments and replies.`,
+  postsListTool: `Read main calendar posts for a requested UTC date range. Returns up to ${POSTS_SHOWN} posts, earliest first, fewer when they are long, and notShown counts any left out. A busy calendar reads better in weeks or days, so narrow the range before reporting gaps, or read on with skip. Includes drafts, scheduled, published and failed posts with their settings, attachments and replies.`,
   mediaListTool: 'Find existing media by original filename or browse newest first, 18 per page. Processing uploads are excluded. Use the selected path as a draft attachment.',
   mediaStatusTool: 'Check an upload by the media ID from uploadFromUrlTool. While processing, wait about 10 seconds before checking again. Use the final ready path, which may change. A warning means the original was kept. A failed file cannot be used.',
   uploadFromUrlTool: `With owner permission, fetch a public HTTP(S) image or video URL and store a public copy in the ${name} media library. The source receives a request. A retry may create another copy. Local or private files must be uploaded by the owner.
@@ -722,15 +722,17 @@ const postsList = (tool: ToolReturn, deps: ConnectorToolDeps) => {
         replies: z.array(z.object({ content: z.string(), attachments: media }))
           .describe('Replies saved under the post, in order'),
       })),
-      notShown: z.number().optional().describe('How many later posts in this range were left out. Narrow the range to read them.'),
+      notShown: z.number().optional().describe('How many later posts in this range were left out. Narrow the range, or call again with skip to read on.'),
     }),
   });
-  return withMore(tool, schema, async (result, business) => {
+  return withMore(tool, schema, async (result, business, inputData) => {
     const all = result?.output?.posts;
     if (!Array.isArray(all)) return result;
+    const skip = inputData?.skip || 0;
     const listed = [...all]
-      .sort((a: any, b: any) => (a.publishDate < b.publishDate ? -1 : a.publishDate > b.publishDate ? 1 : 0))
-      .slice(0, POSTS_SHOWN);
+      // posts at the same time keep one order between calls, for skip
+      .sort((a: any, b: any) => (a.publishDate < b.publishDate ? -1 : a.publishDate > b.publishDate ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(skip, skip + POSTS_SHOWN);
     const details = await deps.connectorService.postDetails(business.id, [...new Set(listed.map((p: any) => p.group))] as string[]);
     let length = 0;
     const shown = listed
@@ -741,7 +743,7 @@ const postsList = (tool: ToolReturn, deps: ConnectorToolDeps) => {
       output: {
         ...result.output,
         posts: shown,
-        ...(all.length > shown.length ? { notShown: all.length - shown.length } : {}),
+        ...(all.length > skip + shown.length ? { notShown: all.length - skip - shown.length } : {}),
       },
     };
   });
@@ -772,6 +774,7 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
         ? z.object({
             startDate: calendarTime('Start of the window (UTC), for example 2026-07-20T00:00:00'),
             endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day. At most a year after the start.'),
+            skip: z.number().int().min(0).optional().describe('To read on after notShown, how many posts of this same window you already have. Start again from 0 if any were deleted or moved since.'),
           }).strict().refine(
             // an unreadable date already has its own message
             ({ startDate, endDate }) => !(calendarMoment(String(startDate)) > calendarMoment(String(endDate))),
