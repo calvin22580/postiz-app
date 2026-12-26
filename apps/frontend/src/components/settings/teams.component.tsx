@@ -20,6 +20,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { teamRemoveQuestion, teamRoleLabel, teamRoleQuestion } from '@gitroom/frontend/ours/a11y/team.member'; // OURS (2026-12-21): name the member in the role select and confirmations
 import { TeamMemberName } from '@gitroom/frontend/ours/a11y/team.member.name'; // OURS (2026-12-21): the row shows the address where two names match (QA R08-002)
 import { OursIfTeamInvites } from '@gitroom/frontend/ours/team/team.invites'; // OURS (2026-12-23): no invitation controls while invitations are off
+import { OursInviteMember, OursTeamInvites } from '@gitroom/frontend/ours/team/team.invite.form'; // OURS (2026-12-24): our own invitations
 
 const roles = [
   {
@@ -160,7 +161,7 @@ export const TeamsComponent = () => {
       },
       title: t('top_title_add_member', 'Add Member'),
       withCloseButton: true,
-      children: <AddMember />,
+      children: <OursInviteMember />, // OURS (2026-12-24): our form in place of upstream's AddMember
     });
   }, [t]);
   const { data, mutate } = useSWR('/api/teams', loadTeam, {
@@ -320,6 +321,7 @@ export const TeamsComponent = () => {
           </Button>
         </div>
         </OursIfTeamInvites>
+        <OursTeamInvites />{/* OURS (2026-12-24): invitations not answered yet, and who a plan without a team has paused */}
       </div>
     </div>
   );
