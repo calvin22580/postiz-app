@@ -746,8 +746,10 @@ describe('AutumnRepository', () => {
         if (!row.reminderAt || +row.reminderAt > t) continue;
         const payment = reminderPayment(row, row)!;
         const ahead = (+payment - t) / day;
-        expect(ahead).toBeGreaterThanOrEqual(5);
-        expect(ahead).toBeLessThanOrEqual(8);
+        // OURS (2026-12-25): nearer to the end of a 7-day trial
+        const [least, most] = trial && trialDays === 7 ? [2, 4] : [5, 8];
+        expect(ahead).toBeGreaterThanOrEqual(least);
+        expect(ahead).toBeLessThanOrEqual(most);
         // only one worker sends it
         expect(await repository.claimReminder(org, new Date(t))).toBe(true);
         expect(await repository.claimReminder(org, new Date(t))).toBe(false);
@@ -756,6 +758,8 @@ describe('AutumnRepository', () => {
       }
       return sent;
     };
+    expect(await run(now, 7)).toEqual(['2026-12-27', '2027-06-27', '2027-12-27', '2028-06-27', '2028-12-27']);
+    // one that started when it was 14 days
     expect(await run(now, 14)).toEqual(['2027-01-03', '2027-07-03', '2028-01-03', '2028-07-03', '2029-01-03']);
     // paying from the first day: the contract starts the six months
     expect(await run(now, 0)).toEqual(['2027-06-20', '2027-12-20', '2028-06-20', '2028-12-20']);

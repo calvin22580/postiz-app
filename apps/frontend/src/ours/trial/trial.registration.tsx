@@ -1,6 +1,6 @@
 'use client';
 // OURS (2026-12-16): Introduce Calendar and explain what happens at expiry.
-// OURS: two-step self-service 14-day free trial sign-up screen (/auth/trial and
+// OURS: two-step self-service free trial sign-up screen (/auth/trial and
 // /auth when public trials are switched on).
 // Step 1 requests an 8-digit verification code via POST /auth/trial ({ email })
 // without collecting or storing a password or creating an account first.
@@ -491,7 +491,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
       >
         <div className="flex flex-col gap-2.5">
           <span className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-            {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
+            {takesCard ? '7 days free. Cancel any time.' : '14 days free. No card needed.'}
           </span>
           <h1
             id="trial-complete-heading"
@@ -784,7 +784,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           >
             <p>
               {takesCard
-                ? 'Next, you’ll add a card to start your 14-day free trial. You pay nothing during it. We show the price and the date of your first payment before you add your card. If you cancel before that date, you won’t be charged.'
+                ? 'Next, you’ll add a card to start your 7-day free trial. You pay nothing during it. We show the price and the date of your first payment before you add your card. If you cancel before that date, you won’t be charged.'
                 : 'When your trial ends, new scheduling and channel connections pause. We’ll still try to publish scheduled posts, including repeats, unless you cancel them. You won’t be charged automatically.'}
             </p>
             <p>By {takesCard ? 'creating your account' : 'starting your free trial'}, you agree to the terms and privacy policy below.</p>
@@ -834,7 +834,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
     >
       <div className="flex flex-col gap-2.5">
         <p className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-          {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
+          {takesCard ? '7 days free. Cancel any time.' : '14 days free. No card needed.'}
         </p>
         <h1
           id="trial-signup-heading"

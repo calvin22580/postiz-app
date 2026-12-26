@@ -61,9 +61,9 @@ const publicSignUp = async (orgId: string) => {
   );
 };
 
-// The trial as Autumn reports it, `days` into its 14.
+// The trial as Autumn reports it, `days` into its 7.
 const startTrial = (orgId: string, days = 0) => {
-  const ends = new Date(Date.now() + (14 - days) * DAY);
+  const ends = new Date(Date.now() + (7 - days) * DAY);
   return query(
     `update ours_autumn_customer set "planId" = 'standard', status = 'trialing', "trialEndsAt" = $2, "periodEnd" = $2
      where "organizationId" = $1`, [orgId, ends]
@@ -319,6 +319,9 @@ test('help pages and the stop link work signed out', async ({ page }) => {
     ['/help-tumblr-discord.html', 'Connect Tumblr or Discord'],
     ['/help-first-post.html', 'Write and schedule your first post'],
     ['/help-post-problem.html', 'If a post didn’t go out'],
+    ['/help-trial-payment.html', 'Your free trial and first payment'],
+    ['/help-cancel-refund.html', 'Cancel your plan or get a refund'],
+    ['/help-delete-account.html', 'Delete your account'],
   ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
