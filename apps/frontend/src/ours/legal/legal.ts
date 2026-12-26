@@ -18,6 +18,10 @@ export type LegalFacts = {
   // Paid plans are on sale. While false, the terms say paid plans are not
   // available yet. Turn on together with live sales, never before.
   paidPlans: boolean;
+  // The bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS).
+  // While false, the terms only describe one plan paid by the month. Turn on
+  // before the switch, never after.
+  biggerPlans: boolean;
   // The new wording for the sign-up source label (section 2 and section 11 of
   // the privacy policy). Turn on before OURS_SIGNUP_SOURCE, never after.
   signupSource: boolean;
@@ -25,6 +29,10 @@ export type LegalFacts = {
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
   firstWeek: boolean;
+  // Owners can invite people by email (OURS_TEAM_INVITES). While false, the
+  // privacy policy doesn't say how long an invitation is kept. Turn on before
+  // the switch, never after (ours/README.md, "Team invitations").
+  teamInvites: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -48,11 +56,17 @@ export const legalFacts = (
   paidPlans:
     (env.NEXT_PUBLIC_LEGAL_PAID_PLANS || String(defaults.paidPlans)) ===
     'true',
+  biggerPlans:
+    (env.NEXT_PUBLIC_LEGAL_BIGGER_PLANS || String(defaults.biggerPlans)) ===
+    'true',
   signupSource:
     (env.NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE || String(defaults.signupSource)) ===
     'true',
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
+    'true',
+  teamInvites:
+    (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

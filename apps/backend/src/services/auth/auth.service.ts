@@ -18,7 +18,8 @@ import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { isDisposableEmailDomain } from 'disposable-email-domains-js';
 import { isFakeDomain } from 'fakefilter';
 import { connectorOn } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-15): distinguish connector logins
-import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23): team invitations are switched off by default
+import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
+import { assertInBusiness } from '@gitroom/nestjs-libraries/ours/team/team.membership'; // OURS (2026-12-24): someone who is in no business
 import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
 import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
@@ -137,6 +138,7 @@ export class AuthService {
         throw new Error('User is not activated');
       }
 
+      await assertInBusiness(() => this._organizationService.getOrgsByUserId(user.id)); // OURS (2026-12-24): tell someone who is in no business
       // OURS (2026-12-14): only joining a team takes priority over the new owner's profile.
       const jwt = await this.jwt(user);
       const trialProfile = await takeTrialProfile(user);
@@ -164,7 +166,7 @@ export class AuthService {
   }
 
   public getOrgFromCookie(cookie?: string) {
-    if (!cookie || !teamInvitesOn()) { // OURS (2026-12-23): off, a link joins nobody, whenever it was sent
+    if (!cookie || !upstreamInvitesOn()) { // OURS (2026-12-24): one of upstream's links joins nobody, whenever it was sent
       return false;
     }
 
