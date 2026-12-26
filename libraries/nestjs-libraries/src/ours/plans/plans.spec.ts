@@ -426,7 +426,8 @@ describe('PlanService', () => {
     await expect(last.service.assertCanAddChannel('org-1', undefined, 2)).rejects.toThrow('you’re using 1. Pick one page');
     // the login was removed in another tab while its pages were being picked
     const gone = makeService({ plan: active('starter'), channels: [] });
-    await expect(gone.service.assertCanAddChannel('org-1', undefined, 3)).rejects.toThrow('you’re using 0. Pick up to 2 pages');
+    await expect(gone.service.assertCanAddChannel('org-1', undefined, 3)).resolves.toBeUndefined();
+    await expect(gone.service.assertCanAddChannel('org-1', undefined, 4)).rejects.toThrow('you’re using 0. Pick up to 2 pages');
     // a full plan keeps the usual message
     const full = makeService({ plan: active('starter'), channels: [{ disabled: false }, { disabled: false }, { disabled: false }] });
     await expect(full.service.assertCanAddChannel('org-1', undefined, 2)).rejects.toThrow('Remove one to connect another');

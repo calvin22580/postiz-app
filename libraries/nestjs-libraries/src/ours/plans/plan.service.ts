@@ -688,8 +688,9 @@ export class PlanService {
       if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
       throw stop(e.message, e.getStatus());
     }
-    const used = Math.max((await this.channelsUsed(orgId)) - (pages ? 1 : 0), 0);
-    if (used + (pages || 1) > plan.limits.channels) {
+    const counted = (await this.channelsUsed(orgId)) - (pages ? 1 : 0);
+    if (counted + (pages || 1) > plan.limits.channels) {
+      const used = Math.max(counted, 0);
       const { billedBy } = row as { billedBy?: AutumnAccess };
       const movingTo = billedBy?.movingTo;
       const someFit = !!pages && used < plan.limits.channels;
