@@ -12,7 +12,8 @@ import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/dev
 import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
-import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23)
+import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
+import { signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -57,6 +58,7 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/review-ask/') ||
     // the page of a deletion link handles signed-out visitors itself
     nextUrl.pathname.startsWith('/delete-account/') ||
+    nextUrl.pathname === '/join-team' || // OURS (2026-12-24): our team invitation link, signed in or not
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')
@@ -107,9 +109,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
   }
 
-  const org = teamInvitesOn() && nextUrl.searchParams.get('org'); // OURS (2026-12-23): an invitation link is just a link while invitations are off
+  const org = upstreamInvitesOn() && nextUrl.searchParams.get('org'); // OURS (2026-12-24): one of upstream's invitation links is just a link; ours open /join-team
   const url = new URL(nextUrl).search;
   if (!nextUrl.pathname.startsWith('/auth') && !authCookie) {
+    const settingsLogin = signedOutSettingsLogin(nextUrl, process.env); if (settingsLogin) return NextResponse.redirect(settingsLogin); // OURS (2026-12-24): a settings link opens sign-in, then Settings, not an empty GitHub return (QA R29-002, R30-001)
     const providers = ['google', 'settings'];
     const findIndex = providers.find((p) => nextUrl.href.indexOf(p) > -1);
     const additional = !findIndex
@@ -198,7 +201,7 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   } catch (err) {
     console.log('err', err);
-    return NextResponse.redirect(new URL(org ? '/' : '/auth/logout', nextUrl.href)); // OURS (2026-12-23): an invitation that couldn't be answered opens the app without it, instead of signing the person out
+    return NextResponse.redirect(new URL('/auth/logout', nextUrl.href));
   }
 }
 

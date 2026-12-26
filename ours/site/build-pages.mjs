@@ -9,6 +9,7 @@
 //
 //   node ours/site/build-pages.mjs                  what goes live before sign-up opens
 //   node ours/site/build-pages.mjs --sign-up open --out <a copy of public>   what goes live when it does
+//   Add --plans all for the same with the bigger plans and paying by the year.
 //
 // Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
@@ -22,10 +23,10 @@ import { unreleased } from './pages/professions.mjs';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
-import { calendar, otherMonths } from './pages/calendar.mjs';
+import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
-import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { channelPage, channelPath, examples } from './pages/channels.mjs';
+import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
@@ -47,27 +48,25 @@ const channelPaths = available.map(channelPath);
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
 // The legal pages keep the header Google's branding review saw (legalFrame below).
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+// The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-23',
-  '/sample-week/': '2026-12-23',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-23'])),
-  [ACCOUNTS_PATH]: '2026-12-23',
-  [UPDATES_PATH]: '2026-12-23',
-  // Every guide gained its list of accounts on 23/12/2026.
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-23'])),
-  [AI_PATH]: '2026-12-16',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
-  [AI_PATH + 'chatgpt/']: '2026-12-20',
-  [HUB_PATH]: '2026-12-23',
-  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
-  [SCHEDULE_PATH]: '2026-12-22',
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-23'])),
-  [ROOFERS_PATH]: '2026-12-23',
-  [ABOUT_PATH]: '2026-12-23',
-  [PRIVACY_PATH]: '2026-12-24',
-  [TERMS_PATH]: '2026-12-24',
-  [DELETION_PATH]: '2026-12-24',
+  '/': '2026-12-26',
+  '/sample-week/': '2026-12-25',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-25'])),
+  [ACCOUNTS_PATH]: '2026-12-25',
+  [UPDATES_PATH]: '2026-12-25',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-25'])),
+  [AI_PATH]: '2026-12-25',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-25'])),
+  [HUB_PATH]: '2026-12-25',
+  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-25'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
+  [ROOFERS_PATH]: '2026-12-25',
+  [ABOUT_PATH]: '2026-12-25',
+  [PRIVACY_PATH]: '2026-12-26',
+  [TERMS_PATH]: '2026-12-26',
+  [DELETION_PATH]: '2026-12-26',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -80,24 +79,46 @@ const APP_REVIEW_PLATFORMS =
 // OURS (2026-12-22): the one place for the price and the trial. They must match
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
-const TRIAL_SHORT =
-  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
-const TRIAL_EXPIRY =
-  `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
+// OURS (2026-12-24): the plans as [name, channels, a month, a year]. They must
+// match TIERS in ours/autumn/catalogue.ts. Shown with --plans all.
+const TIERS = [
+  ['Standard', 5, '£29', '£278'],
+  ['Team', 10, '£39', '£374'],
+  ['Pro', 30, '£49', '£470'],
+  ['Ultimate', 100, '£99', '£950'],
+];
+const tiersTable = `<table class="tiers">
+          <caption>Plans and prices</caption>
+          <thead><tr><th scope="col">Plan</th><th scope="col">Connected channels</th><th scope="col">Paying monthly</th><th scope="col">Paying yearly</th></tr></thead>
+          <tbody>
+            ${TIERS.map(([name, channels, month, year]) => `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            ')}
+          </tbody>
+        </table>`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
-// OURS (2026-12-22): the site goes live in two parts. Until anyone can sign up,
+// OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
+// holds, so deploying it publishes the price and the trial. With 'invitation'
 // every page says accounts are by invitation, and the price, the trial and the
-// comparison guides stay out. At step D8 of ours/docs/go-live.md, change LIVE
-// to 'open' and build. The specs build both.
-const LIVE = 'invitation';
+// comparison guides stay out (ours/docs/go-live.md, step D8). The specs build both.
+const LIVE = 'open';
+// OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
+// bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
+// shows once sign-up is open.
+const LIVE_PLANS = 'all';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
+  plans: { type: 'string', default: LIVE_PLANS },
   out: { type: 'string', default: PUBLIC },
 } });
-if (options['sign-up'] !== LIVE && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
+const ALL_PLANS = options.plans === 'all';
+const FROM = ALL_PLANS ? 'from ' : '';
+const TRIAL_SHORT =
+  `14-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
+const TRIAL_EXPIRY =
+  `When your trial ends, we ${ALL_PLANS ? 'automatically charge your card for the plan you chose' : `charge your card ${PRICE} automatically`}, then every month ${ALL_PLANS ? 'or year ' : ''}until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const access = OPEN ? {
   nav: 'Price',
   footer: 'Price and trial',
@@ -106,9 +127,11 @@ const access = OPEN ? {
   line: TRIAL_SHORT,
   more: 'See the price and free trial',
   updates: 'the current price and trial',
-  closing: 'Get next month’s posts done today',
-  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
-  offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
+  closing: 'Next month’s posts, sorted today',
+  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${FROM}${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
+  offer: ALL_PLANS
+    ? `"offers":{"@type":"AggregateOffer","lowPrice":"${TIERS[0][2].slice(1)}","highPrice":"${TIERS.at(-1)[2].slice(1)}","priceCurrency":"GBP","offerCount":${TIERS.length},"description":"From ${PRICE} a month after a 14-day free trial, or pay by the year."},`
+    : `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
 } : {
   nav: 'Early access',
   footer: 'Early access',
@@ -168,10 +191,9 @@ const REVIEWED = [APP_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH];
 function head({ title, description, path, type = 'article' }) {
   const url = ORIGIN + path;
   const reviewed = REVIEWED.includes(path);
-  const guide = path.startsWith(HUB_PATH) && path !== ROOFERS_PATH;
-  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', guide ? 'guide' : 'pages'];
+  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', ...(path === ROOFERS_PATH ? ['guide', 'pages'] : [path.startsWith(HUB_PATH) ? 'guide' : 'pages'])];
   const prompt = path.startsWith(AI_PATH) ? '\n<link rel="stylesheet" href="/assistants.css">\n<link rel="alternate" type="text/plain" title="Connection prompt" href="' + path + 'prompt.txt">' : '';
-  const script = path.startsWith(HUB_PATH) ? 'guide' : prompt || path === ACCOUNTS_PATH ? 'marketing' : '';
+  const scripts = path.startsWith(HUB_PATH) ? ['guide', 'marketing'] : prompt || [ACCOUNTS_PATH, CALENDAR_PATH].includes(path) ? ['marketing'] : [];
   return `<!doctype html>
 <!-- OURS: generated by ours/site/build-pages.mjs from ours/site/pages/*.mjs. Edit those, not this file. -->
 <html lang="en-GB">
@@ -194,7 +216,7 @@ ${shareImage(path)}
 <meta name="theme-color" content="${reviewed ? '#6B3BFF' : '#FFFFFF'}">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-${styles.map(name => `<link rel="stylesheet" href="/${name}.css">`).join('\n')}${prompt}${script && `\n<script defer src="/${script}.js"></script>`}`;
+${styles.map(name => `<link rel="stylesheet" href="/${name}.css">`).join('\n')}${prompt}${scripts.map(name => `\n<script defer src="/${name}.js"></script>`).join('')}`;
 }
 
 // Keep the complete app review frame and its stylesheet frozen.
@@ -245,9 +267,10 @@ const legalDestinations = [
   ['Account eligibility', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
 ];
 const links = (items) => items.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join('\n        ');
-const channelLink = (p) => {
+// The legal pages keep the small icons their reviewers saw.
+const channelLink = (p, icons = '/platforms/large/') => {
   const label = esc(p.name);
-  return `<a href="${channelPath(p)}" title="${label}"><img src="/platforms/${p.icon}.png" width="36" height="36" alt="">${label}</a>`;
+  return `<a href="${channelPath(p)}" title="${label}"><img src="${icons}${p.icon}.png" width="36" height="36" alt="">${label}</a>`;
 };
 const assistantLinks = links([
   ['Connection prompt', AI_PATH + '#request'],
@@ -263,7 +286,7 @@ const dropdown = (id, label, url, content) => `<button class="nav-trigger" popov
 // The legal pages' header, as the platforms reviewed it.
 const legalHeader = () => {
   const reviewed = ['facebook', 'instagram', 'discord', 'tumblr'];
-  const channelLinks = available.filter(p => reviewed.includes(p.icon)).map(p => channelLink(p)).join('\n        ');
+  const channelLinks = available.filter(p => reviewed.includes(p.icon)).map(p => channelLink(p, '/platforms/')).join('\n        ');
   return `<a class="skip" href="#main">Skip to content</a>
 <header id="top">
   <div class="wrap bar">
@@ -296,7 +319,8 @@ const legalHeader = () => {
 </header>`;
 };
 // The homepage links to its own sections, and the guides to the same ones there.
-const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => `<a class="skip" href="#${skip[0]}">${skip[1]}</a>
+// A trade guide's menu opens the calendar on that trade.
+const siteHeader = ({ home = '/', example = '', skip = ['main', 'Skip to content'] } = {}) => `<a class="skip" href="#${skip[0]}">${skip[1]}</a>
 <header id="top">
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
@@ -309,11 +333,11 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       ${access.button}
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="${home}#how">How it works</a>
-      <a href="${home}#try">Try the calendar</a>
+      <a href="${home}${example && `?example=${example}`}#try">Try the calendar</a>
       <a href="${HUB_PATH}">Guides</a>
       <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
@@ -321,12 +345,16 @@ const siteHeader = ({ home = '/', skip = ['main', 'Skip to content'] } = {}) => 
     </nav>
   </div>
 </header>`;
-const siteClosing = () => `<section class="closing">
-    <div class="wrap">
-      <h2>${access.closing}</h2>
+// A page about one line of work ends on that business's own month, and a page about us on words alone.
+const siteClosing = (slug, drawn = true) => `<section class="closing">
+    <div class="wrap">${drawn ? `
+      ${phone(monthOf(available, slug).posts.filter(({ week }) => week))}` : ''}
       <div>
-        ${access.start}
-        <p>${access.line} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+        <h2>${access.closing}</h2>
+        <div>
+          ${access.start}
+          <p>${access.line} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+        </div>
       </div>
     </div>
   </section>`;
@@ -419,47 +447,63 @@ ${ld(graph)}
 </script>
 </head>
 <body>
-${siteHeader()}
+${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
 
 ${footer}`;
 }
 
-// The homepage's example posts: three at the top, and the middle one again as
-// it looks on Facebook and Instagram. trade.js fills them for the other businesses.
+// The homepage's example posts: one opened beside the calendar, and
+// another as it looks on Facebook and Instagram. trade.js fills them for the other businesses.
 const showcasePosts = businesses.map(({ slug, business, word, guide, posts }) => ({
   slug,
   business,
   word,
   guide: guide && `${HUB_PATH}${slug}/`,
-  posts: posts.map(({ photo, alt, copy, day, time }) => ({
+  posts: posts.map(({ photo, alt, copy, words, day, time, channel }) => ({
     alt,
     copy,
+    words,
+    channel,
     photo: `/photos/${photo}.webp`,
     when: `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][day]} ${time}`,
   })),
 }));
 const showcaseWord = () => showcasePosts[0].word;
 const picture = ({ photo, alt }, wait = '') => `<img class="photo" src="${photo}" width="840" height="600"${wait} alt="${esc(alt)}">`;
-const accountIcons = ['facebook', 'instagram']
-  .map(icon => `<img src="/platforms/${icon}.png" width="22" height="22" alt="${esc(examples[icon].name)}">`).join('');
 
-const showcaseCards = () => `<div class="stack">
-      ${showcasePosts[0].posts.map((post, i) => `<article>
-        ${picture(post, i === 1 ? '' : ' loading="lazy"')}
-        <div><p class="when"><span class="slot">${post.when}</span>${accountIcons}</p><p class="copy">${esc(post.copy)}</p></div>
-      </article>`).join('\n      ')}
-    </div>
-    <div class="wrap">
-      <div class="chips" id="pick" role="group" aria-label="Your business" hidden>
-        ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n        ')}
+const initial = business => `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span>`;
+
+// A post as it looks once it is out: the homepage's open one, and a guide's examples.
+const socialPost = ({ business, channel, when, photo, alt, words }, wait) => `<article>
+            <div class="by">${initial(business)}<p><b class="business">${esc(business)}</b><span class="slot">${when}</span></p><span class="when"><img src="/platforms/large/${channel}.png" width="24" height="24" alt="${esc(examples[channel].name)}"></span></div>
+            ${picture({ photo: photo.replace(/^(?!\/)(.*)$/, '/photos/$1.webp'), alt }, wait ? ' loading="lazy"' : '')}
+            <p class="acts">${HEART.replace('<svg', '<svg class="heart"')}${THUMB.replace('<svg', '<svg class="thumb"')}${BUBBLE}${SEND}</p>
+            <p class="copy">${esc(words)}</p>
+          </article>`;
+
+const showcaseCards = () => {
+  return `<div class="stage">
+      <div class="chips">
+        <div id="pick" role="group" aria-label="Your business" hidden>
+          ${showcasePosts.map(({ word }, i) => `<button aria-pressed="${!i}">${esc(word[0].toUpperCase() + word.slice(1))}</button>`).join('\n          ')}
+        </div>
+        <button id="more" hidden>More</button>
       </div>
-      <p class="note">Example posts for made-up businesses. <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a> <button id="pause" hidden>Pause examples</button></p>
+      <div class="desk">
+        ${calendar(available, esc)}
+        <div class="opened">
+          ${socialPost({ business: showcasePosts[0].business, ...showcasePosts[0].posts[1] })}
+          <a id="guide" href="${showcasePosts[0].guide}">Read the guide for ${esc(showcaseWord())}</a>
+        </div>
+      </div>
+      <p class="note"><span id="how-to" hidden>Open a post to change it, or pick a day to add your own.</span> <button id="pause" hidden>Pause examples</button></p>
       <template id="trade-posts">${esc(JSON.stringify(showcasePosts))}</template>
     </div>`;
+};
 
-const stroke = (paths) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const stroke = (paths, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const HEART = stroke('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/>');
 const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
 const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
@@ -467,8 +511,8 @@ const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 
 
 const showcasePreviews = () => {
   const { business, posts } = showcasePosts[0];
-  const post = posts[1];
-  const name = `<span class="initial" aria-hidden="true">${esc(business.replace('Example ', '')[0].toUpperCase())}</span><b class="business">${esc(business)}</b>`;
+  const post = posts[0];
+  const name = `${initial(business)}<b class="business">${esc(business)}</b>`;
   return `<div class="previews">
           <figure><figcaption>On Facebook</figcaption>
             <div class="mock"><p class="by">${name}</p><p class="copy">${esc(post.copy)}</p>${picture(post)}<p class="acts">${THUMB}${BUBBLE}${SEND}</p></div></figure>
@@ -476,6 +520,28 @@ const showcasePreviews = () => {
             <div class="mock tall"><p class="by">${name}</p>${picture(post)}<p class="acts">${HEART}${BUBBLE}${SEND}</p><p class="copy">${esc(post.copy)}</p></div></figure>
         </div>`;
 };
+
+// The rest of "How it works" is drawn from the café's month too.
+const connectRows = () => available.slice(0, 6).map(({ icon }, i) =>
+  `<li><img src="/platforms/large/${icon}.png" width="32" height="32" loading="lazy" alt=""><span>${esc(examples[icon].name)}</span><b${i < 2 ? ' class="on"' : ''}>${i < 2 ? 'Connected' : 'Connect'}</b></li>`).join('');
+
+// Four weeks for each of five accounts, with a morning and an afternoon for every day.
+const reachRows = () => ['facebook', 'instagram', 'bluesky', 'tumblr', 'discord'].map(icon =>
+  `<div><img src="/platforms/large/${icon}.png" width="32" height="32" loading="lazy" alt="">${`<p>${'<i></i>'.repeat(14)}</p>`.repeat(4)}</div>`).join('');
+
+// February 2027 starts on a Monday, so the days fill four whole weeks.
+const showcaseMonth = () => `<div class="pick" aria-hidden="true">
+            <p><b>February 2027</b></p>
+            <div class="names">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<span>${day}</span>`).join('')}</div>
+            <ol>${Array.from({ length: 28 }, (_, i) => `<li${i === 2 ? ' class="on"' : [0, 4, 7, 9, 11, 15, 17, 18, 21, 23, 26].includes(i) ? ' class="has"' : ''}>${i + 1}</li>`).join('')}</ol>
+            <p><span>Wed 3 February</span><span class="time">12:00</span><b class="go">Schedule</b></p>
+          </div>`;
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// The same month as a list, as it looks on a phone.
+const phone = (posts) => `<div class="phone" aria-hidden="true">
+            <p><b>February</b><span>+ Create Post</span></p>
+            <ul>${posts.slice(0, 6).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><span><b>${week * 7 + day + 1}</b>${SHORT_DAYS[day]}</span><div><p><img src="/platforms/large/${channel}.png" width="16" height="16" loading="lazy" alt="">${time}</p><p>${esc(copy.slice(0, cut))}</p></div>${art ? `<img src="${art}" width="56" height="56" loading="lazy" alt="">` : ''}</li>`).join('')}</ul>
+          </div>`;
 
 function hubPage() {
   const bc = crumbs([
@@ -527,9 +593,10 @@ function companyPage({
   body,
   parents = [],
   heroContent,
+  panel,
   pageType = 'WebPage',
   pageHeader = siteHeader(),
-  pageClosing = siteClosing(),
+  pageClosing = siteClosing('', !path.startsWith(AI_PATH)),
 }) {
   const bc = crumbs([
     ['Home', '/'],
@@ -563,13 +630,15 @@ ${ld(graph)}
 ${pageHeader}
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero${panel ? ' side' : ''}">
+    <div class="${panel ? 'top' : 'wrap'}">
       ${bc.html}
       ${heroContent ?? `${eyebrow ? `<span class="eyebrow">${esc(eyebrow)}</span>
       ` : ''}<h1>${h1Html}</h1>
-      <p class="lede">${esc(lede)}${path.startsWith(AI_PATH) ? ' <a href="#connect">Setup and permissions</a>' : ''}</p>`}
-    </div>
+      <p class="lede">${esc(lede)}</p>${path.startsWith(AI_PATH) ? `
+      <p class="ctas"><a class="btn" href="#connect">Setup and permissions</a> <a class="btn-line" href="#chat-only">Draft in chat</a></p>` : ''}`}
+    </div>${panel ? `
+    <div class="panel">${panel}</div>` : ''}
   </div>
 
   ${body}
@@ -593,44 +662,45 @@ function aboutPage() {
     ['Registered office', esc(COMPANY.office)],
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
-  if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
-  const body = `<section id="who">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Who <span class="hl">we are</span></h2>
-        <p>Kanosena is a trading name of ${esc(COMPANY.legalName)}, a UK software company. These details match our entry at Companies House.</p>
+  if (COMPANY.founder) facts.unshift(['Founder and director', esc(COMPANY.founder)]);
+  const month = monthOf(available).posts.filter(({ art }) => art).slice(0, 4);
+  const body = `<section id="what">
+    <div class="wrap split what">
+      <div class="say">
+        <h2>What we do</h2>
+        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
+        <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
-      <div class="year facts"><dl>
-        ${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('\n        ')}
-      </dl></div>
+      <div class="card" id="who">
+        <h2>Who we are</h2>
+        <dl>
+          ${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('\n          ')}
+        </dl>
+        <p>These details match our entry at Companies House.</p>
+      </div>
     </div>
   </section>
 
-  <section id="what">
-    <div class="wrap narrow prose">
-      <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
-      <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
-    </div>
-  </section>
-
-  <section id="promises">
+  <section id="promises" class="band butter">
     <div class="wrap">
       <div class="section-head">
         <h2>What we <span class="hl">promise</span></h2>
         <p>It’s your business and your name. We built Kanosena around that.</p>
       </div>
-      <ul class="rules">
+      <ul class="helps">
         ${promiseList()}
       </ul>
     </div>
   </section>
 
   <section id="open">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Open about how it works</h2>
-      <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
-      <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+      <div class="say">
+        <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
+        <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+      </div>
     </div>
   </section>`;
   return companyPage({
@@ -640,43 +710,38 @@ function aboutPage() {
     title: 'About Kanosena | Kanosena',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: 'Plan a month of your own social posts. Choose where and when to share each one.',
+    lede: `We help small businesses stay in front of their customers, with one calendar to plan a month of posts in. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
+    panel: `<ul class="run">
+          ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
+        </ul>
+        <p class="note">Part of a month planned for a made-up café.</p>`,
+    pageClosing: siteClosing('', false),
     body,
   });
 }
 
-function platformCard(p) {
-  const sticker = p.review
-    ? '<span class="stk wait">Limited until review</span>'
-    : p.limitedAccess
-    ? '<span class="stk wait">Older accounts only</span>'
-    : p.status === 'now'
-      ? '<span class="stk ok">Open to new accounts</span>'
-      : '<span class="stk wait">On the way</span>';
+const logo = (p, size = 48) => p.icon ? `<img src="/platforms/large/${p.icon}.png" width="${size}" height="${size}" loading="lazy" alt="">` : '';
+const shared = (p) => {
   const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
-  return `<li${p.icon ? ` id="${p.icon}"` : ''}>
-          <div class="acct-top"><h3>${esc(p.name)}</h3>${sticker}</div>${p.note ? `
-          <p class="acct-note">${esc(p.note)}</p>` : ''}
-          <dl><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></dl>${available.includes(p) ? `
-          <a class="route" href="${channelPath(p)}">Scheduling guide for ${esc(p.name)}</a>` : ''}
+  return `<dl><div><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd></div><div><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></div></dl>`;
+};
+const platformCard = (p) => `<li id="${p.icon}">
+          ${logo(p)}
+          <div><h3>${esc(p.name)}</h3>${p.note ? `<p>${esc(p.note)}</p>` : ''}
+          <a class="route" href="${channelPath(p)}">Scheduling guide<span> for ${esc(p.name)}</span></a></div>
+          ${shared(p)}
         </li>`;
-}
+// The ones new accounts can't connect fold away, so the page starts with the ones they can.
+const platformRow = (p) => `<details><summary><span>${esc(p.name)}</span>${p.limitedAccess ? `<small>${p.review ? 'Limited until review' : 'Older accounts only'}</small>` : ''}</summary>
+          <div>${p.note ? `<p>${esc(p.note)}</p>` : ''}${shared(p)}</div></details>`;
 
 function accountsPage() {
   // Fully working platforms first, then those still limited by a review.
   const earlier = platforms.filter((p) => p.limitedAccess).sort((a, b) => Number(!!a.review) - Number(!!b.review));
   const next = platforms.filter((p) => p.status === 'next');
-  const body = `<section id="promises">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Before you connect</h2>
-        <nav aria-label="Account information">${links([['Current accounts', '#now'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}</nav>
-      </div>
-      <ul class="rules">
-        ${promiseList()}
-      </ul>
-    </div>
-  </section>
+  const body = `<nav class="jump" aria-label="Account information"><div class="wrap">
+    ${links([['Accounts you can connect', '#now'], ['Before you connect', '#promises'], ['For some older accounts', '#earlier'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}
+  </div></nav>
 
   <section id="now">
     <div class="wrap">
@@ -690,43 +755,52 @@ function accountsPage() {
     </div>
   </section>
 
-  <section id="earlier">
+  <section id="promises" class="band">
     <div class="wrap">
-      <div class="section-head">
-        <h2>For some older accounts</h2>
-        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
-      </div>
-      <ul class="accts">
-        ${earlier.map(platformCard).join('\n        ')}
+      <h2>Before you connect</h2>
+      <ul class="helps">
+        ${promiseList()}
       </ul>
+    </div>
+  </section>
+
+  <section id="earlier">
+    <div class="wrap split">
+      <div><h2>For some older accounts</h2>
+        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p></div>
+      <div class="faq">
+        ${earlier.map(platformRow).join('\n        ')}
+      </div>
     </div>
   </section>
 
   <section id="next">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>On <span class="hl">the way</span></h2>
-        <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p>
+    <div class="wrap split">
+      <div><h2>On <span class="hl">the way</span></h2>
+        <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p></div>
+      <div class="faq pairs">
+        ${next.map(platformRow).join('\n        ')}
       </div>
-      <ul class="accts">
-        ${next.map(platformCard).join('\n        ')}
-      </ul>
     </div>
   </section>
 
   <section id="google">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Google and YouTube</h2>
+      <div class="say">
       <p>We use Google data only to manage the Business Profiles and YouTube channels you connect. Kanosena’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
       <p>Kanosena uses YouTube API Services. By connecting a YouTube channel you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> applies to the data YouTube holds.</p>
+      </div>
     </div>
   </section>
 
   <section id="disconnect">
-    <div class="wrap narrow prose">
+    <div class="wrap split">
       <h2>Disconnecting and deleting</h2>
+      <div class="say">
       <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
+      </div>
     </div>
   </section>`;
   return companyPage({
@@ -736,6 +810,7 @@ function accountsPage() {
     description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it and how to disconnect it.',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Schedule on supported connected accounts only. Check which accounts you can connect and what each connection shares.',
+    panel: `<ul class="logos">${available.map((p) => `<li><a href="#${p.icon}">${logo(p, 72).replace(' loading="lazy"', '')}<span>${esc(examples[p.icon].name)}</span></a></li>`).join('')}<li><a href="#next"><b>+${platforms.filter((p) => p.status === 'next').length}</b><span>On the way</span></a></li></ul>`,
     body,
   });
 }
@@ -803,32 +878,35 @@ function appPage() {
   });
 }
 
+const updateId = (u) => `u-${u.iso}${u.anchor ? '-' + u.anchor : ''}`;
 function updatesPage() {
   const body = `<section id="updates">
-    <div class="wrap narrow">
-      <p class="history">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">${access.updates}</a>.</p>
+    <div class="wrap">
       <ol class="updates">
         ${updates
           .map(
-            (u) => `<li id="u-${u.iso}${u.anchor ? '-' + u.anchor : ''}">
+            (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
-          <h2>${esc(u.title)}</h2>
-          <p>${u.bodyHtml}</p>
+          <div><h2>${esc(u.title)}</h2>
+          <p>${u.bodyHtml}</p>${u.photos ? `
+          <p class="shots">${u.photos.map((photo) => `<img src="/photos/${photo}.webp" width="840" height="600" alt="">`).join('')}</p>` : ''}</div>
+          ${u.icons ? `<p class="icons">${u.icons.map((icon) => logo({ icon }, 48)).join('')}</p>` : ''}
         </li>`,
           )
           .join('\n        ')}
       </ol>
+      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a>, <a href="${ACCOUNTS_PATH}">what we do with each one</a> and <a href="/#pricing">${access.updates}</a>.</p>
     </div>
   </section>
 
-  <section id="coming">
-    <div class="wrap narrow prose">
+  <section id="coming" class="band">
+    <div class="wrap split">
       <h2>Coming next</h2>
-      <p>${platforms
+      <div class="say"><p>${platforms
         .filter((p) => p.status === 'next')
         .map((p) => esc(p.name))
         .join(', ')
-        .replace(/, ([^,]*)$/, ' and $1')}. There are no dates yet: each one goes live once the platform has approved our app and we have tested it. <a href="${ACCOUNTS_PATH}">What we will do with each one</a>.</p>
+        .replace(/, ([^,]*)$/, ' and $1')}. There are no dates yet: each one goes live once the platform has approved our app and we have tested it. <a href="${ACCOUNTS_PATH}">What we will do with each one</a>.</p></div>
     </div>
   </section>`;
   return companyPage({
@@ -839,6 +917,7 @@ function updatesPage() {
     h1Html: 'What’s <span class="hl">new</span>',
     lede: 'We add a note here whenever something changes that matters to the businesses we work with.',
     body,
+    pageClosing: siteClosing('', false),
   });
 }
 
@@ -900,14 +979,12 @@ ${renderFooter(true)}`;
 
 // Reuse the shared guide layout so every example works without scripts.
 function roofersPage() {
-  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<section id="${id}">
-    <div class="wrap narrow prose">
-      <h2>${i + 1}. ${esc(title)}</h2>
-      <blockquote class="example-post"><p id="post-${i + 1}" tabindex="-1">${esc(post)}</p></blockquote>
-      <div class="copy-row"><button class="btn btn-line btn-sm" data-copy="post-${i + 1}" aria-label="Copy “${esc(title)}”" hidden>Copy</button><p role="status"></p></div>
-      <p>${esc(note)}</p>
-    </div>
-  </section>`).join('\n\n  ');
+  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<li id="${id}">
+          <h3>${esc(title)}</h3>
+          <blockquote><p id="post-${i + 1}" tabindex="-1">${esc(post)}</p></blockquote>
+          <div class="copy-row"><button data-copy="post-${i + 1}" aria-label="Copy “${esc(title)}”" hidden>Copy</button><p role="status"></p></div>
+          <p>${esc(note)}</p>
+        </li>`).join('\n        ');
 
   return companyPage({
     path: ROOFERS_PATH,
@@ -915,25 +992,41 @@ function roofersPage() {
     parents: [['Social media guides', HUB_PATH]],
     title: roofers.title,
     description: roofers.description,
-    h1Html: '5 Facebook posts for <span class="hl">roofers</span>',
-    lede: 'Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.',
-    body: `${examples}
+    heroContent: `<h1>5 Facebook posts for <span class="hl">roofers</span></h1>
+      <p class="lede">Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.</p>
+      <div class="ctas"><a class="btn" href="#posts">Copy a post</a> <a class="btn-line" href="/?example=roofers#try">Try them in the calendar</a></div>`,
+    panel: `<div class="single">${socialPost({ business: 'Example roofer', channel: 'facebook', when: 'Monday 08:00', photo: 'surveyors-2', alt: 'A brick chimney on a tiled roof', words: roofers.examples[0].post })}</div>`,
+    body: `<section id="posts">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Five posts to copy</h2>
+        <p>Change the towns, the dates and the details to yours. If one doesn’t fit your work, leave it out.</p>
+      </div>
+      <ol class="drafts five" role="list">
+        ${examples}
+      </ol>
+    </div>
+  </section>
 
-  <section id="reply">
-    <div class="wrap narrow prose">
-      <h2>What to send back in a private message</h2>
-      <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
-      <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
-      <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+  <section id="reply" class="band butter">
+    <div class="wrap split">
+      <div><h2>What to send back in a private message</h2></div>
+      <div class="say">
+        <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
+        <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
+        <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+      </div>
     </div>
   </section>
 
   <section id="next">
-    <div class="wrap narrow prose">
-      <h2>Turn one roofing job into a week of posts</h2>
-      <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
-      <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
-      <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+    <div class="wrap split">
+      <div><h2>Turn one roofing job into a week of posts</h2></div>
+      <div class="say">
+        <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
+        <p><a href="/?example=roofers#try">Plan these five examples in the simulated calendar</a>. Move posts to the days you can handle enquiries.</p>
+        <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+      </div>
     </div>
   </section>`,
   });
@@ -967,16 +1060,19 @@ function write(rel, content) {
 }
 
 function template(file, path) {
-  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only.
-  const [keep, drop] = OPEN ? ['open', 'invitation'] : ['invitation', 'open'];
-  return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
-    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '')
+    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
+  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replace('<!-- tiers -->', tiersTable)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
@@ -985,12 +1081,17 @@ function template(file, path) {
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
     .replace('<!-- previews -->', showcasePreviews)
+    .replace('<!-- connect -->', connectRows)
+    .replace('<!-- reach -->', reachRows)
+    .replace('<!-- month -->', showcaseMonth)
+    .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
-    .replace('<!-- calendar -->', () => calendar(available, esc))
-    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, guide }) => [guide.name, HUB_PATH + slug + '/']), [`All ${trades.length + 1} guides`, HUB_PATH]]
-      .map(([name, url]) => `<li><a href="${url}">${esc(name)}</a></li>`).join('\n        '))
-    .replace('<!-- closing -->', siteClosing)
+    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, business, guide, posts }) => {
+      const { photo, copy, channel } = posts[2];
+      return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/large/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
+    }), `<li class="all"><a href="${HUB_PATH}">All ${trades.length + 1} guides</a></li>`].join('\n        '))
+    .replace('<!-- closing -->', () => siteClosing())
     .replace('<!-- footer -->', () => footer);
 }
 
@@ -1006,7 +1107,7 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN };
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
@@ -1016,7 +1117,7 @@ write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {
-  const page = channelPage(platform, esc, ACCOUNTS_PATH, access.more);
+  const page = channelPage(platform, esc, ACCOUNTS_PATH, access.more, available);
   write(page.path.slice(1) + 'index.html', companyPage(page));
 }
 write('updates/index.html', updatesPage());

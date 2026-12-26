@@ -223,7 +223,7 @@ describe('planState', () => {
     expect(parse({ canceled_at: now }).status).toBe('canceling');
     expect(parse({ past_due: true }).status).toBe('past_due');
     expect(parse()).toMatchObject({ planId: null, status: 'none', trialEndsAt: null });
-    expect(parse({ status: 'scheduled' }).status).toBe('none');
+    expect(parse({ status: 'scheduled', started_at: now + 14 * day }).status).toBe('none');
     expect(parse({ plan_id: 'ks_scheduler_standard_v1' }).status).toBe('none');
   });
 
@@ -532,7 +532,7 @@ describe('AutumnRepository', () => {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0),
     };
     const organization = { findFirst: vi.fn() };
-    const reviews = { count: vi.fn().mockResolvedValue(0) };
+    const reviews = { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) };
     const repository = new AutumnRepository(
       { model: { oursAutumnCustomer: customers } } as never,
       { model: { oursUsageOutbox: outbox } } as never,
@@ -570,6 +570,27 @@ describe('AutumnRepository', () => {
     reviews.count.mockResolvedValueOnce(1);
     expect(await repository.reversalHold('org-1', at)).toBe(true);
     expect(reviews.count.mock.calls[1][0].where).toMatchObject({ createdAt: { gte: at } });
+    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
+  });
+
+  // OURS (2026-12-24): found in user testing. Refunded, bought again, and then
+  // Stripe's notice of the first refund arrived
+  it('doesn’t take a late refund of an earlier plan’s payment for one of this plan', async () => {
+    const { repository, reviews } = setup();
+    reviews.findMany.mockResolvedValue([{ invoiceId: 'in_first' }]);
+    await repository.reversalHold('org-1', at);
+    expect(reviews.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', paymentProvider: 'autumn', kind: 'refund-asked', invoiceId: { not: null }, createdAt: { lt: at } },
+      select: { invoiceId: true },
+    });
+    // a dispute, a refund of this plan's payment, or one that names none still holds
+    expect(reviews.count.mock.calls[0][0].where).toMatchObject({
+      createdAt: { gte: at }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
+    });
+    // "Keep my plan" asks about every open entry
+    await repository.reversalHold('org-1');
+    expect(reviews.findMany).toHaveBeenCalledTimes(1);
+    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
@@ -581,7 +602,9 @@ describe('AutumnRepository', () => {
       held.before?.();
       held.before = undefined;
       const same = (v: unknown) => (v instanceof Date ? +v : v ?? null);
-      if (!held.row || Object.entries(where).some(([k, v]) => same(held.row![k]) !== same(v))) return { count: 0 };
+      const { OR, ...all } = where as { OR?: Record<string, unknown>[] };
+      const fits = (some: object) => Object.entries(some).every(([k, v]) => same(held.row![k]) === same(v));
+      if (!held.row || !fits(all) || (OR && !OR.some(fits))) return { count: 0 };
       held.row = { ...held.row, ...data };
       return { count: 1 };
     });
@@ -928,6 +951,9 @@ describe('AutumnRepository', () => {
       held.row = ready({ ...waiting, ...extra });
       await repository.save(org, plan, after);
     }
+    // changed to paying by the year first, so that payment never came
+    held.row = ready({ ...waiting, status: 'active', trialEndsAt: null, reminderFrom: new Date(+sooner - 200 * day) });
+    await repository.save(org, saved('active', { trialEndsAt: null, periodEnd: new Date(+sooner + 360 * day) }), new Date(+sooner - day));
     expect(warn).not.toHaveBeenCalled();
     held.row = ready(waiting);
     await repository.claimReminder(org, after);
@@ -1178,6 +1204,9 @@ describe('AutumnCustomers and a closed business', () => {
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000 })])));
     await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null });
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+    // also when it was cancelled
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: now - 1000, canceled_at: now - 5000 })])));
+    await expect(customers.sync(org)).resolves.toMatchObject({ status: 'none', planId: null, ending: false });
   });
 
   it('tells the business when a read changes its plan, and not otherwise', async () => {

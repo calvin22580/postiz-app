@@ -5,11 +5,13 @@
   "icoNumber": "",
   "contactEmail": "support@kanosena.com",
   "jurisdiction": "England and Wales",
-  "lastUpdated": "24/12/2026",
+  "lastUpdated": "26/12/2026",
   "effectiveDate": "19/11/2026",
   "inForce": true,
-  "paidPlans": false,
-  "signupSource": false,
-  "firstWeek": false,
+  "paidPlans": true,
+  "biggerPlans": true,
+  "signupSource": true,
+  "firstWeek": true,
+  "teamInvites": true,
   "reviewed": false
 }

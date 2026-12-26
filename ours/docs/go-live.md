@@ -23,7 +23,7 @@ The live site bills through the old Stripe path in test mode
 | 2b | The rehearsal's steps 1, 4, 5 and 12 pass with the new trial (`autumn-billing.md`, "The rehearsal", part A) | Passed 22/12/2026, except Autumn's webhook arriving (see "Not proven") |
 | 2c | **What the "Before you start" box promises is true** (`autumn-billing.md`, "What people are told before they start"): reminder emails are sent, a first payment can be refunded within 14 days, the only ways to pay on Stripe's page are a card or a wallet that pays with one (Apple Pay, Google Pay, Link), and the terms say the same | All built and off, the terms included (23/12/2026). They promise things to each other, so all of it goes out in step 0, before D2 |
 | 2d | **The sign-up source label is switched on** (`signup-source.md`, "Switching it on"): its privacy wording and its setting go on together in D6, the day sign-up opens. An account made before that can never be given a label | Built, off. Calvin approved the wording and the assessment on 23/12/2026 |
-| 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it are watched on the evening of 23/12/2026 |
+| 3 | The trials that end by themselves behaved (see "Not proven") | Yes: five that shouldn't charge didn't, and the one that should took £29 (22/12 and 23/12/2026). The app's own notices for it were right too, on the evening of 23/12/2026 |
 | 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026 and question 3 on 23/12/2026; 1 has the coordinating agent's answer unless Calvin says otherwise; 4 needs Calvin's yes at the time |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
@@ -43,9 +43,10 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    started, and two are used; our own supervised sign-up (D7) takes another, so 22
    new customers can sign up. Few enough to email by hand if our payment
    reminder fails. More than six needs `OURS_PUBLIC_TRIAL_CAP=25` in `vars` and
-   `TRIAL_PLACES_CONFIRMED=25` on the deploy command. Before raising it, see D7, a
-   live trial ending by itself and one real payment, and give trials a sensible
-   ceiling on posts: today a trial has Standard's, 1,000,000. Sign-up also needs
+   `TRIAL_PLACES_CONFIRMED=25` on the deploy command. Before going above 25, see
+   D7, a live trial ending by itself and one real payment, and give trials a
+   sensible ceiling on posts: today a trial has Standard's, 1,000,000. A trial
+   ending by itself is proved on the test side only (item 3). Sign-up also needs
    a ceiling on code emails (`OURS_TRIAL_CODE_CAP`, a lifetime total; 1 used so
    far).
 2. **May new trials post to Facebook Pages from day one?** Answered on
@@ -246,12 +247,19 @@ without asking.
    it. If not, carry on with step 5 but **not step 6**: find the cause, and
    either fix it and test again (a running plan and a new go from Calvin), or
    merge and deploy a code change that holds Page posting for new trials.
-5. Refund it in full in Stripe. Check: Stripe's notice answered 200, the review
-   email, and the plan set to end. Then end that subscription in Stripe
-   (Immediately, No refund), see Standard gone in Autumn, and close the review
-   entry. **Then Calvin buys Standard again** for the same workspace, which we
-   keep: Plan and usage offers it with no trial, names the saved card and
-   charges £29.00 at once. Check one live subscription, renewing.
+5. **The full refund, the way a customer asks for one.** In this order:
+   1. Calvin presses "Cancel for a full refund" on Plan and usage. Check: the
+      page says the plan has ended and gives the date the money is due by, the
+      owner gets one email saying the same, and support gets the review email
+      (`refund-asked`).
+   2. Refund it in full in Stripe. Check: Stripe's notice answered 200 and the
+      second review email (`refund`).
+   3. End that subscription in Stripe (Immediately, No refund), see Standard gone
+      in Autumn, and close both review entries.
+   4. **Only then does Calvin buy Standard again** for the same workspace, which
+      we keep: Plan and usage offers it with no trial, names the saved card and
+      charges £29.00 at once. Check one live subscription, renewing, and "Cancel
+      for a full refund" offered on it.
 6. **Open sign-up**, only once step 4 has worked or that hold is live: `OURS_PUBLIC_TRIALS=true`,
    `OURS_PUBLIC_TRIAL_CAP=25` (question 1; six is the lowest the app and the gate
    accept), `OURS_TRIAL_CODE_CAP`, then
@@ -393,12 +401,16 @@ parts of Autumn billing.
 The local rehearsal passed all 14 steps, on test sides only. These did not get
 proved:
 
-- **What the owner is told when a trial turns into a paid plan by itself.** The
-  charge itself is proved: on 23/12/2026 a one-day trial with a working card
-  ended at 08:00 London and by 08:13 Autumn listed Standard as active and one
-  £29 test payment, taken at 08:01, with the next due on 23/01/2027. That
-  customer was made in Autumn's dashboard, so the app wasn't involved. A
-  workspace of the local app does the same on the evening of 23/12/2026.
+- **A trial turning into a paid plan by itself, on the live site.** It is proved
+  on the test side, twice on 23/12/2026. In the local app a trial with a working
+  card ended at 22:09 London. By 22:11 the app showed Standard as active, and
+  the owner had one note and one email, the notice of the 14 days for a full
+  refund, and nothing saying the trial had ended. The £29 test payment came after
+  that: it wasn't in the plan's invoices at 22:16, and was there, paid once, at
+  23:27. So a refund can be asked for before the money is taken
+  (`autumn-billing.md`, "A full refund in the first 14 days"). The app found the
+  change by its own check, without a webhook. The other trial was made in
+  Autumn's dashboard, and its £29 was taken a minute after it ended.
   The trials that shouldn't charge are proved too: five ended by themselves on
   22/12 and 23/12/2026, and Autumn then listed no plan and no invoice for any of
   them. They were one that never charges (as trials from before the move will)
@@ -406,7 +418,7 @@ proved:
   had no card, one with a card that declines, and one whose owner had closed
   their account. For the no-card and declining-card ones the app was running,
   and the owner got one note and one email.
-  All of this was read in Autumn, not in Stripe itself.
+  All of this was read in Autumn and the app, not in Stripe itself.
 - **Autumn's webhook when a trial that started with a card changes** (step 5's
   last part). The second rehearsal ran without one and read each plan on Plan
   and usage. The same webhook was seen working on 21/12/2026 with trials that
