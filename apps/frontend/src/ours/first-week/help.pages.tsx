@@ -300,9 +300,10 @@ export const HELP_PAGES = {
       <>
         <Section id="before" title="Before you start">
           <List>
-            <li>Deleting your account can’t be undone. It deletes your business, channels and posts from {brand.name}, and scheduled posts won’t go out.</li>
-            <li>If you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account. Any days left on your plan end with your account.</li>
+            <li>Deleting your account can’t be undone. If the business is yours, it’s deleted from {brand.name} too, with its channels and posts. Scheduled posts won’t go out, and anyone you invited loses access.</li>
+            <li>If the business is yours and you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account. Any days left on your plan end with your account.</li>
             <li>If you’re on a free trial, you don’t need to cancel. Deleting your account ends the trial and you won’t be charged.</li>
+            <li>If someone invited you to their business, that business isn’t deleted. You leave it, and its plan, channels and posts stay. Don’t cancel its plan.</li>
           </List>
         </Section>
         <Section id="steps" title="Delete it">
@@ -325,7 +326,7 @@ export const HELP_PAGES = {
         <Section id="channel" title="If you only want to remove one channel">
           <p>
             Open your <Link href="/launches">calendar</Link>, choose the three dots beside the channel, then Delete. This also deletes
-            its posts from your calendar, and scheduled ones won’t go out.
+            its posts from your calendar, and scheduled ones won’t go out. Only the owner or an admin can do this.
           </p>
         </Section>
       </>

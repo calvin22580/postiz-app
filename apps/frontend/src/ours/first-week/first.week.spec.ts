@@ -207,7 +207,11 @@ describe('help with the trial, refunds and deleting an account', () => {
     const { first, last } = trialReminders(STANDARD_TRIAL_DAYS).last;
     expect(trial).toContain(`a reminder ${first} to ${last} days before the first payment`);
     expect(trial).toContain(`${REFUND_DAYS} days after your first payment`);
-    expect(read('cancel')).toContain(`In the ${REFUND_DAYS} days after your first payment`);
+    const cancel = read('cancel');
+    expect(cancel).toContain(`In the ${REFUND_DAYS} days after your first payment`);
+    // every other number of days there is the later refund's, as in the terms
+    expect([...new Set(cancel.match(/\d+(?=[ -]days?)/g))].map(Number)).toEqual([REFUND_DAYS, 120]);
+    expect(source('../legal/terms.of.service.tsx')).toMatch(/ask within\s+120 days of your last payment/);
   });
   it('names buttons as the screens do', () => {
     const cancel = read('cancel');
