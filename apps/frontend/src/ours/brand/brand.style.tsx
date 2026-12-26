@@ -11,7 +11,9 @@
 // 4. Story Mode's light palette (cloud background, lavender lines) for light
 //    mode, which is our default.
 // 5. A visible ring on the button, link, tick box or list the keyboard is on.
+// 6. The app's cards, menu and spacing (app.look.ts).
 import { brand, shade } from '@gitroom/frontend/ours/brand/brand';
+import { appLookCss } from '@gitroom/frontend/ours/brand/app.look';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 import {
   caveat,
@@ -136,6 +138,7 @@ export const BrandStyle = () => (
       __html: [
         brandCss(brand.colour),
         storyLightCss(),
+        appLookCss(),
         focusRingCss(),
         storyCss({
           ui: instrumentSans.style.fontFamily,
