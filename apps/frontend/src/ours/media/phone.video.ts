@@ -76,10 +76,9 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
     // the file, marked as hidden, and a copy would show it again.
     const starts = await video.getFirstTimestamp();
     const ends = await shownUntil(file);
-    const hidden = async (track: typeof video | NonNullable<typeof audio>) =>
-      (await track.computeDuration()) - (ends.get(track.id) ?? 0);
-    // sound is stored in pieces, so a little more of it is left over at the end
-    if (starts < -0.1 || (await hidden(video)) > 0.1 || (audio && (await hidden(audio)) > 0.5)) return null;
+    if (starts < -0.1 || (await video.computeDuration()) - (ends.get(video.id) ?? 0) > 0.1) return null;
+    // sound after the end can simply be left out: no other piece needs it
+    const quiet = audio ? ends.get(audio.id) ?? 0 : 0;
     // the sound starts a moment before the picture, and nothing may start before 0
     const start = Math.min(0, starts, audio ? await audio.getFirstTimestamp() : 0);
 
@@ -123,6 +122,7 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
       } else if (note) {
         await sound!.add(note.clone({ timestamp: note.timestamp - start }), soundMeta!);
         note = await sounds!.getNextPacket(note);
+        if (note && note.timestamp >= quiet) note = null;
         begun = true;
       }
     }

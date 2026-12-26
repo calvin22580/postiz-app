@@ -63,6 +63,15 @@ it.each(['trimmed.mov', 'end-trimmed.mov'])('doesn’t convert a video trimmed a
   expect(await quickTimeToMp4(fixture(name))).toBeNull();
 });
 
+// the file keeps a second of sound and shows 0.4 of it
+it('leaves out sound that was cut from the end', async () => {
+  const before = await read(fixture('short-sound.mov'));
+  const after = await read((await quickTimeToMp4(fixture('short-sound.mov')))!);
+  expect(after.picture).toEqual(before.picture);
+  expect(after.sound).toEqual(before.sound.slice(0, after.sound.length));
+  expect(after.sound.length).toBeLessThan(before.sound.length / 2);
+});
+
 it('converts a video whose sound starts late', async () => {
   const before = await read(fixture('late-sound.mov'));
   const after = await read((await quickTimeToMp4(fixture('late-sound.mov')))!);
