@@ -890,7 +890,9 @@ instead of its graphic. Code: `libraries/nestjs-libraries/src/ours/photos/`,
 `apps/backend/src/ours/photos.controller.ts`, `apps/frontend/src/ours/photos/`.
 
 The rule: AI only ever improves a photo the owner took. It never makes up a
-photo of the business, its work, its premises or its people.
+photo of the business, its work, its premises or its people. The one thing it
+may make is the plain setting around a product in an advert (below), and those
+are always labelled.
 
 1. **Add**: the owner ticks "This is my photo to use, and anyone in it is
    happy for it to be posted" and uploads a JPEG, PNG or WebP (up to 12 MB,
@@ -944,9 +946,11 @@ and pass the words as data: change both together. With no
 editor: with a Gemini key and no Claude key the typing box stays off. Code:
 `photos/checkers/`. Test set: `ours/eval/photo-requests/`.
 
-**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters
-and, if the owner likes, their logo, at the top or bottom, on a band in the
-brand colour or in white on a soft shadow. We draw them ourselves
+**Words on your photo** (`OURS_PHOTO_WORDS=true` as well). Up to 80 characters,
+a smaller line of up to 90 and, if the owner likes, their logo, at the top or
+bottom, on a band in the brand colour or in white on a soft shadow. In an
+advert they always go under the product, in the space left for them
+(`ADVERT_WORDS_SHARE`), however long they are. We draw them ourselves
 (`renderOnPhoto` in `graphics/graphic.renderer.ts`), in the bundled font, on
 the version posts get, each time a post's picture is made: no AI, no cost, no
 touch-up used and no AI label of their own. The stored photo never changes. A
@@ -955,27 +959,106 @@ owner approves always carries the picture they saw. A long web address or
 handle is made smaller, never split over two lines. Characters the font can't
 draw, such as emoji, are refused with a message.
 
+**Turn this photo into an advert** (`OURS_PHOTO_ADVERTS=true` as well; needs
+the words switched on). The owner picks a look and a shape (4:5 or square) for
+one of their photos and types a headline, a smaller line and their logo. The
+advert is a photo of its own, made from a copy of the version posts get, so
+the photo it came from never changes, and it is used, approved and deleted
+like any other. Code: `photos/adverts/`, `ours/fal/`, `ours/credits/`.
+
+- *On your brand colour*, *Studio backdrop*, *On a table in daylight*: on
+  fal.ai, BiRefNet (`fal-ai/birefnet/v2`) cuts the product out. It often
+  takes a plate for part of the table and leaves food floating, so SAM 3.1
+  (`fal-ai/sam-3-1/image`) is asked for a plate and we add the one the product
+  stands on (`withPlate` in `advert.image.ts`). Nano Banana 3
+  (`google/nano-banana-3/edit`) then paints a plain setting around it with a
+  mask that keeps the product (not for the brand colour, which we draw), and
+  we put the owner's own product back on top: every solid pixel of it comes
+  from their photo, and only its soft edge from the cut-out. A cut-out with no
+  clear product, or one cut off at the edge of the photo, is refused before
+  the scene is paid for, and a scene that changed the product is thrown away
+  (`PRODUCT_CHANGED`). No words from the owner reach any of the models. About
+  $0.09 a try, or about $0.02 on the brand colour.
+- *Your photo as it is*: cropped to the shape by us, without AI or credits.
+- Without `OURS_FAL_API_KEY` the first three are a labelled demo that shows
+  the whole photo on a plain background.
+
+An advert made with AI, or from a photo touched up with AI, sets `made_with_ai`
+as a touch-up does. It can be made up to 5 times in all, in place, keeping its
+words, and adverts count towards the 24 photos.
+
+fal.ai runs through its official SDK (`@fal-ai/client`) and its queue. Photos
+go in and results come back inside the request, and fal is asked not to keep
+them in its request history (`X-Fal-Store-IO: 0`; its queue still holds a
+result for a few minutes). A job is never sent twice when the first may have
+arrived. Every call's cost is logged under `photo-advert`, failed ones
+included: once fal has a job we log its expected cost unless we know it was
+free, so the log can be a little over, never under. It counts in the plan's
+fair-use spend like other AI calls, so choose the two amounts together: 100
+credits make five adverts in a painted setting, which cost about $0.45 of the
+trial's $3 for all AI.
+
+**AI credits and the daily limit** (`ours/credits/`). A paid tool holds its
+credits before it calls any AI, confirms them when the job works and releases
+them when it fails: `CreditService.hold`, `confirm` and `release`. Each hold is
+a row of its own (`ours_credit_hold`), so a restart can't lose it, and stops
+counting after 15 minutes. An advert takes 20 credits in a setting AI paints and
+5 on the brand colour (`credits` in `advert.config.ts`); one deleted while it is
+being made keeps them once we have paid for any of it. A plan for scheduling
+only (no AI spend) has no credits. This stands in for Autumn until its
+catalogue has a credits balance: workspaces Autumn bills have none until then,
+and the tool says so. Scheduling and posting never depend on it.
+`OURS_AI_TOOLS_DAILY_USD` caps what the paid photo tools cost us in a day
+across every business, jobs still running included. Touch-ups count too: they
+take no credits, but hold their expected cost in the same way (`holdCost`),
+and a call that was never answered is logged at that cost. At the limit the
+tools stop until midnight, UK time, and the refusal is logged as an error.
+Without `OURS_FAL_API_KEY` the demo takes credits just as the real thing does,
+so never switch adverts on for customers without the key.
+
 API: `GET /ours/photos` (with the `organizationId` it is for), `POST /ours/photos`
 (`{ dataUrl, ownPhoto: true, organizationId }`, refused with 409 for another business),
 `POST /ours/photos/:id/edit` (`{ kind, note?, background?, from? }`),
 `PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
-`PUT /ours/photos/:id/words` (`{ text, place, style, logo }`, no text and no
-logo takes them off), `GET /ours/photos/:id/image` (the photo as posts show it),
-`DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
-for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
+`POST /ours/photos/:id/advert` (`{ look, shape, words? }`; on an advert it
+makes that one again and ignores `words`),
+`PUT /ours/photos/:id/words` (`{ text, line?, place, style, logo }`, no text,
+line or logo takes them off), `GET /ours/photos/:id/image` (the photo as posts
+show it), `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo`
+(`{ photoId }`, null for the graphic). Browser test:
+`ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
 | `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
 | `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
+| `OURS_PHOTO_ADVERTS` | off | `true` adds "Turn this photo into an advert". Needs `OURS_PHOTO_EDITS` and `OURS_PHOTO_WORDS`. |
+| `OURS_FAL_API_KEY` | none | Kanosena's own fal.ai key (not upstream's `FAL_KEY`). Backend only. Without it, adverts use the labelled demo. |
+| `OURS_AI_CREDITS` | 0 | AI credits each business gets a month, or for its whole trial. |
+| `OURS_AI_TOOLS_DAILY_USD` | 0 | The most the paid photo tools may cost in a day across every business, in US dollars. Real touch-ups and adverts are refused until it is set. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
 | `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
 
 Before switching it on for customers: the privacy policy names Google as a
 processor of uploaded photos, but also says we never use Google APIs to create
-or edit images, so that sentence has to change first.
+or edit images, so that sentence has to change first. Real touch-ups are also
+refused until `OURS_AI_TOOLS_DAILY_USD` is set.
+
+Real adverts were made and looked at on 22/12/2026, from photos free to use
+(26 adverts, no people, no brands). The product stayed the owner's own in all
+of them. What came out badly: food lost its plate (fixed since: the six food
+adverts made after that kept theirs), a bush in a pot kept stray leaves from
+behind it, and glass keeps a trace of the old background.
+
+Before real adverts go on as well:
+
+- the privacy policy must name fal.ai as a processor of uploaded photos, and
+  the setting around a product as something AI makes;
+- a company fal.ai account and key, and fal.ai's answer in writing that this
+  use fits section 6 of its terms ("a similar product");
+- the owner's amounts for `OURS_AI_CREDITS` and `OURS_AI_TOOLS_DAILY_USD`.
 
 Before "Ask for a change" goes on as well:
 

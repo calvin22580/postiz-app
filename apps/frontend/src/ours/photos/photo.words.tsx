@@ -5,29 +5,34 @@
 import { FC, useState } from 'react';
 import { PrimarySmallButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { usePhotoImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
-import type { Photo, PhotosOverview, PhotoWords } from '@gitroom/frontend/ours/photos/photos.hooks';
-
-type Options = NonNullable<Extract<PhotosOverview, { on: true }>['words']>;
-
-const fieldClass = 'h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]';
+import { fieldClass, LogoField, WordsFields } from '@gitroom/frontend/ours/photos/photo.ui';
+import type { Photo, PhotosOn, PhotoWords, SendPhoto } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 export const PhotoWordsForm: FC<{
   photo: Photo;
-  options: Options;
+  options: NonNullable<PhotosOn['words']>;
   brandColour: string;
   busy: boolean;
-  send: (path: string, init: RequestInit, fallback: string) => Promise<boolean>;
+  send: SendPhoto;
 }> = ({ photo, options, brandColour, busy, send }) => {
   const [text, setText] = useState(photo.words?.text || '');
+  const [line, setLine] = useState(photo.words?.line || '');
   const [place, setPlace] = useState<PhotoWords['place']>(photo.words?.place || options.places[0].key);
   const [style, setStyle] = useState<PhotoWords['style']>(photo.words?.style || options.styles[0].key);
   const [logo, setLogo] = useState(photo.words?.logo || false);
-  const { data: image, error } = usePhotoImage(photo.id, photo.words ? photo.version : null);
+  // an advert is shown whole above its words
+  const preview = !!photo.words && !photo.advert;
+  const { data: image, error } = usePhotoImage(photo.id, preview ? photo.version : null);
   // a logo deleted since can't be asked for again
   const withLogo = logo && options.hasLogo;
   const saved = photo.words;
   const unchanged =
-    !!saved && saved.text === text.trim() && saved.place === place && saved.style === style && saved.logo === withLogo;
+    !!saved &&
+    saved.text === text.trim() &&
+    saved.line === line.trim() &&
+    saved.place === place &&
+    saved.style === style &&
+    saved.logo === withLogo;
 
   const save = (words: PhotoWords) =>
     send(
@@ -37,9 +42,10 @@ export const PhotoWordsForm: FC<{
     );
 
   const takeOff = async () => {
-    if (await save({ text: '', place, style, logo: false })) {
+    if (await save({ text: '', line: '', place, style, logo: false })) {
       // anything changed while it was being taken off stays
       setText((now) => (now === text ? '' : now));
+      setLine((now) => (now === line ? '' : now));
       setLogo((now) => (now === logo ? false : now));
     }
   };
@@ -47,46 +53,42 @@ export const PhotoWordsForm: FC<{
   return (
     <div className="flex flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]" data-testid="photo-words">
       <div className="flex flex-col gap-[4px]">
-        <h3 className="text-[14px] font-[600]">Words on your photo</h3>
+        <h3 className="text-[14px] font-[600]">Words on your {photo.advert ? 'advert' : 'photo'}</h3>
         <p className="text-[13px] leading-[1.6] text-textItemBlur">
-          We put your words on exactly as you type them, without AI, so it doesn’t use a touch-up.
+          We put your words on exactly as you type them, without AI, so it doesn’t use{' '}
+          {photo.advert ? 'any credits' : 'a touch-up'}.
         </p>
       </div>
       <div className="flex flex-wrap gap-[16px]">
         <div className="flex min-w-0 flex-1 basis-[280px] flex-col gap-[12px]">
-          <label className="flex flex-col gap-[6px]">
-            <span className="flex justify-between gap-[8px] text-[13px] text-textItemBlur">
-              <span>Your words</span>
-              <span>
-                {text.length} / {options.max}
-              </span>
-            </span>
-            <input
-              type="text"
-              value={text}
-              maxLength={options.max}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Fresh sourdough every Saturday"
-              data-testid="photo-words-text"
-              className={fieldClass}
-            />
-          </label>
+          <WordsFields
+            options={options}
+            label={photo.advert ? 'Headline' : 'Your words'}
+            text={text}
+            onText={setText}
+            line={line}
+            onLine={setLine}
+            placeholders={['Fresh sourdough every Saturday', '8am to 1pm, until they’re gone']}
+            testId="photo-words"
+          />
           <div className="flex flex-wrap gap-[12px]">
-            <label className="flex flex-col gap-[6px]">
-              <span className="text-[13px] text-textItemBlur">Where</span>
-              <select
-                value={place}
-                onChange={(e) => setPlace(e.target.value as PhotoWords['place'])}
-                data-testid="photo-words-place"
-                className={fieldClass}
-              >
-                {options.places.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!photo.advert?.wordsBelow && (
+              <label className="flex flex-col gap-[6px]">
+                <span className="text-[13px] text-textItemBlur">Where</span>
+                <select
+                  value={place}
+                  onChange={(e) => setPlace(e.target.value as PhotoWords['place'])}
+                  data-testid="photo-words-place"
+                  className={fieldClass}
+                >
+                  {options.places.map((p) => (
+                    <option key={p.key} value={p.key}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex min-w-0 flex-col gap-[6px]">
               <span className="text-[13px] text-textItemBlur">Style</span>
               <span className="flex items-center gap-[8px]">
@@ -112,29 +114,14 @@ export const PhotoWordsForm: FC<{
               </span>
             </label>
           </div>
-          <label className="flex items-start gap-[10px] text-[14px] leading-[1.5]">
-            <input
-              type="checkbox"
-              checked={withLogo}
-              disabled={!options.hasLogo}
-              onChange={(e) => setLogo(e.target.checked)}
-              className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
-              data-testid="photo-words-logo"
-            />
-            <span>
-              Add your logo
-              {!options.hasLogo && (
-                <span className="text-textItemBlur"> (upload it under “Your graphics” first)</span>
-              )}
-            </span>
-          </label>
+          <LogoField hasLogo={options.hasLogo} checked={logo} onChange={setLogo} testId="photo-words-logo" />
           <div className="flex flex-wrap items-center gap-[12px]">
             <PrimarySmallButton
-              onClick={() => save({ text: text.trim(), place, style, logo: withLogo })}
-              disabled={busy || unchanged || !(text.trim() || withLogo)}
+              onClick={() => save({ text: text.trim(), line: line.trim(), place, style, logo: withLogo })}
+              disabled={busy || unchanged || !(text.trim() || line.trim() || withLogo)}
               testId="photo-words-save"
             >
-              {saved ? 'Update photo' : 'Put on photo'}
+              {photo.advert ? 'Update advert' : saved ? 'Update photo' : 'Put on photo'}
             </PrimarySmallButton>
             {saved && (
               <button
@@ -149,7 +136,7 @@ export const PhotoWordsForm: FC<{
             )}
           </div>
         </div>
-        {saved && (
+        {saved && preview && (
           <figure className="flex min-w-0 flex-1 basis-[240px] flex-col gap-[8px]">
             <div className="flex h-[260px] items-center justify-center overflow-hidden rounded-[12px] border border-newBorder bg-newBgColor">
               {image ? (

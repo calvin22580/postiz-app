@@ -13,7 +13,7 @@ import { PhotoWordsForm } from './photo.words';
 
 afterEach(cleanup);
 
-const photo = { id: 'p1', version: 1, words: { text: 'Open late', place: 'bottom', style: 'band', logo: true } } as unknown as Photo;
+const photo = { id: 'p1', version: 1, words: { text: 'Open late', line: 'Every Friday', place: 'bottom', style: 'band', logo: true } } as unknown as Photo;
 const options = {
   max: 60,
   places: [{ key: 'bottom', label: 'Bottom' }],
@@ -21,6 +21,7 @@ const options = {
   hasLogo: true,
 } as any;
 
+const line = () => screen.getByTestId<HTMLInputElement>('photo-words-line');
 const text = () => screen.getByTestId<HTMLInputElement>('photo-words-text');
 const logo = () => screen.getByTestId<HTMLInputElement>('photo-words-logo');
 
@@ -35,15 +36,16 @@ const takeOff = () => {
 
 it('empties the form once the words are off, and keeps it when they couldn’t be taken off', async () => {
   await takeOff()(true);
-  expect([text().value, logo().checked]).toEqual(['', false]);
+  expect([text().value, line().value, logo().checked]).toEqual(['', '', false]);
   cleanup();
   await takeOff()(false);
-  expect([text().value, logo().checked]).toEqual(['Open late', true]);
+  expect([text().value, line().value, logo().checked]).toEqual(['Open late', 'Every Friday', true]);
 });
 
 it('keeps new words typed while the old ones came off', async () => {
   const answer = takeOff();
   fireEvent.change(text(), { target: { value: 'Closed Monday' } });
+  fireEvent.change(line(), { target: { value: 'Back on Tuesday' } });
   await answer(true);
-  expect([text().value, logo().checked]).toEqual(['Closed Monday', false]);
+  expect([text().value, line().value, logo().checked]).toEqual(['Closed Monday', 'Back on Tuesday', false]);
 });

@@ -11,7 +11,7 @@ const serverFetch = vi.hoisted(() => vi.fn());
 const photos = vi.hoisted(() => ({
   error: undefined as unknown,
   reload: vi.fn(async () => undefined),
-  list: [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, edit: null }] as unknown[],
+  list: [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, canPost: true, edit: null }] as unknown[],
 }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/photos/photos.hooks', () => ({
@@ -31,14 +31,14 @@ afterEach(() => {
   serverFetch.mockReset();
   photos.reload.mockClear();
   photos.error = undefined;
-  photos.list = [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, edit: null }];
+  photos.list = [{ id: 'p1', originalPath: '/uploads/p1.jpg', useEdited: false, canPost: true, edit: null }];
 });
 
 const caption = (photo: Caption['graphic']['photo'] = null) =>
   ({ id: 'caption-1', graphic: { photo } }) as unknown as Caption;
 
 it('locks every button while another change to the post is on its way', () => {
-  render(createElement(CaptionPhotoPicker, { caption: caption({ id: 'p1', edited: false, demo: false, version: 1 }), onChanged: vi.fn(), disabled: true }));
+  render(createElement(CaptionPhotoPicker, { caption: caption({ id: 'p1', edited: false, demo: false, madeWithAi: false, advert: false, version: 1 }), onChanged: vi.fn(), disabled: true }));
   expect((screen.getByTestId('caption-photo-open') as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByTestId('caption-photo-clear') as HTMLButtonElement).disabled).toBe(true);
 });

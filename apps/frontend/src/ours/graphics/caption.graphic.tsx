@@ -109,7 +109,7 @@ export const CaptionGraphic: FC<{
         <span className="text-[12px] text-textItemBlur w-[180px] mobile:w-full">
           Attached to the post
           {caption.graphic.madeWithAi && (
-            <span data-testid="caption-graphic-ai-label">. Touched up, so it’s labelled “made with AI” where the platform allows</span>
+            <span data-testid="caption-graphic-ai-label">. Made with help from AI, so it’s labelled “made with AI” where the platform allows</span>
           )}
         </span>
       </div>
@@ -151,7 +151,7 @@ export const CaptionGraphic: FC<{
         >
           {photo && (
             <option value="photo" disabled>
-              Your photo
+              Your {photo.advert ? 'advert' : 'photo'}
             </option>
           )}
           <option value="auto">Automatic</option>
@@ -164,7 +164,9 @@ export const CaptionGraphic: FC<{
         </select>
         {photo ? (
           <span className="text-[12px] text-textItemBlur" data-testid="caption-graphic-info">
-            Your photo{photo.edited ? (photo.demo ? ', demo touch-up' : ', edited with AI') : ''}
+            {photo.advert
+              ? `Your advert${photo.madeWithAi ? ', made with AI' : photo.demo ? ', demo without AI' : ''}`
+              : `Your photo${photo.edited ? (photo.demo ? ', demo touch-up' : ', edited with AI') : ''}`}
           </span>
         ) : (
           size &&

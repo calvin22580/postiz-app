@@ -1215,8 +1215,12 @@ export class CaptionService {
     if (!isPhotoEditingEnabled()) {
       throw new HttpException('Not found', 404);
     }
-    if (photoId && !(await this._photoService.summary(orgId, photoId))) {
+    const photo = photoId ? await this._photoService.summary(orgId, photoId) : null;
+    if (photoId && !photo) {
       throw new HttpException('Photo not found', 404);
+    }
+    if (photo && !photo.canPost) {
+      throw new HttpException('This advert isn’t ready yet. Choose it when it’s finished.', 400);
     }
     const before = (await this.waitingDraft(orgId, draftId)).photoId;
     // only over the picture read just now: one chosen meanwhile (in another
@@ -1331,7 +1335,16 @@ export class CaptionService {
     const photoOf = (d: StoredCaptionDraft) => (d.photoId ? photos.get(d.photoId) || null : null);
     const photoChoice = (d: StoredCaptionDraft) => {
       const p = photoOf(d);
-      return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
+      return p
+        ? {
+            id: p.id,
+            edited: p.useEdited,
+            demo: !!(p.useEdited && p.edit?.demo),
+            madeWithAi: p.madeWithAi,
+            advert: !!p.advert,
+            version: p.version,
+          }
+        : null;
     };
     const drawnLayout = (d: StoredCaptionDraft) => {
       if (photoOf(d)) return null;

@@ -375,6 +375,7 @@ class ReleaseTest(unittest.TestCase):
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
             "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
+            "OURS_PHOTO_ADVERTS",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -388,6 +389,7 @@ class ReleaseTest(unittest.TestCase):
             "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
             "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
             "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD", "OURS_GEMINI_API_KEY",
+            "OURS_FAL_API_KEY",
         ]
         empty = {"WORKER_" + k: "" for k in names}
         incoming = dict.fromkeys(empty, "1")

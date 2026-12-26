@@ -131,7 +131,11 @@ export class GeminiPhotoEditor implements PhotoEditor {
         `gemini call failed: ${status ?? ''} ${(e as Error)?.message}`,
         status === 429
           ? 'Our photo service is busy right now. Please try again in a few minutes.'
-          : 'We couldn’t reach our photo service. Please try again.'
+          : 'We couldn’t reach our photo service. Please try again.',
+        [],
+        // Google doesn't charge for a call it answers with an error; one that
+        // was never answered (a timeout) may have been made and charged for
+        status !== undefined
       );
     }
 

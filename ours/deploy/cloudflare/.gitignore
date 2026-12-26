@@ -1,4 +1,5 @@
 node_modules
+__pycache__
 .wrangler
 .dev.vars*
 worker-configuration.d.ts

@@ -14,15 +14,21 @@
 // a checker reads them first, and a change that would mislead customers is
 // refused before the editor sees it. "Words on your photo" (OURS_PHOTO_WORDS)
 // are drawn by us over the version posts get, each time, with the brand kit.
+// Adverts made from a photo (OURS_PHOTO_ADVERTS) are photos of their own, made
+// by adverts/advert.service.ts; everything after that happens here, as for any
+// other photo. Paid touch-ups also stop at the daily limit on AI tools
+// (ours/credits).
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { OursPhotoEditStatus } from '@prisma/client';
 import { parseDataUrl } from '@gitroom/nestjs-libraries/upload/data.url';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { renderOnPhoto } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
 import { PhotoRepository, StoredPhoto } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import {
@@ -39,6 +45,7 @@ import {
   MAX_PHOTO_BYTES,
   MAX_PHOTOS,
   PHOTO_BACKGROUNDS,
+  PHOTO_EDIT_ESTIMATE_USD,
   PHOTO_EDIT_FEATURE,
   PHOTO_EDIT_KINDS,
   PhotoBackground,
@@ -46,6 +53,7 @@ import {
   photoEditModel,
   photoEditSize,
   PHOTO_REQUEST_CHECK_FEATURE,
+  PHOTO_WORDS_LINE_MAX,
   PHOTO_WORDS_MAX,
   PHOTO_WORDS_PLACES,
   PHOTO_WORDS_STYLES,
@@ -53,8 +61,18 @@ import {
   PhotoWordsPlace,
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
+  usesAi,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import {
+  ADVERT_KIND,
+  ADVERT_LOOKS,
+  ADVERT_SHAPES,
+  ADVERT_WORDS_SHARE,
+  isPhotoAdvertsEnabled,
+  lookOf,
+} from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
+import { advertMakerName } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.maker';
+import { cleanResult, cleanUpload, fitForEdit, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -94,9 +112,31 @@ const editKinds = () => PHOTO_EDIT_KINDS.filter((k) => k.key !== 'ask' || isPhot
 
 const labelOf = (kind: string | null) => PHOTO_EDIT_KINDS.find((k) => k.key === kind)?.label || null;
 
-// Made from both times, so an approval can tell every pair apart, even when a
-// change of words and one to the brand kit overlap. 48 bits, so it stays a
-// safe integer.
+// words as the owner typed them, on one line; pasted phone numbers and web
+// text can carry characters nobody can see
+const cleanWord = (text: string | undefined, max: number) => {
+  const clean = oneLine((text || '').replace(/[\p{Cf}\p{Variation_Selector}]/gu, '')).normalize('NFC');
+  if (clean.length > max) {
+    throw new HttpException(`Keep it to ${max} characters, so people can read it on a phone.`, 400);
+  }
+  const odd = [...clean].find((c) => !isDrawable(c));
+  if (odd) {
+    throw new HttpException(`We can’t draw “${odd}” on a photo. Use letters, numbers and punctuation.`, 400);
+  }
+  return clean;
+};
+
+export interface WordsRequest {
+  text: string;
+  line?: string;
+  place: PhotoWordsPlace;
+  style: PhotoWordsStyle;
+  logo: boolean;
+}
+
+// Made from both times, so a change of words and one to the brand kit that
+// overlap still give a new number. A mix of two, not a count: two pairs could
+// share one, at odds of 1 in 2^48. 48 bits, so it stays a safe integer.
 const wordsVersion = (photo: Date, brandKit?: Date | null) =>
   createHash('sha256').update(`${photo.getTime()}:${brandKit?.getTime() ?? ''}`).digest().readUIntBE(0, 6);
 
@@ -118,7 +158,7 @@ export interface PhotoForPost {
   jpeg: Buffer;
   width: number;
   height: number;
-  // the touched-up version: the post asks for the "made with AI" label
+  // AI had a part in this version: the post asks for the "made with AI" label
   madeWithAi: boolean;
   // the version the owner saw in the preview (see present)
   version: number;
@@ -133,7 +173,8 @@ export class PhotoService {
     private _photoStorage: PhotoStorage,
     private _aiUsageService: AiUsageService,
     private _planService: PlanService,
-    private _brandKitRepository: BrandKitRepository
+    private _brandKitRepository: BrandKitRepository,
+    private _creditService: CreditService
   ) {}
 
   private assertOn() {
@@ -147,11 +188,12 @@ export class PhotoService {
       return { on: false as const };
     }
     await this.failStale(orgId);
-    const [photos, allowance, kit, logo] = await Promise.all([
+    const [photos, allowance, kit, logo, credits] = await Promise.all([
       this._photoRepository.latest(orgId, MAX_PHOTOS),
       this._planService.allowance(orgId, 'photoEdits'),
       this._brandKitRepository.getKit(orgId),
       isPhotoWordsEnabled() ? this._brandKitRepository.hasLogo(orgId) : 0,
+      isPhotoAdvertsEnabled() ? this._creditService.balance(orgId) : null,
     ]);
     return {
       on: true as const,
@@ -171,7 +213,23 @@ export class PhotoService {
       askExamples: ASK_EXAMPLES,
       // null while "Words on your photo" is off
       words: isPhotoWordsEnabled()
-        ? { max: PHOTO_WORDS_MAX, places: PHOTO_WORDS_PLACES, styles: PHOTO_WORDS_STYLES, hasLogo: !!logo }
+        ? {
+            max: PHOTO_WORDS_MAX,
+            lineMax: PHOTO_WORDS_LINE_MAX,
+            places: PHOTO_WORDS_PLACES,
+            styles: PHOTO_WORDS_STYLES,
+            hasLogo: !!logo,
+          }
+        : null,
+      // null while "Turn this photo into an advert" is off
+      adverts: credits
+        ? {
+            // made by the demo, not AI, when no AI service is connected
+            demo: ADVERT_LOOKS.some((l) => advertMakerName(l.key) === 'demo'),
+            looks: ADVERT_LOOKS.map((l) => ({ key: l.key, label: l.label, hint: l.hint, ground: l.ground, credits: l.credits })),
+            shapes: ADVERT_SHAPES.map(({ key, label }) => ({ key, label })),
+            credits,
+          }
         : null,
       photos: photos.map((p) => this.present(p, kit?.updatedAt)),
     };
@@ -179,30 +237,47 @@ export class PhotoService {
 
   // Touch-ups still "in progress" long after they started (a restart): each
   // fails, and goes back to the allowance, once.
-  private async failStale(orgId: string) {
+  async failStale(orgId: string) {
     const stale = await this._photoRepository.staleEdits(orgId, new Date(Date.now() - EDIT_STALE_AFTER_MS));
     for (const photo of stale) {
       const failed = await this._photoRepository.failEdit(
         orgId,
         photo.id,
         photo.editStartedAt!,
-        'The touch-up took too long. Please try again.'
+        `The ${photo.advertLook ? 'advert' : 'touch-up'} took too long. Please try again.`
       );
       if (failed && photo.editPeriod) {
         await this._planService.giveBack(orgId, { metric: 'photoEdits', period: photo.editPeriod });
       }
+      if (failed) {
+        await this._creditService.releaseLost(orgId, photo.editHoldId);
+      }
     }
+    // and any whose photo has been deleted since
+    await this._creditService.releaseExpired(orgId);
   }
 
   // the words and logo drawn over a photo in posts, if any
   private wordsOn(p: StoredPhoto) {
-    if (!isPhotoWordsEnabled() || !(p.wordsText || p.wordsLogo)) return null;
+    if (!isPhotoWordsEnabled() || !(p.wordsText || p.wordsLine || p.wordsLogo)) return null;
     return {
       text: p.wordsText || '',
-      place: p.wordsPlace as PhotoWordsPlace,
+      line: p.wordsLine || '',
+      // under the product in an advert, never over it
+      place: this.hasProduct(p) ? ('bottom' as const) : (p.wordsPlace as PhotoWordsPlace),
       style: p.wordsStyle as PhotoWordsStyle,
       logo: p.wordsLogo,
     };
+  }
+
+  // an advert with the product standing in the frame, not a whole photo
+  private hasProduct(p: StoredPhoto) {
+    return !!p.advertLook && !!lookOf(p.advertLook)?.ai;
+  }
+
+  // whether AI had a part in the version posts get
+  private madeWithAi(p: StoredPhoto) {
+    return p.originalAi || (p.useEdited && !!p.editedPath && usesAi(p.editProvider));
   }
 
   // brandKitUpdatedAt: words are drawn with the brand kit's colour and logo
@@ -214,6 +289,19 @@ export class PhotoService {
       width: p.width,
       height: p.height,
       originalPath: p.originalPath,
+      // an advert, and the look and shape it was last made in
+      advert: p.advertLook
+        ? {
+            look: p.advertLook,
+            shape: p.advertShape,
+            label: lookOf(p.advertLook)?.label || null,
+            // its words always go under the product
+            wordsBelow: this.hasProduct(p),
+          }
+        : null,
+      // an advert that has never been finished can't go on a post
+      canPost: !p.advertLook || (p.useEdited && !!p.editedPath),
+      madeWithAi: this.madeWithAi(p),
       edit: p.editKind
         ? {
             kind: p.editKind,
@@ -305,6 +393,9 @@ export class PhotoService {
     if (!photo) {
       throw new HttpException('Photo not found', 404);
     }
+    if (photo.advertLook) {
+      throw new HttpException('This is an advert. Touch up the photo it came from, then make a new advert from that.', 400);
+    }
     if (photo.editStatus === OursPhotoEditStatus.EDITING) {
       return this.overview(orgId);
     }
@@ -328,27 +419,34 @@ export class PhotoService {
 
     // one touch-up from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'photoEdits');
+    let holdId: string | null = null;
     let startedAt: Date | null;
     try {
+      if (photoEditorName() !== 'demo') {
+        holdId = await this._creditService.holdCost(orgId, PHOTO_EDIT_FEATURE, PHOTO_EDIT_ESTIMATE_USD);
+      }
       startedAt = await this._photoRepository.startEdit(orgId, photoId, {
         kind: body.kind,
         note,
         maxEdits: MAX_EDITS_PER_PHOTO,
         period: ticket.period,
+        holdId,
       });
     } catch (e) {
+      await this._creditService.release(orgId, holdId);
       await this._planService.giveBack(orgId, ticket);
       throw e;
     }
     if (!startedAt) {
       // another request started one a moment ago (a double click)
+      await this._creditService.release(orgId, holdId);
       await this._planService.giveBack(orgId, ticket);
       return this.overview(orgId);
     }
     // background: the request returns now, the screen polls for progress
     this.runEdit(
       orgId,
-      { ...photo, editStartedAt: startedAt },
+      { ...photo, editStartedAt: startedAt, editHoldId: holdId },
       { kind: body.kind, note, background: colour, from: body.from },
       ticket
     ).catch((e) => this._logger.error(`Photo touch-up crashed for org=${orgId}: ${e?.message}`));
@@ -358,7 +456,7 @@ export class PhotoService {
   async runEdit(
     orgId: string,
     // editStartedAt names this attempt: a late one never touches a newer one
-    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'> & { editStartedAt: Date },
+    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'> & { editStartedAt: Date; editHoldId?: string | null },
     request: { kind: PhotoEditKind; note: string | null; background?: string; from?: PhotoVersion },
     ticket?: UsageTicket,
     given?: PhotoEditor,
@@ -366,6 +464,8 @@ export class PhotoService {
   ) {
     // stored but not yet on the row: removed if the touch-up fails
     let unsaved: string | null = null;
+    // false from calling the editor until we know what the call cost
+    let costKnown = true;
     try {
       // made here, so an editor or checker that can't start fails this
       // touch-up at once
@@ -381,9 +481,10 @@ export class PhotoService {
       if (request.from === 'edited' && !touchedUp?.editedPath) return; // deleted since
       // a touch-up can be bigger than we send for editing: made to fit again
       const source = touchedUp?.editedPath
-        ? await cleanUpload(await this._photoStorage.read(touchedUp.editedPath))
+        ? await fitForEdit(await this._photoStorage.read(touchedUp.editedPath))
         : { jpeg: await this._photoStorage.read(photo.originalPath), width: photo.width, height: photo.height };
       let output;
+      costKnown = false;
       try {
         output = await editor.edit({
           kind: request.kind,
@@ -393,11 +494,11 @@ export class PhotoService {
         });
       } catch (e) {
         if (e instanceof PhotoEditorError) {
-          await this.logUsages(orgId, e.usages);
+          costKnown = (await this.logUsages(orgId, e.usages)) || e.free;
         }
         throw e;
       }
-      await this.logUsages(orgId, output.usages);
+      costKnown = await this.logUsages(orgId, output.usages);
       const clean = await cleanResult(output.image, output.cutout ? request.background || WHITE : WHITE);
       // (the demo only nudges the light, and never takes anything out)
       const unchanged = UNCHANGED_MESSAGES[request.kind];
@@ -412,7 +513,7 @@ export class PhotoService {
       const done = await this._photoRepository.finishEdit(orgId, photo.id, photo.editStartedAt, {
         editedPath,
         kind: request.kind,
-        provider: earlier && earlier !== 'demo' ? earlier : editor.name,
+        provider: earlier && usesAi(earlier) ? earlier : editor.name,
         model: output.model,
       });
       if (!done) {
@@ -445,6 +546,11 @@ export class PhotoService {
       if (failed) {
         await this._planService.giveBack(orgId, ticket);
       }
+    } finally {
+      // what it really cost is in the log by now, or else what it should have
+      const holdId = photo.editHoldId ?? null;
+      if (costKnown) await this._creditService.release(orgId, holdId);
+      else await this._creditService.releaseLost(orgId, holdId);
     }
   }
 
@@ -493,33 +599,28 @@ export class PhotoService {
     return this.overview(orgId);
   }
 
+  // What the owner typed, ready to draw: null for no words and no logo.
+  // Refuses what we can't draw.
+  async wordsFrom(orgId: string, body: WordsRequest) {
+    const text = cleanWord(body.text, PHOTO_WORDS_MAX);
+    const line = cleanWord(body.line, PHOTO_WORDS_LINE_MAX);
+    if (body.logo && !(await this._brandKitRepository.hasLogo(orgId))) {
+      throw new HttpException('Upload your logo under “Your graphics” first, then you can put it on a photo.', 400);
+    }
+    return text || line || body.logo ? { text, line, place: body.place, style: body.style, logo: body.logo } : null;
+  }
+
   // The owner's words and logo over a photo, drawn by us (no AI). No words
   // and no logo takes them off.
-  async setWords(
-    orgId: string,
-    photoId: string,
-    body: { text: string; place: PhotoWordsPlace; style: PhotoWordsStyle; logo: boolean }
-  ) {
+  async setWords(orgId: string, photoId: string, body: WordsRequest) {
     this.assertOn();
     if (!isPhotoWordsEnabled()) {
       throw new HttpException('Not found', 404);
     }
-    // pasted phone numbers and web text can carry characters nobody can see
-    const text = oneLine(body.text.replace(/[\p{Cf}\p{Variation_Selector}]/gu, '')).normalize('NFC');
-    if (text.length > PHOTO_WORDS_MAX) {
-      throw new HttpException(`Keep it to ${PHOTO_WORDS_MAX} characters, so people can read it on a phone.`, 400);
-    }
-    const odd = [...text].find((c) => !isDrawable(c));
-    if (odd) {
-      throw new HttpException(`We can’t draw “${odd}” on a photo. Use letters, numbers and punctuation.`, 400);
-    }
     if (!(await this._photoRepository.getPhoto(orgId, photoId))) {
       throw new HttpException('Photo not found', 404);
     }
-    if (body.logo && !(await this._brandKitRepository.hasLogo(orgId))) {
-      throw new HttpException('Upload your logo under “Your graphics” first, then you can put it on a photo.', 400);
-    }
-    const words = text || body.logo ? { ...body, text } : null;
+    const words = await this.wordsFrom(orgId, body);
     if (!(await this._photoRepository.setWords(orgId, photoId, words))) {
       throw new HttpException('Photo not found', 404);
     }
@@ -578,7 +679,7 @@ export class PhotoService {
     const edited = photo.useEdited && !!photo.editedPath;
     const fitted = await fitForPost(await this._photoStorage.read(edited ? photo.editedPath! : photo.originalPath));
     // a demo touch-up uses no AI, so it asks for no "made with AI" label
-    const madeWithAi = edited && photo.editProvider !== 'demo';
+    const madeWithAi = this.madeWithAi(photo);
     const words = this.wordsOn(photo);
     if (!words) {
       return { ...fitted, madeWithAi, version: this.present(photo).version };
@@ -589,6 +690,7 @@ export class PhotoService {
       ...words,
       brandColour: kit?.colour || DEFAULT_BRAND_COLOUR,
       logo: words.logo && kit?.logo ? Buffer.from(kit.logo) : null,
+      ...(this.hasProduct(photo) ? { maxShare: ADVERT_WORDS_SHARE } : {}),
     });
     return { ...fitted, jpeg, madeWithAi, version: this.present(photo, kit?.updatedAt).version };
   }
@@ -603,9 +705,12 @@ export class PhotoService {
     return photo.jpeg;
   }
 
+  // false when that doesn't say what the call cost: no usage came back, or we
+  // have no price for the model
   private async logUsages(orgId: string, usages: AiCallUsage[], feature = PHOTO_EDIT_FEATURE) {
     for (const usage of usages) {
       await this._aiUsageService.logCall(orgId, feature, usage);
     }
+    return usages.length > 0 && usages.every((u) => costUsd(u.model, u) !== null);
   }
 }
