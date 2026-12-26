@@ -179,7 +179,7 @@ export const DatePickerPanel: FC<{
             }}
           />
         </div>
-        <div className="flex items-center gap-[16px]">
+        <div className="flex items-center gap-[16px] order-first mb-[12px]">{/* OURS (2026-12-24): above the month, where a phone shows it without scrolling */}
           <div className="w-[55px] text-[15px] font-[600]">
             {t('time', 'Time')}
           </div>

@@ -22,6 +22,15 @@ export const rememberConnect = (on: boolean) => {
   }
 };
 
+// Set in this tab, however long ago: making a Facebook Page can take a while.
+export const rememberedConnect = () => {
+  try {
+    return !!sessionStorage.getItem(KEY);
+  } catch {
+    return false;
+  }
+};
+
 const connecting = () => {
   try {
     const since = Number(sessionStorage.getItem(KEY));

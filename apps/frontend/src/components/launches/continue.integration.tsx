@@ -551,7 +551,7 @@ export const ContinueIntegration: FC<{
                 'An error occurred. Please try again.'
               )}
           </div>
-          {logged && <Redirect url="/launches" delay={3000} />}
+          {logged && <Redirect url="/launches" delay={8000} />}{/* OURS (2026-12-25): was 3000, too short to read why */}
         </div>
       </div>
     );

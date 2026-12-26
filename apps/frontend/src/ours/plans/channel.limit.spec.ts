@@ -48,6 +48,19 @@ describe('Calendar and channel plan messages', () => {
     expect(vi.mocked(deleteDialog).mock.calls[0][2]).toBe('Can’t connect this channel');
   });
 
+  // that page has no dialogs, so its Save button turned for ever
+  it.each([403, 503])('leaves the page chooser to show a refusal itself (%s)', async (status) => {
+    const inform = vi.fn().mockResolvedValue(true);
+    const response = Object.defineProperty(
+      new Response(JSON.stringify({ message, planLimit: 'channels' }), { status }),
+      'url', { value: 'https://example.invalid/api/integrations/provider/x/connect' }
+    );
+    expect(await showChannelLimit(response, inform)).toBe(false);
+    expect(await response.json()).toMatchObject({ message });
+    expect(deleteDialog).not.toHaveBeenCalled();
+    expect(inform).not.toHaveBeenCalled();
+  });
+
   it('explains a channel outage without suggesting a purchase or hiding unrelated errors', async () => {
     const inform = vi.fn().mockResolvedValue(true);
     const outage = (planLimit?: string) => new Response(JSON.stringify({ planLimit }), { status: 503 });

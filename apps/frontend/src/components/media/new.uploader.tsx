@@ -15,6 +15,7 @@ import Compressor from '@uppy/compressor';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { convertPhoneVideos, refusedFile } from '@gitroom/frontend/ours/media/phone.video'; // OURS (2026-12-24): iPhone videos become .mp4 before the upload
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
   override async prepareUpload(fileIDs: string[]) {
@@ -68,6 +69,7 @@ export function useUppyUploader(props: {
       },
     });
 
+    if (!mediaProcessing) uppy2.addPreProcessor(convertPhoneVideos(uppy2, allowedFileTypes)); // OURS (2026-12-24): before the check below
     // check for valid file types it can be something like this image/*,video/mp4.
     // If it's an image, I need to replace image/* with image/png, image/jpeg, image/jpeg, image/gif (separately)
     uppy2.addPreProcessor((fileIDs) => {
@@ -112,15 +114,10 @@ export function useUppyUploader(props: {
             });
 
             if (!isAllowed) {
-              const error = new Error(
-                `File type "${fileType}" is not allowed for file "${file.name}". Allowed types: ${allowedFileTypes}`
-              );
+              const error = new Error(refusedFile(file, allowedFileTypes)); // OURS (2026-12-24): says what to do
               uppy2.log(error.message, 'error');
               uppy2.info(error.message, 'error', 5000);
-              toast.show(
-                `File type "${fileType}" is not allowed. Allowed types: ${allowedFileTypes}`,
-                'warning'
-              );
+              toast.show(error.message, 'warning'); // OURS (2026-12-24): as above
               uppy2.removeFile(file.id);
               return reject(error);
             }

@@ -9,10 +9,13 @@
     ["Enable color picker", "Enable colour picker"],
     ["Cancel the color picker", "Cancel the colour picker"],
     ["will lose access to your organization until you move", "will lose access to your organisation until you move"],
-    ["exit global editing and customize the post for this channel", "exit global editing and customise the post for this channel"],
+    ["Click this button to exit global editing and customize the post for this channel", "This channel gets the same post as the others. Press Edit content to change it for this channel only."],
     ["Please ask an admin of your organization.", "Please ask an admin of your organisation."],
     ["\"label_select_organization\": \"Select organization\"", "\"label_select_organization\": \"Select organisation\""],
     ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""]
+  ],
+  "apps/frontend/src/components/new-launch/editor.tsx": [
+    ["Click this button to exit global editing and customize the post for this channel", "This channel gets the same post as the others. Press Edit content to change it for this channel only."]
   ],
   "apps/frontend/src/components/approved-apps/approved-apps.component.tsx": [
     ["Applications you have authorized to access your Postiz account.", "Applications you have authorised to access your Postiz account."],

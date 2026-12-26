@@ -20,7 +20,7 @@ import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
 import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { TrialRegistration } from './trial.registration';
-import { trialSource, trialTakesCard } from './trial.sign.up';
+import { trialClosedInEurope, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -724,6 +724,19 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(trialTakesCard({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
     expect(trialTakesCard({ OURS_BILLING_MODE: 'stripe' })).toBe(false);
     expect(trialTakesCard({})).toBe(false);
+  });
+
+  it('says where the plan can’t be bought before an account is made, while that is so', () => {
+    expect(trialClosedInEurope({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
+    expect(trialClosedInEurope({ OURS_BILLING_MODE: 'autumn', OURS_SELL_IN_EEA: 'true' })).toBe(false);
+    expect(trialClosedInEurope({})).toBe(false);
+    render(createElement(TrialRegistration, { takesCard: true, closedInEurope: true }));
+    expect(screen.getByTestId('trial-closed-in-europe').textContent).toMatch(/isn’t available in the EU, Iceland, Liechtenstein or Norway yet/);
+    expect(screen.getByTestId('trial-signup').textContent).toContain('You’ll need a card to start the trial. You pay nothing today.');
+    cleanup();
+    render(createElement(TrialRegistration));
+    expect(screen.queryByTestId('trial-closed-in-europe')).toBeNull();
+    expect(screen.getByTestId('trial-signup').textContent).not.toContain('need a card');
   });
 
   // OURS (2026-12-22): the label in the link they followed.
@@ -1726,7 +1739,7 @@ describe('a trial request that does not finish', () => {
     expect(mock.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('removes the code shortcut on an email edit and after a rejection', async () => {
+  it('offers the code shortcut from the start, and not after a rejection', async () => {
     mock.fetch
       .mockRejectedValueOnce(new Error('Connection lost'))
       .mockResolvedValueOnce({ status: 400, ok: false });
@@ -1734,6 +1747,7 @@ describe('a trial request that does not finish', () => {
     const email = screen.getByLabelText('Email address');
     const shortcut = () =>
       screen.queryByRole('button', { name: 'I already have a code' });
+    expect(shortcut()).toBeTruthy();
     fireEvent.change(email, { target: { value: 'owner@example.invalid' } });
     const button = screen.getByRole('button', { name: 'Send my code' });
     await act(async () => {
@@ -1741,12 +1755,23 @@ describe('a trial request that does not finish', () => {
     });
     expect(shortcut()).toBeTruthy();
     fireEvent.change(email, { target: { value: 'other@example.invalid' } });
-    expect(shortcut()).toBeNull();
+    expect(shortcut()).toBeTruthy();
     await act(async () => {
       fireEvent.click(button);
     });
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(shortcut()).toBeNull();
+  });
+
+  it('goes back to the code step after a reload, without another email', () => {
+    render(createElement(TrialRegistration));
+    const shortcut = screen.getByRole('button', { name: 'I already have a code' });
+    fireEvent.click(shortcut);
+    expect(screen.getByText('Enter your email address.', { exact: false })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
+    fireEvent.click(shortcut);
+    expect(screen.getByTestId('trial-complete').textContent).toContain('owner@example.invalid');
+    expect(mock.fetch).not.toHaveBeenCalled();
   });
 
   it.each(['complete', 'resend'])(
