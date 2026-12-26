@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { STANDARD_CHANNELS } from '../../autumn/catalogue';
+import { STANDARD_CHANNELS, TIERS } from '../../autumn/catalogue';
 import { months } from './months.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
@@ -340,8 +340,23 @@ describe('your business', () => {
         expect(existsSync(join(__dirname, '..', 'public', 'photos', photo + '.webp')), photo).toBe(true);
       }
     }
-    const links = Array.from(page().querySelectorAll('.guides a'), link => link.getAttribute('href'));
-    expect(links).toEqual([...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
+  });
+
+  it('links every industry to its own guide, and shows nine of them with a post', () => {
+    const home = page();
+    const every = Array.from(home.querySelectorAll('.every a'), link => link.getAttribute('href'));
+    expect(every.pop()).toBe('/social-media-for/');
+    expect([...every].sort()).toEqual([...trades.map(({ slug }) => slug), 'roofers'].map(slug => `/social-media-for/${slug}/`).sort());
+    expect(home.querySelector('#industries .intro')?.textContent).toContain(`${every.length} industries`);
+    const cards = Array.from(home.querySelectorAll('.cards a'));
+    expect(cards).toHaveLength(9);
+    for (const card of cards) {
+      expect(every).toContain(card.getAttribute('href'));
+      const { word, posts } = businesses.find(({ slug }) => card.getAttribute('href') === `/social-media-for/${slug}/`)!;
+      expect(card.querySelector('h3')?.textContent).toBe('For ' + word);
+      const post = posts.find(({ copy }) => copy === card.querySelector('p + p')?.textContent)!;
+      expect(card.querySelector('img')?.getAttribute('src')).toBe(`/photos/${post.photo}.webp`);
+    }
   });
 
   it('fills the rest of the month with real posts for every business on the homepage', () => {
@@ -415,7 +430,7 @@ describe('your business', () => {
   it('reads as one plain headline, without the crossed-out word', () => {
     const heading = page().querySelector('h1')!;
     expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
-      'Kanosena for UK businesses Stay in front of customers all month with social media posts for cafés');
+      'Kanosena Stay in front of customers all month with social posts for cafés');
     expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -424,6 +439,7 @@ describe('your business', () => {
     chip('Dog groomers').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(word()).toBe('dog groomers');
+    expect(get('face').getAttribute('src')).toBe('/photos/groom.webp');
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
     const { posts } = businesses.find(({ slug }) => slug === 'pet-businesses')!;
@@ -482,6 +498,7 @@ describe('your business', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(get('business').textContent).toBe('Example village garage');
     expect(word()).toBe('your business');
+    expect(get('face').hidden).toBe(true);
     expect(get('pick').querySelector('[aria-pressed=true]')).toBeNull();
     expect(get('calendar').textContent).toContain(document.querySelector('.opened .copy')!.textContent);
     expect(get('guide').getAttribute('href')).toBe('/social-media-for/garages/');
@@ -561,7 +578,11 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   const sum = () => reach.querySelector('h2')!.textContent;
   const lit = () => reach.querySelectorAll('.grid > div:not(.off)').length;
   expect(sum()).toBe('Write 20 posts. Show up 100 times.');
-  expect(reach.querySelectorAll('[name=places]')).toHaveLength(STANDARD_CHANNELS);
+  const choices = Array.from(reach.querySelectorAll<HTMLInputElement>('[name=places]'), ({ value }) => Number(value));
+  expect(choices.slice(0, STANDARD_CHANNELS)).toEqual([1, 2, 3, 4, 5]);
+  // Any more than that is what one of the bigger plans connects.
+  const limits = TIERS.map(([, channels]) => channels);
+  for (const places of choices.slice(STANDARD_CHANNELS)) expect(limits).toContain(places);
   expect(reach.querySelectorAll('.grid > div')).toHaveLength(STANDARD_CHANNELS);
   vi.resetModules();
   const modulePath = '../public/reach.js';
@@ -577,6 +598,12 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   reach.querySelector<HTMLInputElement>('[name=places][value="4"]')!.checked = true;
   dispatchEvent(new Event('pageshow'));
   expect(sum()).toBe('Write 56 posts. Show up 224 times.');
+  pick('places', 30);
+  expect(sum()).toBe('Write 56 posts. Show up 1,680 times.');
+  expect(get('further').textContent).toBe('and 25 more accounts');
+  expect(get('further').hidden).toBe(false);
+  pick('places', 5);
+  expect(get('further').hidden).toBe(true);
   // It counts posts, so it must never read as a promise of views or sales.
   expect(reach.textContent).toContain('This counts posts, not views');
   expect(reach.textContent).toContain('not sales');

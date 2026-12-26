@@ -73,7 +73,6 @@ code{font:500 .92em/1.5 ui-monospace,monospace;overflow-wrap:anywhere;user-selec
 .server{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:20px;padding:20px clamp(20px,2.4vw,34px);border-radius:20px;background:var(--k-ink);color:#fff}
 main>.wrap>.server{margin-top:clamp(36px,4vw,60px)}
 .server strong{font-weight:600}
-.server .btn-line:is(:hover,:focus){color:var(--k-ink)}
 .server button{margin-left:auto}
 .server [role=status]{flex-basis:100%}
 .help{margin-top:20px}

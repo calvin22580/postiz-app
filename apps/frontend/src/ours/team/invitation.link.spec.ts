@@ -1,5 +1,5 @@
-// OURS (2026-12-23): an invitation link through the actual Next proxy, without
-// a backend, with team invitations off (the default) and on.
+// OURS (2026-12-23): invitation links through the actual Next proxy, without a
+// backend, with our team invitations off (the default) and on.
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { proxy } from '@gitroom/frontend/proxy';
@@ -22,8 +22,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it('opens the app like any other link while invitations are off', async () => {
-  vi.stubEnv('OURS_TEAM_INVITES', '');
+it.each(['', 'true'])('reads one of upstream’s links as any other link, with OURS_TEAM_INVITES=%j', async (setting) => {
+  vi.stubEnv('OURS_TEAM_INVITES', setting);
   const member = await visit('/?org=invitation', true);
   expect(member.to).toBe(origin + '/launches');
   expect(member.cookies.get('showorg')).toBeUndefined();
@@ -33,26 +33,11 @@ it('opens the app like any other link while invitations are off', async () => {
   expect(internalFetch).not.toHaveBeenCalled();
 });
 
-it('joins as upstream does once they are on', async () => {
-  vi.stubEnv('OURS_TEAM_INVITES', 'true');
-  const member = await visit('/?org=invitation', true);
-  expect(member.to).toBe(origin + '/?added=true');
-  expect(member.cookies.get('showorg')?.value).toBe('team');
-  const visitor = await visit('/auth?org=invitation', false);
-  expect(visitor.cookies.get('org')?.value).toBe('invitation');
-});
-
-it('keeps someone signed in when joining could not be answered', async () => {
-  vi.stubEnv('OURS_TEAM_INVITES', 'true');
-  // the empty 503 of a request the database couldn't check, then no answer at all
-  vi.mocked(internalFetch)
-    .mockResolvedValueOnce(new Response(null, { status: 503 }) as any)
-    .mockRejectedValueOnce(new Error('fetch failed'));
-  for (let i = 0; i < 2; i++) {
-    const member = await visit('/?org=invitation', true);
-    expect(member.to).toBe(origin + '/');
-    expect(member.cookies.get('auth')).toBeUndefined();
-    expect(member.cookies.get('showorg')).toBeUndefined();
+it('opens our invitation page signed in or not, and only that address', async () => {
+  for (const signedIn of [true, false]) {
+    const { to, cookies } = await visit('/join-team', signedIn);
+    expect(to).toBeNull();
+    expect(cookies.get('auth')).toBeUndefined();
   }
-  expect((await visit('/', true)).to).toBe(origin + '/launches');
+  expect((await visit('/join-team/settings', false)).to).toMatch(/\/auth/);
 });

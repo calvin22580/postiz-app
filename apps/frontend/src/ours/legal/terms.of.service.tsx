@@ -267,19 +267,32 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="fees" title="8. Fees">
-        {/* keep the trial length in step with OURS_TRIAL_DAYS and the
-            kanosena.com homepage */}
+        {/* keep the trial length in step with TRIAL_DAYS (ours/autumn/catalogue.ts)
+            and the kanosena.com homepage; without paid plans, with OURS_TRIAL_DAYS */}
         {facts.paidPlans ? (
           <>
             <p>
-              New customers can start one 14-day free trial of {name}. You
+              New customers can start one 7-day free trial of {name}. You
               add a payment card to start it and pay nothing during it. When
               the trial ends, your paid plan starts and we charge your card
-              automatically, then every month, unless you cancel before the
-              trial ends. We will email you a reminder 8 to 5
-              days before your first payment, and then before a payment about
-              every six months. If your trial started without a card, it
-              ends by itself and we will not charge you.
+              automatically, then every month{facts.biggerPlans && <>{' '}(or every year, if
+              you chose to pay by the year)</>}, unless you cancel before the
+              trial ends. {facts.biggerPlans
+                ? <>If you pay by the month, we will email you a reminder 4 to 2 days
+                  before your first payment after a free trial, and then before a
+                  payment about every six months, 8 to 5 days before it. If you pay by the year, we will
+                  email you two reminders before each renewal: one 35 to 28 days
+                  before it, and one 8 to 5 days before it. If you start with a free trial, we
+                  will email you two before your first yearly payment too: one 6 to 5
+                  days before it, and one 4 to 2 days before it. If you ask to move to another
+                  plan with less notice than that, the email that confirms the move
+                  takes the place of any reminder there is no longer time for.</>
+                : <>We will email you a reminder 4 to 2
+                  days before your first payment, and then before a payment about
+                  every six months, 8 to 5 days before it.</>} If your trial was 14 days
+              long when you started it, it stays 14 days long, and we will email your
+              reminders on the days we told you then. If your trial started without a
+              card, it ends by itself and we will not charge you.
             </p>
             <p>
               Before you start, the Plan page shows the plan&apos;s price, the
@@ -296,9 +309,30 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             </p>
             <List>
               <li>
-                Plans are paid monthly in advance. Your plan renews
-                automatically each month until you cancel it.
+                {facts.biggerPlans
+                  ? <>Plans are paid in advance, by the month or by the year,
+                    whichever you choose. Your plan renews automatically each month or
+                    each year until you cancel it.</>
+                  : <>Plans are paid monthly in advance. Your plan renews
+                    automatically each month until you cancel it.</>}
               </li>
+              {facts.biggerPlans && (
+                <li>
+                  <strong>Changing your plan:</strong> you can move to another plan on
+                  the Plan page, which shows what you will pay and when before you
+                  confirm. A bigger plan paid the same way, by the month or by the
+                  year, starts straight away, and you pay the difference in price for the
+                  rest of the month or year that day. If you change from paying by the
+                  month to paying by the year, that starts straight away too: you pay for
+                  the year that day, less the part of the month you have paid for and not
+                  used. Any other move happens when
+                  the month or year you have paid for ends, and you pay the new price from
+                  then. You cannot change plan during a free trial, only once it has
+                  ended. You can take back a move that has not happened yet. If you move
+                  to a bigger plan paid the same way and change your mind within 14 days,
+                  email {email}: we will put you back on the plan you had and refund what you paid to move.
+                </li>
+              )}
               <li>
                 You pay in the currency shown when you first subscribe, and
                 later payments stay in that currency.
@@ -306,9 +340,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
               <li>
                 You can cancel at any time on the Plan page, or by emailing{' '}
                 {email}. You do not need to give a reason or any notice. Your
-                plan then runs to the end of your free trial or of the month
+                plan then runs to the end of your free trial or of the month{facts.biggerPlans && ' or year'}{' '}
                 you have paid for, and does not renew. If your last payment
-                failed, we may still try to take it, because it is for the month
+                failed, we may still try to take it, because it is for the month{facts.biggerPlans && ' or year'}{' '}
                 you are in.
               </li>
               <li>
@@ -318,22 +352,29 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 page, or email {email} and tell us you are cancelling.
                 Your plan ends straight away and the money goes back to the
                 card you paid with, within 14 days. We take nothing off for
-                the days you used. This is for everyone, and for the first payment
-                of a plan only, not later ones.
+                the days you used. This is for everyone{facts.biggerPlans
+                  ? <>. If you pay by the month, it is for the first payment only, not later ones.
+                    If you pay by the year, you have the same 14 days each time you pay for a year:
+                    from your first yearly payment, and from each renewal. If you were paying by the
+                    month before that, we also refund what we took off the year for the rest of that month.</>
+                  : <>, and for the first payment
+                    of a plan only, not later ones.</>}
               </li>
               <li>
                 If a payment fails, is refunded or is disputed, you cannot
                 schedule new posts or connect new channels until the plan is
                 paid for again, at the latest from the end of the period that
                 payment covered. We will still try to publish posts you have
-                already scheduled, unless you cancel them.
+                already scheduled, unless you cancel them.{facts.biggerPlans && <>{' '}This does
+                not apply when we refund only what you paid to move to a bigger
+                plan.</>}
               </li>
               <li>
                 After those 14 days, cancelling stops future payments but does
-                not refund the month you are in.
+                not refund the month{facts.biggerPlans && ' or year'} you are in.
               </li>
               <li>
-                <strong>Refunds after those 14 days:</strong> if you ask within
+                <strong>Refunds after those 14 days:</strong> if you {facts.biggerPlans && 'pay by the month and '}ask within
                 120 days of your last payment, we will refund at most one
                 month&apos;s fee, once per account. This one is not available if we
                 have already given you the full refund for the first 14 days. A
@@ -344,7 +385,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 your country gives you, or if we charged you by mistake.
               </li>
               <li>
-                We may change our prices for future months. We will tell you
+                We may change our prices for future {facts.biggerPlans ? 'payments' : 'months'}. We will tell you
                 by email at least 30 days before a new price applies to your
                 plan, so you can cancel before it does.
               </li>
@@ -458,11 +499,11 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             must do so by law. Where we reasonably can, we will warn you first
             and give you a chance to put things right. If we close your account
             for a reason that is not your fault, we will refund any part of a
-            month you have paid for and cannot use.
+            month{facts.biggerPlans && ' or year'} you have paid for and cannot use.
           </li>
           <li>
             We may stop providing {name} altogether by giving you at least 30
-            days&apos; notice. If we do, we will refund any part of a month
+            days&apos; notice. If we do, we will refund any part of a month{facts.biggerPlans && ' or year'}{' '}
             you have paid for and cannot use.
           </li>
           <li>
@@ -535,7 +576,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           what your plan includes, unless the law or security means it has to
           be sooner. If you do not agree, you can cancel your plan and close
           your account. If you leave because of the change, we will refund any
-          part of a month you have paid for and do not use.
+          part of a month{facts.biggerPlans && ' or year'} you have paid for and do not use.
         </p>
       </Section>
 

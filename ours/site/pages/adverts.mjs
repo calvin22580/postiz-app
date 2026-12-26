@@ -63,7 +63,7 @@ const example = (slug, esc) => {
   return `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><h3>${esc(business)}</h3><p>${esc(copy)}</p></li>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry, trialUrl, allPlans, run }) => adverts.map((advert) => ({
+export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, run }) => adverts.map((advert) => ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
@@ -73,7 +73,7 @@ export const advertPages = (esc, { accountsPath, price, trialShort, trialExpiry,
     lede: advert.lede,
     ctas: `<a class="btn" href="#pricing">Start free trial</a>
         <a class="btn btn-ghost" href="#how">See how it works</a>`,
-    small: `Free for 14 days, then ${allPlans ? 'from ' : ''}${price} a month unless you cancel. Card needed to start.`,
+    small: `Free for ${trialDays} days, then ${allPlans ? 'from ' : ''}${price} a month unless you cancel. Card needed to start.`,
   }),
   // The advert for two accounts at once shows that. The others show posts from a month.
   panel: advert.month ? `${run(advert.month[0])}
@@ -118,14 +118,14 @@ ${advert.examples ? `
   <section id="pricing" class="band butter">
     <div class="wrap split">
       <div>
-        <h2>${allPlans ? 'From ' : ''}${price} a month, after 14 days free</h2>
+        <h2>${allPlans ? 'From ' : ''}${price} a month, after ${trialDays} days free</h2>
         <p>${allPlans ? 'Pick from four plans by how many channels you need, all priced in pounds.' : 'One price in pounds for up to 5 connected accounts.'} We’re not registered for VAT, so none is added.</p>
       </div>
       <div class="say">
         <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>
-        <p><b>For 14 days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
+        <p><b>For ${trialDays} days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
-        <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder 8 to 5 days before that payment${allPlans ? ', and an earlier one too if you pay by the year' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
+        <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
         <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
         <p class="fine">${esc(trialShort)}</p>
         <p class="fine">Disabled channels still count towards ${allPlans ? 'your plan’s limit' : 'the 5'}. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>

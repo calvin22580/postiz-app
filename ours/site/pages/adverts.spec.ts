@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
+import { TRIAL_DAYS } from '../../autumn/catalogue';
 import { START_PATH, adverts } from './adverts.mjs';
 import { site } from './site';
 
@@ -37,6 +38,22 @@ it('has a price to read before the trial button, and nothing that leads nowhere'
       const file = (link.getAttribute('href') ?? link.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(root, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }
+  }
+});
+
+it('gives the trial we sell, and the refund and reminder in the homepage’s own words', () => {
+  const notForYou = (page: Document, item: string) =>
+    [...page.querySelectorAll(`#pricing ${item}`)].map((el) => el.textContent!.replace(/\s+/g, ' ').trim()).find((text) => text.startsWith('Not for you?'))!.replace('Not for you?', '').trim();
+  const refund = notForYou(html('/'), '.stops div');
+  expect(refund).toContain('Cancel within 14 days of your first payment');
+  for (const path of paths) {
+    const page = html(path);
+    expect(notForYou(page, '.say p'), path).toBe(refund);
+    // Every other number of days on the page, and in what Google and chat previews read, is the trial's
+    const rest = (page.head.innerHTML + page.body.textContent).replace(/\s+/g, ' ').replace(refund, '');
+    const days = [...rest.matchAll(/(\d+)[- ]days?\b/g)].map(([, n]) => Number(n));
+    expect(days.length, path).toBeGreaterThan(3);
+    expect(new Set(days), path).toEqual(new Set([TRIAL_DAYS]));
   }
 });
 

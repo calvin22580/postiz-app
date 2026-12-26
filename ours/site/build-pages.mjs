@@ -9,6 +9,7 @@
 //
 //   node ours/site/build-pages.mjs                  what goes live before sign-up opens
 //   node ours/site/build-pages.mjs --sign-up open --out <a copy of public>   what goes live when it does
+//   Add --plans all for the same with the bigger plans and paying by the year.
 //
 // Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
@@ -24,8 +25,8 @@ import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
-import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, answers, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { channelPage, channelPath, examples } from './pages/channels.mjs';
+import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
@@ -51,23 +52,23 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-25',
-  '/sample-week/': '2026-12-25',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-25'])),
-  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-25'])),
-  [ACCOUNTS_PATH]: '2026-12-25',
-  [UPDATES_PATH]: '2026-12-25',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-25'])),
-  [AI_PATH]: '2026-12-25',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-25'])),
-  [HUB_PATH]: '2026-12-25',
-  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-25'])),
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
-  [ROOFERS_PATH]: '2026-12-25',
-  [ABOUT_PATH]: '2026-12-25',
-  [PRIVACY_PATH]: '2026-12-24',
-  [TERMS_PATH]: '2026-12-24',
-  [DELETION_PATH]: '2026-12-24',
+  '/': '2026-12-26',
+  '/sample-week/': '2026-12-26',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-26'])),
+  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-26'])),
+  [ACCOUNTS_PATH]: '2026-12-26',
+  [UPDATES_PATH]: '2026-12-26',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-26'])),
+  [AI_PATH]: '2026-12-26',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-26'])),
+  [HUB_PATH]: '2026-12-26',
+  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-26'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-26'])),
+  [ROOFERS_PATH]: '2026-12-26',
+  [ABOUT_PATH]: '2026-12-26',
+  [PRIVACY_PATH]: '2026-12-26',
+  [TERMS_PATH]: '2026-12-26',
+  [DELETION_PATH]: '2026-12-26',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -80,35 +81,61 @@ const APP_REVIEW_PLATFORMS =
 // OURS (2026-12-22): the one place for the price and the trial. They must match
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
-const TRIAL_SHORT =
-  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
-const TRIAL_EXPIRY =
-  `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
+// OURS (2026-12-26): the length of the trial. It must match TRIAL_DAYS in ours/autumn/catalogue.ts.
+const TRIAL_DAYS = 7;
+// OURS (2026-12-24): the plans as [name, channels, a month, a year]. They must
+// match TIERS in ours/autumn/catalogue.ts. Shown with --plans all.
+const TIERS = [
+  ['Standard', 5, '£29', '£278'],
+  ['Team', 10, '£39', '£374'],
+  ['Pro', 30, '£49', '£470'],
+  ['Ultimate', 100, '£99', '£950'],
+];
+const tiersTable = `<table class="tiers">
+          <caption>Plans and prices</caption>
+          <thead><tr><th scope="col">Plan</th><th scope="col">Connected channels</th><th scope="col">Paying monthly</th><th scope="col">Paying yearly</th></tr></thead>
+          <tbody>
+            ${TIERS.map(([name, channels, month, year]) => `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            ')}
+          </tbody>
+        </table>`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
-// OURS (2026-12-22): the site goes live in two parts. Until anyone can sign up,
+// OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
+// holds, so deploying it publishes the price and the trial. With 'invitation'
 // every page says accounts are by invitation, and the price, the trial and the
-// comparison guides stay out. At step D8 of ours/docs/go-live.md, change LIVE
-// to 'open' and build. The specs build both.
+// comparison guides stay out (ours/docs/go-live.md, step D8). The specs build both.
 const LIVE = 'open';
+// OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
+// bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
+// shows once sign-up is open.
+const LIVE_PLANS = 'all';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
+  plans: { type: 'string', default: LIVE_PLANS },
   out: { type: 'string', default: PUBLIC },
 } });
-if (options['sign-up'] !== LIVE && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
+const ALL_PLANS = options.plans === 'all';
+const FROM = ALL_PLANS ? 'from ' : '';
+const TRIAL_SHORT =
+  `${TRIAL_DAYS}-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
+const TRIAL_EXPIRY =
+  `When your trial ends, we ${ALL_PLANS ? 'automatically charge your card for the plan you chose' : `charge your card ${PRICE} automatically`}, then every month ${ALL_PLANS ? 'or year ' : ''}until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const access = OPEN ? {
   nav: 'Price',
   footer: 'Price and trial',
   button: `<a class="btn btn-butter" href="/#pricing">Free trial</a>`,
-  start: `<a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>`,
+  start: `<a class="btn btn-butter" href="${TRIAL_URL}">Start a ${TRIAL_DAYS}-day trial for £0</a>`,
   line: TRIAL_SHORT,
   more: 'See the price and free trial',
   updates: 'the current price and trial',
   closing: 'Next month’s posts, sorted today',
-  about: `Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
-  offer: `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a 14-day free trial."},`,
+  about: `Every new business can start one ${TRIAL_DAYS}-day free trial. You add a card to start and pay nothing during it. After that it’s ${FROM}${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends.`,
+  offer: ALL_PLANS
+    ? `"offers":{"@type":"AggregateOffer","lowPrice":"${TIERS[0][2].slice(1)}","highPrice":"${TIERS.at(-1)[2].slice(1)}","priceCurrency":"GBP","offerCount":${TIERS.length},"description":"From ${PRICE} a month after a ${TRIAL_DAYS}-day free trial, or pay by the year."},`
+    : `"offers":{"@type":"Offer","price":"${PRICE.slice(1)}","priceCurrency":"GBP","description":"${PRICE} a month after a ${TRIAL_DAYS}-day free trial."},`,
 } : {
   nav: 'Early access',
   footer: 'Early access',
@@ -190,7 +217,7 @@ function head({ title, description, path, type = 'article' }) {
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
 ${shareImage(path)}
-<meta name="theme-color" content="${reviewed ? '#6B3BFF' : '#FFFFFF'}">
+<meta name="theme-color" content="${reviewed ? '#6B3BFF' : '#121212'}">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${styles.map(name => `<link rel="stylesheet" href="/${name}.css">`).join('\n')}${prompt}${scripts.map(name => `\n<script defer src="/${name}.js"></script>`).join('')}`;
@@ -235,7 +262,7 @@ const reviewFooter = `<footer>
 `;
 
 const destinations = [
-  ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Guides by trade', HUB_PATH],
+  ['Try the calendar', '/#try'], ['How it works', '/#how'], ['Industries', HUB_PATH],
   ['UK calendar 2027', CALENDAR_PATH], ['Account eligibility', ACCOUNTS_PATH], [access.footer, '/#pricing'],
 ];
 // Keep the reviewed legal frame intact, including its original menu labels.
@@ -303,7 +330,7 @@ const siteHeader = ({ home = '/', example = '', skip = ['main', 'Skip to content
     <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
       <a href="${home}#how">How it works</a>
-      <a href="${HUB_PATH}">Guides</a>
+      <a href="${HUB_PATH}">Industries</a>
       <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
     </nav>
@@ -315,7 +342,7 @@ const siteHeader = ({ home = '/', example = '', skip = ['main', 'Skip to content
     <nav popover id="menu" aria-label="Explore">
       <a href="${home}#how">How it works</a>
       <a href="${home}${example && `?example=${example}`}#try">Try the calendar</a>
-      <a href="${HUB_PATH}">Guides</a>
+      <a href="${HUB_PATH}">Industries</a>
       <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
@@ -348,7 +375,11 @@ const siteClosing = (slug, drawn = true) => `<section class="closing">
     </div>
   </section>`;
 
-const renderFooter = (legalFrame = false) => `<footer>
+const stroke = (paths, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
+
+const renderFooter = (legalFrame = false) => `${legalFrame ? '' : `<aside aria-label="Support"><a class="support" href="mailto:${COMPANY.email}">${BUBBLE}<span>Email support</span></a></aside>
+`}<footer>
   <div class="wrap">
     <div class="foot">
       <div>
@@ -492,9 +523,7 @@ const showcaseCards = () => {
     </div>`;
 };
 
-const stroke = (paths, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const HEART = stroke('<path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.5a4.2 4.2 0 0 1 8 1.7C20 15 12 20 12 20z"/>');
-const BUBBLE = stroke('<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/>');
 const SEND = stroke('<path d="M20.5 4L3.5 10l7 3.5L14 20.5z"/><path d="M20.5 4l-10 9.5"/>');
 const THUMB = stroke('<path d="M7 11l4-7c1.7 0 2.5 1.2 2.2 3L12.7 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.8 20H7zM7 11H4v9h3"/>');
 
@@ -509,6 +538,22 @@ const showcasePreviews = () => {
             <div class="mock tall"><p class="by">${name}</p>${picture(post)}<p class="acts">${HEART}${BUBBLE}${SEND}</p><p class="copy">${esc(post.copy)}</p></div></figure>
         </div>`;
 };
+
+// The homepage's big cards: a line of work, with one of its example posts.
+const SHOWN = [
+  ['restaurants-and-cafes', 0], ['law-firms', 2], ['tradespeople', 2],
+  ['hair-and-beauty-salons', 0], ['estate-agents', 2], ['dental-practices', 0],
+  ['independent-shops', 0], ['accountants', 2], ['gyms-and-studios', 1],
+];
+const industryCards = () => SHOWN.map(([slug, chosen]) => {
+  const { business, word, posts } = businesses.find((b) => b.slug === slug);
+  const { photo, copy, channel } = posts[chosen];
+  return `<li><a href="${HUB_PATH}${slug}/"><h3>For ${esc(word)}</h3>
+          <div aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/large/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></a></li>`;
+}).join('\n        ');
+const everyIndustry = () => [...trades, { slug: 'roofers', name: 'Roofers' }]
+  .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'))
+  .map(({ slug, name }) => `<li><a href="${HUB_PATH}${slug}/">${esc(name)}</a></li>`).join('') + `<li class="all"><a href="${HUB_PATH}">See all ${trades.length + 1} industries</a></li>`;
 
 // The rest of "How it works" is drawn from the café's month too.
 const connectRows = () => available.slice(0, 6).map(({ icon }, i) =>
@@ -1052,18 +1097,22 @@ function write(rel, content) {
 }
 
 function template(file, path) {
-  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only.
-  const [keep, drop] = OPEN ? ['open', 'invitation'] : ['invitation', 'open'];
-  return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+  // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
-    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '')
+    .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
+  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replace('<!-- tiers -->', tiersTable)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
+    .replaceAll('<!-- trial days -->', TRIAL_DAYS)
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
     .replaceAll('<!-- trial expiry -->', TRIAL_EXPIRY)
     .replace('<!-- logo -->', () => LOGO('#121212'))
@@ -1076,10 +1125,10 @@ function template(file, path) {
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
-    .replace('<!-- trades -->', () => [...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug, business, guide, posts }) => {
-      const { photo, copy, channel } = posts[2];
-      return `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a><div class="peek" aria-hidden="true"><img src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt=""><div><p class="by">${initial(business)}<b>${esc(business)}</b><img src="/platforms/large/${channel}.png" width="22" height="22" loading="lazy" alt=""></p><p>${esc(copy)}</p></div></div></li>`;
-    }), `<li class="all"><a href="${HUB_PATH}">All ${trades.length + 1} guides</a></li>`].join('\n        '))
+    .replace('<!-- face -->', () => `<img id="face" src="${showcasePosts[0].posts[0].photo}" width="840" height="600" alt="">`)
+    .replace('<!-- industries -->', industryCards)
+    .replace('<!-- every industry -->', everyIndustry)
+    .replace('<!-- guides -->', trades.length + 1)
     .replace('<!-- closing -->', () => siteClosing())
     .replace('<!-- footer -->', () => footer);
 }
@@ -1096,14 +1145,14 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN };
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());

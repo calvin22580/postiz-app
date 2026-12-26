@@ -8,11 +8,14 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** white pages, big quiet headings in Instrument Sans, and one strong
-  colour. A purple panel carries the product: the calendar on the
-  homepage, a post on each guide. Pale purple bands and thin rules separate the
-  rest, yellow marks the promises, the chosen tab and the last button, and every
-  page ends on purple and a black footer. Show the product or a real photo, never
+- **Design:** every page opens on near-black, with a big heading in Instrument
+  Sans, one part of it in yellow, and a yellow button. A purple panel beside it
+  carries the product: the calendar on the homepage, a post on each guide. The
+  homepage stays dark all the way down. The other pages turn white below, because
+  people read them. Pale purple bands and thin rules separate the rest, and every
+  page with a header ends on purple and a black footer, with the support button in
+  the corner. The not-found page links to support instead.
+  Show the product or a real photo, never
   a cartoon or flat-colour drawing. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
@@ -29,16 +32,23 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so
   the page doesn't jump.
-- **Two parts.** The site can go live before anyone can sign up. `public/` holds
-  that first part: every page says accounts are by invitation, and the price, the
-  trial and the three comparison guides are left out. The second part goes live
-  at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
-  in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
+- **Two parts.** `public/` holds the second part: sign-up is open, so its pages
+  show the price and the trial. Deploy it only while anyone can sign up (step D8
+  of `ours/docs/go-live.md`). In the first part every page says accounts are by
+  invitation, and the price, the trial and the comparison guides are left
+  out. To go back to it, change `LIVE` in `build-pages.mjs` to `invitation`,
+  build and commit. To look at it first, copy
   `ours/site/public` to a folder of its own and run
-  `node ours/site/build-pages.mjs --sign-up open --out <that folder>`. The words of each part sit in `access` in
+  `node ours/site/build-pages.mjs --sign-up invitation --out <that folder>`. The words of each part sit in `access` in
   `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
   comments in `home.html` and `sample-week.html`. The specs build and check both
   (`pages/site.ts`, `pages/access.spec.ts`).
+- **The bigger plans (second part, on from 26/12/2026).** `LIVE_PLANS` in `build-pages.mjs`
+  is `one` while Standard by the month is all we sell, and `all` while Team,
+  Pro, Ultimate and paying by the year are on sale (`ours/docs/autumn-billing.md`,
+  "Putting them on sale"). To look first, add `--plans all` to the command above.
+  The plans live once, in `TIERS`; the words that differ sit between
+  `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -49,7 +59,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   to cancel in the same section (a test checks). Other "free trial" links,
   the header's included, go to `#pricing`, which says it all. Keep the `#pricing`
   link for visitors with bookmarks.
-  Disabled channels count towards the five. New accounts can connect only the
+  Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
   Remove "a few trial places at a time" from the homepage and
   `pages/adverts.mjs` once places aren't limited.
@@ -89,7 +99,15 @@ without a button here opens its own month, with no business picked. A wide scree
 shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
-"Stay in front of customers all month".
+"Stay in front of customers all month". The picture beside the business in the
+headline is from its first post.
+
+The homepage is dark, while the app, the example posts and the coloured cards
+on it stay light: `home.css` sets the two sets of colours at its top. Its
+industries section shows nine lines of work as big cards (`SHOWN` in
+`build-pages.mjs`, each with one of its example posts), then links every guide.
+The trial's length is `TRIAL_DAYS` in `build-pages.mjs`, and a test keeps it the
+same as the app's.
 
 A business without a
 guide carries its own name, times and ideas there, and links to the list of
@@ -102,7 +120,7 @@ The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
 "Write 20 posts. Show up 100 times." is a sum of posts over four weeks, worked
-out by `public/reach.js`. Its accounts stop at what Standard allows. It counts
+out by `public/reach.js`. Without the bigger plans, its accounts stop at what Standard allows. It counts
 posts, never views or sales, and the research under it names whose it is.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default
@@ -188,8 +206,8 @@ and a page it had never judged before passed for other developers when the
 site's front page kept failing. Keep it true to the privacy policy's "Google
 user data" block.
 
-The name "Kanosena" must stay in the main heading of both the homepage and
-this page, and in the `application-name` tag: Google compares the consent
+The name "Kanosena" must stay in the main heading of both the homepage (where
+only screen readers and search engines get it, under the logo) and this page, and in the `application-name` tag: Google compares the consent
 screen's app name with the page. While Google's OAuth branding human review
 (submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
 so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X. The connected accounts page explains how to check availability in a workspace.

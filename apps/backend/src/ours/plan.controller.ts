@@ -7,7 +7,7 @@ import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { ChangePlanDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
+import { ChangePlanDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 
@@ -48,7 +48,7 @@ export class PlanController {
   startSubscription(@GetOrgFromRequest() org: Organization, @Body() body: StartSubscriptionDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.start(orgId, canManagePlan(org), body.paysWith, body.trial, body.country, body.dates);
+    return this._subscription.start(orgId, canManagePlan(org), body.paysWith, body.trial, body.country, body.dates, body.plan);
   }
 
   @Post('/subscription/cancel')
@@ -56,6 +56,29 @@ export class PlanController {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
     return this._subscription.cancel(orgId, canManagePlan(org));
+  }
+
+  // OURS (2026-12-24): moving to another plan: what it costs, doing it, and
+  // taking it back while it waits
+  @Post('/subscription/move/quote')
+  quoteMove(@GetOrgFromRequest() org: Organization, @Body() body: QuoteMoveDto) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.quoteMove(orgId, canManagePlan(org), body.plan);
+  }
+
+  @Post('/subscription/move')
+  moveSubscription(@GetOrgFromRequest() org: Organization, @Body() body: MovePlanDto) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.move(orgId, canManagePlan(org), body.plan, body.paysWith, { today: body.today, on: body.on });
+  }
+
+  @Post('/subscription/stay')
+  staySubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.stay(orgId, canManagePlan(org));
   }
 
   // OURS (2026-12-23): within 14 days of the first payment

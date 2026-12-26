@@ -17,11 +17,8 @@ export class AutumnUnavailable extends HttpException {
 export const AUTUMN_PROVIDER = 'autumn';
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
-// OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)
-export const STANDARD_TRIAL_DAYS = 14;
-// ours/autumn/catalogue.ts STANDARD_MONTHLY, in minor units: the same amount
-// in each currency we sell in (catalogue.spec.ts checks they match).
-export const STANDARD_MONTHLY_MINOR = 2900;
+// OURS (2026-12-21): the free trial, in days (catalogue TRIAL_DAYS)
+export const STANDARD_TRIAL_DAYS = 7;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
@@ -79,6 +76,7 @@ export type AutumnCustomer = z.output<typeof customer>;
 const card = z.object({ brand: z.string(), last4: z.string().regex(/^\d{4}$/) });
 const paymentMethod = z.object({ type: z.string(), is_default: z.boolean(), card: card.nullish() });
 const invoice = z.object({
+  id: z.string().nullish(),
   stripe_id: z.string(),
   plan_ids: z.array(z.string()),
   status: z.string(),
@@ -110,6 +108,25 @@ const started = (customerId: string) => z.object({
   required_action: z.object({ code: z.string() }).nullish(),
 });
 
+// OURS (2026-12-24): what a move to another plan would cost today, in major
+// units, as Autumn quotes it, and the payment after that.
+const quoted = (customerId: string) => z.object({
+  customer_id: z.literal(customerId), currency: z.string().regex(/^[a-z]{3}$/i), total: z.number().finite(),
+  next_cycle: z.object({ starts_at: z.number().int(), total: z.number().finite() }).nullish(),
+});
+type MoveWhen = 'now' | 'year' | 'later';
+// now: the rest of the period is paid for at the new price today, less what
+// was paid for it at the old one, and the period stays as it is. year: a
+// year starts and is paid for today, less the rest of the month they had paid
+// for. later: the new plan starts, and is paid for, when the period ends.
+// free_trial null: a move never starts another free trial.
+const moving = (customerId: string, planId: string, when: MoveWhen): object => ({
+  customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', free_trial: null,
+  ...(when === 'later'
+    ? { plan_schedule: 'end_of_cycle' }
+    : { plan_schedule: 'immediate', proration_behavior: 'prorate_immediately', ...(when === 'year' && { billing_cycle_anchor: 'now' }) }),
+});
+
 const accepted = z.object({}).passthrough();
 const succeeded = z.object({ success: z.literal(true) });
 
@@ -134,13 +151,17 @@ const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 // Autumn's error codes are short words ("rate_limit_exceeded").
 const refusal = z.object({ code: z.string().regex(/^[a-z0-9_]{1,60}$/) });
 
-async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
+const ANSWER_TIMEOUT = 8000;
+// OURS (2026-12-24): one that may charge a card, which takes about 7 seconds:
+// giving up sooner would leave someone who has paid unsure of it
+const CHARGE_TIMEOUT = 25_000;
+async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false, timeout = ANSWER_TIMEOUT) {
   let reason = 'no usable key';
   try {
     const { key, env } = autumnKey();
     reason = 'no answer';
     const response = await fetch(API + method, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeout),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': VERSION },
       body: JSON.stringify(body),
     });
@@ -197,7 +218,7 @@ export const autumn = {
       // It also converts the price for customers abroad (29 GBP became 36.01
       // EUR with a 4% fee, 21/12/2026): charge what the plan screen shows.
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, started(customerId));
+    }, started(customerId), false, CHARGE_TIMEOUT);
   },
 
   // OURS (2026-12-22): Stripe's page for starting the free trial: it takes a
@@ -212,7 +233,25 @@ export const autumn = {
         duration_length: STANDARD_TRIAL_DAYS, duration_type: 'day', card_required: true, on_end: 'bill',
       } },
       checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
-    }, started(customerId));
+    }, started(customerId), false, CHARGE_TIMEOUT);
+  },
+
+  // OURS (2026-12-24): moving to another plan. Changes nothing.
+  quoteMove(customerId: string, planId: string, when: MoveWhen) {
+    return call('billing.preview_attach', moving(customerId, planId, when), quoted(customerId));
+  },
+
+  move(customerId: string, planId: string, when: MoveWhen, successUrl: string) {
+    return call('billing.attach', {
+      ...moving(customerId, planId, when), success_url: successUrl,
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
+    }, started(customerId), false, CHARGE_TIMEOUT);
+  },
+
+  // OURS (2026-12-24): an invoice that can no longer be paid. Refused by Stripe
+  // once it has been.
+  async voidInvoice(invoiceId: string) {
+    await call('invoices.void', { invoice_id: invoiceId }, z.object({ invoice: z.object({ id: z.literal(invoiceId), status: z.literal('void') }) }));
   },
 
   // Stripe's billing page: cards, invoices, cancelling.
@@ -224,10 +263,19 @@ export const autumn = {
   },
 
   // Cancels at the end of the period already paid for (or the trial), or
-  // takes that back. Never cancels at once.
+  // takes that back. Never cancels at once. "uncancel" also takes back a move
+  // that hasn't happened yet.
   async cancel(customerId: string, planId: string, action: 'cancel_end_of_cycle' | 'uncancel') {
     await call('billing.update', { customer_id: customerId, plan_id: planId, cancel_action: action },
       z.object({ customer_id: z.literal(customerId) }));
+  },
+
+  // OURS (2026-12-24): stops the plan at the end of its period whatever is
+  // booked for then. A booked move goes first, or the new plan would start.
+  async stop(customerId: string, plan: { planId: string | null; nextPlanId: string | null }) {
+    const planId = plan.planId ?? STANDARD_PLAN_ID;
+    if (plan.nextPlanId) await autumn.cancel(customerId, planId, 'uncancel');
+    await autumn.cancel(customerId, planId, 'cancel_end_of_cycle');
   },
 
   // Carries over the free trial of a workspace from before the move, with the
