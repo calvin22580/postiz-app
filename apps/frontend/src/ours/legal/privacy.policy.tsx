@@ -134,6 +134,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>Messages to us:</strong> what you send when you contact
             support.
+            {facts.liveChat && (
+              <>
+                {' '}If you open our live chat, that includes the contact
+                details you give there and technical details such as your IP
+                address, rough location and browser.
+              </>
+            )}
           </li>
           {facts.firstWeek && (
             <>
@@ -1022,6 +1029,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   ],
                 ]
               : []),
+            ...(facts.liveChat
+              ? [
+                  [
+                    'Crisp IM SAS',
+                    'Runs our live chat, only if you open it. It holds your messages, the contact details you give there, and technical details such as your IP address, rough location and browser',
+                    'European Union (Netherlands and Germany, with backups in Ireland)',
+                  ],
+                ]
+              : []),
           ]}
         />
         <p>We also share personal data:</p>
@@ -1244,6 +1260,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
             ],
+            ...(facts.liveChat
+              ? [
+                  [
+                    'Names starting crisp-client (cookies)',
+                    'Set by Crisp only if you open our live chat, so that it can keep your chat going when you come back',
+                    'Up to 6 months after you last open the chat',
+                  ],
+                ]
+              : []),
           ]}
         />
       </Section>

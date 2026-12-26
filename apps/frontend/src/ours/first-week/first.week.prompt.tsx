@@ -13,7 +13,7 @@ export const focusRing =
   'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
 
 // One question, a few answers to tap and room for a line of text. Skipping it
-// is an answer too: it never comes back.
+// is an answer too: it never comes back. It sits above the Help button.
 const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ question }) => {
   const { answer } = useFirstWeekActions();
   const toaster = useToaster();
@@ -31,14 +31,14 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
     }
     if (!skip) toaster.show('Thank you. That helps us make it better.', 'success');
     // the button that was pressed is gone with the question
-    document.getElementById('first-week-help')?.focus({ preventScroll: true });
+    document.getElementById('ours-support-button')?.focus({ preventScroll: true });
   };
 
   return (
     <section
       aria-labelledby="first-week-question"
       data-testid="first-week-question"
-      className="fixed bottom-[20px] end-[20px] z-[100] flex max-h-[calc(100dvh-40px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[12px] mobile:end-[12px]"
+      className="fixed bottom-[76px] end-[20px] z-[100] flex max-h-[calc(100dvh-96px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[68px] mobile:end-[12px]"
     >
       <div className="flex items-start justify-between gap-[12px]">
         <h2 id="first-week-question" className="text-[17px] font-[600] leading-[1.35]">{question.title}</h2>
@@ -98,13 +98,6 @@ export const FirstWeekPrompt: FC = () => {
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      <a
-        id="first-week-help" href="/help.html" target="_blank" rel="noopener"
-        className={clsx('me-[16px] rounded-[4px] hover:text-newTextColor hover:underline', focusRing)}
-      >
-        Help
-        <span className="sr-only"> (opens in a new tab)</span>
-      </a>
       {/* not over the plan screen, where they may be deciding */}
       {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
     </>

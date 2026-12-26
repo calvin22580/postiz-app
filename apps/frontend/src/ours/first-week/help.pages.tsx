@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import { Email, LegalPage, List, Section, Steps } from '@gitroom/frontend/ours/legal/legal.page';
+import { support } from '@gitroom/frontend/ours/support/support';
 import { CHANNEL_NEEDS } from '@gitroom/frontend/ours/first-week/first.week.content';
 import { firstWeekFrom } from '@gitroom/nestjs-libraries/ours/first-week/first.week.config';
 
@@ -195,6 +196,8 @@ const Contact: FC = () => (
       Email <Email address={legalFacts().contactEmail} /> and say what you were trying to do and what you saw. Please don’t send
       passwords.
     </p>
+    {support.chat && <p>If you’re signed in, you can also press Help in the corner of the screen and chat with us.</p>}
+    <p>{support.reply}</p>
   </Section>
 );
 
