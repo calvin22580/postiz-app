@@ -34,6 +34,13 @@ export async function takePlace(db: CounterStore, place: Place, monthly: number)
   return count === 1;
 }
 
+export async function monthIsFull(db: CounterStore, place: Place, monthly: number) {
+  const row = await db.oursUsageCounter.findUnique({
+    where: { organizationId_period_metric: place }, select: { used: true },
+  });
+  return (row?.used ?? 0) >= monthly;
+}
+
 export const returnPlace = (db: CounterStore, place: Place) => db.oursUsageCounter.updateMany({
   where: { ...place, used: { gt: 0 } }, data: { used: { decrement: 1 } },
 });

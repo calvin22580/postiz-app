@@ -63,7 +63,11 @@ export class ChargedPostsService {
   }
 
   private async checkMonths(orgId: string, identifier: string, monthly: number, posts: Wanted[]) {
-    const waiting = await this._repository.waiting(orgId, identifier);
+    const rows = await this._repository.waiting(orgId, identifier);
+    // A failed post leaves its replies in the queue, and they won't go out.
+    const thread = (row: { group: string; integrationId: string }) => `${row.group} ${row.integrationId}`;
+    const roots = new Set(rows.filter((row) => !row.parentPostId).map(thread));
+    const waiting = rows.filter((row) => roots.has(thread(row)));
     // the replies of a stored post are in its group, on its channel
     const replaced = new Map(posts.map((post) => {
       const root = post.id && waiting.find((row) => row.id === post.id);
@@ -75,14 +79,16 @@ export class ChargedPostsService {
     // as it goes out.
     const months = new Set(posts.map(({ date }) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date)));
     for (const month of months) {
-      const queued = others.reduce((sum, row) => sum + times({
+      const count = (stored: typeof waiting) => stored.reduce((sum, row) => sum + times({
         date: row.publishDate, every: row.intervalInDays, again: row.state === 'PUBLISHED',
       }, month), 0);
       // a drag names the post without its replies
       const asked = posts.reduce((sum, post) =>
         sum + times(post, month) * Math.max(post.texts.length, replaced.get(post)!.length), 0);
+      // a change that asks for no more than it already had is always fine
+      if (asked <= count([...replaced.values()].flat())) continue;
       const sent = await this._repository.sent(chargedPlace(orgId, identifier, month));
-      if (sent + queued + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
+      if (sent + count(others) + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
     }
   }
 

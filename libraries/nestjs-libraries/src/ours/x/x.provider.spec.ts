@@ -23,7 +23,7 @@ const FULL = 'You’ve used your 100 X posts for January. Choose a date in Febru
 
 let db: ReturnType<typeof sendStore>;
 const post = (id: string, extra = {}) => ({
-  id, organizationId: 'org', parentPostId: null as string | null, deletedAt: null as Date | null, state: 'QUEUE', group: id,
+  id, content: '<p>Fresh bread today</p>', organizationId: 'org', parentPostId: null as string | null, deletedAt: null as Date | null, state: 'QUEUE', group: id,
   publishDate: new Date('2027-01-15T09:59:00Z'), intervalInDays: null as number | null, updatedAt: new Date(0), ...extra,
 });
 const used = () => db.counters.find((row) => row.organizationId === 'org' && row.metric === 'xPosts' && row.period === '2027-01')?.used;
@@ -58,6 +58,8 @@ it("replaces upstream's X, without its reposts from other accounts", () => {
   expect(list[0]).toBeInstanceOf(OursXProvider);
   expect(new IntegrationManager().getInternalPlugs('x').internalPlugs).toEqual([]);
   expect(Reflect.getMetadata('custom:internal_plug', XProvider.prototype)).toHaveLength(1);
+  expect(Reflect.getMetadata('custom:plug', OursXProvider.prototype)).toEqual([]);
+  expect(Reflect.getMetadata('custom:rules:description', OursXProvider)).toContain('100 X posts a month');
 });
 
 it('keeps upstream’s rule for which request publishes', () => {
@@ -66,7 +68,7 @@ it('keeps upstream’s rule for which request publishes', () => {
 });
 
 it.each([
-  ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true],
+  ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true],
   ['Email hello@shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
   expect(provider.sending.refuses!(text)).toBe(link ? X_LINK_MESSAGE : undefined);
@@ -100,6 +102,29 @@ describe('as it goes out', () => {
     expect(web).not.toHaveBeenCalled();
     expect(used()).toBe(100);
     expect(db.sends[0].state).toBe('PREPARING');
+  });
+
+  it('looks at both rules before any picture is uploaded', async () => {
+    const prepare = (content: string) => {
+      start('b');
+      const row = { ...db.posts.find(({ id }) => id === 'b'), id: 'b', group: 'b' };
+      db.posts.find(({ id }) => id === 'b')!.content = content;
+      return failure(sendOnce(db as any, provider, 'org', 'prepare', row, async () => { await web('upload'); return []; }));
+    };
+    expect(await prepare('<p>Order at kanosena.com</p>')).toBe(X_LINK_MESSAGE);
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 100 });
+    expect(await prepare('<p>Fresh bread</p>')).toBe(FULL);
+    expect(web).not.toHaveBeenCalled();
+    db.counters[0].used = 99;
+    expect(await prepare('<p>Fresh bread</p>')).toBe('sent');
+    expect(web).toHaveBeenCalledTimes(1);
+    expect(used()).toBe(99);
+  });
+
+  it('stops an article that was scheduled before', async () => {
+    const article = [{ id: 'a', message: 'Long', settings: { post_type: 'article' }, media: [] }] as any;
+    expect(await failure(provider.postPending('account', 'oauth2:token', article, integration))).toBe(X_ARTICLE_MESSAGE);
+    expect(web).not.toHaveBeenCalled();
   });
 
   it('gives the last place to one of two sent at once', async () => {

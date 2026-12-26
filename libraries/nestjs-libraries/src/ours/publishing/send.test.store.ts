@@ -3,7 +3,7 @@ type Row = Record<string, any>;
 
 const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).every(([key, wanted]) => {
   if (key === 'OR') return wanted.some((one: Row) => matches(row, one));
-  if (key === 'workflowId_postId') return matches(row, wanted);
+  if (key === 'workflowId_postId' || key === 'organizationId_period_metric') return matches(row, wanted);
   if (wanted === undefined) return true;
   const value = row[key] ?? null;
   if (wanted === null || typeof wanted !== 'object') return value === wanted;
@@ -32,6 +32,7 @@ export function sendStore(posts: Row[]) {
     },
     errors: { create: async ({ data }: Row) => { store.failures.push(data); return data; } },
     oursUsageCounter: {
+      findUnique: async ({ where }: Row) => store.counters.find(row => matches(row, where)) ?? null,
       createMany: async ({ data: [one] }: Row) => {
         if (store.counters.some(row => matches(row, one))) return { count: 0 };
         store.counters.push({ ...one, used: 0 });

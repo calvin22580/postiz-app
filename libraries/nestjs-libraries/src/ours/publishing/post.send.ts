@@ -11,10 +11,11 @@
 // UNCONFIRMED it may be live. Only the owner's next save clears it.
 import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
-import { chargedPlace, monthFull, returnPlace, takePlace, type Place } from './charged.posts';
+import { chargedPlace, monthFull, monthIsFull, returnPlace, takePlace, type Place } from './charged.posts';
 import { LostAnswer, neverSent, NotAllowed, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
@@ -117,6 +118,23 @@ export class PostSend {
       throw new LostAnswer(this.identifier);
     }
     throw new PlatformBusy(this.identifier);
+  }
+
+  // A post that can't go out isn't worth uploading its pictures or video for.
+  // Both rules hold again at the request that publishes: `charge`, sendingFetch.
+  async allowed() {
+    const { monthly, refuses } = this.provider.sending ?? {};
+    const { organizationId, postId } = this.subject;
+    if (refuses) {
+      const row = await this.db.post.findFirst({ where: { organizationId, id: postId }, select: { content: true } });
+      const reason = refuses(stripHtmlValidation('normal', row?.content || '', true));
+      if (reason) throw new NotAllowed(this.identifier, reason);
+    }
+    if (!monthly) return;
+    const place = chargedPlace(organizationId, this.identifier);
+    if (await monthIsFull(this.db, place, monthly)) {
+      throw new NotAllowed(this.identifier, monthFull(this.identifier, monthly, place.period));
+    }
   }
 
   async dispatch() {
@@ -296,6 +314,7 @@ export async function sendOnce<T extends Outcome>(
       const result = noted(identifier, { status: post ? 'success' : 'completed', ...published });
       return (post ? [{ id: post.id, ...result }] : result) as T;
     }
+    if (step !== 'finish') await send.allowed();
     (context as any)[SEND] = send;
     const result = await run();
     await send.settle(result);

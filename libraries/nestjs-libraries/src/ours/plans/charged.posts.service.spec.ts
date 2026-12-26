@@ -23,7 +23,7 @@ const service = new ChargedPostsService(
   } as any
 );
 const row = (id: string, date: string, extra: Row = {}) => ({
-  id, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), intervalInDays: null as number | null, ...extra,
+  id, parentPostId: null as string | null, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), intervalInDays: null as number | null, ...extra,
 });
 const rows = (count: number, date: string) => Array.from({ length: count }, (_, i) => row(`${date}-${i}`, date));
 const post = (date: string, extra: Partial<Wanted> = {}): Wanted => ({ integrationId: 'x-1', date, texts: ['Hello'], ...extra });
@@ -69,15 +69,29 @@ describe('the month', () => {
   it('doesn’t count a stored post twice when it is edited or moved', async () => {
     waiting = [
       ...rows(3, '2027-01-20T09:00:00Z'), row('mine', '2027-01-20T09:00:00Z'),
-      row('reply', '2027-01-20T09:00:00Z', { group: 'mine' }),
+      row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' }),
     ];
     expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'A reply'] }))).toBe('fine');
     expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
   });
 
+  it('leaves out the replies of a thread that failed, also when it is tried again', async () => {
+    waiting = Array.from({ length: 5 }, (_, i) => row(`reply-${i}`, '2027-01-10T09:00:00Z', { group: 'failed', parentPostId: 'failed' }));
+    expect(await check(post('2027-01-20T09:00:00'))).toBe('fine');
+    expect(await check(post('2027-01-20T09:00:00', { id: 'failed', texts: ['Hello', '1', '2', '3', '4'] }))).toBe('fine');
+  });
+
+  it('lets a post be changed or shortened when the month is already over', async () => {
+    sent['2027-01'] = 5;
+    waiting = [row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' })];
+    expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'A reply'] }))).toBe('fine');
+    expect(await check(post('2027-01-20T09:00:00', { id: 'mine' }))).toBe('fine');
+    expect(await check(post('2027-01-20T09:00:00', { id: 'mine', texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
+  });
+
   it('moves the replies along with a dragged post', async () => {
     waiting = [
-      row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine' }),
+      row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' }),
       ...rows(4, '2027-02-10T09:00:00Z'),
     ];
     expect(await check(post('2027-02-20T09:00:00', { id: 'mine' }))).toBe(full('February', 'March'));

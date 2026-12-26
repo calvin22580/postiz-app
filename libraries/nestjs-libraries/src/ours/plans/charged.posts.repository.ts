@@ -28,7 +28,7 @@ export class ChargedPostsRepository {
         organizationId, deletedAt: null, integration: { providerIdentifier },
         OR: [{ state: 'QUEUE' }, { state: 'PUBLISHED', intervalInDays: { gt: 0 } }],
       },
-      select: { id: true, group: true, integrationId: true, state: true, publishDate: true, intervalInDays: true },
+      select: { id: true, parentPostId: true, group: true, integrationId: true, state: true, publishDate: true, intervalInDays: true },
     });
   }
 }
