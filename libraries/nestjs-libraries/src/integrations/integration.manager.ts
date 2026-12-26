@@ -48,9 +48,10 @@ import { OursDiscordProvider } from '@gitroom/nestjs-libraries/ours/discord/disc
 import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/wordpress.provider'; // OURS (2026-12-21): WordPress connect form asks for an application password
 import { OursDevToProvider } from '@gitroom/nestjs-libraries/ours/devto/dev.to.provider'; // OURS (2026-12-21): DEV connect form says where to get the key
 import { OursListmonkProvider } from '@gitroom/nestjs-libraries/ours/listmonk/listmonk.provider'; // OURS (2026-12-21): Listmonk connects with a limited API user
+import { OursXProvider } from '@gitroom/nestjs-libraries/ours/x/x.provider'; // OURS (2026-12-26): X with a monthly number of posts and no links
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
-  new XProvider(),
+  new OursXProvider(), // OURS (2026-12-26): was new XProvider(); X charges us for each post, so a workspace has a number a month and none with a link
   new LinkedinProvider(),
   new OursLinkedinPageProvider(), // OURS (2026-11-19): was new LinkedinPageProvider(); our app has only the Community Management API, so no openid/profile scopes
   new RedditProvider(),

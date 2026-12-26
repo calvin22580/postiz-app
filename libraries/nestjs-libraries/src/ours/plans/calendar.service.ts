@@ -15,6 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
+import { ChargedPostsService } from './charged.posts.service';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -58,7 +59,8 @@ export class CalendarService {
   constructor(
     private _posts: PostsService,
     private _calendar: CalendarRepository,
-    private _plans: PlanService
+    private _plans: PlanService,
+    private _charged?: ChargedPostsService
   ) {}
 
   async getPostsByGroup(orgId: string, group: string, session: CalendarSession) {
@@ -100,6 +102,13 @@ export class CalendarService {
     const pending = new Map<Post, UsageTicket>();
     // After the retry and stale-edit checks, before any reservation or write.
     assertFailedRetryChosen(body, existing);
+    await this._charged?.check(orgId, body.posts.filter((post) => {
+      const root = existing.get(rootId(post));
+      return body.type !== 'draft' && !(body.type === 'update' && root && root.state !== 'QUEUE');
+    }).map((post) => ({
+      integrationId: post.integration.id, id: rootId(post), texts: post.value.map((part) => part.content),
+      date: body.type === 'now' ? new Date() : post.date || body.date, every: body.inter ? +body.inter : null,
+    })));
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
@@ -174,6 +183,11 @@ export class CalendarService {
       // sends nothing and still moves. Upstream's getPostById includes the channel.
       if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
         assertChannelAvailable((post as { integration?: Parameters<typeof assertChannelAvailable>[0] }).integration);
+      }
+      if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
+        await this._charged?.check(orgId, [{
+          integrationId: post.integrationId, id: post.id, texts: [post.content], date, every: post.intervalInDays,
+        }]);
       }
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.

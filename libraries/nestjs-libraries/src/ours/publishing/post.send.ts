@@ -14,10 +14,11 @@ import { ApplicationFailure, Context } from '@temporalio/activity';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
-import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
+import { chargedPlace, monthFull, returnPlace, takePlace, type Place } from './charged.posts';
+import { LostAnswer, neverSent, NotAllowed, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
-export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
+export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post' | 'oursUsageCounter'>;
 
 // Asked, and not settled yet.
 const OPEN: OursPostSendState[] = ['SENDING', 'PROCESSING', 'PARTLY'];
@@ -62,6 +63,8 @@ export class PostSend {
   // finalizePost carries on from what its own run left behind
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
+  // taken from the month's posts on a platform that charges us
+  private place?: Place;
 
   private identifier: string;
 
@@ -135,7 +138,7 @@ export class PostSend {
       for (let tries = 0; tries < 3; tries++) {
         const row = await this.stillWanted();
         if (!row) break;
-        if (await this.pin(row)) return;
+        if (await this.pin(row)) return await this.charge();
       }
     } catch (err) {
       // the platform wasn't asked, so this may be tried again
@@ -144,6 +147,16 @@ export class PostSend {
     }
     await this.release();
     throw new PostWithdrawn(this.identifier);
+  }
+
+  private async charge() {
+    const monthly = this.provider.sending?.monthly;
+    if (!monthly) return;
+    const place = chargedPlace(this.subject.organizationId, this.identifier);
+    if (!await takePlace(this.db, place, monthly)) {
+      throw new NotAllowed(this.identifier, monthFull(this.identifier, monthly, place.period));
+    }
+    this.place = place;
   }
 
   // A change that began before the claim can't see it. It writes this row in a
@@ -180,6 +193,8 @@ export class PostSend {
       where: { ...this.key, runId: this.subject.runId }, data: { state: this.from },
     });
     this.claimed = false;
+    if (this.place) await returnPlace(this.db, this.place);
+    this.place = undefined;
   }
 
   // The post is out (or stopped) whatever the database says, so a failed write

@@ -39,6 +39,8 @@ import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.i
 import { UnfinishedChannelController } from '@gitroom/backend/ours/unfinished.channel.controller';
 import { UnfinishedChannelService } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.service';
 import { UnfinishedChannelRepository } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.repository';
+import { ChargedPostsRepository } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.repository';
+import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -149,6 +151,8 @@ const publicController = [
     // with UsersService for account closure
     CalendarService,
     CalendarRepository,
+    ChargedPostsService,
+    ChargedPostsRepository,
     PerformanceService,
     PerformanceRepository,
     ErasureService,

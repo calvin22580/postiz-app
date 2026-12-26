@@ -37,13 +37,26 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 |---|---|---|
 | Post: Create | Each post or reply we publish | US$0.015 (about 1p) |
 | Post: Create (with URL) | Each post or reply with a link in it | US$0.20 (about 15p) |
-| User: Read | When an owner connects, and each @mention lookup while writing | US$0.010 (about 1p) |
+| User: Read | When an owner connects, and each @mention lookup while writing (off since 26/12/2026, see below) | US$0.010 (about 1p) |
 | Media Metadata | Pictures and video we upload with a post | US$0.005 per request, if X counts uploads under it (the page lists no upload price) |
 
 - A busy customer posting five times a week, every post with a link, costs about £3 a month. Without links, about 25p.
 - `DISABLE_X_ANALYTICS=true` stops upstream reading statistics and likes (paid reads). Analytics is hidden for customers anyway.
 - Set a **spending limit** per billing cycle in the Developer Console, for example US$20, so a mistake can't run up a bill. X gave US$10 of free credits after our first purchase (the pricing page said US$20). Keep auto recharge off until customers post to X; then turn it on so their posts don't fail when credits run out.
 - Upstream also has `STRIP_LINKS_FROM_X_POSTS`, which removes links from posts to avoid the 15p price. Leave it off: owners expect their links to go out.
+
+## What a workspace gets
+
+Agreed by Calvin on 26/12/2026: 100 posts and replies a month on every plan and in the trial (`X_POSTS_A_MONTH` in `ours/x/x.posts.ts`), and none with a link until links can be paid for with credits. That is US$1.50 a workspace a month at most, before what X may charge for pictures.
+
+- **As a post goes out** (`publishing/send.rules.ts`, `post.send.ts`): a request to X with a link in its text is refused, and each one that publishes takes a place in `OursUsageCounter` (metric `xPosts`, period `YYYY-MM`, UTC) in one write just before X is asked. That holds for repeats, retries, replies and two posts at once. The place goes back only when X surely didn't publish.
+- **As a post is scheduled, moved or approved** (`plans/charged.posts.service.ts`): the same two rules, with what is already waiting for that month, so the owner hears about it straight away.
+- What is a link is read with X's own `twitter-text`, so `kanosena.com` counts and an email address doesn't.
+- Off, because X charges for them outside that number, or gives no price: looking accounts up while an @name is typed (the name can be typed in full), reposts from the owner's other X accounts, and long articles.
+
+Another platform that charges us declares `monthly`, and `refuses` with `wording` if some words cost more, in its provider's `sending` rules.
+
+Before X opens on the live site: enough credits in X's console, a spending limit there that fits the number of workspaces, and a decision on auto recharge. When credits run out, posts fail.
 
 ## App settings
 
