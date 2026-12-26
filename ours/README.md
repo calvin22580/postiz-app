@@ -173,8 +173,10 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
+| `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
+| `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -244,22 +246,83 @@ database restart of a second signs out everyone who is using the app.
 
 ## Team invitations (off by default)
 
-The Standard plan has no team members (`pricing.ts`), so inviting people into
-a business is off unless `OURS_TEAM_INVITES=true` is set for the backend and
-the frontend. While it is off:
+Our own invitations, in `libraries/nestjs-libraries/src/ours/team/`, replace
+upstream's, which stay off whatever the settings say: `POST /settings/team`
+answers 503 (`TeamInvitesGuard`) and an `?org=` link opens the app like any
+other link. Ours need two things:
 
-- Settings has no Teams tab, unless the business already has other people in
-  it and its plan level includes a team. Then the tab lists them, without the
-  invitation controls, so the owner can still change a role or remove someone
-  (`useTeamsShown`, `apps/frontend/src/ours/team/team.invites.tsx`).
-- `POST /settings/team` answers 503 (`TeamInvitesGuard`), so no invitation is
-  made or emailed.
-- An invitation link is ignored, including one sent before: it opens the app
-  like any other link, and whoever follows it signs in or up without joining.
+- `OURS_TEAM_INVITES=true` for the backend and the frontend, and
+- a plan with `teamMembers: true` (`plans.config.ts`: Team, Pro and Ultimate)
+  that hasn't ended.
 
-People already in a business stay in it, and the routes that list, change and
-remove them are unchanged. The plan itself is unchanged too. The switch lives
-in `libraries/nestjs-libraries/src/ours/team/team.invites.ts`.
+Without both, Settings has no Teams tab, unless the business already has other
+people in it. Then the tab lists them, without the invitation controls, so the
+owner can still change a role or remove someone (`useTeamsShown`,
+`apps/frontend/src/ours/team/team.invites.tsx`). Upstream's own condition for
+the tab, `user.tier.team_members`, still applies as well.
+
+While they are on, Plan and usage, the plan emails and what is read before
+starting or changing a plan say which plans can invite a team, and that moving
+to one that can't pauses the people who were invited (`planIncludes` and
+`losesTeam`, `ours/plans/autumn/agreement.ts`).
+
+How an invitation works:
+
+- The owner invites users and admins; an admin invites users. The link goes by
+  email to the invited address only and is never shown to the person inviting.
+- Settings, Teams lists who hasn't answered, with "Send again" (a new link; the
+  last one stops) and "Withdraw".
+- The link opens `/join-team#<token>` and changes nothing until they press
+  Join. It works once, for 7 days, for that address: its own account joins,
+  whoever is signed in. Someone new chooses a password there and gets an
+  account without a business of their own, so no trial place is used.
+- An invitation doesn't work while the person who sent it is out of the
+  business or lacks a role above the one it gives, and isn't listed then. The database keeps a digest of the
+  link, and the address only until they join (or 30 days after it runs out).
+- Emails: 20 a day for a business, 3 a day to one address, 100 an hour in all,
+  counted in Redis (`INVITE_LIMITS`); at most 20 people waiting per business,
+  counted before sending, so invitations sent at the same moment can pass it by
+  a few. The emails a day are the firm limit.
+- The person who sent it gets an email when someone joins.
+
+What a member may do, on top of upstream's own rules, while the setting is on:
+
+- Only the owner and admins turn a channel off or on, or delete it
+  (`TeamRolesGuard`, `apps/backend/src/ours/team.roles.guard.ts`). A user can
+  still connect one, and connecting an account again turns its channel back on,
+  even one the owner turned off: that takes signing in to the account itself.
+- Only the owner sees the business's API key. A business that had admins before
+  the setting was on should renew its key (`POST /user/api-key/rotate`).
+
+When a business moves to a plan without team members, a check every minute
+pauses (`disabled`) the people who joined by invitation, and brings them back
+when the plan has them again. The owner, and anyone who was in the business
+some other way, is never touched. It pauses only when the running plan is
+plainly known: a trial, an ended plan or a plan key that isn't in the
+catalogue changes nothing. Paused people get none of the business's emails.
+Settings, Teams says who is paused. Someone with no business to open is told so
+when they sign in with their email and password.
+
+An account made by accepting an invitation has no business of its own, so once
+its last one goes nobody can sign in to close it. The same check notes the day
+(`OursInvitedAccount`) and deletes the account 30 days later, as Settings would
+(`LEFT_DAYS`). Being back in a business, or paused in one, stops that. Until
+then the address still has an account, so its owner can't sign up for a business
+of their own: support can delete the account sooner, or an owner can invite
+them again. An administrator who swaps two people's logins should first check
+that neither row is in `ours_invited_account`.
+
+Switching `OURS_TEAM_INVITES` off again leaves people who are paused paused.
+Move everyone back first, or remove them in Settings, Teams. The deletions carry
+on whatever the setting says, because the privacy policy gives their dates: an
+address 30 days after its invitation ran out, and an account 30 days after its
+last business. Nobody can be invited back while it is off, so support has to add
+or delete such an account.
+
+Whatever the setting says, a disabled member gets no emails from the business.
+
+Tests: `team.invite.*.spec.ts` beside the code (`team.invite.db.spec.ts` needs
+`OURS_PLAN_TEST_DATABASE_URL`), and `apps/frontend/src/ours/team/*.spec.ts`.
 
 ## Assistant registration limits
 
@@ -1107,6 +1170,7 @@ Settings (all optional):
 | `OURS_BILLING_MODE=autumn` | | Being built (the move to Autumn billing, [`docs/autumn-billing.md`](docs/autumn-billing.md)): Autumn holds each workspace's plan, trial and usage. Until the move is finished the plan screen behaves as `off`. Needs `AUTUMN_SECRET_KEY`. |
 | `OURS_AUTUMN_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of Autumn's webhook endpoint, `POST <backend>/ours/autumn/webhook` ([`docs/autumn-billing.md`](docs/autumn-billing.md)). Without it, Autumn's webhooks are refused and Autumn sends them again later. |
 | `OURS_AUTUMN_ALLOW_LIVE` | | Must be `true` for `autumn` mode to use a live Autumn key (`am_sk_live_`). Without it only a test key (`am_sk_test_`) works. |
+| `OURS_BIGGER_PLANS` | | `true` offers Team, Pro, Ultimate and paying by the year in `autumn` mode, and moving between plans. Anything else offers Standard by the month alone; plans already bought carry on ([The bigger plans](docs/autumn-billing.md#the-bigger-plans)). |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. In `autumn` mode the same endpoint takes only refunds and disputes (`ours/docs/autumn-billing.md`). |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |

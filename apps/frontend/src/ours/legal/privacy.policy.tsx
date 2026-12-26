@@ -21,7 +21,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
     <LegalPage title="Privacy policy" current={legalPaths.privacy} facts={facts}>
       <p>
         This policy explains what personal data {name} collects, why, how long
-        we keep it, who we share it with and the rights you have. {name} is an
+        we keep it, who we share it with and the rights you have. {name} is a
         social media service: it publishes posts to the social media accounts you
         connect, only after you approve them. On plans that include it, it also
         reads your public website and drafts posts for you with AI.
@@ -99,6 +99,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             business or organisation (or your own, if you use {name} for
             yourself), and the team members you invite.
           </li>
+          {facts.teamInvites && (
+            <li>
+              <strong>Invitations:</strong> the email address of each person you
+              invite, what they will be able to do, who invited them and when.
+              If you were invited, we got your address from the person named in
+              the email.
+            </li>
+          )}
           <li>
             <strong>Preferences:</strong> your time zone, date and clock
             format, language and other settings.
@@ -1118,6 +1126,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'The country you chose before starting a plan',
               'While your account is open, then deleted within 30 days. If you have paid us, it is kept with the billing and tax records',
             ],
+            ...(facts.teamInvites
+              ? [
+                  [
+                    'The email address of someone invited to a team',
+                    'Until they join or the invitation is withdrawn, or for 30 days after it runs out. An invitation lasts 7 days',
+                  ],
+                  [
+                    'An account you made by accepting an invitation, once you are no longer in any business',
+                    'Closed for you after 30 days, then deleted within 30 days',
+                  ],
+                ]
+              : []),
             ['Support messages', '2 years after our last contact with you'],
             [
               'Billing and tax records',

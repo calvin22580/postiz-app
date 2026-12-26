@@ -10,6 +10,7 @@ const stripe = {
   customers: { retrieve: vi.fn() },
   invoicePayments: { list: vi.fn() },
   invoices: { retrieve: vi.fn() },
+  subscriptions: { retrieve: vi.fn() },
   disputes: { retrieve: vi.fn() },
 };
 vi.mock('../plan.stripe', async (original) => ({
@@ -84,6 +85,7 @@ beforeEach(() => {
   stripe.customers.retrieve.mockReset().mockResolvedValue({ id: 'cus_1', livemode: false, metadata: { autumn_id: org } });
   stripe.invoicePayments.list.mockReset().mockResolvedValue({ has_more: false, data: [{ invoice: 'in_1', livemode: false }] });
   stripe.invoices.retrieve.mockReset().mockResolvedValue(stripeInvoice());
+  stripe.subscriptions.retrieve.mockReset().mockResolvedValue({ id: 'sub_1', status: 'active' });
   stripe.disputes.retrieve.mockReset();
 });
 afterEach(() => {
@@ -93,6 +95,29 @@ afterEach(() => {
 });
 
 describe('AutumnReversals', () => {
+  // OURS (2026-12-23)
+  it('after a refund of a second Standard a person ended, leaves the one the customer keeps alone', async () => {
+    const { deliver, plans } = setup();
+    // paid for the same dates as the one that's left
+    stripe.subscriptions.retrieve.mockResolvedValue({ id: 'sub_1', status: 'canceled' });
+    request.mockImplementation(async () => reply(billingCustomer()));
+    // however often Stripe sends it
+    for (let i = 0; i < 2; i++) expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(stripe.subscriptions.retrieve).toHaveBeenCalledWith('sub_1');
+    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', expect.not.objectContaining({ subscriptionId: 'sub_1' }), 'evt_1');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
+    expect(plans.noteReview).not.toHaveBeenCalled();
+  });
+
+  it('asks a person, and Stripe again, when it can’t tell which plan was refunded', async () => {
+    const { deliver, plans } = setup();
+    stripe.subscriptions.retrieve.mockRejectedValue(new Error('no permission'));
+    request.mockImplementation(async () => reply(billingCustomer()));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    expect(plans.noteReview).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'cancel-failed' }), 'evt_1');
+  });
+
   it('after a full refund of this period’s Standard payment, records it and stops Standard renewing, moving no money', async () => {
     const { deliver, plans, customers } = setup();
     request.mockResolvedValueOnce(reply(billingCustomer())).mockResolvedValueOnce(reply({ customer_id: org }));
@@ -395,19 +420,38 @@ describe('late refunds', () => {
       { organizationId: 'again', kind: 'refund', reference: 'ch_0', createdAt: new Date(now - 90 * 86_400_000) },
       { organizationId: 'same', kind: 'refund', reference: 'ch_2', createdAt: new Date(now), invoiceId: 'in_1' },
       { organizationId: 'other', kind: 'refund', reference: 'ch_3', createdAt: new Date(now), invoiceId: 'in_0' },
+      // part of the payment, and only part of it was asked for
+      { organizationId: 'part', kind: 'partial-refund', reference: 'ch_4', createdAt: new Date(now), invoiceId: 'in_1', amount: 2900 },
+      { organizationId: 'less', kind: 'partial-refund', reference: 'ch_5', createdAt: new Date(now), invoiceId: 'in_1', amount: 2000 },
+      { organizationId: 'before', kind: 'partial-refund', reference: 'ch_6', createdAt: new Date(now - 90 * 86_400_000), invoiceId: 'in_1', amount: 2900 },
     ];
-    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'same', 'other', 'late'].map((id) => asked(id)), since);
-    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'other', 'late']);
+    const { repository, oursBillingReview } = setupReviews(['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'before', 'late'].map((id) => asked(id)), since);
+    expect((await repository.lateRefunds('autumn', before)).map((r) => r.organizationId)).toEqual(['again', 'other', 'less', 'before', 'late']);
     expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
       paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, createdAt: { lte: before },
     });
-    // a partial refund doesn't count as sent
     expect(oursBillingReview.findMany.mock.calls[1][0].where).toEqual({
-      paymentProvider: 'autumn', kind: { in: ['refund', 'refund-late'] }, organizationId: { in: ['refunded', 'reminded', 'again', 'same', 'other', 'late'] },
+      paymentProvider: 'autumn', kind: { in: ['refund', 'partial-refund', 'refund-late'] },
+      organizationId: { in: ['refunded', 'reminded', 'again', 'same', 'other', 'part', 'less', 'before', 'late'] },
     });
     const none = setupReviews([], []);
     expect(await none.repository.lateRefunds('autumn', before)).toEqual([]);
     expect(none.oursBillingReview.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('emails support once about Standard twice, with the steps, and doesn’t say nothing more happens', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const repo = { noteBillingReview: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false) };
+    const emails = { sendEmail: vi.fn().mockResolvedValue(true) };
+    const service = new PlanService(repo as never, {} as never, emails as never);
+    vi.spyOn((service as unknown as { _logger: { error: () => void } })._logger, 'error').mockImplementation(() => undefined);
+    const note = { orgId: org, externalId: org, kind: 'two-plans', reference: `two_${org}_1`, reason: 'standard-twice', advice: 'two-plans' } as const;
+    await service.noteReview('autumn', note);
+    await service.noteReview('autumn', note);
+    expect(emails.sendEmail).toHaveBeenCalledTimes(1);
+    const html = emails.sendEmail.mock.calls[0][2];
+    expect(html).toContain('“Two plans on one customer”');
+    expect(html).not.toContain('Nothing more happens');
   });
 
   it('emails support once for each, with what to do', async () => {

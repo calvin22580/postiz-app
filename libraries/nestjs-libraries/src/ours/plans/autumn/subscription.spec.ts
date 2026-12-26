@@ -5,7 +5,7 @@ import { HttpException } from '@nestjs/common';
 import { autumn, AutumnUnavailable } from './client';
 import { newOwnerLanding } from '../plans.config';
 import { trialFingerprint } from './customers';
-import { STANDARD_MONTHLY_MINOR } from './client';
+import { STANDARD_OFFER } from './offers';
 import { AutumnSubscription } from './subscription';
 
 const api = 'https://api.useautumn.com/v1/';
@@ -56,13 +56,13 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
-    askRefund: vi.fn().mockResolvedValue(true),
+    refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
     create: vi.fn().mockResolvedValue(false),
     keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
   };
-  const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
+  const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
   return {
     subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
@@ -161,7 +161,7 @@ describe('AutumnSubscription.overview', () => {
     expect(view).toMatchObject({
       organizationId: org, mode: 'autumn', status: 'trialing', current: true, testPayments: true,
       trialEndsAt: '2027-01-03', trialUsed: true, channels: 5,
-      price: { minor: STANDARD_MONTHLY_MINOR, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
+      price: { minor: STANDARD_OFFER.minor, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
       paysWith: 'card:visa:4242', salesOpen: true, trialOffer: null, trialCharges: true,
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
@@ -206,6 +206,17 @@ describe('AutumnSubscription.overview', () => {
     ] as const) {
       const { subscription } = service({ state: 'ready', planId: 'standard', status, ending, periodEnd: new Date(now + 30 * day) });
       expect(await subscription.overview(org, true)).toMatchObject({ status, ending: shown, current: false });
+    }
+  });
+
+  // OURS (2026-12-24): it is the next payment's date on the screen
+  it('gives an unpaid plan’s period only until the moment it ends', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const [status, end, shown] of [
+      ['past_due', now + 60_000, '2026-12-20'], ['past_due', now - 60_000, null], ['canceling', now - 60_000, '2026-12-20'],
+    ] as const) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, ending: true, trialEndsAt: new Date(end), periodEnd: new Date(end) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status, periodEnd: shown });
     }
   });
 
@@ -420,6 +431,37 @@ describe('AutumnSubscription changes', () => {
     });
   });
 
+  it('voids what a declined card left to pay before it tries again', async () => {
+    const { subscription } = service();
+    request
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa], ...used, invoices: [{ ...invoice(), id: 'inv_1', status: 'open', created_at: now - 60_000 }] })))
+      .mockResolvedValueOnce(reply({ invoice: { id: 'inv_1', status: 'void' } }))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValue(reply(customer([standard()])));
+    await subscription.start(org, true, 'card:visa:4242', false, 'GB', today);
+    expect(calls().slice(1, 3).map((c) => c.method)).toEqual(['invoices.void', 'billing.attach']);
+  });
+
+  it('saves that the last plan has ended before it charges for another', async () => {
+    const { subscription, customers } = service({ state: 'ready', planId: 'standard', status: 'active' });
+    const none = customer([], { payment_methods: [visa], ...used });
+    request
+      .mockResolvedValueOnce(reply(none))
+      .mockResolvedValueOnce(reply(none))
+      .mockImplementationOnce(async () => {
+        expect(customers.keep.mock.calls.map(([, plan]) => (plan as { status: string }).status)).toEqual(['none']);
+        return reply({ customer_id: org, payment_url: null });
+      })
+      .mockResolvedValue(reply(customer([standard()])));
+    await subscription.start(org, true, 'card:visa:4242', false, 'GB', today);
+    expect(calls().slice(0, 3).map((c) => c.method)).toEqual(['customers.get', 'customers.get', 'billing.attach']);
+
+    // bought in another tab meanwhile: nothing is charged
+    request.mockReset().mockResolvedValueOnce(reply(none)).mockResolvedValue(reply(customer([paid()])));
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({ status: 409 });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
+  });
+
   it('opens no checkout and no card page while new plans are switched off', async () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     const { subscription } = service();
@@ -483,7 +525,7 @@ describe('AutumnSubscription changes', () => {
     const late = { status: 409, response: 'A full refund is only for the 14 days after your first payment.' };
     const again = { status: 409, response: 'You’ve already cancelled for a full refund.' };
     const note = {
-      orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${+paidFrom}`, reason: 'within-14-days',
+      orgId: org, externalId: org, kind: 'refund-asked', reference: `asked_${org}_${+paidFrom}_in_1`, reason: 'within-14-days',
       invoiceId: 'in_1', amount: 2900, currency: 'gbp', advice: 'refund-in-full',
     };
 
@@ -501,7 +543,7 @@ describe('AutumnSubscription changes', () => {
       expect(plans.noteReview.mock.invocationCallOrder[0]).toBeLessThan(repository.askRefund.mock.invocationCallOrder[0]);
       expect(calls().filter((c) => c.method !== 'customers.get')).toEqual([
         { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } }]);
-      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP');
+      expect(notices.refundAsked).toHaveBeenCalledWith(org, new Date(now), 'GBP', STANDARD_OFFER, 2900);
     });
 
     it('never names a payment for a plan they had before', async () => {
@@ -510,7 +552,7 @@ describe('AutumnSubscription changes', () => {
         ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_old', created_at: now - 90 * day }), invoice({ status: 'open' })] })
         : { customer_id: org }));
       await subscription.refund(org, true);
-      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined, reference: `asked_${org}_${+paidFrom}` });
     });
 
     it('is asked again when Autumn has another plan than the one saved', async () => {
@@ -526,7 +568,7 @@ describe('AutumnSubscription changes', () => {
     it('names the first payment when a first payment that came late meets the second', async () => {
       const { subscription, plans } = service(row);
       request.mockImplementation(async (url) => reply(String(url).endsWith('customers.get')
-        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_2', created_at: now + day }), invoice()] })
+        ? customer([paid()], { invoices: [invoice({ stripe_id: 'in_2', created_at: +paidFrom + 31 * day }), invoice({ created_at: +paidFrom })] })
         : { customer_id: org }));
       await subscription.refund(org, true);
       expect(plans.noteReview).toHaveBeenCalledWith('autumn', note);
@@ -540,7 +582,7 @@ describe('AutumnSubscription changes', () => {
         return true;
       });
       expect(await subscription.refund(org, true)).toMatchObject({ current: false, refundUntil: null, refundBy: '2027-01-03' });
-      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined });
+      expect(plans.noteReview).toHaveBeenCalledWith('autumn', { ...note, invoiceId: undefined, reference: `asked_${org}_${+paidFrom}` });
       expect(notices.refundAsked).toHaveBeenCalledTimes(1);
     });
 

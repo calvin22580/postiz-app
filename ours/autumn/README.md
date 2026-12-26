@@ -3,7 +3,9 @@
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
 (29 a month in GBP, with a 14-day free trial that starts with a card and
 pays for Standard when it ends, unless cancelled) and two organisation settings. Euros and dollars
-are ready behind a switch (below). It is
+are ready behind a switch (below). Since 24/12/2026 it also holds Team, Pro, Ultimate and
+each plan paid by the year (`TIERS` in `catalogue.ts`), which the app sells only with
+`OURS_BIGGER_PLANS=true` (`ours/docs/autumn-billing.md`, "The bigger plans"). It is
 pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started) 2.0.400 (pinned to a release more than a day old, which pnpm's release-age check requires).
 
 - `catalogue.ts`: what we sell. `catalogue.spec.ts` checks it against the limits
@@ -37,19 +39,27 @@ pnpm run check
 pnpm run preview
 ```
 
-`preview` (`atmn push`) shows what would change on Autumn's test side and
-changes nothing. `pnpm run push` (`atmn push --yes`) applies it there. Changes
+`preview` shows what would change on Autumn's test side. In a terminal it may
+then ask whether to apply it: answer no. `pnpm run push` applies it there without
+asking. Use these two, not `npx atmn push`, on the test side (see below). Changes
 to a plan that already has customers are drafted as a migration, not applied
 to them.
 
 Live (production) pushes, `npx atmn push -p`, need Calvin's word at the time:
 they change what real customers are sold.
 
-The old sandbox plans in `legacy.ts` are sent only when the push is certainly
-a test-side one: no live flag and a test key (`am_sk_test_…`). Any other push,
-a live one included, sends Standard alone. On the test side that would delete
-the old plans, so always run `pnpm run preview` first and read its list of
-deletions.
+The old sandbox plans in `legacy.ts` are sent only by those two commands, which
+set `OURS_AUTUMN_OLD_PLANS=true` for that one command. Never set it anywhere else,
+in `.env` or a terminal included: a live push would then send them too, because
+the config can't tell which side a push is for. The two commands end in `#`, so
+anything added after them, `-p` included, is ignored.
+
+Any other push, a live one included, sends the eight plans we sell and nothing older. On the test side that
+would delete the old plans, so always run `pnpm run preview` first and read its
+list of deletions. For live, run `npx atmn push -p` as it is, and check the
+preview adds only the seven new plans (`standard_year`, `team_*`, `pro_*`, `ultimate_*`), leaves
+`standard` and the two features as they are, and deletes nothing. Only Standard by the month has a
+free trial of its own in Autumn: the app sends the trial with the others, so a move never starts one.
 
 ## Euros and dollars
 
