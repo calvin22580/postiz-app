@@ -62,6 +62,8 @@ export interface Caption {
   maxLength: number;
   // details in the owner's own wording that the profile doesn't have
   notInProfile: string[];
+  // an offer's last day and conditions, when the post no longer has them
+  missingSmallPrint?: string | null;
   graphic: {
     // what the owner chose: automatic, a layout, or no graphic
     choice: string;
@@ -159,6 +161,13 @@ export const isCaptionWeekResponse = (body: unknown): body is CaptionWeekRespons
   );
 };
 
+// The posts in what a reload answered: a week's, or a campaign's.
+export const captionsIn = (body: unknown): Caption[] | null => {
+  if (isCaptionWeekResponse(body)) return body.week?.captions || [];
+  const campaign = (body as { campaign?: { posts?: { captions: Caption[] } | null } } | undefined)?.campaign;
+  return campaign ? campaign.posts?.captions || [] : null;
+};
+
 // A refusal to start a week because the session is on another business
 // than the screen showed (switched in another tab or window).
 export const isBusinessSwitchedRefusal = async (res: Response) => {
@@ -209,14 +218,22 @@ const SWITCHED_ERROR = new BusinessSwitchedError();
 // screen) never counts. As the number differs, a read that found nothing
 // new still replaces the week held.
 let weekReads = 0;
-export type LoadedWeek = CaptionWeekResponse & { read?: number };
+export type Loaded<T> = T & { read?: number };
 // the number the next read of the week will get
 const nextWeekRead = () => weekReads + 1;
 
-// The week of the business this page is on (the user's orgId). An answer for
-// another business is never shown or kept as this one's: the page asks for
-// a reload instead, as the profile screen does.
-export const useCaptionWeek = (enabled = true) => {
+// The posts of the business this page is on (the user's orgId): a week of
+// them, or a campaign's (campaigns.hooks.ts). An answer for another business
+// is never shown or kept as this one's: the page asks for a reload instead,
+// as the profile screen does.
+export const usePostsToReview = <T extends { organizationId: string }>({ enabled, key, path, valid, pollEvery }: {
+  enabled: boolean;
+  key: (orgId: string) => string;
+  path: string;
+  valid: (body: unknown) => body is T;
+  // how soon to read again, in milliseconds, while posts are being written
+  pollEvery: (data: T) => number;
+}) => {
   const fetch = useFetch();
   const user = useUser();
   const orgId =
@@ -227,17 +244,17 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
-  const load = useCallback(async (): Promise<LoadedWeek> => {
+  const load = useCallback(async (): Promise<Loaded<T>> => {
     const read = ++weekReads;
-    const res = await fetch('/ours/captions');
+    const res = await fetch(path);
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
-    if (!isCaptionWeekResponse(body)) throw new Error('load failed');
+    if (!valid(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
     return { ...body, read };
-  }, [fetch, orgId]);
-  const swr = useSWR<LoadedWeek>(
-    enabled && orgId && !switched ? captionWeekKey(orgId) : null,
+  }, [fetch, orgId, path, valid]);
+  const swr = useSWR<Loaded<T>>(
+    enabled && orgId && !switched ? key(orgId) : null,
     load,
     {
       onError: (error) => {
@@ -251,10 +268,7 @@ export const useCaptionWeek = (enabled = true) => {
       },
       refreshInterval:
         enabled && !switched
-          ? (data?: CaptionWeekResponse) =>
-              data?.week?.status === 'WRITING' && data.organizationId === orgId
-                ? 1500
-                : 0
+          ? (data?: T) => (data?.organizationId === orgId ? pollEvery(data) : 0)
           : 0,
       revalidateOnFocus: false,
     }
@@ -288,6 +302,11 @@ export const useCaptionWeek = (enabled = true) => {
     nextRead: nextWeekRead,
   };
 };
+
+const pollWeek = (data: CaptionWeekResponse) => (data.week?.status === 'WRITING' ? 1500 : 0);
+
+export const useCaptionWeek = (enabled = true) =>
+  usePostsToReview({ enabled, key: captionWeekKey, path: '/ours/captions', valid: isCaptionWeekResponse, pollEvery: pollWeek });
 
 // A channel a post can be approved onto
 export interface CaptionChannel {

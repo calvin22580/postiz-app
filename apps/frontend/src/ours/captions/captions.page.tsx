@@ -100,7 +100,7 @@ const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checkin
 
 // OURS (2026-12-15): override the global !important outline reset only
 // inside this scroller. Leave a gap around filled buttons in both themes.
-const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
+export const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div
     onFocus={({ target, currentTarget }) => {
       // The browser can scroll just the control into view, clipping its outline.
@@ -117,7 +117,7 @@ const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: string }> = ({
+export const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: string }> = ({
   children,
   tone = 'plain',
   testId,
@@ -133,7 +133,7 @@ const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: 
   </div>
 );
 
-const PrimaryButton: FC<{
+export const PrimaryButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   children: React.ReactNode;
@@ -151,7 +151,7 @@ const PrimaryButton: FC<{
   </button>
 );
 
-const LoadingState = () => (
+export const LoadingState = () => (
   <div className="flex flex-col gap-[16px]" aria-busy="true">
     <div className="h-[28px] w-[280px] rounded-[6px] bg-newBgLineColor animate-pulse" />
     <div className="h-[16px] w-[440px] max-w-full rounded-[6px] bg-newBgLineColor animate-pulse" />
@@ -428,7 +428,7 @@ type Batch = {
 // An unsuccessful read hides the list, but an approval already sent may still
 // finish. Keep its progress and reply on this page, only for this visit to the
 // week. An older callback cannot replace a new business's receipt.
-const useBatch = (
+export const useBatch = (
   org: string | undefined,
   weekId: string | undefined,
   checking: boolean,
@@ -484,7 +484,7 @@ const useBatch = (
   };
 };
 
-const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
+export const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
   <span className="text-[14px]" data-testid="captions-approve-all-progress">
     Approving {progress.current} of {progress.total}…
   </span>
@@ -492,13 +492,14 @@ const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
 
 // captions: the week's posts as they are now, when they could be loaded.
 // typed: posts holding words the owner typed (an edit, or a rewrite note).
-const BatchNotice: FC<{
+export const BatchNotice: FC<{
   result: BatchResult;
   captions?: Caption[];
   typed?: number;
   reloadFailed?: boolean;
   onRetry?: () => void;
-}> = ({ result, captions, typed = 0, reloadFailed = false, onRetry }) => {
+  dayFormat?: string;
+}> = ({ result, captions, typed = 0, reloadFailed = false, onRetry, dayFormat = 'dddd' }) => {
   const t = useT();
   const { limitReached } = result;
   // QA R14-001: a post approved since (one by one, or in another tab) is no
@@ -507,6 +508,14 @@ const BatchNotice: FC<{
     ? result.failed.filter(({ caption }) =>
         captions.some((c) => c.id === caption.id && c.status === 'PENDING_APPROVAL'))
     : result.failed;
+  // posts of one channel refused for the same reason share a line
+  const failedTogether = failed.reduce((all, { caption, reason }) => {
+    const day = newDayjs(caption.scheduledFor).format(dayFormat);
+    const same = all.find((x) => x.reason === reason && x.platform === caption.platform);
+    if (same) same.days.push(day);
+    else all.push({ platform: caption.platform, reason, days: [day] });
+    return all;
+  }, [] as { platform: Caption['platform']; reason: string; days: string[] }[]);
   return (
     <div className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
       {result.ok > 0 && <p>Approved and scheduled {result.ok} {result.ok === 1 ? 'post' : 'posts'}.</p>}
@@ -551,7 +560,7 @@ const BatchNotice: FC<{
       {result.unconfirmed && (
         <p>
           We couldn’t confirm whether the {PLATFORMS[result.unconfirmed.platform].label} post for{' '}
-          {newDayjs(result.unconfirmed.scheduledFor).format('dddd')} was scheduled. We stopped here.
+          {newDayjs(result.unconfirmed.scheduledFor).format(dayFormat)} was scheduled. We stopped here.
           Check <Link href="/launches" prefetch={false} className="underline">your calendar</Link> before trying again.
         </p>
       )}
@@ -565,10 +574,9 @@ const BatchNotice: FC<{
         <>
           <p>We couldn’t schedule {failed.length === 1 ? 'this post' : 'these posts'}.</p>
           <ul className="list-disc pl-[20px]" data-testid="captions-approve-all-failed">
-            {failed.map(({ caption, reason }) => (
-              <li key={caption.id}>
-                {newDayjs(caption.scheduledFor).format('dddd')} {PLATFORMS[caption.platform].label}:{' '}
-                <PlanMessage text={reason} />
+            {failedTogether.map(({ platform, reason, days }) => (
+              <li key={`${platform}:${reason}`}>
+                {listOf(days)} {PLATFORMS[platform].label}: <PlanMessage text={reason} />
               </li>
             ))}
           </ul>
@@ -587,7 +595,7 @@ const BatchNotice: FC<{
 // at a time, so each one is checked (and counted) exactly like a single click.
 // Posts with nowhere to go yet (no channel for their platform, or a Discord
 // channel or Pinterest board still to pick) are left waiting.
-const ApproveAll: FC<{
+export const ApproveAll: FC<{
   waiting: Caption[];
   // the week's posts as they are now
   captions: Caption[];
@@ -600,7 +608,14 @@ const ApproveAll: FC<{
   typed?: number;
   // QA R15-004: changes to posts (or the brand kit) still on their way
   saving?: number;
-}> = ({ waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, typed = 0, saving = 0 }) => {
+  // what the button says, and how a post's day is written (a campaign can
+  // have the same weekday more than once)
+  label?: (count: number) => string;
+  dayFormat?: string;
+}> = ({
+  waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, typed = 0, saving = 0,
+  label = (count) => `Approve all ${count} waiting`, dayFormat,
+}) => {
   const fetch = useFetch();
   const t = useT();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -644,7 +659,7 @@ const ApproveAll: FC<{
   const names = Array.from(
     new Set([...targets.filter((d) => d.real), ...targets.filter((d) => !d.real)].map((d) => d.channelName))
   );
-  const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0).length;
+  const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0 || caption.missingSmallPrint).length;
   const { progress } = batch;
 
   const run = async () => {
@@ -748,7 +763,7 @@ const ApproveAll: FC<{
           >
             {saving > 0 && typed === 0
               ? t('ours_captions_approve_all_saving', 'Saving…')
-              : `Approve all ${waiting.length} waiting`}
+              : label(waiting.length)}
           </PrimarySmallButton>
           {typed > 0 && (
             <span className="text-[14px]" data-testid="captions-approve-all-unsaved">
@@ -774,6 +789,7 @@ const ApproveAll: FC<{
             typed={typed}
             reloadFailed={batch.reloadFailed}
             onRetry={batch.retry}
+            dayFormat={dayFormat}
           />
         )}
       </div>
@@ -876,19 +892,16 @@ const ReviewBar: FC<{
   );
 };
 
-const WeekList: FC<{
-  week: CaptionWeek;
+// What the weekly posts and a campaign's have in common while the owner
+// goes through them: where each post goes, and what its card is doing.
+export const useReview = ({ captions, availability, batch, typedOpen }: {
+  captions: Caption[];
   availability: ReturnType<typeof useCaptionChannels>;
   batch: Batch;
-  // a change on one post (QA R13-001), the brand kit (review P1 #3) or a photo:
-  // never swaps the posts for an error, so no typed words are lost
-  onCardChanged: () => Promise<unknown>;
   // review P1 #2: how many posts hold words the owner typed, for the page's
   // reloads to keep them on screen
   typedOpen: { current: number };
-  // OURS (2026-12-23): the plan covers weekly posts, so also new versions
-  covered: boolean;
-}> = ({ week, availability, batch, onCardChanged, typedOpen, covered }) => {
+}) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
@@ -908,7 +921,7 @@ const WeekList: FC<{
   const realMode = !!channels?.realEnabled && channels.channels.length > 0;
   const manualOnly =
     !channels?.channels.length || (!channels.realEnabled && !channels.sandboxEnabled);
-  const platforms = Array.from(new Set(week.captions.map((c) => c.platform)));
+  const platforms = Array.from(new Set(captions.map((c) => c.platform)));
   const [picked, setPicked] = useState<ChannelPicks>({});
   // Pin even the initially displayed picker, so a reordered list or removed
   // account cannot move its posts elsewhere. Ignore a previous picker's cleanup.
@@ -933,7 +946,6 @@ const WeekList: FC<{
       choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,
     };
   };
-  const [filter, setFilter] = useState<Filter>('all');
   // QA R14-002, R15-001, R15-004: what each card is doing, by post
   const [activity, setActivity] = useState<Record<string, CardActivity>>({});
   const reportActivity = useCallback((id: string, next: CardActivity | null) => {
@@ -965,6 +977,65 @@ const WeekList: FC<{
   const batchReloading = batch.busy && !batch.progress;
   useLayoutEffect(() => () => { typedOpen.current = 0; }, [typedOpen]);
 
+  return {
+    channels, sandbox, setSelectedSandbox, realMode, manualOnly, platforms, picked, setPicked, report,
+    checkingChannels: availability.isValidating,
+    destinationFor, brandVersion, activity, reportActivity, saving, typed, setKitSaving,
+    // QA R15-004: the kit changes every post's version, so it waits for
+    // approvals and changes to posts on their way
+    kitLocked: batch.busy || batch.reloadFailed || active.some(([, a]) => a.saving),
+    cardProps: (c: Caption) => ({
+      caption: c,
+      destination: destinationFor(c),
+      canConnect: realMode && !channelsFor(channels?.channels || [], c.platform).length,
+      manualOnly,
+      approvingAll: batch.busy,
+      locked: batch.sent.includes(c.id) || (batchReloading && !activity[c.id]?.typed),
+      held: kitSaving,
+      brandVersion,
+      latestCopy,
+      onActivity: reportActivity,
+    }),
+  };
+};
+
+export const WherePostsGo: FC<{ review: ReturnType<typeof useReview>; waiting: number; approvedCount: number }> = ({
+  review, waiting, approvedCount,
+}) => {
+  const { channels, realMode, manualOnly } = review;
+  if (realMode && channels) {
+    return (
+      <RealChannelBar
+        platforms={review.platforms}
+        channels={channels.channels}
+        picked={review.picked}
+        pick={(platform, id) => review.setPicked((all) => ({ ...all, [platform]: { id } }))}
+        checkingChannels={review.checkingChannels}
+        report={review.report}
+      />
+    );
+  }
+  return channels && !manualOnly ? (
+    <SandboxChannelBar channels={channels.channels} channelId={review.sandbox?.id ?? null} setChannelId={review.setSelectedSandbox} />
+  ) : (
+    <ManualNote waiting={waiting} approvedCount={approvedCount} canConnect={!!channels?.realEnabled} />
+  );
+};
+
+const WeekList: FC<{
+  week: CaptionWeek;
+  availability: ReturnType<typeof useCaptionChannels>;
+  batch: Batch;
+  // a change on one post (QA R13-001), the brand kit (review P1 #3) or a photo:
+  // never swaps the posts for an error, so no typed words are lost
+  onCardChanged: () => Promise<unknown>;
+  typedOpen: { current: number };
+  // OURS (2026-12-23): the plan covers weekly posts, so also new versions
+  covered: boolean;
+}> = ({ week, availability, batch, onCardChanged, typedOpen, covered }) => {
+  const review = useReview({ captions: week.captions, availability, batch, typedOpen });
+  const { channels, manualOnly, destinationFor, brandVersion, activity, saving, typed } = review;
+  const [filter, setFilter] = useState<Filter>('all');
   const days = week.captions.reduce((all, c) => {
     const key = newDayjs(c.scheduledFor).format('YYYY-MM-DD');
     (all[key] = all[key] || []).push(c);
@@ -1050,10 +1121,8 @@ const WeekList: FC<{
         {hasDrafts && (
           <BrandKitPanel
             onSaved={onCardChanged}
-            onBusy={setKitSaving}
-            // QA R15-004: the kit changes every post's version, so it waits
-            // for approvals and changes to posts on their way
-            locked={batch.busy || batch.reloadFailed || active.some(([, a]) => a.saving)}
+            onBusy={review.setKitSaving}
+            locked={review.kitLocked}
           />
         )}
         <UkDatesPanel />
@@ -1068,20 +1137,7 @@ const WeekList: FC<{
         </Notice>
       )}
       {hasDrafts && <PhotosPanel onChanged={onCardChanged} />}
-      {!hasDrafts ? null : realMode && channels ? (
-        <RealChannelBar
-          platforms={platforms}
-          channels={channels.channels}
-          picked={picked}
-          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: { id } }))}
-          checkingChannels={availability.isValidating}
-          report={report}
-        />
-      ) : channels && !manualOnly ? (
-        <SandboxChannelBar channels={channels.channels} channelId={sandbox?.id ?? null} setChannelId={setSelectedSandbox} />
-      ) : (
-        <ManualNote waiting={waiting} approvedCount={approvedCount} canConnect={!!channels?.realEnabled} />
-      )}
+      {hasDrafts && <WherePostsGo review={review} waiting={waiting} approvedCount={approvedCount} />}
       <ReviewBar
         batch={batch}
         week={week}
@@ -1119,22 +1175,7 @@ const WeekList: FC<{
             )}
           </div>
           {captions.map((c) => (
-            <CaptionCard
-              key={c.id}
-              caption={c}
-              week={week}
-              destination={destinationFor(c)}
-              canConnect={realMode && !channelsFor(channels?.channels || [], c.platform).length}
-              manualOnly={manualOnly}
-              approvingAll={batch.busy}
-              locked={batch.sent.includes(c.id) || (batchReloading && !activity[c.id]?.typed)}
-              held={kitSaving}
-              covered={covered}
-              brandVersion={brandVersion}
-              latestCopy={latestCopy}
-              onChanged={onCardChanged}
-              onActivity={reportActivity}
-            />
+            <CaptionCard key={c.id} week={week} covered={covered} {...review.cardProps(c)} onChanged={onCardChanged} />
           ))}
         </section>
       ))}

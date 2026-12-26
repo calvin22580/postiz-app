@@ -469,6 +469,18 @@ describe('PerformanceService', () => {
     expect(prefs!.avoid.map((k) => k.key)).toEqual(['where']);
   });
 
+  it('lists a campaign’s posts but doesn’t let them steer the weekly ones', async () => {
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+    const drafts = Array.from({ length: 30 }, (_, i) => ({
+      ...approved(i),
+      platform: ['facebook', 'instagram', 'linkedin'][i % 3],
+      facts: [{ field: i < 15 ? 'campaign' : i % 2 ? 'location' : 'services' }],
+    }));
+    const { service } = make(drafts, drafts.map((_, i) => measured(i, true, i < 15 ? 90 : 10)));
+    expect(await service.summary('org-1', NOW)).toMatchObject({ measuredPosts: 30 });
+    expect(await service.writerPreferences('org-1')).toBeNull();
+  });
+
   it('never stops captions being written when results cannot be read', async () => {
     const { service, repo } = make([]);
     repo.approvedPosts.mockRejectedValueOnce(new Error('db down'));

@@ -19,7 +19,7 @@ import {
   CHANGED_SINCE_SEEN_RELOAD,
   CHANGED_WHILE_EDITING,
   CHANGED_WHILE_EDITING_RELOAD,
-  isCaptionWeekResponse,
+  captionsIn,
   isChangedSinceSeen,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -217,7 +217,8 @@ export const CaptionCard: FC<{
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');
-  const profileFacts = caption.facts.filter((f) => f.field !== 'seasonal');
+  // and so is what the owner told us for a campaign, which its screen shows
+  const profileFacts = caption.facts.filter((f) => f.field !== 'seasonal' && f.field !== 'campaign');
   // editing and rewriting only exist while the post waits: if it is approved
   // (for example by "Approve all") or rejected meanwhile, the panels close
   const mode: Mode = caption.status === 'PENDING_APPROVAL' ? chosenMode : 'view';
@@ -330,8 +331,9 @@ export const CaptionCard: FC<{
   // compact grid it sits below the platform. When the card has less room
   // in text units, wrap the action below the labels and reserve space for
   // “Copied.” even while empty. Refusal instructions get their own row.
+  const toCheck = caption.notInProfile.length > 0 || !!caption.missingSmallPrint;
   const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
-  const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
+  const headerCopy = manualDraft && mode === 'view' && !toCheck;
   const manualFallback = copyShown?.outcome === 'manual';
   const copyStatus = (
     <p
@@ -372,9 +374,9 @@ export const CaptionCard: FC<{
   // returns, or as shown once reloaded. null: it couldn't be loaded.
   const reloadPost = async (): Promise<Caption | null> => {
     try {
-      const result = await onChanged();
-      if (!isCaptionWeekResponse(result)) return latestCaption.current;
-      return result.week?.captions.find((c) => c.id === caption.id) ?? null;
+      const captions = captionsIn(await onChanged());
+      if (!captions) return latestCaption.current;
+      return captions.find((c) => c.id === caption.id) ?? null;
     } catch {
       return null;
     }
@@ -535,7 +537,7 @@ export const CaptionCard: FC<{
         )}
       </div>
       {manualDraft ? (
-        caption.notInProfile.length === 0 && manualCopy
+        !toCheck && manualCopy
       ) : (
         <span
           data-testid="caption-status"
@@ -746,7 +748,16 @@ export const CaptionCard: FC<{
               That’s fine if it’s true.
             </div>
           )}
-          {caption.notInProfile.length > 0 && manualCopy && (
+          {caption.missingSmallPrint && mode === 'view' && !approved && (
+            <div
+              data-testid="caption-small-print-note"
+              className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+            >
+              {manualOnly ? 'Check before sharing:' : 'Check before approving:'} this post no longer says “
+              {caption.missingSmallPrint}” Advertising rules ask for the last day and any conditions.
+            </div>
+          )}
+          {toCheck && manualCopy && (
             <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
           )}
         </div>

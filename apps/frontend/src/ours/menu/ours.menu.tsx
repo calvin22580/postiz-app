@@ -3,6 +3,7 @@
 // logged line in components/layout/top.menu.tsx (called inside upstream's
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
+import { useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -35,6 +36,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     path: '/first-week',
     hide: true,
   },
+  {
+    name: t('ours_promote_something', 'Promote something'),
+    icon: null as ReactNode,
+    path: '/promote',
+    hide: true,
+  },
 ];
 
 export const useOursFirstMenu = (
@@ -43,6 +50,9 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "Promote" (one offer or event, a whole campaign) shows only while
+  // campaigns are switched on
+  const { data: campaigns } = useCampaignsStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Weekly posts", and "What worked", which counts only those, show only on a
@@ -122,6 +132,31 @@ export const useOursFirstMenu = (
       path: '/captions',
       hide,
     },
+    ...(campaigns?.on
+      ? [
+          {
+            name: t('ours_menu_promote', 'Promote'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M4 10v4h3l9 5V5l-9 5H4ZM7 14l1.5 6H11l-1.3-4.5M19 9.5a4 4 0 0 1 0 5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/promote',
+          },
+        ]
+      : []),
     {
       name: t('ours_what_worked', 'What worked'),
       icon: (

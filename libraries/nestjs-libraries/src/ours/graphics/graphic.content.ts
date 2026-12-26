@@ -1,9 +1,10 @@
 // OURS: what goes on a post's graphic. A small set of fixed layouts, sized for
 // each platform, coloured with the business's own brand colour. Every word on
 // a graphic is either a fixed label ("Our services") or a fact from the
-// business profile, copied as it is: graphics never say anything the profile
-// doesn't.
+// business profile, copied as it is, or, on a campaign's post, what the owner
+// told us about it: graphics never say anything else.
 import { CaptionPlatform } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { CAMPAIGN_FIELD } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import {
   ProfileFieldKey,
   ProfileFields,
@@ -57,6 +58,7 @@ const MAX_DETAIL_LENGTH = 80;
 export interface GraphicFact {
   field: string;
   value: string;
+  label?: string;
 }
 
 export interface GraphicContent {
@@ -92,8 +94,13 @@ const fits = (value: string, max: number) =>
   !!value && value.length <= max;
 
 // The caption's own facts first (so the graphic matches the words), then
-// what the business does.
+// what the business does. A campaign's post shows the campaign, with its last
+// day or its date above it.
 const pickHeadline = (facts: GraphicFact[], fields: ProfileFields) => {
+  const campaign = facts.find((f) => f.field === CAMPAIGN_FIELD && f.label);
+  if (campaign && fits(campaign.value.trim(), MAX_HEADLINE_LENGTH)) {
+    return { label: campaign.label!, headline: campaign.value.trim() };
+  }
   for (const field of HEADLINE_FIELDS) {
     const fact = facts.find(
       (f) => f.field === field && fits(f.value.trim(), MAX_HEADLINE_LENGTH)

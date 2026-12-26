@@ -849,6 +849,48 @@ under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
 | `OURS_BLOG_POSTS` | off | `true` turns blog posts on (card, API and plan line). |
 | `OURS_BLOG_CHECKER` | off | `true` runs the Blog Checker. Leave off until the long-post test set (`ours/eval/blog`) passes. |
 
+## Promote something: campaigns (off by default)
+
+With `OURS_CAMPAIGNS=true`, the menu gets "Promote" (`/promote`). The owner
+tells us about one thing, an offer, an event, something new or quiet days to
+fill, and gets posts for their channels, a Google advert, a Facebook and
+Instagram advert, an email, words for the website and a window sign. Code:
+`libraries/nestjs-libraries/src/ours/campaigns/`,
+`apps/backend/src/ours/campaigns.controller.ts`,
+`apps/frontend/src/ours/campaigns/`.
+
+1. **Ask**: a headline, details, dates, price and usual price, conditions and
+   a web page. Money off in any form needs a last day, a usual price needs the
+   owner to confirm it was really charged, and a price before VAT is refused.
+2. **Write**: one call writes every piece from those answers and the business
+   profile. Without `ANTHROPIC_API_KEY` a template writer runs and the screen
+   says "Demo mode".
+3. **Check**: the hard rules in `campaign.checks.ts`. Every price, percentage,
+   saving, date and claim must be in the facts, nothing rushes people without
+   a reason, and each piece fits its place's limits. A piece that fails is
+   left out and the owner is told. The last day and the conditions are added
+   by our code, word for word, to every piece.
+4. **Approve**: the posts are ordinary caption drafts, reviewed with the weekly
+   posts' own cards and approved one by one or together. If an edit takes out
+   the last day or the conditions, the card says so. The adverts, email and
+   signs are copied by the owner, with steps for using them: nothing is
+   published, sent or spent from here.
+
+Costs are logged under `campaign`. API: `GET /ours/campaigns/status`,
+`GET /ours/campaigns`, `POST /ours/campaigns`, `GET /ours/campaigns/:id`.
+Browser test: `ours/e2e/tests/campaigns.spec.ts` (stack started with
+`OURS_CAMPAIGNS=true`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_CAMPAIGNS` | off | `true` turns campaigns on (menu, screens and API). |
+| `OURS_CAMPAIGNS_LIMIT` | `4` | Campaigns a business can have written in any 30 days. Tries that fail don't count, up to three times this number. |
+| `OURS_DEFAULT_CURRENCY` | `GBP` | The currency of the prices in a campaign. |
+
+Before it is turned on: decide which plans include campaigns. Today any
+usable plan has them, up to the limit, and the plan's AI spend isn't checked
+first. Then try the writer with a real key on a few made-up businesses.
+
 ## Post graphics
 
 Every weekly post gets a graphic in the business's own colour and logo.
