@@ -2,9 +2,9 @@
 // OURS: the blog post card on the review screen (blog posts B1). The owner
 // can say what's new, have a post written from their profile, then approve,
 // edit, rewrite or reject it. An approved post is copied into their website
-// (formatted, as HTML or as plain text); nothing is published from here yet.
-// Hidden unless blog posts are switched on.
-import { FC, useEffect, useState } from 'react';
+// (formatted, as HTML or as plain text), or goes to a website they connected
+// (B2, blog.site.tsx). Hidden unless blog posts are switched on.
+import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -12,7 +12,8 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
-import { BlogOverview, BlogPost, useBlogPosts } from '@gitroom/frontend/ours/blog/blog.hooks';
+import { BlogOverview, BlogPost, BlogSites, useBlogPosts } from '@gitroom/frontend/ours/blog/blog.hooks';
+import { SitePicker, SiteStatus, useSiteChoice } from '@gitroom/frontend/ours/blog/blog.site';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { blogBlocks, blogHtml, blogPlainText } from '@gitroom/nestjs-libraries/ours/blog/blog.text';
 
@@ -144,21 +145,43 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'previous'>(null);
   const [showPrevious, setShowPrevious] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [words, setWords] = useState({ title: post.title, description: post.description, body: post.body });
+  // with the version they were opened from, so saving never replaces a change
+  // made elsewhere since: that is refused until the owner cancels and sees it
+  const [words, setWords] = useState({ title: post.title, description: post.description, body: post.body, version: post.version });
+  const site = useSiteChoice(data.sites);
   const [note, setNote] = useState('');
 
   const act = async (kind: NonNullable<typeof busy>, path: string, init: RequestInit, fallback: string) => {
     setBusy(kind);
     setError(null);
-    const res = await fetch(`/ours/blog-posts/${post.id}/${path}`, init);
+    const res = await fetch(`/ours/blog-posts/${post.id}/${path}`, init).catch((): null => null);
     setBusy(null);
-    if (!res.ok) {
-      setError((await readError(res)) || fallback);
+    if (!res?.ok) {
+      setError((res && (await readError(res))) || fallback);
+      // it may have changed elsewhere: show it as it is now. Not under an
+      // open edit, whose words the owner may still want to copy.
+      if (kind !== 'save') onChanged();
       return false;
     }
     onChanged();
     return true;
   };
+
+  // the version on the screen, so nothing is approved unseen
+  const approve = () =>
+    site.way === 'copy'
+      ? act(
+          'approve',
+          'approve',
+          { method: 'POST', body: JSON.stringify({ version: post.version }) },
+          'We couldn’t approve this post. Please try again.'
+        )
+      : act(
+          'approve',
+          'send',
+          { method: 'POST', body: JSON.stringify({ version: post.version, ...site.body }) },
+          'We couldn’t send this post to your website. Please try again.'
+        );
 
   const blocks = blogBlocks(post.body).length;
 
@@ -340,6 +363,10 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
         </div>
       )}
 
+      {mode === 'view' && data.sites.on && (
+        <SitePicker sites={data.sites} choice={site} postId={post.id} disabled={!!busy} />
+      )}
+
       {error && (
         <div role="alert" className="text-[14px]" data-testid="blog-error">
           <PlanMessage text={error} />
@@ -366,7 +393,14 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
-          <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'save'}>
+          <SecondaryButton
+            onClick={() => {
+              setMode('view');
+              setError(null);
+              onChanged();
+            }}
+            disabled={busy === 'save'}
+          >
             Cancel
           </SecondaryButton>
         </div>
@@ -375,16 +409,22 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
           <div className="flex gap-[10px] flex-wrap">
             <PrimarySmallButton
               testId="blog-approve"
-              disabled={!!busy}
-              onClick={() => act('approve', 'approve', { method: 'POST' }, 'We couldn’t approve this post. Please try again.')}
+              disabled={!!busy || (site.way !== 'copy' && !site.channel)}
+              onClick={approve}
             >
-              {busy === 'approve' ? 'Approving…' : 'Approve'}
+              {busy === 'approve'
+                ? 'Approving…'
+                : site.way === 'publish'
+                ? 'Approve and schedule'
+                : site.way === 'draft'
+                ? 'Approve and save as a draft'
+                : 'Approve'}
             </PrimarySmallButton>
             <SecondaryButton
               testId="blog-edit"
               disabled={!!busy}
               onClick={() => {
-                setWords({ title: post.title, description: post.description, body: post.body });
+                setWords({ title: post.title, description: post.description, body: post.body, version: post.version });
                 setError(null);
                 setMode('edit');
               }}
@@ -415,7 +455,80 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   );
 };
 
-const ApprovedPost: FC<{ post: BlogPost }> = ({ post }) => {
+// An approved post that isn't on its way to a website can still be sent to
+// one: approved before it was connected, or taken out of the calendar since.
+const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void; onSent: () => void }> = ({
+  post,
+  sites,
+  onChanged,
+  onSent,
+}) => {
+  const fetch = useFetch();
+  const site = useSiteChoice(sites);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLFieldSetElement>(null);
+  // the button that opened it is gone, so the keyboard goes on from here
+  useEffect(() => {
+    if (open) picker.current?.focus();
+  }, [open]);
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/ours/blog-posts/${post.id}/send`, {
+      method: 'POST',
+      body: JSON.stringify({ version: post.version, ...site.body }),
+    }).catch((): null => null);
+    setBusy(false);
+    if (res?.ok) {
+      onSent();
+    } else {
+      setError((res && (await readError(res))) || 'We couldn’t send this post to your website. Please try again.');
+    }
+    onChanged();
+  };
+  if (!sites.channels.length) return <SitePicker sites={sites} choice={site} postId={post.id} />;
+  if (!open) {
+    return (
+      <div>
+        <SecondaryButton testId="blog-send-open" onClick={() => setOpen(true)}>
+          {post.site ? 'Send it to my website again' : 'Send it to my website'}
+        </SecondaryButton>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-[12px]">
+      <SitePicker ref={picker} sites={sites} choice={site} postId={post.id} copy={false} disabled={busy} />
+      {error && (
+        <div role="alert" className="text-[14px]" data-testid="blog-send-error">
+          <PlanMessage text={error} />
+        </div>
+      )}
+      <div className="flex gap-[10px] flex-wrap">
+        <PrimarySmallButton testId="blog-send" disabled={busy || !site.channel} onClick={send}>
+          {busy ? 'Sending…' : site.way === 'draft' ? 'Save as a draft' : 'Schedule it'}
+        </PrimarySmallButton>
+        <SecondaryButton onClick={() => setOpen(false)} disabled={busy}>
+          Cancel
+        </SecondaryButton>
+      </div>
+    </div>
+  );
+};
+
+const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void }> = ({ post, sites, onChanged }) => {
+  const status = useRef<HTMLDivElement>(null);
+  // after sending, the picker goes: the keyboard goes on from where the post is
+  const [sent, setSent] = useState(false);
+  const state = post.site?.state;
+  useEffect(() => {
+    if (sent && state && state !== 'REMOVED') {
+      status.current?.focus();
+      setSent(false);
+    }
+  }, [sent, state]);
   const [expanded, setExpanded] = useState(false);
   return (
     <article className="flex flex-col gap-[14px]" data-testid="blog-post" data-status={post.status}>
@@ -432,6 +545,13 @@ const ApprovedPost: FC<{ post: BlogPost }> = ({ post }) => {
       <button type="button" onClick={() => setExpanded(!expanded)} className="self-start text-[14px] underline" data-testid="blog-expand">
         {expanded ? 'Hide the post' : 'Read the post'}
       </button>
+      {/* always here, so a change of state is read out */}
+      <div ref={status} tabIndex={-1} aria-live="polite" className="outline-none empty:hidden">
+        {post.site && <SiteStatus site={post.site} />}
+      </div>
+      {sites.on && (!post.site || post.site.canSendAgain) && (
+        <SendApproved post={post} sites={sites} onChanged={onChanged} onSent={() => setSent(true)} />
+      )}
       <CopyPanel post={post} />
     </article>
   );
@@ -563,7 +683,7 @@ const WriteForm: FC<{ data: Ready; onChanged: (next: BlogOverview) => void; agai
         <PrimarySmallButton testId="blog-write-go" onClick={write} disabled={starting}>
           {starting ? 'Starting…' : again ? 'Write another blog post' : 'Write a blog post'}
         </PrimarySmallButton>
-        <span className="text-[13px] text-textItemBlur">Nothing goes on your website until you approve it and copy it there.</span>
+        <span className="text-[13px] text-textItemBlur">{data.sites.on ? 'Nothing goes on your website until you approve it.' : 'Nothing goes on your website until you approve it and copy it there.'}</span>
       </div>
       {error && (
         <div role="alert" className="text-[14px]" data-testid="blog-write-error">
@@ -617,7 +737,7 @@ export const BlogPostsPanel: FC = () => {
               <Notice>{latest.errorMessage || 'Something went wrong while writing your blog post.'}</Notice>
             </div>
           )}
-          {latest?.status === 'APPROVED' && <ApprovedPost post={latest} />}
+          {latest?.status === 'APPROVED' && <ApprovedPost key={latest.id} post={latest} sites={data.sites} onChanged={() => mutate()} />}
           {latest?.status === 'REJECTED' && <RejectedPost post={latest} onChanged={() => mutate()} />}
           <WriteForm data={data} again={!!latest} onChanged={(next) => mutate(next, { revalidate: false })} />
         </>
@@ -628,7 +748,7 @@ export const BlogPostsPanel: FC = () => {
           <summary className="cursor-pointer text-[14px] text-textItemBlur">Earlier approved posts ({earlierApproved.length})</summary>
           <div className="flex flex-col gap-[18px] pt-[12px]">
             {earlierApproved.map((p) => (
-              <ApprovedPost key={p.id} post={p} />
+              <ApprovedPost key={p.id} post={p} sites={data.sites} onChanged={() => mutate()} />
             ))}
           </div>
         </details>

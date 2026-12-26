@@ -109,7 +109,7 @@ const WRITING_ERROR = 'Something went wrong while writing your captions. Please 
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
-const MIN_LEAD_MS = 5 * 60 * 1000;
+export const MIN_LEAD_MS = 5 * 60 * 1000;
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
 export interface GraphicSource {
@@ -139,7 +139,7 @@ export interface SeenCaption {
   photoVersion?: number | null;
 }
 // what tells apart channels of the same name, as the calendar works it out
-const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
+export const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
   id: i.id,
   name: i.customName || i.name,
   identifier: i.providerIdentifier,
@@ -159,7 +159,7 @@ const PICTURE_CHANGED =
   'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
-const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
+export const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
   new HttpException({ statusCode: 409, message, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>

@@ -2405,6 +2405,10 @@ model OursBlogPost {
   rejectedAt     DateTime?
   // the owner's optional reason for rejecting (REJECT_REASONS in ours/memory/brand.signal.ts)
   rejectReason   String?
+  // the calendar post (Post.id) that takes the approved words to the owner's
+  // website (B2); null when the owner copies them there. Where it stands is
+  // read from the calendar, never kept here.
+  sitePostId     String?
   startedAt      DateTime           @default(now())
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt

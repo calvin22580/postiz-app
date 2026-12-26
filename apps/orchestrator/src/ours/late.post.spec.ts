@@ -176,6 +176,19 @@ describe('a notice', () => {
     db.post.findFirst = async () => { throw new Error('database unavailable'); };
     expect(await notice('fail')).toEqual({ subject: 'Subject', message: 'Failed.' });
   });
+
+  it('says a post was saved as a draft on the owner’s website, not published', async () => {
+    const told = async (providerIdentifier: string, settings: string) => {
+      const db = sendStore([post({ settings, integration: { providerIdentifier } })]);
+      return runNotice(db as any, 'org', 'Your post has been published on WordPress', 'Your post has been published on WordPress at https://kett.example/?p=1', 'success');
+    };
+    expect(await told('wordpress', '{"status":"draft"}')).toEqual({
+      subject: 'Your post has been saved as a draft on WordPress',
+      message: 'Your post has been saved as a draft on WordPress at https://kett.example/?p=1',
+    });
+    for (const [identifier, settings] of [['wordpress', '{"status":"publish"}'], ['wordpress', 'not json'], ['example', '{"status":"draft"}']])
+      expect(await told(identifier, settings)).toMatchObject({ subject: 'Your post has been published on WordPress' });
+  });
 });
 
 describe('a failure the workflow reports against the first post', () => {

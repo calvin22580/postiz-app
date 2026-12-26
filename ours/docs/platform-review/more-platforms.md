@@ -115,7 +115,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 - **Switched on 21/12/2026** in the code, for every workspace; live after the next deploy. No secrets.
 - **Tested 21/12/2026** against a real WordPress 7.2 site on a private machine: connecting (right and wrong password, address with and without a final "/"), listing post types, uploading a picture and saving a draft article all worked.
 - **Check:** connect a test WordPress site Calvin owns and send one approved article with the post's status setting on draft or private first (upstream's WordPress settings have a status; the default is publish).
-- **Note:** this is the blog posts plan's step B2. The blog-post writer (B1, `OURS_BLOG_POSTS`) and this channel can go live separately.
+- **Note:** the blog-post writer (B1, `OURS_BLOG_POSTS`) and this channel can go live separately. `OURS_BLOG_TO_SITE` joins them (B2): an approved blog post goes to this channel. See `ours/README.md`, "Blog posts".
 
 ## Tumblr
 
