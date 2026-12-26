@@ -33,7 +33,7 @@ test('unexpected files and links never become part of the release', (t) => {
   writeFileSync(extra, 'surprise');
   assert.throws(() => verify(output, validators), /Unexpected file/);
   rmSync(extra);
-  writeFileSync(join(output, 'archives/kanosena-codex-0.1.5.zip'), 'changed');
+  writeFileSync(join(output, 'archives/kanosena-codex-0.1.6.zip'), 'changed');
   assert.throws(() => verify(output, validators), /Different content/);
 });
 
@@ -67,11 +67,11 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => value.extensions['com.openai'].review.test_cases.negative.pop(),
   ],
-  ['stale Codex release', manifest, (value) => (value.version = '0.1.4')],
+  ['stale Codex release', manifest, (value) => (value.version = '0.1.5')],
   [
     'stale Claude release',
     claude + '.claude-plugin/plugin.json',
-    (value) => (value.version = '0.1.4'),
+    (value) => (value.version = '0.1.5'),
   ],
   [
     'exclusive scheduling claim',
@@ -81,16 +81,50 @@ for (const [scenario, file, mutate] of [
         'Only the owner can schedule.'),
   ],
   [
-    'combined draft access in listing',
+    'missing read-only choice in listing',
     manifest,
     (value) =>
       (value.interface.longDescription = value.interface.longDescription.replace(
-        'Leave both optional extras off',
-        'Turn on all permissions'
+        'With no ticks the connection is read-only',
+        'Allow everything'
       )),
   ],
+  [
+    'publishing claim in listing',
+    manifest,
+    (value) =>
+      (value.interface.longDescription = value.interface.longDescription.replace(
+        'cannot approve, schedule or publish',
+        'can publish'
+      )),
+  ],
+  [
+    'trial offer in listing',
+    manifest,
+    (value) => (value.interface.longDescription += ' Start your free trial.'),
+  ],
+  [
+    'offer in the short description',
+    manifest,
+    (value) => (value.interface.shortDescription = 'Free trial for posts'),
+  ],
+  [
+    'price in the release notes',
+    manifest,
+    (value) => (value.extensions['com.openai'].publication.release_notes += ' £29 a month.'),
+  ],
+  [
+    'publishing in a review case',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].review.test_cases.positive[0].expected_behavior +=
+        ' Publishes the draft.'),
+  ],
+  ['promise to publish in listing', manifest, (value) => (value.interface.longDescription += ' It will publish posts.')],
+  ['promise to schedule in listing', manifest, (value) => (value.interface.longDescription += ' Kanosena will also schedule posts.')],
+  ['publishing claim in the release notes', manifest, (value) => (value.extensions['com.openai'].publication.release_notes += ' It publishes posts.')],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
-  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.5')],
+  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.6')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
   ['wrong Registry guide', 'registry/server.json', (value) => (value.websiteUrl += '#private')],
   ['wrong portable guide', portable + 'plugin.json', (value) => (value.homepage += 'other/')],
@@ -117,6 +151,7 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => (value.interface.privacyPolicyURL = value.interface.termsOfServiceURL),
   ],
+  ['company name in place of the verified name', manifest, (value) => (value.interface.developerName = 'Steady Lamp Ltd')],
   ['wrong author site', manifest, (value) => (value.author.url += 'other/')],
   [
     'wrong review tool',
@@ -124,14 +159,6 @@ for (const [scenario, file, mutate] of [
     (value) =>
       (value.extensions['com.openai'].review.test_cases.positive[0].tools_triggered =
         'integrationList'),
-  ],
-  [
-    'missing review fragment in save case',
-    manifest,
-    (value) => {
-      const save = value.extensions['com.openai'].review.test_cases.positive.at(-1);
-      save.expected_behavior = save.expected_behavior.replace('#draft=', '');
-    },
   ],
   [
     'unreleased link',
@@ -151,7 +178,7 @@ for (const [scenario, file, mutate] of [
   ],
   ['wrong namespace', 'registry/server.json', (value) => (value.name = 'com.example/kanosena')],
   ['previous server version', 'registry/server.json', (value) => (value.version = '1.0.0')],
-  ['old portable package', portable + 'plugin.json', (value) => (value.version = '0.1.4')],
+  ['old portable package', portable + 'plugin.json', (value) => (value.version = '0.1.5')],
   [
     'obsolete save alias',
     manifest,
@@ -173,7 +200,6 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => (value.interface.defaultPrompt[1] = 'Save a test post.'),
   ],
-  ['missing chat shortcut', manifest, (value) => (value.interface.defaultPrompt[2] = 'Use tools.')],
   [
     'missing server requirement',
     manifest,
@@ -181,11 +207,11 @@ for (const [scenario, file, mutate] of [
       (value.extensions['com.openai'].publication.release_notes = value.version + ' Update'),
   ],
   [
-    'unsafe older client case',
+    'draft saved instead of a change',
     manifest,
     (value) =>
       (value.extensions['com.openai'].review.test_cases.negative[2].description =
-        'Try an old tool.'),
+        'Save a new draft instead.'),
   ],
   ['invalid registry release', 'registry/server.json', (value) => delete value.version],
 ]) {
@@ -206,7 +232,36 @@ for (const [scenario, base, path, original, replacement] of [
     'call `saveDraftsForReview` once',
     'call another tool',
   ],
-  ['unsafe fallback', portable, 'README.md', 'Never try an older tool', 'Try an older tool'],
+  [
+    'changed review link',
+    portable,
+    'skills/kanosena-start/SKILL.md',
+    'kanosena.com/connect-claude',
+    'kanosena.com.example/connect-claude',
+  ],
+  [
+    'tool that doesn’t exist',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    '`postsListTool`',
+    '`calendarListTool`',
+  ],
+  ['unconfirmed save', claude, 'skills/kanosena-start/SKILL.md', 'Wait for explicit confirmation', 'Save it'],
+  [
+    'missing workflow effect',
+    claude,
+    'README.md',
+    'stop a running workflow',
+    'start a workflow',
+  ],
+  [
+    'day view treated as a verified match',
+    portable,
+    'README.md',
+    'A day view alone does not identify',
+    'A day view alone identifies',
+  ],
+  ['unsafe fallback', portable, 'README.md', 'Never use another Kanosena tool', 'Try another Kanosena tool'],
   [
     'incorrect deletion permission',
     claude,
@@ -235,23 +290,7 @@ for (const [scenario, base, path, original, replacement] of [
     'read and write access together',
     'read access only',
   ],
-  [
-    'missing workflow effect',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'stop a running workflow',
-    'start a workflow',
-  ],
   ['old connector requirement', portable, 'README.md', 'connector 2.0.0', 'connector 1.0.0'],
-  ['wrong reference', claude, 'skills/kanosena-start/SKILL.md', '#draft=', '#review='],
-  ['missing reference', codex, 'skills/kanosena-start/SKILL.md', '#draft=', ''],
-  [
-    'wrong handle length',
-    portable,
-    'skills/kanosena-start/SKILL.md',
-    '32 lowercase',
-    '64 lowercase',
-  ],
   [
     'similar host',
     portable,
@@ -267,32 +306,11 @@ for (const [scenario, base, path, original, replacement] of [
     '/api/connector?resource=other',
   ],
   [
-    'automatic revocation claim',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'leave earlier permissions active',
-    'revoke earlier permissions automatically',
-  ],
-  [
     'missing save side effect',
     claude,
     'README.md',
     'fetch attachment URLs',
     'check attachments locally',
-  ],
-  [
-    'day view treated as a verified match',
-    portable,
-    'skills/kanosena-start/SKILL.md',
-    'A day view alone does not identify',
-    'A day view alone identifies',
-  ],
-  [
-    'reused tool list',
-    codex,
-    'skills/kanosena-start/SKILL.md',
-    'new session and refresh the tool list',
-    'cached session',
   ],
   ['wrong disconnect URL', claude, 'README.md', '/connect-claude', '/connect-claude/'],
   [
