@@ -59,8 +59,8 @@ it('gives up rather than lose the picture or the sound', async () => {
 });
 
 // the cut part is still in the file, and must not come back in the post
-it('doesn’t convert a video trimmed at the start', async () => {
-  expect(await quickTimeToMp4(fixture('trimmed.mov'))).toBeNull();
+it.each(['trimmed.mov', 'end-trimmed.mov'])('doesn’t convert a video trimmed at the start or the end (%s)', async (name) => {
+  expect(await quickTimeToMp4(fixture(name))).toBeNull();
 });
 
 it('converts a video whose sound starts late', async () => {

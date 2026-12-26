@@ -6,7 +6,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mock = vi.hoisted(() => ({ fetch: vi.fn(), get: vi.fn(), identifier: 'facebook' }));
+const mock = vi.hoisted(() => ({ fetch: vi.fn(), get: vi.fn(), push: vi.fn(), identifier: 'facebook' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mock.push }) }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
 vi.mock('@gitroom/frontend/components/launches/helpers/use.custom.provider.function', () => ({
   useCustomProviderFunction: () => ({ get: mock.get }),
@@ -16,6 +17,7 @@ vi.mock('@gitroom/frontend/components/launches/helpers/use.integration', () => (
 }));
 
 import { FacebookContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/facebook/facebook.continue';
+import { Redirect } from '@gitroom/frontend/components/layout/redirect';
 import { InstagramContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/instagram/instagram.continue';
 
 const back = vi.fn();
@@ -108,6 +110,30 @@ it('signs in again even when the unfinished channel couldn’t be removed', asyn
     .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://www.facebook.com/dialog/oauth' })));
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
   expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
+});
+
+it('starts one sign-in, however often Enter is pressed', async () => {
+  show(FacebookContinue);
+  mock.fetch.mockReset().mockReturnValue(new Promise(() => undefined));
+  const button = await screen.findByRole('button', { name: 'Try again' });
+  await act(async () => { fireEvent.click(button); });
+  await act(async () => { fireEvent.click(button); });
+  expect(asked()).toHaveLength(1);
+});
+
+it('goes back to Calendar after the reason, unless they have already left', () => {
+  vi.useFakeTimers();
+  try {
+    const { unmount } = render(h(Redirect, { url: '/launches', delay: 8000 }));
+    unmount();
+    vi.advanceTimersByTime(8000);
+    expect(mock.push).not.toHaveBeenCalled();
+    render(h(Redirect, { url: '/launches', delay: 8000 }));
+    vi.advanceTimersByTime(8000);
+    expect(mock.push).toHaveBeenCalledWith('/launches');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('still comes back to the guide after a long time away', async () => {

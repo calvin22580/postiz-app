@@ -39,6 +39,8 @@ export const NoPages: FC<{
   if (!needs?.none) return <>{children}</>;
 
   const again = async () => {
+    // the keyboard still reaches a button that is loading
+    if (busy) return;
     pending.current?.abort();
     const { signal } = (pending.current = new AbortController());
     setBusy(true);

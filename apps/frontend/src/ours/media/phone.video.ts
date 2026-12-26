@@ -24,6 +24,43 @@ export const isQuickTime = async (file: Blob, type = file.type, name?: string) =
 const patched = (file: Blob, { position, data }: { position: number; data: BlobPart & { byteLength: number } }) =>
   new Blob([file.slice(0, position), data, file.slice(position + data.byteLength)], { type: 'video/mp4' });
 
+const boxes = function* (view: DataView) {
+  for (let at = 0; at + 8 <= view.byteLength; ) {
+    const size = view.getUint32(at);
+    if (size < 8 || at + size > view.byteLength) return;
+    const name = String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset + at + 4, 4));
+    yield { name, body: new DataView(view.buffer, view.byteOffset + at + 8, size - 8) };
+    at += size;
+  }
+};
+
+// The second at which each track stops being shown, by its number. Trimming a
+// video on the phone hides what was cut and keeps it in the file. mediabunny
+// reads where the showing starts, but not where it ends.
+const shownUntil = async (file: Blob) => {
+  const ends = new Map<number, number>();
+  for (let at = 0; at + 16 <= file.size; ) {
+    const head = new DataView(await file.slice(at, at + 16).arrayBuffer());
+    const size = head.getUint32(0) === 1 ? Number(head.getBigUint64(8)) : head.getUint32(0);
+    if (size < 8) break;
+    if (head.getUint32(4) === 0x6d6f6f76) { // moov, the file's index
+      let perSecond = 1;
+      for (const { name, body } of boxes(new DataView(await file.slice(at + 8, at + size).arrayBuffer()))) {
+        // version 1 has longer dates and durations
+        if (name === 'mvhd') perSecond = body.getUint32(body.getUint8(0) ? 20 : 12);
+        if (name !== 'trak') continue;
+        for (const { name: part, body: track } of boxes(body)) {
+          if (part !== 'tkhd') continue;
+          if (track.getUint8(0)) ends.set(track.getUint32(20), Number(track.getBigUint64(28)) / perSecond);
+          else ends.set(track.getUint32(12), track.getUint32(20) / perSecond);
+        }
+      }
+    }
+    at += size;
+  }
+  return ends;
+};
+
 // The same video as an .mp4, or null when its picture or sound isn't a kind
 // an .mp4 is expected to have (ProRes, or uncompressed sound).
 export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
@@ -35,10 +72,14 @@ export const quickTimeToMp4 = async (file: Blob): Promise<Blob | null> => {
     // newer iPhones add a second, spatial sound track nothing else can play
     const [video, audio] = [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()];
     if (!video || (video.codec !== 'avc' && video.codec !== 'hevc') || (audio && audio.codec !== 'aac')) return null;
-    // Trimmed on the phone: what was cut from the start is still in the file,
-    // marked as hidden, and a copy would show it again.
+    // Trimmed on the phone: what was cut from the start or the end is still in
+    // the file, marked as hidden, and a copy would show it again.
     const starts = await video.getFirstTimestamp();
-    if (starts < -0.1) return null;
+    const ends = await shownUntil(file);
+    const hidden = async (track: typeof video | NonNullable<typeof audio>) =>
+      (await track.computeDuration()) - (ends.get(track.id) ?? 0);
+    // sound is stored in pieces, so a little more of it is left over at the end
+    if (starts < -0.1 || (await hidden(video)) > 0.1 || (audio && (await hidden(audio)) > 0.5)) return null;
     // the sound starts a moment before the picture, and nothing may start before 0
     const start = Math.min(0, starts, audio ? await audio.getFirstTimestamp() : 0);
 
