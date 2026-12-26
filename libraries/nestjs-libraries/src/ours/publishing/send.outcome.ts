@@ -4,8 +4,9 @@
 // (sendOutcome, partIsLive, LATE_MS).
 
 // The workflow every new run uses. Runs already on postWorkflowV113 finish there.
-export const POST_WORKFLOW = 'oursPostWorkflowV1';
-// Any version of it: runs on an earlier one of ours finish there too.
+export const POST_WORKFLOW = 'oursPostWorkflowV2';
+// Any version of it: runs on an earlier one of ours finish there too, except that
+// the next date of a repeating post moves here (repeat.run.ts).
 export const isOurWorkflow = (type?: string) => /^oursPostWorkflowV\d+$/.test(type || '');
 
 // - unconfirmed: the platform may have published it. Never sent again by us.

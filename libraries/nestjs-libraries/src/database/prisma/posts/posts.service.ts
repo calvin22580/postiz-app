@@ -50,7 +50,7 @@ import {
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
 import { assertChannelAvailable, assertChannelsAvailable, channelRemovedRefusal } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability'; // OURS (2026-12-22): no schedule on a disabled or removed channel (QA R12-003)
-import { keepStarting } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): a scheduler that can't be reached
+import { keepStarting, pokeRepeat } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): a scheduler that can't be reached
 import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
 import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
@@ -1351,7 +1351,7 @@ export class PostsService {
           orgId,
           posts[0].state
         ).catch((err) => {});
-      }
+      } else if (posts[0].intervalInDays) pokeRepeat(this._temporalService, posts[0].id); // OURS (2026-12-24): its run asks for the next date again
 
       Sentry.metrics.count('post_created', 1);
       postList.push({
@@ -1615,7 +1615,7 @@ export class PostsService {
           getPostById.state === 'DRAFT' ? 'DRAFT' : 'QUEUE'
         );
       } catch (err) {}
-    }
+    } else if (getPostById.intervalInDays) pokeRepeat(this._temporalService, getPostById.id); // OURS (2026-12-24): its run asks for the next date again
 
     return newDate;
   }
