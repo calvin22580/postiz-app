@@ -29,7 +29,6 @@ import { renderOnPhoto } from '@gitroom/nestjs-libraries/ours/graphics/graphic.r
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
-import { CREDIT_TOOLS } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { PhotoRepository, StoredPhoto } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import {
@@ -71,7 +70,6 @@ import {
   ADVERT_WORDS_SHARE,
   isPhotoAdvertsEnabled,
   lookOf,
-  PHOTO_ADVERT_FEATURE,
 } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
 import { advertMakerName } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.maker';
 import { cleanResult, cleanUpload, fitForEdit, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
@@ -228,13 +226,7 @@ export class PhotoService {
         ? {
             // made by the demo, not AI, when no AI service is connected
             demo: ADVERT_LOOKS.some((l) => advertMakerName(l.key) === 'demo'),
-            looks: ADVERT_LOOKS.map(({ key, label, hint, ai, ground }) => ({
-              key,
-              label,
-              hint,
-              ground,
-              credits: ai ? CREDIT_TOOLS[PHOTO_ADVERT_FEATURE].credits : 0,
-            })),
+            looks: ADVERT_LOOKS.map((l) => ({ key: l.key, label: l.label, hint: l.hint, ground: l.ground, credits: l.credits })),
             shapes: ADVERT_SHAPES.map(({ key, label }) => ({ key, label })),
             credits,
           }

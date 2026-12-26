@@ -1356,13 +1356,13 @@ describe('Turn this photo into an advert', () => {
       words: { text: 'Fresh sourdough', line: '£4 a loaf', place: 'bottom', style: 'band', logo: false },
     });
     expect(during.adverts).toMatchObject({ demo: true, credits: { used: 0, limit: 150 } });
-    expect(during.adverts.looks.map((l: any) => [l.key, l.credits])).toEqual([['colour', 5], ['studio', 5], ['tabletop', 5], ['photo', 0]]);
+    expect(during.adverts.looks.map((l: any) => [l.key, l.credits])).toEqual([['colour', 5], ['studio', 20], ['tabletop', 20], ['photo', 0]]);
     expect(during.adverts.looks.map((l: any) => l.ground)).toEqual([null, expect.stringMatching(/^#/), expect.stringMatching(/^#/), null]);
     expect(during.photos[0]).toMatchObject({
       id: 'p2', canPost: false, advert: { look: 'studio', shape: 'portrait', label: 'Studio backdrop', wordsBelow: true }, edit: { status: 'EDITING' },
     });
     // a demo costs us nothing, and still takes its credits
-    expect(credits.hold).toHaveBeenCalledWith('org-1', 'photo-advert', 0);
+    expect(credits.hold).toHaveBeenCalledWith('org-1', 'photo-advert', 20, 0);
     const advert = rows.get('p2');
     await vi.waitFor(() => expect(advert.editStatus).toBe('READY'));
     await vi.waitFor(() => expect(credits.confirm).toHaveBeenCalledWith('org-1', 'hold-1'));
@@ -1504,14 +1504,14 @@ describe('Turn this photo into an advert', () => {
     expect(credits.release).toHaveBeenCalledWith('org-1', 'hold-1');
   });
 
-  it('holds what a real try should cost', async () => {
+  it('takes the look’s credits, and holds what a real try should cost', async () => {
     const { adverts, credits, repo } = await uploaded();
     process.env.OURS_FAL_API_KEY = 'k';
     // stop before anything runs: fal.ai is never called from a test
     repo.createAdvert.mockRejectedValue(new Error('stop'));
-    for (const [look, usd] of [['studio', 0.1], ['tabletop', 0.1], ['colour', 0.02]] as const) {
+    for (const [look, takes, usd] of [['studio', 20, 0.1], ['tabletop', 20, 0.1], ['colour', 5, 0.02]] as const) {
       await expect(adverts.start('org-1', 'p1', { look, shape: 'square' })).rejects.toThrow('stop');
-      expect(credits.hold).toHaveBeenLastCalledWith('org-1', 'photo-advert', expect.closeTo(usd, 5));
+      expect(credits.hold).toHaveBeenLastCalledWith('org-1', 'photo-advert', takes, expect.closeTo(usd, 5));
     }
   });
 

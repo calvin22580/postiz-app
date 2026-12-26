@@ -433,7 +433,7 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     await card.getByTestId('advert-look-photo').check();
     await expect(card.getByTestId('advert-make')).toHaveText('Make advert');
     await card.getByTestId('advert-look-tabletop').check();
-    await expect(card.getByTestId('advert-make')).toHaveText('Make advert (5 credits)');
+    await expect(card.getByTestId('advert-make')).toHaveText('Make advert (20 credits)');
     await card.getByTestId('advert-text').fill('Handmade candles');
     await card.getByTestId('advert-line').fill('£12 each, in the shop and online');
     await panel.screenshot({ path: 'test-results/photos-advert-form.png' });
@@ -444,7 +444,7 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /Handmade candles/);
     await expect(panel.getByTestId('photo-tile')).toHaveCount(2);
     await expect(detail.getByTestId('photo-edit-button')).toHaveCount(0);
-    expect((await photos()).adverts.credits.used).toBe(5);
+    expect((await photos()).adverts.credits.used).toBe(20);
     await expect(detail.getByTestId('photo-words-text')).toHaveValue('Handmade candles');
     await expect(detail.getByTestId('photo-words-line')).toHaveValue('£12 each, in the shop and online');
     // its words always go under the product
@@ -468,14 +468,14 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     await detail.getByTestId('photo-words-save').click();
     await expect(detail.getByTestId('advert-image')).toHaveAttribute('alt', /Candles made in Leeds/);
     expect((await picture()).equals(first)).toBe(false);
-    expect((await photos()).adverts.credits.used).toBe(5);
+    expect((await photos()).adverts.credits.used).toBe(20);
 
     // another look takes its place, with the same words
     await card.getByTestId('photo-advert-open').click();
     await card.getByTestId('advert-look-colour').check();
     await card.getByTestId('advert-shape').selectOption('square');
     await card.getByTestId('advert-make').click();
-    await expect(detail.getByTestId('advert-credits')).toContainText('140 of 150', { timeout: 60_000 });
+    await expect(detail.getByTestId('advert-credits')).toContainText('125 of 150', { timeout: 60_000 });
     await expect.poll(async () => (await photos()).photos[0].edit.status, { timeout: 60_000 }).toBe('READY');
     await expect(panel.getByTestId('photo-tile')).toHaveCount(2);
     expect(jpegSize(await picture())).toMatchObject({ width: 2048, height: 2048 });

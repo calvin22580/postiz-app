@@ -1001,7 +1001,8 @@ adverts cost about $2.65, most of the trial's $3 for all AI.
 credits before it calls any AI, confirms them when the job works and releases
 them when it fails: `CreditService.hold`, `confirm` and `release`. Each hold is
 a row of its own (`ours_credit_hold`), so a restart can't lose it, and stops
-counting after 15 minutes. An advert takes 5 credits; one deleted while it is
+counting after 15 minutes. An advert takes 20 credits in a setting AI paints and
+5 on the brand colour (`credits` in `advert.config.ts`); one deleted while it is
 being made keeps them once we have paid for any of it. A plan for scheduling
 only (no AI spend) has no credits. This stands in for Autumn until its
 catalogue has a credits balance: workspaces Autumn bills have none until then,

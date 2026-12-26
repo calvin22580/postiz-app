@@ -11,7 +11,6 @@ import utc from 'dayjs/plugin/utc';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
-  CREDIT_TOOLS,
   CreditTool,
   DAILY_LIMIT_FEATURES,
   dailyLimitUsd,
@@ -64,31 +63,32 @@ export class CreditService {
   }
 
   // Returns the hold's id, to save with the job. Refuses in plain words.
-  // estimateUsd: the most the job should cost us; 0 for one that calls no AI.
-  async hold(orgId: string, tool: CreditTool, estimateUsd: number, now: Date = new Date()): Promise<string> {
+  // credits: what the job takes from the pot. estimateUsd: the most it should
+  // cost us; 0 for one that calls no AI.
+  async hold(orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date = new Date()): Promise<string> {
     await this._planService.assertCanSpend(orgId, NOT_ON_PLAN, now);
     const pot = await this.pot(orgId, now);
     if (!pot) {
       throw new HttpException(NOT_ON_PLAN, PLAN_LIMIT_STATUS);
     }
-    return this.take(orgId, tool, estimateUsd, now, pot);
+    return this.take(orgId, tool, credits, estimateUsd, now, pot);
   }
 
   // For a paid tool that takes no credits, as the plan counts it another way
   // (photo touch-ups). Its expected cost still counts towards the daily limit
   // until it says how it went.
   holdCost(orgId: string, tool: CreditTool, estimateUsd: number, now: Date = new Date()) {
-    return this.take(orgId, tool, estimateUsd, now, {
+    return this.take(orgId, tool, 0, estimateUsd, now, {
       period: dayjs(dayStart(now)).tz(captionTimezone()).format('YYYY-MM-DD'), limit: 0, end: now, resetsOn: null,
     });
   }
 
-  private async take(orgId: string, tool: CreditTool, estimateUsd: number, now: Date, pot: Pot) {
+  private async take(orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date, pot: Pot) {
     const held = await this._creditRepository.hold(
       orgId,
       {
         tool,
-        credits: CREDIT_TOOLS[tool].credits,
+        credits,
         period: pot.period,
         estimateUsd,
         expiresAt: new Date(now.getTime() + HOLD_EXPIRES_MS),

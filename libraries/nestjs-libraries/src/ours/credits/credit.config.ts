@@ -6,17 +6,14 @@
 import { PHOTO_EDIT_FEATURE, PHOTO_REQUEST_CHECK_FEATURE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PHOTO_ADVERT_FEATURE } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
 
-// What each tool costs in credits. The key is also the tool's feature name in
-// the cost log (ours_ai_usage). Photo touch-ups take none: the plan counts
-// them its own way for now, but they share the daily limit.
-export const CREDIT_TOOLS = {
-  [PHOTO_ADVERT_FEATURE]: { credits: 5 },
-  [PHOTO_EDIT_FEATURE]: { credits: 0 },
-} as const;
-export type CreditTool = keyof typeof CREDIT_TOOLS;
+// The paid tools, by their feature name in the cost log (ours_ai_usage). Each
+// says itself how many credits a job takes. Photo touch-ups take none: the
+// plan counts them its own way for now, but they share the daily limit.
+export const CREDIT_TOOLS = [PHOTO_ADVERT_FEATURE, PHOTO_EDIT_FEATURE] as const;
+export type CreditTool = (typeof CREDIT_TOOLS)[number];
 
 // every feature of the paid AI tools, for the daily limit
-export const DAILY_LIMIT_FEATURES = [...Object.keys(CREDIT_TOOLS), PHOTO_REQUEST_CHECK_FEATURE];
+export const DAILY_LIMIT_FEATURES = [...CREDIT_TOOLS, PHOTO_REQUEST_CHECK_FEATURE];
 
 // How long a job's credits stay held if it never says how it went. Longer
 // than the slowest job (EDIT_STALE_AFTER_MS, five minutes).

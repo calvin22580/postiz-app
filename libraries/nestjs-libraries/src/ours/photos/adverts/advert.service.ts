@@ -93,10 +93,12 @@ export class AdvertService {
     const brandColour = (await this._brandKitRepository.getKit(orgId))?.colour || DEFAULT_BRAND_COLOUR;
     const source = again ? null : await this.copyOf(photo);
 
-    const holdId = lookOf(body.look)?.ai
+    const look = lookOf(body.look);
+    const holdId = look?.ai
       ? await this._creditService.hold(
           orgId,
           PHOTO_ADVERT_FEATURE,
+          look.credits,
           advertMakerName(body.look) === 'fal' ? advertEstimateUsd(body.look) : 0
         )
       : null;

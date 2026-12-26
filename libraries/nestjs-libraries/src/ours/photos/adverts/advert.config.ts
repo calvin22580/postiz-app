@@ -12,9 +12,10 @@ import { isPhotoWordsEnabled } from '@gitroom/nestjs-libraries/ours/photos/photo
 export const isPhotoAdvertsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
   isPhotoWordsEnabled(env) && (env.OURS_PHOTO_ADVERTS || '').trim().toLowerCase() === 'true';
 
-// `ai` looks cut the product out and stand it in the frame; they take credits.
-// The others are made by us, for nothing. `scene` looks have their setting
-// painted by AI. `ground` is roughly what stands behind the product, for the
+// `ai` looks cut the product out and stand it in the frame, for the `credits`
+// given (agreed with Calvin, 25/12/2026). The others are made by us, for
+// nothing. `scene` looks have their setting painted by AI, which is most of
+// what an advert costs us. `ground` is roughly what stands behind the product, for the
 // picker and the demo; null is the business's own brand colour.
 export const ADVERT_LOOKS = [
   {
@@ -23,6 +24,7 @@ export const ADVERT_LOOKS = [
     hint: 'Your product on its own, on a plain background in your brand colour.',
     ai: true,
     scene: false,
+    credits: 5,
     ground: null as string | null,
   },
   {
@@ -31,6 +33,7 @@ export const ADVERT_LOOKS = [
     hint: 'Your product as if photographed in a studio, on a plain, softly lit backdrop.',
     ai: true,
     scene: true,
+    credits: 20,
     ground: '#E4E2DD',
   },
   {
@@ -39,6 +42,7 @@ export const ADVERT_LOOKS = [
     hint: 'Your product on a plain wooden table by a window.',
     ai: true,
     scene: true,
+    credits: 20,
     ground: '#C9A57C',
   },
   {
@@ -47,6 +51,7 @@ export const ADVERT_LOOKS = [
     hint: 'Your photo cropped to the shape you choose, without AI. Best for finished work, rooms, places and people.',
     ai: false,
     scene: false,
+    credits: 0,
     ground: null as string | null,
   },
 ] as const;

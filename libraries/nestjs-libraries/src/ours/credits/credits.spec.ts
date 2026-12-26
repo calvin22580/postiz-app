@@ -70,38 +70,38 @@ describe('CreditService', () => {
     delete process.env.OURS_AI_CREDITS;
     const none = makeService();
     expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null });
-    expect(await refusal(none.service.hold('org-1', 'photo-advert', 0.09, NOW))).toEqual([403, 'AI credits aren’t available on your plan yet.']);
+    expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'AI credits aren’t available on your plan yet.']);
     process.env.OURS_AI_CREDITS = '150';
     const autumn = makeService({ plan: 'standard', startedAt: NOW, trialEndsAt: null, billedBy: { balances: {} } });
-    expect((await refusal(autumn.service.hold('org-1', 'photo-advert', 0.09, NOW)))?.[0]).toBe(403);
+    expect((await refusal(autumn.service.hold('org-1', 'photo-advert', 20, 0.09, NOW)))?.[0]).toBe(403);
     const scheduling = makeService(PAID, 0);
     expect(await scheduling.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null });
-    expect((await refusal(scheduling.service.hold('org-1', 'photo-advert', 0.09, NOW)))?.[0]).toBe(403);
+    expect((await refusal(scheduling.service.hold('org-1', 'photo-advert', 20, 0.09, NOW)))?.[0]).toBe(403);
     for (const { repo } of [none, autumn, scheduling]) expect(repo.hold).not.toHaveBeenCalled();
   });
 
   it('holds the tool’s credits against the pot and today’s limit, counted from midnight in London', async () => {
     const { service, repo, plans } = makeService();
-    expect(await service.hold('org-1', 'photo-advert', 0.09, NOW)).toBe('hold-1');
+    expect(await service.hold('org-1', 'photo-advert', 20, 0.09, NOW)).toBe('hold-1');
     expect(plans.assertCanSpend).toHaveBeenCalledWith('org-1', 'AI credits aren’t available on your plan yet.', NOW);
     const [org, request, limits, now] = repo.hold.mock.calls[0] as any[];
     expect([org, now]).toEqual(['org-1', NOW]);
     expect(request).toEqual({
-      tool: 'photo-advert', credits: CREDIT_TOOLS['photo-advert'].credits, period: expect.any(String), estimateUsd: 0.09,
+      tool: 'photo-advert', credits: 20, period: expect.any(String), estimateUsd: 0.09,
       expiresAt: new Date(NOW.getTime() + HOLD_EXPIRES_MS),
     });
     expect(limits).toMatchObject({ pot: 150, dailyUsd: 5, dayStart: new Date('2026-12-22T00:00:00Z') });
     // summer time: midnight in London is 23:00 UTC the day before
-    await service.hold('org-1', 'photo-advert', 0.09, new Date('2027-07-01T12:00:00Z'));
+    await service.hold('org-1', 'photo-advert', 20, 0.09, new Date('2027-07-01T12:00:00Z'));
     expect((repo.hold.mock.calls[1] as any[])[2].dayStart).toEqual(new Date('2027-06-30T23:00:00Z'));
-    expect(limits.features).toEqual(expect.arrayContaining(Object.keys(CREDIT_TOOLS)));
+    expect(limits.features).toEqual(expect.arrayContaining([...CREDIT_TOOLS]));
   });
 
   it('refuses in plain words, and an unusable plan or one over its fair-use limit before anything else', async () => {
     const { service, repo, plans } = makeService();
     const words = async (refused: string) => {
       repo.hold.mockResolvedValueOnce({ refused });
-      return refusal(service.hold('org-1', 'photo-advert', 0.09, NOW));
+      return refusal(service.hold('org-1', 'photo-advert', 20, 0.09, NOW));
     };
     expect(await words('pot')).toEqual([403, 'You don’t have enough AI credits left. You get more on 10/01/2027.']);
     expect(await words('running')).toEqual([409, expect.stringContaining('still working on your last one')]);
@@ -109,11 +109,11 @@ describe('CreditService', () => {
     expect(await words('busy')).toEqual([503, expect.stringContaining('try again')]);
     repo.hold.mockClear();
     plans.assertCanSpend.mockRejectedValueOnce(new HttpException('Your plan has ended.', 403));
-    expect(await refusal(service.hold('org-1', 'photo-advert', 0.09, NOW))).toEqual([403, 'Your plan has ended.']);
+    expect(await refusal(service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'Your plan has ended.']);
     expect(repo.hold).not.toHaveBeenCalled();
     const trial = makeService({ plan: 'trial', startedAt: NOW, trialEndsAt: new Date('2027-01-05T00:00:00Z') });
     trial.repo.hold.mockResolvedValueOnce({ refused: 'pot' });
-    expect(await refusal(trial.service.hold('org-1', 'photo-advert', 0.09, NOW))).toEqual([
+    expect(await refusal(trial.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([
       403,
       'You don’t have enough AI credits left in your free trial.',
     ]);
