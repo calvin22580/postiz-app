@@ -294,6 +294,21 @@ describe('asking for reminders', () => {
       expect(await asks(days, length)).toMatchObject({ reminders: { ask } });
     }
   });
+  // OURS (2026-12-26): what is offered can be sent, whatever time they answer
+  it('is offered only while a reminder can still go out in the hours they are sent', async () => {
+    const started = new Date('2026-12-22T08:00:00Z'), ends = new Date(+started + 7 * DAY);
+    for (const [asked, ask] of [
+      ['2026-12-24T17:59:00Z', true], ['2026-12-24T18:00:00Z', false], ['2026-12-24T23:30:00Z', false], ['2026-12-25T07:00:00Z', false],
+    ] as const) {
+      vi.setSystemTime(new Date(asked));
+      const { service } = setup({ plan: trial({ planStartedAt: started, trialEndsAt: ends, periodEnd: ends }) });
+      expect(await service.overview(org, true), asked).toMatchObject({ reminders: { ask } });
+      const row = weekRow({ startedAt: started, trialEndsAt: ends, remindersAt: new Date(asked) });
+      const sent = Array.from({ length: 5 * 24 * 60 }, (_, minute) => new Date(+new Date(asked) + minute * 60_000))
+        .some((time) => remindersDue(row, time) !== null);
+      expect(sent, asked).toBe(ask);
+    }
+  });
   it('stops from the signed link only', async () => {
     const { service, repository } = setup();
     for (const token of [undefined, '', 'week-1', 'week-1.', 'week-1.' + 'a'.repeat(64), stopToken('week-1') + '.x', ['week-1']]) {

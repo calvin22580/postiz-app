@@ -19,7 +19,7 @@ import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/au
 import { offerOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { DEFAULT_CURRENCY } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { pricingDisplay } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
+import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 import { FirstWeekService, stopToken } from './first.week.service';
 
@@ -109,7 +109,7 @@ export const remindersDue = (
   if (!row.startedAt || !row.trialEndsAt || !row.remindersAt) return null;
   if (+now > +row.trialEndsAt - QUIET_BEFORE_TRIAL_END || +now >= +row.startedAt + REMINDERS_END * DAY) return null;
   const hour = dayjs(now).tz(captionTimezone()).hour();
-  if (hour < 9 || hour >= 18) return null;
+  if (hour < REMINDER_HOURS.from || hour >= REMINDER_HOURS.until) return null;
   if (+now - Math.max(+row.remindersAt, +(row.lastReminderAt ?? 0)) < DAY) return null;
   const due = REMINDER_DAYS.filter((day) => +now >= +row.startedAt! + day * DAY).length;
   return due > row.remindersSent ? due : null;

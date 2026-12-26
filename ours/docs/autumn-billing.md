@@ -645,7 +645,8 @@ happen on another day.
 In this order, each step with Calvin's yes at the time:
 
 1. Push the plans to Autumn's **live** side (`ours/autumn/README.md`). The preview must
-   add seven plans, change nothing about `standard` and delete nothing.
+   add seven plans, change nothing about `standard` and delete nothing (done 26/12/2026;
+   for a later push, see that README).
 2. Terms and website, before the app: `"biggerPlans": true` in `legal.defaults.json`
    with that day's `lastUpdated`, and `LIVE_PLANS = 'all'` in
    `ours/site/build-pages.mjs`; run `node ours/site/build-pages.mjs`, commit what
