@@ -52,18 +52,18 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
   '/': '2026-12-26',
-  '/sample-week/': '2026-12-25',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-25'])),
-  [ACCOUNTS_PATH]: '2026-12-25',
-  [UPDATES_PATH]: '2026-12-25',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-25'])),
-  [AI_PATH]: '2026-12-25',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-25'])),
-  [HUB_PATH]: '2026-12-25',
-  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-25'])),
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
-  [ROOFERS_PATH]: '2026-12-25',
-  [ABOUT_PATH]: '2026-12-25',
+  '/sample-week/': '2026-12-26',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-26'])),
+  [ACCOUNTS_PATH]: '2026-12-26',
+  [UPDATES_PATH]: '2026-12-26',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-26'])),
+  [AI_PATH]: '2026-12-26',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-26'])),
+  [HUB_PATH]: '2026-12-26',
+  ...Object.fromEntries(basics.map(b => [b.path, '2026-12-26'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-26'])),
+  [ROOFERS_PATH]: '2026-12-26',
+  [ABOUT_PATH]: '2026-12-26',
   [PRIVACY_PATH]: '2026-12-26',
   [TERMS_PATH]: '2026-12-26',
   [DELETION_PATH]: '2026-12-26',
@@ -79,7 +79,7 @@ const APP_REVIEW_PLATFORMS =
 // OURS (2026-12-22): the one place for the price and the trial. They must match
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
-// OURS (2026-12-25): the length of the trial. It must match TRIAL_DAYS in ours/autumn/catalogue.ts.
+// OURS (2026-12-26): the length of the trial. It must match TRIAL_DAYS in ours/autumn/catalogue.ts.
 const TRIAL_DAYS = 7;
 // OURS (2026-12-24): the plans as [name, channels, a month, a year]. They must
 // match TIERS in ours/autumn/catalogue.ts. Shown with --plans all.
