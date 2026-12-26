@@ -1,4 +1,5 @@
 import { checkInstagramPublishError, containerVerdict, publishedWithoutMediaId, unconfirmedPublish } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery'; // OURS (2026-12-16): confirmed publication without an identifiable post
+import { accessEnded } from '@gitroom/nestjs-libraries/ours/instagram/access.ended'; // OURS (2026-12-24)
 import { instagramSending } from '@gitroom/nestjs-libraries/ours/publishing/graph.sending'; // OURS (2026-12-22): never publish twice
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22)
 import { partSent } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22)
@@ -384,6 +385,9 @@ export class InstagramProvider
           'Instagram requires you to log in at instagram.com and follow its instructions before posting can resume. After that, please reconnect this channel.',
       };
     }
+
+    const ended = accessEnded(body); // OURS (2026-12-24): expired or removed access read as missing permissions, so the channel looked healthy
+    if (ended) return ended; // OURS (2026-12-24)
 
     if (body.indexOf('190,') > -1) {
       return {
