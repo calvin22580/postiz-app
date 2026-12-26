@@ -65,7 +65,7 @@ it('offers optional guidance without implying access or scheduling from chat', (
   expect(page().querySelector('.faq a[href="/ai-assistants/"]')?.textContent).toContain('optional');
   const main = page('ai-assistants/').querySelector('main')!;
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
-  expect(main.textContent).toContain('Assistant access may be unavailable');
+  expect(main.textContent).toContain('Any Kanosena account can connect');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
   const first = main.querySelector('#first-request')!;
   expect(first.textContent).toContain('https://app.kanosena.com/api/connector');
