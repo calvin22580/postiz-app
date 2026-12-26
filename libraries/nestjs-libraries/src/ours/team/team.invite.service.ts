@@ -64,14 +64,16 @@ export class TeamInviteService implements OnApplicationBootstrap, OnModuleDestro
     if (!teamInvitesOn()) return { included: false, waiting: [], paused: [] };
     const included = await this.included(orgId);
     if (me.role === 'USER') return { included, waiting: [], paused: [] };
-    const [members, waiting] = await Promise.all([this._repository.members(orgId), this._repository.waiting(orgId)]);
+    const [members, waiting, paused] = await Promise.all([
+      this._repository.members(orgId), this._repository.waiting(orgId), this._repository.paused(orgId),
+    ]);
     return {
       included,
       waiting: this.standing(members, waiting)
         .map(({ id, email, role, sentAt, expiresAt }) => ({
           id, email, role, sentAt, expiresAt, canManage: mayInvite(me.role, role),
         })),
-      paused: members.filter((m) => m.disabled).map((m) => m.userId),
+      paused,
     };
   }
 

@@ -135,6 +135,20 @@ describe.skipIf(!onThisMachine(url))('team invitations on PostgreSQL', () => {
     expect(await state()).toEqual([false, false, false]);
   });
 
+  it('lists as paused only the people a bigger plan brings back', async () => {
+    const other = await person('USER');
+    await db.userOrganization.updateMany({ where: { userId: other.id }, data: { disabled: true } });
+    const joined = await person();
+    await repository.accept(await invite(joined.email), { userId: joined.id });
+    expect(await repository.paused(org)).not.toContain(joined.id);
+    await repository.pause(org, true);
+    const paused = await repository.paused(org);
+    expect(paused).toContain(joined.id);
+    expect(paused).not.toContain(other.id);
+    expect(await repository.paused(randomUUID())).toEqual([]);
+    await repository.pause(org, false);
+  });
+
   it('never pauses someone who was already in the business when they accepted', async () => {
     const waiting = await invite();
     const { id } = await person('ADMIN', waiting.email);

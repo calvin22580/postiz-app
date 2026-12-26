@@ -66,6 +66,7 @@ const setup = () => {
     }),
     joinedBusinesses: vi.fn(async () => [ORG]),
     pause: vi.fn(async () => {}),
+    paused: vi.fn(async () => ['joined']),
     forgetExpired: vi.fn(async () => {}),
     leftSince: vi.fn(async () => [] as string[]),
     closeLeft: vi.fn(async (_: string, __: Date, close: (tx: unknown) => Promise<unknown>) => close({})),
@@ -141,7 +142,8 @@ describe('inviting', () => {
     for (const change of [{ status: 'active', plan: { key: 'team' } }, { status: 'ended', plan: { key: 'team', teamMembers: true } }, { status: 'trial-ended', plan: { key: 'team', teamMembers: true } }]) {
       Object.assign(f.plan, change);
       expect(await refusal(f.invite())).toEqual([403, 'Your plan doesn’t include team members.']);
-      expect(await f.service.overview(ORG, f.as('owner'))).toMatchObject({ included: false });
+      expect(await f.service.overview(ORG, f.as('owner'))).toMatchObject({ included: false, paused: ['joined'] });
+      expect(await f.service.overview(ORG, f.as('helper'))).toEqual({ included: false, waiting: [], paused: [] });
     }
     Object.assign(f.plan, { status: 'active', plan: { key: 'team', teamMembers: true } });
     vi.stubEnv('OURS_TEAM_INVITES', '');
