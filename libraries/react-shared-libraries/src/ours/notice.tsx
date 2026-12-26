@@ -17,35 +17,34 @@ export const noticeTime = (text: string, type: NoticeType) =>
 // One timer for whatever is on screen. It waits while the mouse or the keyboard
 // is on the message, and starts again afterwards.
 export const useNotice = (hide: () => void) => {
-  const state = useRef({ time: 0, held: false, focused: false, type: '' as NoticeType, timer: undefined as ReturnType<typeof setTimeout> | undefined });
-  const hold = useCallback((held: boolean) => {
-    const now = state.current;
-    now.held = held;
+  const state = useRef({ time: 0, hovered: false, focused: false, type: '' as NoticeType, timer: undefined as ReturnType<typeof setTimeout> | undefined });
+  const hold = useCallback((by: { hovered?: boolean; focused?: boolean } = {}) => {
+    const now = Object.assign(state.current, by);
     clearTimeout(now.timer);
-    if (!held) now.timer = setTimeout(hide, now.time);
+    if (!now.hovered && !now.focused) now.timer = setTimeout(hide, now.time);
   }, []);
   const shown = useCallback((text: string, type: NoticeType) => {
     const now = state.current;
     // the other type is another box (NoticeRegion), and the old one never says
     // that the mouse or the keyboard left it
-    if (type !== now.type) now.held = now.focused = false;
+    if (type !== now.type) now.hovered = now.focused = false;
     now.type = type;
     now.time = noticeTime(text, type);
-    hold(now.held);
+    hold();
   }, []);
   const close = useCallback(() => {
-    hold(true);
-    state.current.held = state.current.focused = false;
+    clearTimeout(state.current.timer);
+    state.current.hovered = state.current.focused = false;
     hide();
   }, []);
   useEffect(() => () => clearTimeout(state.current.timer), []);
   // only a mouse holds it: a finger is on it for as long as a tap
   const held = useMemo(
     () => ({
-      onPointerEnter: (e: PointerEvent) => e.pointerType === 'mouse' && hold(true),
-      onPointerLeave: () => hold(state.current.focused),
-      onFocus: () => hold((state.current.focused = true)),
-      onBlur: () => hold((state.current.focused = false)),
+      onPointerEnter: (e: PointerEvent) => e.pointerType === 'mouse' && hold({ hovered: true }),
+      onPointerLeave: () => hold({ hovered: false }),
+      onFocus: () => hold({ focused: true }),
+      onBlur: () => hold({ focused: false }),
     }),
     []
   );

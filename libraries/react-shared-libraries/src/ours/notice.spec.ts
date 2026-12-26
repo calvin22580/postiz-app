@@ -77,6 +77,17 @@ it('waits while the mouse or the keyboard is on it, but not for a finger', () =>
   expect(screen.queryByText('Deleted')).toBeNull();
 });
 
+it('waits for the mouse still on it after the keyboard has left', () => {
+  say('Added successfully');
+  fireEvent.pointerEnter(box('Added successfully'), { pointerType: 'mouse' });
+  fireEvent.focus(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.blur(screen.getByRole('button', { name: 'Close' }));
+  wait(60_000);
+  fireEvent.pointerLeave(box('Added successfully'), { pointerType: 'mouse' });
+  wait(5_100);
+  expect(screen.queryByText('Added successfully')).toBeNull();
+});
+
 it('is not held by the message it replaced', () => {
   say('Added successfully');
   fireEvent.pointerEnter(box('Added successfully'), { pointerType: 'mouse' });
