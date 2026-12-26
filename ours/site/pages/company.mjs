@@ -46,8 +46,9 @@ export const promises = [
 // also holds LinkedIn Page, which the app shows but nobody can connect until
 // LinkedIn approves us, so it stays 'next' here.
 // wall: true names a platform we have applied to, or are about to, under the
-// homepage's logos while new customers can't connect it. It moves up to the
-// logos by itself once its status opens.
+// homepage's logos while new customers can't connect it. Once its status opens
+// it joins the logos. The README lists the platforms whose logo we can't use:
+// they need a tile with their name first.
 export const platforms = [
   {
     name: 'Facebook Pages',

@@ -182,7 +182,8 @@ applied to or are about to. Before adding a logo, read the platform's own rules.
 Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
 an app like ours, Twitch doesn't approve its logos in other companies' marketing,
 Google allows neither its logo nor its G there (its product icons have rules of
-their own), and TikTok wants written permission first. Name those four in words.
+their own), and TikTok wants written permission first. Name those four in words:
+before opening one, give the wall a tile that shows a name, as it only has logos now.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
