@@ -100,10 +100,28 @@ describe('planNotice', () => {
     expect(paidNotice(failed, paid, new Date(+trialEnd + 20 * 3_600_000))?.mail?.subject).toContain('until 20/01/2027');
     expect(paidNotice(failed, paid, new Date(+trialEnd + 4 * day))?.mail?.subject).toContain('until 23/01/2027');
     // told once: the row now has the day. And never with no trial, unpaid, or still in it
-    expect(paidNotice({ ...failed, paidFrom: trialEnd }, paid)).toBeNull();
+    expect(paidNotice({ ...paid, paidFrom: trialEnd }, paid, new Date(+trialEnd + day))).toBeNull();
     expect(paidNotice(before('past_due'), { ...before('active'), paidFrom: null })).toBeNull();
     expect(paidNotice(before('trialing', trialEnd, trialEnd), failed, soon)).toBeNull();
     expect(paidNotice(before('trialing', trialEnd, trialEnd), before('active', trialEnd, trialEnd), soon)).toBeNull();
+  });
+
+  // OURS (2026-12-26): Stripe takes the money up to an hour after the trial, so it can fail after the notice went
+  it('tells the 14 days again when the first payment failed after they were told', () => {
+    const told = { ...before('past_due', trialEnd, later), paidFrom: trialEnd };
+    const paid = before('active', trialEnd, later);
+    const notice = paidNotice(told, paid, new Date(+trialEnd + 5 * day));
+    expect(planNotice(told, paid, new Date(+trialEnd + 5 * day))).toBeNull();
+    expect(notice?.subject).toBe('Your Standard plan has started');
+    expect(notice?.lines).toEqual(['Your free trial has ended and the first month of your Standard plan has started.']);
+    expect(notice?.mail?.lines.slice(0, 2).join(' ')).toContain('the first month of your Standard plan has started. You have 14 days to change your mind, from 10/01/2027 to the end of 24/01/2027.');
+    // not a later month, nor one they had asked to be refunded for
+    const next = { ...paid, periodEnd: new Date(+later + 28 * day) };
+    expect(paidNotice({ ...told, periodEnd: next.periodEnd }, next, new Date(+later + 3 * day))).toBeNull();
+    expect(paidNotice({ ...told, refundAskedAt: trialEnd }, paid, new Date(+trialEnd + 5 * day))).toBeNull();
+    const year = { planId: 'team_year', periodEnd: new Date('2028-01-05T10:00:00Z') };
+    expect(paidNotice({ ...told, ...year }, { ...paid, ...year }, new Date(+trialEnd + 5 * day))?.mail?.lines[0])
+      .toBe('Your free trial has ended and the first year of your Team plan has started.');
   });
 
   it('counts the 14 days by the calendar when the clocks change', () => {
