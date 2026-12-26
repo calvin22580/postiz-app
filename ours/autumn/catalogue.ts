@@ -21,12 +21,14 @@ export const extraCurrencies = (env: NodeJS.ProcessEnv = process.env) => {
   return EXTRA_CURRENCIES.filter((c) => asked.includes(c));
 };
 
-// The free trial starts with a card and charges nothing for 14 days. Then
+// The free trial starts with a card and charges nothing for 7 days. Then
 // Standard is charged automatically, unless it was cancelled first (onEnd
 // 'bill'; decided by Calvin, 22/12/2026). The app asks for this trial in full
 // itself (startTrial in ours/plans/autumn/client.ts), and keeps to one per
 // sign-up address.
-export const TRIAL_DAYS = 14;
+// OURS (2026-12-25): it was 14 days (Calvin, 25/12/2026). A trial that started
+// before this went live keeps its 14: the push must never migrate anyone.
+export const TRIAL_DAYS = 7;
 
 export const STANDARD_CHANNELS = 5;
 // the same finite ceiling the app uses today (scheduler.plans.ts)

@@ -7,7 +7,7 @@ import utc from 'dayjs/plugin/utc';
 import { channelLimitMessage, PlanService } from '../plan.service';
 import { autumnPlan } from './access';
 import { moveAgreement, paymentReminder, planAgreement } from './agreement';
-import { AutumnRepository, earlyReminder, PlanMoment, reminderPayment } from './autumn.repository';
+import { AutumnRepository, earlyReminder, PlanMoment, reminderLead, reminderPayment } from './autumn.repository';
 import { autumnClosureBlock } from './closure';
 import { planState } from './customers';
 import { AutumnNotices, paidNotice, planNotice, stayNotice } from './notices';
@@ -264,7 +264,7 @@ describe('reminders', () => {
       expect(await repository.claimReminder(org, at(t))).toBe(true);
       const early = earlyReminder(read, read, payment, at(t));
       sent.push(`${payment.toISOString().slice(0, 10)} ${Math.round((+payment - t) / day * 2) / 2}`);
-      if (early) await repository.markEarlyReminded(org, payment, read.reminderFrom);
+      if (early) await repository.markEarlyReminded(org, payment, read.reminderFrom, reminderLead(read));
       else await repository.markReminded(org, payment, read.reminderFrom);
     }
     return sent;
@@ -273,7 +273,7 @@ describe('reminders', () => {
   it('never marks a payment that moved to another day while its email was being sent', async () => {
     const [was, moved, reminderFrom] = [at(now + 32 * day), at(now + 20 * day), at(now - 333 * day)];
     const { held, repository } = table({ planId: 'pro_year', status: 'active', periodEnd: moved, reminderFrom, reminderAt: at(now + day) });
-    await repository.markEarlyReminded(org, was, reminderFrom);
+    await repository.markEarlyReminded(org, was, reminderFrom, 7.5 * day);
     await repository.markReminded(org, was, reminderFrom);
     expect(held.row).toMatchObject({ reminderFrom, reminderAt: at(now + day), earlyReminderFor: null });
     await repository.markReminded(org, moved, reminderFrom);
@@ -281,13 +281,16 @@ describe('reminders', () => {
   });
 
   it('sends two before each payment for a year, inside the days we promise', async () => {
-    const first = now + 14 * day;
-    const sent = await run(790, (t) => {
+    const trialOf = (length: number, days: number) => run(days, (t) => {
+      const first = now + length * day;
       let end = dayjs.utc(first);
       while (+end <= t) end = end.add(1, 'year');
       return [sub('pro_year', { started_at: now, trial_ends_at: first, current_period_end: t < first ? first : +end })];
     });
-    expect(sent).toEqual(['2027-01-03 11', '2027-01-03 7.5', '2028-01-03 32.5', '2028-01-03 7.5', '2029-01-03 32.5', '2029-01-03 7.5']);
+    // OURS (2026-12-25): 6 to 5 and 4 to 2 days before the end of a 7-day trial
+    expect(await trialOf(7, 783)).toEqual(['2026-12-27 5.5', '2026-12-27 3', '2027-12-27 32.5', '2027-12-27 7.5', '2028-12-27 32.5', '2028-12-27 7.5']);
+    // one that started when it was 14 days keeps the days it was promised
+    expect(await trialOf(14, 60)).toEqual(['2027-01-03 11', '2027-01-03 7.5']);
   });
 
   it('sends one before the first payment of a plan they moved to, and none twice when it was booked late', async () => {
@@ -360,7 +363,7 @@ describe('reminders', () => {
     const notices = new AutumnNotices(repository as never, {} as never, emails as never);
     await notices.remind(org);
     expect(emails.sendEmailSync.mock.calls[0][1]).toContain('£470');
-    expect(repository.markEarlyReminded).toHaveBeenCalledWith(org, payment, row.reminderFrom);
+    expect(repository.markEarlyReminded).toHaveBeenCalledWith(org, payment, row.reminderFrom, 7.5 * day);
     // the later one isn't sent until its own time
     repository.find.mockResolvedValue({ ...row, earlyReminderFor: payment });
     await notices.remind(org);
@@ -483,11 +486,11 @@ describe('what a business is told', () => {
 
   it('puts a year’s own terms in what must be read first', () => {
     const text = (id: string) => {
-      const { key, full } = planAgreement({ starts: at(now), firstPayment: at(now + 14 * day), currency: 'GBP', offer: offer(id) });
+      const { key, full } = planAgreement({ starts: at(now), firstPayment: at(now + 7 * day), currency: 'GBP', offer: offer(id) });
       return [...key, ...full.flatMap((s) => [s.heading, ...s.lines])].join('\n');
     };
     const year = text('pro_year');
-    for (const words of ['£470 is taken every year', '35 to 28 days before it (12 to 10 days before your first payment)', 'up to 30 connected channels',
+    for (const words of ['£470 is taken every year', 'two reminders before each payment: for your first payment, one 6 to 5 days before it and one 4 to 2 days before it, and for later payments, one 35 to 28 days before it and one 8 to 5 days before it.', 'up to 30 connected channels',
       'Each time your plan renews for another year, you can cancel for any reason until the end of the 14th day after it renews',
       'We don’t refund the rest of a year once its 14 days are over.', 'Changing your plan']) expect(year).toContain(words);
     for (const words of ['every month', '120 days', 'the month you’ve paid for', '£29']) expect(year).not.toContain(words);
@@ -804,7 +807,7 @@ describe('moving', () => {
     expect(view.offers.find((o) => o.id === 'pro_year')?.agreement?.key.join(' ')).toContain('£470');
     const { dates } = view.offers[5].agreement!;
     await subscription.start(org, true, 'card:visa:4242', true, 'GB', dates, 'pro_year');
-    expect(writes()[0].body).toMatchObject({ plan_id: 'pro_year', customize: { free_trial: { duration_length: 14, card_required: true, on_end: 'bill' } } });
+    expect(writes()[0].body).toMatchObject({ plan_id: 'pro_year', customize: { free_trial: { duration_length: 7, card_required: true, on_end: 'bill' } } });
     vi.stubEnv('OURS_BIGGER_PLANS', '');
     expect((await subscription.overview(org, true)).offers).toEqual([]);
     expect(await refused(subscription.start(org, true, 'card:visa:4242', true, 'GB', dates, 'pro_year'))).toContain('isn’t on sale');
