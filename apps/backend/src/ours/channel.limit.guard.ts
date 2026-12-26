@@ -86,13 +86,12 @@ export class ChannelLimitGuard implements CanActivate {
     // are already channels are counted too: we can't tell them apart before
     // asking the platform, so a mixed pick may be refused a little early.
     const unique = new Set(pages.map((page) => JSON.stringify(page))).size;
-    const newChannels = unique - 1;
-    if (newChannels < 1) {
+    if (unique < 2) {
       return true;
     }
     const orgId = request.org?.id || (await this.connectLinkOrganization(request.body?.state));
     if (orgId) {
-      await this._planService.assertCanAddChannel(orgId, undefined, newChannels);
+      await this._planService.assertCanAddChannel(orgId, undefined, unique);
     }
     return true;
   }

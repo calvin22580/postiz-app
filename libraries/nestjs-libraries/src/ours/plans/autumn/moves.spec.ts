@@ -951,10 +951,11 @@ describe('channels while a smaller plan is booked', () => {
       vi.spyOn(service, 'channelsUsed').mockResolvedValue(used);
       return service.assertCanAddChannel(org, undefined, pages).then(() => 'fits', (e) => e.message.split('using ')[1]);
     };
-    expect(await said(3, 2)).toBe('fits');
-    expect(await said(3, 3)).toBe('3. Pick up to 2 pages, or keep your current plan on Plan and usage.');
-    expect(await said(4, 3)).toBe('4. Pick one page, or keep your current plan on Plan and usage.');
-    expect(await said(5, 3)).toBe('5. Remove one to connect another, or keep your current plan on Plan and usage.');
+    // the login the pages came with is one of these, and the first page takes its place
+    expect(await said(4, 2)).toBe('fits');
+    expect(await said(4, 3)).toBe('3. Pick up to 2 pages, or keep your current plan on Plan and usage.');
+    expect(await said(5, 3)).toBe('4. Pick one page, or keep your current plan on Plan and usage.');
+    expect(await said(6, 3)).toBe('5. Remove one to connect another, or keep your current plan on Plan and usage.');
   });
 });
 
