@@ -51,10 +51,10 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-27',
+  '/': '2026-12-28',
   '/sample-week/': '2026-12-27',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
-  [ACCOUNTS_PATH]: '2026-12-27',
+  [ACCOUNTS_PATH]: '2026-12-28',
   [UPDATES_PATH]: '2026-12-27',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
   [AI_PATH]: '2026-12-27',
@@ -820,6 +820,7 @@ function accountsPage() {
       <div class="say">
       <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
+      <p>This service uses the Tumblr application programming interface but is not endorsed or certified by Tumblr, Inc. All of the Tumblr logos and trademarks displayed on this service are the property of Tumblr, Inc.</p>
       </div>
     </div>
   </section>`;

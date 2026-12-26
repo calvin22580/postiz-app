@@ -181,8 +181,11 @@ link, and join the logos once their status opens. Add only platforms we have
 applied to or are about to. Before adding a logo, read the platform's own rules.
 Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
 an app like ours, Twitch doesn't approve its logos in other companies' marketing,
-and Google allows neither its logo nor its G there (its product icons have rules
-of their own). Name those three in words.
+Google allows neither its logo nor its G there (its product icons have rules of
+their own), and TikTok wants written permission first. Name those four in words.
+Facebook's logo is the white f in a blue circle, never the f on a square.
+Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
+for the sentence about its API on `/connected-accounts/`.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
