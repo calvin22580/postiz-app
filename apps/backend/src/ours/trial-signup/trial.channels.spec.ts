@@ -18,8 +18,8 @@ const verifyJWT = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/auth/auth.service', () => ({ AuthService: { verifyJWT } }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
-vi.mock('@gitroom/nestjs-libraries/integrations/social/telegram.provider', () => ({
-  TelegramProvider: class {
+vi.mock('@gitroom/nestjs-libraries/ours/telegram/telegram.provider', () => ({
+  OursTelegramProvider: class {
     getBotLinks = () => ({ bot: 'test' });
     getBotId = async () => ({});
   },
