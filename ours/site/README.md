@@ -29,16 +29,23 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   only the letters of "month"; the full file is for `/app/` and the legal pages.
   Until they load, `look.css` shows a system font scaled to the same width, so
   the page doesn't jump.
-- **Two parts.** The site can go live before anyone can sign up. `public/` holds
-  that first part: every page says accounts are by invitation, and the price, the
-  trial and the three comparison guides are left out. The second part goes live
-  at step D8 of `ours/docs/go-live.md`, never before: change `LIVE`
-  in `build-pages.mjs` to `open`, build and commit. To look at it first, copy
+- **Two parts.** `public/` holds the second part: sign-up is open, so its pages
+  show the price and the trial. Deploy it only while anyone can sign up (step D8
+  of `ours/docs/go-live.md`). In the first part every page says accounts are by
+  invitation, and the price, the trial and the comparison guides are left
+  out. To go back to it, change `LIVE` in `build-pages.mjs` to `invitation`,
+  build and commit. To look at it first, copy
   `ours/site/public` to a folder of its own and run
-  `node ours/site/build-pages.mjs --sign-up open --out <that folder>`. The words of each part sit in `access` in
+  `node ours/site/build-pages.mjs --sign-up invitation --out <that folder>`. The words of each part sit in `access` in
   `build-pages.mjs`, and between `<!-- open -->` and `<!-- invitation -->`
   comments in `home.html` and `sample-week.html`. The specs build and check both
   (`pages/site.ts`, `pages/access.spec.ts`).
+- **The bigger plans (second part, on from 26/12/2026).** `LIVE_PLANS` in `build-pages.mjs`
+  is `one` while Standard by the month is all we sell, and `all` while Team,
+  Pro, Ultimate and paying by the year are on sale (`ours/docs/autumn-billing.md`,
+  "Putting them on sale"). To look first, add `--plans all` to the command above.
+  The plans live once, in `TIERS`; the words that differ sit between
+  `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -49,7 +56,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   to cancel in the same section (a test checks). Other "free trial" links,
   the header's included, go to `#pricing`, which says it all. Keep the `#pricing`
   link for visitors with bookmarks.
-  Disabled channels count towards the five. New accounts can connect only the
+  Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
   Remove "a few trial places at a time" from the homepage once places aren't
   limited.
@@ -102,7 +109,7 @@ The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
 
 "Write 20 posts. Show up 100 times." is a sum of posts over four weeks, worked
-out by `public/reach.js`. Its accounts stop at what Standard allows. It counts
+out by `public/reach.js`. Without the bigger plans, its accounts stop at what Standard allows. It counts
 posts, never views or sales, and the research under it names whose it is.
 
 The homepage's calendar is built by `pages/calendar.mjs`. Its default

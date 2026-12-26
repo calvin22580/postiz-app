@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { STANDARD_CHANNELS } from '../../autumn/catalogue';
+import { STANDARD_CHANNELS, TIERS } from '../../autumn/catalogue';
 import { months } from './months.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
@@ -561,7 +561,11 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   const sum = () => reach.querySelector('h2')!.textContent;
   const lit = () => reach.querySelectorAll('.grid > div:not(.off)').length;
   expect(sum()).toBe('Write 20 posts. Show up 100 times.');
-  expect(reach.querySelectorAll('[name=places]')).toHaveLength(STANDARD_CHANNELS);
+  const choices = Array.from(reach.querySelectorAll<HTMLInputElement>('[name=places]'), ({ value }) => Number(value));
+  expect(choices.slice(0, STANDARD_CHANNELS)).toEqual([1, 2, 3, 4, 5]);
+  // Any more than that is what one of the bigger plans connects.
+  const limits = TIERS.map(([, channels]) => channels);
+  for (const places of choices.slice(STANDARD_CHANNELS)) expect(limits).toContain(places);
   expect(reach.querySelectorAll('.grid > div')).toHaveLength(STANDARD_CHANNELS);
   vi.resetModules();
   const modulePath = '../public/reach.js';
@@ -577,6 +581,12 @@ it('counts posts written and posts shown, up to the accounts the plan allows', a
   reach.querySelector<HTMLInputElement>('[name=places][value="4"]')!.checked = true;
   dispatchEvent(new Event('pageshow'));
   expect(sum()).toBe('Write 56 posts. Show up 224 times.');
+  pick('places', 30);
+  expect(sum()).toBe('Write 56 posts. Show up 1,680 times.');
+  expect(get('further').textContent).toBe('and 25 more accounts');
+  expect(get('further').hidden).toBe(false);
+  pick('places', 5);
+  expect(get('further').hidden).toBe(true);
   // It counts posts, so it must never read as a promise of views or sales.
   expect(reach.textContent).toContain('This counts posts, not views');
   expect(reach.textContent).toContain('not sales');

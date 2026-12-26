@@ -167,7 +167,7 @@ const bars = (esc, price) => {
       </figure>`;
 };
 
-function pricesPage(esc, { accountsPath, price, trialShort }) {
+function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
   return {
     path: PRICES_PATH,
     name: 'Hootsuite and Buffer alternatives',
@@ -189,7 +189,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
@@ -219,7 +219,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
         <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
         <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
-        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar at one price in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
+        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'} in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -229,7 +229,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       <h2>When not to choose Kanosena</h2>
       <div class="say">
       <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
-      <p>If we do sound right, there’s one plan. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>If we do sound right, ${allPlans ? 'pick from four plans by how many channels you need.' : 'there’s one plan.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
   </section>
@@ -256,7 +256,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
   };
 }
 
-function costPage(esc, { hubPath, price }) {
+function costPage(esc, { hubPath, price, allPlans }) {
   return {
     path: COST_PATH,
     name: 'Social media management costs',
@@ -363,7 +363,7 @@ function costPage(esc, { hubPath, price }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a scheduling tool at ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
+      <p>Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
       <p>You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>
     </div>
