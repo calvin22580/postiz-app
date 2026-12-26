@@ -29,6 +29,10 @@ const Before: FC<{ channel: string }> = ({ channel }) => (
 
 const firstWeek = <Link href="/first-week">Your first week</Link>;
 const plan = <Link href="/plan">Plan and usage</Link>;
+// OURS (2026-12-25): words about paying by the year and changing plan, shown
+// with the terms' own (biggerPlans in legal.ts)
+const bigger = () => legalFacts().biggerPlans;
+const period = () => (bigger() ? 'month or year' : 'month');
 
 interface HelpPage {
   path: string;
@@ -190,17 +194,24 @@ export const HELP_PAGES = {
       <>
         <Section id="start" title="Start your free trial">
           <Steps>
-            <li>Sign in, open {plan} and choose your country.</li>
+            <li>Sign in, open {plan} and choose your {bigger() && 'plan and your '}country.</li>
             <li>Read “Before you start”. It shows the price and the date of your first payment.</li>
             <li>Choose the button that starts your free trial. Stripe’s secure page opens. Add your card there. You pay nothing that day.</li>
           </Steps>
-          <p>The trial lasts 14 days, and there’s one for each owner.</p>
+          <p>The trial lasts 7 days, and there’s one for each owner.</p>
+          <p>
+            If your trial was 14 days long when you started it, it stays 14 days long, and we’ll email your reminders on the days we told
+            you then.
+          </p>
         </Section>
         <Section id="payment" title="Your first payment">
           <List>
-            <li>When the trial ends, your plan carries on. We take the first payment from your card that day, then one every month until you cancel.</li>
-            <li>We email you a reminder 8 to 5 days before the first payment.</li>
+            <li>When the trial ends, your plan carries on. We take the first payment from your card that day, then one every {period()} until you cancel.</li>
+            <li>We email you a reminder 4 to 2 days before the first payment.{bigger() && ' If you pay by the year, we also send an earlier one, 6 to 5 days before it.'}</li>
             <li>{plan} shows the date your trial ends. To be sure you won’t be charged, cancel by the end of the day before (UK time).</li>
+            {bigger() && (
+              <li>You can’t change plan during the trial. If you don’t want to pay for the one you chose, cancel it before the trial ends, then choose another plan when it does.</li>
+            )}
           </List>
           <p>You also have 14 days after your first payment to <Link href="/help-cancel-refund.html#refund">cancel for a full refund</Link>.</p>
         </Section>
@@ -225,25 +236,46 @@ export const HELP_PAGES = {
             won’t be charged.
           </p>
         </Section>
-        <Section id="refund" title="In the 14 days after your first payment">
+        <Section id="refund" title={`In the 14 days after your first payment${bigger() ? ', or a payment for a year' : ''}`}>
           <p>
             Open {plan}, choose Cancel for a full refund, then Cancel and refund me. Your plan ends straight away. The whole payment
             goes back to the card you paid with, within 14 days. We take nothing off for the days you used.
           </p>
-          <p>This is for the first payment of a plan, not later ones.</p>
+          <p>
+            {bigger()
+              ? 'If you pay by the month, this is for your first payment only, not later ones. If you pay by the year, you have the same 14 days each time you pay for a year.'
+              : 'This is for the first payment of a plan, not later ones.'}
+          </p>
         </Section>
         <Section id="later" title="After those 14 days">
           <p>
-            Open {plan}, choose Cancel plan, then Cancel my plan. Your plan carries on until the end of the month you’ve paid for, then
-            ends. That month isn’t refunded when you cancel. If your last payment failed, we may still try to take it, because it’s for
-            the month you’re in.
+            Open {plan}, choose Cancel plan, then Cancel my plan. Your plan carries on until the end of the {period()} you’ve paid for,
+            then ends. That {period()} isn’t refunded when you cancel. If your last payment failed, we may still try to take it, because
+            it’s for the {period()} you’re in.
           </p>
           <p>
-            You can also ask for a refund within 120 days of your last payment. We’ll refund at most one month’s fee, once per account,
-            unless we’ve already given you the 14-day refund. Email <Email address={legalFacts().contactEmail} /> from the email address
-            on your account. A refund ends your plan.
+            {bigger() ? 'If you pay by the month, you can' : 'You can'} also ask for a refund within 120 days of your last payment. We’ll refund
+            at most one month’s fee, once per account, unless we’ve already given you the 14-day refund. Email{' '}
+            <Email address={legalFacts().contactEmail} /> from the email address on your account. A refund ends your plan.
           </p>
         </Section>
+        {bigger() && (
+          <Section id="moved" title="If you changed your plan">
+            <List>
+              <li>If the change hasn’t happened yet, you can take it back. Open {plan} and choose the Stay on or Keep paying button.</li>
+              <li>
+                If you moved to a bigger plan and still pay the same way, by the month or by the year, you can change your mind within 14
+                days of moving. Email <Email address={legalFacts().contactEmail} />. We’ll put you back on the plan you had and refund what
+                you paid to move.
+              </li>
+              <li>
+                If you moved from paying by the month to paying by the year, choose Cancel for a full refund within 14 days of paying for the
+                year. We also refund what we took off the year for the rest of your month. Your plan ends straight away.
+              </li>
+              <li>If you moved from paying by the year to paying by the month, the 14 days don’t start again.</li>
+            </List>
+          </Section>
+        )}
         <Section id="email" title="You can cancel by email too">
           <p>
             Email <Email address={legalFacts().contactEmail} /> and tell us you’re cancelling. You don’t need to give a reason. The{' '}

@@ -13,7 +13,7 @@ import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
 import { StopReminders } from './stop.reminders';
 import { checkoutLogin, isCheckoutReturn } from '../sign-in/checkout.return';
-import { REFUND_DAYS, REMINDER_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
+import { REFUND_DAYS, trialReminders } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -204,7 +204,8 @@ describe('help with the trial, refunds and deleting an account', () => {
   it('gives the same days as the plan screen and its emails', () => {
     const trial = read('trial');
     expect(trial).toContain(`The trial lasts ${STANDARD_TRIAL_DAYS} days`);
-    expect(trial).toContain(`a reminder ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the first payment`);
+    const { first, last } = trialReminders(STANDARD_TRIAL_DAYS).last;
+    expect(trial).toContain(`a reminder ${first} to ${last} days before the first payment`);
     expect(trial).toContain(`${REFUND_DAYS} days after your first payment`);
     expect(read('cancel')).toContain(`In the ${REFUND_DAYS} days after your first payment`);
   });
@@ -224,6 +225,24 @@ describe('help with the trial, refunds and deleting an account', () => {
     }
     expect(account).toContain('Check again');
     expect(source('../account/deletion.billing.tsx')).toContain('Check again');
+  });
+  it('covers paying by the year and moving only once the terms do', () => {
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_BIGGER_PLANS', 'false');
+    for (const page of ['trial', 'cancel'] as const) expect(read(page)).not.toMatch(/year|bigger plan|change plan/);
+    cleanup();
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_BIGGER_PLANS', 'true');
+    const { first, last } = trialReminders(STANDARD_TRIAL_DAYS).early;
+    expect(read('trial')).toContain(`an earlier one, ${first} to ${last} days before it`);
+    expect(read('trial')).toContain('You can’t change plan during the trial');
+    const cancel = read('cancel');
+    for (const button of ['Stay on', 'Keep paying']) {
+      expect(cancel).toContain(button);
+      expect(source('../plans/autumn.offers.tsx')).toContain(button);
+    }
+    expect(cancel).toContain('We also refund what we took off the year');
+    expect(cancel).toContain('each time you pay for a year');
+    expect(cancel).toContain('If you pay by the month, you can also ask for a refund within 120 days');
+    expect(cancel).toContain('We’ll put you back on the plan you had and refund what you paid to move');
   });
   // the price and the dates are on Plan and usage, which knows them
   it('says no price, and its links between pages work', () => {
