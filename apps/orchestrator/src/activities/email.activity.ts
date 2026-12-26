@@ -26,7 +26,8 @@ export class EmailActivity {
 
   @ActivityMethod()
   async getUserOrgs(id: string) {
-    return this._organizationService.getTeam(id);
+    const team = await this._organizationService.getTeam(id); // OURS (2026-12-24)
+    return team && { ...team, users: team.users.filter((member) => !member.disabled) }; // OURS (2026-12-24): no emails to someone who can't open the business
   }
 
   @ActivityMethod()

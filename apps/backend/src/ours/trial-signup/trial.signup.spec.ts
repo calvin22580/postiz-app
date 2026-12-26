@@ -41,6 +41,7 @@ import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/tr
 import {
   TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { NO_BUSINESS_MESSAGE } from '@gitroom/nestjs-libraries/ours/team/team.membership';
 import { checkSignedOut } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import {
   TRIAL_CAP_COUNTER, TRIAL_CAP_MAX, TRIAL_CODE_COUNTER, TrialSignupService, trialWorkspaceCap,
@@ -86,8 +87,8 @@ const req = (body: object, extra = {}) => ({
   body, is: () => true, headers: { origin }, cookies: {}, query: {}, ...extra,
 }) as unknown as Request;
 const other = (code: string) => String((Number(code) + 1) % 100_000_000).padStart(8, '0');
-// Team invitations as upstream's sign-in reads them: a live one, an expired
-// one, and anything else fails verification.
+// Upstream's team invitations as its sign-in would read them, if it did: a live
+// one, an expired one, and anything else fails verification.
 const invitation = (token: string) => {
   const until = token === 'live-invite' ? MINUTES_10 : token === 'expired-invite' ? -1000 : undefined;
   if (until === undefined) throw new Error('invalid signature');
@@ -168,8 +169,10 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
     return { id: 'org-' + randomUUID(), users: [{ user: { ...account } }] };
   });
   const count = vi.fn(async () => 1);
+  // the businesses someone signing in belongs to
+  const inBusinesses = vi.fn(async (): Promise<{ users: { disabled: boolean }[] }[]> => [{ users: [{ disabled: false }] }]);
   const repository = new OrganizationRepository(
-    { model: { organization: { count } } } as any, null as any, null as any, null
+    { model: { organization: { count, findMany: inBusinesses } } } as any, null as any, null as any, null
   );
   const usageModel = {
     findMany: vi.fn(async ({ where }: { where: { organizationId: string; period: string } }) =>
@@ -227,7 +230,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   } } as any);
   const attempts = new TrialSignupRepository();
   const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
-  const controller = new TrialSignupController(service, auth);
+  const controller = new TrialSignupController(service);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   // As Nest builds it: the sign-up service only while sign-up is on.
   const interceptor = new TrialRecoveryInterceptor(
@@ -295,7 +298,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
     sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
-    capUsed, signIn, recordSignup,
+    capUsed, signIn, recordSignup, inBusinesses,
   };
 }
 
@@ -314,7 +317,7 @@ beforeEach(() => {
   redis.del.mockImplementation(async (key: string) => Number(firstLogins.delete(key)));
   for (const [key, value] of Object.entries({
     OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'true', DISABLE_REGISTRATION: 'true',
-    OURS_TEAM_INVITES: 'true', // how a team invitation is read while they are on
+    OURS_TEAM_INVITES: 'true', // our own team invitations; upstream's links are read by neither setting
     OURS_OWNER_INVITE: '', OURS_TRIAL_SOURCE_LIMIT: '', OURS_TRIAL_EMAIL_LIMIT: '', OURS_TRIAL_HOURLY_LIMIT: '',
     REDIS_URL: 'mock', FRONTEND_URL: origin, EMAIL_FROM_NAME: 'Test', NEXT_PUBLIC_BRAND_NAME: '', OURS_EMAIL_LAYOUT: '',
     EMAIL_FROM_ADDRESS: address(), EMAIL_HOST: 'example.invalid',
@@ -613,29 +616,6 @@ describe('public trial sign-up', () => {
     expect(returning.headers.get('reload')).toBe('true');
   });
 
-  it('keeps an invited team as the destination and does not defer setup to another sign-in', async () => {
-    const f = setup();
-    await f.send();
-    await f.complete();
-    f.joins[0].mockResolvedValueOnce({ organizationId: 'team' } as any);
-    const invited = await f.signIn(f.email, 'live-invite');
-    expect(invited.cookie).toHaveBeenCalledWith('showorg', 'team', expect.anything());
-    expect(invited.headers.has('onboarding')).toBe(false);
-    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
-  });
-
-  it('still opens the trial profile when the team invitation was already used', async () => {
-    const f = setup();
-    await f.send();
-    await f.complete();
-    f.joins[0].mockResolvedValueOnce(false);
-    const first = await f.signIn(f.email, 'live-invite');
-    expect(f.joins[0]).toHaveBeenCalledOnce();
-    expect(first.cookie).not.toHaveBeenCalledWith('showorg', expect.anything(), expect.anything());
-    expect(first.headers.get('onboarding')).toBe('business-profile');
-    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
-  });
-
   it.each([
     ['established', new Date(Date.now() - 15 * 86400 * 1000)],
     ['missing a valid creation time', new Date(NaN)],
@@ -790,8 +770,7 @@ describe('public trial sign-up', () => {
     quiet();
     const f = setup();
     const refusals = [
-      { cookies: { org: 'live-invite' } }, { cookies: { auth: 'session' } },
-      { headers: { origin, org: 'live-invite' } }, { headers: { origin, auth: 'session' } }, { query: { org: 'team' } },
+      { cookies: { auth: 'session' } }, { headers: { origin, auth: 'session' } }, { query: { org: 'team' } },
       { headers: { origin: 'https://other.example.invalid' } }, { headers: {} }, { is: () => false },
     ];
     for (const extra of refusals) {
@@ -861,7 +840,8 @@ describe('public trial sign-up', () => {
       { cookies: { impersonate: 'user-left-behind' } },
       { cookies: { showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
       { headers: { origin, showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
-      // An invitation that has expired or does not verify, as upstream's sign-in ignores it.
+      // One of upstream's invitations, whatever state it is in.
+      { cookies: { org: 'live-invite' } }, { headers: { origin, org: 'live-invite' } },
       { cookies: { org: 'expired-invite' } }, { cookies: { org: 'not-signed-by-us' } },
       { headers: { origin, org: 'expired-invite' } },
       { cookies: { org: 'expired-invite', showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
@@ -878,20 +858,17 @@ describe('public trial sign-up', () => {
       expect(data.users.create.user.create.isSuperAdmin).toBeUndefined();
     }
     for (const join of f.joins) expect(join).not.toHaveBeenCalled();
-    // Only an invitation is ever verified; the choices are not even read as tokens.
-    const verified = vi.mocked(AuthChecker.verifyJWT).mock.calls.map(([token]) => token);
-    expect(new Set(verified)).toEqual(new Set(['expired-invite', 'not-signed-by-us']));
+    // None of them is even read as a token.
+    expect(AuthChecker.verifyJWT).not.toHaveBeenCalled();
     expect(AuthChecker.signJWT).not.toHaveBeenCalled();
   });
 
-  it('refuses a session or a live team invitation, as cookie or header, and keeps the owner invitation strict', async () => {
+  it('refuses a session, as cookie or header, and keeps the owner invitation strict', async () => {
     quiet();
     const f = setup();
     const refused = [
       { cookies: { auth: 'session' } }, { headers: { origin, auth: 'session' } },
-      { cookies: { org: 'live-invite' } }, { headers: { origin, org: 'live-invite' } },
-      { cookies: { org: 'not-signed-by-us' }, headers: { origin, org: 'live-invite' } },
-      { cookies: { org: 'live-invite', showorg: 'org-left-behind' } },
+      { cookies: { auth: 'session', org: 'live-invite' } },
       { cookies: { auth: 'session', showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
     ];
     for (const extra of refused) {
@@ -911,9 +888,25 @@ describe('public trial sign-up', () => {
     expect(() => checkSignedOut(req({}))).not.toThrow();
   });
 
-  it('ignores even a live team invitation while invitations are off, and joins nobody', async () => {
+  it('tells someone who is in no business when they sign in, only while our invitations are on', async () => {
     quiet();
+    const f = setup();
+    f.seed({ password: AuthChecker.hashPassword(f.password) } as Partial<User>);
+    for (const orgs of [[], [{ users: [{ disabled: true }] }]]) {
+      f.inBusinesses.mockResolvedValueOnce(orgs);
+      await expect(f.login()).rejects.toThrow(NO_BUSINESS_MESSAGE);
+    }
+    f.inBusinesses.mockResolvedValueOnce([{ users: [{ disabled: true }] }, { users: [{ disabled: false }] }]);
+    await expect(f.login()).resolves.toMatchObject({ jwt: expect.anything() });
+    f.inBusinesses.mockClear();
     vi.stubEnv('OURS_TEAM_INVITES', '');
+    await expect(f.login()).resolves.toMatchObject({ jwt: expect.anything() });
+    expect(f.inBusinesses).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'true'])('joins nobody through one of upstream’s invitations, with OURS_TEAM_INVITES=%j', async (setting) => {
+    quiet();
+    vi.stubEnv('OURS_TEAM_INVITES', setting);
     const f = setup();
     const link = { cookies: { org: 'live-invite' } };
     await expect(f.send({}, link)).resolves.toEqual({ sent: true });
@@ -1575,7 +1568,7 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     await expect(restarted.send({ email: e4 }, {}, '198.51.100.8')).rejects.toThrow(ForbiddenException);
   });
 
-  it('never reserves a slot on non-creation paths, bad or expired codes, duplicates, invitations, or recovery', async () => {
+  it('never reserves a slot on non-creation paths, bad or expired codes, duplicates, or recovery', async () => {
     quiet();
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
     const f = setup();
@@ -1592,9 +1585,9 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     const secondCode = f.codeFor(e1);
     await expect(f.send({ email: existing }, {}, '198.51.100.3')).resolves.toEqual({ sent: true });
 
-    // Wrong requests, sessions and live team invitations never reserve.
+    // Wrong requests and sessions never reserve.
     for (const extra of [
-      { cookies: { auth: 'session' } }, { cookies: { org: 'live-invite' } },
+      { cookies: { auth: 'session' } },
       { headers: { origin: 'https://other.example.invalid' } }, { query: { a: '1' } },
     ]) {
       await expect(f.send({ email: address() }, extra)).rejects.toThrow(BadRequestException);
