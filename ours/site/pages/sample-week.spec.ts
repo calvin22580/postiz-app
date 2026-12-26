@@ -42,9 +42,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   // the main button goes to the price and how to cancel, never straight to sign-up
   const heroPrimary = home.querySelector('.hero a.btn');
   expect(heroPrimary?.getAttribute('href')).toBe('#pricing');
-  expect(heroPrimary?.textContent).toBe('Start free trial');
-  expect(home.querySelector('.hero .small')?.textContent).toBe(
-    'Free for 14 days, then £29 a month unless you cancel. Card needed to start.');
+  expect(heroPrimary?.textContent).toBe(`Start a ${TRIAL_DAYS}-day trial for £0`);
+  expect(home.querySelector('.hero .small')?.textContent).toBe('Then £29 a month unless you cancel.');
   expect(home.querySelector('#menu a[href="#try"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
@@ -57,7 +56,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
   // the price, the first payment and how to cancel sit beside the button
-  for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
+  for (const fact of ['£29 a month', `${TRIAL_DAYS}-day free trial`, 'add a card', 'You pay nothing that day',
     'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
     'a few trial places at a time']) expect(pricingText).toContain(fact);
   expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL + '?from=home');
@@ -72,8 +71,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
-  expect(home.querySelector('h1')?.textContent).toContain('social media posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write your posts in one go');
+  expect(home.querySelector('h1')?.textContent).toContain('social posts');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write your social media posts in one go');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
@@ -156,8 +155,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there
-  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
+  expect(labels.filter((label) => !label.startsWith('ad-')).sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
@@ -177,12 +176,14 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     if (example) expect(example.parentElement!.textContent, path).toContain('Simulation only');
     const headerCta = page.querySelector('header a.btn-butter');
     // to the section with the price and how to cancel, never straight to sign-up
-    expect(headerCta?.getAttribute('href'), path).toBe('/#pricing');
+    expect(headerCta?.getAttribute('href'), path).toBe(path.startsWith('start/') ? '#pricing' : '/#pricing');
     expect(headerCta?.textContent, path).toBe('Free trial');
 
     const closing = page.querySelector('.closing');
     if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
 
+    // someone to ask, in the corner of every marketing page
+    expect(page.querySelectorAll('aside > a.support'), path).toHaveLength(1);
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));
     for (const link of emailLinks) expect(link, path).toBe('mailto:support@kanosena.com');
@@ -199,7 +200,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
-    expect(page.body.textContent, path).not.toMatch(/has a 14-day free trial, then/);
+    expect(page.body.textContent, path).not.toMatch(/has a \d+-day free trial, then/);
   }
 });
 
@@ -218,9 +219,11 @@ it('keeps the same promise on every page and in link previews', () => {
     } else if (!NON_MARKETING_PAGES.has(path)) {
       expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
-      const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
-      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
-      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      if (!path.startsWith('start/')) {
+        const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
+        expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
+        expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      }
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
       expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
       if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);

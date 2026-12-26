@@ -10,10 +10,10 @@ import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, EARLY_REMINDER_DAYS, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice, REMINDER_DAYS } from './agreement';
+import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
-import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
+import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
 
 dayjs.extend(utc);
 
@@ -143,7 +143,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date):
     const to = offerOf(plan.nextPlanId);
     const smaller = to.plan.limits.channels < limits.channels;
     const payment = plan.periodEnd;
-    const late = payment && +payment - (earlyReminder(plan, before, payment, now) ?? REMINDER_LEAD) <= +now;
+    const late = payment && +payment - (earlyReminder(plan, before, payment, now) ?? reminderLead(plan)) <= +now;
     const reminder = late && paymentReminder({
       payment, first: false, currency: (plan.currency || 'gbp').toUpperCase(), monthlyFrom: plan.trialEndsAt ?? plan.startedAt ?? payment, now,
       offer: to, was: offer, paid: offerOf(before.paidPlanId ?? plan.planId),
@@ -295,7 +295,7 @@ export class AutumnNotices {
     const left = payment ? +payment - Date.now() : 0;
     // OURS (2026-12-24): the earlier of the two before a payment for a year
     const early = payment && earlyReminder(row, row, payment, new Date());
-    if (!payment || left <= 0 || left > (early ?? REMINDER_LEAD) || (await this.repository.closure(organizationId))) return;
+    if (!payment || left <= 0 || left > (early ?? reminderLead(row)) || (await this.repository.closure(organizationId))) return;
     const owner = await this.repository.owner(organizationId);
     if (!owner) return;
     const notice = paymentReminder({
@@ -306,9 +306,9 @@ export class AutumnNotices {
     });
     await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes
-    if (early) await this.repository.markEarlyReminded(organizationId, payment, row.reminderFrom);
+    if (early) await this.repository.markEarlyReminded(organizationId, payment, row.reminderFrom, reminderLead(row));
     else await this.repository.markReminded(organizationId, payment, row.reminderFrom);
-    const promised = early ? EARLY_REMINDER_DAYS[inTrialPeriod(row) ? 'trial' : 'renewal'] : REMINDER_DAYS;
+    const promised = reminderDays(row)[early ? 'early' : 'last'];
     if (left < promised.last * 24 * 60 * 60_000) {
       this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} went out later than promised.`);
     }

@@ -16,6 +16,7 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
 import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { INVITE_DAYS, LEFT_DAYS } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 
 const complete: Record<string, string> = {
@@ -482,13 +483,15 @@ describe('launch wording', () => {
     expect(off.replace(/\s+/g, ' ')).toContain('You do not need a payment card to start it. When the trial ends, we will not charge you automatically');
     const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' }));
     expect(on).not.toContain('Paid plans are not currently available');
-    expect(on).toContain('14-day free trial');
+    expect(on).toContain(`${STANDARD_TRIAL_DAYS}-day free trial`);
     expect(on).toContain('renews automatically each month until you cancel it');
     // the free trial takes a card and charges at the end
     expect(on).not.toContain('need a payment card');
     expect(on).toContain('add a payment card to start it and pay nothing during it');
     expect(on).toContain('automatically, then every month, unless you cancel before the');
-    expect(on.replace(/\s+/g, ' ')).toContain('a reminder 8 to 5 days before your first payment, and then before a payment about every six months');
+    expect(on.replace(/\s+/g, ' ')).toContain('a reminder 4 to 2 days before your first payment, and then before a payment about every six months, 8 to 5 days before it');
+    // OURS (2026-12-25): one that started when it was 14 days
+    expect(on.replace(/\s+/g, ' ')).toContain('If your trial was 14 days long when you started it, it stays 14 days long, and we will email your reminders on the days we told you then.');
     // 14 days, in the words of the plan screen (autumn/agreement.ts)
     expect(on).toContain('Full refund in the first 14 days');
     expect(on).toContain('Cancel for a full refund');
@@ -517,9 +520,9 @@ describe('launch wording', () => {
     expect(off).not.toMatch(/by the year|or year|Changing your plan/);
     const on = terms('true');
     expect(on).toContain('every month (or every year, if you chose to pay by the year), unless you cancel');
-    expect(on).toContain('If you pay by the year, we will email you two reminders before each renewal: one 35 to 28 days before it, and one 8 to 5 days before it. If you start with a free trial, we will email you both');
-    expect(on).toContain('the first of them 12 to 10 days before it. If you ask to move to another plan with less notice than that, the email that confirms the move takes the place of any reminder there is no longer time for. If your trial');
-    expect(off).toContain('unless you cancel before the trial ends. We will email you a reminder 8 to 5 days before your first payment, and then before a payment about every six months. If your trial');
+    expect(on).toContain('If you pay by the year, we will email you two reminders before each renewal: one 35 to 28 days before it, and one 8 to 5 days before it. If you start with a free trial, we will email you two before your first yearly payment too: one 6 to 5 days before it, and one 4 to 2 days before it. If you ask to move');
+    expect(on).toContain('If you ask to move to another plan with less notice than that, the email that confirms the move takes the place of any reminder there is no longer time for. If your trial');
+    expect(off).toContain('unless you cancel before the trial ends. We will email you a reminder 4 to 2 days before your first payment, and then before a payment about every six months, 8 to 5 days before it. If your trial');
     expect(on).toContain('already scheduled, unless you cancel them. This does not apply when we refund only what you paid to move to a bigger plan.');
     expect(on).toContain('Your plan renews automatically each month or each year until you cancel it.');
     expect(on).toContain('from your first yearly payment, and from each renewal. If you were paying by the month before that, we also refund what we took off the year for the rest of that month.');

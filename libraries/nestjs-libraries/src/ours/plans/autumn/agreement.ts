@@ -23,11 +23,18 @@ export const REFUND_DAYS = 14;
 // Support is emailed again when a refund still isn't recorded this many days
 // after it was asked for. The law allows 14 days to pay it.
 export const REFUND_CHASE_DAYS = 7;
-// A reminder is sent this many days before a payment, in this window.
-export const REMINDER_DAYS = { first: 8, last: 5 };
-// OURS (2026-12-24): and an earlier one before a payment for a year
-// (autumn.repository.ts, earlyReminder), nearer when it ends a free trial.
-export const EARLY_REMINDER_DAYS = { renewal: { first: 35, last: 28 }, trial: { first: 12, last: 10 } };
+// A reminder is sent this many days before a payment, in this window. sent: when
+// in it, with time to spare to try again (autumn.repository.ts, reminderLead).
+// OURS (2026-12-24): early: another one, sooner, before a payment for a year.
+export const REMINDER_DAYS = { first: 8, last: 5, sent: 7.5 };
+export const EARLY_REMINDER_DAYS = { first: 35, last: 28, sent: 32.5 };
+// OURS (2026-12-25): nearer to the first payment after a free trial, which is
+// now 7 days long. One that started when it was 14 days keeps the reminders its
+// owner was told about: told apart half-way, as neither is always to the hour.
+export const trialLength = (starts: Date, ends: Date) => Math.round((+ends - +starts) / 86400_000);
+export const trialReminders = (days: number) => days > 10
+  ? { early: { first: 12, last: 10, sent: 11 }, last: REMINDER_DAYS }
+  : { early: { first: 6, last: 5, sent: 5.75 }, last: { first: 4, last: 2, sent: 3 } };
 
 export type PlanSection = { heading: string; lines: string[] };
 export type PlanAgreement = {
@@ -194,7 +201,7 @@ export function moveAgreement(
   const price = priceOf(to.minor, currency);
   const { name, limits } = to.plan;
   const when = on ? `on ${planDate(on)}` : `when the ${from.interval} you’ve paid for ends`;
-  const early = EARLY_REMINDER_DAYS.renewal;
+  const early = EARLY_REMINDER_DAYS;
   // only how it is paid for changes
   const same = from.plan === to.plan;
   const year = startsYear(from, to);
@@ -245,6 +252,8 @@ export function planAgreement(
   const { interval } = offer;
   const yearly = interval === 'year';
   const early = EARLY_REMINDER_DAYS;
+  const trial = firstPayment && trialLength(starts, firstPayment);
+  const first = trialReminders(trial ?? STANDARD_TRIAL_DAYS);
   const name = brandName();
   const email = COMPANY.contactEmail;
   const paid = firstPayment ?? starts;
@@ -254,7 +263,7 @@ export function planAgreement(
   const key = [
     ...(firstPayment
       ? [
-        `Your free trial lasts ${STANDARD_TRIAL_DAYS} days. You pay nothing ${today}.`,
+        `Your free trial lasts ${trial} days. You pay nothing ${today}.`,
         // the trial ends at the time of day it started, so the last day is a part one
         `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${planDate(firstPayment)}. ` +
           `Cancel by the end of ${planDate(daysAfter(firstPayment, -1))} (UK time) to be sure you won’t be charged.`,
@@ -271,10 +280,11 @@ export function planAgreement(
       firstPayment ? 'your first payment' : 'starting'}${yearly ? ', or of the day your plan renews for another year' : ''}, and we’ll refund ${
       yearly ? 'that payment' : 'anything you’ve paid'} in full. ${yearly ? 'After that we don’t refund the rest of the year. ' : ''}The full details say more.`,
     yearly
-      ? `We’ll email you two reminders before each ${firstPayment ? '' : 'later '}payment: one ${early.renewal.first} to ${early.renewal.last} days before it${
-        firstPayment ? ` (${early.trial.first} to ${early.trial.last} days before your first payment)` : ''}, and one ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before it.`
-      : `We’ll email you a reminder ${firstPayment ? 'before your first payment, and then ' : ''}before a payment about every six months. ` +
-        `Each one comes ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the payment.`,
+      ? `We’ll email you two reminders before each ${firstPayment ? '' : 'later '}payment: ${
+        firstPayment ? `for your first payment, one ${first.early.first} to ${first.early.last} days before it and one ${first.last.first} to ${first.last.last} days before it, and for later payments, ` : ''
+        }one ${early.first} to ${early.last} days before it${firstPayment ? '' : ','} and one ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before it.`
+      : `We’ll email you a reminder ${firstPayment ? `${first.last.first} to ${first.last.last} days before your first payment, and then ` : ''}before a payment about every six months${
+        firstPayment ? ',' : '. Each one comes'} ${REMINDER_DAYS.first} to ${REMINDER_DAYS.last} days before the payment.`,
     'We can change the price. We’d email you at least 30 days before a new price applies to you, so you can cancel first.',
     'Stripe takes the payments for us, securely.',
   ];

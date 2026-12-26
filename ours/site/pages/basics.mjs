@@ -270,6 +270,15 @@ export const answers = (esc, items, note = '') => `<dl class="answers">
         <p>${esc(note)}</p>`}
       </dl>`;
 
+// One post on its way to two accounts.
+export const onePost = `<figure class="single planned">
+        <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
+        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/large/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
+        <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
+        <p>We are open until 9pm every Friday.</p>
+        <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
+      </figure>`;
+
 // One month as a grid, with the days in the list picked out. The list beside it says the same in words.
 const grid = ({ name, dates }) => {
   const number = new Date(name + ' 1, 2027').getMonth();
@@ -369,13 +378,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
       small: `Steps and limits checked on ${BASICS_CHECKED}. Meta moves its menus often.`,
     })}`,
-    panel: `<figure class="single planned">
-        <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
-        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/large/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
-        <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
-        <p>We are open until 9pm every Friday.</p>
-        <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
-      </figure>`,
+    panel: onePost,
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">
