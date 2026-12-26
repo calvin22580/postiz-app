@@ -203,3 +203,9 @@ export const textColourOn = (background: string) =>
 // The brand colour as text on paper, if it is readable there; otherwise dark.
 export const accentOnPaper = (brand: string) =>
   contrastRatio(brand, PAPER) >= 4.5 ? brand : DARK_TEXT;
+
+// One warm colour beside the brand's own; a cool one when the brand is warm.
+export const accentFor = (brand: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16));
+  return r > 170 && g > 110 && b < 120 ? '#2F7F86' : '#F2B544';
+};

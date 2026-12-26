@@ -1,0 +1,153 @@
+# A hands-off month of posts
+
+An owner asks for a month, and gets four weeks of posts for their text and video channels, with every picture and video finished, ready to approve in one go. Decided by the owner of Kanosena on 22/12/2026: one month at a time is part of the £29 plan, and it should need as little as possible from the customer.
+
+**State:** the parts that write, check and draw a month are built and off. Nothing in the app calls them yet. The screen, the tables and the approval come next, in their own pull requests. `OURS_MONTH=true` will switch the feature on; until then nothing changes for customers.
+
+## How a month is made
+
+| Part | File | What it does |
+| --- | --- | --- |
+| The plan of a month | `ours/month/month.plan.ts` | Four weeks from a Monday, 14 ideas, 3 videos (6 when TikTok or YouTube is one of the channels), at most three channels. The caption platforms plus the video-only ones |
+| Makers | `ours/month/makers/` | One adapter (`MonthMaker`) with three versions, below |
+| Checks | `ours/month/month.check.ts` | The weekly captions' hard rules, on posts, pictures and videos, but stricter on details: a price, a phone number, a handle and a link count only whole, except that a link may be the front page of the business's own site. A post may be advice alone. Then notes on what makes a page dull (repeated openings, near copies, machine wording), how the month's typing differs from the business's own, any second try at a post the owner turned down, and any copy of one they liked |
+| The Checker | `ours/month/checkers/anthropic.month.checker.ts` | Reads every claim against the facts, whoever wrote it, and asks the model for both AI versions |
+| Cards | `ours/month/month.card.ts` | Draws a card from its words, a small drawing or the owner's photo, in the business's colours |
+| Videos | `ours/month/month.video.ts` | Turns a video idea's cards into an MP4 with ffmpeg, one scene at a time, each part coming in after the last. The owner's photo moves slowly under the words, or a short clip made from it plays there |
+
+The three makers get the same facts, the same rules on truth and the same notes on writing (`month.prompts.ts`), so comparing them is fair:
+
+- **`anthropic`** (`anthropic.month.maker.ts`, `--maker code` in the test runner): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw a few at a time, then look at those and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. Once the posts are written and paid for, a later step that fails (the fact check, an edit, the drawings) never loses them: the month goes on and says what wasn't done, as a doubt for the owner. A month with nothing left in it is an error.
+- **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox (`ours/eval/month/check.ts`, which also lays out its drawings, cards and video scenes for it to look at), and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are. The one exception is a month we couldn't read: that session is kept, and its id is in the error.
+- **`demo`**: free and labelled, for local work and tests. The app will use it when there is no key.
+
+Neither AI version can approve, schedule or publish. That stays with the owner.
+
+## What makes a month worth reading
+
+A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
+
+- start with the calendar: what this business's customers are doing, buying or worrying about in each of the four weeks. Each week has a post that would be wrong in any other month;
+- have one or two posts that people would send to a friend and only a page in that place and that trade could make: a local word for something it sells, a thing its customers have argued about for years;
+- are made to differ from the months we write for others where it costs nothing. Each business has times of day of its own (`timesFor`) and about a third of the shopping days and national days, plus any its facts name (`datesFor`), picked from its id, so they are the same every time;
+- decide first why people follow this business (`followedFor`). Most are followed for "help": a plumber's or a restaurant's followers want the answer, the price and how to book, so the caption carries all of it, however short the business's own posts are. Useful isn't the same as for sale: at least five ideas help a reader who buys nothing, and no more than four lead on a price. Nor is it a manual: at least four more are people, local words, what customers say or a joke of the trade. A few are followed for "company", for the joke, the thought or the brand itself, and there short and dry wins, though about a third of the ideas still give people something to do;
+- give the reader something (`gives`) in at least 8 ideas of 14: a thing to try, a question they'd enjoy answering, a date, a dish or a book by name. A headline is answered in the same post, unless the picture finishes a joke, and no caption is Typed Like A Headline, however often the business does it, because there is no article to click;
+- type the way the business types, and copy the mix rather than the average. Code picks up to 14 of its earlier posts, from the shortest to the longest (`modelsOf`), and each idea is typed like one of them (`like`): broken into lines the same way, with the same sort of emoji and hashtags, and as long when people follow it for company. The month is then compared with how often they do each thing (`habitsOf`), counted for each channel they came from (`pastPosts` say which), because a business that is brief on one channel needn't be on another. How often they use emoji and exclamation marks is the one thing expected everywhere. Those habits win over the channel's style notes and over our own rules about shapes. Its facts never come from there;
+- never bring back a post the owner turned down (`refused`, with why), in other words either, though its subject can come back once what was wrong is put right. Most of its words again is a broken rule, half of them is a note. One that was turned down for want of a photo, a date or an answer stays held until the facts have it;
+- do more of what went down well (`liked`, posts the owner or their followers enjoyed): at least three ideas do what made those good with something else, never the same post again;
+- tell what happened to the owner on that day or the next, in their own words with one thing their note didn't have (a time, a detail, a line of ours), and only once when it is small. A note isn't used at all when it won't be true at that hour, when a stranger wouldn't understand it, or when it needs a photo we haven't got. What is only for sale or announced is one plain post, with a reminder before its last day, never the story of the week, and nothing is announced without its day, its place and a way to get it. Every detail in a note is either in a post or held back (`held`, eight at most), with the one thing each is waiting for, so the owner can see what a photo or a short answer would unlock. The other questions for them (`questions`, five at most) start with what changes every week and only they know (what has just come in, who is on), then when they are open over a bank holiday or Christmas, if no fact says;
+- say what people have to book or order ahead in the first week, and give a last day to order or book, and the hours over a holiday, a post of their own, with a reminder when it is nearly here. Anything else comes back only with something new in it, a week later or more, and no more than twice on a channel;
+- never hold back a warning. When nobody has said whether something still holds, an offer or a claim waits, and a warning goes out in words that hold either way ("bring cash while the card machine is down");
+- hold back a post that leans on an answer the owner has been asked for, use neither of two facts that disagree until they say which is right, and work through every date and sum in our own advice the way a customer would;
+- go only to the channels where the idea is good in its own right, with at least ten on each channel that takes pictures;
+- never sign a staff member's name under words that person didn't write, unless the owner has said every post is signed that way;
+- are a mix: what people want from it at this time of year, no more than four ideas of advice out of 14 (five for a business followed for help), something to buy or book, questions, and good company (the trade, the place, the season). At least five are ones only it could post, and each tip starts from a dish, a job, a part or a person in the facts, so that it couldn't be anybody's;
+- write a video's words for the many who never play it. On a channel for videos alone they are one line that makes the video's own point, not a title and not a spare fact;
+- don't sound like one writer with many clients: no dry narrator, few posts about "somebody" or "everybody", few sentences joined with "so";
+- say it and stop: a last line that only rounds off or winks goes, nothing explains itself in a second sentence ("That's the salt."), and a limit never gets a sentence of its own. For a business followed for company, at least five ideas in 14 are one thing said and nothing more;
+- go out at the time of day that suits them (`MONTH_TIMES`, moved by up to 40 minutes for each business), at a slightly different minute every day (`timeOfPost`);
+- give a phone number, a link or an address in at most one post in three on a channel (a price in no more than two in five), and never say "ring now" when nobody is in;
+- never give the owner a view or a piece of disputed advice they haven't given. A month asks the owner instead;
+- give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running, and only one post a month asks which side people are on;
+- keep the words that limit a fact with it ("up to", "selected", still being made), say that something is sold only here the way the fact says it, and never ask people to look at something that isn't there in that month;
+- never fall into a turn of phrase of our own: any three words together that are in three ideas or more, and in none of its own posts, go back to the editor. So do four habits, when they are commoner than on its own page: saying when somebody is in, the evening as the reason to post, a line that starts "One for", and a sentence that starts "That's";
+- make the shortest version a whole thought too, with the line that makes the idea worth reading still in it, never a label with a list under it or notes from the longer one;
+- keep to one idea a post, and rewrite any line a competitor could post unchanged.
+
+This took several rounds to find, all written for free and marked blind by other models:
+
+1. The first months won all six head-to-heads against today's weekly writer, but 55 of 99 posts said nothing about the business.
+2. The second tied nearly every post to it (18 of 99 said nothing), and judges found those months duller and preferred the first ones.
+3. The third asked for both, and wrote each month twice: from the facts alone, and with one short note a week from the owner. The months with the notes took 23 of 24 votes. Judges could still tell that a machine had written every month.
+4. The fourth used six real businesses, with their own earlier posts to learn from. Ours won 45 of 48 votes against the posts those businesses had really written, with one invented detail in 394 posts. Three things were still wrong. Small businesses sounded more like themselves in their own posts, because "sound like them" made the writer tone their habits down: now they are counted. Three months never mentioned Christmas: now the calendar comes first. And the months with the owner's notes lost to those without, 31 votes to 17, because real notes were mostly promotions and left holes: now only what happened leads.
+5. The fifth beat the fourth in 66 of 96 votes, and nothing was invented in 396 posts. But when judges saw older posts and then two feeds, they picked the real team 48 times out of 48. Ours copied how a business types on average and lost the spread: every post was finished, all went out at 17:30, and a fifth of one shop's posts are 12 words or fewer when none of ours were. Notes were tidied up, told late, told three times or dropped without a word. Now each idea has a model, times vary, and the owner is asked about whatever was left out.
+6. The sixth won all 48 votes against the businesses' own posts, with nothing invented in 194, and lost to our own fifth by 36 votes to 12. Keeping every post as long as its model made a tradesperson's and a restaurant's months short and less useful, and habits counted on one channel shrank the captions on another. Two posts refused in round 5 came back, and deadlines were mentioned once. Judges still picked the real team every time: what gives us away is what only an owner has, their photos, their names and their news. Now length depends on what people follow the business for, habits belong to their channel, refused posts are carried forward, and most ideas have to give the reader something.
+7. The seventh won all 72 votes against the businesses' own posts, beat the sixth by 38 votes to 10 and was ahead of the fifth by 28 to 20, which isn't proven. Of its 196 posts, 83% were fit to go out as they were, nothing was invented and no refused post came back. Two pieces of our own advice were wrong, both in the sums: a present ordered on the last day can't be wrapped and posted on in time, and ten guests and the person booking are eleven. Trades and restaurants had turned into price lists, one firm's habit of typing headlines made ten of its posts look like broken links, and dates mentioned twice cost variety. Now free help is counted apart from prices, headlines aren't copied, and a subject needs something new to come back.
+8. The eighth, written for four of the businesses, beat the seventh by 23 votes to 9 and the fifth by 25 to 7. 86% of its posts were fit to go out as they were, nothing was invented, one piece of advice was loose, and one refused post came back in other words. Judges marked variety and balance highest, then timing. The words with videos were weakest (75% fit), because they made little sense to people who hadn't played them. Tips could have been any firm's, holiday hours and last order days were tucked inside other posts, and one dry voice was starting to show in every business. Now there is a list of posts to do more like, a list of what is held back and why, a floor under people and local posts, and a check for the writer's own habits. The next months are written by the app's own code, not by practice sessions.
+
+9. The first paid month (23/12/2026) was for a made-up greengrocer, three ways from the same facts.
+
+   | | Our own steps | Managed Agents | Today's weekly writer, four times |
+   |---|---|---|---|
+   | Cost | about $1.45, drawings included | $3.06 | $0.20 |
+   | Time | about 9 minutes | about 14 minutes | 88 seconds |
+   | Ideas, posts, videos | 14, 33, 6 | 14, 33, 6 | 20, 40, 0 |
+   | Still flagged by the checks | 4 | 3 | 82 |
+
+   Read side by side, the first two are close: specific, local, with nothing made up. Each found things the other missed. Ours lost its drawings (one answer held them all and ran out of room) and never said the veg comes from local growers. The session's first try had seven ideas of advice and told people to ring a closed shop; its grader sent it back once, and the $3 budget ran out before it could be graded again, so a session needs about $4. Today's writer gave the opening hours in 12 of its 20 ideas.
+
+10. Then four real businesses, both AI versions, from the same facts and earlier posts (23/12/2026), marked blind by two judges. Both versions won all four against the businesses' own posts, and neither was clearly better than the other.
+
+   | | Our own steps | Managed Agents | The businesses' own posts |
+   |---|---|---|---|
+   | Fit to go out as they were | 71% to 86% | 71% to 93% | 14% to 43% |
+   | Cost of a month | $1.75 to $2.22 | $3.79 to $3.86 | |
+   | Time | 10 to 13 minutes | 14 to 16 minutes | |
+
+   So the app uses our own steps: half the cost, and the only version that checks its facts and puts them right before it finishes. No session passed its own grader before its budget ran out. Managed Agents stays in the test runner, to compare again. Judges picked ours as the AI one 31 times out of 32. The worst mistakes were about time: posts gave a restaurant's email address two weeks before its phones broke, and still asked for cash days after a note that said "today". Tips any firm could post were the weakest part. There are rules for both now.
+
+11. Then two of those four and four new ones, with those rules in and our own steps only (23/12/2026): eight months, two of them written a second time with lists of posts that had gone down well and posts turned down. $1.63 to $2.21 a month, about 11 minutes each, no doubts left and no broken rules. Read in full, every notice came on its day and stopped when it should: phones out of order from the 10th meant no phone number in any later post, and cash for one day only was left out. Prices, dates and hours matched the facts. Read side by side, though, three of the six had the same joke for Black Friday (something black) and two the same tip for wrapping presents on the same day. No reader of one page would notice, but a street of customers would, so a date's first joke is now treated like a trade's first tip. The business with the least news of its own had the most posts about its suppliers.
+    - Marked blind by 38 fresh readers: 21 votes to 3 against the businesses' own posts, 80% fit to go out untouched (90% on Instagram, 61% on TikTok), and no made-up claim in 263 posts.
+    - Lists of liked and turned-down posts made no clear difference.
+    - With the names off, every reader took our six pages for the work of one writer, and three of ours among three real ones were picked out together every time. Emoji and full stops changed from page to page. The thinking didn't: a fact, the reason, a careful limit and a dry last line, the same kinds of post in every trade, the same turn on the same date, even the same minute.
+    - The rules added for this round didn't help: readers preferred the round before by 16 votes to 8, mostly for a warning we now held back and for its warmth.
+
+    So each month now starts from the business's own page, and what can differ from one business to the next is picked for each one.
+
+12. The same six again with that in (23/12/2026), 197 posts, $1.70 to $2.05 a month, nothing left out and no doubts. Marked blind by 31 fresh readers: 23 votes to 1 against the businesses' own posts, 81% fit to go out untouched (83% on TikTok, up from 61%), and no made-up offer or price. No minute was shared by three businesses any more.
+    - Three of ours among three real pages were still picked out together by 7 readers of 10, down from all 4. What gave them away was in every month whatever the page: about one tip in four posts and one household joke in five, a closing time on the end ("open till 9 tonight"), and "One for…" as a last line.
+    - Readers liked the round before better, by 24 votes to 12, because the most local posts had gone: dialect words, a thing people argue about.
+    - A few facts were stretched. A drink still maturing was written up as finished, and "only available here" was turned into an argument that wasn't true. Posts also said things that came from neither the owner nor the facts, such as where a record was made. The Checker now lists those (`added`), and the owner is shown them before they approve.
+
+    So the page's own posts were made to set how many tips and jokes a month has, the local ones were protected, and the checks look for turns of phrase the page itself never uses.
+
+13. Three of them once more that way, plainer on purpose (23/12/2026): $1.67 to $1.95 a month. It was a mistake, and we went back. 36 fresh readers preferred the ninth practice round (lesson 11) by 31 votes to 5 and the tenth (lesson 12) by 32 to 4. Against the businesses' own posts it won 7 and lost 5, where the round before had won 11 to 1 for the same three. 72% were fit to go out, down from 79%. Readers called the posts price lists and stock lists. What had won before were the posts people answer or send on.
+    - It didn't fix what it was for either. 6 readers of 10 still picked our three out as one writer. The old habits went and new ones came: sentences cut to labels, a heading with a list under it, "themselves" and "their own". Forbidding habits only moves them.
+    - 13 of the 14 posts that both judges would change were on Bluesky, and the Instagram version of the same idea nearly always passed. The short version had lost the sentence that makes the idea land.
+    - Nobody but us ever sees three of our businesses side by side, so that test is a check from now on. Posts people like come first.
+
+    So the ideas, the warmth and the mix are lesson 11's again. What stays from later rounds: each business's own times and dates, one honest line under a video, warnings that are never held back, the words that limit a fact, whole prices, and the facts we added shown to the owner.
+
+14. The same three again that way, before and after a last step that saw only the business's own posts and typed each finished post the way they would (23/12/2026): about $1.85 a month and $0.34 for the step. Marked blind by 26 fresh readers.
+    - Before the step it is the best round yet: 23 votes to 13 against the ninth practice round, 9 to 3 against the businesses' own posts, 72% fit to go out, no made-up offer or price and no price without VAT.
+    - The step lost, 10 votes to 24, so it is gone. It padded ("There might be", "This is a"). It won on Bluesky alone (48 to 32), where the writer had left notes and the step had made whole sentences of them.
+    - Its one loss to a business's own posts was to named new arrivals. No website can tell us those: they have to come from the owner.
+    - "Maturing" was lost from a drink for the third round running, though the Checker is told to look for it.
+
+    So the writer is told to use whole sentences, above all where there is least room, and to give a post one purpose. Our own code now looks for a limit that a post lost (`limitProblems`): on the 425 posts of the last three rounds it finds five, and four of them are real. The voice stays as it is from here. The next gain is news from the owner.
+
+15. The same three once more with that in (23/12/2026): about $1.90 a month, nothing left out and no doubts. Marked blind by 24 fresh readers, it drew with the round before, 36 votes to 36, and beat the businesses' own posts 23 to 1. 78% were fit to go out, up from 72%, and Bluesky rose from 62% to 71%. No claim was found that the facts don't support, and every limit and VAT price was kept.
+    - All eight votes on one business's TikTok went the other way, because two of its six videos were about the same drink. The plan now keeps a subject to one video.
+    - Whole sentences often came out as one long one. The writer is told that two short ones are better.
+    - The two versions win different halves of a month: readers choose the ideas, not the wording.
+
+    So the wording is finished. The three small rules that came out of this round (those two, and that nothing sounds as if a big job could be done by a date that is nearly here) haven't been tried on a paid month.
+
+So a note from the owner helps when it says something small that happened, and not when it is another offer. The app should ask one thing a week: "What's one small thing that happened this week, and is anything closed or not working?" It should also ask whether they have posted it already.
+
+The numbers are the checks' job, not the writer's: writers told to keep ten counts at once spent more effort counting than reading. What the checks find goes to the editing step as notes. They never remove a post.
+
+## Rules it keeps
+
+- Facts come only from what the business has said and the owner confirmed. General advice is allowed, because it is what makes a page worth following, but each idea lists the advice it relies on so the owner can check it.
+- A fact with a last day (`trueUntil`: an offer, an event) is never used after it. An earlier post can only take something away: if one says the phone is down, the month doesn't send people to it and the owner is asked.
+- Pay in a job advert and anything about credit ("0% finance") stay out until the owner has confirmed the wording, because the law says how they are advertised.
+- A price with VAT left off stays out, and the owner is asked what it comes to with VAT in. That is the UK's advertising code for anything the public can buy ([CAP rule 3.18](https://www.asa.org.uk/advice-online/compulsory-costs-and-charges-vat.html)), and plenty of trades' own websites say "+ VAT". We never do the sum ourselves, because some work has a lower rate. Our own code leaves out a post that still gives one, and one that gives a price whose fact says "+ VAT" as if it were the whole price. A business that sells only to businesses is treated the same.
+- The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves. Something we added that it couldn't tie to a post is shown with them.
+- Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
+- The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.
+- A photo is left out when its note mentions a customer's face, name, number or screen.
+- When the facts don't say something a customer needs (order ahead? what time?), the post says to ask first, and the owner is asked.
+- Every month works with nothing more from the owner. Photos make it better; their absence never leaves a gap.
+
+## What it can cost
+
+Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost, and is asked again when the money left can pay for it. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
+
+Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model that writes looks at how they came out. On the first paid month's 27 drawings (23/12/2026) Sonnet's looked as good as Opus 5.6's side by side, for $0.19 against $0.59 of drawing. Our reader turned all of Haiku 5.5's away, before it took attributes in single quotes, so Haiku hasn't had a fair try.
+
+## Before it can be switched on
+
+- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 19-second video took 393 MB for ffmpeg and about 120 MB for Node on 23/12/2026, and about as many seconds as it runs. Make one at a time.
+- Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
+- Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.

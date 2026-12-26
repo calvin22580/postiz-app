@@ -1,0 +1,381 @@
+// OURS: writes a hands-off month with our own fixed steps on the Messages
+// API: plan the month, write it, check every claim, edit it as a whole, check
+// again what changed, then draw the small drawings on its cards and look at
+// how they came out. One model call a step, each with one job, and our code
+// decides what happens next (ours/docs/content-engine.md, principle 1).
+import Anthropic from '@anthropic-ai/sdk';
+import { Logger } from '@nestjs/common';
+import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
+import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import {
+  drawingsNamed,
+  Month,
+  MonthCard,
+  MONTH_FOLLOWED,
+  MONTH_FORMATS,
+  MONTH_KINDS,
+  MONTH_PLATFORMS,
+  MONTH_SHAPES,
+  MONTH_TIMES,
+  MonthPost,
+  MonthScene,
+  PICTURE_KEY,
+  pieceKey,
+  VIDEO_KEY,
+} from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { doubtsLeft, MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
+import {
+  monthCheckModel,
+  monthDrawModel,
+  MonthMaker,
+  MonthMakerError,
+  MonthMakerInput,
+  MonthMakerOutput,
+  monthModel,
+} from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import {
+  askMonthModel,
+  checkMonth,
+  MessagesClient,
+  MonthChecked,
+  MonthContent,
+  MonthSpend,
+} from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
+import {
+  businessBlock,
+  channelsBlock,
+  DRAW_PROMPT,
+  EDIT_PROMPT,
+  heldBlock,
+  monthBlock,
+  planBlock,
+  PLAN_PROMPT,
+  planBrief,
+  WRITE_PROMPT,
+} from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
+
+const object = (properties: Record<string, unknown>) => ({
+  type: 'object',
+  additionalProperties: false,
+  required: Object.keys(properties),
+  properties,
+});
+const string = { type: 'string' };
+const strings = { type: 'array', items: string };
+const listOf = (properties: Record<string, unknown>) => ({ type: 'array', items: object(properties) });
+const card = { words: string, points: strings, ordered: { type: 'boolean' }, art: string, photoId: string };
+const cards = listOf({ seconds: { type: 'integer' }, ...card });
+
+export const planSchema = object({
+  followedFor: { type: 'string', enum: MONTH_FOLLOWED.map((f) => f.key) },
+  voice: strings,
+  ideas: listOf({
+    day: { type: 'integer', description: 'Days after the first Monday, from 0.' },
+    kind: { type: 'string', enum: MONTH_KINDS.map((k) => k.key) },
+    shape: { type: 'string', enum: MONTH_SHAPES.map((s) => s.key) },
+    time: { type: 'string', enum: MONTH_TIMES.map((t) => t.key) },
+    like: { type: 'integer', description: 'The number of the earlier post it is typed like, or 0 when there are none.' },
+    title: string,
+    format: { type: 'string', enum: [...MONTH_FORMATS] },
+    platforms: { type: 'array', items: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) } },
+    factIds: strings,
+    angle: string,
+    gives: { type: 'string', description: 'What the reader comes away with, or an empty string when it is only good company.' },
+    advice: { type: 'string', description: 'The general advice it gives that no fact says, in full, or an empty string.' },
+    photoWish: { type: 'string', description: 'One easy photo that would make it better, or an empty string.' },
+  }),
+  held: listOf({ what: string, needs: string }),
+  questions: strings,
+});
+
+export const writeSchema = object({
+  posts: listOf({
+    idea: string,
+    platform: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) },
+    text: string,
+    factIds: strings,
+  }),
+  pictures: listOf({ idea: string, card: object(card) }),
+  videos: listOf({ idea: string, scenes: cards }),
+});
+
+export const editSchema = object({
+  changes: listOf({ key: string, factIds: strings, text: string, cards }),
+});
+
+export const drawSchema = object({
+  drawings: listOf({ number: { type: 'integer' }, svg: string }),
+});
+
+// What the steps answer, in the shape of their schemas.
+interface Draft {
+  posts?: (MonthPost & { idea: string })[];
+  pictures?: { idea: string; card: MonthCard }[];
+  videos?: { idea: string; scenes: MonthScene[] }[];
+}
+interface Change {
+  key: string;
+  factIds?: string[];
+  text?: string;
+  cards?: MonthScene[];
+}
+interface Drawn {
+  drawings?: { number: number; svg: string }[];
+}
+
+const logger = new Logger('MonthMaker');
+
+// how many drawings one answer holds, and the most it may take
+const DRAWN_AT_ONCE = 9;
+const DRAW_TOKENS = 20_000;
+
+export interface MonthDrawing {
+  model: string;
+  effort: 'low' | 'medium' | 'high';
+}
+type Begun = ReturnType<AnthropicMonthMaker['begin']>;
+
+// The month with the editor's new wording in place, and the keys it changed.
+export const applyChanges = (month: Month, changes?: Change[]) => {
+  const byKey = new Map((changes || []).map((c) => [c.key, c]));
+  const changed = new Set<string>();
+  const take = (key: string) => {
+    const change = byKey.get(key);
+    if (change) changed.add(key);
+    return change;
+  };
+  const ideas = month.ideas.map((idea) => {
+    const picture = idea.format === 'picture' && take(pieceKey(idea, PICTURE_KEY));
+    const video = idea.format === 'video' && take(pieceKey(idea, VIDEO_KEY));
+    const cards = picture || video;
+    return {
+      ...idea,
+      factIds: cards?.factIds || idea.factIds,
+      picture: picture?.cards?.[0] || idea.picture,
+      scenes: video?.cards?.length ? video.cards : idea.scenes,
+      posts: idea.posts.map((p) => {
+        const change = take(pieceKey(idea, p.platform));
+        return change?.text?.trim() ? { ...p, text: change.text.trim(), factIds: change.factIds || p.factIds } : p;
+      }),
+    };
+  });
+  return { month: { ...month, ideas }, changed };
+};
+
+// Some of these quote the business's facts or the posts, so they are data too.
+const problemLines = (problems: MonthProblem[]) =>
+  problems
+    .map((p) => `- ${escapeText(`${p.key}: ${p.problem}`.replace(/\s+/g, ' '))}${p.hard ? ' (must be put right)' : ''}`)
+    .join('\n');
+
+export class AnthropicMonthMaker implements MonthMaker {
+  readonly name = 'anthropic' as const;
+
+  constructor(
+    private _client: MessagesClient = new Anthropic(),
+    readonly model = monthModel(),
+    readonly checkModel = monthCheckModel(),
+    // the most one month may cost, in USD; no limit when not given
+    private _budgetUsd?: number,
+    // who draws; the model that writes looks at how the drawings came out
+    readonly drawing: MonthDrawing = { model: monthDrawModel(), effort: 'medium' }
+  ) {}
+
+  // What every step of one month shares: its costs, its times, and what the
+  // month went on without.
+  private begin() {
+    const spend: MonthSpend = { usages: [], checkUsages: [], budgetUsd: this._budgetUsd };
+    const steps: MonthMakerOutput['steps'] = [];
+    const unfinished: MonthProblem[] = [];
+    const timed = async <T>(name: string, run: () => Promise<T>) => {
+      const started = Date.now();
+      const result = await run();
+      steps.push({ name, seconds: Math.round((Date.now() - started) / 1000) });
+      return result;
+    };
+    const ask = <Answer>(
+      step: string,
+      system: string,
+      content: MonthContent,
+      schema: Record<string, unknown>,
+      { model, effort }: MonthDrawing = { model: this.model, effort: 'high' },
+      atMost?: number
+    ) =>
+      timed(step, () =>
+        askMonthModel<Answer>(this._client, spend, { step, model, effort, system, content, schema, atMost, bill: spend.usages })
+      );
+    // A step that fails once the month is written is noted for the owner, and
+    // the month goes on without it.
+    const note = (what: string) => {
+      if (!unfinished.some((u) => u.problem === what)) unfinished.push({ key: 'month', problem: what, hard: false });
+    };
+    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
+      try {
+        return await run();
+      } catch (e) {
+        logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
+        note(what);
+        return otherwise;
+      }
+    };
+    return { spend, steps, unfinished, timed, ask, note, attempt };
+  }
+
+  async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
+    const begun = this.begin();
+    const { spend, steps, unfinished, timed, ask, attempt } = begun;
+    const about = `${businessBlock(input)}${channelsBlock(input)}\n\n`;
+    const voice = () => `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n${heldBlock(month)}`;
+
+    let month = readMonth(await ask('plan', PLAN_PROMPT, `${about}${planBrief(input)}`, planSchema), input);
+    if (!month.ideas.length) {
+      throw new MonthMakerError('The plan came back empty.', spend.usages);
+    }
+
+    const draft = await ask<Draft>('write', WRITE_PROMPT, `${about}${voice()}${planBlock(month, input)}`, writeSchema);
+    const of = <T extends { idea: string }>(list: T[] | undefined, id: string) => (list || []).find((x) => x.idea === id);
+    month = readMonth(
+      {
+        ...month,
+        ideas: month.ideas.map((idea) => ({
+          ...idea,
+          posts: (draft?.posts || []).filter((p) => p.idea === idea.id),
+          picture: of(draft?.pictures, idea.id)?.card,
+          scenes: of(draft?.videos, idea.id)?.scenes,
+        })),
+      },
+      input
+    );
+
+    // From here on there is a written month that has been paid for, so no step
+    // that fails may lose it.
+    const check = (only?: Set<string>) =>
+      attempt(
+        only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
+        () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
+        { doubts: [], outside: [] } as MonthChecked
+      );
+    const edit = (step: string, problems: MonthProblem[], instruction: string) =>
+      attempt(
+        `the step "${step}" didn’t finish`,
+        async () => {
+          const answer = await ask<{ changes?: Change[] }>(
+            step,
+            EDIT_PROMPT,
+            `${about}${voice()}<month>\n${monthBlock(month, input)}\n</month>\n\n` +
+              `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
+            editSchema
+          );
+          const applied = applyChanges(month, answer?.changes);
+          month = readMonth(applied.month, input);
+          return applied.changed;
+        },
+        new Set<string>()
+      );
+
+    let { doubts, outside } = await check();
+    // a doubt the editor was told about and left alone is still a doubt
+    const recheck = async (changed: Set<string>) => {
+      const now = changed.size ? await check(changed) : { doubts: [], outside: [] };
+      doubts = [...doubts.filter((p) => !changed.has(p.key)), ...now.doubts];
+      outside = [...outside.filter((o) => !changed.has(o.key)), ...now.outside];
+    };
+    await recheck(await edit('edit', [...monthProblems(month, input), ...doubts], 'Do all four steps.'));
+
+    const broken = [...monthProblems(month, input).filter((p) => p.hard), ...doubts];
+    if (broken.length) {
+      await recheck(await edit('put right', broken, 'Do step 1 only: put these right and change nothing else.'));
+    }
+
+    const dropped = monthProblems(month, input).filter((p) => p.hard);
+    const gone = new Set(dropped.map((p) => p.key));
+    month = withOutside(withoutPieces(month, gone), outside.filter((o) => !gone.has(o.key)));
+    if (!month.ideas.length) {
+      throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
+    }
+
+    month = await this.withDrawings(month, input, begun);
+    logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
+    return { month, doubts: [...unfinished, ...doubtsLeft(month, gone, doubts, outside)], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+  }
+
+  // The drawings alone, for a month that is already written.
+  async draw(written: Month, input: MonthMakerInput): Promise<MonthMakerOutput> {
+    const begun = this.begin();
+    const { spend, steps, unfinished } = begun;
+    const month = await this.withDrawings({ ...written, drawings: [] }, input, begun);
+    return { month, doubts: unfinished, dropped: [], usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+  }
+
+  // A few drawings at a time, each lot looked at before the next is begun, so
+  // one that fails or runs out of budget never takes the finished ones with it.
+  // A card without its drawing is still a good card.
+  private async withDrawings(month: Month, input: MonthMakerInput, { ask, note, attempt }: Begun): Promise<Month> {
+    const without = 'some of its cards have words and no drawing';
+    const wanted = drawingsNamed(month);
+    let drawings: Month['drawings'] = [];
+    for (let n = 0; n < wanted.length; n += DRAWN_AT_ONCE) {
+      const lot = await attempt(
+        without,
+        () => this.drawings(wanted.slice(n, n + DRAWN_AT_ONCE), { ...month, drawings }, input, ask),
+        []
+      );
+      drawings = [...drawings, ...lot];
+    }
+    if (drawings.length < wanted.length) note(without);
+    return { ...month, drawings };
+  }
+
+  private async drawings(
+    wanted: string[],
+    month: Month,
+    input: MonthMakerInput,
+    ask: Begun['ask']
+  ): Promise<Month['drawings']> {
+    const numbered = (answer: Drawn | null, i: number) =>
+      (answer?.drawings || []).find((d) => d.number === i + 1)?.svg || '';
+    const usable = (drawings: Month['drawings']) => {
+      const missing = new Set(undrawn({ ...month, drawings }));
+      return drawings.filter((d) => !missing.has(d.shows));
+    };
+    // the first ones show the later ones what the set looks like
+    const set = month.drawings.slice(0, 2).map((d) => `${escapeText(d.shows)}\n${d.svg}`);
+
+    const drawn = await ask<Drawn>(
+      'draw',
+      DRAW_PROMPT,
+      `The business: ${escapeText(input.facts.find((f) => f.field === 'whatTheyDo')?.value || '')}\n\n` +
+        (set.length ? `Already drawn for this set, so match how they look:\n${set.join('\n')}\n\nTo draw now:\n` : '') +
+        wanted.map((shows, i) => `${i + 1}. ${escapeText(shows)}`).join('\n'),
+      drawSchema,
+      this.drawing,
+      DRAW_TOKENS
+    );
+    const first = wanted.map((shows, i) => ({ shows, svg: numbered(drawn, i) }));
+
+    // drawings written blind often look like something else, so the model
+    // sees each one as people will, and redraws the ones that fail
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+    for (const [i, { shows, svg }] of first.entries()) {
+      const picture = await artPicture(svg, input.colour || DEFAULT_BRAND_COLOUR);
+      content.push({ type: 'text', text: `Drawing ${i + 1}${picture ? '' : ' has nothing in it that can be drawn'}` });
+      if (picture) {
+        content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture.toString('base64') } });
+      }
+      content.push({ type: 'text', text: `Meant to be: ${escapeText(shows)}\n${svg}` });
+    }
+    content.push({
+      type: 'text',
+      text: 'This is how your drawings came out. Draw again only the ones people would take for something else or that have come apart, and return those with their numbers. Leave the good ones out.',
+    });
+    try {
+      const better = await ask<Drawn>('look', DRAW_PROMPT, content, drawSchema, { model: this.model, effort: 'medium' }, DRAW_TOKENS);
+      const again = usable(wanted.map((shows, i) => ({ shows, svg: numbered(better, i) })));
+      return usable(first.map((d) => again.find((x) => x.shows === d.shows) || d));
+    } catch (e) {
+      logger.error(`The drawings stay as they first came out: ${(e as Error).message}`);
+      return usable(first);
+    }
+  }
+}

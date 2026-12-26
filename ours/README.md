@@ -32,7 +32,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
-| `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
+| `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
 ## Merging an upstream release
@@ -984,6 +984,22 @@ Before "Ask for a change" goes on as well:
   rows in section 6). It only mentions "your description of what to remove";
 - run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
   change may be let through.
+
+## A hands-off month of posts (off, being built)
+
+Writes four weeks of posts, pictures and videos for the owner to approve in
+one go. The parts that write, check and draw a month are here
+(`libraries/nestjs-libraries/src/ours/month`); nothing in the app calls them
+yet. How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
+Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `OURS_MONTH` | off | `true` switches the feature on, once the app has a screen for it |
+| `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes and edits the month, and looks at how its drawings came out |
+| `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts |
+| `OURS_AI_MONTH_DRAW_MODEL` | `claude-sonnet-5-6` | draws the month's small drawings |
+| `OURS_FFMPEG_PATH` | `ffmpeg` | the ffmpeg program that makes the videos |
 
 ## UK dates in posts (Milestone 6)
 

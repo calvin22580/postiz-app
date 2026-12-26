@@ -262,7 +262,7 @@ export interface CaptionFact {
   source?: { name: string; url: string };
 }
 
-export const isSeasonalFact = (f: Pick<CaptionFact, 'field'>) =>
+export const isSeasonalFact = (f: { field: string }) =>
   f.field === SEASONAL_FIELD;
 
 // Contact and link fields are handy in captions; tone of voice is guidance,
