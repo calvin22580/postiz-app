@@ -29,6 +29,6 @@ export async function resetNotSent(request: Promise<Pick<Response, 'ok' | 'statu
   if (response.status === 429) return TOO_MANY_RESETS;
   // our API's own words, such as "We can't send emails right now"; a holding
   // page has none, and a bare status only repeats its name
-  const { message, error } = await response.json().catch(() => ({}));
-  return typeof message === 'string' && error ? message : SERVER_UNAVAILABLE;
+  const body = await response.json().catch((): null => null);
+  return typeof body?.message === 'string' && body.message.trim() && body.error ? body.message : SERVER_UNAVAILABLE;
 }

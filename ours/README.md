@@ -260,9 +260,9 @@ server whether it is there, at most every 15 to 30 seconds however many ask:
 - The scheduler keeps every other email and tries again for 24 hours, after 1
   minute at first and then up to every 15 (`email.delivery.ts` in
   `apps/orchestrator/src/ours`). That is only when the email was certainly
-  not taken. It gives up at once, as before, on one refused for good (SMTP 550
-  to 559), when the connection was lost halfway, and with Resend and SES, whose
-  errors don't say.
+  not taken. After the three quick tries it gives up, as before, if any of them
+  was refused for good (SMTP 550 to 559) or lost its connection halfway, and
+  with Resend and SES, whose errors don't say.
 
 A mail server that lets us sign in but refuses every email (such as over a
 daily limit) counts as there, so those screens still say "sent".

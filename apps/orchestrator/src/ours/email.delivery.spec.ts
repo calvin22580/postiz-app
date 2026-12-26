@@ -50,7 +50,7 @@ it('is tried again later while email is down, first after a minute and then up t
   expect(await send()).toBe(true);
 });
 
-it('is given up after a day, or at once when it is refused for good or may have arrived', async () => {
+it('is given up after a day, or without keeping it when it is refused for good or may have arrived', async () => {
   provider.mockRejectedValue(away);
   info.scheduledTimestampMs = Date.now() - 25 * HOUR;
   expect(await send()).toBeUndefined();
@@ -59,6 +59,11 @@ it('is given up after a day, or at once when it is refused for good or may have 
   expect(await send()).toBeUndefined();
   provider.mockRejectedValue(Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }));
   expect(await send()).toBeUndefined();
+  // the first try may have arrived, whatever the later ones say
+  provider.mockReset().mockRejectedValue(away)
+    .mockRejectedValueOnce(Object.assign(new Error('Connection closed unexpectedly'), { code: 'ECONNECTION' }));
+  expect(await send()).toBeUndefined();
+  expect(provider).toHaveBeenCalledTimes(3);
   // an address never reaches our own line
   expect(vi.mocked(console.error).mock.calls.flat().join()).not.toContain('@');
 });
