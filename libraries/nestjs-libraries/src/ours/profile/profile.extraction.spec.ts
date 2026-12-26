@@ -211,6 +211,19 @@ describe('anthropic extractor', () => {
       usages: [expect.objectContaining({ inputTokens: 10 })],
     });
   });
+
+  it('only uses a finished answer, and still carries usage', async () => {
+    const { client } = fakeClient({
+      model: 'claude-opus-5-6',
+      stop_reason: 'schema_enforcement_failed',
+      content: [{ type: 'text', text: JSON.stringify(flatClaims(RAW)) }],
+      usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: null },
+    });
+    await expect(new AnthropicProfileExtractor(client).extract([])).rejects.toMatchObject({
+      message: expect.stringMatching(/could not read/),
+      usages: [expect.objectContaining({ inputTokens: 10 })],
+    });
+  });
 });
 
 describe('cost logging', () => {

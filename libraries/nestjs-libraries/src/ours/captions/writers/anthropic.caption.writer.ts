@@ -249,6 +249,11 @@ export class AnthropicCaptionWriter implements CaptionWriter {
     if (message.stop_reason === 'max_tokens') {
       throw new CaptionWriterWithUsageError('The captions were too long to write in one go. Please try again.', usages);
     }
+    // any other early stop (5.6 models can answer schema_enforcement_failed)
+    if (message.stop_reason !== 'end_turn') {
+      this._logger.error(`AI call stopped early (${message.stop_reason})`);
+      throw new CaptionWriterWithUsageError('The AI returned something we could not read. Please try again.', usages);
+    }
 
     const text = message.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')

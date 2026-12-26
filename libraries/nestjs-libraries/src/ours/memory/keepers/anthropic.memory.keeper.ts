@@ -59,8 +59,9 @@ export class AnthropicMemoryKeeper implements MemoryKeeper {
       }
       throw e;
     }
-    if (last?.stop_reason === 'refusal') {
-      throw new MemoryKeeperError('The memory update stopped early (refusal).', usages);
+    // tool_use: it used all the turns it's allowed, and each change was checked
+    if (last && last.stop_reason !== 'end_turn' && last.stop_reason !== 'tool_use') {
+      throw new MemoryKeeperError(`The memory update stopped early (${last.stop_reason}).`, usages);
     }
     const summary = (last?.content || [])
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')

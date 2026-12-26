@@ -338,6 +338,14 @@ describe('AnthropicCaptionWriter (fake client)', () => {
     expect(err).toBeInstanceOf(CaptionWriterWithUsageError);
     expect(err.usages).toHaveLength(1);
   });
+
+  it('only uses a finished answer, and keeps the billed usage', async () => {
+    const { client } = fakeClient(fakeMessage(JSON.stringify({ posts: [] }), 'schema_enforcement_failed'));
+    const err = await new AnthropicCaptionWriter(client).write({ facts: FACTS, tone: 'warm', days: ['Monday'] }).catch((e) => e);
+    expect(err).toBeInstanceOf(CaptionWriterWithUsageError);
+    expect(err.message).toContain('something we could not read');
+    expect(err.usages).toHaveLength(1);
+  });
 });
 
 describe('AnthropicCaptionWriter.rewrite (fake client)', () => {
@@ -2569,6 +2577,14 @@ describe('the Checker (content engine E2)', () => {
     const [params] = stream.mock.calls[0] as unknown as [any];
     expect(params.fallbacks).toBeUndefined();
     expect(params.betas).toBeUndefined();
+  });
+
+  it('only uses a finished answer, and reports it with its cost', async () => {
+    const { client } = fakeClient(fakeMessage(JSON.stringify({ results: [] }), 'schema_enforcement_failed'));
+    const err = await new AnthropicCaptionChecker(client).check({ facts: FACTS, captions: captionsToCheck(plan()) }).catch((e) => e);
+    expect(err).toBeInstanceOf(CaptionCheckerError);
+    expect(err.message).toContain('schema_enforcement_failed');
+    expect(err.usages).toHaveLength(1);
   });
 });
 

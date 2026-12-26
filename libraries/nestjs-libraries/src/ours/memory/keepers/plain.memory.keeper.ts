@@ -96,7 +96,7 @@ export class PlainMemoryKeeper implements MemoryKeeper {
       throw e;
     }
     const usages = usagesFrom(message);
-    if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
+    if (message.stop_reason !== 'end_turn') {
       throw new MemoryKeeperError(`The memory update stopped early (${message.stop_reason}).`, usages);
     }
     let parsed: { changes?: { action: string; path: string; file: string }[]; summary?: string };
