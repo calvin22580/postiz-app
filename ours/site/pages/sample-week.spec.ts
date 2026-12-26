@@ -42,9 +42,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   // the main button goes to the price and how to cancel, never straight to sign-up
   const heroPrimary = home.querySelector('.hero a.btn');
   expect(heroPrimary?.getAttribute('href')).toBe('#pricing');
-  expect(heroPrimary?.textContent).toBe('Start free trial');
-  expect(home.querySelector('.hero .small')?.textContent).toBe(
-    'Free for 14 days, then £29 a month unless you cancel. Card needed to start.');
+  expect(heroPrimary?.textContent).toBe(`Start a ${TRIAL_DAYS}-day trial for £0`);
+  expect(home.querySelector('.hero .small')?.textContent).toBe('Then £29 a month unless you cancel.');
   expect(home.querySelector('#menu a[href="#try"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
@@ -57,7 +56,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
   // the price, the first payment and how to cancel sit beside the button
-  for (const fact of ['£29 a month', '14-day free trial', 'add a card', 'You pay nothing that day',
+  for (const fact of ['£29 a month', `${TRIAL_DAYS}-day free trial`, 'add a card', 'You pay nothing that day',
     'date of your first payment before you start', 'no VAT is added', 'Disabled channels still count',
     'a few trial places at a time']) expect(pricingText).toContain(fact);
   expect(home.querySelector('#pricing .btn')?.getAttribute('href')).toBe(TRIAL_URL + '?from=home');
@@ -72,8 +71,8 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
-  expect(home.querySelector('h1')?.textContent).toContain('social media posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write your posts in one go');
+  expect(home.querySelector('h1')?.textContent).toContain('social posts');
+  expect(home.querySelector('.lede')?.textContent).toContain('Write your social media posts in one go');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
@@ -183,6 +182,8 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     const closing = page.querySelector('.closing');
     if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
 
+    // someone to ask, in the corner of every marketing page
+    expect(page.querySelectorAll('aside > a.support'), path).toHaveLength(1);
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));
     for (const link of emailLinks) expect(link, path).toBe('mailto:support@kanosena.com');
@@ -199,7 +200,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
-    expect(page.body.textContent, path).not.toMatch(/has a 14-day free trial, then/);
+    expect(page.body.textContent, path).not.toMatch(/has a \d+-day free trial, then/);
   }
 });
 
