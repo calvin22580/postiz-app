@@ -15,7 +15,7 @@ const service = new ChargedPostsService(
   {
     platforms: async (_: string, ids: string[]) => ids.map((id) => ({ id, providerIdentifier: id.split('-')[0] })),
     sent: async ({ period }: Row) => sent[period] ?? 0,
-    waiting: async () => waiting,
+    threads: async () => waiting,
   } as any,
   {
     getSocialIntegration: (id: string) => id === 'x'
@@ -76,9 +76,39 @@ describe('the month', () => {
   });
 
   it('leaves out the replies of a thread that failed, also when it is tried again', async () => {
-    waiting = Array.from({ length: 5 }, (_, i) => row(`reply-${i}`, '2027-01-10T09:00:00Z', { group: 'failed', parentPostId: 'failed' }));
-    expect(await check(post('2027-01-20T09:00:00'))).toBe('fine');
+    const replies = Array.from({ length: 4 }, (_, i) => row(`reply-${i}`, '2027-01-10T09:00:00Z', { group: 'failed', parentPostId: 'failed' }));
+    waiting = [row('failed', '2027-01-10T09:00:00Z', { state: 'ERROR' }), ...replies];
+    expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', '1', '2', '3', '4'] }))).toBe('fine');
     expect(await check(post('2027-01-20T09:00:00', { id: 'failed', texts: ['Hello', '1', '2', '3', '4'] }))).toBe('fine');
+  });
+
+  it('counts all of a failed thread that is dragged to a new date', async () => {
+    waiting = [
+      row('failed', '2027-01-10T09:00:00Z', { state: 'ERROR' }), row('reply', '2027-01-10T09:00:00Z', { group: 'failed', parentPostId: 'failed' }),
+      ...rows(3, '2027-02-10T09:00:00Z'),
+    ];
+    expect(await check(post('2027-02-20T09:00:00', { id: 'failed', moved: true }))).toBe('fine');
+    waiting.push(row('one more', '2027-02-10T09:00:00Z'));
+    expect(await check(post('2027-02-20T09:00:00', { id: 'failed', moved: true }))).toBe(full('February', 'March'));
+  });
+
+  it('counts the replies still to come under a post that is out', async () => {
+    sent['2027-01'] = 1;
+    waiting = [
+      row('live', '2027-01-15T09:00:00Z', { state: 'PUBLISHED' }),
+      row('one', '2027-01-15T09:00:00Z', { group: 'live', parentPostId: 'live' }),
+      row('two', '2027-01-15T09:00:00Z', { group: 'live', parentPostId: 'one' }),
+      row('out', '2027-01-15T09:00:00Z', { group: 'live', parentPostId: 'two', state: 'PUBLISHED' }),
+    ];
+    expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One'] }))).toBe('fine');
+    expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
+  });
+
+  it('counts a thread that was dragged in the month of its first post', async () => {
+    waiting = [row('mine', '2027-02-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' })];
+    expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3'] }))).toBe('fine');
+    expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3', '4'] }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-01-21T09:00:00', { texts: ['1', '2', '3', '4', '5'] }))).toBe('fine');
   });
 
   it('lets a post be changed or shortened when the month is already over', async () => {
@@ -86,6 +116,9 @@ describe('the month', () => {
     waiting = [row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' })];
     expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'A reply'] }))).toBe('fine');
     expect(await check(post('2027-01-20T09:00:00', { id: 'mine' }))).toBe('fine');
+    // shortened, and moved to where there is room for the shorter one only
+    waiting.push(...rows(4, '2027-02-10T09:00:00Z'));
+    expect(await check(post('2027-02-20T09:00:00', { id: 'mine' }))).toBe('fine');
     expect(await check(post('2027-01-20T09:00:00', { id: 'mine', texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
   });
 
@@ -94,7 +127,7 @@ describe('the month', () => {
       row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' }),
       ...rows(4, '2027-02-10T09:00:00Z'),
     ];
-    expect(await check(post('2027-02-20T09:00:00', { id: 'mine' }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-02-20T09:00:00', { id: 'mine', moved: true }))).toBe(full('February', 'March'));
   });
 
   it('counts every date of a repeating post', async () => {

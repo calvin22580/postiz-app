@@ -186,7 +186,7 @@ export class CalendarService {
       }
       if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
         await this._charged?.check(orgId, [{
-          integrationId: post.integrationId, id: post.id, texts: [post.content], date, every: post.intervalInDays,
+          integrationId: post.integrationId, id: post.id, moved: true, texts: [post.content], date, every: post.intervalInDays,
         }]);
       }
       // Dragging a draft leaves it a draft. Only a failed or published

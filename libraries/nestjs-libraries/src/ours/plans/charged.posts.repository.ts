@@ -21,13 +21,16 @@ export class ChargedPostsRepository {
     return row?.used ?? 0;
   }
 
-  // Posts and replies in the queue, and the ones that go out again.
-  waiting(organizationId: string, providerIdentifier: string) {
+  // Every thread with something left to go out, or that is asked about, with
+  // all its posts: the first one says when, and whether, the replies follow.
+  async threads(organizationId: string, providerIdentifier: string, ids: string[]) {
+    const where = { organizationId, deletedAt: null as Date | null, integration: { providerIdentifier } };
+    const found = await this._db.model.post.findMany({
+      where: { ...where, OR: [{ state: 'QUEUE' }, { intervalInDays: { gt: 0 } }, { id: { in: ids } }] },
+      select: { group: true }, distinct: ['group'],
+    });
     return this._db.model.post.findMany({
-      where: {
-        organizationId, deletedAt: null, integration: { providerIdentifier },
-        OR: [{ state: 'QUEUE' }, { state: 'PUBLISHED', intervalInDays: { gt: 0 } }],
-      },
+      where: { ...where, group: { in: found.map(({ group }) => group) } },
       select: { id: true, parentPostId: true, group: true, integrationId: true, state: true, publishDate: true, intervalInDays: true },
     });
   }

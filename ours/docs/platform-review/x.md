@@ -90,4 +90,4 @@ Before X opens on the live site: enough credits in X's console, a spending limit
 
 - Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Instagram and LinkedIn. X works from the calendar; adding it to the weekly posts needs a 280-character version of each caption, which is separate work.
 - Upstream's connect screen tip says the owner is "logged in into your current account". It is upstream's wording, shown only for X; fine to leave.
-- X long-form articles (upstream's `article` post type) need X Premium on the owner's account. The pricing page lists no article price; watch the first bill if a customer uses them.
+- X long-form articles (upstream's `article` post type) need X Premium on the owner's account. The pricing page lists no article price, so they are off in Kanosena.

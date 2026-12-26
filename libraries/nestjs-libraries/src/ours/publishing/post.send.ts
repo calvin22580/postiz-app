@@ -124,12 +124,13 @@ export class PostSend {
   // Both rules hold again at the request that publishes: `charge`, sendingFetch.
   async allowed() {
     const { monthly, refuses } = this.provider.sending ?? {};
+    if (!monthly && !refuses) return;
     const { organizationId, postId } = this.subject;
-    if (refuses) {
-      const row = await this.db.post.findFirst({ where: { organizationId, id: postId }, select: { content: true } });
-      const reason = refuses(stripHtmlValidation('normal', row?.content || '', true));
-      if (reason) throw new NotAllowed(this.identifier, reason);
-    }
+    const row = await this.db.post.findFirst({ where: { organizationId, id: postId, deletedAt: null }, select: { content: true } });
+    // taken out by the owner: the claim says so
+    if (!row) return;
+    const reason = refuses?.(stripHtmlValidation('normal', row.content || '', true));
+    if (reason) throw new NotAllowed(this.identifier, reason);
     if (!monthly) return;
     const place = chargedPlace(organizationId, this.identifier);
     if (await monthIsFull(this.db, place, monthly)) {

@@ -17,9 +17,10 @@ dayjs.extend(utc);
 // a post about to be queued: its words, then its replies'
 export type Wanted = {
   integrationId: string; date: string | Date; texts: string[];
-  // the stored post it replaces, or moves
-  id?: string; every?: number | null;
+  // the stored post it replaces, or moves: a drag names it without its replies
+  id?: string; moved?: boolean; every?: number | null;
 };
+type Stored = Awaited<ReturnType<ChargedPostsRepository['threads']>>;
 type Dated = { date: string | Date; every?: number | null; again?: boolean };
 
 // How often it goes out in this month from now on. A post in the queue whose
@@ -39,6 +40,19 @@ function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) 
   if (next.isBefore(from)) next = next.add(Math.ceil(from.diff(next, 'day', true) / every) * every, 'day');
   for (; next.isBefore(end); next = next.add(every, 'day')) count++;
   return count;
+}
+
+// What a stored thread still sends in this month.
+function left(thread: Stored, month: string) {
+  const root = thread.find((row) => !row.parentPostId);
+  // The replies of a post that failed stay in the queue, and don't go out.
+  if (!root || !['QUEUE', 'PUBLISHED'].includes(root.state)) return 0;
+  const every = root.intervalInDays;
+  if (root.state === 'QUEUE' || every) {
+    return thread.length * times({ date: root.publishDate, every, again: root.state === 'PUBLISHED' }, month);
+  }
+  // Under a post that is out, the replies still waiting follow within hours.
+  return month === chargedMonth() ? thread.filter((row) => row.state === 'QUEUE').length : 0;
 }
 
 @Injectable()
@@ -63,30 +77,27 @@ export class ChargedPostsService {
   }
 
   private async checkMonths(orgId: string, identifier: string, monthly: number, posts: Wanted[]) {
-    const rows = await this._repository.waiting(orgId, identifier);
-    // A failed post leaves its replies in the queue, and they won't go out.
-    const thread = (row: { group: string; integrationId: string }) => `${row.group} ${row.integrationId}`;
-    const roots = new Set(rows.filter((row) => !row.parentPostId).map(thread));
-    const waiting = rows.filter((row) => roots.has(thread(row)));
-    // the replies of a stored post are in its group, on its channel
-    const replaced = new Map(posts.map((post) => {
-      const root = post.id && waiting.find((row) => row.id === post.id);
-      return [post, root ? waiting.filter((row) => row.group === root.group && row.integrationId === root.integrationId) : []];
-    }));
-    const others = waiting.filter((row) => ![...replaced.values()].some((rows) => rows.includes(row)));
+    const rows = await this._repository.threads(orgId, identifier, posts.flatMap(({ id }) => id ?? []));
+    const stored = new Map<string, Stored>();
+    for (const row of rows) {
+      const key = `${row.group} ${row.integrationId}`;
+      stored.set(key, [...(stored.get(key) ?? []), row]);
+    }
+    const threads = [...stored.values()];
+    const replaces = (thread: Stored, { id }: Wanted) => thread.some((row) => row.id === id);
+    const [replaced, others] = [true, false].map((mine) =>
+      threads.filter((thread) => posts.some((post) => replaces(thread, post)) === mine));
     const now = new Date();
     // A repeating post is held to its first month here, and to each later one
     // as it goes out.
     const months = new Set(posts.map(({ date }) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date)));
     for (const month of months) {
-      const count = (stored: typeof waiting) => stored.reduce((sum, row) => sum + times({
-        date: row.publishDate, every: row.intervalInDays, again: row.state === 'PUBLISHED',
-      }, month), 0);
-      // a drag names the post without its replies
-      const asked = posts.reduce((sum, post) =>
-        sum + times(post, month) * Math.max(post.texts.length, replaced.get(post)!.length), 0);
+      const count = (some: Stored[]) => some.reduce((sum, thread) => sum + left(thread, month), 0);
+      const asked = posts.reduce((sum, post) => sum + times(post, month) * (
+        (post.moved && threads.find((thread) => replaces(thread, post))?.length) || post.texts.length
+      ), 0);
       // a change that asks for no more than it already had is always fine
-      if (asked <= count([...replaced.values()].flat())) continue;
+      if (asked <= count(replaced)) continue;
       const sent = await this._repository.sent(chargedPlace(orgId, identifier, month));
       if (sent + count(others) + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
     }
