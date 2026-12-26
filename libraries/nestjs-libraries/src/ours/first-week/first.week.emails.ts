@@ -19,7 +19,7 @@ import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/au
 import { offerOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { DEFAULT_CURRENCY } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { pricingDisplay } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { DAY, firstWeekFrom, REMINDER_DAYS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
+import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 import { FirstWeekService, stopToken } from './first.week.service';
 
@@ -28,9 +28,6 @@ dayjs.extend(timezone);
 
 const MINUTE = 60_000;
 const SEND_TIMEOUT = 10_000;
-// Stripe writes to the owner about 7 days before the first charge: reminders
-// are finished by then.
-const QUIET_BEFORE_TRIAL_END = 8 * DAY;
 
 type Week = NonNullable<Awaited<ReturnType<FirstWeekService['current']>>>;
 

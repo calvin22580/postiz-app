@@ -116,7 +116,7 @@ afterwards, every charge failed with "No such product".
    step 2: the price is sent as a bare 29, in whatever that currency is.
 2. In `ours/autumn`: `npx atmn push -p` and read the preview (it writes the price as
    "$29"; the currency is Autumn's default, checked in step 1). It must create
-   Standard at £29 a month with the 14-day trial and its two features (channels,
+   Standard at £29 a month with the free trial (7 days since 25/12/2026, 14 before) and its two features (channels,
    scheduled posts), in GBP only, and delete nothing. Then apply it, and check
    that Standard's trial needs a card and says "Bill customer" on its end, and that
    the live side blocks plans with an unpaid renewal
@@ -299,7 +299,8 @@ without asking.
    reminder arrives, 7 to 8 days before the first payment. If it doesn't come, email
    everyone on a trial by hand before theirs charges (few, while places are
    capped), and don't raise the number of places until it is fixed. After that
-   Calvin cancels it, or keeps it: the first automatic £29 is then seen too.
+   Calvin cancels it, or keeps it: the first automatic £29 is then seen too. (That was
+   a 14-day trial. A 7-day one, from after 25/12/2026, is reminded 3 days before.)
 
 Watch daily for the first week:
 
