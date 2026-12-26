@@ -90,6 +90,9 @@ export class ErasureRepository {
       | 'oursBrandMemoryRun'
       | 'oursBlogPost'
       | 'oursCampaign'
+      | 'oursCountedLink'
+      | 'oursLinkClicks'
+      | 'oursMonthAnswer'
       | 'oursTrackedSearch'
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
@@ -355,6 +358,9 @@ export class ErasureRepository {
     await this._ours.model.oursCaptionWeek.deleteMany({ where: org });
     await this._ours.model.oursBlogPost.deleteMany({ where: org });
     await this._ours.model.oursCampaign.deleteMany({ where: org });
+    await this._ours.model.oursCountedLink.deleteMany({ where: org });
+    await this._ours.model.oursLinkClicks.deleteMany({ where: org });
+    await this._ours.model.oursMonthAnswer.deleteMany({ where: org });
     await this._ours.model.oursBusinessProfile.deleteMany({ where: org });
     await this._ours.model.oursBrandKit.deleteMany({ where: org });
     await this._ours.model.oursSeasonalSettings.deleteMany({ where: org });

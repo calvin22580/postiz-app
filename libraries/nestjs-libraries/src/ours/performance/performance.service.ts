@@ -87,6 +87,13 @@ export class PerformanceService {
   // The results screen: fetch what is due, for up to a few seconds, then
   // summarise.
   async overview(orgId: string, waitMs = OVERVIEW_WAIT_MS) {
+    await this.refresh(orgId, waitMs);
+    return this.summary(orgId);
+  }
+
+  // Asks the platforms for what is due, and waits for up to a few seconds.
+  // Never throws.
+  async refresh(orgId: string, waitMs = OVERVIEW_WAIT_MS) {
     let round = this._collecting.get(orgId);
     if (!round || Date.now() - round.startedAt >= ROUND_STALE_MS) {
       const started = { startedAt: Date.now() } as { run: Promise<void>; startedAt: number };
@@ -108,7 +115,25 @@ export class PerformanceService {
     } finally {
       clearTimeout(timer);
     }
-    return this.summary(orgId);
+  }
+
+  // What platforms have really reported for these calendar posts ("What this
+  // brought you"), by post id. Only posts the owner approved from ours are
+  // ever asked about, so any other post isn't in the answer at all. Simulated
+  // results never are: one without real results has nulls.
+  async reported(orgId: string, postIds: string[]) {
+    const approved = postIds.length ? await this._performanceRepository.approvedAmong(orgId, postIds) : [];
+    const results = new Map(
+      (approved.length ? await this._performanceRepository.results(orgId, approved.map((p) => p.id)) : [])
+        .filter((r) => !r.simulated)
+        .map((r) => [r.draftId, r])
+    );
+    return new Map(
+      approved.map((p) => {
+        const r = results.get(p.id);
+        return [p.postId!, { reach: r?.reach ?? null, interactions: r?.interactions ?? null }] as const;
+      })
+    );
   }
 
   // What the caption writer may lean on for the next week, or null. Simulated

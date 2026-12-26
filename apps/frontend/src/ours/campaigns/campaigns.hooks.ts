@@ -34,6 +34,8 @@ export interface Campaign {
   pieces: CampaignPieces | null;
   // the owner's page with a label on it for each place
   links: { google: string | null; meta: string | null; email: string | null };
+  // the email's address is a counted link ("What this brought you")
+  emailCounted: boolean;
   // its posts, in the shape of a week of them
   posts: CaptionWeek | null;
 }

@@ -682,6 +682,28 @@ describe('PerformanceService and the calendar', () => {
     expect(summary.recent[0].scheduledFor).toEqual(new Date('2026-12-10T14:48:00Z'));
   });
 
+  it('gives only real numbers for the owner’s own posts, and nothing for a post we didn’t write', async () => {
+    const measured = { checkedAt: new Date(NOW), measuredAt: new Date(NOW) };
+    const { repo, service: s } = service([], [
+      { draftId: 'd0', postId: 'p0', simulated: false, reach: 0, interactions: 4, ...measured },
+      { draftId: 'd1', postId: 'p1', simulated: true, reach: 85, interactions: 9, ...measured },
+    ]);
+    const approvedAmong = vi.fn(async (): Promise<any[]> => [{ id: 'd0', postId: 'p0' }, { id: 'd1', postId: 'p1' }, { id: 'd2', postId: 'p2' }]);
+    Object.assign(repo, { approvedAmong });
+    const reported = await s.reported('org-1', ['p0', 'p1', 'p2', 'made-in-the-calendar']);
+    expect(approvedAmong).toHaveBeenCalledWith('org-1', ['p0', 'p1', 'p2', 'made-in-the-calendar']);
+    expect(repo.results).toHaveBeenCalledWith('org-1', ['d0', 'd1', 'd2']);
+    // a reported 0 stays 0; simulated and missing numbers are null, never 0
+    expect(Object.fromEntries(reported)).toEqual({
+      p0: { reach: 0, interactions: 4 },
+      p1: { reach: null, interactions: null },
+      p2: { reach: null, interactions: null },
+    });
+    approvedAmong.mockClear();
+    expect((await s.reported('org-1', [])).size).toBe(0);
+    expect(approvedAmong).not.toHaveBeenCalled();
+  });
+
   it('asks about a post moved earlier in the calendar first, as its time has come', async () => {
     const { repo, service: s } = service([
       { id: 'p1', publishDate: new Date('2026-12-10T14:48:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },

@@ -62,6 +62,10 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { CampaignsController } from '@gitroom/backend/ours/campaigns.controller';
 import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.service';
 import { CampaignRepository } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
+import { BroughtController, CountedLinkController } from '@gitroom/backend/ours/brought.controller';
+import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
+import { ClickLimit } from '@gitroom/nestjs-libraries/ours/brought/brought.limit';
+import { BroughtRepository } from '@gitroom/nestjs-libraries/ours/brought/brought.repository';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
@@ -101,6 +105,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   CampaignsController,
+  BroughtController,
   SearchController,
   ConnectorController,
   FirstWeekController,
@@ -111,13 +116,14 @@ const authenticatedController = [
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
 // their webhooks, a reminder's stop link carries our own signature, a team
-// invitation has its own secret), or are kept from visitors by our Worker
-// (health)
+// invitation has its own secret), are kept from visitors by our Worker
+// (health), or are for anyone who taps an owner's link (counted links)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
+  CountedLinkController,
   JoinTeamController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
@@ -174,6 +180,9 @@ const publicController = [
     BlogPostRepository,
     CampaignService,
     CampaignRepository,
+    BroughtService,
+    BroughtRepository,
+    ClickLimit,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)

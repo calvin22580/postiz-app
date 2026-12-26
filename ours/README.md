@@ -1603,6 +1603,57 @@ Screen: `/results` ("What worked" in the menu). Code:
 
 API: `GET /ours/performance`.
 
+## What this brought you (off by default)
+
+With `OURS_WHAT_IT_BROUGHT=true`, the menu gets "Results"
+(`/what-this-brought-you`): one plain page a month. Code:
+`libraries/nestjs-libraries/src/ours/brought/`,
+`apps/backend/src/ours/brought.controller.ts`, `apps/frontend/src/ours/brought/`.
+
+- **Posts that went out**: every published post on a connected channel, also
+  the ones made in the calendar. Sandbox posts and posts with a problem are
+  named apart. Each time a post went out comes from the sender's own record
+  (`ours_post_send`), so a repeating post counts every time, also after it is
+  stopped. Saving it in the calendar to go out again clears that record
+  (`clearSends`), so its earlier times are lost and the page says "no record",
+  never "nothing went out". Keeping them would take a change to the sender. Likes and views come from "What worked", for posts we wrote that go
+  out once. Views are never added up, because platforms count them differently.
+- **Counted links**: an address of ours the owner puts in one place (a bio, an
+  email signature) that counts the click and sends the person on (302) to the
+  owner's page, with `utm_` labels. We keep a number a day, nothing about who
+  clicked. Robots, link previews and prefetches we recognise aren't counted,
+  nor are more than 30 clicks an hour on one link from one network (Redis holds
+  a keyed digest for that hour, never an address).
+  We never change a link inside an owner's post. A campaign's email link
+  becomes a counted one, and is on the page from the day of its first click.
+  Upstream's own link shorteners aren't used: they need an account elsewhere
+  and change the links inside posts. Adverts keep the page's own address, because Google
+  turns down an advert whose link goes through another site
+  (https://support.google.com/adspolicy/answer/16428020).
+- **"Did a post bring you work?"**: only the owner can answer, and can change
+  it. A "no" given before the month was over is asked about once more.
+- **A number we don't have is `null` in the API and "We don't know" on the
+  screen, never 0.** Clicks are only a number once a counted link existed.
+
+API: `GET /ours/brought/status`, `GET /ours/brought?month=YYYY-MM`,
+`POST /ours/brought/answer`, `POST /ours/brought/links`,
+`PUT /ours/brought/links/:id`, and without sign-in `GET /ours/go/:code`.
+Browser test: `ours/e2e/tests/brought.spec.ts` (stack started with
+`OURS_WHAT_IT_BROUGHT=true`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_WHAT_IT_BROUGHT` | off | `true` turns the page on (menu, screen and API). Links already made keep working when it is off. |
+| `OURS_LINK_BASE_URL` | the backend's `/ours/go` | What a counted link starts with, without a slash at the end. On live `https://app.kanosena.com/go`, which the Worker passes on. |
+
+Before it is turned on: back up the database (three new tables,
+`ours_counted_link`, `ours_link_clicks`, `ours_month_answer`), settle and set
+`OURS_LINK_BASE_URL` (links already handed out keep the old address, so that
+one must go on working), and check the privacy policy covers the click counts.
+Anyone who reports a counted link as spam reports our domain, so think about a
+separate one. An X article saved as a draft on X counts as a post that went
+out, as it does in the calendar. Links stop working when the account is deleted.
+
 ## How people find you: searches that matter (D1)
 
 Plan: the "Kanosena 'How people find you': plan" doc (26/11/2026), milestones
@@ -1662,7 +1713,7 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
   business profile, captions, weeks, brand kit, UK date choices, post
-  results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
+  results, owner signals, counted links with their clicks, monthly answers and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is

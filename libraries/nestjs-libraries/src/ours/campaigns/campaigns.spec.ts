@@ -520,8 +520,11 @@ describe('the campaign service', () => {
     const usage = { logCall: vi.fn(async () => undefined) };
     const plan = { assertActive: vi.fn(async () => undefined) };
     const memory = { brief: vi.fn(async () => '') };
-    const service = new CampaignService(repo as never, captions as never, profiles as never, usage as never, plan as never, memory as never);
-    return { service, repo, captions, profiles, usage, plan };
+    const brought = { campaignAddress: vi.fn(async () => null as string | null) };
+    const service = new CampaignService(
+      repo as never, captions as never, profiles as never, usage as never, plan as never, memory as never, brought as never
+    );
+    return { service, repo, captions, profiles, usage, plan, brought };
   };
   const writerOf = (raw: RawCampaign) => ({ name: 'anthropic' as const, write: vi.fn(async () => ({ raw, usages: [{ model: 'm' }] as never })) });
 
@@ -603,8 +606,26 @@ describe('the campaign service', () => {
     repo.getCampaign.mockResolvedValue(stored({ status: 'READY', writer: 'anthropic' }));
     const { campaign } = await service.getCampaign('o1', 'c1');
     expect(campaign.links.google).toContain('utm_source=google');
+    expect(campaign.links.email).toContain('utm_source=email');
+    expect(campaign.emailCounted).toBe(false);
     expect(captions.show).toHaveBeenCalledWith('o1', expect.objectContaining({ id: 'c1', status: 'READY' }));
     repo.getCampaign.mockResolvedValue(null);
     await expect(service.getCampaign('o1', 'c2')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('counts clicks from the email only: an advert’s link may not go through another site', async () => {
+    const { service, repo, brought } = make();
+    brought.campaignAddress.mockResolvedValue('https://app.example.test/go/abc2345');
+    repo.getCampaign.mockResolvedValue(stored({ status: 'READY', writer: 'anthropic', pieces: { email: { subject: 's' } } }));
+    const { campaign } = await service.getCampaign('o1', 'c1');
+    expect(campaign.links.email).toBe('https://app.example.test/go/abc2345');
+    expect(campaign.emailCounted).toBe(true);
+    expect(campaign.links.google).toMatch(/^https:\/\/(?!app\.example)/);
+    expect(campaign.links.meta).toMatch(/^https:\/\/(?!app\.example)/);
+    // nothing to count without an email
+    brought.campaignAddress.mockClear();
+    repo.getCampaign.mockResolvedValue(stored({ status: 'READY', writer: 'anthropic', pieces: { email: null } }));
+    await service.getCampaign('o1', 'c1');
+    expect(brought.campaignAddress).not.toHaveBeenCalled();
   });
 });

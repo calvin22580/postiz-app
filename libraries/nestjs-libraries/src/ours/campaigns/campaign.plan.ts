@@ -243,7 +243,7 @@ export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
   };
 };
 
-const validLink = (link: string) => {
+export const validLink = (link: string) => {
   try {
     const url = new URL(link);
     return !/[<>]/.test(link) && /^https?:$/.test(url.protocol) && !url.username && !url.password && /\.[a-z]{2,}$/i.test(url.hostname);
@@ -295,12 +295,15 @@ export const briefProblem = (b: CampaignBrief, tz: string, now: Date = new Date(
   return '';
 };
 
+// words for a label in a web address
+export const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
 // The owner's page with a label on it, so their website's statistics (and
 // ours, later) can say which piece brought each visit.
 export const taggedLink = (link: string | undefined, source: string, medium: string, b: Pick<CampaignBrief, 'headline' | 'startsOn'>) => {
   if (!link) return null;
   const url = new URL(link);
-  const name = `${b.headline.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '')}-${b.startsOn}`;
+  const name = `${slug(b.headline).slice(0, 40).replace(/-+$/, '')}-${b.startsOn}`;
   url.searchParams.set('utm_source', source);
   url.searchParams.set('utm_medium', medium);
   url.searchParams.set('utm_campaign', name);
