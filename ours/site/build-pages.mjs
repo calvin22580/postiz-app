@@ -64,9 +64,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-25'])),
   [ROOFERS_PATH]: '2026-12-25',
   [ABOUT_PATH]: '2026-12-25',
-  [PRIVACY_PATH]: '2026-12-26',
-  [TERMS_PATH]: '2026-12-26',
-  [DELETION_PATH]: '2026-12-26',
+  [PRIVACY_PATH]: '2026-12-28',
+  [TERMS_PATH]: '2026-12-28',
+  [DELETION_PATH]: '2026-12-28',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
