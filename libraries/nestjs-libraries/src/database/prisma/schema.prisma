@@ -2915,7 +2915,8 @@ model OursAutumnCustomer {
   // "pending" until Autumn has the customer, then "ready"; "closed" when its
   // business closed before that (step 8)
   state          String    @default("pending")
-  // the Autumn plan the workspace is on ("standard"), or null for none
+  // the Autumn plan the workspace is on ("standard", "team_year": offers.ts),
+  // or null for none
   planId         String?
   // none | trialing | active | past_due | canceling
   status         String    @default("none")
@@ -2935,6 +2936,15 @@ model OursAutumnCustomer {
   // when its latest plan started, by Autumn's record. Kept when the plan is
   // gone, so the owner is told once that a plan has started (notices.ts)
   planStartedAt  DateTime?
+  // the plan the period they are in was paid for in full: a move up in it only
+  // pays the difference (autumn.repository.ts, paidPlan). Null: as planId
+  paidPlanId     String?
+  // when Autumn started the plan they have since moved to, by moving up or
+  // down or between monthly and yearly: planStartedAt stays as it was
+  movedAt        DateTime?
+  // the plan they move to when the period ends, and when that is; null for none
+  nextPlanId     String?
+  nextStartsAt   DateTime?
   // a workspace from before the move (step 8): when its free trial ends,
   // carried into Autumn when the customer is made. Null: Standard's own trial
   carriedTrialEndsAt DateTime?
@@ -2946,8 +2956,11 @@ model OursAutumnCustomer {
   reminderFrom   DateTime?
   // when to send the next one (nextReminder), or null for none due yet
   reminderAt     DateTime?
+  // the yearly payment the first of its two reminders was sent for
+  earlyReminderFor DateTime?
   // the day of the first payment for this plan: a full refund can be had for
-  // 14 days from it (agreement.ts). Null before it; kept until another plan starts
+  // 14 days from it (agreement.ts). Null before it; kept until another plan
+  // starts, and moved on by each payment for a year
   paidFrom       DateTime?
   // when the owner cancelled for that refund: new work stops at once, and a
   // person refunds them and ends the plan. Kept until another plan starts
@@ -3081,4 +3094,46 @@ model OursPostSend {
   @@unique([workflowId, postId])
   @@index([organizationId, rootId])
   @@map("ours_post_send")
+}
+
+// OURS (2026-12-24): invitations to join a business (ours/team,
+// OURS_TEAM_INVITES). One row per person waiting: inviting them again
+// replaces it, and withdrawing it deletes it. Once accepted the address goes
+// and the row says who joined, so they can be paused while the plan has no
+// team members. The link's secret is stored only as a digest.
+enum OursTeamRole {
+  USER
+  ADMIN
+}
+
+model OursTeamInvite {
+  id             String       @id @default(uuid())
+  organizationId String
+  // null once accepted
+  email          String?
+  role           OursTeamRole
+  tokenHash      String       @unique
+  invitedBy      String
+  sentAt         DateTime     @default(now())
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  // null when they were already in the business
+  acceptedBy     String?
+
+  @@unique([organizationId, email])
+  @@index([acceptedBy])
+  @@index([expiresAt])
+  @@map("ours_team_invite")
+}
+
+// OURS (2026-12-24): an account made by accepting an invitation, so it has no
+// business of its own. leftAt is when it was last found in no business at all;
+// it is deleted a month later (ours/team). Kept when a business is erased.
+model OursInvitedAccount {
+  userId    String    @id
+  createdAt DateTime  @default(now())
+  leftAt    DateTime?
+
+  @@index([leftAt])
+  @@map("ours_invited_account")
 }

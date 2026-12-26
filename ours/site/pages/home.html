@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
 <title>Kanosena | Social media scheduler for UK small businesses</title>
-<meta name="description" content="Plan a month of social media posts in one calendar.<!-- open --> 14-day free trial, then <!-- price --> a month, charged automatically unless you cancel. Card needed.<!-- /open --><!-- invitation --> Try it here first, with no account. New accounts are by invitation for now.<!-- /invitation -->">
+<meta name="description" content="Plan a month of social media posts in one calendar.<!-- open --> 14-day free trial, then<!-- all plans --> from<!-- /all plans --> <!-- price --> a month, charged automatically unless you cancel. Card needed.<!-- /open --><!-- invitation --> Try it here first, with no account. New accounts are by invitation for now.<!-- /invitation -->">
 <link rel="canonical" href="https://kanosena.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Kanosena | Schedule a month of social media posts">
-<meta property="og:description" content="Plan a month of social media posts in one calendar.<!-- open --> 14-day free trial, then <!-- price --> a month, charged automatically unless you cancel. Card needed.<!-- /open --><!-- invitation --> Try it here first, with no account. New accounts are by invitation for now.<!-- /invitation -->">
+<meta property="og:description" content="Plan a month of social media posts in one calendar.<!-- open --> 14-day free trial, then<!-- all plans --> from<!-- /all plans --> <!-- price --> a month, charged automatically unless you cancel. Card needed.<!-- /open --><!-- invitation --> Try it here first, with no account. New accounts are by invitation for now.<!-- /invitation -->">
 <meta property="og:url" content="https://kanosena.com/">
 <!-- share image -->
 <meta name="theme-color" content="#FFFFFF">
@@ -46,7 +46,7 @@
       <p class="lede">Write your posts in one go and pick the times. Kanosena puts them out while you get on with the day job.</p>
       <!-- open -->
       <p class="start"><a class="btn" href="#pricing">Start free trial</a> <a href="#try">Try the calendar first</a></p>
-      <p class="small">Free for 14 days, then <!-- price --> a month unless you cancel. Card needed to start.</p>
+      <p class="small">Free for 14 days, then<!-- all plans --> from<!-- /all plans --> <!-- price --> a month unless you cancel. Card needed to start.</p>
       <!-- /open -->
       <!-- invitation -->
       <p class="start"><a class="btn" href="#try">Try the calendar</a> <a href="#pricing">Ask for an invitation</a></p>
@@ -86,11 +86,15 @@
             <label><input type="radio" name="places" value="3"><span>3</span></label>
             <label><input type="radio" name="places" value="4"><span>4</span></label>
             <label><input type="radio" name="places" value="5" checked><span>5</span></label>
+            <!-- all plans -->
+            <label><input type="radio" name="places" value="10"><span>10</span></label>
+            <label><input type="radio" name="places" value="30"><span>30</span></label>
+            <!-- /all plans -->
           </fieldset>
         </div>
-        <div class="grid" data-pace="5" aria-hidden="true"><!-- reach --></div>
+        <div class="grid" data-pace="5" aria-hidden="true"><!-- reach --><!-- all plans --><p id="further" hidden></p><!-- /all plans --></div>
       </div>
-      <p class="cap">Over four weeks. This counts posts, not views: how many people see each one depends on the platform and the post.</p>
+      <p class="cap">Over four weeks. This counts posts, not views: how many people see each one depends on the platform and the post.<!-- all plans --> Standard connects up to 5 accounts. For more, you need a bigger plan.<!-- /all plans --></p>
       <ul class="because">
         <li><h3>Be in more places</h3><p>40.7 million UK adults visited both Facebook (including Messenger) and Instagram in May 2026.</p><p class="cap"><a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Ofcom, Online Nation 2026</a></p></li>
         <li><h3>Post more often</h3><p>Instagram accounts grew their followers about twice as fast in weeks with 3 to 5 posts as in weeks with one or two.</p><p class="cap"><a href="https://buffer.com/resources/how-often-to-post-on-instagram/">Buffer, 2.1 million posts</a></p></li>
@@ -165,25 +169,40 @@
       <!-- open -->
       <div class="plan">
         <div>
+          <!-- one plan -->
           <h2>One plan</h2>
           <p class="amount"><b><!-- price --></b> a month</p>
+          <!-- /one plan -->
+          <!-- all plans -->
+          <h2>Pick a plan by how many channels you need</h2>
+          <p class="amount"><span>From</span> <b><!-- price --></b> a month</p>
+          <!-- /all plans -->
           <a class="btn" href="<!-- trial link -->">Start free trial</a>
-          <p class="cap">14-day free trial first, then charged to your card automatically each month unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
+          <p class="cap">14-day free trial first, then charged to your card automatically each month<!-- all plans --> or year<!-- /all plans --> unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
         </div>
+        <!-- all plans -->
+        <!-- tiers -->
+        <!-- /all plans -->
         <dl class="stops">
           <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
           <div><dt>For 14 days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
           <div><dt>After that</dt><dd><!-- trial expiry --></dd></div>
-          <div><dt>Not for you?</dt><dd>Cancel within 14 days of your first payment and we refund it in full. We email you a reminder 8 to 5 days before that payment. It’s all in our <a href="/terms/#fees">terms</a>.</dd></div>
+          <div><dt>Not for you?</dt><dd>Cancel within 14 days of your first payment and we refund it in full. We email you a reminder 8 to 5 days before that payment<!-- all plans -->, and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days<!-- /all plans -->. It’s all in our <a href="/terms/#fees">terms</a>.</dd></div>
         </dl>
         <ul class="included">
+          <!-- one plan -->
           <li>Schedule to up to 5 connected channels</li>
+          <!-- /one plan -->
+          <!-- all plans -->
+          <li>Move to another plan in the app</li>
+          <li>Invite your team on Team, Pro and Ultimate</li>
+          <!-- /all plans -->
           <li>One calendar for every post</li>
           <li>Works on your phone and computer</li>
           <li>Cancel any time, in the app</li>
         </ul>
       </div>
-      <p class="cap under">Disabled channels still count towards the 5. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
+      <p class="cap under">Disabled channels still count towards <!-- one plan -->the 5<!-- /one plan --><!-- all plans -->your plan’s limit<!-- /all plans -->. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
       <!-- /open -->
     </div>
   </section>

@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
-import { site } from './site';
+import { PUBLIC, site } from './site';
 import { trades } from './trades.mjs';
-import { STANDARD_CHANNELS, STANDARD_MONTHLY, TRIAL_DAYS } from '../../autumn/catalogue';
+import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
+const all = site('open', 'all');
 const read = (file: string) => readFileSync(join(root, file), 'utf8');
 const sample = read('sample-week/index.html');
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
@@ -102,6 +103,33 @@ it('shows the price and channels Autumn sells', () => {
   expect(html(read('about/index.html')).querySelector('#what')!.textContent).toMatch(new RegExp(
     `${TRIAL_DAYS}-day free trial.*add a card.*£${STANDARD_MONTHLY} a month, charged automatically, unless you cancel on the Plan and usage page`,
   ));
+});
+
+// OURS (2026-12-24): what goes live once the bigger plans are on sale
+it('shows all four plans, by the month and by the year, once they are on sale', () => {
+  const page = (file: string) => html(readFileSync(join(all, file), 'utf8'));
+  const home = page('index.html');
+  const rows = [...home.querySelectorAll('#pricing .tiers tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
+  expect(rows).toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels}`, `£${month}`, `£${year}`]));
+  expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
+  expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
+  expect(home.querySelector('#pricing')!.textContent).toContain('Each yearly renewal gets the same 14 days.');
+  const app = JSON.parse(home.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'][2];
+  expect(app.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '29', highPrice: '99', priceCurrency: 'GBP', offerCount: 4 });
+  const files = publicFiles().filter((file) => basename(file) === 'index.html');
+  for (const file of files) {
+    const source = readFileSync(join(all, file), 'utf8');
+    expect(source, file).not.toMatch(/<!-- \/?(?:all plans|one plan|tiers) -->/);
+    // £29 is only ever the least you can pay, or Standard's own price
+    if (NON_MARKETING_PAGES.has(file)) continue;
+    expect(html(source).body.textContent, file).not.toMatch(/(?:then|it’s|at) £29 a month|one plan\b|No yearly plan/);
+  }
+  expect(page('guides/hootsuite-and-buffer-alternatives/index.html').querySelector('#prices table')!.textContent).toContain('£278 once a year');
+});
+
+it('sells the bigger plans only once the terms cover paying by the year', () => {
+  const live = (file: string) => readFileSync(join(PUBLIC, file), 'utf8');
+  if (live('index.html').includes('class="tiers"')) expect(live('terms/index.html')).toContain('every year');
 });
 
 it('connects a channel before composing the first post in the app', () => {
