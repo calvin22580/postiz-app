@@ -243,6 +243,32 @@ database restart of a second signs out everyone who is using the app.
   not available right now. Please try again in a few minutes." when a
   database or network error stops them. Refusals written in words, such as a
   wrong password, read as before.
+- A backend started while the database is away ends itself, and PM2 starts it
+  again until the database answers.
+
+## When email is down
+
+`ours/email/mail.ready.ts` (`libraries/nestjs-libraries/src`) asks the SMTP
+server whether it is there, at most every 15 to 30 seconds however many ask:
+
+- Sign-up codes, "Forgot password" and the activation email answer 503 "We
+  can't send emails right now. Please try again in a few minutes." instead of
+  "sent". It is the same for every address, and nothing is counted.
+- With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
+  sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
+  unless it may have arrived.
+- The scheduler keeps every other email and tries again for 24 hours, after 1
+  minute at first and then up to every 15 (`email.delivery.ts` in
+  `apps/orchestrator/src/ours`). That is only when the email was certainly
+  not taken. It gives up at once, as before, on one refused for good (SMTP 550
+  to 559), when the connection was lost halfway, and with Resend and SES, whose
+  errors don't say.
+
+A mail server that lets us sign in but refuses every email (such as over a
+daily limit) counts as there, so those screens still say "sent".
+
+Nobody is emailed about an email outage, of course: look for "The email
+provider can't be reached" in the backend's log.
 
 ## Team invitations (off by default)
 
