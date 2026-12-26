@@ -994,8 +994,9 @@ result for a few minutes). A job is never sent twice when the first may have
 arrived. Every call's cost is logged under `photo-advert`, failed ones
 included: once fal has a job we log its expected cost unless we know it was
 free, so the log can be a little over, never under. It counts in the plan's
-fair-use spend like other AI calls, so choose the two amounts together: 30
-adverts cost about $2.65, most of the trial's $3 for all AI.
+fair-use spend like other AI calls, so choose the two amounts together: 100
+credits make five adverts in a painted setting, which cost about $0.45 of the
+trial's $3 for all AI.
 
 **AI credits and the daily limit** (`ours/credits/`). A paid tool holds its
 credits before it calls any AI, confirms them when the job works and releases

@@ -15,8 +15,8 @@ export const isPhotoAdvertsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
 // `ai` looks cut the product out and stand it in the frame, for the `credits`
 // given (agreed with Calvin, 25/12/2026). The others are made by us, for
 // nothing. `scene` looks have their setting painted by AI, which is most of
-// what an advert costs us. `ground` is roughly what stands behind the product, for the
-// picker and the demo; null is the business's own brand colour.
+// what an advert costs us. `ground` is roughly what stands behind the product,
+// for the picker and the demo; null is the business's own brand colour.
 export const ADVERT_LOOKS = [
   {
     key: 'colour',
