@@ -1146,8 +1146,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Backups',
               <>
-                Database backups are overwritten on a rolling basis within 2
-                days
+                Database backups are overwritten on a rolling basis within one
+                month
               </>,
             ],
           ]}
