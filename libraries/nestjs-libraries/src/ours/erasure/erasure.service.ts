@@ -3,6 +3,7 @@
 //
 // When it runs:
 // - straight after upstream's own delete (ErasureInterceptor in the backend),
+//   and after an unfinished channel is removed (UnfinishedChannelService),
 // - when the backend starts, and once a day after that, to catch anything a
 //   failed or interrupted run left, and anything deleted before this existed.
 // Every run is safe to repeat: a target is recorded once it is fully erased,
