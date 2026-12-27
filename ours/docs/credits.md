@@ -108,7 +108,8 @@ spent of them are kept with its other payment records; everything else about its
 
 Each step needs Calvin's yes at the time.
 
-1. The words for customers: the buying screen, the email receipt, the terms and the price list on the website.
+1. The words for customers: the buying screen, the email receipt, the terms and the price list on the website. The terms
+   are written and hidden: `credits` in `legal.defaults.json`, then rebuild the website's copy (`ours/site/build-pages.mjs`).
 2. A database backup, then the release (it adds two tables and three columns, and changes none).
 3. Live Autumn: `npx atmn push -p` from `ours/autumn`. The preview must add only `credits_500`, `credits_1000` and
    `credits_2500`, change nothing and delete nothing.

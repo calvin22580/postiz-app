@@ -33,6 +33,9 @@ export type LegalFacts = {
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // Credits can be bought (OURS_CREDIT_SALES). While false, the terms don't
+  // mention them. Turn on before the switch, never after (ours/docs/credits.md).
+  credits: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -68,6 +71,8 @@ export const legalFacts = (
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',
+  credits:
+    (env.NEXT_PUBLIC_LEGAL_CREDITS || String(defaults.credits)) === 'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
 });

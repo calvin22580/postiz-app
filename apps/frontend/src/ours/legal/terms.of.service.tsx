@@ -382,6 +382,35 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 right to a refund or to withdraw that the consumer law of
                 your country gives you, or if we charged you by mistake.
               </li>
+              {facts.credits && (
+                <>
+                  <li>
+                    <strong>Credits:</strong> credits pay for extras that are not
+                    part of your plan. The Plan page shows what each extra costs and
+                    how many credits you have left. If your plan includes credits,
+                    they are for that month and do not carry over. Once you pay for a plan
+                    you can buy more on the Plan page, up to a monthly limit that you can
+                    change. Each purchase is one payment. We never buy credits for you, and
+                    the payment does not repeat. If something you used credits for does not work, the
+                    credits go back to your balance. Credits you bought last for as long as you
+                    have a plan, and for 12 months after it ends. You need a plan to
+                    use them. You cannot move credits to another account or
+                    exchange them for money, except for the refunds below.
+                  </li>
+                  <li>
+                    <strong>Refunds for credits:</strong> if you change your mind within
+                    14 days of buying credits, email {email} and we will refund the ones
+                    you have not used, within 14 days, to the card you paid with. If you close your account,
+                    we refund the bought credits you have not used, whenever you bought them.
+                    A refund for credits does not change your plan. If a payment
+                    for credits is refunded or disputed, we take those credits off your balance.
+                  </li>
+                  <li>
+                    We may change how many credits an extra costs. If one is going to cost
+                    more, we will tell you by email at least 30 days before.
+                  </li>
+                </>
+              )}
               <li>
                 We may change our prices for future {facts.biggerPlans ? 'payments' : 'months'}. We will tell you
                 by email at least 30 days before a new price applies to your
