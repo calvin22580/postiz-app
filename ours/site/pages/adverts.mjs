@@ -112,7 +112,7 @@ const example = (slug, esc) => {
   return `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><h3>${esc(business)}</h3><p>${esc(copy)}</p></li>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, tiersTable, run }) => adverts.map((advert) => ({
+export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, tiers, run }) => adverts.map((advert) => ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
@@ -191,7 +191,13 @@ ${advert.gets ? `
       <div>
         <h2>${allPlans ? 'From ' : ''}${price} a month, after ${trialDays} days free</h2>
         <p>${allPlans ? 'Pick from four plans by how many channels you need, all priced in pounds.' : 'One price in pounds for up to 5 connected accounts.'} We’re not registered for VAT, so none is added.</p>${advert.paste && allPlans ? `
-        ${tiersTable}` : ''}
+        <table class="tiers">
+          <caption>Plans and prices</caption>
+          <thead><tr><th scope="col">Plan</th><th scope="col">Connected channels</th><th scope="col">Paying monthly</th><th scope="col">Paying yearly</th></tr></thead>
+          <tbody>
+            ${tiers.map(([name, channels, month, year]) => `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            ')}
+          </tbody>
+        </table>` : ''}
       </div>
       <div class="say">
         <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>

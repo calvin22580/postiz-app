@@ -1155,7 +1155,7 @@ for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, tiersTable, run }) : []) {
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader, crumbless: true }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
