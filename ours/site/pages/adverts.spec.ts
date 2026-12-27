@@ -146,6 +146,8 @@ it('is complete without its script, and says early who can use it', () => {
   expect(page.querySelector('.words')!.hasAttribute('hidden')).toBe(true);
   for (const part of ['.hero .top', '#pricing']) expect(page.querySelector(part)!.textContent!.toLowerCase(), part).toContain('you need a facebook page');
   expect(page.querySelectorAll('#pricing tbody tr')).toHaveLength(4);
+  // the trial buttons at the top jump past "Is it right for you?", so the price says it too
+  expect(page.querySelector('#pricing')!.textContent).toContain('can’t connect LinkedIn');
 });
 
 it('keeps them out of search, the sitemap and our other pages', () => {

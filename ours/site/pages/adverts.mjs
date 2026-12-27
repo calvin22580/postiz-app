@@ -62,6 +62,12 @@ export const adverts = [
       ['photos', 'Kanosena’s media library, with photos to choose from'],
       ['schedule', 'The post with its photo, set for 10 February at 09:00, and the Schedule button'],
     ],
+    gets: [
+      ['Plan months ahead', 'Schedule next week, or a date months from now. It all sits in one calendar.'],
+      ['One post, different words', 'Send a post to up to 5 accounts at once, and change the words for any of them.'],
+      ['An email if one fails', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
+    ],
+    free: 'Often, yes. With one Page, one Instagram account and plans under a month ahead, Meta’s free tools may be all you need. Kanosena is for planning months ahead, posting to more places in one go, or changing the words for each one.',
     words: ['Yes, if you’ve got the words', 'From ChatGPT, a notebook or your own head. You add the photos, and Kanosena gets each post out on time.'],
     questions: [
       ['Does Kanosena write the posts?', 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.'],
@@ -131,7 +137,16 @@ export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, t
       ${advert.screens ? shown(esc, advert.steps, advert.screens) : steps(esc, advert.steps)}
     </div>
   </section>
-${advert.screens ? `
+${advert.gets ? `
+  <section id="gets">
+    <div class="wrap">
+      <h2>What you get <span class="hl">for ${price} a month</span></h2>
+      <ul class="helps">
+        ${advert.gets.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('\n        ')}
+      </ul>
+    </div>
+  </section>
+` : ''}${advert.screens ? `
   <section id="trust">
     <div class="wrap">
       <h2>Nothing goes out <span class="hl">without your say-so</span></h2>
@@ -183,7 +198,7 @@ ${advert.screens ? `
         <p><b>For ${trialDays} days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
-${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowerCase() + advert.need.slice(1))}</p>
+${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowerCase() + advert.need.slice(1))} New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile.</p>
 ` : ''}        <p class="guide-link"><a class="btn" href="${trialUrl}">${advert.paste ? `Start a ${trialDays}-day trial for £0` : 'Start free trial'}</a></p>
         <p class="fine">${esc(trialShort)}</p>
         <p class="fine">Disabled channels still count towards ${allPlans ? 'your plan’s limit' : 'the 5'}. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
@@ -193,7 +208,7 @@ ${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowe
 
   ${faq(esc, [
     ...(advert.questions ?? []),
-    ['Can’t I do this for free?', 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.'],
+    ['Can’t I do this for free?', advert.free ?? 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.'],
     ['Will anything go out without me?', 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ...(advert.paste ? [['What happens when my trial ends?', `${trialExpiry} After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them.`]] : []),
