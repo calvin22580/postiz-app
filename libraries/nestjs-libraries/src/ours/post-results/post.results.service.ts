@@ -16,6 +16,7 @@ import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandb
 import type { PostResultsDto } from '@gitroom/nestjs-libraries/ours/post-results/dtos/post.results.dto';
 import {
   COMPARABLE_FROM,
+  Metric,
   METRICS,
   NOTHING_KNOWN,
   Numbers,
@@ -147,20 +148,25 @@ export class PostResultsService {
     const totals = (posts: Post[]) => {
       // posts that can have numbers at all
       const counted = posts.filter((p) => !reasons.get(p.integrationId));
-      const current = counted.filter((p) => p.at >= from).map(numbersOf);
+      const current = counted.filter((p) => p.at >= from);
       const previous = counted.filter((p) => p.at < from);
-      const before = previous.map(numbersOf);
-      const measured = before.filter((numbers) => METRICS.some((metric) => numbers[metric] !== null));
-      const comparable = measured.length >= previous.filter(askable).length * COMPARABLE_FROM;
+      const comparable = (metric: Metric) => {
+        const has = (p: Post) => numbersOf(p)[metric] !== null;
+        const giving = new Set(counted.filter(has).map((p) => p.integrationId));
+        return [current, previous].every((period) => {
+          const expected = period.filter((p) => askable(p) && giving.has(p.integrationId));
+          return expected.filter(has).length >= expected.length * COMPARABLE_FROM;
+        });
+      };
       const viewsFrom = new Set(
         counted.filter((p) => numbersOf(p).views !== null).map((p) => shownChannels.find((c) => c.id === p.integrationId)!.providerIdentifier)
       );
       return Object.fromEntries(
         METRICS.map((metric) => [
           metric,
-          // one platform counts people and another counts times, so views are
-          // never added up across platforms
-          metric === 'views' && viewsFrom.size > 1 ? null : totalOf(metric, current, before, comparable),
+          // each platform counts views its own way, so they are never added up
+          // across platforms
+          metric === 'views' && viewsFrom.size > 1 ? null : totalOf(metric, current.map(numbersOf), previous.map(numbersOf), comparable(metric)),
         ])
       );
     };
@@ -256,6 +262,8 @@ export class PostResultsService {
     const asked = posts.filter((p) => askable(p) && !tooSoon(p, now));
     const due = asked
       .filter((p) => {
+        // a channel that isn't answering must not take the others' places
+        if (this._waiting.has(p.integrationId)) return false;
         const result = resultOf(p);
         if (!result) return true;
         const age = now.getTime() - result.checkedAt.getTime();
@@ -288,8 +296,9 @@ export class PostResultsService {
         });
     }
     if (round?.running) return { left, again: LOOK_AGAIN_SECONDS };
-    // the rest waits for the next round
-    return { left, again: left && round ? Math.max(LOOK_AGAIN_SECONDS, Math.ceil((round.startedAt + ROUND_GAP_MS - now.getTime()) / 1000)) : null };
+    // the rest waits for the next round, or for a channel that isn't answering
+    const wait = round && round.startedAt + ROUND_GAP_MS - now.getTime();
+    return { left, again: left && wait ? Math.max(LOOK_AGAIN_SECONDS, Math.ceil((wait > 0 ? wait : ROUND_GAP_MS) / 1000)) : null };
   }
 
   // A few channels at once, and each channel's posts one after another: a
@@ -301,7 +310,7 @@ export class PostResultsService {
       const channelId = channels.shift();
       if (!channelId) return;
       let empty = 0;
-      for (const post of this._waiting.has(channelId) ? [] : posts.filter((p) => p.integrationId === channelId)) {
+      for (const post of posts.filter((p) => p.integrationId === channelId)) {
         if (Date.now() - startedAt >= ROUND_LIMIT_MS) break;
         const answer = await this.ask(orgId, post);
         // upstream's providers answer nothing when the platform refuses, so a

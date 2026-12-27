@@ -80,8 +80,9 @@ export interface Total {
   beforeFrom: number | null;
 }
 
-// comparable: we have the numbers of nearly every post of the period before, so
-// "up from 3" never means that the rest just didn't answer
+// comparable: in both periods we have this number for nearly every post on the
+// channels that give it, so "up from 3" and "down from 90" never mean that the
+// rest just didn't answer
 export const COMPARABLE_FROM = 0.8;
 export const totalOf = (metric: Metric, now: Numbers[], before: Numbers[], comparable: boolean): Total => ({
   value: sum(now.map((numbers) => numbers[metric])),

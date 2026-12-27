@@ -1582,8 +1582,8 @@ Code: `libraries/nestjs-libraries/src/ours/post-results/`,
   is a tab beside it (`results.tabs.tsx`). Another results page joins with one
   line there.
 - A number a platform hasn't given is null in the API and "We don't know" on the
-  screen, never 0. Views are never added up across platforms: some count people
-  and others count times.
+  screen, never 0. Views are never added up across platforms: each counts them
+  its own way.
 - The numbers come from upstream's `checkPostAnalytics` and are kept in
   `ours_post_result`, one row per post, so the page opens at once. Opening it
   asks the platforms about posts whose numbers are missing or old, in the
@@ -1594,15 +1594,17 @@ Code: `libraries/nestjs-libraries/src/ours/post-results/`,
 - A platform that can't give numbers says why in `noPostNumbers()` on its
   provider: X while `DISABLE_X_ANALYTICS` is set (each read is paid for), TikTok
   and Google Business Profile. A platform without upstream's `postAnalytics` gets a general sentence.
-- Facebook: `ours/facebook/facebook.provider.ts` adds a post's comments and
-  shares, with the permission upstream's numbers already use. "What worked" reads
-  the same answer, so while this is on it counts them for Facebook too. LinkedIn
+- Facebook: `ours/facebook/facebook.provider.ts` adds a post's views (times shown,
+  as for a reel; upstream has only the people reached), comments and shares, with
+  the permission upstream's numbers already use. Everything that reads the same
+  answer gets them too while this is on: "What worked" (comments and shares), the
+  Statistics window, the public API and the assistants' statistics tool. LinkedIn
   Page and YouTube drop a 0 that isn't one (see their providers).
 - Sandbox numbers are made up. They show only while the business has no real
   post, and the page says so.
 - A post that repeats is one row, with the numbers for the last time it went out.
-- "Up from" shows only when we have numbers for at least 80% of the earlier
-  period's posts.
+- "Up from" and "Down from" show only when, in both periods, we have that number
+  for at least 80% of the posts on the channels that give it.
 
 | Variable | Default | Meaning |
 |---|---|---|

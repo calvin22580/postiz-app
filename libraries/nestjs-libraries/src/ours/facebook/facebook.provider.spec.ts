@@ -1,4 +1,4 @@
-// OURS: a Page post's comments and shares, beside upstream's own numbers.
+// OURS: a Page post's views, comments and shares, beside upstream's own numbers.
 import 'reflect-metadata';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FacebookProvider } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
@@ -9,7 +9,9 @@ import { readNumbers } from '@gitroom/nestjs-libraries/ours/post-results/post.re
 const series = (label: string, total: number, more = {}) => ({ label, data: [{ total: String(total), date: '2026-12-27' }], percentageChange: 0, ...more });
 const upstream = [series('Impressions', 210), series('Reactions', 12)];
 const answers = (body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => body })));
-const actions = (value: unknown) => ({ data: [{ name: 'post_activity_by_action_type', values: [{ value }] }] });
+const actions = (value: unknown, views = 340) => ({
+  data: [{ name: 'post_media_view', values: [{ value: views }] }, { name: 'post_activity_by_action_type', values: [{ value }] }],
+});
 const read = (id = '1_2') => new OursFacebookProvider().postAnalytics('i1', 'token', id, 30);
 
 let reported = vi.spyOn(FacebookProvider.prototype, 'postAnalytics');
@@ -36,14 +38,17 @@ it('changes nothing while the page is off', async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('adds comments and shares; an action nobody took is a 0', async () => {
+it('adds views, comments and shares; an action nobody took is a 0', async () => {
   answers(actions({ comment: 3, like: 12 }));
-  expect(readNumbers(await read())).toMatchObject({ views: 210, likes: 12, comments: 3, shares: 0 });
+  expect(readNumbers(await read())).toMatchObject({ views: 340, likes: 12, comments: 3, shares: 0 });
+  // what upstream reports stays as it is
+  expect((await read()).slice(0, 2)).toEqual(upstream);
 });
 
 it.each([
   ['a refusal', { error: { message: 'no' } }],
   ['an empty answer', { data: [] }],
+  ['a broken answer', null],
 ])('leaves them unknown after %s, and keeps the rest', async (_name, body) => {
   answers(body);
   expect(readNumbers(await read())).toMatchObject({ views: 210, likes: 12, comments: null, shares: null });

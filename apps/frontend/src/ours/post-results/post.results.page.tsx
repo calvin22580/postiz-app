@@ -290,7 +290,7 @@ const GoodToKnow: FC = () => (
     <h2 className="text-[17px] font-[600]">Good to know</h2>
     <ul className="flex list-disc flex-col gap-[6px] ps-[20px] text-[14px] leading-[1.6] text-textItemBlur">
       <li>“We don’t know” means a platform hasn’t given us that number. It doesn’t mean nobody did it.</li>
-      <li>Some platforms count how many people saw a post, and others how many times it was seen. Both are under Views.</li>
+      <li>Platforms count views in different ways, so compare a post’s views with others on the same channel.</li>
       <li>Clicks can be taps anywhere on a post, not only on a link.</li>
       <li>Posts you’ve deleted here, or on a channel you’ve disconnected, aren’t included.</li>
     </ul>

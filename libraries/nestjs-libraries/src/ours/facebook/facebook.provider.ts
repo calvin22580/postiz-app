@@ -1,7 +1,9 @@
-// OURS: how many comments and shares a Page post got. Upstream reads a feed
-// post's people reached, reactions and clicks, and puts a reel's comments and
-// shares together in one number ("Engagement"). "How your posts did"
-// (ours/post-results) shows each on its own, so while it is on this adds them.
+// OURS: how many views, comments and shares a Page post got. Upstream reads how
+// many people a feed post reached but how many times a reel was played, which
+// can't be added up, and puts a reel's comments and shares together in one
+// number ("Engagement"). "How your posts did" (ours/post-results) shows each on
+// its own, so while it is on this adds them, and a feed post's views are times
+// shown, as a reel's are.
 // Same permission as upstream's own numbers (read_insights):
 // https://developers.facebook.com/docs/graph-api/reference/insights/
 // Everything else is upstream's FacebookProvider, unchanged. Registered in
@@ -20,42 +22,39 @@ export class OursFacebookProvider extends FacebookProvider {
     if (!postResultsOn() || !reported.length) {
       return reported;
     }
-    const actions = postId.includes('_') ? await this.feedActions(accessToken, postId) : this.reelActions(reported);
-    if (!actions) {
-      return reported;
-    }
+    const { views, actions } = postId.includes('_') ? await this.feedNumbers(accessToken, postId) : this.reelNumbers(reported);
     const today = dayjs().format('YYYY-MM-DD');
-    // Facebook leaves out an action nobody took
+    const more = (label: string, total: number) => ({ label, percentageChange: 0, data: [{ total: String(total), date: today }] });
     return [
       ...reported,
-      ...(['comment', 'share'] as const).map((action) => ({
-        label: action === 'comment' ? 'Comments' : 'Shares',
-        percentageChange: 0,
-        data: [{ total: String(Number(actions[action]) || 0), date: today }],
-      })),
+      ...(typeof views === 'number' ? [more('Views', views)] : []),
+      // Facebook leaves out an action nobody took
+      ...(actions ? [more('Comments', Number(actions.comment) || 0), more('Shares', Number(actions.share) || 0)] : []),
     ];
   }
 
   // Asked on its own, so a refusal can't drop upstream's numbers.
-  private async feedActions(accessToken: string, postId: string): Promise<Actions | undefined> {
+  private async feedNumbers(accessToken: string, postId: string): Promise<{ views?: unknown; actions?: Actions }> {
     try {
       const { data } = await (
         await fetch(
-          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${postId}/insights?metric=post_activity_by_action_type&access_token=${accessToken}`
+          `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${postId}/insights?metric=post_media_view,post_activity_by_action_type&access_token=${accessToken}`
         )
       ).json();
-      const value = data?.[0]?.values?.[0]?.value;
-      return value && typeof value === 'object' ? value : undefined;
+      const valueOf = (name: string) => data?.find((metric: { name: string }) => metric.name === name)?.values?.[0]?.value;
+      const actions = valueOf('post_activity_by_action_type');
+      return { views: valueOf('post_media_view'), actions: actions && typeof actions === 'object' ? actions : undefined };
     } catch {
-      return undefined;
+      return {};
     }
   }
 
-  private reelActions(reported: AnalyticsData[]): Actions | undefined {
+  private reelNumbers(reported: AnalyticsData[]): { views?: unknown; actions?: Actions } {
     const engagement = reported.find((metric) => metric.label === 'Engagement');
-    return (
-      engagement &&
-      Object.fromEntries((engagement.breakdowns?.[0]?.values || []).map(({ label, total }) => [label.toLowerCase(), total]))
-    );
+    return {
+      actions:
+        engagement &&
+        Object.fromEntries((engagement.breakdowns?.[0]?.values || []).map(({ label, total }) => [label.toLowerCase(), total])),
+    };
   }
 }
