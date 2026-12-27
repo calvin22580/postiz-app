@@ -29,10 +29,10 @@ import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.re
 import { useMyThreePosts } from '@gitroom/frontend/ours/three-posts/three.posts.hooks';
 
 const primaryButton = clsx(
-  'inline-flex min-h-[44px] items-center justify-center rounded-full bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
+  'inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
 );
 const plainButton = clsx(
-  'inline-flex min-h-[44px] items-center justify-center rounded-full border-[2px] border-newBorder px-[20px] text-[15px] font-[600] hover:bg-newBgLineColor disabled:opacity-60', focusRing
+  'inline-flex min-h-[44px] items-center justify-center rounded-[10px] border-[2px] border-newBorder px-[20px] text-[15px] font-[600] hover:bg-newBgLineColor disabled:opacity-60', focusRing
 );
 const textLink = clsx('rounded-[4px] underline underline-offset-4', focusRing);
 

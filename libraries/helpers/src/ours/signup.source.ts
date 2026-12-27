@@ -84,13 +84,19 @@ export const SIGNUP_SOURCES = [
   'trade-hauliers-and-couriers',
   // the free page on app.kanosena.com (ours/docs/three-posts.md)
   'three-posts',
-  // adverts
+  // adverts: the place we advertise and a version (pages: ours/site/pages/adverts.mjs)
   'ad-facebook-a',
   'ad-facebook-b',
   // goes to the three posts page
   'ad-facebook-c',
   'ad-instagram-a',
   'ad-instagram-b',
+  'ad-google-a',
+  'ad-google-b',
+  'ad-chatgpt-a',
+  'ad-chatgpt-b',
+  'ad-linkedin-a',
+  'ad-linkedin-b',
 ] as const;
 
 export const UNKNOWN_SOURCE = 'unknown';

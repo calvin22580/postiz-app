@@ -104,7 +104,11 @@ const serverSnapshot = () => false;
 // takesCard (2026-12-22): the free trial starts on the plan page, with a card.
 // source (2026-12-22): which page or advert they came from, sent once with the
 // account details and kept nowhere in the browser. Undefined while that is off.
-export function TrialRegistration({ takesCard = false, source }: { takesCard?: boolean; source?: string }) {
+// closedInEurope (2026-12-24): the plan can't be bought there, said before an
+// account is made rather than after.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source }: {
+  takesCard?: boolean; closedInEurope?: boolean; source?: string;
+}) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -773,7 +777,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
               </button>
             </div>
             <p id="trial-password-hint" className="text-xs text-white/65">
-              12 to 64 characters (up to 72 bytes). A short passphrase of a few
+              12 to 64 characters. A short passphrase of a few
               words works well.
             </p>
             {completeFieldErrors.password && (
@@ -855,6 +859,16 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
         {posts && (
           <p className="text-[15px] leading-[1.55] text-white/80" data-testid="trial-three-posts">
             Your free posts will be waiting in your account. Finish signing up on this page to keep them.
+          </p>
+        )}
+        {takesCard && (
+          <p className="text-[15px] leading-[1.55] text-white/80">
+            You’ll need a card to start the trial. You pay nothing today.
+          </p>
+        )}
+        {closedInEurope && (
+          <p data-testid="trial-closed-in-europe" className="text-[15px] leading-[1.55] text-white/80">
+            {brand.name} isn’t available in the EU, Iceland, Liechtenstein or Norway yet.
           </p>
         )}
       </div>
@@ -959,6 +973,18 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
       </form>
+
+      {/* OURS (2026-12-24): a page reloaded at the code step comes back here */}
+      {!submitError && (
+        <button
+          type="button"
+          className={clsx(touchLinkClass, 'self-center text-sm')}
+          disabled={!hydrated || busy}
+          onClick={resumeCode}
+        >
+          I already have a code
+        </button>
+      )}
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">
         <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
