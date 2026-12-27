@@ -12,7 +12,7 @@ import { handOverPhotos, usePhotoPosts } from '@gitroom/frontend/ours/photo-post
 const ACCEPT = 'image/jpeg,image/png,image/webp';
 
 export const primary = clsx(
-  'flex min-h-[48px] items-center justify-center rounded-full bg-btnPrimary px-[24px] py-[10px] text-[16px] font-[600] text-white disabled:opacity-60',
+  'flex min-h-[48px] items-center justify-center rounded-[10px] bg-btnPrimary px-[24px] py-[10px] text-[16px] font-[600] text-white disabled:opacity-60',
   focusRing
 );
 
