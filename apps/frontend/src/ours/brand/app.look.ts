@@ -123,7 +123,7 @@ h1.-tracking-\\[0\\.8px\\] { font-weight: 700; letter-spacing: -0.035em; }`;
 // Upstream's second button (Add comment, Post now): white on a pale tint could
 // not be read and looked switched off.
 const second = `
-html:root .bg-\\[\\#D82D7E\\] { background-color: var(--new-btn-simple) !important; }
+html:root .bg-\\[\\#D82D7E\\] { background-color: ${PANEL} !important; box-shadow: inset 0 0 0 1px ${LINE}; }
 html:root .bg-\\[\\#D82D7E\\], html:root .bg-\\[\\#D82D7E\\] .\\!text-white { color: var(--new-btn-text) !important; }
 .bg-\\[\\#D82D7E\\] [stroke="white"] { stroke: currentColor; }
 .bg-\\[\\#D82D7E\\] [fill="white"] { fill: currentColor; }`;
