@@ -9,7 +9,7 @@ import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf
 import { assertPublicUrl, crawlerAllowsPrivate, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { crawlerUserAgent } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { PictureLinkDto } from '@gitroom/nestjs-libraries/ours/media/dtos/picture.link.dto';
-import { PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { cleanUpload, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 
@@ -18,12 +18,18 @@ export const pictureLinksOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS
 const MAX_MB = 20;
 const MAX_BYTES = MAX_MB * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
+const MAX_REDIRECTS = 5;
+// Each holds a whole picture in memory, so only a few are added at once.
+const MAX_AT_ONCE = 3;
 
 const BUSINESS_SWITCHED =
   'You’ve switched to another business since this page opened. Reload the page, then try again. Nothing was added.';
-const NOT_OPENED = 'We couldn’t open that link. Check that it opens in a private browser window, without signing in.';
+const BUSY = 'Another picture is still being added. Try again in a moment.';
+const PREVIEW = 'That link only holds a small preview. Open the website the picture is on, and copy its address there.';
+const NOT_OPENED =
+  'We couldn’t open that link. The website may ask people to sign in, or not allow copying. Save the picture to your device and upload it instead.';
 const A_PAGE = 'That link opens a web page, not a picture. Open the picture by itself, copy its address and paste that instead.';
-const NOT_A_PICTURE = 'We can only add JPG, PNG and WebP pictures from a link.';
+const NOT_A_PICTURE = `We can only add JPG, PNG and WebP pictures of up to ${PHOTO_MAX_PIXELS / 1_000_000} megapixels from a link.`;
 const TOO_BIG = `That picture is too big. Use one under ${MAX_MB} MB.`;
 const TOO_SMALL = `That picture is too small to post well. Use one at least ${PHOTO_MIN_SIDE} pixels on its shortest side.`;
 
@@ -39,13 +45,16 @@ export const pictureName = (url: URL) => {
   } catch {
     // a stray % is part of the name
   }
-  const name = last.replace(/\.[^.]*$/, '').replace(/[\\/\p{Cc}]/gu, '').trim().slice(0, 100);
-  return `${name || url.hostname}.jpg`;
+  const name = last.replace(/\.[^.]*$/, '').replace(/[\\/\p{Cc}\p{Cf}]/gu, '').trim();
+  // by whole characters, never half an emoji
+  return `${[...name].slice(0, 100).join('') || url.hostname}.jpg`;
 };
 
 @Injectable()
 export class PictureLinkService {
   private _logger = new Logger(PictureLinkService.name);
+  // businesses with a picture on its way
+  private _adding = new Set<string>();
 
   constructor(
     private _mediaService: MediaService,
@@ -64,7 +73,19 @@ export class PictureLinkService {
     if (body.organizationId !== orgId) {
       throw new HttpException({ statusCode: 409, message: BUSINESS_SWITCHED, businessSwitched: true }, 409);
     }
-    const url = await this.publicUrl(body.url);
+    if (this._adding.has(orgId) || this._adding.size >= MAX_AT_ONCE) {
+      throw new HttpException(BUSY, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    this._adding.add(orgId);
+    try {
+      return await this.copy(orgId, body.url);
+    } finally {
+      this._adding.delete(orgId);
+    }
+  }
+
+  private async copy(orgId: string, link: string) {
+    const url = await this.publicUrl(link);
     const picture = await this.clean(await this.download(url));
     const path = await this._photoStorage.store(picture.jpeg);
     try {
@@ -77,6 +98,7 @@ export class PictureLinkService {
   }
 
   private async publicUrl(raw: string) {
+    if (/^\s*(data|blob):/i.test(raw)) return refuse(PREVIEW);
     try {
       const url = normaliseWebsiteUrl(raw);
       await assertPublicUrl(url);
@@ -89,12 +111,7 @@ export class PictureLinkService {
 
   private async download(url: URL) {
     try {
-      const res = await fetch(url, {
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { 'user-agent': crawlerUserAgent(), accept: 'image/jpeg,image/png,image/webp' },
-        // checks the address of every connection, redirects included
-        dispatcher: crawlerAllowsPrivate() ? undefined : ssrfSafeDispatcher,
-      } as RequestInit);
+      const res = await this.request(url);
       if (!res.ok || !res.body) {
         await res.body?.cancel();
         return refuse(NOT_OPENED);
@@ -109,6 +126,28 @@ export class PictureLinkService {
       this._logger.warn(`Could not fetch a picture from ${url.hostname}: ${(e as Error)?.message}`);
       return refuse(NOT_OPENED);
     }
+  }
+
+  // Follows redirects by hand, as the website reader does, so every hop is
+  // checked for safety.
+  private async request(url: URL) {
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    let current = url;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (hop) await assertPublicUrl(current);
+      const res = await fetch(current, {
+        redirect: 'manual',
+        signal,
+        headers: { 'user-agent': crawlerUserAgent(), accept: 'image/jpeg,image/png,image/webp' },
+        // checks the address each connection really uses
+        dispatcher: crawlerAllowsPrivate() ? undefined : ssrfSafeDispatcher,
+      } as RequestInit);
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location) return res;
+      await res.body?.cancel();
+      current = normaliseWebsiteUrl(new URL(location, current).toString());
+    }
+    throw new Error('too many redirects');
   }
 
   // The size a server gives can be missing or wrong, so the bytes are counted.

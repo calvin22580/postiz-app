@@ -5,6 +5,7 @@ import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { pictureName, PictureLinkService } from '@gitroom/nestjs-libraries/ours/media/picture.link.service';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({ MediaService: class {} }));
@@ -17,10 +18,11 @@ const picture = (side: number, format: 'png' | 'jpeg' | 'gif' = 'png') =>
 let site: http.Server;
 let base = '';
 beforeAll(async () => {
-  const [good, small, gif, located] = await Promise.all([
+  const [good, small, gif, vast, located] = await Promise.all([
     picture(400),
     picture(100),
     picture(400, 'gif'),
+    picture(8000, 'jpeg'),
     sharp(await picture(400, 'jpeg')).withExif({ IFD0: { Copyright: 'camera details' } }).jpeg().toBuffer(),
   ]);
   const answers: Record<string, [number, string, Buffer | string]> = {
@@ -29,6 +31,7 @@ beforeAll(async () => {
     '/located.jpg': [200, 'image/jpeg', located],
     '/small.png': [200, 'image/png', small],
     '/moving.gif': [200, 'image/gif', gif],
+    '/vast.jpg': [200, 'image/jpeg', vast],
     '/album': [200, 'text/html; charset=utf-8', '<p>An album</p>'],
     '/words.jpg': [200, 'image/jpeg', 'not a picture'],
     '/empty.jpg': [200, 'image/jpeg', ''],
@@ -36,6 +39,7 @@ beforeAll(async () => {
   };
   site = http.createServer((req, res) => {
     if (req.url === '/moved') return res.writeHead(302, { location: '/good.png' }).end();
+    if (req.url === '/round') return res.writeHead(302, { location: '/round' }).end();
     const [status, type, body] = answers[req.url!] || [404, 'text/plain', 'no'];
     // chunked, so nothing says how big it is
     res.writeHead(status, { 'content-type': type });
@@ -89,6 +93,8 @@ describe('adding a picture from a link', () => {
     ['/moving.gif', 'only add JPG, PNG and WebP'],
     ['/small.png', 'at least 320 pixels'],
     ['/huge.jpg', 'under 20 MB'],
+    ['/vast.jpg', 'up to 60 megapixels'],
+    ['/round', 'couldn’t open that link'],
   ])('says what is wrong with %s and keeps nothing', async (path, message) => {
     const { add, media, storage } = setup();
     await expect(add(base + path)).rejects.toMatchObject({ status: 400, message: expect.stringContaining(message) });
@@ -101,6 +107,28 @@ describe('adding a picture from a link', () => {
     media.saveFile.mockRejectedValueOnce(new Error('database away'));
     await expect(add(`${base}/good.png`)).rejects.toThrow('database away');
     expect(storage.remove).toHaveBeenCalledExactlyOnceWith(STORED);
+  });
+
+  it('adds one at a time for a business, and only a few at once', async () => {
+    const { service, storage } = setup();
+    const waiting: (() => void)[] = [];
+    storage.store.mockImplementation(() => new Promise((done) => waiting.push(() => done(STORED))));
+    const add = (org: string) => service.add(org, { organizationId: org, url: `${base}/good.png` });
+    const first = ['a', 'b', 'c'].map(add);
+    await expect(add('a')).rejects.toMatchObject({ status: 429 });
+    await expect(add('d')).rejects.toMatchObject({ status: 429 });
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    waiting.forEach((done) => done());
+    await Promise.all(first);
+    storage.store.mockResolvedValue(STORED);
+    await expect(add('a')).resolves.toMatchObject({ id: 'm1' });
+    // a refusal gives the place back too
+    await expect(service.add('a', { organizationId: 'a', url: `${base}/album` })).rejects.toMatchObject({ status: 400 });
+    await expect(add('a')).resolves.toMatchObject({ id: 'm1' });
+  });
+
+  it('explains a preview copied from a search', async () => {
+    await expect(setup().add('data:image/jpeg;base64,/9j/4AAQ')).rejects.toMatchObject({ status: 400, message: expect.stringContaining('small preview') });
   });
 
   it('adds nothing once the session has moved to another business', async () => {
@@ -129,14 +157,17 @@ describe('what may be opened', () => {
     fetched.mockRestore();
   });
 
-  it('checks every connection, so a redirect to our own network is refused', async () => {
-    vi.stubEnv('OURS_CRAWLER_ALLOW_PRIVATE', '');
-    const { ssrfSafeDispatcher } = await import('@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher');
-    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Blocked IP'));
-    await expect(setup().add('http://1.1.1.1/a.jpg')).rejects.toMatchObject({ status: 400, message: expect.stringContaining('couldn’t open') });
-    expect(fetched.mock.calls[0][1]).toMatchObject({ dispatcher: ssrfSafeDispatcher });
-    fetched.mockRestore();
-  });
+  it.each(['http://127.0.0.1/a.jpg', 'http://169.254.169.254/', 'http://1.0.0.1:8080/a.jpg', 'file:///etc/passwd'])(
+    'does not follow a redirect to %s',
+    async (location) => {
+      vi.stubEnv('OURS_CRAWLER_ALLOW_PRIVATE', '');
+      const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 302, headers: { location } }));
+      await expect(setup().add('http://1.1.1.1/a.jpg')).rejects.toMatchObject({ status: 400 });
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(fetched.mock.calls[0][1]).toMatchObject({ redirect: 'manual', dispatcher: ssrfSafeDispatcher });
+      fetched.mockRestore();
+    }
+  );
 
   it('is not there while switched off', async () => {
     vi.stubEnv('OURS_PICTURE_LINKS', '');
@@ -152,5 +183,7 @@ describe('pictureName', () => {
     ['https://a.example/a%2F..%2Fb.png', 'a..b.jpg'],
     ['https://a.example/50%.png', '50%.jpg'],
     ['https://a.example/', 'a.example.jpg'],
+    ['https://a.example/van%E2%80%AEgpj.exe', 'vangpj.jpg'],
+    [`https://a.example/${'a'.repeat(99)}🚐🚐.jpg`, `${'a'.repeat(99)}🚐.jpg`],
   ])('%s is %s', (url, name) => expect(pictureName(new URL(url))).toBe(name));
 });

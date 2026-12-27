@@ -1660,7 +1660,8 @@ picture's web address and a copy is added to their library.
 
 - Only public web addresses are opened, with the same checks as the website
   reader (`ours/crawler/url.safety.ts`) and upstream's guard on every
-  connection, redirects included. 20 seconds and 20 MB at most.
+  connection, redirects included. 20 seconds, 20 MB and 60 megapixels at most;
+  one at a time for each business and three at once on the server.
 - JPG, PNG and WebP. The copy is saved as a JPEG of at most 2048 pixels, as
   photo uploads are (`cleanUpload`), so location and camera details are left
   out. A see-through background turns white.
