@@ -381,6 +381,9 @@ data class PhotoState(
     /** Anything the owner said yes to that isn't with the server. */
     val isUnfinished get() = batches.any { it.press != null && !it.landed }
 
+    /** And trying again can help. Not after they were signed out: then nothing is sent for them until they are back. */
+    val canGoOn get() = batches.filter { it.press != null && !it.landed }.let { left -> left.isNotEmpty() && left.none { troubles[it.id] is Problem.SignedOut } }
+
     /** The first batch of the ones that belong together. */
     fun root(id: String): String {
         var top = id
@@ -427,7 +430,8 @@ data class PhotoState(
     enum class Missing { SETUP, PHOTOS, ABOUT, CHANNELS, WORDS }
 
     fun missing(batch: PhotoBatch): Missing? = when {
-        setup == null -> Missing.SETUP
+        // what can be chosen is only known for the business that is open
+        setup == null || batch.business != owner?.business?.id -> Missing.SETUP
         !batch.isReady -> Missing.PHOTOS
         about(batch)?.let { it.trim().length < 3 } == true -> Missing.ABOUT
         channels(batch).isEmpty() && (batch.replaces == null || batch.isChanged) -> Missing.CHANNELS

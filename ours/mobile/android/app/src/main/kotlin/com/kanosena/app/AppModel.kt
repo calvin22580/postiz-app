@@ -133,6 +133,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
 
     init {
+        app.unlock()
         open()
         photos.changed = ::changed
         viewModelScope.launch { app.arrived.collect { changed() } }
@@ -252,6 +253,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun enter(token: String) {
+        // the one before couldn't be read, and this may be someone else
+        if (app.vault.isShut) app.signedOut()
         app.vault.signIn(token)
         ticket = null
         choices.leaving = false

@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -19,6 +20,15 @@ class PhotoJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as KanosenaApp
+        app.unlock()
+        if (app.vault.isShut) {
+            // the phone's Keystore doesn't answer just now: once more later
+            app.scope.launch {
+                delay(1_000)
+                jobFinished(params, true)
+            }
+            return true
+        }
         if (app.vault.token == null) return false
         isRunning = true
         work = app.scope.launch {
@@ -27,8 +37,12 @@ class PhotoJob : JobService() {
             app.photos.hurry()
             app.photos.finishWork()
             isRunning = false
+            val state = app.photos.state.value
+            // they were signed out: only they can go on, and opening the app plans it again
+            val stopped = state.batches.firstOrNull { it.press != null && !it.landed && !state.canGoOn }
+            if (stopped != null && !app.photos.isVisible) Push.sayNotSent(app, stopped)
             // a full phone, say: once more later, and later still after that
-            jobFinished(params, app.photos.state.value.isUnfinished)
+            jobFinished(params, state.canGoOn)
         }
         return true
     }
@@ -36,7 +50,7 @@ class PhotoJob : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         work?.cancel()
         isRunning = false
-        return (application as KanosenaApp).photos.state.value.isUnfinished
+        return (application as KanosenaApp).photos.state.value.canGoOn
     }
 
     companion object {

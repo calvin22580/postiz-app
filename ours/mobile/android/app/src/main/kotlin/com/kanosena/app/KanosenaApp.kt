@@ -43,9 +43,15 @@ class KanosenaApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Push.start(this)
+        unlock()
+        stopNews()
+    }
+
+    /** Each time the app starts: the phone's Keystore may have failed only for a moment. */
+    fun unlock() {
+        vault.open()
         // nothing of someone whose session can't be read stays for the next person
         if (vault.isBroken) signedOut()
-        stopNews()
     }
 
     override fun newImageLoader(context: PlatformContext) =

@@ -2,11 +2,15 @@ package com.kanosena.app
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.kanosena.app.core.Draft
+import com.kanosena.app.core.NoKey
 import com.kanosena.app.core.Session
+import com.kanosena.app.core.Unlocked
 import com.kanosena.app.core.json
+import com.kanosena.app.core.unlock
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -31,13 +35,32 @@ fun File.replaceWith(text: String) {
 class Vault(context: Context) : Session {
     private val saved = context.getSharedPreferences("session", Context.MODE_PRIVATE)
 
-    @Volatile override var token: String? = saved.getString("token", null)?.let(::unlock)
+    @Volatile override var token: String? = null
         private set
 
     /** Someone was signed in, and the phone has lost the key to it. */
-    val isBroken = token == null && saved.contains("token")
+    var isBroken = false
+        private set
+
+    /** Someone is signed in, and the phone couldn't open it just now. It is kept for the next start. */
+    val isShut get() = token == null && saved.contains("token")
     @Volatile override var business: String? = saved.getString("business", null)
         private set
+
+    init {
+        open()
+    }
+
+    /** Each time the app starts, when it didn't work before. */
+    fun open() {
+        if (token != null) return
+        val locked = saved.getString("token", null) ?: return
+        when (val found = unlock({ it is KeyPermanentlyInvalidatedException }) { unlockOnce(locked) }) {
+            is Unlocked.Text -> token = found.text
+            Unlocked.Lost -> isBroken = true
+            Unlocked.NotNow -> Unit
+        }
+    }
 
     fun signIn(token: String) {
         saved.edit().putString("token", lock(token)).commit()
@@ -53,6 +76,7 @@ class Vault(context: Context) : Session {
         saved.edit().clear().commit()
         token = null
         business = null
+        isBroken = false
     }
 
     private val keys get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -91,16 +115,11 @@ class Vault(context: Context) : Session {
     }
 
     // A key the phone has lost (after a restore, say) only means signing in again
-    private fun unlock(text: String): String? = try {
+    private fun unlockOnce(text: String): String {
         val bytes = Base64.decode(text, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12)) }
-        String(cipher.doFinal(bytes, 12, bytes.size - 12))
-    } catch (_: GeneralSecurityException) {
-        null
-    } catch (_: ProviderException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
+        val key = keys.getKey(NAME, null) ?: throw NoKey()
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12)) }
+        return String(cipher.doFinal(bytes, 12, bytes.size - 12))
     }
 
     private companion object {

@@ -361,7 +361,8 @@ class PhotoDesk(
         shown.update { state -> state.copy(batches = state.batches + new, resumed = state.resumed + new.filter { it.press != null && !it.landed }.map { it.id }) }
         for (batch in here.batches.filter { it.id !in work }) {
             try {
-                if (batch.business.isEmpty()) write(batch.id) { it.copy(business = owner.business.id) }
+                // a yes was for the business it was given under, and never for another
+                if (batch.business.isEmpty()) write(batch.id) { it.copy(business = owner.business.id, press = null) }
                 // a photo that never got here is gone
                 if (batch.press == null) {
                     val left = batch.photos.filter { it.source != null || it.isReady || it.id in loads }
@@ -571,18 +572,21 @@ class PhotoDesk(
         }
     }
 
-    /** The post it was for isn't waiting any more and nothing was made: back to the first batch, as it is now. */
+    /**
+     * The post it was for isn't waiting any more and nothing was made: back to
+     * the first batch, as it is now. While nobody is looking at that, the
+     * reason and what they typed are kept until they do.
+     */
     private fun giveBack(batch: PhotoBatch, first: String, words: String?) {
-        val top = here.root(first)
+        val why = words ?: Words.NOT_WAITING
         val owner = here.owner
-        val api = api()
-        if (batch.business == owner?.business?.id) {
-            shown.update { it.copy(
-                remarks = it.remarks + (top to (words ?: Words.NOT_WAITING)), led = it.led + (batch.id to top),
-                news = if (top in it.news) it.news else listOf(top) + it.news,
-            ) }
-            if (api != null) scope.launch { fetch(top, owner, api) }
-        }
+        if (!isVisible || batch.business != owner?.business?.id) return refuse(batch.id, why)
+        val top = here.root(first)
+        shown.update { it.copy(
+            remarks = it.remarks + (top to why), led = it.led + (batch.id to top),
+            news = if (top in it.news) it.news else listOf(top) + it.news,
+        ) }
+        api()?.let { api -> scope.launch { fetch(top, owner, api) } }
         forget(batch.id)
     }
 

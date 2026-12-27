@@ -702,6 +702,74 @@ class PhotoTest {
         }
     }
 
+    @Test fun `a yes is never taken along to another business`() = trying {
+        val desk = desk()
+        server.gone = setOf("shop")
+        val id = desk.begin(listOf(photo))!!
+        until { desk.now.batch(id)?.isReady == true }
+        desk.press(id)
+        until { desk.now.batch(id)?.business == "" }
+        // still under the one that was lost
+        assertEquals(PhotoState.Missing.SETUP, desk.now.missing(desk.now.batch(id)!!))
+        desk.press(id)
+        assertNull(desk.now.batch(id)!!.press)
+        // one that was written down with a yes before this was put right
+        store.keep(PhotoBatch("me", "", "old", listOf(PhotoBatch.Photo(uploaded = Media("m9", "https://example.test/9.jpg"))), press = PhotoBatch.Press("p", time.toEpochMilli(), "Europe/London")))
+        session.business = "second"
+        desk.open(Owner("me", Business("second", "Second")), api)
+        desk.refresh()
+        until { desk.now.batch(id)?.sent == 1 }
+        delay(50)
+        assertEquals(setOf(id, "old"), desk.now.unsent.map { it.id }.toSet())
+        assertTrue(server.sent.isEmpty() && desk.now.batches.all { it.press == null && it.business == "second" })
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertEquals("second", server.sent.single().business)
+    }
+
+    @Test fun `after signing out nothing tries again by itself`() = trying {
+        val desk = desk()
+        val id = ready(desk)
+        server.refusal = 401 to "{}"
+        desk.press(id)
+        assertTrue(desk.now.canGoOn)
+        until { desk.now.troubles[id] is Problem.SignedOut }
+        assertEquals(true to false, desk.now.isUnfinished to desk.now.canGoOn)
+        server.refusal = null
+        desk.carryOn()
+        assertTrue(desk.now.canGoOn)
+        until { desk.now.batch(id)?.landed == true }
+        assertFalse(desk.now.canGoOn)
+    }
+
+    @Test fun `an answer that came too late while nobody looked is kept with the reason`() {
+        lateinit var id: String
+        trying {
+            server.ready["old"] = first
+            server.refusal = 409 to """{"message":"That one isn't waiting any more."}"""
+            val desk = desk()
+            desk.isVisible = false
+            val told = mutableListOf<String>()
+            desk.refused = { told += it.id }
+            id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), "A boiler", replaces = PhotoBatch.Place("old", "p2"), question = "What is it?")!!
+            desk.press(id)
+            until { told.isNotEmpty() }
+            assertEquals(listOf(id), told)
+        }
+        trying {
+            val desk = desk()
+            val kept = desk.now.batch(id)!!
+            assertEquals(listOf("A boiler", "That one isn't waiting any more.", null), listOf(kept.note, kept.refusal, kept.press))
+            assertEquals(listOf(id), desk.now.unsent.map { it.id })
+            delay(30)
+            assertEquals(1, server.sent.size)
+            // now they are looking: back to the first batch
+            desk.press(id)
+            until { desk.now.led[id] == "old" }
+            assertNull(desk.now.batch(id))
+        }
+    }
+
     @Test fun `a no to a yes is told`() = trying {
         server.refusal = 403 to """{"message":"No posts left."}"""
         val desk = desk()
