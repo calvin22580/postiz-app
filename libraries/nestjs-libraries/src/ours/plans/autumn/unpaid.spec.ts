@@ -1,0 +1,256 @@
+// OURS (2026-12-28): cancelling a plan whose first payment, or one for a year,
+// didn't go through. A fake Autumn that keeps its invoices, no network or credentials.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { autumnPlan, autumnStopped } from './access';
+import { AutumnRepository } from './autumn.repository';
+import { AutumnCustomers } from './customers';
+import { AutumnNotices } from './notices';
+import { AutumnSubscription } from './subscription';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailService: class {} }));
+
+const org = 'org-1';
+const day = 86_400_000;
+const now = Date.UTC(2026, 11, 28, 12);
+const at = (ms: number) => new Date(ms);
+const trialEnd = now - 2 * day;
+const month = trialEnd + 31 * day;
+const yearEnd = Date.UTC(2027, 11, 26, 12);
+
+type FakeInvoice = { id: string; stripe_id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: null };
+const invoice = (over: Partial<FakeInvoice> = {}): FakeInvoice => ({
+  id: 'inv_1', stripe_id: 'in_1', plan_ids: ['standard'], status: 'open', total: 29, currency: 'gbp', created_at: trialEnd, hosted_invoice_url: null, ...over });
+
+// Autumn and Stripe together: voiding an invoice makes the plan active again, as
+// Stripe does, and one that has been paid can't be voided.
+function setup({ plan = {}, invoices = [invoice()], row = {} }: { plan?: Record<string, unknown>; invoices?: FakeInvoice[]; row?: Record<string, unknown> } = {}) {
+  const sub: Record<string, any> = {
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: true, canceled_at: null, started_at: trialEnd - 7 * day,
+    trial_ends_at: null, current_period_end: month, ...plan };
+  const did: string[] = [];
+  const autumn = { sub, invoices, did, voids: true as boolean, beforeVoid: () => undefined as void };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options: { body: string }) => {
+    const method = String(url).split('/v1/')[1];
+    const body = JSON.parse(options.body);
+    const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+    if (method === 'customers.get') {
+      return reply({ id: org, env: 'sandbox', currency: 'gbp', subscriptions: [{ ...sub }], balances: {}, trials_used: [], payment_methods: [], invoices: autumn.invoices });
+    }
+    if (method === 'invoices.void') {
+      autumn.beforeVoid();
+      const found = autumn.invoices.find((i) => i.id === body.invoice_id)!;
+      if (!autumn.voids || found.status !== 'open') return reply({ code: 'invalid_request' }, 400);
+      did.push(`void ${found.stripe_id}`);
+      found.status = 'void';
+      sub.past_due = autumn.invoices.some((i) => i.status === 'open');
+      return reply({ invoice: { id: found.id, status: 'void' } });
+    }
+    did.push(`${method} ${body.cancel_action}`);
+    sub.canceled_at = body.cancel_action === 'uncancel' ? null : now;
+    return reply({ customer_id: org });
+  }));
+  const held = { row: { organizationId: org, state: 'ready', status: 'past_due', ending: false, planId: 'standard', nextPlanId: null, nextStartsAt: null,
+    movedAt: null, planStartedAt: at(sub.started_at), trialEndsAt: at(trialEnd), periodEnd: at(month), syncedAt: null, reminderFrom: null, reminderAt: null,
+    earlyReminderFor: null, paidPlanId: null, paidFrom: null, refundAskedAt: null, carriedTrialEndsAt: null, balances: {}, currency: 'gbp', createdAt: at(trialEnd - 7 * day), ...row } as Record<string, any> };
+  const same = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? +a === +b : a === b);
+  const repository = new AutumnRepository({ model: { oursAutumnCustomer: {
+    findUnique: vi.fn(async () => ({ ...held.row })),
+    updateMany: vi.fn(async ({ where, data }: { where: object; data: object }) => {
+      if (!Object.entries(where).every(([key, value]) => value === undefined || same(held.row[key], value))) return { count: 0 };
+      held.row = { ...held.row, ...data };
+      return { count: 1 };
+    }),
+  } } } as never, {} as never, {} as never, {} as never, {} as never);
+  vi.spyOn(repository, 'closure').mockResolvedValue(null);
+  vi.spyOn(repository, 'fenceChange').mockResolvedValue(at(now + 120_000));
+  vi.spyOn(repository, 'clearChange').mockResolvedValue(undefined);
+  vi.spyOn(repository, 'reversalHold').mockResolvedValue(false);
+  vi.spyOn(repository, 'refundedInvoices').mockResolvedValue([]);
+  vi.spyOn(repository, 'owner').mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' });
+  const plans = { noteReview: vi.fn(async (_provider: string, note: { kind: string; invoiceId?: string }) => void did.push(`note ${note.kind} ${note.invoiceId ?? '-'}`)) };
+  const emails = { sendEmailSync: vi.fn().mockResolvedValue(true), sendEmail: vi.fn().mockResolvedValue(true) };
+  const notices = new AutumnNotices(repository, { inAppNotification: vi.fn().mockResolvedValue(undefined) } as never, emails as never);
+  const told: { subject: string; lines: string[] }[] = [];
+  vi.spyOn(notices as unknown as { email: (id: string, notice: never) => Promise<void> }, 'email').mockImplementation(async (_id, notice) => void told.push(notice));
+  const customers = new AutumnCustomers(repository, {} as never, notices, plans as never);
+  return { autumn, did, held, plans, told, customers, repository, subscription: new AutumnSubscription(repository, customers, plans as never, notices) };
+}
+
+const over = 'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.';
+
+beforeEach(() => {
+  vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+  vi.stubEnv('OURS_BIGGER_PLANS', 'true');
+  vi.stubEnv('OURS_TRIAL_ONLY', '');
+  vi.stubEnv('OURS_VAT_REGISTERED', '');
+  vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_fake');
+  vi.stubEnv('JWT_SECRET', 'test-secret');
+  vi.stubEnv('FRONTEND_URL', 'https://app.example.test/');
+  vi.useFakeTimers({ now, toFake: ['Date'] });
+  vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('cancelling when the first payment didn’t go through', () => {
+  it('voids that payment and ends the plan at once, with nothing owed either way', async () => {
+    const { did, held, told, autumn, subscription } = setup();
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'past_due', endsNow: true, over: false, refundUntil: null });
+    expect(await subscription.cancel(org, true, true)).toMatchObject({ status: 'canceling', endsNow: false, over: true, refundUntil: null, refundBy: null });
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle']);
+    expect(autumn.invoices[0].status).toBe('void');
+    expect(held.row).toMatchObject({ refundAskedAt: at(now), paidFrom: null });
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ subject: 'Your Standard plan has ended', lines: [
+      'You cancelled your Standard plan on 28/12/2026 at 12:00. It ended then.', 'Your last payment didn’t go through, and you won’t be charged.', over] });
+    // Stripe reads it as active again: still over, with no new work, and no 14 days start
+    vi.setSystemTime(now + day);
+    expect(await subscription.overview(org, true)).toMatchObject({ over: true, refundUntil: null, refundBy: null });
+    expect(held.row).toMatchObject({ status: 'canceling', paidFrom: null });
+    const { row, status } = autumnPlan(held.row as never, at(now + day));
+    expect(status).toBe('ended');
+    expect(autumnStopped(row.billedBy)).toBe('You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.');
+    expect(told).toHaveLength(1);
+    // nor can it be cancelled, kept or paid for again
+    const ended = { status: 409, response: 'Your plan has already ended. Refresh this page to see it.' };
+    await expect(subscription.resume(org, true)).rejects.toMatchObject(ended);
+    await expect(subscription.portal(org, true)).rejects.toMatchObject(ended);
+    await expect(subscription.refund(org, true)).rejects.toMatchObject({ status: 409 });
+    expect(did).toHaveLength(3);
+  });
+
+  it('refunds it in full when it went through at that same moment', async () => {
+    const { did, held, told, autumn, subscription } = setup();
+    autumn.beforeVoid = () => {
+      autumn.invoices[0].status = 'paid';
+      autumn.sub.past_due = false;
+    };
+    expect(await subscription.cancel(org, true, true)).toMatchObject({ status: 'canceling', over: true, refundBy: '2027-01-11' });
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'note refund-asked in_1', 'billing.update cancel_end_of_cycle']);
+    expect(held.row).toMatchObject({ refundAskedAt: at(now), paidFrom: at(now) });
+    expect(told).toHaveLength(1);
+    expect(told[0].lines[1]).toContain('We’ll refund your £29 payment in full to the card you paid with, by 11/01/2027.');
+  });
+
+  it('changes nothing when it has gone through since they were told it hadn’t', async () => {
+    const { did, held, told, autumn, subscription } = setup();
+    autumn.invoices[0].status = 'paid';
+    autumn.sub.past_due = false;
+    await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409, response: 'Your plan has changed. Refresh this page to see it.' });
+    expect([did, told, held.row.refundAskedAt]).toEqual([[], [], null]);
+    // read again, it can be had back in full
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'active', endsNow: false, refundUntil: '2027-01-11' });
+  });
+
+  it('counts once when it is asked for twice, and also when support couldn’t be told the first time', async () => {
+    const { did, told, plans, subscription, customers, autumn } = setup();
+    plans.noteReview.mockRejectedValueOnce(new Error('database'));
+    await expect(subscription.cancel(org, true)).rejects.toThrow('database');
+    expect(did).toEqual([]);
+    await subscription.cancel(org, true);
+    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409 });
+    await customers.sync(org);
+    expect(did.filter((d) => d.startsWith('void'))).toEqual(['void in_1']);
+    expect(told).toHaveLength(1);
+    expect(autumn.sub.canceled_at).toBe(now);
+  });
+
+  it('tries again to void it when that couldn’t be done, and promises any money back until then', async () => {
+    const { did, held, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    expect(await subscription.cancel(org, true)).toMatchObject({ over: true, refundBy: '2027-01-11' });
+    expect(did).toContain('note refund-asked in_1');
+    expect(held.row.nextAttemptAt).toBeTruthy();
+    autumn.voids = true;
+    vi.setSystemTime(now + 60_000);
+    await customers.sync(org);
+    expect(autumn.invoices[0].status).toBe('void');
+  });
+
+  it('does the same for a plan cancelled on Stripe’s page, once', async () => {
+    const { did, told, held, customers } = setup({ plan: { canceled_at: now } });
+    await customers.sync(org);
+    vi.setSystemTime(now + 60_000);
+    await customers.sync(org);
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1']);
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+    expect(held.row).toMatchObject({ status: 'canceling', refundAskedAt: at(now), paidFrom: null });
+  });
+
+  it('does the same when it had first been read as paid', async () => {
+    const { did, held, subscription } = setup({ row: { status: 'active', paidFrom: at(trialEnd) } });
+    expect(await subscription.overview(org, true)).toMatchObject({ endsNow: true, refundUntil: null });
+    // a page opened before it failed still says "Cancel for a full refund"
+    expect(await subscription.refund(org, true)).toMatchObject({ over: true, refundBy: null });
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle']);
+    expect(held.row).toMatchObject({ refundAskedAt: at(now), paidFrom: null });
+  });
+
+  it('is only for an admin', async () => {
+    const { did, subscription } = setup();
+    await expect(subscription.cancel(org, false, true)).rejects.toMatchObject({ status: 403 });
+    expect(await subscription.overview(org, false)).toMatchObject({ endsNow: false });
+    expect(did).toEqual([]);
+  });
+});
+
+describe('cancelling when a later payment didn’t go through', () => {
+  const first = invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'paid', created_at: trialEnd - 31 * day });
+  const later = { trialEndsAt: at(trialEnd - 31 * day), planStartedAt: at(trialEnd - 38 * day), paidFrom: at(trialEnd - 31 * day) };
+
+  it('leaves a later month as it was: the plan runs out and that month can still be taken', async () => {
+    const { did, told, held, subscription } = setup({ plan: { started_at: trialEnd - 38 * day }, invoices: [first, invoice()], row: later });
+    expect(await subscription.overview(org, true)).toMatchObject({ endsNow: false });
+    expect(await subscription.cancel(org, true)).toMatchObject({ status: 'past_due', ending: true, over: false });
+    expect(did).toEqual(['billing.update cancel_end_of_cycle']);
+    expect(held.row.refundAskedAt).toBeNull();
+    expect(told[0].lines[1]).toContain('so we may still try to take it');
+  });
+
+  it('voids it as well when the first one, paid late, is asked back in its 14 days', async () => {
+    const { did, subscription } = setup({ plan: { started_at: trialEnd - 38 * day }, invoices: [first, invoice()], row: { ...later, paidFrom: at(now - 5 * day) } });
+    expect(await subscription.refund(org, true)).toMatchObject({ over: true, refundBy: '2027-01-11' });
+    expect(did).toEqual(['note refund-asked in_0', 'billing.update cancel_end_of_cycle', 'void in_1']);
+  });
+});
+
+describe('cancelling when a payment for a year didn’t go through', () => {
+  const renewal = invoice({ plan_ids: ['standard_year'], total: 278 });
+  const lastYear = invoice({ id: 'inv_0', stripe_id: 'in_0', plan_ids: ['standard_year'], total: 278, status: 'paid', created_at: trialEnd - 365 * day });
+  const plan = { plan_id: 'standard_year', started_at: trialEnd - 372 * day, current_period_end: yearEnd };
+  const row = { planId: 'standard_year', planStartedAt: at(trialEnd - 372 * day), trialEndsAt: at(trialEnd - 365 * day), periodEnd: at(yearEnd), paidFrom: at(trialEnd - 365 * day) };
+
+  it.each([['its first', [renewal], { ...row, planStartedAt: at(trialEnd - 7 * day), trialEndsAt: at(trialEnd), paidFrom: null }], ['a renewal', [lastYear, renewal], row]])(
+    'ends the plan now for %s', async (_which, invoices, from) => {
+      const { did, held, subscription } = setup({ plan: { ...plan, started_at: +from.planStartedAt }, invoices: invoices.map((i) => ({ ...i })), row: from });
+      expect(await subscription.cancel(org, true, true)).toMatchObject({ over: true, refundBy: null });
+      expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle']);
+      // when they did last pay is kept, for the tax records
+      expect(held.row.paidFrom).toEqual(from.paidFrom);
+    });
+
+  it('goes back to the payment before when the renewal had been read as paid', async () => {
+    const { held, subscription } = setup({ plan, invoices: [{ ...lastYear }, { ...renewal }], row: { ...row, paidFrom: at(trialEnd) } });
+    expect(await subscription.cancel(org, true, true)).toMatchObject({ over: true, refundBy: null });
+    expect(held.row.paidFrom).toEqual(at(trialEnd - 365 * day));
+  });
+
+  it('also reads the year from the period that failed, while Autumn still lists that', async () => {
+    const { subscription } = setup({ plan: { ...plan, current_period_end: trialEnd }, invoices: [lastYear, renewal], row: { ...row, periodEnd: at(trialEnd) } });
+    expect(await subscription.overview(org, true)).toMatchObject({ endsNow: true });
+  });
+
+  it('never ends a year that has been paid for', async () => {
+    const paid = invoice({ id: 'inv_0', stripe_id: 'in_0', plan_ids: ['standard_year'], total: 278, status: 'paid' });
+    const { subscription, did } = setup({ plan, invoices: [paid, invoice({ plan_ids: ['team_year'], total: 96, created_at: now - day })], row });
+    expect(await subscription.overview(org, true)).toMatchObject({ endsNow: false });
+    await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409 });
+    expect(did).toEqual([]);
+  });
+});

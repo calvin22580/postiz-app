@@ -223,7 +223,7 @@ const CurrentPlan: FC<{
   confirming: boolean;
 }> = ({ data, onChanged, onRefused, confirming }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
-  const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
+  const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy, over, endsNow } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
   // OURS (2026-12-24): the plan being chosen, when there is more than one
@@ -278,7 +278,10 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        status === 'past_due'
+        endsNow
+          ? 'Your plan ends now and you won’t be charged. ' +
+            'New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.'
+          : status === 'past_due'
           ? `${name} ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. ` +
             `Your last payment didn’t go through. It’s for the current ${interval}, so we may still try to take it.`
           : `${name} stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
@@ -291,10 +294,10 @@ const CurrentPlan: FC<{
     } finally {
       if (!ok) running.current = false;
     }
-    if (ok) await run('cancel', false);
+    if (ok) await run('cancel', false, endsNow ? { endsNow } : undefined);
   };
 
-  const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
+  const noPlan = over || status === 'none' || status === 'unavailable' || status === 'setting-up';
 
   return (
     <>
@@ -345,13 +348,14 @@ const CurrentPlan: FC<{
           You can change plan once your free trial ends. If you don’t want to pay for {name} first, cancel it before then and choose another plan when the trial ends.
         </p>
       )}
-      {next && !refundBy && (
+      {next && !over && (
         <BookedMove data={data} next={next} busy={busy !== null} staying={busy === 'stay'} onStay={can ? () => run('stay') : undefined} />
       )}
-      {refundBy && (
+      {over && (
         <Notice testId="plan-refund">
-          You’ve cancelled, and your plan has ended. We’ll refund your payment in full by {formatDate(refundBy)}.
-          {data.salesOpen && ' You can choose a plan again once it’s done.'}
+          You’ve cancelled, and your plan has ended.
+          {refundBy && <> We’ll refund your payment in full by {formatDate(refundBy)}.</>}
+          {refundBy && data.salesOpen && ' You can choose a plan again once it’s done.'}
         </Notice>
       )}
       {refundUntil && (
@@ -359,20 +363,20 @@ const CurrentPlan: FC<{
           Changed your mind? Cancel by the end of {formatDate(refundUntil)} for a full refund.
         </p>
       )}
-      {status === 'active' && !refundBy && !next && periodEnd && (
+      {status === 'active' && !over && !next && periodEnd && (
         <p className="text-[14px] text-textItemBlur" data-testid="plan-renews">
           Renews on {formatDate(periodEnd)} at {price}
           {pays ? `, paid with ${pays}` : ''}.
         </p>
       )}
-      {status === 'canceling' && !refundBy && (
+      {status === 'canceling' && !over && (
         <Notice testId="plan-canceling">
           {name} ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
           charged{trialEndsAt ? '' : ' again'}.{' '}
           {(data.trialCharges || !trialEndsAt) && kept}
         </Notice>
       )}
-      {status === 'past_due' && !refundBy && (
+      {status === 'past_due' && !over && (
         <Notice tone="attention" testId="plan-past-due">
           {ending
             ? `${name} ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. Your last payment ` +
@@ -424,7 +428,7 @@ const CurrentPlan: FC<{
       </>}
 
       {/* a full refund can be asked for even when billing can't be reached */}
-      {(can || (data.canManage && refundUntil)) && !refundBy && (
+      {(can || (data.canManage && refundUntil)) && !over && (
         <div className="flex flex-wrap gap-[10px]">
           {status === 'none' && canStart && !confirming && agreement && !closed && (
             <Button primary disabled={!!busy || !country} onClick={() => run('start', true, {
@@ -465,7 +469,7 @@ const CurrentPlan: FC<{
         </div>
       )}
     </Card>
-    {can && data.salesOpen && data.offers.length > 0 && !refundBy && !ending && !next && status === 'active' && (
+    {can && data.salesOpen && data.offers.length > 0 && !over && !ending && !next && status === 'active' && (
       <ChangePlan
         data={data}
         pays={pays}

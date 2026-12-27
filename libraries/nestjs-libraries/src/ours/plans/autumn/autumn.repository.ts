@@ -194,7 +194,9 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   const same = samePlan(plan, row);
   const reminderFrom = same?.reminderFrom ??
     (plan.status === 'none' || inTrialPeriod(plan) ? null : plan.trialEndsAt ?? plan.startedAt ?? readAt);
-  const days = { reminderFrom, paidFrom: paidSince(plan, readAt, same), refundAskedAt: same?.refundAskedAt ?? null };
+  // OURS (2026-12-28): once they have ended it, no later read counts as a payment
+  const paidFrom = same?.refundAskedAt ? same.paidFrom : paidSince(plan, readAt, same);
+  const days = { reminderFrom, paidFrom, refundAskedAt: same?.refundAskedAt ?? null };
   const payment = reminderPayment(plan, {
     ...days, carriedTrialEndsAt: row?.carriedTrialEndsAt ?? null, planStartedAt: plan.startedAt ?? row?.planStartedAt ?? null,
   });
@@ -557,13 +559,23 @@ export class AutumnRepository {
 
   // OURS (2026-12-23): the owner cancelled for a full refund of the payment
   // made then. True for the one request that counts.
-  async askRefund(organizationId: string, paidFrom: Date, askedAt: Date) {
+  // OURS (2026-12-28): or ended a plan whose payment didn't go through, so nothing
+  // goes back. lastPaid: when they last did pay, or null (owesRefund).
+  async askRefund(organizationId: string, paidFrom: Date | null, askedAt: Date, lastPaid = paidFrom) {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null },
       // checked again soon, in case the renewal can't be stopped now
-      data: { refundAskedAt: askedAt, nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
+      data: { refundAskedAt: askedAt, paidFrom: lastPaid, nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
     });
     return count === 1;
+  }
+
+  // OURS (2026-12-28): that payment went through after all, just as they ended
+  // the plan, so it goes back like any other.
+  async paidAfterAll(organizationId: string, askedAt: Date) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, refundAskedAt: askedAt }, data: { paidFrom: askedAt },
+    });
   }
 
   // Said once, by the save that drops it. go-live.md says what to do.

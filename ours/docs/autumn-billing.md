@@ -101,6 +101,7 @@ the daily check or the plan screen), the business is told once:
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
 | They moved to another plan, booked a move or took one back ("The bigger plans") | yes | yes, to the owner: what was paid, what is next and when | receipt, if paid |
 | A plan paid by the year renewed | yes | yes, to the owner: the notice of the new 14 days for a full refund | receipt |
+| The owner cancelled a plan whose first payment, or one for a year, hadn't gone through ("Cancelling a payment that didn't go through") | yes | yes, to the owner: when they cancelled, that the plan has ended and that nothing will be charged | not relied on |
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 Nothing is sent about a business that is closing or closed. A note or email that
@@ -299,7 +300,8 @@ offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 - sets the plan not to renew. If Autumn can't be reached the request still
   counts: every read of the plan tries again to stop the renewal (`keep` in
   `customers.ts`), after 5 minutes at first, then at most an hour apart;
-- answers the owner by email with the time and the day the money is due back.
+- answers the owner by email with the time and the day the money is due back;
+- voids a later payment that hasn't gone through, if there is one, because the plan is over.
 
 **Nothing is refunded by itself.** The person who gets the email, that day if
 they can and always within 14 days:
@@ -383,6 +385,35 @@ is a year with VAT, which our price leaves out):
 refund every invoice paid since the first payment or the renewal.
 The 14 days after the very first payment count from the day its invoice was made. If it first failed and
 was paid later, check whether they are still in them, and refund the whole month if so.
+
+### Cancelling a payment that didn't go through
+
+When a plan's first payment, or one that starts a year, is declined, cancelling ends
+the plan at once and nothing is owed: it is the payment a full refund would cover
+(`unpaidStart` in `customers.ts`). The plan screen says so before they confirm. The
+same happens for one cancelled on Stripe's page, when the plan is next read. The app
+(`endUnpaid`):
+
+- adds a `cancelled-unpaid` entry to `ours_billing_review`, emailed like the others;
+- records when (`refundAskedAt`), so new work stops at once. `paidFrom` keeps the day
+  they last did pay, if ever, which is how the screen knows no refund is due (`owesRefund`);
+- voids the unpaid invoice, so neither Stripe nor the customer can pay it. Stripe then
+  calls the subscription active again, but the app counts the plan as over;
+- sets the plan not to renew, and emails the owner that it has ended.
+
+If the invoice can't be voided, it may have been paid at that very moment. Then it is
+treated as a full refund: a `refund-asked` entry with that invoice, and the owner is
+told the money comes back. While the plan is still unpaid, every read tries again to void it.
+
+The person who gets the email, that day if they can:
+
+1. Opens the invoice in the entry in Stripe. It should be void. If it is still open, void
+   it. If it is paid, refund it in full first, as above.
+2. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+3. Closes the `cancelled-unpaid` entry, and the `refund-asked` one if there is one.
+
+A later month that is declined is different. Cancelling then stops the renewal, and
+Stripe may still take that month, as the terms, the screen and the email say.
 
 ### Two plans on one customer
 
@@ -536,7 +567,7 @@ or "Partly refunded" with how much. Only admins can change anything:
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void` ("Cancelling a payment that didn't go through") |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
