@@ -93,14 +93,14 @@ export const FirstWeekPrompt: FC = () => {
       {data.active && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
-          className={clsx('me-auto rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
+          className={clsx('me-auto mobile:basis-full rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
         >
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
       <a
         id="first-week-help" href="/help.html" target="_blank" rel="noopener"
-        className={clsx('me-[16px] rounded-[4px] hover:text-newTextColor hover:underline', focusRing)}
+        className={clsx('me-[16px] mobile:me-0 rounded-[4px] hover:text-newTextColor hover:underline', focusRing)}
       >
         Help
         <span className="sr-only"> (opens in a new tab)</span>

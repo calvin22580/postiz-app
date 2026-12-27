@@ -6,6 +6,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { SetSelectionModal } from '@gitroom/frontend/components/launches/calendar';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { onlyChannel } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27): a new post opens with the only channel picked
 import { ModalWrapperComponent } from '@gitroom/frontend/components/new-launch/modal.wrapper.component';
 
 export const NewPost = () => {
@@ -64,6 +65,7 @@ export const NewPost = () => {
             ...p,
           }))}
           {...(set?.content ? { set: JSON.parse(set.content) } : {})}
+          {...onlyChannel(integrations, set)} // OURS (2026-12-27): the only channel is already picked
           reopenModal={createAPost}
           mutate={reloadCalendarView}
           integrations={integrations}

@@ -46,7 +46,7 @@ function savedReturn(url: URL) {
   }
 }
 
-function clearLegacyReturn() {
+export function clearLegacyReturn() {
   try {
     localStorage.removeItem('returnUrl');
   } catch {
@@ -107,6 +107,18 @@ export function useAuthReturnLink(path: '/auth' | '/auth/login') {
     setId(prepareReturn());
   }, [query]);
   return id ? path + '?resume=' + encodeURIComponent(id) : path;
+}
+
+// OURS (2026-12-27): a new account is signed in on the trial page itself, and
+// away from /auth/login upstream reads where to go next from localStorage. An
+// unfinished return (AI assistants, a connect link) comes before `path`.
+export function keepTrialReturn(path: string) {
+  try {
+    const target = savedReturn(new URL(window.location.href)) || destination(path);
+    if (target) localStorage.setItem('returnUrl', target);
+  } catch {
+    // Storage may be blocked. A new owner is then sent to the plan page.
+  }
 }
 
 export function takeLoginReturn() {

@@ -109,5 +109,16 @@ const media = `
 .truncate.absolute.bg-black\\/60 { inset-inline: 0; bottom: 0; padding: 5px 10px; border-radius: 0 0 6px 6px; font-size: 12px; text-align: start; }
 .truncate.absolute.bg-black\\/60:empty { display: none; }`;
 
+// The post editor (27/12/2026): the app's own font while writing, as on phones.
+// The general preview draws a "verified" tick beside every name, whether the
+// account has one or not, so it is left out.
+const editor = `
+html:root .ProseMirror { font-family: inherit; }
+[data-testid="icon-verified"] { display: none; }`;
+
+// Sign In, Forgot Password and the like: headings as on our own sign-up screens.
+const signIn = `
+h1.-tracking-\\[0\\.8px\\] { font-weight: 700; letter-spacing: -0.035em; }`;
+
 export const appLookCss = () =>
-  [menu, controls, calendar, card, settings, media].join('\n');
+  [menu, controls, calendar, card, settings, media, editor, signIn].join('\n');

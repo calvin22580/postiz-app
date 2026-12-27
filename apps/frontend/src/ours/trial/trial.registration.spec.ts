@@ -700,7 +700,9 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
     mock.fetch
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      // the sign-in that follows is refused, so the last screen offers it
+      .mockResolvedValueOnce({ ok: false, status: 400 });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
     await act(async () => {
       screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
@@ -713,6 +715,36 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(mock.fetch.mock.calls.map(([, init]) => init.body).join()).not.toContain('team');
     expect(within(screen.getByTestId('trial-created')).getByRole('link', { name: 'Sign in' }).getAttribute('href'))
       .toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+  });
+
+  // OURS (2026-12-27): no second sign-in with the password they have just typed
+  it('signs a new account in and leaves for the plan they chose, without the last screen', async () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem, removeItem: vi.fn() });
+    render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ login: true }) });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'Owner@Example.Invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    const [path, init] = mock.fetch.mock.calls[2];
+    expect(path).toBe('/auth/login');
+    // the account's address is kept in lower case
+    expect(JSON.parse(init.body)).toEqual({
+      email: 'owner@example.invalid', password: 'a-long-test-password', provider: 'LOCAL', providerToken: '',
+    });
+    // where the layout goes next, and nothing else is kept
+    expect(setItem.mock.calls).toEqual([['returnUrl', new URL('/plan?choose=team_year', window.location.origin).href]]);
+    // still on the form, busy, until the page has gone
+    expect(screen.queryByTestId('trial-created')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Creating your account…' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('knows only the plans on sale, and none while Autumn isn’t billing', () => {

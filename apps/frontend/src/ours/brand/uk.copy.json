@@ -6,6 +6,7 @@
     ["Your video will be labeled", "Your video will be labelled"],
     ["Your subscription will be canceled at", "Your subscription will be cancelled at"],
     ["Tag Color", "Tag Colour"],
+    ["Check the circles above", "Choose a channel above"],
     ["Enable color picker", "Enable colour picker"],
     ["Cancel the color picker", "Cancel the colour picker"],
     ["will lose access to your organization until you move", "will lose access to your organisation until you move"],
@@ -63,5 +64,11 @@
   ],
   "apps/frontend/src/components/public-api/public.component.tsx": [
     ["Your users will authorize your app via OAuth2,", "Your users will authorise your app via OAuth2,"]
+  ],
+  "apps/frontend/src/components/new-launch/manage.modal.tsx": [
+    ["'Check the circles above'", "'Choose a channel above'"]
+  ],
+  "apps/frontend/src/components/launches/general.preview.component.tsx": [
+    ["'Global Edit'", "'Your post'"]
   ]
 }

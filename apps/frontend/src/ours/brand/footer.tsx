@@ -5,7 +5,7 @@ import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { FirstWeekPrompt } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 
 export const OursFooter = () => (
-  <footer className="flex flex-wrap items-center justify-end gap-[16px] px-[8px] pt-[8px] text-[12px] text-textItemBlur">
+  <footer className="flex flex-wrap items-center justify-end mobile:justify-start gap-[16px] px-[8px] pt-[8px] text-[12px] text-textItemBlur">
     <FirstWeekPrompt />
     <a
       href={brand.sourceCodeUrl}

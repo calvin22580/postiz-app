@@ -567,7 +567,7 @@ export const FirstWeekPage: FC = () => {
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="first-week-heading">Your first week</h1>
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="first-week-heading">Your first week</h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
           Five steps from a new account to your first week of posts. Nothing goes out until you schedule it.
         </p>

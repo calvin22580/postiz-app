@@ -546,7 +546,7 @@ export const AutumnPlanScreen: FC<{
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="plan-heading">
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="plan-heading">
           Plan and usage
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">What your plan includes and how you pay for it.</p>

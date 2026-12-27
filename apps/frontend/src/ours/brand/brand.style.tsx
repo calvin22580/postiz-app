@@ -121,7 +121,9 @@ export const storyCss = (fonts: {
 }) =>
   [
     `html:root body, html:root .${fonts.fallbackClass} { font-family: ${fonts.ui}, ${fonts.fallback}, system-ui, sans-serif; }`,
-    `.k-display { font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: -0.01em; }`,
+    // headings as on kanosena.com since 27/12/2026; the heavy face is left for the name beside the logo
+    `.k-display { font-weight: 700; letter-spacing: -0.035em; }`,
+    `.k-name { font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: -0.01em; }`,
     `.k-hand { font-family: ${fonts.hand}, cursive; font-weight: 700; }`,
     `.k-sticker { display: inline-block; font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; font-size: 12px; line-height: 1.2; padding: 5px 10px; border-radius: 11px; border: 2.5px solid #121212; color: #121212; background: #fff; white-space: nowrap; }`,
     `.k-sticker-wait { transform: rotate(-3deg); }`,

@@ -6,14 +6,18 @@
 // without collecting or storing a password or creating an account first.
 // Step 2 completes sign-up via POST /auth/trial/complete ({ email, code,
 // company, password }) and only shows confirmation on HTTP 200 { created: true }
-// with a manual Sign in link (/auth/login) and no automatic sign-in.
+// with a manual Sign in link (/auth/login).
+// OURS (2026-12-27): when the trial takes a card, the owner is then signed in with
+// the password they have just chosen (the code has proved the address), straight
+// to the plan page. The confirmation with its Sign in link is what they see if
+// that one attempt doesn't work.
 import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
-import { useAuthReturnLink } from '../sign-in/auth.return';
+import { clearLegacyReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/auth.return';
 import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -44,8 +48,11 @@ type SubmitError = {
 // cannot tell us whether the server accepted it. Never retry automatically.
 async function postTrial<T>(
   send: ReturnType<typeof useFetch>,
-  path: '/auth/trial' | '/auth/trial/complete',
-  payload: TrialStartPayload | (TrialCompleteFormValues & { from?: string }),
+  path: '/auth/trial' | '/auth/trial/complete' | '/auth/login',
+  payload:
+    | TrialStartPayload
+    | (TrialCompleteFormValues & { from?: string })
+    | { email: string; password: string; provider: 'LOCAL'; providerToken: '' },
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController();
@@ -373,6 +380,20 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
     }
   }
 
+  // The layout reads the answer's headers and leaves for the plan page. The
+  // account's address is kept in lower case, whatever they typed.
+  async function signIn(email: string, newPassword: string) {
+    keepTrialReturn(planPath(plan?.id));
+    const signedIn = await postTrial(
+      fetch,
+      '/auth/login',
+      { email: email.toLowerCase(), password: newPassword, provider: 'LOCAL', providerToken: '' },
+      async (response) => response.ok
+    ).catch(() => false);
+    if (!signedIn) clearLegacyReturn();
+    return signedIn;
+  }
+
   async function handleCompleteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -405,6 +426,7 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
     setCompleteFieldErrors({});
     setSubmitError(null);
     setResendStatus(null);
+    let leaving = false;
 
     try {
       clearPrivacyStorage();
@@ -421,6 +443,11 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
 
       if (outcome.kind === 'created') {
         clearPrivacyStorage();
+        if (takesCard && (await signIn(requestedEmail, password))) {
+          leaving = true;
+          return;
+        }
+        if (!mountedRef.current) return;
         setCode('');
         setCompany('');
         setPassword('');
@@ -442,7 +469,7 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
         message: TRIAL_COMPLETE_ERROR_MESSAGES.network,
       });
     } finally {
-      if (mountedRef.current && flowIdRef.current === requestFlowId) {
+      if (!leaving && mountedRef.current && flowIdRef.current === requestFlowId) {
         submittingRef.current = false;
         setBusy(false);
       }
@@ -550,32 +577,6 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
             {resendStatus}
           </div>
         )}
-
-        <div
-          data-testid="trial-existing-owner"
-          className="flex flex-col gap-1 rounded-[12px] border border-white/15 bg-[#0E0E0E] px-4 py-3 text-sm leading-[1.5] text-white/85"
-        >
-          <p>
-            Already have a {brand.name} account with that address? You won’t
-            receive a trial code.
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <Link
-              href={signInHref}
-              onClick={clearPrivacyStorage}
-              className={clsx('font-medium', touchLinkClass)}
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/auth/forgot"
-              onClick={clearPrivacyStorage}
-              className={clsx('font-medium', touchLinkClass)}
-            >
-              Forgot password
-            </Link>
-          </div>
-        </div>
 
         <form
           method="post"
@@ -777,8 +778,7 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
               </button>
             </div>
             <p id="trial-password-hint" className="text-xs text-white/65">
-              12 to 64 characters (up to 72 bytes). A short passphrase of a few
-              words works well.
+              12 to 64 characters. A few words together work well.
             </p>
             {completeFieldErrors.password && (
               <p id="trial-password-error" className="text-xs text-red-300">
@@ -831,6 +831,32 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
               : busy ? 'Creating your free trial…' : 'Start 14-day free trial'}
           </button>
         </form>
+
+        <div
+          data-testid="trial-existing-owner"
+          className="flex flex-col gap-1 rounded-[12px] border border-white/15 bg-[#0E0E0E] px-4 py-3 text-sm leading-[1.5] text-white/85"
+        >
+          <p>
+            Already have a {brand.name} account with that address? You won’t
+            receive a trial code.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link
+              href={signInHref}
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/auth/forgot"
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Forgot password
+            </Link>
+          </div>
+        </div>
       </section>
     );
   }
