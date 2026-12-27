@@ -65,6 +65,12 @@ Times are UTC. A date without a zone is UTC. Show them in the phone's own time z
 | Waiting for approval | `GET /ours/connector` (`waiting`: drafts from an AI assistant), `GET /ours/captions` (the week of written posts) |
 | Plan | `GET /ours/plan` |
 
+A failed post's reason: show `error` as the calendar and the list give it, which is written for owners, and "It didn't say why" when it is `null`. Never show the `error` of `GET /posts/group/:group`: that is the platform's raw answer.
+
+A post that repeats is in the calendar once for each date, with the same `i` each time, so an id alone doesn't make a row unique. Its first date is `ad`.
+
+Failed posts have no list of their own: they are the `ERROR` ones in the calendar's last 30 days.
+
 Uploads: PNG, JPEG, GIF, WebP and MP4 only. The phone turns HEIC into JPEG and MOV into H.264 MP4 before it uploads, and removes where a photo was taken.
 
 ### Saving a post, once
