@@ -8,6 +8,15 @@ import UniformTypeIdentifiers
 struct MediaTests {
     private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
+    /// A small photo in the temporary folder.
+    static func photo() throws -> URL {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
+        let file = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(file, try MediaTests().picture(60, 40), nil)
+        #expect(CGImageDestinationFinalize(file))
+        return url
+    }
+
     private func picture(_ width: Int, _ height: Int) throws -> CGImage {
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(CGColor(red: 0.8, green: 0.4, blue: 0.1, alpha: 1))

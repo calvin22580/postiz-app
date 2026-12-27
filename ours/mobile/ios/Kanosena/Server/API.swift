@@ -19,8 +19,9 @@ struct API: Sendable {
     var token: String?
     var business: String?
     var carrier: any Carrier = WebCarrier.shared
-    /// Told when the server says we're signed out or the business is gone.
-    var onProblem: @Sendable (Problem) -> Void = { _ in }
+    /// Told when the server says we're signed out or the business is gone, and
+    /// for which session that was.
+    var onProblem: @Sendable (Problem, API) -> Void = { _, _ in }
 
     func get<Value: Decodable & Sendable>(_ path: String, _ query: [String: String] = [:], as type: Value.Type = Value.self) async throws -> Value {
         try Self.read(await data(path, query))
@@ -61,7 +62,7 @@ struct API: Sendable {
     @discardableResult
     func checked(_ answer: Answer) throws -> Answer {
         if let problem = Self.problem(answer) {
-            if problem == .signedOut || problem == .businessGone { onProblem(problem) }
+            if problem == .signedOut || problem == .businessGone { onProblem(problem, self) }
             throw problem
         }
         return answer

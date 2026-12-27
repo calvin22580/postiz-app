@@ -39,6 +39,8 @@ struct DraftMedia: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     /// The file on this phone, in the drafts folder, until it is uploaded.
     var file: String?
+    /// What the phone handed over, there too, until `file` is made of it.
+    var source: String?
     var isVideo = false
     /// What the server made of it, sent back with the post.
     var uploaded: PostMedia?
@@ -48,6 +50,25 @@ struct DraftMedia: Codable, Equatable, Identifiable, Sendable {
         guard var item = uploaded else { return nil }
         if item.alt != alt { item.alt = alt }
         return .object(item.fields)
+    }
+}
+
+extension Draft {
+    /// Trying this save again now could send the post out at once: its time
+    /// has passed since it was pressed.
+    func isTooLate(now: Date = .now) -> Bool {
+        guard let kind = unsure?.kind, kind == .schedule || kind == .update, let date else { return false }
+        return date <= now
+    }
+
+    /// The list a save would be in, if it worked after all.
+    func whereToLook(now: Date = .now) -> QueueList {
+        switch unsure?.kind {
+        case .draft: .drafts
+        case .now: .sent
+        case .update where original?.state == .draft: .drafts
+        default: isTooLate(now: now) ? .sent : .scheduled
+        }
     }
 }
 

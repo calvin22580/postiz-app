@@ -11,6 +11,10 @@ enum Problem: Error, Equatable, Sendable {
     case unavailable
     /// A photo or video this phone can't open.
     case unreadable
+    /// This phone couldn't write it down.
+    case full
+    /// Someone changed the post since it was opened.
+    case changed
 
     var words: String {
         switch self {
@@ -20,6 +24,8 @@ enum Problem: Error, Equatable, Sendable {
         case .refused(let reason, _): reason
         case .tooMany: String(localized: "Too many tries. Wait a few minutes, then try again.")
         case .unreadable: String(localized: "This file couldn’t be opened. Try another one.")
+        case .full: String(localized: "This phone couldn’t store it. Free up some space, then try again.")
+        case .changed: String(localized: "This post was changed since you opened it. Read it again first.")
         case .unavailable: String(localized: "Kanosena isn’t answering properly right now. Try again in a moment.")
         }
     }
@@ -27,6 +33,7 @@ enum Problem: Error, Equatable, Sendable {
     init(_ error: any Error) {
         if let problem = error as? Problem { self = problem }
         else if error is URLError { self = .offline }
+        else if error is CocoaError || error is POSIXError { self = .full }
         else { self = .unavailable }
     }
 }

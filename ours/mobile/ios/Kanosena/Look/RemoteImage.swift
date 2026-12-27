@@ -41,6 +41,13 @@ final class Pictures {
         return image
     }
 
+    /// Whether the owner can see it: loaded, or a video that will play.
+    func canShow(_ item: PostMedia) async -> Bool {
+        guard let url = AppModel.address(of: item.path) else { return false }
+        if item.isVideo { return (try? await AVURLAsset(url: url).load(.isPlayable)) == true }
+        return (try? await load(url, size: MediaView.pixels)) != nil
+    }
+
     private nonisolated static func small(_ data: Data, _ size: CGFloat) async -> UIImage? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
@@ -53,20 +60,26 @@ struct RemoteImage<Missing: View>: View {
     var size: CGFloat = 1200
     var mode: ContentMode = .fill
     @ViewBuilder let missing: (_ failed: Bool) -> Missing
-    @State private var image: UIImage?
-    @State private var failed = false
+    /// Never a picture from the address before.
+    @State private var got: (url: URL, image: UIImage?)?
 
     var body: some View {
         Group {
-            if let image = image ?? url.flatMap({ Pictures.shared.ready($0, size: size) }) {
+            if let image = found {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: mode)
-            } else { missing(failed || url == nil) }
+            } else { missing(url == nil || got?.url == url) }
         }
         .task(id: url) {
             guard let url else { return }
-            failed = false
-            do { image = try await Pictures.shared.load(url, size: size) } catch { failed = !Task.isCancelled }
+            let image = try? await Pictures.shared.load(url, size: size)
+            if !Task.isCancelled { got = (url, image) }
         }
+    }
+
+    private var found: UIImage? {
+        guard let url else { return nil }
+        if let got, got.url == url, let image = got.image { return image }
+        return Pictures.shared.ready(url, size: size)
     }
 }
 

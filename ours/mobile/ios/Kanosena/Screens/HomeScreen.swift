@@ -97,11 +97,11 @@ struct HomeScreen: View {
 
     /// What is still only on this phone.
     @ViewBuilder private var kept: some View {
-        let drafts = DraftStore.shared.all(business: model.business?.id ?? "")
+        let drafts = model.drafts.all(business: model.business?.id ?? "")
         if model.writing == nil, !drafts.isEmpty {
             VStack(spacing: Look.gap) {
                 ForEach(drafts) { draft in
-                    Button { model.writing = draft } label: {
+                    Button { model.open(draft) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(draft.unsure == nil ? "Finish your post" : "We couldn’t confirm this saved").font(.ui(.callout, .semibold))
                             Text(draft.text.isBlank ? String(localized: "No words yet") : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)

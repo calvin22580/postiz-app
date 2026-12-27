@@ -4,14 +4,12 @@ import SwiftUI
 struct WriteScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var composer: Composer
+    let composer: Composer
     @State private var asksNow = false
     @State private var asksAway = false
     @State private var asksOver = false
     @State private var isTyping = false
     @FocusState private var isWriting: Bool
-
-    init(_ draft: Draft, model: AppModel) { _composer = State(initialValue: Composer(draft, model: model)) }
 
     var body: some View {
         NavigationStack {
@@ -41,16 +39,16 @@ struct WriteScreen: View {
         }
         .task { await composer.open() }
         .task(id: Words(composer.draft)) { await composer.checkLength() }
-        .onChange(of: composer.done) { _, done in if let done { leave(done) } }
+        .onChange(of: composer.done) { _, done in if done != nil { dismiss() } }
         .interactiveDismissDisabled(composer.step != .writing)
         .confirmationDialog("Post now?", isPresented: $asksNow, titleVisibility: .visible) {
-            Button("Post now") { Task { await composer.save(.now) } }
+            Button("Post now") { Task { if composer.draft.unsure == nil { await composer.save(.now) } else { await composer.tryAgain() } } }
         } message: { Text("It goes out straight away on \(names).") }
         .confirmationDialog("Throw this away?", isPresented: $asksAway, titleVisibility: .visible) {
             Button(composer.isEditing ? "Throw away my changes" : "Throw away", role: .destructive) { composer.throwAway() }
         } message: { Text(composer.isEditing ? "The post itself stays as it was." : "What you wrote will be gone from this phone.") }
         .confirmationDialog("Save it again?", isPresented: $asksOver, titleVisibility: .visible) {
-            Button("It isn’t there, save it again") { composer.startOver() }
+            Button(composer.draft.isTooLate() ? "It isn’t there, choose a new time" : "It isn’t there, save it again") { composer.startOver() }
         } message: { Text("Look in your queue first. If the post is already there, saving again would post it twice.") }
     }
 
@@ -61,11 +59,6 @@ struct WriteScreen: View {
 
     private var names: String {
         composer.draft.channels.compactMap { model.channel($0).map { model.kindName($0.kind) } }.formatted(.list(type: .and).locale(When.locale))
-    }
-
-    private func leave(_ done: Composer.Done) {
-        model.tell(done)
-        dismiss()
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -100,7 +93,8 @@ struct WriteScreen: View {
 
     @ViewBuilder private var differentWords: some View {
         let chosen = composer.draft.channels.compactMap(model.channel)
-        if chosen.count > 1 {
+        Group {
+            // always shown when there are any: they are what goes out
             ForEach(chosen.filter { composer.draft.textFor[$0.id] != nil }) { channel in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -118,7 +112,7 @@ struct WriteScreen: View {
                 .card()
             }
             let same = chosen.filter { composer.draft.textFor[$0.id] == nil }
-            if !same.isEmpty {
+            if chosen.count > 1, !same.isEmpty {
                 Menu {
                     ForEach(same) { channel in
                         Button("Change it just for \(model.kindName(channel.kind))") { composer.change { $0.textFor[channel.id] = $0.text } }
@@ -138,8 +132,17 @@ struct WriteScreen: View {
                     .font(.ui(.subheadline, .medium)).foregroundStyle(.problem)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if composer.draft.unsure != nil {
-                Button("Try again") { Task { await composer.tryAgain() } }.buttonStyle(.main(busy: composer.step == .saving)).disabled(composer.step != .writing)
+            if composer.isFull {
+                Label("This phone is full, so your post isn’t being kept. Free up some space.", systemImage: "exclamationmark.circle")
+                    .font(.ui(.subheadline, .medium)).foregroundStyle(.problem)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if composer.draft.unsure != nil, composer.draft.isTooLate() {
+                Button("Look in the queue") { look() }.buttonStyle(.main).disabled(composer.step != .writing)
+            } else if composer.draft.unsure != nil {
+                Button("Try again") {
+                    if composer.draft.unsure?.kind == .now { asksNow = true } else { Task { await composer.tryAgain() } }
+                }.buttonStyle(.main(busy: composer.step == .saving)).disabled(composer.step != .writing)
             } else if composer.draft.asItIs {
                 Button("Go back to the post") { composer.throwAway() }.buttonStyle(.main)
             } else if !composer.isStale {
@@ -178,16 +181,24 @@ struct WriteScreen: View {
         if kind == .now, composer.missing(.now).isEmpty { asksNow = true } else { Task { await composer.save(kind) } }
     }
 
+    /// Where the post is, if it was saved after all.
+    private func look() {
+        model.queueList = composer.draft.whereToLook()
+        model.tab = .queue
+        dismiss()
+    }
+
     private var unsure: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isLate = composer.draft.isTooLate()
+        return VStack(alignment: .leading, spacing: 10) {
             Text("We couldn’t confirm it saved").font(.ui(.headline, .semibold))
-            Text("It may have worked. Trying again is safe: it can’t be posted twice.").font(.ui(.callout))
-            Button("Look in the queue") {
-                model.queueList = .scheduled
-                model.tab = .queue
-                dismiss()
-            }.buttonStyle(.words)
-            if composer.tries > 0 { Button("It isn’t there, save it again") { asksOver = true }.buttonStyle(.words) }
+            Text(isLate ? "Its time has passed, so trying again could post it straight away. Look for it in the queue first." : "It may have worked. Trying again is safe: it can’t be posted twice.").font(.ui(.callout))
+            if isLate {
+                Button("It isn’t there, choose a new time") { asksOver = true }.buttonStyle(.words)
+            } else {
+                Button("Look in the queue") { look() }.buttonStyle(.words)
+                if composer.tries > 0 { Button("It isn’t there, save it again") { asksOver = true }.buttonStyle(.words) }
+            }
         }
         .card(fill: .violetSoft)
         .disabled(composer.step != .writing)
@@ -233,7 +244,7 @@ private struct ChannelRow: View {
                     } else {
                         ForEach(composer.channels) { channel in
                             let isOn = composer.draft.channels.contains(channel.id)
-                            Button { if composer.canWrite(channel) { composer.toggle(channel) } else { about = channel } } label: { chip(channel, isOn: isOn) }
+                            Button { if composer.canWrite(channel) || isOn { composer.toggle(channel) } else { about = channel } } label: { chip(channel, isOn: isOn) }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(isOn ? .isSelected : [])
                         }

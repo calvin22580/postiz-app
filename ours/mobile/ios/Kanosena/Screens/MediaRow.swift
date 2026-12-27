@@ -39,7 +39,7 @@ struct MediaRow: View {
             picks = []
         }
         .fullScreenCover(isPresented: $camera) {
-            CameraView { file in composer.add(isVideo: MediaFile.isVideo(file)) { file } }.ignoresSafeArea()
+            CameraView { composer.add(isVideo: $0, $1) }.ignoresSafeArea()
         }
         .sheet(isPresented: $library) { LibrarySheet { composer.add($0) } }
         .sheet(item: Binding { opened.map(Opened.init) } set: { opened = $0?.id }) { MediaSheet(composer: composer, id: $0.id) }
@@ -120,7 +120,7 @@ private struct MediaSheet: View {
                         if case .failed(let why) = composer.uploads[id] {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(why).font(.ui(.callout)).foregroundStyle(.problem)
-                                if item.file != nil { Button("Try again") { composer.startUpload(id) }.buttonStyle(.quiet) }
+                                Button("Try again") { composer.startUpload(id) }.buttonStyle(.quiet)
                             }
                             .card(fill: .problemSoft)
                         }
@@ -229,7 +229,7 @@ private struct LibrarySheet: View {
 
 private struct CameraView: UIViewControllerRepresentable {
     @Environment(\.dismiss) private var dismiss
-    let done: (URL) -> Void
+    let done: (_ isVideo: Bool, _ load: @escaping Composer.Load) -> Void
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let camera = UIImagePickerController()
@@ -248,11 +248,15 @@ private struct CameraView: UIViewControllerRepresentable {
         func imagePickerController(_ camera: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
             if let movie = info[.mediaURL] as? URL {
+                // the camera removes its own once it has closed
                 let copy = file.appendingPathExtension(movie.pathExtension)
-                if (try? FileManager.default.copyItem(at: movie, to: copy)) != nil { view.done(copy) }
+                let moved = Result { try FileManager.default.moveItem(at: movie, to: copy) }
+                view.done(true) { try moved.get(); return copy }
             } else if let photo = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.95) {
                 let copy = file.appendingPathExtension("jpg")
-                if (try? photo.write(to: copy)) != nil { view.done(copy) }
+                view.done(false) { try photo.write(to: copy); return copy }
+            } else {
+                view.done(false) { nil }
             }
             view.dismiss()
         }

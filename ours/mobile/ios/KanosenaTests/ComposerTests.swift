@@ -1,0 +1,223 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Kanosena
+
+/// One draft, one editor, and what happens to it when the rest of the app moves on.
+@MainActor @Suite(.serialized)
+struct ComposerTests {
+    private let mine = Business(id: "b", name: "Mine"), other = Business(id: "other", name: "Other")
+    private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    private func model(_ server: PretendServer) async -> (AppModel, DraftStore) {
+        let store = DraftStore(root: folder)
+        let model = AppModel(carrier: server, drafts: store)
+        await model.switch(to: mine)
+        return (model, store)
+    }
+    private func draft(_ text: String = "Hello") -> Draft {
+        var draft = Draft(business: "b")
+        draft.text = text
+        return draft
+    }
+    private func unsure(_ kind: SaveKind, _ date: Date) -> Draft {
+        var draft = draft()
+        draft.channels = ["a"]
+        draft.date = date
+        draft.unsure = Attempt(kind: kind, channels: ["a"], body: .object([:]))
+        return draft
+    }
+    private func until(_ what: () -> Bool) async throws {
+        for _ in 0..<200 where !what() { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(what())
+    }
+
+    @Test func aDraftHasOneEditorHoweverOftenItIsOpened() async throws {
+        let (model, _) = await model(PretendServer(200, "[]"))
+        let draft = draft()
+        model.open(draft)
+        let first = try #require(model.writing)
+        first.change { $0.text = "Newer words" }
+        model.writing = nil
+        // the list still has what it read before
+        model.open(draft)
+        #expect(model.writing === first && model.writing?.draft.text == "Newer words")
+    }
+
+    @Test func aFinishedEditorNeverWritesAgain() async throws {
+        let (model, store) = await model(PretendServer(200, "[]"))
+        let composer = try #require(model.composer(for: draft()))
+        composer.change { $0.text = "Something" }
+        #expect(store.all(business: "b").count == 1)
+        composer.throwAway()
+        composer.change { $0.text = "Back again" }
+        composer.add(isVideo: false) { nil }
+        await composer.save(.schedule)
+        #expect(store.all(business: "b").isEmpty && composer.draft.text == "Something")
+        #expect(model.composer(for: draft()) !== composer)
+    }
+
+    @Test func anUploadThatEndsLateKeepsTheNewerWords() async throws {
+        let gate = Mutex(false)
+        let server = PretendServer { request in
+            guard request.url?.path().hasSuffix("upload-simple") == true else { return Answer(status: 200, data: Data("[]".utf8), headers: [:]) }
+            while !gate.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+            return Answer(status: 201, data: Data(#"{"id":"1","path":"https://example.test/a.jpg"}"#.utf8), headers: [:])
+        }
+        let (model, store) = await model(server)
+        let composer = try #require(model.composer(for: draft()))
+        let photo = try MediaTests.photo()
+        composer.add(isVideo: false) { photo }
+        try await until { composer.draft.media.first?.file != nil }
+        composer.change { $0.text = "Typed meanwhile" }
+        gate.withLock { $0 = true }
+        try await until { composer.draft.media.first?.uploaded != nil }
+        #expect(composer.uploads.isEmpty && store.all(business: "b").first == composer.draft)
+        #expect(composer.draft.text == "Typed meanwhile")
+    }
+
+    @Test func anotherBusinessTakesNothingFromThisOne() async throws {
+        let server = PretendServer(200, "[]")
+        let (model, store) = await model(server)
+        let draft = draft()
+        try store.keep(draft)
+        model.open(draft)
+        model.sheet = .account
+        let composer = try #require(model.writing)
+        await model.switch(to: other)
+        #expect(model.writing == nil && model.sheet == nil)
+        #expect(store.all(business: "b") == [draft] && store.all(business: "other").isEmpty)
+        #expect(model.composer(for: self.draft()) == nil)
+        // and it is the same one when they come back
+        await model.switch(to: mine)
+        model.open(draft)
+        #expect(model.writing === composer)
+    }
+
+    @Test func aFileThePhoneCannotReadStaysToTryAgain() async throws {
+        let (model, store) = await model(PretendServer(200, "[]"))
+        let composer = try #require(model.composer(for: draft()))
+        let taken = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+        try Data("not a film".utf8).write(to: taken)
+        composer.add(isVideo: true) { taken }
+        try await until { if case .failed = composer.uploads.values.first { true } else { false } }
+        let source = try #require(composer.draft.media.first?.source)
+        #expect(!FileManager.default.fileExists(atPath: taken.path()))
+        #expect(FileManager.default.fileExists(atPath: store.file(source, of: composer.id).path()))
+        #expect(store.all(business: "b").first?.media.first?.source == source)
+        composer.remove(composer.draft.media[0].id)
+        #expect(store.all(business: "b").first?.media.isEmpty == true)
+        #expect(!FileManager.default.fileExists(atPath: store.file(source, of: composer.id).path()))
+    }
+
+    @Test func saysWhenAPhotoWasLostWithTheApp() async throws {
+        let (model, _) = await model(PretendServer(200, "[]"))
+        var draft = draft()
+        draft.media = [DraftMedia(), DraftMedia(uploaded: PostMedia(id: "1", path: "a.jpg"))]
+        let composer = try #require(model.composer(for: draft))
+        await composer.open()
+        #expect(composer.draft.media.count == 1 && composer.problems.count == 1)
+    }
+
+    // MARK: A save that may have worked
+
+    @Test func isNotSentAgainOnceItsTimeHasPassed() async throws {
+        let now = Date.now
+        #expect(unsure(.schedule, now).isTooLate(now: now) && unsure(.update, now).isTooLate(now: now))
+        #expect(!unsure(.schedule, now.addingTimeInterval(1)).isTooLate(now: now))
+        #expect(!unsure(.draft, now).isTooLate(now: now) && !unsure(.now, now).isTooLate(now: now))
+
+        let server = PretendServer(200, "[]")
+        let (model, _) = await model(server)
+        let composer = try #require(model.composer(for: unsure(.schedule, now.addingTimeInterval(-60))))
+        await composer.tryAgain()
+        #expect(!server.asked.withLock { $0.contains { $0.httpMethod == "POST" } })
+        composer.startOver()
+        #expect(composer.draft.unsure == nil && composer.draft.timing == .picked && composer.draft.date! > .now)
+    }
+
+    @Test func isLookedForInTheRightList() {
+        let later = Date.now.addingTimeInterval(3600)
+        #expect(unsure(.schedule, later).whereToLook() == .scheduled)
+        #expect(unsure(.schedule, .now).whereToLook() == .sent)
+        #expect(unsure(.now, later).whereToLook() == .sent)
+        #expect(unsure(.draft, later).whereToLook() == .drafts)
+    }
+
+    @Test func leavesNothingBehindWhenItWorked() async throws {
+        let server = PretendServer(409, #"{"calendarAlreadySaved":true}"#)
+        let (model, store) = await model(server)
+        let draft = unsure(.schedule, .now.addingTimeInterval(3600))
+        try store.keep(draft)
+        let composer = try #require(model.composer(for: draft))
+        await composer.tryAgain()
+        #expect(composer.done == .saved(.schedule, draft.date) && store.all(business: "b").isEmpty)
+        #expect(model.toast != nil)
+    }
+
+    @Test func pressedAgainOnASlowLineItIsStillOnePost() async throws {
+        let gate = Mutex(false)
+        let server = PretendServer { request in
+            guard request.httpMethod == "POST", request.url?.path().hasSuffix("/posts") == true else { return Answer(status: 200, data: Data("[]".utf8), headers: [:]) }
+            while !gate.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+            return Answer(status: 201, data: Data(#"[{"postId":"1","integration":"a"}]"#.utf8), headers: [:])
+        }
+        func saves() -> Int { server.asked.withLock { $0.count { $0.httpMethod == "POST" && $0.url?.path().hasSuffix("/posts") == true } } }
+        let (model, store) = await model(server)
+        var new = draft()
+        new.channels = ["a"]
+        // one written on the website, so that no list of channels is needed here
+        new.original = Original(group: "g", kind: "x", state: .scheduled, version: "v", check: nil, settings: [:], parts: [.init(id: "1", content: "", delay: 0, image: [])], date: .now, repeatsEveryDays: nil, tags: [])
+        new.timing = .picked
+        new.date = .now.addingTimeInterval(3600)
+        let draft = new
+        try store.keep(draft)
+        model.open(draft)
+        let first = try #require(model.writing)
+        let saving = Task { await first.save(.schedule) }
+        try await until { saves() == 1 }
+        // a notification takes them away, and "Finish your post" brings them back
+        model.writing = nil
+        model.open(try #require(store.all(business: "b").first))
+        #expect(model.writing === first)
+        await model.writing?.save(.schedule)
+        await model.writing?.tryAgain()
+        gate.withLock { $0 = true }
+        await saving.value
+        #expect(saves() == 1 && first.done == .saved(.schedule, draft.date) && store.all(business: "b").isEmpty)
+    }
+
+    // MARK: Words for one channel
+
+    @Test func wordsForOneChannelStayWhenItIsSwitchedOff() async throws {
+        let (model, _) = await model(PretendServer(200, "[]"))
+        let channel = try #require(try read("channels", as: ChannelList.self).integrations.first)
+        let composer = try #require(model.composer(for: draft()))
+        composer.toggle(channel)
+        composer.change { $0.textFor[channel.id] = "Just here" }
+        composer.toggle(channel)
+        composer.toggle(channel)
+        #expect(composer.draft.words(for: channel.id) == "Just here")
+    }
+
+    // MARK: Leaving
+
+    @Test func signingOutStopsNotificationsWithTheSessionThatEnds() async throws {
+        let server = PretendServer { request in
+            let isLogin = request.url?.path().hasSuffix("auth/login") == true
+            return Answer(status: 200, data: Data("{}".utf8), headers: isLogin ? ["set-cookie": "auth=mine; Path=/"] : [:])
+        }
+        let model = AppModel(carrier: server, drafts: DraftStore(root: folder))
+        try await model.signIn(email: "a", password: "b")
+        await model.switch(to: mine)
+        let composer = try #require(model.composer(for: draft()))
+        await Notifier.shared.registered(Data([1, 171]))
+        model.signOut()
+        #expect(model.api.token == nil && composer.isOver)
+        func stops() -> [URLRequest] { server.asked.withLock { $0.filter { $0.url?.path().hasSuffix("notifications/stop") == true } } }
+        try await until { !stops().isEmpty }
+        let stop = try #require(stops().first)
+        #expect(stop.value(forHTTPHeaderField: "auth") == "mine")
+        #expect(stop.httpBody == Data(#"{"token":"01ab"}"#.utf8))
+    }
+}

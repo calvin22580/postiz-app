@@ -32,6 +32,7 @@ final class Notifier {
     /// The last thing to go wrong when a choice was changed.
     private(set) var problem: Problem?
     private var token: String?
+    @ObservationIgnored private var trying: Task<Void, Never>?
     weak var model: AppModel?
     /// Tapped before the app had finished opening.
     var waiting: Tap?
@@ -46,7 +47,7 @@ final class Notifier {
     func opened() async {
         permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         await finishLeaving()
-        if allowed { UIApplication.shared.registerForRemoteNotifications() }
+        if allowed, model?.api.token != nil { UIApplication.shared.registerForRemoteNotifications() }
     }
 
     var allowed: Bool { [.authorized, .provisional, .ephemeral].contains(permission) }
@@ -89,7 +90,9 @@ final class Notifier {
     @discardableResult
     func tell() async -> Bool {
         problem = nil
-        guard let token, let api = model?.api, api.token != nil, allowed else { return true }
+        guard let api = model?.api, api.token != nil, allowed else { return true }
+        // someone left on this phone before: the answer to this tells the server
+        guard let token else { UIApplication.shared.registerForRemoteNotifications(); return true }
         #if DEBUG
         let development = true
         #else
@@ -106,24 +109,42 @@ final class Notifier {
         }
     }
 
-    /// Before signing out. Kept and tried again when it can't be said now, so
-    /// that this phone never goes on hearing about someone who left.
-    func leave() async {
-        guard let token, let session = model?.api.token, let data = try? JSONEncoder().encode(Leaving(session: session, token: token)) else { return }
+    /// On signing out, with the session that is about to be forgotten. Kept and
+    /// tried again when it can't be said now, so that this phone never goes on
+    /// hearing about someone who left.
+    func leave(_ api: API) {
+        guard let token, let session = api.token, let data = try? JSONEncoder().encode(Leaving(session: session, token: token)) else { return }
         _ = Keychain.leaving.save(String(decoding: data, as: UTF8.self))
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-        await finishLeaving()
+        trying?.cancel()
+        trying = Task {
+            for wait in [0, 15, 60, 300, 900] {
+                try? await Task.sleep(for: .seconds(wait))
+                if Task.isCancelled { return }
+                if await finishLeaving(api.carrier) { return }
+            }
+        }
     }
 
-    private func finishLeaving() async {
-        guard let kept = Keychain.leaving.load(), let leaving = try? JSONDecoder().decode(Leaving.self, from: Data(kept.utf8)) else { return }
+    /// Nothing more on this phone for whoever was signed in. Works offline too.
+    func clear() {
+        token = nil
+        UIApplication.shared.unregisterForRemoteNotifications()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
+    @discardableResult
+    private func finishLeaving(_ carrier: any Carrier = WebCarrier.shared) async -> Bool {
+        guard let kept = Keychain.leaving.load(), let leaving = try? JSONDecoder().decode(Leaving.self, from: Data(kept.utf8)) else { return true }
         let api = API(server: AppModel.server, token: leaving.session)
         var request = api.request("POST", "ours/phone/notifications/stop")
         request.httpBody = try? JSONEncoder().encode(Token(token: leaving.token))
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.timeoutInterval = 5
         // a session that has ended can't stop anything any more, and the server stops by itself then
-        if let answer = try? await api.carrier.carry(request), (200..<300).contains(answer.status) || answer.status == 401 { Keychain.leaving.remove() }
+        guard let answer = try? await carrier.carry(request), (200..<300).contains(answer.status) || answer.status == 401 else { return false }
+        // unless someone else has left since
+        if Keychain.leaving.load() == kept { Keychain.leaving.remove() }
+        return true
     }
 
     // MARK: Tapping one

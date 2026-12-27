@@ -79,5 +79,12 @@ extension API {
         try await send("PUT", "posts/\(id)/date", Move(date: ServerDate.wire(date), calendarCard: .init(group: group, publishDate: storedDate, state: storedState)))
     }
 
-    func delete(group: String) async throws { try await send("DELETE", "posts/\(group)") }
+    private struct Deleted: Decodable { let error: Bool? }
+
+    /// The server says "yes" with an error inside when there is no such group
+    /// any more: the post was saved again since, and is still there.
+    func delete(group: String) async throws {
+        let answer = try await send("DELETE", "posts/\(group)")
+        if (try? JSONDecoder().decode(Deleted.self, from: answer.data))?.error == true { throw Problem.changed }
+    }
 }

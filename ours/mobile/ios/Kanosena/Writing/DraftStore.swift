@@ -6,19 +6,43 @@ import Foundation
 struct DraftStore: Sendable {
     static let shared = DraftStore(root: URL.applicationSupportDirectory.appending(path: "drafts"))
     let root: URL
+    /// Everything in turn, so a late change never lands after the draft was removed.
+    private let line = DispatchQueue(label: "com.kanosena.drafts")
+
+    init(root: URL) { self.root = root }
 
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString) }
     func file(_ name: String, of id: UUID) -> URL { folder(id).appending(path: name) }
 
-    func keep(_ draft: Draft) throws {
+    func keep(_ draft: Draft) throws { try line.sync { try write(draft) } }
+
+    /// The same without waiting for the disk, for every letter that is typed.
+    func keepSoon(_ draft: Draft, _ done: @escaping @Sendable (_ worked: Bool) -> Void) {
+        line.async { done((try? write(draft)) != nil) }
+    }
+
+    private func write(_ draft: Draft) throws {
         try FileManager.default.createDirectory(at: folder(draft.id), withIntermediateDirectories: true)
         try JSONEncoder().encode(draft).write(to: file("draft.json", of: draft.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    func remove(_ id: UUID) { try? FileManager.default.removeItem(at: folder(id)) }
+    /// Moves a file from elsewhere on the phone into the draft's folder.
+    func take(_ source: URL, as name: String, for id: UUID) throws {
+        try line.sync {
+            try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: source, to: file(name, of: id))
+        }
+    }
+
+    /// Removes one file, after the draft that no longer names it was kept.
+    func drop(_ name: String, of id: UUID) { line.async { try? FileManager.default.removeItem(at: file(name, of: id)) } }
+
+    func remove(_ id: UUID) { line.sync { try? FileManager.default.removeItem(at: folder(id)) } }
 
     /// Newest first.
-    func all(business: String) -> [Draft] {
+    func all(business: String) -> [Draft] { line.sync { read(business) } }
+
+    private func read(_ business: String) -> [Draft] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder -> (Draft, Date)? in
             let file = folder.appending(path: "draft.json")

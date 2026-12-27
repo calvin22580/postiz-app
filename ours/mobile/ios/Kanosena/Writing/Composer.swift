@@ -14,7 +14,8 @@ struct Check: Decodable, Sendable {
 
 /// One post being written: the draft, its uploads and its way to the server.
 @MainActor @Observable
-final class Composer {
+final class Composer: Identifiable {
+    typealias Load = @Sendable () async throws -> URL?
     enum Upload: Equatable { case preparing(Double), sending(Double), failed(String) }
     enum Step: Equatable { case writing, checking, saving }
     enum Done: Equatable { case saved(SaveKind, Date?), leave }
@@ -30,17 +31,32 @@ final class Composer {
     private(set) var tries = 0
     private(set) var checks: [Check] = []
     private(set) var done: Done?
+    /// The phone has no room for what is being written.
+    private(set) var isFull = false
 
+    nonisolated let id: UUID
     private let model: AppModel
     private let api: API
     private let store: DraftStore
+    @ObservationIgnored private var hasOpened = false
+    /// Its session ended while something was still under way.
+    @ObservationIgnored private var isRetired = false
+    @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
+    /// Where to get a photo or video from once more, while the app is open.
+    @ObservationIgnored private var loads: [UUID: Load] = [:]
 
-    init(_ draft: Draft, model: AppModel, store: DraftStore = .shared) {
+    /// Only made by `AppModel.composer(for:)`, so that a draft has one.
+    init(_ draft: Draft, model: AppModel, api: API, store: DraftStore) {
+        id = draft.id
         self.draft = draft
         self.model = model
+        self.api = api
         self.store = store
-        api = model.api
     }
+
+    /// Saved, thrown away or left behind: it never writes anything again.
+    var isOver: Bool { done != nil || isRetired }
+    private var isHere: Bool { !isOver && draft.business == api.business }
 
     var channels: [Channel] { model.channels.value ?? [] }
     var isLocked: Bool { draft.unsure != nil || draft.asItIs || step != .writing }
@@ -48,12 +64,37 @@ final class Composer {
 
     /// Every change goes through here, so that it is on the phone at once.
     func change(_ change: (inout Draft) -> Void) {
-        guard draft.unsure == nil, !draft.asItIs else { return }
+        guard !isOver, draft.unsure == nil, !draft.asItIs else { return }
         let before = draft
         change(&draft)
         guard draft != before else { return }
         problems = []
-        if draft.isEmpty { store.remove(draft.id) } else { try? store.keep(draft) }
+        if draft.isEmpty { store.remove(draft.id); isFull = false } else {
+            store.keepSoon(draft) { worked in Task { @MainActor in if self.isFull == worked { self.isFull = !worked } } }
+        }
+    }
+
+    /// Another day, pressed in the calendar.
+    func plan(for date: Date) { change { $0.timing = .picked; $0.date = date } }
+
+    /// Whoever was signed in has left. The draft stays on the phone.
+    func retire() {
+        isRetired = true
+        stop()
+    }
+
+    private func stop() {
+        work.values.forEach { $0.cancel() }
+        work = [:]
+        loads = [:]
+    }
+
+    private func finish(_ how: Done) {
+        done = how
+        stop()
+        store.remove(draft.id)
+        model.finished(self)
+        model.tell(how)
     }
 
     func binding<Value>(_ path: WritableKeyPath<Draft, Value>) -> Binding<Value> {
@@ -63,9 +104,12 @@ final class Composer {
     // MARK: Opening
 
     func open() async {
-        // a photo the phone never finished handing over, before the app was closed
-        change { $0.media.removeAll { $0.file == nil && $0.uploaded == nil } }
-        for item in draft.media where item.uploaded == nil { startUpload(item.id) }
+        guard isHere, !hasOpened else { return }
+        hasOpened = true
+        // the phone never finished handing these over before the app was closed
+        let gone = draft.media.filter { $0.file == nil && $0.source == nil && $0.uploaded == nil && uploads[$0.id] == nil }.map(\.id)
+        change { $0.media.removeAll { gone.contains($0.id) } }
+        for item in draft.media where item.uploaded == nil && uploads[item.id] == nil { startUpload(item.id) }
         if draft.channels.isEmpty, draft.original == nil {
             let last = UserDefaults.standard.stringArray(forKey: lastKey) ?? []
             let usable = channels.filter(canWrite)
@@ -73,6 +117,7 @@ final class Composer {
             change { $0.channels = chosen.map(\.id) }
         }
         if draft.timing == .nextFree { await findFreeTime() }
+        if !gone.isEmpty { problems = [String(localized: "A photo or video wasn’t ready before the app closed. Add it again.")] }
     }
 
     private var lastKey: String { "channels.\(draft.business)" }
@@ -83,8 +128,8 @@ final class Composer {
     func toggle(_ channel: Channel) {
         change { draft in
             if let place = draft.channels.firstIndex(of: channel.id) {
+                // words just for it stay, for when it is chosen again
                 draft.channels.remove(at: place)
-                draft.textFor[channel.id] = nil
             } else { draft.channels.append(channel.id) }
         }
     }
@@ -107,23 +152,12 @@ final class Composer {
     // MARK: Photos and videos
 
     /// Adds a photo or video at once, and gets it ready and sent behind it.
-    func add(isVideo: Bool, _ load: @escaping @Sendable () async throws -> URL?) {
-        guard !isLocked else { return }
+    func add(isVideo: Bool, _ load: @escaping Load) {
+        guard !isLocked, !isOver else { return }
         let item = DraftMedia(isVideo: isVideo)
         change { $0.media.append(item) }
-        uploads[item.id] = .preparing(0)
-        let folder = store.file("", of: draft.id)
-        Task {
-            do {
-                guard let source = try await load() else { throw Problem.unreadable }
-                defer { try? FileManager.default.removeItem(at: source) }
-                let name = try await MediaFile.prepare(source, in: folder) { done in
-                    Task { @MainActor in if case .preparing = self.uploads[item.id] { self.uploads[item.id] = .preparing(done) } }
-                }
-                update(item.id) { $0.file = name; $0.isVideo = name.hasSuffix(".mp4") }
-                await send(item.id)
-            } catch { uploads[item.id] = .failed(Problem(error).words) }
-        }
+        loads[item.id] = load
+        startUpload(item.id)
     }
 
     func add(_ items: [MediaItem]) {
@@ -135,18 +169,55 @@ final class Composer {
         }
     }
 
-    func startUpload(_ id: UUID) { Task { await send(id) } }
+    /// Goes on from wherever it got to: fetching it, converting it or sending it.
+    func startUpload(_ id: UUID) {
+        guard !isOver else { return }
+        work[id]?.cancel()
+        uploads[id] = item(id)?.file == nil ? .preparing(0) : .sending(0)
+        work[id] = Task {
+            let time = BackgroundTime()
+            defer { time.end() }
+            do {
+                if item(id)?.file == nil { try await prepare(id) }
+                try await send(id)
+            } catch where !Task.isCancelled && item(id) != nil {
+                uploads[id] = .failed(Problem(error).words)
+            } catch {}
+            // getting it ready may have made the folder again
+            if done != nil { store.remove(draft.id) }
+        }
+    }
 
-    private func send(_ id: UUID) async {
-        guard let name = draft.media.first(where: { $0.id == id })?.file else { return }
+    private func item(_ id: UUID) -> DraftMedia? { draft.media.first { $0.id == id } }
+
+    private func prepare(_ id: UUID) async throws {
+        if item(id)?.source == nil {
+            guard let file = try await loads[id]?() else { throw Problem.unreadable }
+            // into the draft's own folder first: the phone may empty the other one
+            let name = "in-\(UUID().uuidString.lowercased()).\(file.pathExtension)"
+            try store.take(file, as: name, for: draft.id)
+            guard item(id) != nil, !isOver else { return store.drop(name, of: draft.id) }
+            update(id) { $0.source = name }
+        }
+        guard let source = item(id)?.source else { throw Problem.unreadable }
+        let name = try await MediaFile.prepare(store.file(source, of: draft.id), in: store.file("", of: draft.id)) { done in
+            Task { @MainActor in if case .preparing = self.uploads[id] { self.uploads[id] = .preparing(done) } }
+        }
+        guard item(id) != nil, !isOver else { return store.drop(name, of: draft.id) }
+        update(id) { $0.file = name; $0.source = nil; $0.isVideo = name.hasSuffix(".mp4") }
+        store.drop(source, of: draft.id)
+        loads[id] = nil
         uploads[id] = .sending(0)
-        do {
-            let saved = try await api.upload(store.file(name, of: draft.id)) { done in
-                Task { @MainActor in if case .sending = self.uploads[id] { self.uploads[id] = .sending(done) } }
-            }
-            update(id) { $0.uploaded = saved }
-            uploads[id] = nil
-        } catch { uploads[id] = .failed(Problem(error).words) }
+    }
+
+    private func send(_ id: UUID) async throws {
+        guard !isOver, let name = item(id)?.file else { return }
+        let saved = try await api.upload(store.file(name, of: draft.id)) { done in
+            Task { @MainActor in if case .sending = self.uploads[id] { self.uploads[id] = .sending(done) } }
+        }
+        guard item(id) != nil else { return }
+        update(id) { $0.uploaded = saved }
+        uploads[id] = nil
     }
 
     func update(_ id: UUID, _ change: (inout DraftMedia) -> Void) {
@@ -156,9 +227,12 @@ final class Composer {
     }
 
     func remove(_ id: UUID) {
+        guard !isLocked, !isOver, let item = item(id) else { return }
+        work.removeValue(forKey: id)?.cancel()
+        loads[id] = nil
         uploads[id] = nil
-        if let name = draft.media.first(where: { $0.id == id })?.file { try? FileManager.default.removeItem(at: store.file(name, of: draft.id)) }
         change { $0.media.removeAll { $0.id == id } }
+        for name in [item.file, item.source] { if let name { store.drop(name, of: draft.id) } }
     }
 
     func move(_ id: UUID, by step: Int) {
@@ -170,7 +244,7 @@ final class Composer {
 
     /// The picture to show for it, from this phone while it has one.
     func picture(_ item: DraftMedia) -> URL? {
-        if let name = item.file { return store.file(name, of: draft.id) }
+        if let name = item.file ?? item.source { return store.file(name, of: draft.id) }
         return item.uploaded.flatMap { AppModel.address(of: $0.path) }
     }
 
@@ -191,13 +265,13 @@ final class Composer {
     func checkLength() async {
         guard !draft.channels.isEmpty, draft.unsure == nil else { checks = []; return }
         try? await Task.sleep(for: .milliseconds(500))
-        if !Task.isCancelled, let found = try? await askServer() { checks = found }
+        if !Task.isCancelled, let found = try? await askServer(channels, model.overview) { checks = found }
     }
 
     private struct Posts: Encodable { let posts: JSONValue }
 
-    private func askServer() async throws -> [Check] {
-        guard case .object(let body) = draft.body(.schedule, known: channels, overview: model.overview), let posts = body["posts"] else { return [] }
+    private func askServer(_ known: [Channel], _ overview: PhoneOverview?) async throws -> [Check] {
+        guard case .object(let body) = draft.body(.schedule, known: known, overview: overview), let posts = body["posts"] else { return [] }
         return try API.read(try await api.send("POST", "posts/valid", Posts(posts: posts)).data)
     }
 
@@ -206,10 +280,13 @@ final class Composer {
     func missing(_ kind: SaveKind) -> [Missing] { draft.missing(kind, known: channels, overview: model.overview) }
 
     func save(_ kind: SaveKind) async {
-        guard step == .writing, draft.unsure == nil else { return }
+        guard step == .writing, draft.unsure == nil, !isOver else { return }
+        guard isHere else { problems = [elsewhere]; return }
         problems = []
         let missing = missing(kind)
         guard missing.isEmpty else { problems = missing.map(words); return }
+        // as they are now, whatever the rest of the app goes on to
+        let known = channels, overview = model.overview
         step = .checking
         defer { step = .writing }
         if kind == .schedule, draft.timing == .nextFree {
@@ -222,48 +299,60 @@ final class Composer {
         }
         do {
             if kind != .draft {
-                let found = try await askServer().compactMap(words)
+                let found = try await askServer(known, overview).compactMap(words)
                 guard found.isEmpty else { problems = found; return }
             }
             step = .saving
-            try await finish(kind) { try await $0.save(self.draft, as: kind, known: self.channels, overview: self.model.overview) }
-        } catch let problem as Problem {
-            problems = [problem == .offline ? String(localized: "You’re offline, so nothing was sent. Your post is safe on this phone.") : problem.words]
-        } catch {
-            problems = [String(localized: "This phone couldn’t store your post, so nothing was sent. Free up some space, then try again.")]
-        }
+            try await finish(kind) { try await $0.save(self.draft, as: kind, known: known, overview: overview) }
+        } catch where !isOver { problems = [words(Problem(error))] } catch {}
     }
 
+    private func words(_ problem: Problem) -> String {
+        switch problem {
+        case .offline: String(localized: "You’re offline, so nothing was sent. Your post is safe on this phone.")
+        case .full: String(localized: "This phone couldn’t store your post, so nothing was sent. Free up some space, then try again.")
+        default: problem.words
+        }
+    }
+    private var elsewhere: String { String(localized: "This post belongs to another business. Switch to that business first.") }
+
+    /// Sends the very same save again, unless that could now post it at once.
     func tryAgain() async {
-        guard step == .writing, let kind = draft.unsure?.kind else { return }
+        guard step == .writing, let kind = draft.unsure?.kind, !isOver else { return }
+        guard isHere else { problems = [elsewhere]; return }
+        problems = []
+        tries += 1
+        guard !draft.isTooLate() else { return }
         step = .saving
         defer { step = .writing }
-        tries += 1
-        try? await finish(kind) { try await $0.again(self.draft) }
+        do { try await finish(kind) { try await $0.again(self.draft) } } catch where !isOver { problems = [words(Problem(error))] } catch {}
     }
 
     /// The owner looked, and it isn't there.
     func startOver() {
         // the post itself is still on the server, to press again
         guard !draft.asItIs else { return throwAway() }
+        guard !isOver else { return }
+        let isLate = draft.isTooLate()
         draft.unsure = nil
         tries = 0
-        try? store.keep(draft)
+        problems = []
+        if isLate { draft.timing = .picked; draft.date = MoveSheet.nextHour }
+        do { try store.keep(draft) } catch { isFull = true }
     }
 
     private func finish(_ kind: SaveKind, _ run: (Saver) async throws -> (Draft, Saved)) async throws {
-        let api = api, store = store
-        let background = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(background) }
-        let date = draft.date
-        let (after, saved) = try await run(Saver(send: { try await api.save($0) }, keep: { try store.keep($0) }))
-        draft = after
+        let api = api, date = draft.date
+        let time = BackgroundTime()
+        defer { time.end() }
+        let (after, saved) = try await run(Saver(send: { try await api.save($0) }, keep: { try await self.keep($0) }))
+        guard !isOver else { return }
+        if saved != .yes { draft = after }
         switch saved {
         case .yes:
             if draft.original == nil { UserDefaults.standard.set(draft.channels, forKey: lastKey) }
-            store.remove(draft.id)
+            finish(.saved(kind, date))
             model.changed()
-            done = .saved(kind, date)
             if kind == .schedule {
                 Task {
                     // after the screen it was written on has gone
@@ -273,17 +362,22 @@ final class Composer {
             }
         case .no(.reason(let reason)): problems = [reason ?? String(localized: "Kanosena couldn’t take this post. Nothing was saved.")]
         case .no(.changed): isStale = true
-        case .no(.signedOut): api.onProblem(.signedOut)
-        case .no(.businessGone): api.onProblem(.businessGone)
+        case .no(.signedOut): api.onProblem(.signedOut, api)
+        case .no(.businessGone): api.onProblem(.businessGone, api)
         case .unsure: model.changed()
         }
+    }
+
+    private func keep(_ draft: Draft) throws {
+        guard !isOver else { throw CancellationError() }
+        try store.keep(draft)
     }
 
     // MARK: When someone else changed it
 
     /// Opens the newer version, with the owner's words on it or without.
     func reload(keepingMine: Bool) async {
-        guard let id = draft.original?.parts.first?.id else { return }
+        guard isHere, let id = draft.original?.parts.first?.id else { return }
         step = .checking
         defer { step = .writing }
         do {
@@ -296,22 +390,25 @@ final class Composer {
                 problems = [String(localized: "This post has gone out, so it can’t be changed any more.")]
                 return
             }
-            if keepingMine {
-                change { $0.original = Original(post) }
-            } else if let newer = Draft(editing: post, business: draft.business) {
-                store.remove(draft.id)
-                draft = newer
-            } else {
+            // also with the owner's words on it: this app would lose the rest
+            guard var newer = Draft(editing: post, business: draft.business) else {
                 problems = [String(localized: "The newer version can only be opened on the website.")]
                 return
+            }
+            guard !isOver else { return }
+            if keepingMine { change { $0.original = Original(post) } } else {
+                stop()
+                uploads = [:]
+                store.remove(draft.id)
+                newer.id = draft.id
+                draft = newer
             }
             isStale = false
         } catch { problems = [Problem(error).words] }
     }
 
     func throwAway() {
-        store.remove(draft.id)
-        done = .leave
+        if !isOver { finish(.leave) }
     }
 
     // MARK: Words
@@ -348,5 +445,16 @@ final class Composer {
         if let reason = check.settingsError, !reason.isEmpty { return "\(name): \(reason)" }
         if let reason = check.errors?.string, !reason.isEmpty { return "\(name): \(reason)" }
         return nil
+    }
+}
+
+/// A little longer to finish, after the owner has gone to another app.
+@MainActor
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
+    func end() {
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
+        id = .invalid
     }
 }

@@ -16,24 +16,25 @@ extension AppModel {
     /// again. Answers with what is in the way, if anything.
     func send(_ post: PostGroup, as kind: SaveKind) async -> [String] {
         guard let business else { return [] }
+        // pressed before, and not settled yet
+        if let same = live(resending: post.group) {
+            guard same.step == .writing else { return [String(localized: "This post is still being sent. Give it a moment.")] }
+            writing = same
+            return []
+        }
         var draft = Draft(same: post, business: business.id)
         if kind == .now { draft.timing = .now }
-        let composer = Composer(draft, model: self)
+        guard let composer = composer(for: draft) else { return [] }
         await composer.save(kind)
-        if let done = composer.done {
-            tell(done)
-            return []
-        }
+        guard composer.done == nil, !composer.isOver else { return [] }
         if composer.draft.unsure != nil {
             // the same screen as for any other post we couldn't confirm
-            writing = composer.draft
+            if writing == nil, self.business == business { writing = composer }
             return []
         }
-        DraftStore.shared.remove(composer.draft.id)
-        if composer.isStale {
-            changed()
-            return [String(localized: "This post was changed since you opened it. Read it again first.")]
-        }
-        return composer.problems
+        let problems = composer.isStale ? [Problem.changed.words] : composer.problems
+        composer.throwAway()
+        changed()
+        return problems
     }
 }

@@ -32,7 +32,11 @@ final class AppModel {
     var toast: Toast?
 
     /// The post being written, over everything else.
-    var writing: Draft?
+    var writing: Composer?
+    /// Every draft that was opened, with what is still being saved or uploaded
+    /// for it. A draft never has two: they would write over each other.
+    @ObservationIgnored private var composers: [UUID: Composer] = [:]
+    let drafts: DraftStore
 
     enum Sheet: String, Identifiable { case account, notices, askNotices; var id: Self { self } }
     var sheet: Sheet?
@@ -57,10 +61,11 @@ final class AppModel {
 
     private enum Kept { static let business = "business", installed = "installed" }
 
-    init() {
-        api = API(server: Self.server)
+    init(carrier: any Carrier = WebCarrier.shared, drafts: DraftStore = .shared) {
+        self.drafts = drafts
+        api = API(server: Self.server, carrier: carrier)
         Notifier.shared.model = self
-        api.onProblem = { [weak self] problem in Task { @MainActor in self?.lost(problem) } }
+        api.onProblem = { [weak self] problem, api in Task { @MainActor in self?.lost(problem, from: api) } }
     }
 
     var cache: DiskCache? { business.map { DiskCache(business: $0.id) } }
@@ -149,6 +154,11 @@ final class AppModel {
     }
 
     private func choose(_ new: Business) {
+        if new.id != business?.id {
+            // what was open belongs to the other business, and is on the phone
+            writing = nil
+            sheet = nil
+        }
         business = new
         api.business = new.id
         channels.forget()
@@ -159,15 +169,20 @@ final class AppModel {
     // MARK: Leaving
 
     func signOut() {
-        Task { await Notifier.shared.leave() }
+        Notifier.shared.leave(api)
         forget()
         signInNote = nil
     }
 
     /// The server says we're signed out, or this business is no longer theirs.
-    private func lost(_ problem: Problem) {
-        guard api.token != nil else { return }
+    private func lost(_ problem: Problem, from old: API) {
+        // a late answer to who was here before says nothing about now
+        guard api.token != nil, old.token == api.token else { return }
         if problem == .businessGone {
+            guard old.business == api.business else { return }
+            writing = nil
+            sheet = nil
+            retire { $0.draft.business == old.business }
             business = nil
             api.business = nil
             UserDefaults.standard.removeObject(forKey: Kept.business)
@@ -192,6 +207,8 @@ final class AppModel {
         channels.forget()
         writing = nil
         sheet = nil
+        retire { _ in true }
+        Notifier.shared.clear()
         unread = 0
         tab = .home
         phase = .signedOut
@@ -237,20 +254,46 @@ final class AppModel {
     /// Opens the post they were writing, or a new one (for the day they pressed).
     func write(on day: Date? = nil) {
         guard let business else { return }
-        var draft = DraftStore.shared.all(business: business.id).first { $0.original == nil } ?? Draft(business: business.id)
-        if let day, draft.unsure == nil {
+        let draft = drafts.all(business: business.id).first { $0.original == nil } ?? Draft(business: business.id)
+        guard let composer = composer(for: draft) else { return }
+        if let day {
             let calendar = When().calendar
             let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
-            draft.timing = .picked
-            draft.date = morning > .now ? morning : MoveSheet.nextHour
+            composer.plan(for: morning > .now ? morning : MoveSheet.nextHour)
         }
-        writing = draft
+        writing = composer
     }
 
     /// Opens a saved post, with any changes that weren't saved yet.
     func edit(_ post: PostGroup) {
         guard let business else { return }
-        writing = DraftStore.shared.all(business: business.id).first { $0.original?.group == post.group } ?? Draft(editing: post, business: business.id)
+        let kept = drafts.all(business: business.id).first { $0.original?.group == post.group }
+        if let draft = kept ?? Draft(editing: post, business: business.id) { open(draft) }
+    }
+
+    /// Opens a draft that is on this phone.
+    func open(_ draft: Draft) {
+        if let composer = composer(for: draft) { writing = composer }
+    }
+
+    /// The one composer of a draft: the same as before while there is one.
+    /// None for another business than this one.
+    func composer(for draft: Draft) -> Composer? {
+        if let same = composers[draft.id], !same.isOver { return same }
+        guard draft.business == api.business else { return nil }
+        let new = Composer(draft, model: self, api: api, store: drafts)
+        composers[draft.id] = new
+        return new
+    }
+
+    func live(resending group: String) -> Composer? { composers.values.first { !$0.isOver && $0.draft.asItIs && $0.draft.original?.group == group } }
+    func finished(_ composer: Composer) { composers[composer.id] = nil }
+
+    private func retire(_ which: (Composer) -> Bool) {
+        for composer in composers.values where which(composer) {
+            composer.retire()
+            composers[composer.id] = nil
+        }
     }
 
     func say(_ text: String) {

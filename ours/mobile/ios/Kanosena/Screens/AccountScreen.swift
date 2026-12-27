@@ -73,7 +73,7 @@ struct AccountScreen: View {
         }
     }
 
-    private var hasDrafts: Bool { model.business.map { !DraftStore.shared.all(business: $0.id).isEmpty } ?? false }
+    private var hasDrafts: Bool { model.business.map { !model.drafts.all(business: $0.id).isEmpty } ?? false }
 
     private func link(_ title: LocalizedStringKey, _ url: URL, symbol: String = "arrow.up.right") -> some View {
         Link(destination: url) {

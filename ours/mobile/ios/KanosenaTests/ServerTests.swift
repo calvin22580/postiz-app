@@ -66,10 +66,15 @@ struct ServerTests {
         let told = Mutex<[Problem]>([])
         let heard = PretendServer(401)
         var api = api(heard)
-        api.onProblem = { problem in told.withLock { $0.append(problem) } }
+        api.onProblem = { problem, _ in told.withLock { $0.append(problem) } }
         await #expect(throws: Problem.signedOut) { try await api.data("posts") }
         #expect(told.withLock { $0 } == [.signedOut])
     }
 
     @Test func lostConnectionIsOffline() { #expect(Problem(URLError(.notConnectedToInternet)) == .offline) }
+
+    @Test func aDeleteThatFoundNothingIsNotADelete() async throws {
+        await #expect(throws: Problem.changed) { try await api(PretendServer(200, #"{"error":true}"#)).delete(group: "g") }
+        try await api(PretendServer(200, #"{"id":"1"}"#)).delete(group: "g")
+    }
 }

@@ -29,7 +29,11 @@ enum MediaFile {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = UUID().uuidString.lowercased()
         if isVideo(source) {
-            try await video(source, to: folder.appending(path: name + ".mp4"), progress: progress)
+            let file = folder.appending(path: name + ".mp4")
+            do { try await video(source, to: file, progress: progress) } catch {
+                try? FileManager.default.removeItem(at: file)
+                throw error
+            }
             return name + ".mp4"
         }
         return try photo(source, in: folder, name: name)

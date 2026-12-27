@@ -186,6 +186,8 @@ struct PostScreen: View {
         } catch {
             let found = Problem(error)
             problem = found == .offline ? String(localized: "We couldn’t confirm it was deleted. Check your connection, then try again.") : found.words
+            // the newer one, to read before it is deleted
+            if found == .changed { model.changed() }
         }
         busy = false
     }
@@ -244,12 +246,12 @@ struct PostBody: View {
 
     var body: some View {
         if !text.isEmpty { Text(text).font(.ui()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-        if media.count == 1 { MediaView(item: media[0], place: nil) }
+        if media.count == 1 { MediaView(item: media[0], place: nil).id(media[0].path) }
         else if !media.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(Array(media.enumerated()), id: \.offset) { index, item in
-                        MediaView(item: item, place: (index + 1, media.count)).containerRelativeFrame(.horizontal) { width, _ in width * 0.78 }
+                        MediaView(item: item, place: (index + 1, media.count)).id(item.path).containerRelativeFrame(.horizontal) { width, _ in width * 0.78 }
                     }
                 }
                 .scrollTargetLayout()
@@ -263,6 +265,7 @@ struct PostBody: View {
 struct MediaView: View {
     let item: PostMedia
     let place: (Int, Int)?
+    static let pixels: CGFloat = 1200
     @State private var player: AVPlayer?
 
     var body: some View {
@@ -275,7 +278,7 @@ struct MediaView: View {
                     .accessibilityLabel(name("Video"))
             } else {
                 Color.cloud.aspectRatio(1, contentMode: .fit).overlay {
-                    RemoteImage(url: AppModel.address(of: item.path), size: 1200) { failed in
+                    RemoteImage(url: AppModel.address(of: item.path), size: Self.pixels) { failed in
                         if failed { Label("This picture couldn’t be loaded", systemImage: "photo").font(.ui(.footnote)).foregroundStyle(.muted) }
                     }
                 }

@@ -13,7 +13,7 @@ struct MainView: View {
             Tab("Queue", systemImage: "tray.full", value: AppTab.queue) { stack { QueueScreen() } }
             Tab("Results", systemImage: "chart.bar", value: AppTab.results) { stack { ResultsScreen() } }
         }
-        .fullScreenCover(item: $model.writing) { WriteScreen($0, model: model).id($0.id) }
+        .fullScreenCover(item: $model.writing) { WriteScreen(composer: $0).id($0.id) }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .account: AccountScreen()
