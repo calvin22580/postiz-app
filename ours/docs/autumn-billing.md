@@ -410,14 +410,18 @@ same happens for one cancelled on Stripe's page, when the plan is next read. The
 
 If the invoice can't be voided, it may have been paid at that very moment. Then it is
 treated as a full refund: a `refund-asked` entry with that invoice, and the owner is
-told the money comes back. While the plan is still unpaid, every read tries again to void it.
+told the money comes back. While the plan is still unpaid, every read tries again to void it,
+at most an hour apart. Only invoices since this plan started count, never one from a plan they had before.
 
 The person who gets the email, that day if they can:
 
-1. Opens the invoice in the entry in Stripe. It should be void. If it is still open, void
+1. Checks the entry is still open. If it is closed (`not-cancelled`), the payment went through
+   first and the plan carries on: nothing to do.
+2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
+   invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
-2. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
-3. Closes the `cancelled-unpaid` entry, and the `refund-asked` one if there is one.
+3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+4. Closes the `cancelled-unpaid` entry, and the `refund-asked` one if there is one.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.
@@ -575,7 +579,7 @@ or "Partly refunded" with how much. Only admins can change anything:
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void` ("Cancelling a payment that didn't go through") |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page (neither for the first payment, or one for a year) | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void` ("Cancelling a payment that didn't go through") |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
@@ -601,8 +605,9 @@ sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers neither the free tri
 nor a payment, and `POST /ours/plan/subscription/start` is refused; cancelling,
 keeping a plan and the billing page still work.
 
-Cancelling never takes effect at once: Standard stays on until the period
-already paid for (or the trial) ends, and nothing is charged again. Stripe's
+Cancelling doesn't take effect at once: Standard stays on until the period
+already paid for (or the trial) ends, and nothing is charged again. Cancelling for a full
+refund, or when the first payment or one for a year hadn't gone through, does end it at once. Stripe's
 pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
 `PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
 `GET /ours/plan/billing` opens Autumn's billing page instead of ours.

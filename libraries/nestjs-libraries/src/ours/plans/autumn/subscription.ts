@@ -14,7 +14,7 @@ import { closedCountries, COUNTRIES } from './countries';
 import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
 import { biggerPlansOnSale, findOffer, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER, startsYear } from './offers';
 import { carriedTrialOver, owesRefund, savedEnding, settledPlan } from './access';
-import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidStart } from './customers';
+import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidStart, yearStart } from './customers';
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
@@ -157,16 +157,12 @@ const refundable = (
   const { interval } = offerOf(row.planId);
   const minorOf = (i: Invoice) => Math.round(i.total * 100);
   const boughtIn = (i: Invoice) => i.plan_ids.map(findOffer).find((o) => o?.interval === interval);
-  const yearFrom = interval === 'year' && row.periodEnd ? dayjs.utc(row.periodEnd).subtract(1, 'year').subtract(1, 'hour') : null;
   const since = +(row.planStartedAt ?? row.paidFrom ?? 0) - 5 * 60_000;
   const all = invoices
     .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
     .sort((a, b) => a.created_at - b.created_at);
-  // the invoice that began paying by the year. One whose card was declined is only
-  // paid later, on Stripe's page, and the year starts then, after the invoice.
-  const began = yearFrom && all.filter((i, n) => boughtIn(i) && (!n || !boughtIn(all[n - 1]))).pop()?.created_at;
-  const from = began && began >= +yearFrom.subtract(1, 'month') ? Math.min(began, +yearFrom) : +(yearFrom ?? 0);
-  const paid = yearFrom ? all.filter((i) => i.created_at >= from && boughtIn(i)) : all;
+  const yearFrom = interval === 'year' && row.periodEnd ? yearStart(row.periodEnd, all) : null;
+  const paid = yearFrom ? all.filter((i) => i.created_at >= yearFrom && boughtIn(i)) : all;
   const covered = paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
   const payments = covered.map((i) => ({ ...i, minor: minorOf(i) }));
   const monthly = yearFrom && covered.length ? all.filter((i) => !boughtIn(i) && i.created_at < covered[0].created_at &&
@@ -324,7 +320,7 @@ export class AutumnSubscription {
       if (plan.status === 'none') throw refused('There’s no plan to cancel.');
       const row = await this.repository.find(organizationId);
       if (row && samePlan(plan, row) && unpaidStart(plan, row, customer.invoices)) {
-        if (!(await this.customers.endUnpaid(organizationId, plan, new Date(), row, customer))) throw refused(ENDED);
+        if (!(await this.customers.endUnpaid(organizationId, plan, new Date(), row, customer))) throw await this.notEnded(organizationId);
         return undefined;
       }
       if (endsNow) throw refused(CHANGED_PLAN);
@@ -351,11 +347,11 @@ export class AutumnSubscription {
     try {
       const row = await this.repository.find(organizationId);
       const askedAt = new Date();
+      if (row?.state === 'ready' && row.status !== 'none' && row.refundAskedAt) throw refused(owesRefund(row) ? REFUND_ASKED : ENDED);
       if (row?.state !== 'ready' || row.status === 'none' || !row.paidFrom || refundEnds(row.paidFrom) < askedAt) {
         throw refused(`A full refund is only for the 14 days after ${offerOf(row?.planId).interval === 'year' ? 'you pay for a year' : 'your first payment'}.`);
       }
-      const { paidFrom, refundAskedAt } = row;
-      if (refundAskedAt) throw refused(owesRefund(row) ? REFUND_ASKED : ENDED);
+      const { paidFrom } = row;
       if (await this.repository.reversalHold(organizationId, row.planStartedAt)) {
         throw refused(REFUNDED);
       }
@@ -375,7 +371,7 @@ export class AutumnSubscription {
       }
       // OURS (2026-12-28): it was read as paid before it failed
       if (customer && plan && unpaidStart(plan, row, customer.invoices)) {
-        if (!(await this.customers.endUnpaid(organizationId, plan, askedAt, row, customer))) throw refused(REFUND_ASKED);
+        if (!(await this.customers.endUnpaid(organizationId, plan, askedAt, row, customer))) throw await this.notEnded(organizationId);
         return await this.latest(organizationId, canManage);
       }
       const offer = offerOf(plan?.planId ?? row.planId);
@@ -403,6 +399,13 @@ export class AutumnSubscription {
     } finally {
       this.busy.delete(organizationId);
     }
+  }
+
+  // OURS (2026-12-28): why a plan whose payment hadn't gone through wasn't ended
+  // now: it was already, or that payment has just gone through.
+  private async notEnded(organizationId: string) {
+    const row = await this.repository.find(organizationId);
+    return refused(!row?.refundAskedAt ? CHANGED_PLAN : owesRefund(row) ? REFUND_ASKED : ENDED);
   }
 
   // OURS (2026-12-24): what moving to another plan would cost, and when.
@@ -516,7 +519,8 @@ export class AutumnSubscription {
     const booked = offerOf(plan.nextPlanId);
     if (plan.nextPlanId) throw refused(`You’ve already asked to move to ${booked.plan.name}, paid by the ${booked.interval}. Take that back first.`);
     const row = await this.repository.find(organizationId);
-    if (samePlan(plan, row)?.refundAskedAt) throw refused(REFUND_ASKED);
+    const asked = samePlan(plan, row);
+    if (asked?.refundAskedAt) throw refused(owesRefund(asked) ? REFUND_ASKED : ENDED);
     if (await this.repository.reversalHold(organizationId, plan.startedAt ?? row?.planStartedAt, true)) {
       throw refused('After a refund or a payment dispute your plan can’t be changed this way. Please get in touch and we’ll sort it out.');
     }
