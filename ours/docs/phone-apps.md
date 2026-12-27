@@ -31,7 +31,7 @@ Before switching on: privacy words about notifications (Apple and Google carry e
 
 Every notice in the app's bell also goes to the phones of the people in that business, as far as each phone's choices allow (`NotificationService.inAppNotification` → `PhoneService.notify`). It is sent straight to Apple and Google. A push service that is slow or down never holds up a post. A phone hears nothing once it has told us it is signing out (the app tries `/stop` first, and keeps trying when it is offline), after the person leaves the business, after a new password until they sign in again, once its account is deleted, and a year after the app was last opened.
 
-What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. The same notice sent twice replaces itself on the phone. Billing news is `info`. Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
+What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. The same notice sent twice replaces itself on the phone. Billing news is `info`, without the sentence that names Plan and usage (below). Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
 
 ## Signing in
 
@@ -39,8 +39,13 @@ What arrives: a title, a short text without web addresses, and `type` (`success`
 2. Every call sends it as the header `auth`, and the chosen business as `showorg`.
 3. `401`, or an answer with a `logout` header, means signed out: forget the token, keep unsent drafts, show the sign-in screen. `403` with the header `reload: true` (the body is empty) means the business is no longer theirs: forget `showorg` and load again.
 4. A wrong email or password is `400` with a plain-text reason, which is shown as it is. Too many attempts is `429`.
+5. An owner who has switched on two-step login gets `403` with `{twoStep: true, ticket}` and no cookie: ask for the code (`ours/docs/two-step-login.md`, built separately).
 
 Never log the token, nor the answer of `/user/self`, which holds an API key.
+
+## Never pointing to a plan
+
+Apple and Google don't let an app send people somewhere else to buy. Many of our messages end with a sentence such as "Choose a plan on Plan and usage to keep going." Before showing a server's `message`, a plan's `summary` or a notice from the bell, the apps leave out every sentence that names "Plan and usage" (and its link), as `phoneNotice` does for notifications. If nothing is left, they say "This isn't included in your plan just now."
 
 ## The calendar's routes the apps use
 
