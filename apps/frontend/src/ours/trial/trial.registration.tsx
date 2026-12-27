@@ -114,10 +114,13 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
   // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
-  const signInHref = useAuthReturnLink('/auth/login');
+  const returnHref = useAuthReturnLink('/auth/login');
+  const toPlan = '/auth/login?returnUrl=' + encodeURIComponent(planPath(plan?.id));
+  // someone who already has an account keeps the plan they pressed
+  const signInHref = takesCard && plan && returnHref === '/auth/login' ? toPlan : returnHref;
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
-  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=' + encodeURIComponent(planPath(plan?.id)) : signInHref;
+  const createdHref = takesCard && signInHref === '/auth/login' ? toPlan : signInHref;
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');

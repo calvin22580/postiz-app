@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
-import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+import * as offers from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { PUBLIC, site } from './site';
 import { trades } from './trades.mjs';
 import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
+const { OFFERS } = offers;
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open', 'one');
 const all = site('open', 'all');
@@ -138,6 +139,18 @@ it('shows all four plans, by the month and by the year, once they are on sale', 
     expect(html(source).body.textContent, file).not.toMatch(/(?:then|it’s|at) £29 a month|one plan\b|No yearly plan/);
   }
   expect(page('guides/hootsuite-and-buffer-alternatives/index.html').querySelector('#prices table')!.textContent).toContain('£278 once a year');
+});
+
+// OURS (2026-12-27): the trial's limit on scheduled posts. The app's number is
+// TRIAL_POSTS_PER_CHANNEL in offers.ts, once that limit is in this branch too.
+it('gives the trial’s posts for each plan under its button, and only the number the app allows', () => {
+  const each = (offers as { TRIAL_POSTS_PER_CHANNEL?: number }).TRIAL_POSTS_PER_CHANNEL;
+  const home = html(readFileSync(join(site('open', 'all', each ?? 30), 'index.html'), 'utf8'));
+  expect([...home.querySelectorAll('#pricing .offers .cap')].map((cap) => cap.textContent)).toEqual(OFFERS.map(({ plan, minor, interval }) =>
+    `Free for ${TRIAL_DAYS} days, with up to ${(plan.limits.channels * (each ?? 30)).toLocaleString('en-GB')} scheduled posts, then £${minor / 100} is charged to your card every ${interval} until you cancel.`));
+  const live = html(readFileSync(join(PUBLIC, 'index.html'), 'utf8')).querySelector('#pricing .offers .cap')!.textContent!;
+  const shown = live.match(/up to ([\d,]+) scheduled posts/);
+  if (shown) expect(Number(shown[1].replace(',', ''))).toBe(STANDARD_CHANNELS * (each ?? 0));
 });
 
 it('sells the bigger plans only once the terms cover paying by the year', () => {

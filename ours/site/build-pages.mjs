@@ -89,6 +89,28 @@ const TIERS = [
   ['Pro', 30, '£49', '£470'],
   ['Ultimate', 100, '£99', '£950'],
 ];
+const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
+// OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
+// holds, so deploying it publishes the price and the trial. With 'invitation'
+// every page says accounts are by invitation, and the price, the trial and the
+// comparison guides stay out (ours/docs/go-live.md, step D8). The specs build both.
+const LIVE = 'open';
+// OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
+// bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
+// shows once sign-up is open.
+const LIVE_PLANS = 'all';
+const LIVE_TRIAL_POSTS = 0;
+const { values: options } = parseArgs({ options: {
+  'sign-up': { type: 'string', default: LIVE },
+  plans: { type: 'string', default: LIVE_PLANS },
+  'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
+  out: { type: 'string', default: PUBLIC },
+} });
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS) && resolve(options.out) === PUBLIC) {
+  throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
+}
+const OPEN = options['sign-up'] === 'open';
+const ALL_PLANS = options.plans === 'all';
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
@@ -108,15 +130,16 @@ const EVERY_PLAN = [
 // checkout on that plan, or on Standard if it doesn't know it.
 const offerId = (name, paid) => name === 'Standard' && paid === 'month' ? 'standard' : `${name.toLowerCase()}_${paid}`;
 // OURS (2026-12-27): the trial's limit on scheduled posts, for each of the
-// plan's channels. Leave it null until that limit is live in the app, then the
-// line under each button gives it.
-const TRIAL_POSTS_EACH = null;
+// plan's channels: TRIAL_POSTS_PER_CHANNEL in offers.ts (pull request 297). The
+// line under each button gives it. Leave LIVE_TRIAL_POSTS at 0, which shows
+// nothing, until that limit is live in the app. To look first: --trial-posts 30.
+const TRIAL_POSTS = Number(options['trial-posts']);
 const pounds = (price) => Number(price.slice(1));
 const offerPrice = (name, channels, paid, price, other) => `<div class="${paid}">
               <p class="cost"><b>${price}</b> a ${paid}</p>
               <p class="other">${other}</p>
               <a class="btn" href="${TRIAL_URL}?plan=${offerId(name, paid)}">Start a ${TRIAL_DAYS}-day trial for £0<span> on ${name}, paid ${paid}ly</span></a>
-              <p class="cap">Free for ${TRIAL_DAYS} days${TRIAL_POSTS_EACH ? `, with up to ${(channels * TRIAL_POSTS_EACH).toLocaleString('en-GB')} scheduled posts` : ''}, then ${price} is charged to your card every ${paid} until you cancel.</p>
+              <p class="cap">Free for ${TRIAL_DAYS} days${TRIAL_POSTS ? `, with up to ${(channels * TRIAL_POSTS).toLocaleString('en-GB')} scheduled posts` : ''}, then ${price} is charged to your card every ${paid} until you cancel.</p>
             </div>`;
 const offerCards = `<ul class="offers">
           ${TIERS.map(([name, channels, month, year]) => `<li>
@@ -132,26 +155,6 @@ const offerCards = `<ul class="offers">
             </ul>
           </li>`).join('\n          ')}
         </ul>`;
-const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
-// OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
-// holds, so deploying it publishes the price and the trial. With 'invitation'
-// every page says accounts are by invitation, and the price, the trial and the
-// comparison guides stay out (ours/docs/go-live.md, step D8). The specs build both.
-const LIVE = 'open';
-// OURS (2026-12-24): 'one' for Standard by the month alone, 'all' once the
-// bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
-// shows once sign-up is open.
-const LIVE_PLANS = 'all';
-const { values: options } = parseArgs({ options: {
-  'sign-up': { type: 'string', default: LIVE },
-  plans: { type: 'string', default: LIVE_PLANS },
-  out: { type: 'string', default: PUBLIC },
-} });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS) && resolve(options.out) === PUBLIC) {
-  throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
-}
-const OPEN = options['sign-up'] === 'open';
-const ALL_PLANS = options.plans === 'all';
 const FROM = ALL_PLANS ? 'from ' : '';
 const TRIAL_SHORT =
   `${TRIAL_DAYS}-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
