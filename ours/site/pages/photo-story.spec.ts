@@ -91,6 +91,12 @@ describe('the photos story', () => {
     expect(words(home.querySelector('.offers li'))).toContain('Turn photos into scheduled posts');
   });
 
+  it('gives the price and who we are straight after the three steps, and leaves the live order alone', () => {
+    const order = (html: Document) => [...html.querySelectorAll('main > section[id]')].map((section) => section.id);
+    expect(order(home)).toEqual(['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google']);
+    expect(order(page(PUBLIC))).toEqual(['industries', 'reach', 'how', 'control', 'pricing', 'questions', 'google']);
+  });
+
   it('keeps the calendar to try, with one of each id', () => {
     expect(home.querySelector('#calendar-to-try')).toBeTruthy();
     const ids = [...home.querySelectorAll('[id]')].map(({ id }) => id);

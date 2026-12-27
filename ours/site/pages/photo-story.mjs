@@ -2,7 +2,8 @@
 // trades and small services. Off until the photos feature is live and its words
 // are approved: `node ours/site/build-pages.mjs --photos on --out <folder>`.
 // The steps and button words are the app's own. Like the app, an example post
-// says only what its picture shows, and the last photo is one it asks about.
+// says only what its picture shows, in the plain voice the app writes in, and
+// the last photo is one it asks about.
 export const PHOTO_CHANNELS = 'Facebook, Instagram, X, Bluesky, Telegram and Tumblr';
 export const PHOTO_LIMIT = 'Up to 20 at a time, and about eight piles that size in any four weeks. Photos of the same job can share a post, and we leave out blurred ones and near copies, so you’ll often get fewer posts than photos. You can always post more photos from the calendar, with your own words.';
 // On the updates page. Set it to the day the feature goes live.
@@ -15,30 +16,31 @@ export const storyUpdate = {
     `Choose up to 20 photos of your work and press Create and schedule. Kanosena writes the posts and puts them in your calendar, a post a day. Photos of the same job can share one. Nothing goes out before the next day, and anything it isn’t sure about waits for you. It works with ${PHOTO_CHANNELS}.`,
 };
 
+const WHAT = ['What does this photo show?', 'Add a few words'];
 const jobs = [
-  { word: 'plumbers', business: 'Example Plumbing', held: 'kitchen-and-bathroom-showrooms-1', posts: [
-    ['boiler', 'Gloved hands fitting a pipe to a radiator', 'New pipework going on to this radiator. Got one that won’t warm up? Give us a shout.'],
-    ['kitchen-and-bathroom-showrooms-3', 'A kitchen sink and tap in a wooden worktop', 'Sink in, tap on, worktop wiped down. What’s next on your kitchen list?'],
-    ['sink', 'Hands tightening a pipe under a sink', 'Under the sink, where the real work happens. Got a drip? Send us a message.'],
-    ['tools', 'Spanners and pliers on a workbench', 'Every spanner has its day. Which one can’t you do without?'],
+  { word: 'plumbers', business: 'Example Plumbing', held: 'kitchen-and-bathroom-showrooms-1', ask: WHAT, posts: [
+    ['boiler', 'Gloved hands fitting a pipe to a radiator', 'We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.'],
+    ['kitchen-and-bathroom-showrooms-3', 'A kitchen sink and tap in a wooden worktop', 'We fitted this sink and tap. The tall spout leaves room for a big pan underneath.'],
+    ['sink', 'Hands tightening a pipe under a sink', 'The bend under your sink holds water on purpose. It keeps the smell of the drain out.'],
+    ['tools', 'Spanners and pliers on a workbench', 'A ratchet tightens a nut without coming off it at each turn. Handy where a hand barely fits.'],
   ] },
-  { word: 'salons', business: 'Example Salon', held: 'voucher', posts: [
-    ['hair', 'Long, straight red hair seen from behind', 'Long, straight and red all the way down. Who’s tempted?'],
-    ['rinse', 'Hair being washed at a salon basin', 'Best seat in the salon? We think it’s this one, at the basin.'],
-    ['aesthetic-clinics-3', 'White towels beside plain pots and bottles', 'Clean towels, everything lined up. When did you last treat yourself?'],
-    ['aesthetic-clinics-1', 'A treatment room with a couch and a desk', 'The treatment room, clean and quiet. Fancy an hour off your feet?'],
+  { word: 'salons', business: 'Example Salon', held: 'voucher', ask: WHAT, posts: [
+    ['hair', 'Long, straight red hair seen from behind', 'Red at the top, copper by the ends. We cut this one straight across.'],
+    ['rinse', 'Hair being washed at a salon basin', 'The ends are the oldest hair on your head. Here they are getting some care at the basin.'],
+    ['aesthetic-clinics-3', 'White towels beside plain pots and bottles', 'Towels folded, creams lined up. Do you like a chat in the chair, or a bit of quiet?'],
+    ['aesthetic-clinics-1', 'A treatment room with a couch and a desk', 'This is our treatment room: a couch, a desk and blinds that close. Message us to book.'],
   ] },
-  { word: 'cafés', business: 'Example Café', held: 'evening', posts: [
-    ['buns', 'A plate of cinnamon buns', 'Cinnamon buns, piled on the plate. First come, first served.'],
-    ['eggs', 'Scrambled eggs on toast with salad leaves', 'Scrambled eggs on toast, piled high. What would you add?'],
-    ['coffee', 'Two cups of coffee with latte art', 'Two coffees and a good catch-up. Who’s overdue one?'],
-    ['lunch', 'Two bowls of lunch on a café table', 'Lunch for two. Who are you bringing?'],
+  { word: 'cafés', business: 'Example Café', held: 'evening', ask: WHAT, posts: [
+    ['buns', 'A plate of cinnamon buns', 'Cinnamon buns. The swirl in the middle stays the softest, so save it for last.'],
+    ['eggs', 'Scrambled eggs on toast with salad leaves', 'Scrambled eggs, right to the edge of the toast. Avocado on the side, or on top?'],
+    ['coffee', 'Two cups of coffee with latte art', 'Two coffees, each with a leaf poured on top. Do you stir yours in or drink round it?'],
+    ['lunch', 'Two bowls of lunch on a café table', 'Lunch for two, with something cold to drink. Who are you bringing?'],
   ] },
-  { word: 'gardeners', business: 'Example Gardens', held: 'solar-and-heat-pump-installers-1', posts: [
-    ['hedge', 'Shears trimming a hedge', 'Hedge getting its trim, by hand. How’s yours looking?'],
-    ['planting', 'Gloved hands planting seedlings', 'Seedlings going in. Now they need water and a bit of patience.'],
-    ['lawn', 'A lawn and borders in front of a brick house', 'Green lawn, borders in full colour. Who’d like theirs to look like this?'],
-    ['house', 'A brick terrace with a climber across the front', 'A climber trained right across the front. Is yours due a prune?'],
+  { word: 'gardeners', business: 'Example Gardens', held: 'house', ask: ['A house number or address can be read in this photo. Are you happy to show it?', 'Schedule'], posts: [
+    ['hedge', 'Shears trimming a hedge', 'We’re trimming this hedge with hand shears. A clean cut means fewer brown edges.'],
+    ['planting', 'Gloved hands planting seedlings', 'Young plants going in, roots and all. They want a good water straight after.'],
+    ['lawn', 'A lawn and borders in front of a brick house', 'Lawn cut, borders full. If you could only keep one, would it be the grass or the flowers?'],
+    ['solar-and-heat-pump-installers-2', 'Two small conifers beside a white wall', 'Evergreens by the wall, so it’s green here in January too. Want some? Send us a message.'],
   ] },
 ];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu'];
@@ -68,7 +70,7 @@ export const storyStage = esc => `<div class="stage story">
           <ol>${job.posts.map(([photo, alt, words], day) => `
             <li><img src="${src(photo)}" width="840" height="600" alt="${esc(alt)}"${wait(i)}><p class="slot"><b>${DAYS[day]}</b> 12:30</p><p>${esc(words)}</p></li>`).join('')}
           </ol>
-          <p class="held"><img src="${src(job.held)}" width="840" height="600" alt=""${wait(i)}><span><b>Needs you</b> What does this photo show?</span> <u aria-hidden="true">Add a few words</u></p>
+          <p class="held"><img src="${src(job.held)}" width="840" height="600" alt=""${wait(i)}><span><b>Needs you</b> ${esc(job.ask[0])}</span> <u aria-hidden="true">${esc(job.ask[1])}</u></p>
         </div>
       </div>`).join('\n      ')}
       <p class="note">Made-up businesses and posts.</p>

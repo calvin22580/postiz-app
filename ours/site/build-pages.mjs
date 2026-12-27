@@ -1157,8 +1157,18 @@ function template(file, path) {
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
     .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
-  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
-    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
+  // The photos version tells its story in three steps, so the price and who we are come straight after them.
+  // Everything about writing your own posts follows, instead of coming between the two.
+  const inOrder = (html) => {
+    const sections = /^  <section .*?^  <\/section>\n/gms;
+    const order = ['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google'];
+    const place = (section) => order.indexOf(section.match(/ id="(.+?)"/)[1]);
+    const sorted = html.match(sections).sort((a, b) => place(a) - place(b));
+    return html.replace(sections, () => sorted.shift());
+  };
+  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'));
+  return (PHOTOS && file === 'home.html' ? inOrder(page) : page)
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- photo channels -->', PHOTO_CHANNELS)
     .replace('<!-- photo limit -->', PHOTO_LIMIT)
