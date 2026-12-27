@@ -22,7 +22,7 @@ What the owner sees, in this order: the whole month at a glance; "Anything happe
 - "It looks right" is about the words the owner saw: the card shows the channel's own wording that was in doubt. If they change, it asks again. The idea stays where it is until the page is next opened, so nothing moves while somebody reads or types.
 - "Approve the month" confirms the channels first, then approves one post at a time, each at the version on the screen. A post's picture or video is made before the post counts as approved, so a restart meanwhile leaves it waiting. The page has to stay open meanwhile. A post with a video that nobody has played yet takes 15 to 20 seconds.
 - A plan's limit on scheduled posts still counts. A free trial with fewer posts than the month has gets as far as it can, and the bar says how many are left and why.
-- In a free trial the screen says what a month is, and that the first one can be written once the trial has become a paid plan. `OURS_MONTH_IN_TRIAL=true` gives trials one too. A month can't be written more than ten days before the last one ends, so a 14-day trial gets one.
+- In a free trial the screen says what a month is, and that the first one can be written once the trial has become a paid plan. `OURS_MONTH_IN_TRIAL=true` gives trials one too. A month can't be written more than ten days before the last one ends, so a 7-day trial gets one.
 - Approving needs somewhere for the posts to go. While real channels are off (`OURS_REAL_CHANNEL_POSTS`), the bar says the posts can't be scheduled from here yet, rather than asking for channels the owner may have connected already.
 - A plan without photo touch-ups shows the owner's photos and nothing about touch-ups.
 

@@ -1,0 +1,130 @@
+// OURS (2026-12-27): a hands-off month on the £29 plan, onto the business's
+// own Facebook Page, on a computer and a phone. A closure the owner adds under
+// "What we've learned" takes the post it makes wrong off the calendar, and
+// taking it back says so. In a free trial the screen says what a month is.
+// The subscription and the Page are rows added to the local database, because
+// Autumn and Facebook can't be reached from a test: nothing is published.
+// Run against a stack started with OURS_MONTH=true, OURS_BILLING_MODE=autumn,
+// OURS_REAL_CHANNEL_POSTS=true, OURS_BUSINESS_LEARNING=true,
+// OURS_LEARNING_FIRST_READ=true, ffmpeg installed and no ANTHROPIC_API_KEY:
+//   E2E_MONTH_STANDARD=on pnpm exec playwright test month-standard
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { expect, Page, test } from '@playwright/test';
+import { BACKEND, query, setUkDates, signUp } from './helpers';
+
+const DAY = 24 * 60 * 60 * 1000;
+const PHONE = { width: 390, height: 844 };
+
+test.beforeEach(() => {
+  test.skip(process.env.E2E_MONTH_STANDARD !== 'on', 'needs a stack started for the £29 plan (set E2E_MONTH_STANDARD=on)');
+});
+
+// Pictures of each step, only when a folder for them is given.
+const shoot = async (page: Page, name: string) => {
+  const folder = process.env.E2E_SHOTS;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${folder}/month-standard-${name}-${page.viewportSize()!.width < 700 ? 'phone' : 'desktop'}.png`, fullPage: true });
+};
+
+// A business on Standard, paying or in its free trial, with a Facebook Page.
+const standardCustomer = async (page: Page, status: 'active' | 'trialing') => {
+  const email = await signUp(page, /\/plan/);
+  const [{ id: orgId }] = await query<{ id: string }>(
+    `select o."organizationId" as id from "UserOrganization" o join "User" u on u.id = o."userId" where u.email = $1`, [email]
+  );
+  await query(
+    `insert into ours_autumn_customer (id, "organizationId", state, status, "planId", "trialEndsAt", "periodEnd", "nextAttemptAt", "updatedAt")
+     values ($1, $2, 'ready', $3, 'standard', $4, $5, $5, now() at time zone 'utc')
+     on conflict ("organizationId") do update set state = 'ready', status = excluded.status, "planId" = 'standard',
+       "trialEndsAt" = excluded."trialEndsAt", "periodEnd" = excluded."periodEnd", "nextAttemptAt" = excluded."nextAttemptAt"`,
+    [randomUUID(), orgId, status, status === 'trialing' ? new Date(Date.now() + 5 * DAY) : null, new Date(Date.now() + 25 * DAY)]
+  );
+  await query(
+    `insert into "Integration" (id, "internalId", "organizationId", name, "providerIdentifier", type, token, "refreshToken", profile, picture, "inBetweenSteps", "refreshNeeded", "postingTimes", "updatedAt")
+     values ($1, $2, $3, 'Kiln Lane Mugs', 'facebook', 'social', 'none', 'none', 'none', '', false, false, '[{"time":560}]', now())`,
+    [randomUUID(), String(Date.now()), orgId]
+  );
+  await setUkDates(page, { enabled: false });
+  return orgId;
+};
+
+for (const size of ['computer', 'phone']) {
+  test(`a paying customer gets a month onto their own Page, on a ${size}`, async ({ page }) => {
+    if (size === 'phone') await page.setViewportSize(PHONE);
+    const orgId = await standardCustomer(page, 'active');
+    const headers = { auth: (await page.context().cookies()).find((c) => c.name === 'auth')!.value };
+    const posts = async () => {
+      const { month } = await (await page.request.get(`${BACKEND}/ours/month`, { headers })).json();
+      return month.ideas.flatMap((i: any) => i.posts);
+    };
+
+    await page.goto('/business-profile');
+    await page.getByLabel('Business name').fill('Kiln Lane Mugs');
+    await page.getByLabel('One thing you do or sell').fill('Handmade mugs');
+    await page.getByRole('button', { name: 'Save my details' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+
+    // nothing on the screen offers what the plan refuses
+    await page.goto('/month');
+    const write = page.getByRole('button', { name: 'Write my month' });
+    await expect(write).toBeVisible();
+    await expect(page.locator('main, body').first()).not.toContainText(/touch-ups? used|free trial/i, { useInnerText: true });
+    await shoot(page, '1-start');
+    await write.click();
+    await expect(page.getByTestId('month-summary')).toBeVisible({ timeout: 90_000 });
+    await shoot(page, '2-written');
+    // the Help button in the corner never lies over the button that approves
+    const approve = page.getByTestId('month-bar').getByRole('button', { name: /^Approve/ });
+    await approve.click({ trial: true });
+    const [help, bar] = [await page.locator('#ours-support-button').boundingBox(), await page.getByTestId('month-bar').boundingBox()];
+    if (help) expect(bar!.y + bar!.height <= help.y || bar!.x + bar!.width <= help.x).toBe(true);
+
+
+    await approve.click();
+    await page.getByTestId('captions-approve-all-yes').click();
+    await expect(page.getByTestId('captions-approve-all-result')).toBeVisible({ timeout: 180_000 });
+    const approved = (await posts()).filter((p: any) => p.status === 'APPROVED');
+    expect(approved.length).toBeGreaterThan(1);
+    const queued = await query<{ provider: string }>(
+      `select i."providerIdentifier" as provider from "Post" p join "Integration" i on i.id = p."integrationId" where p."organizationId" = $1 and p.state = 'QUEUE'`, [orgId]
+    );
+    expect(queued.map((q) => q.provider)).toEqual(approved.map(() => 'facebook'));
+
+    // closed on the day of one of them, told on another screen
+    const day = new Date(approved[1].calendar.publishDate).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
+    await page.goto('/learned');
+    await expect(page.getByTestId('learning-intro')).toContainText('1 website read left');
+    const add = page.getByTestId('learning-add');
+    await add.getByLabel('What it’s about').selectOption('closed');
+    await add.getByLabel('Something about your business').fill(`Closed on ${day} for a kiln repair`);
+    await add.getByRole('button', { name: 'Add' }).click();
+    const notice = page.getByTestId('learning-month');
+    await expect(notice).toContainText('go out until you’ve had a look', { timeout: 60_000 });
+    await shoot(page, '3-closed');
+    const off = (await posts()).filter((p: any) => p.calendar?.state === 'DRAFT').length;
+    expect(off).toBeGreaterThan(0);
+    await notice.getByRole('link', { name: 'Look at your month' }).click();
+    await expect(page.getByTestId('month-bar')).toContainText(`${off} off your calendar`);
+    await shoot(page, '4-off-the-calendar');
+
+    // not closed after all: the post stays off, and the screen says so
+    await page.goto('/learned');
+    await page.getByRole('button', { name: 'Show it' }).click();
+    await page.getByRole('button', { name: 'Stop using it' }).click();
+    await expect(notice).toContainText('If that has changed, you can put', { timeout: 60_000 });
+    await shoot(page, '5-open-after-all');
+    expect((await posts()).filter((p: any) => p.calendar?.state === 'DRAFT')).toHaveLength(off);
+  });
+}
+
+test('a free trial says what a month is, and doesn’t write one', async ({ page }) => {
+  await standardCustomer(page, 'trialing');
+  await page.goto('/month');
+  // with OURS_MONTH_IN_TRIAL=true a trial has one too, and month.spec.ts covers it
+  await expect(page.getByTestId('month-after-trial')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write my month' })).toHaveCount(0);
+  await shoot(page, '6-trial');
+});
