@@ -28,7 +28,7 @@ const PROBLEMS: Record<ThreePostsProblem | 'person' | 'busy' | 'often' | 'gone' 
   full: 'We’ve given away all the free posts we can for now. Please try again another day.',
   failed: 'Something went wrong while we were writing. Please try again in a few minutes.',
   person: 'We couldn’t confirm that you’re a person. Please try again.',
-  busy: 'We’re writing for a few other businesses. Please try again in a minute.',
+  busy: 'We can’t start just now. Please try again in a minute.',
   often: 'There have been a lot of tries in a short time. Please try again later.',
   gone: `These posts aren’t here any more. We delete them after ${THREE_POSTS_DAYS} days, or they’re already in the account that was started from them.`,
   mine: 'Tick the box to say it’s your website, or that you have permission to use it.',
