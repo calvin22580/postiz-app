@@ -3178,8 +3178,9 @@ model OursCampaign {
 // OURS (2026-12-24): "What this brought you" (ours/brought), one page a month.
 // A web address of ours the owner uses somewhere (their Instagram bio, a post,
 // an email) that counts the click and sends the person on to the owner's page.
-// Works for as long as the row is there, also while the page is switched off.
-// Erased with the organisation.
+// Works for as long as the row is there, also while the page is switched off,
+// unless we blocked it (ours/scripts/counted-link.mjs). Erased with the
+// organisation.
 model OursCountedLink {
   id             String   @id @default(uuid())
   organizationId String
@@ -3191,6 +3192,8 @@ model OursCountedLink {
   url            String
   // the campaign ("Promote something") whose email it was made for
   campaignId     String?  @unique
+  // we switched it off, because it sent people somewhere harmful
+  blockedAt      DateTime?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

@@ -23,8 +23,8 @@ const orgOf = async (email: string) =>
 
 // midday in the middle of last month, and its name
 const lastMonth = () => {
-  const now = new Date();
-  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 14, 12));
+  const [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);
+  const at = new Date(Date.UTC(year, month - 2, 14, 12));
   return { at, name: new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'Europe/London' }).format(at) };
 };
 
@@ -127,6 +127,11 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await expect(link).toContainText('Opens www.harbourlane.example.com/new-menu');
   await expect(page.getByTestId('brought-link-address')).toHaveText(address);
   expect((await open(PREVIEW)).headers.location).toContain('/new-menu?utm_source=');
+  // labels are left out of what it says it opens, and nothing else is
+  await page.getByTestId('brought-link-change').click();
+  await page.getByTestId('brought-link-new-url').fill(`https://www.harbourlane.example.com/?utm_source=mine&page_id=12&utm_campaign=${'x'.repeat(300)}`);
+  await link.getByRole('button', { name: 'Save' }).click();
+  await expect(link).toContainText('Opens www.harbourlane.example.com?page_id=12 Change');
 
   // the question, answered, kept and changed
   await expect(page.getByTestId('brought-said')).toContainText('We don’t know');
@@ -136,13 +141,20 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await page.screenshot({ path: 'test-results/brought-question.png', fullPage: true });
   await page.getByTestId('brought-answer-save').click();
   await expect(page.getByTestId('brought-answer')).toContainText('You said: Yes. “A table of eight who saw the mince pies”');
+  await expect(page.getByTestId('brought-answer')).toBeFocused();
   await page.reload();
   await expect(page.getByTestId('brought-said')).toContainText('You told us a post brought in work');
   await page.screenshot({ path: 'test-results/brought-full.png', fullPage: true });
   await page.getByTestId('brought-answer-change').click();
+  await page.getByTestId('brought-answer-unsure').check({ force: true });
+  await page.getByTestId('brought-answer-cancel').click();
+  await expect(page.getByTestId('brought-answer')).toContainText('You said: Yes.');
+  await page.getByTestId('brought-answer-change').click();
+  await expect(page.getByTestId('brought-answer-yes')).toBeChecked();
   await page.getByTestId('brought-answer-no').check({ force: true });
   await page.getByTestId('brought-answer-save').click();
   await expect(page.getByTestId('brought-answer')).toHaveText('You said: Not that I know of');
+  await expect(page.getByTestId('brought-answer')).toBeFocused();
 
   // last month: asked about from this one, and its clicks aren't known
   await expect(page.getByTestId('brought-ask-about')).toContainText(`Did a post bring you work in ${last.name}?`);
@@ -156,11 +168,26 @@ test('a month shows what went out, counts real clicks, and asks the owner about 
   await expect(page.getByTestId('brought-earlier')).toHaveCount(0);
   await page.getByTestId('brought-later').click();
   await expect(page.getByTestId('brought-month')).toContainText('so far');
+  await expect(page.getByTestId('brought-month')).toBeFocused();
+  // and again, now that both months are loaded already
+  await page.getByTestId('brought-earlier').click();
+  await expect(page.getByTestId('brought-month')).toContainText(last.name);
+  await expect(page.getByTestId('brought-month')).toBeFocused();
+  await page.getByTestId('brought-later').click();
+  await expect(page.getByTestId('brought-month')).toContainText('so far');
+  await expect(page.getByTestId('brought-month')).toBeFocused();
 
   // one network can't run the number up: everyone is still sent on, but no more than 30 an hour count
   for (let i = 0; i < 35; i++) expect((await open(PHONE)).status).toBe(302);
   await page.reload();
   await expect(page.getByTestId('brought-link-clicks')).toHaveText('30 clicks');
+
+  // one we switched off sends nobody on, and its owner is told
+  await query('update ours_counted_link set "blockedAt" = now() where "organizationId" = $1', [org]);
+  expect((await open(PHONE)).status).toBe(404);
+  await page.reload();
+  await expect(link).toContainText('We’ve switched this link off');
+  await expect(page.getByTestId('brought-link-copy')).toHaveCount(0);
 
   // on a phone nothing runs off the side
   await page.setViewportSize({ width: 390, height: 844 });

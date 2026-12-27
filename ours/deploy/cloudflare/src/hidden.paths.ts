@@ -1,5 +1,5 @@
-// OURS: paths of the app that are not for visitors, and the one path rewrite
-// the Worker makes on the way to the container.
+// OURS: paths of the app that are not for visitors, and the few path
+// rewrites the Worker makes on the way to the container.
 //
 // Upstream's API serves its Swagger reference at /docs (with /docs-json and
 // /docs-yaml), which names Postiz, so the Worker answers "not found" for
@@ -38,7 +38,7 @@ export function normalisePath(pathname: string): string {
 // /api/.well-known into another /api route.
 export function containerPath(pathname: string): string {
   if (segments(pathname).some((segment) => segment === '.' || segment === '..')) return pathname;
-  if (/^\/go\/[a-z0-9]+$/i.test(pathname)) return `/api/ours${pathname}`;
+  if (/^\/go\/[a-z0-9]+\/?$/i.test(pathname)) return `/api/ours${pathname}`;
   return pathname.startsWith('/.well-known/oauth-authorization-server') ||
     pathname.startsWith('/.well-known/oauth-protected-resource') ||
     pathname === '/.well-known/openai-apps-challenge'

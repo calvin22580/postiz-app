@@ -99,7 +99,7 @@ test('one offer becomes posts, adverts, an email and a sign, and only approved p
     await expect(await open('email')).toContainText(print);
     // with "What this brought you" on, the email's link counts its clicks
     if ((await (await page.request.get(`${BACKEND}/ours/brought/status`, { headers: { auth: await authOf(page) } })).json()).on) {
-      await expect(page.getByTestId('campaign-email')).toContainText('/ours/go/');
+      await expect(page.getByTestId('campaign-email')).toContainText('/go/');
     }
     await page.getByTestId('campaign-copy-email-subject').click();
     await expect(page.getByTestId('campaign-copy-email-subject')).toHaveText('Copied');

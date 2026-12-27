@@ -12,10 +12,16 @@ import { Card } from '@gitroom/frontend/ours/plans/plan.ui';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import type { Brought, CountedLink } from '@gitroom/frontend/ours/brought/brought.hooks';
-import { LABEL_MAX, URL_MAX } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
+import { LABEL_MAX, LINKS_MAX, URL_MAX } from '@gitroom/nestjs-libraries/ours/brought/brought.config';
 
 const FIELD =
   'h-[44px] w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[12px] text-[15px] outline-none focus:border-btnPrimary';
+// the page as people know it: without https:// and the labels for statistics
+const pageOf = (url: string) => {
+  const [page, query = ''] = url.replace(/^https?:\/\//i, '').replace(/#.*$/, '').split(/\?(.*)/);
+  const kept = query.split('&').filter((part) => part && !/^utm_/i.test(part)).join('&');
+  return page.replace(/\/$/, '') + (kept && `?${kept}`);
+};
 const PLACES = ['Instagram bio', 'Facebook Page', 'TikTok bio', 'Email signature'];
 
 // One save at a time, until the page shows it, with what went wrong in words.
@@ -147,10 +153,19 @@ const LinkRow: FC<Edits & { link: CountedLink; clicks: number | null }> = ({ lin
           <span className="text-[15px] font-[600] [overflow-wrap:anywhere]">{link.label}</span>
           <span className="text-[14px] text-btnText [overflow-wrap:anywhere]" data-testid="brought-link-address">{link.address}</span>
           <span className="text-[13px] text-textItemBlur [overflow-wrap:anywhere]">
-            Opens {link.url.replace(/^https?:\/\//, '').replace(/\?.*$/, '').replace(/\/$/, '')}{' '}
-            <button type="button" className="underline" onClick={() => { setUrl(link.url); clear(); }} aria-label={`Change the page ${link.label} opens`} data-testid="brought-link-change">
-              Change
-            </button>
+            {link.blocked ? (
+              <>
+                We’ve switched this link off. If you think that’s a mistake, write to{' '}
+                <a href="mailto:support@kanosena.com" className="underline">support@kanosena.com</a>.
+              </>
+            ) : (
+              <>
+                Opens {pageOf(link.url)}{' '}
+                <button type="button" className="underline" onClick={() => { setUrl(link.url); clear(); }} aria-label={`Change the page ${link.label} opens`} data-testid="brought-link-change">
+                  Change
+                </button>
+              </>
+            )}
           </span>
         </div>
         <span role="group" aria-label={link.label} className="flex items-center gap-[14px]">
@@ -159,7 +174,7 @@ const LinkRow: FC<Edits & { link: CountedLink; clicks: number | null }> = ({ lin
               {clicks.toLocaleString('en-GB')} {clicks === 1 ? 'click' : 'clicks'}
             </span>
           )}
-          <CopyButton label="Copy" text={link.address} testId="brought-link-copy" />
+          {!link.blocked && <CopyButton label="Copy" text={link.address} testId="brought-link-copy" />}
         </span>
       </div>
       {url === null ? <SaveError error={error} testId="brought-link-change-error" /> : (
@@ -212,11 +227,16 @@ export const LinksCard: FC<Edits & { data: Brought; since: string | null; monthN
           {shown.map((link) => <LinkRow key={link.id} link={link} clicks={counted.get(link.id) ?? null} {...edits} />)}
         </ul>
       )}
-      {linksLeft > 0 && <NewLink first={!links.length} {...edits} />}
+      {linksLeft > 0 ? <NewLink first={!links.length} {...edits} /> : (
+        <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="brought-links-full">
+          You have {LINKS_MAX} counted links, which is as many as we can count for now.
+        </p>
+      )}
       {links.length > 0 && (
         <p className="text-[13px] leading-[1.6] text-textItemBlur">
           We count clicks, not people: someone who clicks twice counts twice, and so do your own clicks. We leave out the robots we
-          can recognise and a link opened over and over from one place, and don’t record who clicked. Your links stop working if you delete your account.
+          can recognise and a link opened over and over from one place, and don’t record who clicked. Some email services open links to check
+          them, and we can’t always tell. Your links stop working if you delete your account.
         </p>
       )}
     </Card>

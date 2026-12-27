@@ -1623,14 +1623,19 @@ With `OURS_WHAT_IT_BROUGHT=true`, the menu gets "Results"
   (`ours_post_send`), so a repeating post counts every time, also after it is
   stopped. Saving it in the calendar to go out again clears that record
   (`clearSends`), so its earlier times are lost and the page says "no record",
-  never "nothing went out". Keeping them would take a change to the sender. Likes and views come from "What worked", for posts we wrote that go
-  out once. Views are never added up, because platforms count them differently.
+  never "nothing went out". Keeping them would take a change to the sender.
+  Likes and views come from "What worked", for posts we wrote that go out once.
+  Views are never added up, because platforms count them differently.
 - **Counted links**: an address of ours the owner puts in one place (a bio, an
   email signature) that counts the click and sends the person on (302) to the
   owner's page, with `utm_` labels. We keep a number a day, nothing about who
   clicked. Robots, link previews and prefetches we recognise aren't counted,
   nor are more than 30 clicks an hour on one link from one network (Redis holds
-  a keyed digest for that hour, never an address).
+  a keyed digest for that hour, never an address). Two known limits. Some email
+  security services open links as an ordinary browser would, and those count.
+  And while Redis is away people are still sent on but their clicks aren't
+  counted (each one is an error in the log, "Could not check a click"), so the
+  number is too low; without a `REDIS_URL` nothing is ever counted.
   We never change a link inside an owner's post. A campaign's email link
   becomes a counted one, and is on the page from the day of its first click.
   Upstream's own link shorteners aren't used: they need an account elsewhere
@@ -1657,6 +1662,10 @@ Before it is turned on: back up the database (three new tables,
 `ours_counted_link`, `ours_link_clicks`, `ours_month_answer`), settle and set
 `OURS_LINK_BASE_URL` (links already handed out keep the old address, so that
 one must go on working), and check the privacy policy covers the click counts.
+If someone reports a counted link, look it up by the end of its address and
+switch it off with `node ours/scripts/counted-link.mjs <code> --off` (`--on`
+undoes it, and without either it only shows the link). The owner sees that we
+did, and nothing stops them from making another, so talk to them too.
 Anyone who reports a counted link as spam reports our domain, so think about a
 separate one. An X article saved as a draft on X counts as a post that went
 out, as it does in the calendar. Links stop working when the account is deleted.

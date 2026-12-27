@@ -13,6 +13,8 @@ export interface CountedLink {
   url: string;
   // the address to copy
   address: string;
+  // we switched it off
+  blocked: boolean;
 }
 
 export interface Brought {
@@ -35,7 +37,8 @@ export interface Brought {
     interactions: number | null;
     list: {
       id: string;
-      at: string;
+      // YYYY-MM-DD
+      day: string;
       channel: string;
       text: string;
       url: string | null;
@@ -45,6 +48,7 @@ export interface Brought {
     }[];
   };
   // null: there was no counted link that month, so nothing to count with
+  // since: YYYY-MM-DD
   clicks: { total: number; since: string | null; links: (CountedLink & { clicks: number })[] } | null;
   question: {
     answer: MonthAnswer | null;

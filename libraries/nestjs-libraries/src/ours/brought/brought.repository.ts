@@ -14,6 +14,7 @@ const LINK_SELECT = {
   url: true,
   campaignId: true,
   createdAt: true,
+  blockedAt: true,
 } satisfies Prisma.OursCountedLinkSelect;
 
 export type StoredLink = Prisma.OursCountedLinkGetPayload<{ select: typeof LINK_SELECT }>;
@@ -30,8 +31,9 @@ export class BroughtRepository {
 
   // Every time a post really went out in this time, from the record the sender
   // keeps (ours/publishing/post.send.ts): a repeating post has one for each. A
-  // record can be older than its send, from a try that was refused, and isn't
-  // changed once it says SENT.
+  // record can be older than its send, from a try that was refused, so the day
+  // is when it was last written: as it was sent, or minutes later when the
+  // platform's answer was saved again.
   sends(orgId: string, from: Date, to: Date) {
     return this._send.model.oursPostSend.findMany({
       where: { organizationId: orgId, state: 'SENT', updatedAt: { gte: from, lt: to } },

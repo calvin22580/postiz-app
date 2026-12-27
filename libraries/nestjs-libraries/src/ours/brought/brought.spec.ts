@@ -52,6 +52,10 @@ describe('what counts as a click', () => {
     ['Telegram’s preview', 'TelegramBot (like TwitterBot)'],
     ['WhatsApp’s preview', 'WhatsApp/2.23.20.0'],
     ['a browser without a screen', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/140.0 Safari/537.36'],
+    ['Claude, sent by someone', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)'],
+    ['Perplexity, sent by someone', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)'],
+    ['Censys', 'Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)'],
+    ['Google’s safety check', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Google-Safety'],
     ['Bing', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/140 Safari/537.36'],
   ])('leaves out %s', (_who, userAgent) => {
     expect(isClick({ method: 'GET', userAgent })).toBe(false);
@@ -75,7 +79,7 @@ describe('the service', () => {
   const sandbox = { id: 'ch9', name: 'Test', customName: null as string | null, providerIdentifier: 'sandbox' };
   const link = (over: Record<string, unknown> = {}) => ({
     id: 'l1', code: 'abc2345', label: 'Instagram bio', url: 'https://kett.test/', campaignId: null as string | null,
-    createdAt: new Date('2026-11-20T09:00:00Z'), ...over,
+    createdAt: new Date('2026-11-20T09:00:00Z'), blockedAt: null as Date | null, ...over,
   });
   // each time the sender's record says a post went out
   const send = (postId: string, at: string, rootId = postId) => ({ postId, rootId, releaseURL: `https://social.test/${postId}/${at.slice(0, 10)}`, updatedAt: new Date(at) });
@@ -169,6 +173,27 @@ describe('the service', () => {
     expect(question.canAnswer).toBe(true);
   });
 
+  it('only waits for fresh figures when a post on the page is one we ask about and can still change', async () => {
+    const { service, performance } = make([row('a', '2026-12-20T09:00:00Z'), row('old', '2026-10-20T09:00:00Z')]);
+    // the owner's own posts: no platform is asked
+    await service.overview('o1', true, undefined, NOW);
+    expect(performance.refresh).not.toHaveBeenCalled();
+    performance.reported.mockResolvedValue(new Map(['a', 'old'].map((id) => [id, { reach: null, interactions: null }])));
+    await service.overview('o1', true, '2026-10', NOW);
+    expect(performance.refresh).not.toHaveBeenCalled();
+    performance.refresh.mockImplementation(async () => {
+      performance.reported.mockResolvedValue(new Map([['a', { reach: 90, interactions: 4 }]]));
+      return undefined;
+    });
+    expect((await service.overview('o1', true, undefined, NOW)).posts.interactions).toBe(4);
+    expect(performance.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('dates a post on the day it was where the business is', async () => {
+    const { service } = make([row('s', '2026-07-14T23:30:00Z')]);
+    expect((await service.overview('o1', true, '2026-07', NOW)).posts.list[0].day).toBe('2026-07-15');
+  });
+
   it('counts each time a repeating post really went out, whatever became of it since', async () => {
     // every four weeks from 10 October, stopped after 5 December: the row
     // itself only remembers its last time, and no longer that it repeated
@@ -183,7 +208,7 @@ describe('the service', () => {
     ];
     const { service, performance } = make([stopped, failing], [], sends);
     const days = async (month: string) =>
-      (await service.overview('o1', true, month, NOW)).posts.list.map((p) => [p.id.split(':')[0], p.at.toISOString().slice(0, 10), p.url, p.repeats]);
+      (await service.overview('o1', true, month, NOW)).posts.list.map((p) => [p.id.split(':')[0], p.day, p.url, p.repeats]);
     expect(await days('2026-10')).toEqual([['r', '2026-10-10', 'https://social.test/r/2026-10-10', true]]);
     expect(await days('2026-11')).toEqual([
       ['f', '2026-11-12', 'https://social.test/f/2026-11-12', true],
@@ -247,7 +272,7 @@ describe('the service', () => {
     repo.firstClicks.mockResolvedValue(new Map([['l1', '2026-12-03']]));
     repo.clicks.mockResolvedValue(new Map([['l1', 1]]));
     expect((await service.overview('o1', true, undefined, NOW)).clicks)
-      .toMatchObject({ total: 1, since: new Date('2026-12-03T00:00:00Z'), links: [{ id: 'l1', clicks: 1 }] });
+      .toMatchObject({ total: 1, since: '2026-12-03', links: [{ id: 'l1', clicks: 1 }] });
     // and nothing is claimed about the month it was only made in
     expect((await service.overview('o1', true, '2026-11', NOW)).clicks).toBeNull();
   });
@@ -258,7 +283,7 @@ describe('the service', () => {
     expect((await service.overview('o1', true, '2026-10', NOW)).clicks).toBeNull();
     // the month the first one was made: from that day, and without the later one
     const november = (await service.overview('o1', true, '2026-11', NOW)).clicks!;
-    expect(november.since).toEqual(new Date('2026-11-20T09:00:00Z'));
+    expect(november.since).toBe('2026-11-20');
     expect(november).toMatchObject({ total: 0, links: [{ id: 'l1', clicks: 0 }] });
     repo.clicks.mockResolvedValue(new Map([['l2', 5], ['l1', 2]]));
     const december = (await service.overview('o1', true, '2026-12', NOW)).clicks!;
@@ -295,6 +320,26 @@ describe('the service', () => {
     plan.assertActive.mockRejectedValueOnce(new Error('lapsed'));
     await expect(service.addLink('o1', 'o1', 'Bio', 'kett.test')).rejects.toThrow('lapsed');
     expect(repo.addLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves out the one character the database can’t keep', async () => {
+    const { service, repo } = make([row('a', '2026-12-10T09:00:00Z')]);
+    await service.addLink('o1', 'o1', 'Bio\0', 'kett.test/\0book');
+    expect(repo.addLink).toHaveBeenCalledWith('o1', expect.objectContaining({ label: 'Bio', url: 'https://kett.test/book' }));
+    await service.changeLink('o1', 'o1', 'l1\0', 'kett.test\0');
+    expect(repo.changeLink).toHaveBeenCalledWith('o1', 'l1', 'https://kett.test');
+    await service.answer('o1', true, 'o1', '2026-12', 'yes', 'Two \0boilers', NOW);
+    expect(repo.saveAnswer).toHaveBeenCalledWith('o1', '2026-12', { answer: 'yes', note: 'Two boilers' });
+  });
+
+  it('sends nobody on, and gives nobody the address, once we switched a link off', async () => {
+    const { service, repo } = make([], [link({ campaignId: 'c1', blockedAt: NOW })]);
+    expect(await service.open('abc2345', { method: 'GET', userAgent: PHONE }, NOW)).toBeNull();
+    expect(repo.addClick).not.toHaveBeenCalled();
+    // the campaign's email goes back to the page's own address
+    expect(await service.campaignAddress('o1', 'c1', 'Tea for two', 'https://kett.test/tea')).toBeNull();
+    const { service: own } = make([], [link({ blockedAt: NOW })]);
+    expect((await own.overview('o1', true, undefined, NOW)).links).toMatchObject([{ id: 'l1', blocked: true }]);
   });
 
   it('stops at twenty links, not counting campaigns’ own', async () => {

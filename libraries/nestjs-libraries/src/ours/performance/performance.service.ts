@@ -34,7 +34,7 @@ const ANALYTICS_DAYS = 30;
 // once a post's numbers have settled
 const RECHECK_EMPTY_MS = HOUR;
 const RECHECK_MEASURED_MS = 6 * HOUR;
-const SETTLED_AFTER_MS = 30 * DAY;
+export const SETTLED_AFTER_MS = 30 * DAY;
 // platform calls per visit to the results screen; the rest wait for the next
 const MAX_CHECKS_PER_VISIT = 10;
 // how long the results screen waits for fresh numbers before showing what it

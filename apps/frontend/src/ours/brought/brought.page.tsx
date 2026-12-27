@@ -3,7 +3,7 @@
 // out, the clicks on the owner's counted links and the owner's own answer to
 // one question. Numbers we don't have are said to be missing, never shown as
 // 0, and nothing here claims a sale the owner didn't tell us about.
-import { FC, ReactNode, useCallback, useId, useRef, useState } from 'react';
+import { FC, ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -22,6 +22,8 @@ const posts = (n: number) => `${count(n)} ${n === 1 ? 'post' : 'posts'}`;
 // calendar months (YYYY-MM), not instants
 const nameOf = (month: string) => newDayjs(`${month}-01`).format('MMMM');
 const nameAndYear = (month: string) => newDayjs(`${month}-01`).format('MMMM YYYY');
+// a calendar day (YYYY-MM-DD) where the business is, whatever the reader's zone
+const dayOf = (day: string) => day.split('-').reverse().join('/');
 
 const Fact: FC<{ value: string; small?: boolean; testId: string; children: ReactNode }> = ({ value, small, testId, children }) => (
   <div className="flex min-w-0 flex-col gap-[6px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px] mobile:p-[16px]" data-testid={testId}>
@@ -67,11 +69,25 @@ const Question: FC<{ data: Brought; onSaved: () => Promise<unknown>; onSwitched:
   const [answer, setAnswer] = useState<MonthAnswer | null>(question.answer);
   const [note, setNote] = useState(question.note || '');
   const { save, busy, error, clear } = useSave(onSaved, onSwitched);
+  // the form goes once it is saved, so the saved answer is read out instead
+  const saved = useRef(false);
+  const said = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (changing || !saved.current || !said.current) return;
+    saved.current = false;
+    said.current.focus();
+  }, [changing, question.answer]);
+  const cancel = () => {
+    setAnswer(question.answer);
+    setNote(question.note || '');
+    clear();
+    setChanging(false);
+  };
   if (question.answer && !changing) {
     return (
       <Card testId="brought-question">
         <h2 className="text-[17px] font-[600]">Did a post bring you work in {nameOf(month)}?</h2>
-        <p className="text-[15px] leading-[1.6]" data-testid="brought-answer">
+        <p ref={said} tabIndex={-1} className="text-[15px] leading-[1.6] outline-none" data-testid="brought-answer">
           {question.isOwner ? 'You' : 'The owner'} said: {CHOICES.find(([key]) => key === question.answer)![1]}
           {question.note && <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">. “{question.note}”</span>}
         </p>
@@ -84,8 +100,11 @@ const Question: FC<{ data: Brought; onSaved: () => Promise<unknown>; onSwitched:
   }
   const send = async () => {
     if (!answer) return;
+    saved.current = true;
     if (await save('/ours/brought/answer', 'POST', { organizationId, month, answer, ...(answer === 'yes' && note.trim() ? { note } : {}) }, 'We couldn’t save your answer. Please try again.')) {
       setChanging(false);
+    } else {
+      saved.current = false;
     }
   };
   return (
@@ -137,12 +156,15 @@ const Question: FC<{ data: Brought; onSaved: () => Promise<unknown>; onSwitched:
         )}
         <SaveError error={error} testId="brought-answer-error" />
         {answer && (
-          <button
-            type="submit" disabled={busy} data-testid="brought-answer-save"
-            className="min-h-[44px] self-start rounded-full bg-btnPrimary px-[20px] text-[15px] font-[500] text-white disabled:opacity-60"
-          >
-            {busy ? 'Saving…' : 'Save my answer'}
-          </button>
+          <span className="flex flex-wrap items-center gap-[10px]">
+            <button
+              type="submit" disabled={busy} data-testid="brought-answer-save"
+              className="min-h-[44px] rounded-full bg-btnPrimary px-[20px] text-[15px] font-[500] text-white disabled:opacity-60"
+            >
+              {busy ? 'Saving…' : 'Save my answer'}
+            </button>
+            {question.answer && <SecondaryButton testId="brought-answer-cancel" disabled={busy} onClick={cancel}>Cancel</SecondaryButton>}
+          </span>
         )}
       </form>
     </Card>
@@ -172,11 +194,11 @@ const PostsCard: FC<{ data: Brought }> = ({ data: { posts: p, month } }) => (
           {p.list.map((post) => (
             <li key={post.id} className="flex flex-col gap-[4px] py-[10px]" data-testid="brought-post">
               <span className="flex flex-wrap items-center gap-x-[10px] text-[13px] tabular-nums text-textItemBlur">
-                <span>{newDayjs(post.at).format('DD/MM/YYYY')}</span>
+                <span>{dayOf(post.day)}</span>
                 <span className="[overflow-wrap:anywhere]">{post.channel}</span>
                 {post.repeats && <span>Repeats</span>}
                 {post.url && (
-                  <a href={post.url} target="_blank" rel="noopener noreferrer" className="underline" aria-label={`See the ${newDayjs(post.at).format('DD/MM/YYYY')} post on ${post.channel}`}>
+                  <a href={post.url} target="_blank" rel="noopener noreferrer" className="underline" aria-label={`See the ${dayOf(post.day)} post on ${post.channel}`}>
                     See it
                   </a>
                 )}
@@ -235,7 +257,8 @@ const Months: FC<{ data: Brought; onPick: (month: string) => void; focus: (el: H
   focus,
 }) => (
   <nav aria-label="Months" className="flex flex-wrap items-center gap-[12px]">
-    <h2 ref={focus} tabIndex={-1} className="text-[19px] font-[600] outline-none" data-testid="brought-month">
+    {/* a new heading for each month, also one that was already loaded, so it takes the focus */}
+    <h2 key={month} ref={focus} tabIndex={-1} className="text-[19px] font-[600] outline-none" data-testid="brought-month">
       {nameAndYear(month)}{soFar && ', so far'}
     </h2>
     {earlier && <SecondaryButton testId="brought-earlier" onClick={() => onPick(earlier)}>← {nameOf(earlier)}</SecondaryButton>}
@@ -295,7 +318,7 @@ export const BroughtPage: FC = () => {
       <LinksCard
         key={data.organizationId}
         data={data}
-        since={clicks?.since ? newDayjs(clicks.since).format('DD/MM/YYYY') : null}
+        since={clicks?.since ? dayOf(clicks.since) : null}
         monthName={nameOf(data.month)}
         organizationId={data.organizationId}
         onSaved={loadLatest}
