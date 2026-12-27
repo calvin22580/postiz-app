@@ -168,19 +168,20 @@ export const examples = {
     needs: 'You need to be an admin of the Telegram channel or group. Kanosena posts through its own bot, @KanosenaBot, so your posts in a group appear under the bot’s name.',
     choose: 'Telegram’s own scheduler is enough if Telegram is all you use, and it’s the one to use when a group message should come from you by name. A separate calendar is for planning your channel beside Facebook, Instagram or your website.',
     options: [
-      ['Telegram', 'Yes, free in any chat, group or channel you can post in', 'Up to 100 waiting messages in each chat and 365 days ahead, one guide says. Repeating a message needs Telegram Premium', 'Telegram by itself, and messages from you'],
-      ['Kanosena', 'Yes, in channels and groups you run', 'Up to 4,096 characters, or 1,024 with a picture. In a group, the bot’s name shows, not yours', 'Telegram and other kinds of account'],
+      ['Telegram', 'Yes, free in any chat, group or channel you can post in', 'Up to 100 waiting messages in each chat and 365 days ahead, two guides say. Repeating a message needs Telegram Premium', 'Telegram by itself, and messages from you'],
+      ['Kanosena', 'Yes, in channels and groups you run', 'Up to 4,096 characters, or 1,024 with a picture or video. Videos under 20 MB. In a group, the bot’s name shows, not yours', 'Telegram and other kinds of account'],
     ],
     sources: [
       ['Scheduled messages (Telegram, 05/09/2019)', 'https://telegram.org/blog/scheduled-reminders-themes'],
       ['Repeating messages need Premium (Telegram’s documentation for developers)', 'https://core.telegram.org/api/scheduled-messages'],
       ['100 messages and 365 days (TechIdea, 12/05/2026)', 'https://www.techidea.net/schedule-telegram-messages/'],
+      ['The same limits (Telegram Info)', 'https://limits.tginfo.me/en'],
       ['Who can schedule on a channel (TimeToPost, reviewed 18/10/2026)', 'https://timetopost.co/blog/schedule-telegram-channel-posts/'],
       ['Editing a scheduled post (PostFast, 27/12/2026)', 'https://postfa.st/blog/how-to-schedule-telegram-channel-posts'],
       ['It goes out with your phone off (Fedica, 14/09/2026)', 'https://fedica.com/blog/how-to-schedule-telegram-posts/'],
     ],
     questions: [
-      ['How do I schedule a post on a Telegram channel?', 'Open the channel, write the post and hold down the send button. On a computer, right-click it. Choose Schedule Message and pick a day and time. You need to be an admin who’s allowed to post there.'],
+      ['How do I schedule a post on a Telegram channel?', 'Open the channel, write the post and hold down the send button. In Telegram’s app for computers, right-click it. Choose Schedule Message and pick a day and time. You need to be an admin who’s allowed to post there.'],
       ['Will a scheduled Telegram message go out if my phone is off?', 'Yes. Telegram keeps the message on its own servers and sends it at the time you picked. Kanosena doesn’t need your phone either.'],
       ['Can I change a scheduled Telegram post?', 'Yes. Open the chat and tap the clock icon to edit it, move it, send it now or delete it.'],
       ['Will posts I plan in Kanosena show in Telegram first?', 'No. They wait in the Kanosena calendar and go to your channel or group at the time you picked. Until then, change or cancel them in Kanosena.'],
@@ -192,7 +193,7 @@ export const examples = {
     guide: 'Give regulars the news first',
     steps: [
       ['Add the bot', 'Connect Telegram in Kanosena and choose Channel or Group. Add @KanosenaBot as an admin. In a channel, let it post messages. Check the name letter by letter, as another bot could be a copy. Then copy the whole line Kanosena shows you, starting with /connect, and post it there.'],
-      ['Put the news first', 'Choose Create Post and select your channel or group. A post can hold up to 4,096 characters, or 1,024 with a picture. People may only see the first line in a notification, so start with what’s new.'],
+      ['Put the news first', 'Choose Create Post and select your channel or group. A post can hold up to 4,096 characters, or 1,024 with a picture or video. Keep a video under 20 MB. People may only see the first line in a notification, so start with what’s new.'],
       ['Pick a time to buzz', 'A Telegram post can make every follower’s phone buzz. Pick a local time when they’d want to hear from you. Check the channel or group, then choose Schedule.'],
     ],
   },
