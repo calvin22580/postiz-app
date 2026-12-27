@@ -115,7 +115,7 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(held.row).toMatchObject({ status: 'canceling', paidFrom: null });
     const { row, status } = autumnPlan(held.row as never, at(now + day));
     expect(status).toBe('ended');
-    expect(autumnStopped(row.billedBy)).toBe('You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.');
+    expect(autumnStopped(row.billedBy)).toBe('You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch if you’d like to start again.');
     expect(told).toHaveLength(1);
     // nor can it be cancelled, kept or paid for again
     const ended = { status: 409, response: 'Your plan has already ended. Refresh this page to see it.' };

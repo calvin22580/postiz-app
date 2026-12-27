@@ -117,8 +117,8 @@ export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode())
     return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
   }
   if (access.refunding && access.owed === false) {
-    // it can be started again once a person has ended the old one in Stripe
-    return 'You don’t have a plan at the moment and new ones aren’t available right now, so new work is paused.';
+    // no plan can be chosen until a person has ended the old one in Stripe
+    return 'You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch if you’d like to start again.';
   }
   if (access.refunding) {
     return `You’ve cancelled for a full refund, so new work is paused.${trialOnly ? '' : ' You can choose a plan again once the refund is done.'}`;

@@ -494,6 +494,7 @@ for a person: then it keeps the plan it had.
 | `trialing`, `active` | allowed; a carried trial stops at its end | "You don’t have a plan at the moment…" |
 | `canceling` | allowed until the period (or trial) ends | "You don’t have a plan at the moment…" |
 | `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
+| cancelled when the first payment, or one for a year, hadn't gone through, until a person ends the plan in Stripe | paused | "You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch…" |
 | `none` (trial not started, or the plan ended) | paused | "You don’t have a plan at the moment…" |
 
 A trial or paid period whose end has passed carries on until Autumn is read
