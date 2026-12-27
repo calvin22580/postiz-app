@@ -107,7 +107,8 @@ const Result: FC<{
             aria-labelledby={id}
             value={reply}
             maxLength={COMMENT_MAX}
-            rows={Math.min(12, Math.max(4, Math.ceil(reply.length / 70) + 1))}
+            // all of it in sight on a phone too
+            rows={Math.min(14, Math.max(4, Math.ceil(reply.length / 34) + 1))}
             onChange={(e) => onChange(e.target.value)}
             className={clsx(FIELD, 'py-[10px] leading-[1.6]')}
             data-testid="reply-text"
