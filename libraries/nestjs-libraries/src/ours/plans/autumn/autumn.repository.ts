@@ -228,11 +228,11 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor: only what the row said before
+// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor, trialPostsPerChannel: only what the row said before
 // OURS (2026-12-24): planId: which of our plans, nextPlanId: a move that is booked
 export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'movedAt' | 'trialEndsAt' | 'periodEnd'> &
   { planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null;
-    paidPlanId?: string | null; earlyReminderFor?: Date | null };
+    paidPlanId?: string | null; earlyReminderFor?: Date | null; trialPostsPerChannel?: number | null };
 
 // OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
 // started, because Autumn can briefly list no plan and then the same one again.
@@ -469,6 +469,12 @@ export class AutumnRepository {
     await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
   }
 
+  // OURS (2026-12-27): the limit on posts the owner was shown when they started
+  // their free trial (offers.ts)
+  async saveTrialPosts(organizationId: string, trialPostsPerChannel: number) {
+    await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { trialPostsPerChannel } });
+  }
+
   // Marks this workspace as the one that has the free trial for this sign-up
   // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {
@@ -540,7 +546,7 @@ export class AutumnRepository {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,
         planId: row.planId, movedAt: row.movedAt, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt,
-        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor,
+        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor, trialPostsPerChannel: row.trialPostsPerChannel,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
         isNewPlan(before, plan) || movedPlan(before, plan) || (plan.nextPlanId ?? null) !== (before.nextPlanId ?? null) ||
@@ -669,6 +675,15 @@ export class AutumnRepository {
     organizationId: string; featureId: string; value: number; idempotencyKey: string;
   }) {
     await tx.oursUsageOutbox.create({ data: usage, select: { id: true } });
+  }
+
+  // OURS (2026-12-27): everything recorded for Autumn since then, sent or not.
+  // Our copy of Autumn's own count is only as new as the last time it was read.
+  async usedSince(organizationId: string, featureId: string, since: Date | null, tx?: Prisma.TransactionClient) {
+    const { _sum } = await (tx ?? this.outbox.model).oursUsageOutbox.aggregate({
+      where: { organizationId, featureId, ...(since && { createdAt: { gte: since } }) }, _sum: { value: true },
+    });
+    return _sum.value ?? 0;
   }
 
   private dueWhere(now: Date): Prisma.OursUsageOutboxWhereInput {

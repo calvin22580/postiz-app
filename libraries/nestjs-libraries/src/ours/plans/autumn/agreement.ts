@@ -12,7 +12,7 @@ import { COMPANY, companyLine } from '@gitroom/nestjs-libraries/ours/email/email
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 import { PlanDefinition, pricingDisplay } from '../plans.config';
 import { STANDARD_TRIAL_DAYS } from './client';
-import { biggerPlansOnSale, Offer, STANDARD_OFFER, startsYear } from './offers';
+import { biggerPlansOnSale, Offer, STANDARD_OFFER, startsYear, trialPostLimit } from './offers';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -65,8 +65,10 @@ export const refundEnds = (from: Date) => onCalendar(from, (day) => day.add(REFU
 
 // Compared when the plan starts. The first payment as well as the day it
 // starts: near a clock change the two don't move on at the same midnight.
-export const agreedDates = (starts: Date, firstPayment: Date | null) =>
-  [starts, ...(firstPayment ? [firstPayment] : [])].map(planDate).join(' ');
+// OURS (2026-12-27): and the trial's limit on posts, so a page opened before it
+// was shown there can't start a trial that has it.
+export const agreedDates = (starts: Date, firstPayment: Date | null, trialPosts: number | null = null) =>
+  [...[starts, ...(firstPayment ? [firstPayment] : [])].map(planDate), ...(firstPayment && trialPosts ? [trialPosts] : [])].join(' ');
 
 export const priceOf = (minor: number, currency: string) => {
   const { locale, vatRegistered } = pricingDisplay();
@@ -244,9 +246,11 @@ export function moveAgreement(
 // starts: the day it starts. firstPayment: the end of the free trial, or null
 // when there is no trial and the first payment is taken the day it starts.
 // emailed: for the email, which may be read on another day than "today".
+// trialPosts: how many posts the trial can schedule for each channel (offers.ts),
+// or null for one with no limit.
 export function planAgreement(
-  { starts, firstPayment, currency, emailed = false, offer = STANDARD_OFFER }:
-    { starts: Date; firstPayment: Date | null; currency: string; emailed?: boolean; offer?: Offer }
+  { starts, firstPayment, currency, emailed = false, offer = STANDARD_OFFER, trialPosts = null }:
+    { starts: Date; firstPayment: Date | null; currency: string; emailed?: boolean; offer?: Offer; trialPosts?: number | null }
 ): PlanAgreement {
   const price = priceOf(offer.minor, currency);
   const { interval } = offer;
@@ -264,6 +268,10 @@ export function planAgreement(
     ...(firstPayment
       ? [
         `Your free trial lasts ${trial} days. You pay nothing ${today}.`,
+        ...(trialPosts
+          ? [`Your free trial includes up to ${trialPostLimit(offer.plan, trialPosts).toLocaleString(pricingDisplay().locale)} scheduled posts. ` +
+            'A post to three channels counts as three. This limit ends when your paid plan starts.']
+          : []),
         // the trial ends at the time of day it started, so the last day is a part one
         `Unless you cancel before the trial ends, your first payment of ${price} is taken on ${planDate(firstPayment)}. ` +
           `Cancel by the end of ${planDate(daysAfter(firstPayment, -1))} (UK time) to be sure you won’t be charged.`,
@@ -371,5 +379,5 @@ export function planAgreement(
       lines: [`${name} is a service of ${companyLine()}`, `Email: ${email}`],
     },
   ];
-  return { dates: agreedDates(starts, firstPayment), key, full };
+  return { dates: agreedDates(starts, firstPayment, trialPosts), key, full };
 }

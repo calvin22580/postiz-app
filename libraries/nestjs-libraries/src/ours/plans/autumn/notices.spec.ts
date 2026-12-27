@@ -208,6 +208,14 @@ describe('starting a plan', () => {
     expect(notice?.sections).toEqual([{ heading: 'What you’ve agreed to', lines: agreed.key }, ...agreed.full]);
   });
 
+  // OURS (2026-12-27)
+  it('tells the limit on posts the trial was started with, and none for one from before it', () => {
+    const started = before('trialing', trialEnd, trialEnd);
+    const limited = planNotice({ ...none, trialPostsPerChannel: 30 }, { ...started, planId: 'team_month' });
+    expect(words(limited?.sections)).toContain('Your free trial includes up to 300 scheduled posts. A post to three channels counts as three.');
+    expect(words(planNotice(none, started)?.sections)).not.toContain('scheduled posts.');
+  });
+
   it('emails it for a plan paid for straight away', () => {
     // read a day late: it says the day the plan started
     const notice = planNotice(none, { ...before('active', null, later), currency: 'gbp' }, new Date(+start + day));

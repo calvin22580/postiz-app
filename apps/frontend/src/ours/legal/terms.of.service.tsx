@@ -297,7 +297,11 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <p>
               Before you start, the Plan page shows the plan&apos;s price, the
               currency you will pay in, the date of your first payment, how to
-              cancel and what the plan includes. When a trial or plan ends,
+              cancel and what the plan includes. During a free trial you can schedule up to
+              30 posts for each channel your plan includes ({facts.biggerPlans ? '150 in total on Standard' : '150 in total'}).
+              A post to three channels counts as three. The limit ends when your
+              paid plan starts. If your trial started before we added this limit, it has
+              none. When a trial or plan ends,
               scheduling new posts and connecting new channels pause. Any posts
               you have already scheduled still go out unless you cancel them. Stripe
               takes the payments for us. {facts.companyName} is not registered

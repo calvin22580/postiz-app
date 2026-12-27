@@ -31,7 +31,7 @@ const setup = (row: ReturnType<typeof copy> | null = copy(), channels = 0) => {
   };
   const autumn = {
     find: vi.fn().mockResolvedValue(row), importLegacy: vi.fn().mockResolvedValue(null),
-    recordUsage: vi.fn().mockResolvedValue(undefined),
+    recordUsage: vi.fn().mockResolvedValue(undefined), usedSince: vi.fn().mockResolvedValue(0),
   };
   const service = new PlanService(plans as never, integrations as never, undefined, autumn as never);
   return { service, plans, autumn };
@@ -79,6 +79,66 @@ describe('PlanService with Autumn', () => {
     await service.confirm(org, ticket);
     await service.giveBack(org, ticket);
     expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-27): 30 posts for each channel the plan includes
+  describe('the limit on posts in a free trial', () => {
+    const limited = (over: Record<string, unknown> = {}) =>
+      copy({ trialPostsPerChannel: 30, planStartedAt: at(-4 * day), ...over });
+
+    it('counts everything recorded since the trial started, whatever Autumn last said', async () => {
+      const { service, autumn } = setup(limited());
+      autumn.usedSince.mockResolvedValue(149);
+      await service.claim(org, 'postsScheduled');
+      expect(autumn.usedSince).toHaveBeenCalledWith(org, 'posts_scheduled', at(-4 * day), undefined);
+      autumn.usedSince.mockResolvedValue(150);
+      expect(await refusal(service.claim(org, 'postsScheduled'))).toBe(
+        'You’ve used all 150 scheduled posts in your free trial. You can schedule more from 31/12/2026, when your paid plan starts.');
+    });
+
+    it('counts the places the same request already holds', async () => {
+      const { service, autumn } = setup(limited());
+      autumn.usedSince.mockResolvedValue(148);
+      await service.claim(org, 'postsScheduled', undefined, 1);
+      expect(await refusal(service.claim(org, 'postsScheduled', undefined, 2))).toContain('all 150 scheduled posts');
+    });
+
+    it('looks again as the post saves, so requests at once can’t share the last place', async () => {
+      const { service, autumn } = setup(limited());
+      autumn.usedSince.mockResolvedValue(149);
+      const ticket = await service.claim(org, 'postsScheduled');
+      autumn.usedSince.mockResolvedValue(150);
+      const tx = {};
+      expect(await refusal(ticket.track!(tx as never))).toContain('all 150 scheduled posts');
+      expect(autumn.usedSince).toHaveBeenLastCalledWith(org, 'posts_scheduled', at(-4 * day), tx);
+      expect(autumn.recordUsage).not.toHaveBeenCalled();
+    });
+
+    it('follows the plan’s channels', async () => {
+      const { service, autumn } = setup(limited({ planId: 'ultimate_year' }));
+      autumn.usedSince.mockResolvedValue(3000);
+      expect(await refusal(service.claim(org, 'postsScheduled'))).toContain('all 3,000 scheduled posts');
+    });
+
+    it('stays on a cancelled trial, with no promise of a paid plan', async () => {
+      const { service, autumn } = setup(limited({ status: 'canceling' }));
+      autumn.usedSince.mockResolvedValue(150);
+      expect(await refusal(service.claim(org, 'postsScheduled'))).toBe('You’ve used all 150 scheduled posts in your free trial.');
+    });
+
+    it.each([
+      ['a trial from before the limit', { trialPostsPerChannel: null }],
+      ['a trial at its end, before Autumn is read again', { trialEndsAt: at(-1), periodEnd: at(-1) }],
+      ['the paid plan', { status: 'active', trialEndsAt: at(-day), periodEnd: at(29 * day) }],
+      ['a paid plan set to end', { status: 'canceling', trialEndsAt: at(-day), periodEnd: at(29 * day) }],
+    ])('never holds back %s', async (_, over) => {
+      const { service, autumn } = setup(limited(over));
+      autumn.usedSince.mockResolvedValue(5000);
+      const ticket = await service.claim(org, 'postsScheduled', undefined, 40);
+      await ticket.track!({} as never);
+      expect(autumn.usedSince).not.toHaveBeenCalled();
+      expect(autumn.recordUsage).toHaveBeenCalledOnce();
+    });
   });
 
   it('never asks Autumn itself, so posting carries on while it is away', async () => {
@@ -272,7 +332,7 @@ describe('CalendarService with Autumn', () => {
   it('hands the ticket’s count to the save of a new post, and never claims for a draft', async () => {
     const { service, calendar, plans } = make();
     await service.createPost(org, body('schedule') as never);
-    expect(plans.claim).toHaveBeenCalledWith(org, 'postsScheduled');
+    expect(plans.claim).toHaveBeenCalledWith(org, 'postsScheduled', undefined, 0);
     expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);
     calendar.save.mockClear();
     plans.claim.mockClear();

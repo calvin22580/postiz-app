@@ -113,7 +113,7 @@ export class CalendarService {
           // A failed post on the same channel already used its place.
           const ticket = sameRoot && root.state === 'ERROR'
             ? await this._plans.retry(orgId)
-            : await this._plans.claim(orgId, 'postsScheduled');
+            : await this._plans.claim(orgId, 'postsScheduled', undefined, pending.size);
           if (ticket) pending.set(post, ticket);
         } catch (error) {
           if (!(error instanceof HttpException) || error.getStatus() !== PLAN_LIMIT_STATUS) throw error;

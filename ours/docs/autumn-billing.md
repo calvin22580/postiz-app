@@ -470,8 +470,24 @@ row to the usage outbox in the post's own transaction, so a post that isn't
 saved isn't counted. Nothing is held beforehand, so there is nothing to give
 back. The check before saving reads the remaining posts from the copy,
 without the uses not yet sent; at a ceiling of 1,000,000 a month that is
-only a guard, not an allowance. Connected channels are counted from the
-workspace's own channels, not sent to Autumn.
+only a guard, not an allowance.
+
+**The limit in a free trial** (Calvin, 27/12/2026). A trial can schedule 30 posts
+for each channel its plan includes, for the whole trial: 150 on Standard, 300 on
+Team, 900 on Pro, 3,000 on Ultimate. The number is `TRIAL_POSTS_PER_CHANNEL`
+(`offers.ts`), saved on the workspace's row (`trialPostsPerChannel`) as the trial
+is started, so the trial keeps the limit its owner was shown and one from before
+the limit (null) has none. The app counts the `posts_scheduled` rows it has
+recorded for Autumn since the trial started, sent or not, because its copy of
+Autumn's own count can be a day old. It looks before the save and again inside
+it. Saves that commit at the very same moment can still pass by a post or two:
+a lock there could fail an ordinary save (`standard.write.ts`). It ends at the
+trial's end date, whatever Autumn last said, and stays on a cancelled trial until
+then. Autumn's own allowance is the plan's throughout, so nothing has to be
+lifted there when the paid plan starts. The words are in the agreement
+(`agreement.ts`), the terms (section 8) and on kanosena.com.
+
+Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
 Paid AI (image, video, writing and assistant credits, checked with Autumn's
 locks) comes with the first AI feature that is sold; Standard has none.

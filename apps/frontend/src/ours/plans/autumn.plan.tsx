@@ -340,6 +340,12 @@ const CurrentPlan: FC<{
             : `You won’t be charged. When it ends, new scheduling and channel connections pause until you choose ${data.offers.length ? 'a plan' : 'Standard'}.`}
         </p>
       )}
+      {data.trialPosts && (
+        <p className="text-[14px]" data-testid="plan-trial-posts">
+          You’ve scheduled {data.trialPosts.used.toLocaleString(data.pricing.locale)} of the{' '}
+          {data.trialPosts.limit.toLocaleString(data.pricing.locale)} posts in your free trial.
+        </p>
+      )}
       {can && data.salesOpen && data.offers.length > 0 && status === 'trialing' && data.trialCharges && !ending && (
         <p className="text-[14px] text-textItemBlur" data-testid="plan-change-later">
           You can change plan once your free trial ends. If you don’t want to pay for {name} first, cancel it before then and choose another plan when the trial ends.

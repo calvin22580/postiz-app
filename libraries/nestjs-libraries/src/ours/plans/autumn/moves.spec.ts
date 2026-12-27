@@ -557,7 +557,7 @@ describe('moving', () => {
       find: vi.fn().mockResolvedValue(saved), closure: vi.fn().mockResolvedValue(null), reversalHold: vi.fn().mockResolvedValue(hold),
       fenceChange: vi.fn().mockResolvedValue(at(now + 120_000)), clearChange: vi.fn().mockResolvedValue(undefined),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }), trialOpen: vi.fn().mockResolvedValue(true),
-      claimTrial: vi.fn().mockResolvedValue(true), saveCountry: vi.fn(), refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
+      claimTrial: vi.fn().mockResolvedValue(true), saveCountry: vi.fn(), saveTrialPosts: vi.fn(), refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
     };
     const plans = { channelsUsed: vi.fn().mockResolvedValue(channels), noteReview: vi.fn().mockResolvedValue(undefined) };
     const notices = { refundAsked: vi.fn(), stayed: vi.fn() };

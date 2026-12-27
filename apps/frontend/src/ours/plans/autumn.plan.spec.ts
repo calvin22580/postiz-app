@@ -220,6 +220,18 @@ describe('Autumn plan screen', () => {
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
   });
 
+  // OURS (2026-12-27)
+  it('shows how many posts the trial has left, only when it has a limit', async () => {
+    request.mockResolvedValueOnce(reply(plan({ trialPosts: { used: 12, limit: 3000 } })));
+    const shown = mount();
+    expect(text(await screen.findByTestId('plan-trial-posts'))).toBe('You’ve scheduled 12 of the 3,000 posts in your free trial.');
+    shown.unmount();
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    await screen.findByTestId('plan-trial');
+    expect(screen.queryByTestId('plan-trial-posts')).toBeNull();
+  });
+
   it('promises no charge for a trial from before the move, and offers nothing that would', async () => {
     request.mockResolvedValueOnce(reply(plan({ trialCharges: false })));
     mount();

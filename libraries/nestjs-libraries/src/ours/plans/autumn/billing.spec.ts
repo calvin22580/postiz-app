@@ -529,7 +529,7 @@ describe('AutumnRepository', () => {
     };
     const outbox = {
       groupBy: vi.fn().mockResolvedValue([]), findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn(),
-      updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0), aggregate: vi.fn(),
     };
     const organization = { findFirst: vi.fn() };
     const reviews = { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) };
@@ -541,6 +541,19 @@ describe('AutumnRepository', () => {
       { model: { oursPlanSubscription: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) } } } as never);
     return { repository, customers, outbox, organization, reviews };
   }
+
+  // OURS (2026-12-27): the limit on posts in a free trial
+  it('adds up every use recorded since the trial started, sent or not, in the save’s own transaction when there is one', async () => {
+    const { repository, outbox } = setup();
+    outbox.aggregate.mockResolvedValue({ _sum: { value: 149 } });
+    expect(await repository.usedSince(org, 'posts_scheduled', at)).toBe(149);
+    expect(outbox.aggregate).toHaveBeenCalledWith({
+      where: { organizationId: org, featureId: 'posts_scheduled', createdAt: { gte: at } }, _sum: { value: true },
+    });
+    const tx = { oursUsageOutbox: { aggregate: vi.fn().mockResolvedValue({ _sum: { value: null } }) } };
+    expect(await repository.usedSince(org, 'posts_scheduled', null, tx as never)).toBe(0);
+    expect(outbox.aggregate).toHaveBeenCalledOnce();
+  });
 
   // OURS (2026-12-22): one free trial per sign-up address
   it('offers the free trial to one workspace per address, and never after a carried one', async () => {

@@ -329,6 +329,12 @@ export const limitMessage = (
     .join(' ');
 };
 
+// OURS (2026-12-27): the limit on posts in a free trial with Autumn. paidFrom:
+// when the paid plan starts, or null for a trial that has been cancelled.
+export const trialPostsMessage = ({ limit, paidFrom }: { limit: number; paidFrom: Date | null }) =>
+  `You’ve used all ${limit.toLocaleString(pricingDisplay().locale)} scheduled posts in your free trial.` +
+  (paidFrom ? ` You can schedule more from ${formatDay(paidFrom)}, when your paid plan starts.` : '');
+
 export const fairUseMessage = (
   plan: PlanDefinition,
   resetsOn: Date,
@@ -490,8 +496,9 @@ export class PlanService {
   // Takes one unit of a monthly allowance, or explains in plain words why
   // not. Call it right before the work; give the ticket back if the work
   // didn't happen.
-  async claim(orgId: string, metric: MeteredKey, now: Date = new Date()): Promise<UsageTicket> {
-    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now);
+  // held: units already claimed for the same request and not saved yet.
+  async claim(orgId: string, metric: MeteredKey, now: Date = new Date(), held = 0): Promise<UsageTicket> {
+    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now, held);
     if (this.changingSandbox) throw new HttpException('A test plan change is in progress. Try again shortly.', 409);
     // One local server owns the nominated workspace. Keep its plan fixed
     // from the first read until the last confirm or release has returned.
@@ -515,10 +522,10 @@ export class PlanService {
     return undefined;
   }
 
-  private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
+  private async claimUnit(orgId: string, metric: MeteredKey, now: Date, held = 0): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
-    if (row.billedBy) return this.claimAutumn(orgId, row.billedBy, plan, metric, now);
+    if (row.billedBy) return this.claimAutumn(orgId, row.billedBy, plan, metric, now, held);
     const period = allowancePeriod(row, now);
     if (selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
@@ -561,7 +568,9 @@ export class PlanService {
   // against the local copy, never against Autumn itself. The work's save
   // records the use (ticket.track) in its own transaction, and the outbox
   // sends it to Autumn. Nothing is held, so there is nothing to give back.
-  private claimAutumn(orgId: string, access: AutumnAccess, plan: PlanDefinition, metric: MeteredKey, now: Date): UsageTicket {
+  private async claimAutumn(
+    orgId: string, access: AutumnAccess, plan: PlanDefinition, metric: MeteredKey, now: Date, held: number
+  ): Promise<UsageTicket> {
     if (plan.limits[metric] === 0) {
       throw new HttpException(
         AI_METRICS.includes(metric) ? 'This plan covers scheduling your own posts only.' : limitMessage(plan, metric, now),
@@ -580,12 +589,25 @@ export class PlanService {
       );
     }
     const autumn = this._autumn!;
+    // OURS (2026-12-27): a trial's own limit is one people can reach, so it
+    // counts every use recorded for Autumn, sent or not. Looked at again as
+    // each post saves, so several requests at once can't each use the last place.
+    const trial = metric === 'postsScheduled' ? access.trialPosts : undefined;
+    const assertTrialRoom = async (waiting: number, tx?: Prisma.TransactionClient) => {
+      if (trial && (await autumn.usedSince(orgId, feature, trial.since, tx)) + waiting >= trial.limit) {
+        throw new HttpException(trialPostsMessage(trial), PLAN_LIMIT_STATUS);
+      }
+    };
+    await assertTrialRoom(held);
     return {
       metric,
       period: null,
-      track: (tx) => autumn.recordUsage(tx, {
-        organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`,
-      }),
+      track: async (tx) => {
+        await assertTrialRoom(0, tx);
+        await autumn.recordUsage(tx, {
+          organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`,
+        });
+      },
     };
   }
 
