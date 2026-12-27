@@ -393,7 +393,7 @@ const renderFooter = (legalFrame = false) => `${legalFrame ? '' : `<aside aria-l
         ${links([['About us', ABOUT_PATH], ['Updates', UPDATES_PATH], ['LinkedIn', COMPANY.linkedin], ['Source code', 'https://github.com/calvin22580/postiz-app']])}
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
-        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
+        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Using the app', 'https://app.kanosena.com/help.html'], ['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
       </nav>
     </div>
     <p class="legal">© 2026 ${esc(COMPANY.legalName)}.${legalFrame ? '' : ` Kanosena is a trading name of ${esc(COMPANY.legalName)}.`} Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
@@ -834,7 +834,7 @@ function accountsPage() {
     <div class="wrap split">
       <h2>Disconnecting and deleting</h2>
       <div class="say">
-      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
+      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. The posts already on your Page or profile stay where they are. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
       <p>This service uses the Tumblr application programming interface but is not endorsed or certified by Tumblr, Inc. All of the Tumblr logos and trademarks displayed on this service are the property of Tumblr, Inc.</p>
       </div>
