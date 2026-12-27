@@ -77,7 +77,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
           {facts.linkPage && (
             <li>
-              your link page. Its address stops working straight away, and
+              your link page, unless someone else also owns the business. Its
+              address stops working as soon as your account is deleted, and
               someone else may use it later, so take it out of your bio;
             </li>
           )}

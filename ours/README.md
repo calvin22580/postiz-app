@@ -1636,9 +1636,9 @@ Screen: "Link page" in the menu. Code:
   engines are asked to leave the pages out.
 - Posts shown are published ones with a picture and a link to the post, from
   the chosen channel only. Disconnecting the channel takes them off the page.
-  Left out: channels whose posts can be private (`PUBLIC_CHANNELS`), stories,
-  trial reels, and posts saved again after they went out, because our copy may
-  no longer be what was published. A post's own id is never given out: it opens
+  Left out: channels whose posts can be private and LinkedIn, whose rules don't
+  allow it (`PUBLIC_CHANNELS`), stories, trial reels, and posts saved again
+  after they went out, because our copy may no longer be what was published. A post's own id is never given out: it opens
   the preview and the team's comments.
 - A save goes only over the version the owner was changing. Taking the page
   down is its own request and leaves the words alone.

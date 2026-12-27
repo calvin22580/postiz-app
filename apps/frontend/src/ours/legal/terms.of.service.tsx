@@ -250,7 +250,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 If your plan ends, your link page stays online until you take
                 it down, but you need a plan to change it. Its address cannot
                 be changed once the page has been online. When your account is
-                closed, the page stops working straight away, and someone else
+                deleted, the page stops working straight away, and someone else
                 may use the address later, so take it out of your bio and off
                 anything you print.
               </li>
@@ -286,8 +286,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
               </li>
               <li>
                 Illegal content is not allowed on a link page, or behind its
-                links. That includes terrorism content, sexual images of
-                children, and other illegal content such as fraud, threats,
+                links. That includes terrorism content, child sexual abuse
+                material, and other illegal content such as fraud, threats,
                 hate, and selling illegal drugs or weapons. When we find out
                 about any, we take the page down as quickly as we can.
               </li>
@@ -499,7 +499,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>Kinds of personal data:</strong> names, photos, contact
             details and anything else about a person that you put in your
-            business profile, drafts, posts, blog posts, photos or messages to
+            business profile, drafts, posts, blog posts, photos{facts.linkPage && ', link page'} or messages to
             us;
           </li>
           <li>

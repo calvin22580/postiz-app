@@ -243,7 +243,7 @@ describe('a visitor', () => {
   });
 
   it('is only ever given posts that went out, of this business, on a public channel it still has', async () => {
-    expect(PUBLIC_CHANNELS.filter((channel) => /tiktok|youtube|sandbox|telegram|discord|slack|pinterest/.test(channel))).toEqual([]);
+    expect(PUBLIC_CHANNELS.filter((channel) => /linkedin|tiktok|youtube|sandbox|telegram|discord|slack|pinterest/.test(channel))).toEqual([]);
     const findMany = vi.fn(async (_query: { where: object }) => [] as object[]);
     await new LinkPageRepository({} as never, {} as never, { model: { post: { findMany } } } as never, {} as never).latestPosts('org', 'insta');
     expect(findMany.mock.calls[0][0].where).toEqual({

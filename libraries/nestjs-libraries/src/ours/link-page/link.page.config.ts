@@ -18,13 +18,13 @@ export const URL_MAX = 1000;
 export const POSTS_SHOWN = 6;
 
 // Channels whose posts anyone can open. Left out are those whose posts can be
-// private, unlisted or inside a closed group, such as TikTok and YouTube.
+// private, unlisted or inside a closed group, such as TikTok and YouTube, and
+// LinkedIn, which doesn't allow a feed of its posts on a website ("No Social
+// Feeds", its Marketing API restricted uses). Owners can add a button instead.
 export const PUBLIC_CHANNELS = [
   'facebook',
   'instagram',
   'instagram-standalone',
-  'linkedin',
-  'linkedin-page',
   'threads',
   'bluesky',
   'x',

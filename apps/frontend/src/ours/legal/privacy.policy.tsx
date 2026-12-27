@@ -121,8 +121,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <li>
               <strong>Your link page:</strong> if you make one, its address and
               what you put on it: a name, a line about you, a phone number, a
-              WhatsApp number, an email address, links, and the channel whose
-              latest posts it shows.
+              WhatsApp number, an email address, links, your logo and colour,
+              and the channel whose latest posts it shows.
             </li>
           )}
           <li>
@@ -469,10 +469,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               Our customers can have a public page on our address, with their
               contact details, links and latest posts. If you open one, we do
               not count your visit, set any cookies or save anything about you
-              in {name}. Cloudflare, which runs our servers, keeps a log of the
-              requests they get, with your IP address, browser type and the page
-              you opened, for up to 7 days. We use it only to fix faults and
-              stop misuse. The customer whose page it is chooses what is on it
+              in {name}. Cloudflare, which runs our servers, keeps a log of
+              each visit for up to 7 days, with your IP address, rough
+              location, browser type, the page you opened and the site you came
+              from. We use it only to fix faults and stop misuse. The customer whose page it is chooses what is on it
               and is responsible for it. If you call or message them, or open
               one of their links, what happens to your data there is up to them
               and the service you use, not us.
@@ -684,8 +684,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             We show it only to you and the team members in your {name}{' '}
             account, and to the AI assistant apps you connect, at your
-            direction and with the permissions you allow (see section 2). We
-            never pass it to other customers.
+            direction and with the permissions you allow (see section 2).{' '}
+            {facts.linkPage && (
+              <>
+                If you choose a channel for your link page, the page also links
+                to its latest posts.{' '}
+              </>
+            )}
+            We never pass it to other customers.
           </li>
           <li>
             We use LinkedIn data only to manage the LinkedIn Pages, and the
@@ -1131,9 +1137,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               ? [
                   [
                     'Your link page',
-                    'While your account is open, also after your plan ends or you take the page down. Deleted straight away when you close your account',
+                    'While your account is open, even if your plan ends or you take the page down. Deleted as soon as your account is. If someone else also owns the business, it stays with them',
                   ],
-                  ['The log of requests to link pages', 'Up to 7 days'],
+                  ['The log of visits to link pages, with IP addresses', 'Up to 7 days'],
                 ]
               : []),
             [

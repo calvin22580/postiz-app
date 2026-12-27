@@ -661,17 +661,21 @@ describe('link page wording', () => {
         privacy.includes('If you open a customer&#x27;s link page'),
         privacy.includes('Show your link page to the people who open it'),
         privacy.includes('With anyone who opens your link page.'),
-        privacy.includes('The log of requests to link pages'),
+        privacy.includes('The log of visits to link pages'),
+        privacy.includes('the page also links to its latest posts. We never pass it to other customers'),
         terms.includes('is public while it is online'),
         terms.includes('Link pages, and how to report one'),
         terms.includes('showing your link page to the people who open it, and passing'),
-        deletion.includes('Its address stops working straight away'),
+        deletion.includes('address stops working as soon as your account is deleted'),
         deletion.includes('Report this page'),
       ];
     };
     expect(words('false')).not.toContain(true);
     expect(words('true')).not.toContain(false);
-    // off, the sentence it joins reads as before
+    // off, the sentences it joins read as before
+    expect(render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: 'false' })).replace(/\s+/g, ' ')).toContain(
+      'the permissions you allow (see section 2). We never pass it to other customers.'
+    );
     expect(render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: 'false' })).replace(/\s+/g, ' ')).toContain(
       'publishing what you approve to the accounts you connect, and passing it to the AI assistant apps'
     );
