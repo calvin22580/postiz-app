@@ -267,30 +267,32 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="fees" title="8. Fees">
-        {/* keep the trial length in step with OURS_TRIAL_DAYS and the
-            kanosena.com homepage */}
+        {/* keep the trial length in step with TRIAL_DAYS (ours/autumn/catalogue.ts)
+            and the kanosena.com homepage; without paid plans, with OURS_TRIAL_DAYS */}
         {facts.paidPlans ? (
           <>
             <p>
-              New customers can start one 14-day free trial of {name}. You
+              New customers can start one 7-day free trial of {name}. You
               add a payment card to start it and pay nothing during it. When
               the trial ends, your paid plan starts and we charge your card
               automatically, then every month{facts.biggerPlans && <>{' '}(or every year, if
               you chose to pay by the year)</>}, unless you cancel before the
               trial ends. {facts.biggerPlans
-                ? <>If you pay by the month, we will email you a reminder 8 to 5 days
+                ? <>If you pay by the month, we will email you a reminder 4 to 2 days
                   before your first payment after a free trial, and then before a
-                  payment about every six months. If you pay by the year, we will
+                  payment about every six months, 8 to 5 days before it. If you pay by the year, we will
                   email you two reminders before each renewal: one 35 to 28 days
                   before it, and one 8 to 5 days before it. If you start with a free trial, we
-                  will email you both before your first yearly payment too, the
-                  first of them 12 to 10 days before it. If you ask to move to another
+                  will email you two before your first yearly payment too: one 6 to 5
+                  days before it, and one 4 to 2 days before it. If you ask to move to another
                   plan with less notice than that, the email that confirms the move
                   takes the place of any reminder there is no longer time for.</>
-                : <>We will email you a reminder 8 to 5
+                : <>We will email you a reminder 4 to 2
                   days before your first payment, and then before a payment about
-                  every six months.</>} If your trial started without a card, it
-              ends by itself and we will not charge you.
+                  every six months, 8 to 5 days before it.</>} If your trial was 14 days
+              long when you started it, it stays 14 days long, and we will email your
+              reminders on the days we told you then. If your trial started without a
+              card, it ends by itself and we will not charge you.
             </p>
             <p>
               Before you start, the Plan page shows the plan&apos;s price, the
