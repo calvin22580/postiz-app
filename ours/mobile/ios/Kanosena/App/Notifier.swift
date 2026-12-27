@@ -47,10 +47,16 @@ final class Notifier {
     func opened() async {
         permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         await finishLeaving()
+        model?.openPhotos()
         if allowed, model?.api.token != nil { UIApplication.shared.registerForRemoteNotifications() }
     }
 
     var allowed: Bool { [.authorized, .provisional, .ephemeral].contains(permission) }
+
+    /// Whether this phone will say that something is ready.
+    var willHear: Bool { allowed && choices.other }
+    /// Never asked, and there is something to ask for.
+    var canOffer: Bool { permission == .notDetermined && model?.overview?.notifications?.iphone == true }
 
     /// Asked once, after the first post is scheduled.
     func offer() {
@@ -135,7 +141,7 @@ final class Notifier {
     @discardableResult
     private func finishLeaving(_ carrier: any Carrier = WebCarrier.shared) async -> Bool {
         guard let kept = Keychain.leaving.load(), let leaving = try? JSONDecoder().decode(Leaving.self, from: Data(kept.utf8)) else { return true }
-        let api = API(server: AppModel.server, token: leaving.session)
+        let api = API(server: Site.server, token: leaving.session)
         var request = api.request("POST", "ours/phone/notifications/stop")
         request.httpBody = try? JSONEncoder().encode(Token(token: leaving.token))
         request.setValue("application/json", forHTTPHeaderField: "content-type")

@@ -28,6 +28,7 @@ targets:
     type: application
     platform: iOS
     sources: [Kanosena]
+    dependencies: [{ target: KanosenaShare }]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app
@@ -38,6 +39,29 @@ targets:
       configs:
         Debug: { APS_ENVIRONMENT: development, INFOPLIST_PREPROCESS: "YES", INFOPLIST_PREPROCESSOR_DEFINITIONS: LOCAL_SERVER=1, INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
         Release: { APS_ENVIRONMENT: production, INFOPLIST_PREPROCESS: "YES", INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+  # "Share" in the Photos app: the same sheet, without opening the app
+  KanosenaShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - KanosenaShare
+      - { path: Kanosena/Photos, includes: [PhotoPosts.swift, PhotoBatch.swift, PhotoDesk.swift, PhotoSheet.swift] }
+      - Kanosena/Models
+      - Kanosena/Server
+      - { path: Kanosena/Look, includes: [Look.swift, RemoteImage.swift, States.swift] }
+      - Kanosena/Writing/MediaFile.swift
+      - Kanosena/Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.share
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_FILE: Config/Share-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+      configs:
+        Debug: { INFOPLIST_PREPROCESS: "YES", INFOPLIST_PREPROCESSOR_DEFINITIONS: LOCAL_SERVER=1, INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+        Release: { INFOPLIST_PREPROCESS: "YES", INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
   KanosenaTests:
     type: bundle.unit-test
     platform: iOS

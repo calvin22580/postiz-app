@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// A way to the waiting posts, starting with one of them.
@@ -176,7 +177,7 @@ struct ApproveScreen: View {
                 if Draft(editing: post, business: "") != nil {
                     Button(isPast ? "Choose a time" : "Edit") { model.edit(post) }.buttonStyle(.quiet(wide: true))
                 } else {
-                    Link("Edit on the website", destination: AppModel.website).buttonStyle(.quiet(wide: true))
+                    Link("Edit on the website", destination: Site.website).buttonStyle(.quiet(wide: true))
                 }
                 if !isPast { Button("Approve") { Task { await approve(post) } }.buttonStyle(.main(busy: busy)).disabled(!reading.canApprove) }
             }
@@ -210,5 +211,14 @@ struct ApproveScreen: View {
             if Problem(error) == .changed { model.changed() }
         }
         busy = false
+    }
+}
+
+extension Pictures {
+    /// Whether the owner can see it: loaded, or a video that will play.
+    func canShow(_ item: PostMedia) async -> Bool {
+        guard let url = Site.address(of: item.path) else { return false }
+        if item.isVideo { return (try? await AVURLAsset(url: url).load(.isPlayable)) == true }
+        return (try? await load(url, size: MediaView.pixels)) != nil
     }
 }

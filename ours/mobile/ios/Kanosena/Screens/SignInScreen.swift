@@ -54,7 +54,7 @@ struct SignInScreen: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Use the account you made on kanosena.com.").foregroundStyle(.muted)
-                    Link("Forgotten your password?", destination: AppModel.website.appending(path: "auth/forgot"))
+                    Link("Forgotten your password?", destination: Site.website.appending(path: "auth/forgot"))
                         .buttonStyle(.words)
                 }
                 .font(.ui(.callout))

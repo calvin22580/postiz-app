@@ -1,0 +1,56 @@
+{
+  "on": true,
+  "most": 10,
+  "noteMax": 500,
+  "about": null,
+  "channels": [
+    {
+      "id": "c-fb",
+      "name": "Brook Lane Farm Shop",
+      "identifier": "facebook",
+      "picture": null,
+      "chosen": true,
+      "why": null
+    },
+    {
+      "id": "c-ig",
+      "name": "Brook Lane Farm Shop",
+      "identifier": "instagram",
+      "picture": null,
+      "chosen": true,
+      "why": null
+    },
+    {
+      "id": "c-li",
+      "name": "Brook Lane Farm Shop",
+      "identifier": "linkedin-page",
+      "picture": null,
+      "chosen": false,
+      "why": "It needs connecting again."
+    }
+  ],
+  "everyDays": 1,
+  "askPeople": true,
+  "batches": [
+    {
+      "id": "b-done",
+      "state": "done",
+      "startedAt": "2026-12-27T12:00:00.000Z",
+      "finishedAt": "2026-12-27T12:01:30.000Z",
+      "photos": 4,
+      "posts": 3,
+      "needsYou": 2,
+      "first": "2026-12-28T09:00:00.000Z"
+    },
+    {
+      "id": "b-old",
+      "state": "undone",
+      "startedAt": "2026-12-20T12:00:00.000Z",
+      "finishedAt": "2026-12-20T12:01:30.000Z",
+      "photos": 1,
+      "posts": 1,
+      "needsYou": 0,
+      "first": null
+    }
+  ]
+}

@@ -36,17 +36,17 @@ struct AccountScreen: View {
                             .pickerStyle(.inline).labelsHidden()
                     }
                     Section("Help") {
-                        link("Help with your first post", AppModel.website.appending(path: "help-first-post.html"))
-                        link("When a post doesn’t go out", AppModel.website.appending(path: "help-post-problem.html"))
+                        link("Help with your first post", Site.website.appending(path: "help-first-post.html"))
+                        link("When a post doesn’t go out", Site.website.appending(path: "help-post-problem.html"))
                         link("Email us", URL(string: "mailto:support@kanosena.com")!, symbol: "envelope")
                     }
                     Section("About") {
-                        link("Privacy", AppModel.website.appending(path: "privacy.html"))
-                        link("Terms", AppModel.website.appending(path: "terms.html"))
-                        link("Source code", AppModel.sourceCode)
+                        link("Privacy", Site.website.appending(path: "privacy.html"))
+                        link("Terms", Site.website.appending(path: "terms.html"))
+                        link("Source code", Site.sourceCode)
                     }
                     Section {
-                        link("Delete my account", AppModel.website.appending(path: "settings").appending(queryItems: [URLQueryItem(name: "tab", value: "global_settings")]))
+                        link("Delete my account", Site.website.appending(path: "settings").appending(queryItems: [URLQueryItem(name: "tab", value: "global_settings")]))
                         Button("Sign out", role: .destructive) { leaving = true }
                             .foregroundStyle(.problem)
                             .confirmationDialog("Sign out of Kanosena?", isPresented: $leaving, titleVisibility: .visible) {
@@ -55,7 +55,7 @@ struct AccountScreen: View {
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             if let email = model.email { Text("Signed in as \(email)") }
-                            Text("Version \(AppModel.version)")
+                            Text("Version \(Site.version)")
                         }
                         .font(.ui(.footnote)).foregroundStyle(.muted)
                     }
@@ -120,7 +120,7 @@ struct AccountScreen: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            link("Connect channels on the website", AppModel.website)
+            link("Connect channels on the website", Site.website)
         }
     }
 

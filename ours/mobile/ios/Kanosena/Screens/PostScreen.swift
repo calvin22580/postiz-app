@@ -130,7 +130,7 @@ struct PostScreen: View {
     private func actions(_ post: PostGroup, _ kind: String) -> some View {
         VStack(spacing: 10) {
             if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
-                Link("Connect \(model.kindName(kind)) on the website", destination: AppModel.website).buttonStyle(.main)
+                Link("Connect \(model.kindName(kind)) on the website", destination: Site.website).buttonStyle(.main)
             } else if post.first.state == .failed {
                 Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
             } else if post.first.state == .draft, post.byAssistant {
@@ -140,7 +140,7 @@ struct PostScreen: View {
                 if Draft(editing: post, business: "") != nil {
                     Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
                 } else {
-                    Link(destination: AppModel.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
+                    Link(destination: Site.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
                 }
             }
             if post.first.state != .sent, !post.byAssistant, post.first.repeatsEveryDays == nil {
@@ -278,12 +278,12 @@ struct MediaView: View {
             if item.isVideo {
                 VideoPlayer(player: player)
                     .aspectRatio(4 / 5, contentMode: .fit)
-                    .onAppear { if player == nil, let url = AppModel.address(of: item.path) { player = AVPlayer(url: url) } }
+                    .onAppear { if player == nil, let url = Site.address(of: item.path) { player = AVPlayer(url: url) } }
                     .onDisappear { player?.pause() }
                     .accessibilityLabel(name("Video"))
             } else {
                 Color.cloud.aspectRatio(1, contentMode: .fit).overlay {
-                    RemoteImage(url: AppModel.address(of: item.path), size: Self.pixels) { failed in
+                    RemoteImage(url: Site.address(of: item.path), size: Self.pixels) { failed in
                         if failed { Label("This picture couldn’t be loaded", systemImage: "photo").font(.ui(.footnote)).foregroundStyle(.muted) }
                     }
                 }

@@ -1,0 +1,103 @@
+{
+  "id": "b-done",
+  "state": "done",
+  "reason": null,
+  "photos": 4,
+  "first": "2026-12-28T09:00:00.000Z",
+  "posts": [
+    {
+      "key": "p1",
+      "photos": [
+        {
+          "id": "m1",
+          "path": "https://example.test/1.jpg"
+        },
+        {
+          "id": "m2",
+          "path": "https://example.test/2.jpg"
+        }
+      ],
+      "channels": [
+        {
+          "id": "c-fb",
+          "name": "Brook Lane Farm Shop",
+          "identifier": "facebook",
+          "picture": null,
+          "postId": "x1",
+          "group": "g1",
+          "date": "2026-12-28T09:00:00.000Z",
+          "state": "scheduled",
+          "text": "<p>New shelves up in the shop.</p>",
+          "problem": null
+        },
+        {
+          "id": "c-ig",
+          "name": "Brook Lane Farm Shop",
+          "identifier": "instagram",
+          "picture": null,
+          "postId": "x2",
+          "group": "g2",
+          "date": "2026-12-28T09:00:00.000Z",
+          "state": "scheduled",
+          "text": "<p>New shelves up in the shop.</p>",
+          "problem": null
+        }
+      ],
+      "held": null
+    },
+    {
+      "key": "p2",
+      "photos": [
+        {
+          "id": "m3",
+          "path": "https://example.test/3.jpg"
+        }
+      ],
+      "channels": [
+        {
+          "id": "c-fb",
+          "name": "Brook Lane Farm Shop",
+          "identifier": "facebook",
+          "picture": null,
+          "postId": null,
+          "group": null,
+          "date": null,
+          "state": "waiting",
+          "text": null,
+          "problem": null
+        }
+      ],
+      "held": {
+        "reason": "We can’t tell what this photo shows. What is it?",
+        "question": true
+      }
+    },
+    {
+      "key": "p3",
+      "photos": [
+        {
+          "id": "m4",
+          "path": "https://example.test/4.jpg"
+        }
+      ],
+      "channels": [
+        {
+          "id": "c-fb",
+          "name": "Brook Lane Farm Shop",
+          "identifier": "facebook",
+          "picture": null,
+          "postId": null,
+          "group": null,
+          "date": "2026-12-29T09:00:00.000Z",
+          "state": "waiting",
+          "text": "<p>Meet the team.</p>",
+          "problem": null
+        }
+      ],
+      "held": {
+        "reason": "There are people in this photo. Is it fine to use?",
+        "question": false
+      }
+    }
+  ]
+}

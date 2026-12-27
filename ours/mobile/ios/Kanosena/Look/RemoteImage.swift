@@ -47,13 +47,6 @@ final class Pictures {
         return image
     }
 
-    /// Whether the owner can see it: loaded, or a video that will play.
-    func canShow(_ item: PostMedia) async -> Bool {
-        guard let url = AppModel.address(of: item.path) else { return false }
-        if item.isVideo { return (try? await AVURLAsset(url: url).load(.isPlayable)) == true }
-        return (try? await load(url, size: MediaView.pixels)) != nil
-    }
-
     private nonisolated static func small(_ data: Data, _ size: CGFloat) async -> UIImage? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
@@ -89,36 +82,20 @@ struct RemoteImage<Missing: View>: View {
     }
 }
 
-/// A channel's picture with its kind in the corner, or just its kind.
-struct ChannelBadge: View {
-    @Environment(AppModel.self) private var model
+/// The mark of a kind of channel, or its first letter while there is none.
+struct KindMark: View {
     let kind: String
-    var picture: String?
+    let name: String
     var size: CGFloat = 32
 
     var body: some View {
-        if let url = pictureURL {
-            RemoteImage(url: url, size: size * 3) { _ in Circle().fill(.line) }
-                .frame(width: size, height: size).clipShape(.circle)
-                .overlay(alignment: .bottomTrailing) { mark(size * 0.5).offset(x: size * 0.1, y: size * 0.1) }
-                .accessibilityHidden(true)
-        } else {
-            mark(size).accessibilityHidden(true)
-        }
-    }
-
-    private var pictureURL: URL? {
-        guard let picture, !picture.isEmpty, !picture.hasSuffix("/no-picture.jpg") else { return nil }
-        return AppModel.address(of: picture)
-    }
-
-    private func mark(_ side: CGFloat) -> some View {
-        RemoteImage(url: AppModel.website.appending(path: "icons/platforms/\(kind).png"), size: side * 3, mode: .fit) { failed in
+        RemoteImage(url: Site.website.appending(path: "icons/platforms/\(kind).png"), size: size * 3, mode: .fit) { failed in
             Circle().fill(.violetSoft).overlay {
-                if failed { Text(model.kindTitle(kind).prefix(1)).font(.system(size: side * 0.5, weight: .bold)).foregroundStyle(.violetText) }
+                if failed { Text(name.prefix(1)).font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.violetText) }
             }
         }
-        .frame(width: side, height: side)
-        .clipShape(.rect(cornerRadius: side * 0.28))
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: size * 0.28))
+        .accessibilityHidden(true)
     }
 }

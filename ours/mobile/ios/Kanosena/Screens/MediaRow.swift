@@ -199,7 +199,7 @@ private struct LibrarySheet: View {
             if let place { chosen.remove(at: place) } else { chosen.append(item) }
         } label: {
             Color.line.aspectRatio(1, contentMode: .fit)
-                .overlay { RemoteImage(url: AppModel.address(of: item.path), size: 400) { _ in Color.line } }
+                .overlay { RemoteImage(url: Site.address(of: item.path), size: 400) { _ in Color.line } }
                 .clipShape(.rect(cornerRadius: Look.small))
                 .overlay(alignment: .topTrailing) {
                     if let place {

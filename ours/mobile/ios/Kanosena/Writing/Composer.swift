@@ -283,7 +283,7 @@ final class Composer: Identifiable {
     /// The picture to show for it, from this phone while it has one.
     func picture(_ item: DraftMedia) -> URL? {
         if let name = item.file ?? item.source { return store.file(name, of: draft.id) }
-        return item.uploaded.flatMap { AppModel.address(of: $0.path) }
+        return item.uploaded.flatMap { Site.address(of: $0.path) }
     }
 
     // MARK: Checking the length while writing
@@ -495,7 +495,7 @@ final class Composer: Identifiable {
 
 /// A little longer to finish, after the owner has gone to another app.
 @MainActor
-private final class BackgroundTime {
+final class BackgroundTime {
     private var id = UIBackgroundTaskIdentifier.invalid
     init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() } }
     func end() {

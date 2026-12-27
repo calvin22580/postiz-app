@@ -32,17 +32,6 @@ extension PostState {
     }
 }
 
-/// Said wherever a practice post is shown.
-struct PracticeLabel: View {
-    var body: some View {
-        Text("Test channel, not a real post")
-            .font(.ui(.footnote, .medium))
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .foregroundStyle(.onButter)
-            .background(.butter, in: .capsule)
-    }
-}
-
 /// One post in a list.
 struct PostCard: View {
     @Environment(AppModel.self) private var model
@@ -105,4 +94,30 @@ struct PostLink: View {
             .accessibilityActions { if post.canMove { Button("Move") { moving = true } } }
             .sheet(isPresented: $moving) { MoveSheet(post: post.moveable) }
     }
+}
+
+/// A channel's picture with its kind in the corner, or just its kind.
+struct ChannelBadge: View {
+    @Environment(AppModel.self) private var model
+    let kind: String
+    var picture: String?
+    var size: CGFloat = 32
+
+    var body: some View {
+        if let url = pictureURL {
+            RemoteImage(url: url, size: size * 3) { _ in Circle().fill(.line) }
+                .frame(width: size, height: size).clipShape(.circle)
+                .overlay(alignment: .bottomTrailing) { mark(size * 0.5).offset(x: size * 0.1, y: size * 0.1) }
+                .accessibilityHidden(true)
+        } else {
+            mark(size)
+        }
+    }
+
+    private var pictureURL: URL? {
+        guard let picture, !picture.isEmpty, !picture.hasSuffix("/no-picture.jpg") else { return nil }
+        return Site.address(of: picture)
+    }
+
+    private func mark(_ side: CGFloat) -> some View { KindMark(kind: kind, name: model.kindTitle(kind), size: side) }
 }

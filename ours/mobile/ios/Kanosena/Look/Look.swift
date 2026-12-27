@@ -118,3 +118,14 @@ extension ButtonStyle where Self == QuietButton {
     static var quiet: QuietButton { QuietButton() }
     static func quiet(wide: Bool = false, tint: Color = .violetText) -> QuietButton { QuietButton(wide: wide, tint: tint) }
 }
+
+/// Said wherever a practice post is shown.
+struct PracticeLabel: View {
+    var body: some View {
+        Text("Test channel, not a real post")
+            .font(.ui(.footnote, .medium))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .foregroundStyle(.onButter)
+            .background(.butter, in: .capsule)
+    }
+}

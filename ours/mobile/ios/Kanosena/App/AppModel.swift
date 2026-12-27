@@ -38,6 +38,11 @@ final class AppModel {
     /// for it. A draft never has two: they would write over each other.
     @ObservationIgnored private var composers: [UUID: Composer] = [:]
     let drafts: DraftStore
+    /// Photos on their way to becoming posts.
+    let photos: PhotoDesk
+    var photoPage: PhotoPage?
+    /// Who is signed in, for knowing whose photos those are.
+    @ObservationIgnored private var person: String?
 
     enum Sheet: String, Identifiable { case account, notices, askNotices; var id: Self { self } }
     var sheet: Sheet?
@@ -48,24 +53,15 @@ final class AppModel {
     var queueList: QueueList = .scheduled
     var calendarDay: Date = .now
 
-    static let server = address("KanosenaServer")
-    static let website = address("KanosenaWebsite")
-    static let sourceCode = URL(string: "https://github.com/calvin22580/postiz-app")!
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
-
-    private static func address(_ key: String) -> URL {
-        guard let text = Bundle.main.object(forInfoDictionaryKey: key) as? String, let url = URL(string: text) else {
-            preconditionFailure("\(key) is missing from the build settings")
-        }
-        return url
-    }
-
     private enum Kept { static let business = "business", installed = "installed" }
 
-    init(carrier: any Carrier = WebCarrier.shared, drafts: DraftStore = .shared) {
+    init(carrier: any Carrier = WebCarrier.shared, drafts: DraftStore = .shared, photos: PhotoStore = .shared) {
         self.drafts = drafts
-        api = API(server: Self.server, carrier: carrier)
+        self.photos = PhotoDesk(store: photos)
+        api = API(server: Site.server, carrier: carrier)
         Notifier.shared.model = self
+        self.photos.hold = { let time = BackgroundTime(); return { time.end() } }
+        self.photos.changed = { [weak self] in self?.changed() }
         api.onProblem = { [weak self] problem, api in Task { @MainActor in self?.lost(problem, from: api) } }
     }
 
@@ -82,6 +78,7 @@ final class AppModel {
         guard let token = Keychain.session.load() else { phase = .signedOut; return }
         api.token = token
         if let data = UserDefaults.standard.data(forKey: Kept.business), let last = try? JSONDecoder().decode(Business.self, from: data) {
+            person = Owner.load()?.person
             choose(last)
             phase = .signedIn
         }
@@ -112,9 +109,10 @@ final class AppModel {
             guard api.token == self.api.token else { return }
             businesses = found
             email = person.email
+            self.person = person.id
             self.overview = overview
             guard overview.on else { phase = .off; return }
-            guard overview.allows(version: Self.version) else { phase = .oldVersion; return }
+            guard overview.allows(version: Site.version) else { phase = .oldVersion; return }
             if business.map({ mine in !found.contains { $0.id == mine.id } }) ?? true,
                let first = found.first(where: { $0.id == person.orgId }) ?? found.first {
                 choose(first)
@@ -122,6 +120,7 @@ final class AppModel {
                 business = same
             }
             phase = .signedIn
+            openPhotos()
             if let tap = Notifier.shared.waiting { open(tap) }
             await loadChannels()
             await Notifier.shared.tell()
@@ -152,6 +151,22 @@ final class AppModel {
             overview = new
             cache?.save(data, as: "phone")
         }
+        openPhotos()
+    }
+
+    /// Tells the photos and the share sheet who is signed in, for which business.
+    func openPhotos() {
+        guard let person, let business else { return }
+        let owner = Owner(person: person, business: business, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], willHear: Notifier.shared.willHear)
+        owner.keep()
+        photos.open(owner, api: api, cache: cache)
+    }
+
+    /// iOS woke the app for photos that weren't all sent.
+    func finishPhotos() async {
+        if phase == .starting { await start() }
+        photos.carryOn()
+        while photos.isUnfinished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
     }
 
     // MARK: Businesses
@@ -167,11 +182,13 @@ final class AppModel {
             // what was open belongs to the other business, and is on the phone
             writing = nil
             sheet = nil
+            photoPage = nil
         }
         business = new
         api.business = new.id
         channels.forget()
         UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: Kept.business)
+        openPhotos()
         changes += 1
     }
 
@@ -191,6 +208,7 @@ final class AppModel {
             guard old.business == api.business else { return }
             writing = nil
             sheet = nil
+            photoPage = nil
             retire { $0.draft.business == old.business }
             business = nil
             api.business = nil
@@ -212,6 +230,10 @@ final class AppModel {
         business = nil
         businesses = []
         email = nil
+        person = nil
+        Owner.forget()
+        photos.close()
+        photoPage = nil
         overview = nil
         channels.forget()
         writing = nil
@@ -251,6 +273,7 @@ final class AppModel {
         // what they were writing is on the phone already
         writing = nil
         sheet = nil
+        photoPage = nil
         changed()
         switch tap.type {
         case "success": queueList = .sent; tab = .queue
@@ -260,7 +283,9 @@ final class AppModel {
             Task {
                 // one screen has to be gone before the next can open
                 try? await Task.sleep(for: .milliseconds(600))
-                sheet = .notices
+                // it doesn't say which photos it is about
+                await photos.refresh()
+                if let ready = photos.news.first { photoPage = .server(ready) } else { sheet = .notices }
             }
         }
     }
@@ -313,11 +338,6 @@ final class AppModel {
     func say(_ text: String) {
         toast = Toast(text: text)
         AccessibilityNotification.Announcement(text).post()
-    }
-
-    /// A picture's address: the server gives a full one, or a path on the website.
-    static func address(of path: String) -> URL? {
-        path.hasPrefix("/") ? URL(string: path, relativeTo: website)?.absoluteURL : URL(string: path).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
     }
 
     func channel(_ id: String) -> Channel? { channels.value?.first { $0.id == id } }

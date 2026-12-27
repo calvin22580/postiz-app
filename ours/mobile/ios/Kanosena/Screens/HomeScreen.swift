@@ -47,6 +47,7 @@ struct HomeScreen: View {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if let name = model.business?.name { Text(name).font(.ui(.callout, .medium)).foregroundStyle(.muted).padding(.top, -8) }
                 if let problem = home.problem, home.value != nil { ProblemBar(problem: problem, updated: home.updated, retry: load) }
+                if model.photos.setup?.on == true || !model.photos.unsent.isEmpty { VStack(spacing: Look.gap) { PhotoCards() } }
                 kept
                 if let channels = model.channels.value, channels.isEmpty {
                     firstChannel
@@ -103,6 +104,7 @@ struct HomeScreen: View {
         if home.value == nil, let kept = try? await HomeData.load(source.offline), let date = model.cache?.load("home/week")?.date { home.show(kept, from: date) }
         await home.load { try await HomeData.load(source) }
         await model.countNotices()
+        await model.photos.refresh()
         if home.problem == nil { await model.catchUp() }
     }
 
@@ -131,7 +133,7 @@ struct HomeScreen: View {
 
     private var firstChannel: some View {
         Nothing(title: "Connect your first channel", text: "Your posts need somewhere to go. You connect your channels on the website, then they show up here.", symbol: "link") {
-            Link("Open the website", destination: AppModel.website).buttonStyle(.main)
+            Link("Open the website", destination: Site.website).buttonStyle(.main)
             Button("Refresh") { Task { await model.loadChannels() } }.buttonStyle(.words)
         }
         .card(padding: 0)
@@ -166,7 +168,7 @@ struct HomeScreen: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("\(data.captions.count) posts Kanosena wrote for your week").font(.ui(.callout, .semibold))
                         Text("Read them and choose their pictures on the website.").font(.ui(.callout)).foregroundStyle(.muted)
-                        Link("Open them", destination: AppModel.website).buttonStyle(.quiet)
+                        Link("Open them", destination: Site.website).buttonStyle(.quiet)
                     }
                     .card()
                 }
@@ -243,7 +245,7 @@ struct ReconnectCard: View {
                 }
             }
             Text("Posts for \(channel.name) can’t go out until you do.").font(.ui(.callout))
-            Link("Connect on the website", destination: AppModel.website).buttonStyle(.quiet)
+            Link("Connect on the website", destination: Site.website).buttonStyle(.quiet)
         }
         .card()
     }
@@ -261,7 +263,7 @@ struct WaitingRow: View {
                 Text("\(model.kindTitle(kind)), \(When().near(date))").font(.ui(.footnote)).foregroundStyle(.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let image, let url = AppModel.address(of: image) {
+            if let image, let url = Site.address(of: image) {
                 RemoteImage(url: url, size: 200) { _ in Rectangle().fill(.line) }
                     .frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
             }

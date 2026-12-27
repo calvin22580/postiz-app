@@ -31,10 +31,6 @@ struct Draft: Codable, Equatable, Identifiable, Sendable {
     func words(for channel: String) -> String { textFor[channel] ?? text }
 }
 
-extension String {
-    var isBlank: Bool { allSatisfy(\.isWhitespace) }
-}
-
 struct DraftMedia: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     /// The file on this phone, in the drafts folder, until it is uploaded.

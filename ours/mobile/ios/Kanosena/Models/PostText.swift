@@ -42,3 +42,7 @@ enum PostText {
             .replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&amp;", with: "&")
     }
 }
+
+extension String {
+    var isBlank: Bool { allSatisfy(\.isWhitespace) }
+}

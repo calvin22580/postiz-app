@@ -21,7 +21,7 @@ struct ResultsScreen: View {
                 if let found = well.value, !found.findings.isEmpty { findings(found) }
                 if channels.isEmpty, model.channels.value != nil {
                     Nothing(title: "Nothing to show yet", text: "Connect a channel on the website first. Its numbers show up here once your posts are out.", symbol: "chart.bar") {
-                        Link("Open the website", destination: AppModel.website).buttonStyle(.quiet)
+                        Link("Open the website", destination: Site.website).buttonStyle(.quiet)
                     }
                 } else if let channel {
                     picker(channel)

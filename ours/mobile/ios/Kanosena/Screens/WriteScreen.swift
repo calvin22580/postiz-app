@@ -263,7 +263,7 @@ private struct ChannelRow: View {
             if composer.draft.channels.compactMap(model.channel).contains(where: { model.isPractice($0.kind) }) { PracticeLabel() }
         }
         .alert(about.map { model.kindTitle($0.kind) } ?? "", isPresented: Binding { about != nil } set: { if !$0 { about = nil } }, presenting: about) { _ in
-            Link("Open the website", destination: AppModel.website)
+            Link("Open the website", destination: Site.website)
             Button("Close", role: .cancel) {}
         } message: { channel in
             Text(needsConnecting(channel) ? "This channel needs connecting again on the website first." : "Posts for this channel are written on the website.")

@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 
 @main
@@ -5,6 +6,8 @@ struct KanosenaApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scene
     @State private var model = AppModel()
+
+    private static let photos = "com.kanosena.app.photos"
 
     init() {
         let bar = UINavigationBar.appearance()
@@ -28,8 +31,12 @@ struct KanosenaApp: App {
                     (UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .phone).apply()
                     await model.start()
                 }
-                .onChange(of: scene, initial: true) { _, scene in if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened() } } }
+                .onChange(of: scene, initial: true) { _, scene in
+                    if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened(); await model.photos.refresh() } }
+                    if scene == .background, model.photos.isUnfinished { try? BGTaskScheduler.shared.submit(BGAppRefreshTaskRequest(identifier: Self.photos)) }
+                }
         }
+        .backgroundTask(.appRefresh(Self.photos)) { await model.finishPhotos() }
     }
 }
 
@@ -50,7 +57,7 @@ struct RootView: View {
             case .signedIn: MainView().id(model.business?.id)
             case .off:
                 Nothing(title: "The phone app isn’t switched on yet", text: "You can do everything on the website in the meantime.", symbol: "iphone.slash") {
-                    Link("Open Kanosena", destination: AppModel.website).buttonStyle(.quiet)
+                    Link("Open Kanosena", destination: Site.website).buttonStyle(.quiet)
                     Button("Sign out") { model.signOut() }.buttonStyle(.words)
                 }
             case .oldVersion:

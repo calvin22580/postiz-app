@@ -1,0 +1,315 @@
+import SwiftUI
+
+/// The photos, a word from the owner if they like, and one button. The app
+/// and the share sheet show the same one.
+struct PhotoSheet: View {
+    let desk: PhotoDesk
+    let id: UUID
+    /// Said above the photos.
+    var remark: String?
+    let close: () -> Void
+    @State private var changing = false
+    @State private var leaving = false
+    @FocusState private var writing: Bool
+
+    var body: some View {
+        if let batch = desk[id] {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let words = batch.refusal ?? trouble { Trouble(words: words) }
+                    if let question = batch.question {
+                        Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
+                    }
+                    photos(batch)
+                    if let about = desk.about(of: batch) {
+                        Field(title: "What does your business do?", example: "We fit kitchens and bathrooms in Leeds", text: Binding { about } set: { text in desk.change(id) { $0.about = text } })
+                    }
+                    note(batch)
+                    if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
+                        ProblemBar(problem: problem) { await desk.loadSetup() }
+                    } else { Loading(cards: 1) }
+                }
+                .padding(Look.edge)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(.cloud)
+            .safeAreaInset(edge: .bottom) { if !writing { button(batch) } }
+            .navigationTitle(PhotoWords.photos(batch.photos.count))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { if batch.note.isBlank || batch.question != nil { leave() } else { leaving = true } }
+                }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = false } }
+            }
+            .confirmationDialog("Throw this away?", isPresented: $leaving, titleVisibility: .visible) {
+                Button("Throw away", role: .destructive, action: leave)
+                Button("Keep writing", role: .cancel) {}
+            } message: { Text("Your photos stay in your photo library.") }
+            .sheet(isPresented: $changing) { PhotoChoices(desk: desk, id: id) }
+            .interactiveDismissDisabled()
+            // the last photo couldn't be opened, or was taken out
+            .onChange(of: batch.photos.isEmpty) { _, empty in if empty, desk.leftOut[id] == nil { leave() } }
+        }
+    }
+
+    private func leave() {
+        desk.throwAway(id)
+        close()
+    }
+
+    private var trouble: String? {
+        // without a connection they simply go later
+        guard let problem = desk.troubles[id], problem != .offline else { return nil }
+        return problem.words
+    }
+
+    private func photos(_ batch: PhotoBatch) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(Array(batch.photos.enumerated()), id: \.element.id) { place, photo in
+                        PhotoTile(desk: desk, batch: batch, photo: photo)
+                            .overlay(alignment: .topTrailing) {
+                                if batch.question == nil {
+                                    Button { desk.remove(photo.id, from: id) } label: {
+                                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                            .frame(width: 24, height: 24).background(.black.opacity(0.6), in: .circle)
+                                            .frame(width: 44, height: 44, alignment: .topTrailing).padding(4).contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Take out photo \(place + 1) of \(batch.photos.count)")
+                                }
+                            }
+                    }
+                }
+                .padding(.horizontal, Look.edge)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -Look.edge)
+            if let remark { Text(remark).font(.ui(.footnote)).foregroundStyle(.muted) }
+            if let count = desk.leftOut[id] { Text(PhotoWords.leftOut(count)).font(.ui(.footnote)).foregroundStyle(.problem) }
+        }
+    }
+
+    private func note(_ batch: PhotoBatch) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Field(title: batch.question == nil ? "Anything to add? You can leave this empty." : "A few words about it", example: "Finished this one on Friday", text: Binding { batch.note } set: { text in desk.change(id) { $0.note = String(text.prefix(desk.setup?.noteMax ?? 500)) } })
+                .focused($writing)
+        }
+    }
+
+    private func choices(_ batch: PhotoBatch) -> some View {
+        let chosen = desk.channels(of: batch), channels = desk.setup?.channels.filter { chosen.contains($0.id) } ?? []
+        return VStack(alignment: .leading, spacing: 12) {
+            if channels.isEmpty {
+                Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose at least one channel." : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
+            } else {
+                HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
+                    .accessibilityElement().accessibilityLabel(channels.map(\.name).formatted(.list(type: .and).locale(When.locale)))
+            }
+            HStack {
+                Text(PhotoWords.often(desk.everyDays(of: batch))).font(.ui(.callout))
+                Spacer(minLength: 8)
+                Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
+            }
+            if channels.contains(where: { desk.owner?.practice.contains($0.identifier) == true }) { PracticeLabel() }
+        }
+        .card()
+    }
+
+    private func button(_ batch: PhotoBatch) -> some View {
+        let missing = desk.missing(batch)
+        return VStack(spacing: 8) {
+            Button { desk.press(id) } label: {
+                if missing == .photos { Text("Getting your photos ready") } else { Text("Create and schedule") }
+            }
+            .buttonStyle(.main).disabled(missing != nil)
+            Text("You can undo it before they go out.").font(.ui(.footnote)).foregroundStyle(.muted)
+        }
+        .padding(.horizontal, Look.edge).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.cloud)
+        .overlay(alignment: .top) { Divider().overlay(.line) }
+    }
+}
+
+/// Something went wrong, in the owner's words.
+struct Trouble: View {
+    let words: String
+    var body: some View {
+        Label { Text(words).font(.ui(.callout)) } icon: { Image(systemName: "exclamationmark.circle") }
+            .foregroundStyle(.problem).card(fill: .problemSoft)
+    }
+}
+
+private struct Field: View {
+    let title: LocalizedStringKey, example: LocalizedStringKey
+    @Binding var text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.ui(.callout, .semibold)).accessibilityHidden(true)
+            TextField(example, text: $text, axis: .vertical).font(.ui()).lineLimit(2...6).accessibilityLabel(title)
+        }
+        .card()
+    }
+}
+
+/// One photo, from this phone while it is here.
+struct PhotoTile: View {
+    let desk: PhotoDesk
+    let batch: PhotoBatch
+    let photo: PhotoBatch.Photo
+    var size: CGFloat = 96
+
+    var body: some View {
+        RemoteImage(url: address, size: size * 3) { _ in Rectangle().fill(.line).overlay { if photo.file == nil, photo.uploaded == nil { ProgressView() } } }
+            .frame(width: size, height: size).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
+    }
+
+    private var address: URL? {
+        if let file = photo.file ?? photo.source { return desk.store.file(file, of: batch.id) }
+        return photo.uploaded.flatMap { Site.address(of: $0.path) }
+    }
+}
+
+/// Where to, how often, and what to do with photos of people.
+private struct PhotoChoices: View {
+    @Environment(\.dismiss) private var dismiss
+    let desk: PhotoDesk
+    let id: UUID
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let batch = desk[id], let setup = desk.setup {
+                    let chosen = desk.channels(of: batch)
+                    VStack(alignment: .leading, spacing: 24) {
+                        Section("Post to") {
+                            ForEach(setup.channels) { channel in
+                                Toggle(isOn: Binding { chosen.contains(channel.id) } set: { on in desk.change(id) { $0.channels = on ? chosen + [channel.id] : chosen.filter { $0 != channel.id } } }) {
+                                    HStack(spacing: 10) {
+                                        KindMark(kind: channel.identifier, name: channel.name, size: 28)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(channel.name).font(.ui(.callout, .medium))
+                                            if let why = channel.why { Text(why).font(.ui(.footnote)).foregroundStyle(.muted) }
+                                            if desk.owner?.practice.contains(channel.identifier) == true { PracticeLabel() }
+                                        }
+                                    }
+                                }
+                                .disabled(channel.why != nil)
+                                if channel.id != setup.channels.last?.id { Divider().overlay(.line) }
+                            }
+                        }
+                        Section("How often") {
+                            ForEach([1, 2, 7], id: \.self) { days in
+                                let isOn = desk.everyDays(of: batch) == days
+                                Button { desk.change(id) { $0.everyDays = days } } label: {
+                                    HStack {
+                                        Text(PhotoWords.often(days)).font(.ui(.callout))
+                                        Spacer()
+                                        if isOn { Image(systemName: "checkmark").foregroundStyle(.violetText) }
+                                    }
+                                    .frame(minHeight: 44).contentShape(.rect)
+                                }
+                                .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
+                                if days != 7 { Divider().overlay(.line) }
+                            }
+                        }
+                        Section("Photos of people") {
+                            Toggle(isOn: Binding { desk.askPeople(of: batch) } set: { on in desk.change(id) { $0.askPeople = on } }) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Ask me first").font(.ui(.callout, .medium))
+                                    Text("A post with people in the photo waits until you say it’s fine.").font(.ui(.footnote)).foregroundStyle(.muted)
+                                }
+                            }
+                        }
+                    }
+                    .tint(.violet)
+                    .padding(Look.edge)
+                }
+            }
+            .background(.cloud)
+            .navigationTitle("Change").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .font(.ui()).foregroundStyle(.ink)
+    }
+
+    private struct Section<Content: View>: View {
+        let title: LocalizedStringKey
+        @ViewBuilder let content: Content
+        init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.ui(.headline, .semibold)).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 10) { content }.card()
+            }
+        }
+    }
+}
+
+/// After the button: first the photos go, then the posts are written.
+struct PhotoWait<Offer: View>: View {
+    /// Nothing once the server has them.
+    let batch: PhotoBatch?
+    let trouble: Problem?
+    let willHear: Bool
+    let retry: () -> Void
+    @ViewBuilder let offer: Offer
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: symbol).font(.system(size: 40)).foregroundStyle(.violetText).accessibilityHidden(true)
+                if let batch {
+                    Text("Sending your photos").font(.display(24)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    ProgressView(value: Double(batch.sent), total: Double(max(batch.photos.count, 1))) { EmptyView() } currentValueLabel: {
+                        Text(PhotoWords.sent(batch)).font(.ui(.callout, .semibold)).foregroundStyle(.ink)
+                    }
+                    .tint(.violet).frame(maxWidth: 260)
+                    .accessibilityElement().accessibilityLabel(PhotoWords.sent(batch))
+                    Text(PhotoWords.waiting(trouble)).font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
+                    if let trouble, trouble != .offline { Button("Try again", action: retry).buttonStyle(.quiet) }
+                } else {
+                    Text("Writing your posts").font(.display(24)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    Text(willHear ? "Back to work. We’ll tell you when they’re scheduled." : "Back to work. You’ll find them on Home when they’re ready.")
+                        .font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
+                    offer
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 28).padding(.vertical, 60)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(.cloud)
+    }
+
+    private var symbol: String { batch == nil ? "pencil.and.scribble" : trouble == .offline ? "wifi.slash" : "photo.stack" }
+}
+
+/// Sentences with a number in them.
+enum PhotoWords {
+    static func photos(_ count: Int) -> String { count == 1 ? String(localized: "1 photo") : String(localized: "\(count) photos") }
+    static func leftOut(_ count: Int) -> String { count == 1 ? String(localized: "1 photo couldn’t be opened, so it’s left out.") : String(localized: "\(count) photos couldn’t be opened, so they’re left out.") }
+    static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
+    static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
+    static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 has already gone out, and stays on your channel.") : String(localized: "\(count) have already gone out, and stay on your channels.") }
+    static func sent(_ batch: PhotoBatch) -> String { String(localized: "\(batch.sent) of \(batch.photos.count)") }
+
+    static func often(_ days: Int) -> String {
+        switch days {
+        case 1: String(localized: "Daily, from tomorrow")
+        case 7: String(localized: "Once a week, from tomorrow")
+        default: String(localized: "Every \(days) days, from tomorrow")
+        }
+    }
+
+    static func waiting(_ trouble: Problem?) -> String {
+        switch trouble {
+        case nil: String(localized: "Keep this open for a moment.")
+        case .offline: String(localized: "There’s no connection right now. Your photos are safe on this phone, and go by themselves when Kanosena is open and there’s a signal.")
+        case .some(let problem): problem.words
+        }
+    }
+}

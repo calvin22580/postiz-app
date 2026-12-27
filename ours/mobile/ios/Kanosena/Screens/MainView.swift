@@ -13,7 +13,13 @@ struct MainView: View {
             Tab("Queue", systemImage: "tray.full", value: AppTab.queue) { stack { QueueScreen() } }
             Tab("Results", systemImage: "chart.bar", value: AppTab.results) { stack { ResultsScreen() } }
         }
-        .fullScreenCover(item: $model.writing) { WriteScreen(composer: $0).id($0.id) }
+        .fullScreenCover(item: Binding { model.photoPage == nil ? model.writing : nil } set: { model.writing = $0 }) { WriteScreen(composer: $0).id($0.id) }
+        .sheet(item: $model.photoPage) { page in
+            stack { PhotoScreen(page: page) }
+                .font(.ui()).foregroundStyle(.ink)
+                // a post opened from here is changed on top of it
+                .fullScreenCover(item: $model.writing) { WriteScreen(composer: $0).id($0.id) }
+        }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {
             case .account: AccountScreen()
