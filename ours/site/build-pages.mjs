@@ -52,7 +52,7 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-27',
+  '/': '2026-12-29',
   '/sample-week/': '2026-12-27',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-27'])),
