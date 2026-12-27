@@ -1335,6 +1335,10 @@ describe('the owner’s news', () => {
     const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: false });
+    // also when it only says so once its post was sent back
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
+    const back = answers([bad, { problems: [] }, { clashes: [], ideas: [], needs: '', forUs: true }]);
+    expect(await new AnthropicMonthMaker(back.client).addNews(told)).toMatchObject({ idea: null, forUs: true });
   });
 
   it('reads each post at the hour it goes out, and the next month’s too', async () => {

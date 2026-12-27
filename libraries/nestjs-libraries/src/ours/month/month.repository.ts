@@ -78,7 +78,12 @@ export class MonthRepository {
   // One month per organisation and start date. A failed one is started again
   // in the same row, up to `max` times; two requests at once can only start
   // one (the unique index). Null when it can't be started now.
-  async claimMonth(orgId: string, monthStart: string, timezone: string, max: number) {
+  // Goes from before `forgetBefore` no longer count.
+  async claimMonth(orgId: string, monthStart: string, timezone: string, max: number, forgetBefore: Date) {
+    await this._month.model.oursMonth.updateMany({
+      where: { organizationId: orgId, monthStart, status: OursMonthStatus.FAILED, startedAt: { lt: forgetBefore } },
+      data: { attempts: 0 },
+    });
     const [retry] = await this._month.model.oursMonth.updateManyAndReturn({
       where: {
         organizationId: orgId,

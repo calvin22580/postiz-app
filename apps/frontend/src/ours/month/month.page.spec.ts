@@ -503,7 +503,7 @@ describe('What the owner tells us since', () => {
     id: 'n01', text: 'We’re closed on Thursday', at: '2026-12-22T09:00:00.000Z', status: 'READY', errorMessage: null, needs: '', ...over,
   });
   const change = (over: Partial<NewsChange> = {}): NewsChange => ({
-    monthId: 'month-1', id: 'i02', title: 'Idea i02', date: '2027-01-14', why: ['You’re closed that day.'], off: false, goingOut: false, gone: false, ...over,
+    monthId: 'month-1', id: 'i02', title: 'Idea i02', date: '2027-01-14', why: ['You’re closed that day.'], off: false, goingOut: false, gone: false, kept: false, ...over,
   });
   const latest = () => screen.getByTestId('month-news-latest');
   const box = () => screen.getByLabelText(/^One line is enough/) as HTMLTextAreaElement;
@@ -542,6 +542,8 @@ describe('What the owner tells us since', () => {
     expect(screen.queryByTestId('month-news-send')).toBeNull();
     expect(bar()).toContain('4 ready');
     expect(bar()).toContain('Checking them against what you told us');
+    fireEvent.click(within(idea('i01')).getByTestId('month-idea-open'));
+    expect(within(idea('i01')).getAllByTestId('caption-approve-later')[0].textContent).toContain('You can approve it in a minute or two');
     expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
     // one that fails leaves the page as it is
     loadLatest.mockRejectedValueOnce(new Error('offline'));
@@ -561,7 +563,7 @@ describe('What the owner tells us since', () => {
     expect(latest().textContent).toContain('You told us on Tue 22/12');
     expect(latest().textContent).toContain('We’ve written a post about it, waiting for your yes');
     expect(within(latest()).getByRole('link', { name: /Closed on Thursday/ }).getAttribute('href')).toBe('#month-n01');
-    expect(latest().textContent).toContain('Nothing else you have to come needs to change.');
+    expect(latest().textContent).toContain('None of the other posts we’ve written needs to change.');
     reread(makeMonth({ news: [news()], ideas: [{ ...own, posts: own.posts.map((p) => ({ ...p, status: 'APPROVED' as const })) }] }));
     expect(latest().textContent).toContain('Your post about it');
     reread(makeMonth({ news: [news()], ideas: [{ ...own, posts: own.posts.map((p) => ({ ...p, status: 'REJECTED' as const })) }] }));
@@ -582,15 +584,17 @@ describe('What the owner tells us since', () => {
       news: [news()],
       newsChanged: [
         change({ off: true }), change({ id: 'i03', title: 'Stuck', goingOut: true }), change({ id: 'i04', title: 'Out', gone: true }), change({ id: 'i05', title: 'Waiting' }),
+        change({ id: 'i06', title: 'Moved', kept: true }),
       ],
       ideas: [makeIdea('i02', '2027-01-14')].map((x) => ({ ...x, posts: x.posts.map(wrong(true)) })),
     }), later);
-    expect(screen.getByTestId('month-news-changed').textContent).toContain('4 posts need another look because of it');
+    expect(screen.getByTestId('month-news-changed').textContent).toContain('5 posts need another look because of it');
     expect(Array.from(screen.getByTestId('month-news-changed').querySelectorAll('li'), (li) => li.textContent)).toEqual([
       'Idea i02You’re closed that day. Off your calendar until you’ve looked.Thu 14/01',
       'StuckYou’re closed that day. It’s still going out, because we couldn’t take it off your calendar.Thu 14/01',
       'OutYou’re closed that day. It had already gone out.Thu 14/01',
       'WaitingYou’re closed that day.Thu 14/01',
+      'MovedYou’re closed that day. You changed it while we were checking, so it’s still on your calendar.Thu 14/01',
     ]);
     expect(idea('i02').textContent).toContain('We took this off your calendar');
     expect(bar()).toBe('Nothing is waiting for you. 1 off your calendar');
@@ -638,6 +642,7 @@ describe('What the owner tells us since', () => {
       ...later, others: [{ id: 'month-1', monthStart: '2027-01-04', lastDay: '2027-01-31', writing: true }],
     });
     expect(screen.getByTestId('month-other').textContent).toContain('Your next month, from 04/01/2027, is being written.');
+    expect(screen.getByTestId('month-news-later').textContent).toContain('Tell us once it’s ready');
     // a post it makes wrong in the next month opens that month
     fireEvent.click(within(screen.getByTestId('month-news-changed')).getByRole('button', { name: /Idea i02/ }));
     expect(mocks.month).toHaveBeenLastCalledWith('month-1');

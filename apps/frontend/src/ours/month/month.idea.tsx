@@ -203,8 +203,10 @@ export const IdeaCard: FC<{
   // the owner looked at what we weren't sure about, and said yes
   checked: boolean;
   onChecked: (yes: boolean) => void;
+  // why none of its posts can be approved yet
+  approveLater?: string;
   onChanged: () => Promise<unknown>;
-}> = ({ idea, week, review, inTime, checked, onChecked, onChanged }) => {
+}> = ({ idea, week, review, inTime, checked, onChecked, approveLater, onChanged }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
@@ -343,6 +345,7 @@ export const IdeaCard: FC<{
           week={week}
           {...props}
           locked={props.locked || turnDown.busy}
+          approveLater={approveLater}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
           onChanged={onChanged}
         />

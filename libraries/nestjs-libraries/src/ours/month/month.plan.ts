@@ -264,6 +264,11 @@ export interface MonthClash {
   monthStart?: string;
   // for a post that was approved: whether we took it off the calendar
   off?: boolean;
+  // and when it was going out then: moved since, the owner has dealt with it
+  goesOut?: string;
+  // the owner changed it while we were checking, without knowing this, so it
+  // is still on the calendar
+  kept?: boolean;
   // it had gone out before we could
   gone?: boolean;
 }

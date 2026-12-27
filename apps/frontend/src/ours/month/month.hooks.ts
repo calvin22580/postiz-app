@@ -56,6 +56,8 @@ export interface NewsChange {
   off: boolean;
   goingOut: boolean;
   gone: boolean;
+  // they changed it while we were checking, so it's still on their calendar
+  kept: boolean;
 }
 
 export interface Month {

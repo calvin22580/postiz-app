@@ -75,9 +75,10 @@ const STALE_AFTER_MS = 45 * 60 * 1000;
 export const MONTH_ATTEMPTS = 3;
 // Goes that failed count for a week, so a new start date on Monday doesn't
 // bring three more at once.
+const goesCountFrom = () => dayjs().subtract(7, 'day').toDate();
 const goesUsed = (months: StoredMonth[]) =>
   months
-    .filter((m) => m.status === OursMonthStatus.FAILED && dayjs().diff(m.startedAt, 'day') < 7)
+    .filter((m) => m.status === OursMonthStatus.FAILED && m.startedAt > goesCountFrom())
     .reduce((sum, m) => sum + m.attempts, 0) >= MONTH_ATTEMPTS;
 // The next month can be written this long before it starts: early enough to
 // look through, late enough to know what is going on by then.
@@ -112,11 +113,11 @@ const planOf = (month: StoredMonth) => month.plan as unknown as Month | null;
 const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
 
 // The owner's news as a fact, in their own words and with the day they said it.
-const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at }: MonthNews, tz: string): MonthFact => ({
+const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs }: MonthNews, tz: string): MonthFact => ({
   id: `news.${month.monthStart}.${id}`,
   field: 'news',
   label: 'Your news',
-  value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}: ${text}`,
+  value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}${forUs ? ', for us alone, so never mentioned in a post' : ''}: ${text}`,
 });
 
 // An idea's posts, each at its own time, waiting for approval.
@@ -157,11 +158,11 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited;
+  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
 const madeWrong = (months: StoredMonth[], month: StoredMonth, post: ShownPost) =>
   months.flatMap((told) =>
@@ -275,6 +276,10 @@ export class MonthService {
     if (months[0]?.status === OursMonthStatus.WRITING) {
       return this.getMonth(orgId);
     }
+    // what they told us may be for us alone, or change the next month too
+    if (months.some((m) => m.newsStartedAt)) {
+      throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
+    }
     const ready = months.find((m) => m.status === OursMonthStatus.READY);
     const start = nextMonthStart(tz, ready);
     const from = dayjs(start).subtract(MONTH_WRITE_AHEAD_DAYS, 'day');
@@ -289,7 +294,7 @@ export class MonthService {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
-    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, goesCountFrom());
     if (!month) {
       return this.getMonth(orgId);
     }
@@ -317,7 +322,7 @@ export class MonthService {
         // told once already, so it only counts for what still holds
         ...earlier.flatMap((m) =>
           newsOf(m)
-            .filter((n) => n.status !== 'FAILED' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
+            .filter((n) => n.status === 'READY' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
             .map((n) => newsFact(m, n, month.timezone))
         ),
       ];
@@ -353,7 +358,9 @@ export class MonthService {
         writer: maker.name,
         plan: output.month as unknown as Prisma.InputJsonValue,
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
-        droppedCount: output.dropped.length,
+        // posts, not problems: one can have several, and a picture that only
+        // lost its words is still there
+        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -430,7 +437,7 @@ export class MonthService {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
       const plan = planOf(month)!;
       const news = { ...newsFact(month, told, month.timezone), trueFrom: dayjs(told.at).tz(month.timezone).format('YYYY-MM-DD') };
-      const known = [...profileFacts, ...newsOf(month).slice(0, -1).map((n) => newsFact(month, n, month.timezone)), news];
+      const known = [...profileFacts, ...newsOf(month).slice(0, -1).filter((n) => n.status === 'READY').map((n) => newsFact(month, n, month.timezone)), news];
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const before = await this.postsIn(orgId, months);
@@ -449,7 +456,7 @@ export class MonthService {
           refused: await this.refused(orgId),
           // what has gone out or been turned down isn't written again
           recentTitles: plan.ideas.filter((i) => !coming.ideas.some((x) => x.id === i.id)).map((i) => i.title),
-          photos: await this._photoService.forMonth(orgId, coming.ideas.flatMap(cardsOf).map((c) => c.photoId)),
+          photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
         });
@@ -533,16 +540,20 @@ export class MonthService {
   }
 
   // The posts the news makes wrong, as they are now that it has been worked
-  // out. One the owner has reworded, moved or dropped since is left alone.
+  // out. One the owner has dropped since is left alone. So is an approved one
+  // they have reworded or moved, but they are told: they couldn't know yet.
   private wrongNow(clashes: MonthClash[], before: MonthsPost[], now: MonthsPost[]) {
     return clashes.flatMap(({ key, why }) => {
       const was = before.find((p) => p.key === key);
       const is = now.find((p) => p.key === key);
-      if (!was || !is || is.post.status === 'REJECTED' || wordsOf(is.post) !== wordsOf(was.post)) return [];
+      if (!was || !is || is.post.status === 'REJECTED') return [];
       const clash: MonthClash = { key: pieceKey({ id: is.post.monthIdea! }, is.post.platform), why };
       if (hasGone(is.post)) return [{ ...is, clash: { ...clash, gone: true } }];
-      if (!stillToCome(is.post) || goesOutAt(is.post).getTime() !== goesOutAt(was.post).getTime()) return [];
-      return [{ ...is, clash: is.post.status === 'APPROVED' ? { ...clash, off: false } : clash }];
+      if (!stillToCome(is.post)) return [];
+      if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
+      const goesOut = goesOutAt(is.post).toISOString();
+      const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
     });
   }
 
@@ -556,7 +567,7 @@ export class MonthService {
       const looked: MonthClash[] = [];
       for (const clash of clashes) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && post?.status === 'APPROVED' && stillToCome(post);
+        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
         looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
       }
       return looked;
@@ -609,7 +620,7 @@ export class MonthService {
   // first few. With none connected it is for the first two we would suggest.
   private async channels(orgId: string, last?: StoredMonth): Promise<{ connected: MonthPlatform[]; chosen: MonthPlatform[] }> {
     const channels = await this._integrationService.getIntegrationsList(orgId);
-    const providers = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
+    const providers = channels.filter((c) => !c.disabled && !c.inBetweenSteps).map((c) => platformForProvider(c.providerIdentifier)?.key);
     const connected = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => providers.includes(key));
     if (!connected.length) {
       return { connected, chosen: weekPlatforms(2, []) };
@@ -664,7 +675,7 @@ export class MonthService {
           .filter((p) => p.month === month && p.post.monthIdea === idea.id)
           .flatMap(({ post }) =>
             news.clashes
-              .filter((c) => isAbout(c, told, month, post) && (c.gone || isStillWrong(c, news, post)))
+              .filter((c) => isAbout(c, told, month, post) && (c.gone || (c.kept && stillToCome(post)) || isStillWrong(c, news, post)))
               .map((clash) => ({ clash, post }))
           );
         if (!wrong.length) return [];
@@ -677,7 +688,8 @@ export class MonthService {
           why: [...new Set(wrong.map(({ clash }) => clash.why))],
           gone: wrong.some(({ clash }) => clash.gone),
           off: wrong.some((x) => x.post.calendar?.state === 'DRAFT'),
-          goingOut: wrong.some((x) => !x.clash.gone && x.post.status === 'APPROVED' && x.post.calendar?.state !== 'DRAFT'),
+          kept: wrong.some(({ clash }) => clash.kept),
+          goingOut: wrong.some((x) => !x.clash.gone && !x.clash.kept && x.post.status === 'APPROVED' && x.post.calendar?.state !== 'DRAFT'),
         }];
       })
     );
@@ -748,15 +760,17 @@ const DATE = new RegExp(
 
 // Every line that names a price or a date, from an idea's posts and then its
 // picture. Each channel says much the same, so a line that only repeats what
-// an earlier text named is left out.
+// an earlier text named is left out, unless the same price is for something
+// else: "A loaf is £4.50" and "Six rolls, £4.50" are both listed.
 const linesNaming = (what: RegExp, texts: string[]) => {
-  const named = new Set<string>();
+  const named: { x: string; about: string[] }[] = [];
   return texts.flatMap((text) => {
     const lines = text
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((line) => ({ line, found: line.match(what) || [] }))
-      .filter(({ found }) => found.some((x) => !named.has(x)));
-    lines.forEach(({ found }) => found.forEach((x) => named.add(x)));
+      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from)\b)\p{L}{4,}/gu) || [] }))
+      .filter(({ found, about }) => found.some((x) => !named.some((n) => n.x === x && sameSubject(n.about, about))));
+    lines.forEach(({ found, about }) => found.forEach((x) => named.push({ x, about })));
     return [...new Set(lines.map(({ line }) => line))];
   });
 };
+const sameSubject = (a: string[], b: string[]) => !a.length || !b.length || a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));

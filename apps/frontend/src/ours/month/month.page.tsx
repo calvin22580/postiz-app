@@ -196,6 +196,7 @@ const MonthPosts: FC<{
   month: Month;
   org: string;
   now?: MonthResponse['others'][number];
+  writingNext: boolean;
   onShowMonth: (monthId: string) => void;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: ReturnType<typeof useBatch>;
@@ -204,8 +205,9 @@ const MonthPosts: FC<{
   typedOpen: { current: number };
   onBarHeight: (height: number) => void;
   onAddingPhotos: (adding: boolean) => void;
-}> = ({ month, org, now, onShowMonth, availability, batch, onChanged, onSwitched, typedOpen, onBarHeight, onAddingPhotos }) => {
+}> = ({ month, org, now, writingNext, onShowMonth, availability, batch, onChanged, onSwitched, typedOpen, onBarHeight, onAddingPhotos }) => {
   const posts = month.ideas.flatMap((idea) => idea.posts);
+  const checkingNews = month.news[0]?.status === 'WRITING';
   const review = useReview({ captions: posts, availability, batch, typedOpen });
   // posts we weren't sure about that the owner says are right, by the version
   // they saw: a change since, or news that makes it wrong, asks again
@@ -258,6 +260,7 @@ const MonthPosts: FC<{
       checked={saidRight(idea)}
       onChecked={(yes) =>
         setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? seen(p) : null])) }))}
+      approveLater={checkingNews ? 'We’re checking this against what you told us. You can approve it in a minute or two.' : undefined}
       onChanged={onChanged}
     />
   );
@@ -279,7 +282,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
-      <NewsPanel month={month} org={org} now={now} onShowMonth={onShowMonth} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} onSwitched={onSwitched} />
+      <NewsPanel month={month} org={org} now={now} onShowMonth={onShowMonth} frozen={batch.busy || batch.reloadFailed} writingNext={writingNext} onChanged={onChanged} onSwitched={onSwitched} />
       {availability.error && (
         <Notice testId="month-channels-error">
           We couldn’t check your channels. You can still look through and edit your month.{' '}
@@ -348,7 +351,7 @@ const MonthPosts: FC<{
           <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
             Connect your channels to schedule them
           </Link>
-        ) : month.news[0]?.status === 'WRITING' ? (
+        ) : checkingNews ? (
           <span className="text-[14px]">Checking them against what you told us. You can approve them in a minute or two.</span>
         ) : (
           <ApproveAll
@@ -447,14 +450,16 @@ export const MonthPage: FC = () => {
   const [opened, setOpened] = useState<string | undefined>();
   const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched, opened);
   const month = data?.month;
-  // Read again while their news is being worked on. A read that fails leaves
-  // the page as it is, with whatever they are typing.
-  const checkingNews = month?.news[0]?.status === 'WRITING';
+  // Read again while their news is being worked on, or the next month is being
+  // written while they look at this one. A read that fails leaves the page as
+  // it is, with whatever they are typing.
+  const writingNext = !!data?.others.some((other) => other.writing);
+  const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING');
   useEffect(() => {
-    if (!checkingNews) return;
+    if (!readAgain) return;
     const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
     return () => clearInterval(timer);
-  }, [checkingNews, loadLatest]);
+  }, [readAgain, loadLatest]);
   const availability = useCaptionChannels(!profileSwitched && !error && month?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
   const switched = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
@@ -494,6 +499,8 @@ export const MonthPage: FC = () => {
   const [startError, setStartError] = useState<{ org: string; text: string } | null>(null);
   const write = async () => {
     if (writing.current || !org) return;
+    // the new month takes this one's place on the screen
+    if (typedOpen.current > 0) return setStartError({ org, text: 'You’ve changed a post and not saved it yet. Save or cancel that first.' });
     writing.current = true;
     setStarting(true);
     setStartError(null);
@@ -589,7 +596,7 @@ export const MonthPage: FC = () => {
   const canWrite = !!data.next?.canWrite && (!month || failed || (month.status === 'READY' && nextOpen));
   const goesUsed = !!data.next && !data.next.canWrite && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.';
   const button = canWrite && (
-    <PrimaryButton onClick={write} disabled={starting || addingPhotos || !picked.length}>
+    <PrimaryButton onClick={write} disabled={starting || addingPhotos || batch.busy || !picked.length}>
       {starting ? 'Starting…' : addingPhotos ? 'Adding your photos…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
     </PrimaryButton>
   );
@@ -666,6 +673,7 @@ export const MonthPage: FC = () => {
             month={month}
             org={data.organizationId}
             now={data.others.find((other) => other.monthStart < month.monthStart)}
+            writingNext={writingNext}
             onShowMonth={setOpened}
             availability={availability}
             batch={batch}

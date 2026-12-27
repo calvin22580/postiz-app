@@ -34,10 +34,11 @@ const IdeaRow: FC<{ idea: Pick<MonthIdea, 'id' | 'title' | 'date'>; onOpen?: () 
   );
 };
 
-const stateOf = ({ off, goingOut, gone }: NewsChange) =>
+const stateOf = ({ off, goingOut, gone, kept }: NewsChange) =>
   [
     gone && 'It had already gone out.',
     goingOut && 'It’s still going out, because we couldn’t take it off your calendar.',
+    kept && 'You changed it while we were checking, so it’s still on your calendar.',
     off && 'Off your calendar until you’ve looked.',
   ]
     .filter(Boolean)
@@ -53,7 +54,7 @@ const Outcome: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
       {idea && idea.posts.some((p) => p.status !== 'REJECTED') ? (
         <div className="flex flex-col gap-[2px]">
           <span className="text-[14px] font-[600]">
-            {waitingPosts(idea).length ? 'We’ve written a post about it, waiting for your yes' : 'Your post about it'}
+            {waitingPosts(idea).some((p) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs) ? 'We’ve written a post about it, waiting for your yes' : 'Your post about it'}
           </span>
           <ul><IdeaRow idea={idea} /></ul>
         </div>
@@ -62,10 +63,10 @@ const Outcome: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
           {idea
             ? 'You turned down the post about it.'
             : latest.forUs
-              ? `${latest.needs ? `${latest.needs} ` : ''}This one stays between us, so there’s no post about it.${latest.needs ? '' : ' We’ve checked it against everything still to come.'}`
+              ? `${latest.needs ? `${latest.needs} ` : ''}This one stays between us, so there’s no post about it.${latest.needs ? '' : ' We’ve checked it against the posts we’ve written that are still to come.'}`
               : latest.needs
                 ? <>Before we can post about it, tell us one more thing: <strong>{latest.needs}</strong></>
-                : 'We didn’t write a post about this one, but we’ve checked it against everything still to come.'}
+                : 'We didn’t write a post about this one, but we’ve checked it against the posts we’ve written that are still to come.'}
         </p>
       )}
       {changed.length > 0 ? (
@@ -84,7 +85,7 @@ const Outcome: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
           </ul>
         </div>
       ) : (
-        <p className="text-[14px] leading-[1.6] text-textItemBlur">Nothing else you have to come needs to change.</p>
+        <p className="text-[14px] leading-[1.6] text-textItemBlur">None of the other posts we’ve written needs to change.</p>
       )}
     </>
   );
@@ -98,9 +99,11 @@ export const NewsPanel: FC<{
   onShowMonth: (monthId: string) => void;
   // nothing new is started while the month is being approved
   frozen: boolean;
+  // nor while the next month is being written
+  writingNext: boolean;
   onChanged: () => Promise<unknown>;
   onSwitched: () => void;
-}> = ({ month, org, now, onShowMonth, frozen, onChanged, onSwitched }) => {
+}> = ({ month, org, now, onShowMonth, frozen, writingNext, onChanged, onSwitched }) => {
   const fetch = useFetch();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -119,7 +122,7 @@ export const NewsPanel: FC<{
       </section>
     );
   }
-  if (!latest && !month.canAddNews) return null;
+  if (!latest && !month.canAddNews && !writingNext) return null;
 
   const tell = async (news: string) => {
     setSending(true);
@@ -146,7 +149,7 @@ export const NewsPanel: FC<{
       {month.canAddNews && !working && (
         <div className="flex flex-col items-start gap-[12px]">
           <label htmlFor="month-news-text" className="text-[14px] leading-[1.6] text-textItemBlur">
-            One line is enough: something funny, someone new, something back in stock, or a day you’re closed. We’ll write a post about it for you to say yes to, and check it against everything still to come.
+            One line is enough: something funny, someone new, something back in stock, or a day you’re closed. We’ll write a post about it for you to say yes to, and check it against the posts we’ve written that are still to come.
           </label>
           <textarea
             id="month-news-text"
@@ -165,6 +168,11 @@ export const NewsPanel: FC<{
       {month.news.length >= MONTH_NEWS && !working && (
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           That’s all the news one month can take. You can still write your own posts in the calendar.
+        </p>
+      )}
+      {writingNext && (
+        <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="month-news-later">
+          We’re writing your next month. Tell us once it’s ready, so we can check that one too.
         </p>
       )}
       {error && <div role="alert"><Notice><PlanMessage text={error} /></Notice></div>}
