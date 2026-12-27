@@ -16,9 +16,8 @@ import { useExistingData } from '@gitroom/frontend/components/launches/helpers/u
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
-import { sameEdits } from '@gitroom/frontend/ours/calendar/calendar.save';
 import { launchControls } from '@gitroom/frontend/ours/calendar/use.calendar.save';
 import { useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { nothingToLose, quietLeave } from '@gitroom/frontend/ours/editor/quiet.leave';
@@ -41,8 +40,26 @@ const channelsOf = (opened: Opened) => [opened, ...(opened.siblings || [])];
 
 // Whether the open post is out on every channel. The editor's values are
 // remembered as they stand when the owner first touches the page, by when most
-// settings that load late are in, and compared when it closes.
-const TOUCHES = ['pointerdown', 'keydown', 'dragenter'] as const;
+// settings that load late are in, and compared when it closes. Dictation and
+// assistive technology change a field without a pointer or a key.
+const TOUCHES = ['pointerdown', 'keydown', 'dragenter', 'click', 'beforeinput', 'input'] as const;
+
+// A setting that wasn't there yet is let go only while it is empty or off: it
+// may have loaded late (plugs), or be the owner's ("Made with AI").
+type Channel = { id: string; settings?: Record<string, unknown> };
+const nothingSet = (key: string, value: unknown) =>
+  value === null || value === '' || value === false || (Array.isArray(value) && !value.length) ||
+  (/^plug--.*--delay$/.test(key) && Number(value) === 0);
+const unchanged = (before: string, after: string) => {
+  const had: Channel[] = JSON.parse(before);
+  const now: Channel[] = JSON.parse(after);
+  now.forEach(({ settings }, i) => {
+    for (const key of Object.keys(settings ?? {})) {
+      if (!(key in (had[i]?.settings ?? {})) && nothingSet(key, settings![key])) delete settings![key];
+    }
+  });
+  return before === JSON.stringify(now);
+};
 export const useSentPost = (opened: Opened, readValues: () => Promise<unknown>) => {
   const out = isOut(opened);
   const read = useRef(readValues);
@@ -61,9 +78,11 @@ export const useSentPost = (opened: Opened, readValues: () => Promise<unknown>) 
     TOUCHES.forEach((touch) => window.addEventListener(touch, remember, true));
     const loud = quietLeave(async () => {
       remember();
+      // a picture on its way isn't in the values yet
+      if (useLaunchStore.getState().locked) return false;
       const before = await first!;
       const after = await now();
-      return before.controls === after.controls && sameEdits(before.values, JSON.parse(after.values));
+      return before.controls === after.controls && unchanged(before.values, after.values);
     });
     return () => {
       loud();
@@ -85,7 +104,10 @@ export const SentPostNotice: FC = () => {
   const { cardActions: card } = opened;
   const post: Opened['posts'][number] & { integration?: { providerIdentifier: string } } = opened.posts[0];
   const test = isSandboxChannel(post.integration?.providerIdentifier);
-  const at = fromUtc(post.publishDate);
+  // Not publishDate: "Just update the post details" moves that. Days after it,
+  // this is when the hourly search found the post was out (late.post.ts).
+  const at = fromUtc(post.publishedAt);
+  const known = !!post.publishedAt && at.diff(fromUtc(post.publishDate), 'day') < 2;
   const us = isUSCitizen();
   const when = {
     date: at.format(us ? 'MM/DD/YYYY' : 'DD/MM/YYYY'),
@@ -96,7 +118,8 @@ export const SentPostNotice: FC = () => {
   // named while another of its channels is still to go out, or failed
   const everywhere = channelsOf(opened).every(isOut) || !channel;
 
-  const again = async () => {
+  // for what closes this editor
+  const leave = async (then: () => unknown) => {
     if (
       !(await nothingToLose()) &&
       !(await deleteDialog(
@@ -110,14 +133,16 @@ export const SentPostNotice: FC = () => {
       return;
     }
     modal.closeById('add-edit-modal');
-    await card!.again();
+    await then();
   };
 
-  const results = post.releaseId === 'missing' ? card?.results && card.connect : card?.results;
+  // Connect Post closes every modal, also from its Cancel
+  const results =
+    post.releaseId === 'missing' ? card?.results && (() => leave(card.connect)) : card?.results;
   const actions = [
     { name: t('ours_sent_see', 'See the post'), run: post.releaseURL?.startsWith('http') ? card?.see : undefined },
     { name: t('ours_sent_results', 'How it did'), run: post.releaseId ? results : undefined },
-    { name: t('ours_sent_again', 'Use it again'), run: card && again },
+    { name: t('ours_sent_again', 'Use it again'), run: card && (() => leave(card.again)) },
   ].filter(({ run }) => run);
 
   return (
@@ -127,9 +152,11 @@ export const SentPostNotice: FC = () => {
     >
       <div role="status" className="flex-1 min-w-[240px]">
         <div className="font-[600]">
-          {test
+          {test && known
             ? t('ours_sent_test', 'This was a test on {{date}} at {{time}}. Nothing was published.', when)
-            : at.isAfter(newDayjs())
+            : test
+            ? t('ours_sent_test_only', 'This was a test. Nothing was published.')
+            : !known
             ? t('ours_sent_already', 'This post has already gone out.')
             : everywhere
             ? t('ours_sent_on', 'This post went out on {{date}} at {{time}}.', when)

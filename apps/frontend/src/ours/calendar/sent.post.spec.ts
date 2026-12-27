@@ -36,7 +36,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { SentPostNotice, useSentPost } from './sent.post';
 
 const post = (change: Record<string, unknown> = {}) => ({
-  state: 'PUBLISHED', publishDate: '2026-12-27T09:00:00.000Z', intervalInDays: null as number | null,
+  state: 'PUBLISHED', publishDate: '2026-12-27T09:00:00.000Z', publishedAt: '2026-12-27T09:00:21.000Z' as string | null, intervalInDays: null as number | null,
   releaseURL: 'https://example.com/p/1', releaseId: '1', ...change,
 });
 const group = (integration: string, change?: Record<string, unknown>) => ({ integration, posts: [post(change)] });
@@ -80,14 +80,23 @@ describe('the strip', () => {
     expect(said()).toMatch(/^This post went out on 27/);
   });
 
-  it('never gives a time still to come as when it went out', () => {
-    strip(group('page', { publishDate: dayjs().add(2, 'day').toISOString() }));
+  it.each(['2026-12-20T09:00:00.000Z', '2027-02-01T09:00:00.000Z'])('says when it really went out, or no date, once its date was moved to %s', (publishDate) => {
+    strip(group('page', { publishDate }));
+    expect(said()).toMatch(publishDate < '2026-12-27' ? /^This post has already gone out\./ : /^This post went out on 27\/12\/2026 at 09:00\./);
+  });
+
+  it('gives no date when nothing says when it went out', () => {
+    strip(group('page', { publishedAt: null }));
     expect(said()).toMatch(/^This post has already gone out\./);
   });
 
   it('never says a Sandbox post went out', () => {
-    strip(group('page', { integration: { providerIdentifier: 'sandbox' } }));
+    const sandbox = { integration: { providerIdentifier: 'sandbox' } };
+    strip(group('page', { ...sandbox, publishDate: '2027-02-01T09:00:00.000Z' }));
     expect(said()).toBe('This was a test on 27/12/2026 at 09:00. Nothing was published.');
+    cleanup();
+    strip(group('page', { ...sandbox, publishedAt: null }));
+    expect(said()).toBe('This was a test. Nothing was published.');
   });
 
   it('is left out for a failed, waiting or repeating post, a draft and a new post', () => {
@@ -118,10 +127,6 @@ describe('the strip', () => {
     act(() => screen.getByText('See the post').click());
     act(() => screen.getByText('How it did').click());
     expect([actions.see, actions.results, actions.connect].map((run) => run.mock.calls.length)).toEqual([1, 1, 0]);
-    cleanup();
-    strip(group('page', { releaseId: 'missing' }), actions);
-    act(() => screen.getByText('How it did').click());
-    expect(actions.connect).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -171,6 +176,46 @@ describe('leaving', () => {
     expect(editor()).toBeNull();
   });
 
+  it('asks nothing when a plug that is off loads late', async () => {
+    await open(group('page'));
+    touch();
+    await settle();
+    values = [{ ...values[0], settings: { 'plug--like--integrations': [], 'plug--like--delay': 0, 'plug--like--text': '' } }];
+    await escape();
+    expect(editor()).toBeNull();
+  });
+
+  it.each([
+    ['a tick', { made_with_ai: true }],
+    ['a choice', { audio: { id: '7' } }],
+    ['a plug switched on', { 'plug--like--active': true }],
+    ['a waiting time', { 'plug--like--delay': '3600000' }],
+  ])('asks after %s in a setting the post never had', async (_what, settings) => {
+    await open(group('page'));
+    touch();
+    await settle();
+    values = [{ ...values[0], settings }];
+    await escape();
+    expect(asked()).toBe(true);
+    expect(editor()).not.toBeNull();
+  });
+
+  it('asks while a picture is still uploading', async () => {
+    await open(group('page'));
+    act(() => useLaunchStore.getState().setLocked(true));
+    await escape();
+    expect(asked()).toBe(true);
+    expect(editor()).not.toBeNull();
+  });
+
+  it.each(['click', 'beforeinput', 'input'])('notices a change that starts with %s alone', async (type) => {
+    await open(group('page'));
+    act(() => void document.body.dispatchEvent(new Event(type, { bubbles: true })));
+    values = [{ ...values[0], values: [{ content: 'Fresh rolls' }] }];
+    await escape();
+    expect(asked()).toBe(true);
+  });
+
   it.each([
     ['the words', () => { values = [{ ...values[0], values: [{ content: 'Fresh rolls' }] }]; }],
     ['the date', () => useLaunchStore.getState().setDate(dayjs('2027-01-04'))],
@@ -208,23 +253,27 @@ describe('leaving', () => {
     expect(asked()).toBe(true);
   });
 
-  it('uses the post again in place of this editor, asking first if it was changed', async () => {
-    let actions = await open(group('page'));
-    await act(async () => screen.getByText('Use it again').click());
+  // Connect Post closes every modal under it, so it is asked before it opens
+  it.each([
+    ['Use it again', 'again', {}],
+    ['How it did', 'connect', { releaseId: 'missing' }],
+  ] as const)('opens "%s" in place of this editor, asking first if it was changed', async (name, action, change) => {
+    let actions = await open(group('page', change));
+    await act(async () => screen.getByText(name).click());
     await settle();
-    expect(actions.again).toHaveBeenCalledTimes(1);
+    expect(actions[action]).toHaveBeenCalledTimes(1);
     expect(dialog.asked).toEqual([]);
     expect(editor()).toBeNull();
 
     cleanup();
-    actions = await open(group('page'));
+    actions = await open(group('page', change));
     touch();
     await settle();
     values = [{ ...values[0], values: [{ content: 'Fresh rolls' }] }];
-    await act(async () => screen.getByText('Use it again').click());
+    await act(async () => screen.getByText(name).click());
     await settle();
     expect(dialog.asked).toHaveLength(1);
-    expect(actions.again).not.toHaveBeenCalled();
+    expect(actions[action]).not.toHaveBeenCalled();
     expect(editor()).not.toBeNull();
   });
 });
