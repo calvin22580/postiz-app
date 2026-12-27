@@ -62,6 +62,8 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { CampaignsController } from '@gitroom/backend/ours/campaigns.controller';
 import { CampaignService } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.service';
 import { CampaignRepository } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
+import { RepliesController } from '@gitroom/backend/ours/replies.controller';
+import { ReplyService } from '@gitroom/nestjs-libraries/ours/replies/reply.service';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
@@ -101,6 +103,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   CampaignsController,
+  RepliesController,
   SearchController,
   ConnectorController,
   FirstWeekController,
@@ -174,6 +177,7 @@ const publicController = [
     BlogPostRepository,
     CampaignService,
     CampaignRepository,
+    ReplyService,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)

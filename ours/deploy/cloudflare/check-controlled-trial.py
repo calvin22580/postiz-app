@@ -292,6 +292,8 @@ try:
         "OURS_PHOTO_EDITS",
         # OURS (2026-12-24): so do campaigns ("Promote something").
         "OURS_CAMPAIGNS",
+        # OURS (2026-12-27): and drafted replies.
+        "OURS_REPLIES",
         "OURS_TRIAL_DAYS", "NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS",
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",

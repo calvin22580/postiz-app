@@ -63,10 +63,10 @@ export const KINDS: Record<
   },
 };
 
-const FIELD =
+export const FIELD =
   'w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[12px] text-[15px] outline-none focus:border-btnPrimary';
 
-const Field: FC<{ label: string; optional?: boolean; hint?: string; children: (props: { id: string; 'aria-describedby'?: string }) => ReactNode }> = ({
+export const Field: FC<{ label: string; optional?: boolean; hint?: string; children: (props: { id: string; 'aria-describedby'?: string }) => ReactNode }> = ({
   label, optional, hint, children,
 }) => {
   const id = useId();

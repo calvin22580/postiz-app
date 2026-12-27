@@ -38,6 +38,8 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Blog hard rules | Built, off (B1) | none (code) | Title, search description and body, facts | Keep or drop: the caption hard rules over the whole post, a profile fact must be used, and length and placeholder checks | none |
 | Campaign writer | Built, off ("Promote something") | `OURS_AI_MODEL` (Opus 5.5), one structured call | What the owner told us about one offer, event, new thing or quiet spell; profile facts; brand brief (E4, when on) | Dated posts for each platform, a Google advert, a Facebook and Instagram advert, an email, website words and a window sign | `campaign` |
 | Campaign hard rules | Built, off ("Promote something") | none (code) | Every piece, the facts, each place's limits | Keep or drop, piece by piece. Prices, percentages, savings and dates must be in the facts as that; our code adds the last day and conditions word for word | none |
+| Reply writer | Built, off ("Replies") | `OURS_AI_MODEL` (Opus 5.5), one structured call, a second when the rules turn the first down | A comment or review the owner pasted in, as information only; the owner's note; profile facts; brand brief (E4, when on) | One public reply, questions the facts don't answer, and reasons to stop before posting | `reply` |
+| Reply hard rules | Built, off ("Replies") | none (code) | The reply, the owner's note, profile facts | Figures, refunds, extras and actions the owner didn't give us are turned down, and so is asking for a review to change | none |
 
 ## Platforms
 
@@ -60,6 +62,7 @@ Each entry point requires the owner's decision in the app. The steps before revi
 | Rewrite on the review screen | Live (M5) | Rewriter, Checker (when on), hard rules | |
 | Blog post card on the weekly posts screen | Built, off (B1) | Blog writer, Blog Checker (when on), blog hard rules | Only with `OURS_BLOG_POSTS=true`. One post waits for approval at a time. Approved posts are copied to the website by the owner (HTML or plain text); publishing is B2 |
 | Promote screen | Built, off ("Promote something") | Campaign writer, campaign hard rules | Only with `OURS_CAMPAIGNS=true`. Its posts are approved like weekly posts; the other pieces are copied by the owner |
+| Replies screen | Built, off ("Replies") | Reply writer, reply hard rules | Only with `OURS_REPLIES=true`. The owner copies and posts the reply; nothing is read from a platform or saved |
 | Upstream public API, MCP and CLI | Live, limited | None of ours | `assertDirectPostingAllowed` keeps these to upstream drafts; they never reach our review screen |
 | Claude or ChatGPT connector | Drafts only | Connector input checks and calendar draft save | Each draft contains one post. The AI assistants page shows partial previews. The owner checks the words, replies, media, destination and time in the calendar editor and schedules there. No assistant tool can approve, schedule or publish. |
 
