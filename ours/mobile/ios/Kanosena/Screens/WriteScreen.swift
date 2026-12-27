@@ -8,6 +8,7 @@ struct WriteScreen: View {
     @State private var asksNow = false
     @State private var asksAway = false
     @State private var asksOver = false
+    @State private var isTyping = false
     @FocusState private var isWriting: Bool
 
     init(_ draft: Draft, model: AppModel) { _composer = State(initialValue: Composer(draft, model: model)) }
@@ -33,7 +34,7 @@ struct WriteScreen: View {
             }
             .background(.cloud)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { bottom }
+            .safeAreaInset(edge: .bottom) { bottom.dynamicTypeSize(...DynamicTypeSize.accessibility1) }
             .navigationTitle(composer.isEditing ? "Edit post" : "New post")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -80,10 +81,6 @@ struct WriteScreen: View {
                 .accessibilityLabel("More")
                 .disabled(composer.isLocked)
             }
-        }
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         }
     }
 
@@ -146,12 +143,22 @@ struct WriteScreen: View {
             } else if composer.draft.asItIs {
                 Button("Go back to the post") { composer.throwAway() }.buttonStyle(.main)
             } else if !composer.isStale {
-                Button(label) { press() }.buttonStyle(.main(busy: composer.step != .writing)).disabled(composer.step != .writing)
+                HStack(spacing: 10) {
+                    if isTyping {
+                        Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        }
+                        .labelStyle(.iconOnly).buttonStyle(.quiet)
+                    }
+                    Button(label) { press() }.buttonStyle(.main(busy: composer.step != .writing)).disabled(composer.step != .writing)
+                }
             }
         }
         .padding(.horizontal, Look.edge).padding(.vertical, 12)
         .background(.cloud)
         .overlay(alignment: .top) { Divider().overlay(.line) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
         .onChange(of: composer.problems) { _, new in
             if let first = new.first { AccessibilityNotification.Announcement(first).post() }
         }
@@ -260,7 +267,8 @@ private struct ChannelRow: View {
                 .font(.ui(.caption, isOn ? .semibold : .regular)).foregroundStyle(isOn ? .ink : .muted)
                 .lineLimit(2).multilineTextAlignment(.center)
         }
-        .frame(minWidth: 68, maxWidth: 110)
+        .frame(minWidth: 68, maxWidth: 170)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.kindTitle(channel.kind)), \(channel.name)")
     }

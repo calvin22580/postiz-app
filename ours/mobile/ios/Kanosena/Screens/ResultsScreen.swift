@@ -75,6 +75,7 @@ struct ResultsScreen: View {
     }
 
     private func picker(_ channel: Channel) -> some View {
+        ScrollViewReader { row in
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(channels) { other in
@@ -100,6 +101,9 @@ struct ResultsScreen: View {
         }
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Look.edge)
+        .onAppear { row.scrollTo(channel.id) }
+        .onChange(of: channel.id) { _, id in withAnimation { row.scrollTo(id) } }
+        }
     }
 
     @ViewBuilder private func content(_ channel: Channel) -> some View {

@@ -63,6 +63,8 @@ struct MediaRow: View {
             .frame(minWidth: isFirst ? 180 : 96, minHeight: 96)
             .background(.violetSoft, in: .rect(cornerRadius: Look.small))
         }
+        // the row scrolls sideways, so its words can't wrap
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel("Add photos or videos")
     }
 }
@@ -183,7 +185,7 @@ private struct LibrarySheet: View {
             .navigationTitle("On Kanosena").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Add \(chosen.count)") { add(chosen); dismiss() }.disabled(chosen.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button(chosen.isEmpty ? "Add" : "Add \(chosen.count)") { add(chosen); dismiss() }.disabled(chosen.isEmpty) }
             }
         }
     }

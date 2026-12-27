@@ -51,8 +51,21 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.tests
         GENERATE_INFOPLIST_FILE: "YES"
+  # every screen and the main jobs, against the example shop on this Mac
+  KanosenaWalk:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KanosenaWalk]
+    dependencies: [{ target: Kanosena }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.walk
+        GENERATE_INFOPLIST_FILE: "YES"
 schemes:
   Kanosena:
     build: { targets: { Kanosena: all, KanosenaTests: [test] } }
     run: { config: Debug }
     test: { config: Debug, targets: [KanosenaTests] }
+  Walk:
+    build: { targets: { Kanosena: all, KanosenaWalk: [test] } }
+    test: { config: Debug, targets: [KanosenaWalk] }

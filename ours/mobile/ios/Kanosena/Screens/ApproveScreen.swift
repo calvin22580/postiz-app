@@ -126,6 +126,8 @@ struct ApproveScreen: View {
             Button("Not this one") { refusing = true }.buttonStyle(.words(.muted))
         }
         .disabled(busy)
+        // always over the post, so it stays small enough to read what it's about
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, Look.edge).padding(.top, 12)
         .background(.cloud)
         .overlay(alignment: .top) { Divider().overlay(.line) }
