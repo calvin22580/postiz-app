@@ -135,6 +135,7 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
 // The page scrolls with the window, so the bar is fixed to it, in line with
 // the posts: past the menu on a computer, the whole width on a phone.
 // It grows with what it has to say, so the page keeps that much room below.
+// On anything narrower than a wide window it sits above the Help button.
 const Bar: FC<{ onHeight: (height: number) => void; children: ReactNode }> = ({ onHeight, children }) => {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -145,7 +146,7 @@ const Bar: FC<{ onHeight: (height: number) => void; children: ReactNode }> = ({ 
     return () => resizeObserver.disconnect();
   }, [onHeight]);
   return (
-    <div ref={bar} className="pointer-events-none fixed bottom-0 end-[12px] start-[100px] z-[10] px-[40px] pb-[12px] mobile:end-[8px] mobile:start-[8px] mobile:px-[8px] mobile:pb-[8px]">
+    <div ref={bar} className="pointer-events-none fixed bottom-0 end-[12px] start-[100px] z-[10] px-[40px] pb-[12px] tablet:pb-[72px] mobile:end-[8px] mobile:start-[8px] mobile:px-[8px]">
       <div
         className="pointer-events-auto mx-auto flex max-h-[60vh] max-w-[820px] flex-wrap items-center justify-between gap-[10px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner px-[20px] py-[14px] shadow-menu mobile:px-[16px]"
         data-testid="month-bar"
