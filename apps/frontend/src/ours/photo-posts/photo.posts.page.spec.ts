@@ -23,6 +23,7 @@ vi.mock('next/link', async () => {
   return { default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => h('a', { href, ...rest }, children) };
 });
 
+import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { PhotoPostsPage } from '@gitroom/frontend/ours/photo-posts/photo.posts.page';
 import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker';
 import { takePhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
@@ -51,6 +52,7 @@ const sent = (path: string) => mocks.fetch.mock.calls.filter(([url]) => url === 
 
 beforeEach(() => {
   uploads = 0;
+  setUserTimezone('Europe/London');
   mocks.search = '';
   server = { overview: overview(), batches: {}, post: () => ({ body: batch({ state: 'writing', posts: [] }) }) };
   mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -345,6 +347,17 @@ describe('the batch', () => {
     expect(screen.getByTestId('photo-posts-words')).toBeTruthy();
   });
 
+  it('says when each platform’s goes out, and opens the calendar where they are', async () => {
+    const at = (identifier: string, date: string) => ({ ...post('p1').channels[0], id: identifier, identifier, date });
+    server.batches['b-1'] = batch({
+      posts: [post('p1', { channels: [at('instagram', '2026-12-30T18:30:00.000Z'), at('facebook', '2026-12-30T12:30:00.000Z')] })],
+    });
+    show();
+    const shown = await screen.findByTestId('photo-posts-post');
+    expect(shown.textContent).toContain('Wed 30 Dec, 12:30 on Facebook, 18:30 on Instagram');
+    expect(screen.getByText('Change one in your calendar').getAttribute('href')).toBe('/launches?display=list');
+  });
+
   it('says that AI wrote each post, but not for examples', async () => {
     const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
     server.batches['b-1'] = batch({ posts: [post('p1'), face] });
@@ -371,6 +384,8 @@ describe('the batch', () => {
     fireEvent.change(within(held).getByTestId('photo-posts-words'), { target: { value: 'A new stopcock' } });
     fireEvent.click(within(held).getByTestId('photo-posts-schedule'));
     await waitFor(() => expect(screen.queryByTestId('photo-posts-held')).toBeNull());
+    // the one they answered counts too
+    await screen.findByText('2 posts are scheduled');
     expect(sent('/ours/photo-posts/')[0]).toMatchObject({
       media: asked.photos, note: 'A new stopcock', replaces: { batch: 'b-1', post: 'p2' },
     });

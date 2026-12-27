@@ -65,6 +65,7 @@ import {
   readPosts,
   SeenPhoto,
   SMALL_REASON,
+  USED_REASON,
   SPEND_DAYS,
   textProblem,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
@@ -83,6 +84,8 @@ const TOO_OLD_MS = 24 * 60 * MINUTE;
 // how long the sweep makes sure that what was undone is off the calendar
 const UNDO_AGAIN_MS = 15 * MINUTE;
 const RECENT = 6;
+// how many batches back the same photo is looked for
+const LOOK_BACK = 50;
 // large enough to read a number plate by, small enough to cost little: a 4:3
 // photo is 972 tokens
 const LOOK_SIDE = 1008;
@@ -425,7 +428,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         if (tooOld) throw new Error('it was left for too long');
         if (batch.attempts > MAX_TRIES) throw new Error('it stopped too many times');
         const { posts, writer } = await this.write(batch);
-        await this.saveRun(batch, runId, { state: OursPhotoBatchState.SCHEDULING, posts, writer });
+        await this.saveRun(batch, runId, { state: OursPhotoBatchState.SCHEDULING, posts, media: batch.media, writer });
       }
       const ready = batch.posts.filter((p) => !p.held);
       if (!tooOld) {
@@ -480,7 +483,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       this.channels(orgId),
     ]);
     const looked = await Promise.all(batch.media.map((m) => this.look(m)));
-    const photos = looked.map((l) => l.jpeg);
+    looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
+    // photos sent again are ones the owner wants to use
+    const used = batch.replaces ? new Set<string>() : await this.usedBefore(batch);
+    const isUsed = (i: number) => used.has(batch.media[i].sum!);
+    const photos = looked.map((l, i) => (isUsed(i) ? null : l.jpeg));
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const input: PhotoPostsInput = {
       photos,
@@ -492,7 +499,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       tone,
       platforms: [...new Set(going.map((c) => c.platform!.key))],
       ...(brief ? { brief } : {}),
-      ...(batch.replaces ? { again: true } : {}),
+      ...(batch.replaces ? { again: true, asked: await this.asked(batch) } : {}),
     };
     const maker = createPhotoPostsMaker();
     // with no photo it could open there is nothing to ask, or pay, for
@@ -543,18 +550,41 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     });
     left.forEach(({ photo, reason, unused }, i) => {
       const { problem } = looked[Number(photo) - 1];
-      // photos sent again are ones the owner wants to use
-      const quiet = unused && !problem && !batch.replaces;
+      const again = isUsed(Number(photo) - 1);
+      const quiet = (unused || again) && !problem && !batch.replaces;
       const also = problem || quiet ? '' : alsoSeen(photo, looks, batch.askPeople);
       posts.push({
         key: `p${written.length + i + 1}`,
         photos: [idOf(photo)],
         texts: {},
         channels: [],
-        held: { reason: problem || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
+        held: { reason: problem || (again && USED_REASON) || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
       });
     });
     return { posts, writer: maker.name };
+  }
+
+  // The photos already in a post from here, sent, waiting or a draft.
+  private async usedBefore({ id, organizationId }: StoredBatch) {
+    const before = (await this._repository.latest(organizationId, LOOK_BACK)).filter((b) => b.id !== id);
+    const inCalendar = new Set(
+      (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
+        .filter((p) => !p.deletedAt)
+        .map((p) => p.id)
+    );
+    return new Set(
+      before.flatMap((b) =>
+        b.posts
+          .filter((p) => p.channels.some((c) => inCalendar.has(c.postId!)))
+          .flatMap((p) => p.photos.flatMap((photo) => b.media.find((m) => m.id === photo)?.sum || []))
+      )
+    );
+  }
+
+  // What the owner was asked about these photos the first time.
+  private async asked({ organizationId, replaces, media }: StoredBatch) {
+    const first = await this._repository.get(organizationId, replaces!);
+    return first?.posts.find((p) => p.held && p.photos.length === media.length && media.every((m) => p.photos.includes(m.id)))?.held?.reason;
   }
 
   // Puts posts in the calendar, a day each, on the next days their channels
@@ -664,9 +694,10 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return images;
   }
 
-  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string }> {
+  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string; sum?: string }> {
     try {
-      const image = sharp(await this._photoStorage.read(path), { limitInputPixels: PHOTO_MAX_PIXELS });
+      const original = await this._photoStorage.read(path);
+      const image = sharp(original, { limitInputPixels: PHOTO_MAX_PIXELS });
       const { width = 0, height = 0 } = await image.metadata();
       if (Math.min(width, height) < PHOTO_MIN_SIDE) return { jpeg: null, problem: SMALL_REASON };
       const jpeg = await image
@@ -675,7 +706,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         .flatten({ background: '#FFFFFF' })
         .jpeg({ quality: 80 })
         .toBuffer();
-      return { jpeg };
+      return { jpeg, sum: createHash('sha256').update(original).digest('hex') };
     } catch (e) {
       this._logger.warn(`Could not open photo ${id}: ${(e as Error)?.message}`);
       return { jpeg: null, problem: FILE_REASON };

@@ -4,7 +4,7 @@
 // yes, so the line above it says where and how often, the list after it shows
 // every post, "Undo all" takes them back, and anything we weren't sure of
 // waits under "Needs you".
-import { FC, ReactNode, useEffect, useRef, useState } from 'react';
+import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -52,6 +52,20 @@ const platformsOf = (posts: PhotoBatchPost[]) => [
 ];
 const when = (date: string) => newDayjs(date).format('ddd D MMM, HH:mm');
 
+// "Mon 4 Jan, 12:30 on Facebook, 18:30 on Instagram", as each platform has its
+// own usual time
+const whenEach = (channels: PhotoBatchPost['channels']) => {
+  const dated = channels.filter((c) => c.date).sort((a, b) => a.date!.localeCompare(b.date!));
+  const times = [...new Set(dated.map((c) => when(c.date!)))];
+  if (times.length < 2) return times.join('');
+  return times
+    .map((time, i) => {
+      const [day, hour] = time.split(', ');
+      const places = [...new Set(dated.filter((c) => when(c.date!) === time).map((c) => platformName(c.identifier) || c.name))];
+      return `${i && day === times[i - 1].split(', ')[0] ? hour : time} on ${list(places)}`;
+    })
+    .join(', ');
+};
 const ChannelIcon: FC<{ identifier: string; name: string }> = ({ identifier, name }) => (
   <img src={`/icons/platforms/${identifier}.png`} alt={platformName(identifier) || name} title={name} className="h-[24px] w-[24px] shrink-0 rounded-[6px]" />
 );
@@ -391,7 +405,7 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, pos
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-[10px] text-[15px] font-[600]">
             <span>
-              {shown?.date ? when(shown.date) : ''}
+              {whenEach(post.channels)}
               {shown && STATE[shown.state] ? `. ${STATE[shown.state]}` : ''}
             </span>
             <WrittenByAi batch={batch} />
@@ -506,8 +520,11 @@ const NotUsed: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post 
 };
 
 // A photo the owner said more about, on its way: a batch of its own
-const SentAgain: FC<{ id: string; held: boolean }> = ({ id, held }) => {
+const SentAgain: FC<{ id: string; held: boolean; onScheduled?: (id: string, posts: PhotoBatchPost[]) => void }> = ({ id, held, onScheduled }) => {
   const { data } = usePhotoBatch(id);
+  useEffect(() => {
+    if (data) onScheduled?.(id, data.state === 'done' ? data.posts.filter((p) => !p.held) : []);
+  }, [data, id, onScheduled]);
   if (data?.state === 'undone') return null;
   if (data?.state === 'done') {
     return (
@@ -516,7 +533,7 @@ const SentAgain: FC<{ id: string; held: boolean }> = ({ id, held }) => {
           .filter((p) => !!p.held === held)
           .map((p) => (p.held ? <NeedsYou key={p.key} batch={data} post={p} /> : <Scheduled key={p.key} batch={data} post={p} />))}
         {data.again.map((next) => (
-          <SentAgain key={next} id={next} held={held} />
+          <SentAgain key={next} id={next} held={held} onScheduled={onScheduled} />
         ))}
       </>
     );
@@ -534,11 +551,15 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // with those the owner has answered a question about since
+  const [later, setLater] = useState<Record<string, PhotoBatchPost[]>>({});
+  const onScheduled = useCallback((id: string, posts: PhotoBatchPost[]) => setLater((all) => ({ ...all, [id]: posts })), []);
   const scheduled = batch.posts.filter((p) => !p.held);
+  const everyone = [...scheduled, ...Object.values(later).flat()];
   const held = batch.posts.filter((p) => p.held && !p.held.unused);
   const unused = batch.posts.filter((p) => p.held?.unused);
-  const waiting = scheduled.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
-  const places = platformsOf(scheduled);
+  const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
+  const places = platformsOf(everyone);
   const undoAll = async () => {
     setBusy(true);
     setError(null);
@@ -550,7 +571,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
     <>
       <div className="flex flex-col gap-[6px]" role="status">
         <Heading focus>
-          {scheduled.length ? count(scheduled.length, 'post is scheduled', 'posts are scheduled') : 'Nothing is scheduled yet'}
+          {everyone.length ? count(everyone.length, 'post is scheduled', 'posts are scheduled') : 'Nothing is scheduled yet'}
         </Heading>
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
@@ -561,7 +582,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
             <Scheduled key={p.key} batch={batch} post={p} />
           ))}
           {batch.again.map((id) => (
-            <SentAgain key={id} id={id} held={false} />
+            <SentAgain key={id} id={id} held={false} onScheduled={onScheduled} />
           ))}
         </ul>
       )}
@@ -591,7 +612,8 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
       {error && <Problem>{error}</Problem>}
       <div className="flex flex-wrap items-center justify-between gap-[16px] text-[15px]">
         {waiting.length > 0 ? (
-          <Link href="/launches" className={textLink}>
+          // the list shows what is still to go out, where today's page is empty
+          <Link href="/launches?display=list" className={textLink}>
             Change one in your calendar
           </Link>
         ) : (

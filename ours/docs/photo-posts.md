@@ -9,7 +9,7 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 3. **"Create and schedule."** They can close the page. The bell says when it's done.
 4. **The list**: each post, its photos, its days, "Written by AI" (the privacy policy promises that label; not in a demo), and "Read it in full". "Undo all" takes every one back.
 5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.
-6. **"Not used"**: near copies, blurred photos and pictures that aren't of the work. They ask nothing of the owner, who can still press "Use it anyway".
+6. **"Not used"**: near copies, blurred photos, pictures that aren't of the work, and photos already in a post made here (the same file, in the last 50 piles; we can't tell for posts made by hand). They ask nothing of the owner, who can still press "Use it anyway".
 
 A business we know nothing about is asked one question first: what it does.
 
