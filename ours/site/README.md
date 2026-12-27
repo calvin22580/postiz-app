@@ -53,6 +53,13 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
   customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
   limit on scheduled posts is live in the app, then it is that number for each channel.
+- **Photos into posts (off).** `LIVE_PHOTOS` in `build-pages.mjs` stays `off`
+  until owners can turn photos into scheduled posts in the live app and the
+  words are approved. `--photos on` builds the homepage that tells that story
+  (`pages/photo-story.mjs`, `public/photo-story.css`), into a copy of `public`.
+  It changes the homepage only: before switching it on, also change "You write
+  each post" on the About, comparison and Connected accounts pages, and check
+  which plans get it against "from" beside the price.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`

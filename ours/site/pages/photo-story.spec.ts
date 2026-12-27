@@ -12,7 +12,7 @@ const words = (element: Element | null) => (element?.textContent || '').replace(
 describe('the photos story', () => {
   it('is nowhere on the live homepage', () => {
     for (const home of [page(PUBLIC), page(site())]) {
-      expect(home.querySelector('.story, #photos, link[href*="photo-story"]')).toBeNull();
+      expect(home.querySelector('.story, .photos, link[href*="photo-story"]')).toBeNull();
       expect(words(home.body)).not.toMatch(/Create and schedule|Photos in/);
     }
   });
@@ -40,9 +40,17 @@ describe('the photos story', () => {
   });
 
   it('has every photo it shows, and says nothing about a phone app', () => {
-    const shown = home.querySelectorAll('.story img, #photos img, h1 img');
+    const shown = home.querySelectorAll('.story img, .photos img, h1 img');
     for (const img of shown) expect(existsSync(join(root, img.getAttribute('src')!)), img.getAttribute('src')!).toBe(true);
-    expect(`${words(home.querySelector('.hero'))} ${words(home.querySelector('#photos'))}`).not.toMatch(/\bapps?\b|App Store|Google Play/i);
+    expect(`${words(home.querySelector('.hero'))} ${words(home.querySelector('.photos'))}`).not.toMatch(/\bapps?\b|App Store|Google Play/i);
+  });
+
+  it('says the same all the way down the page', () => {
+    expect(words(home.body)).not.toMatch(/You write the posts yourself|Bring the copy/);
+    expect(home.querySelector('header a[href="#how"]')).toBeTruthy();
+    expect(home.querySelector('#how .taps')).toBeTruthy();
+    expect(home.querySelector('meta[name="description"]')?.getAttribute('content')).toMatch(/^Choose photos/);
+    for (const link of home.querySelectorAll('.pile a')) expect(home.querySelector(link.getAttribute('href')!)?.classList.contains('lined')).toBe(true);
   });
 
   it('keeps the calendar to try, with one of each id', () => {
