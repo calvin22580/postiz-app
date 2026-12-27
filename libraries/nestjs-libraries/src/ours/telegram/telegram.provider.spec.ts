@@ -360,6 +360,11 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     expect(await check({ content, image: [photo] })).toContain(`this post has ${length.toLocaleString('en-GB')}.`);
   });
 
+  it('counts an escaped character as the one that Telegram shows', async () => {
+    expect(await check({ content: '&amp;'.repeat(1024), image: [photo] })).toBe(true);
+    expect(await check({ content: '&#38;'.repeat(1025), image: [photo] })).toContain('this post has 1,025');
+  });
+
   it('refuses a video or picture that Telegram would not fetch', async () => {
     sizes({ [photo.path]: 5_000_000, [video.path]: 20_000_000 });
     expect(await check({ content: '', image: [photo, video] })).toBe(true);
@@ -373,22 +378,31 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     );
   });
 
-  it('leaves the size alone when files are uploaded from our own disk', async () => {
+  it('leaves the size of a file on our own disk alone, but not of one from elsewhere', async () => {
+    const own = { path: 'https://app.example/uploads/video.mp4' };
     vi.stubEnv('STORAGE_PROVIDER', 'local');
-    sizes({ [video.path]: 34_200_000 });
-    expect(await check({ content: '', image: [video] })).toBe(true);
+    vi.stubEnv('FRONTEND_URL', 'https://app.example');
+    sizes({ [own.path]: 34_200_000, [video.path]: 34_200_000 });
+    expect(await check({ content: '', image: [own, { path: '/uploads/video.mp4' }] })).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
+    expect(await check({ content: '', image: [own, video] })).toContain('over 20 MB');
   });
 
   it('never stops a post because a size could not be read', async () => {
     sizes({});
     expect(await check({ content: 'Hello', image: [video] })).toBe(true);
-    vi.useFakeTimers();
-    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    const deadline = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    const stopped = vi.fn();
+    vi.stubGlobal('fetch', vi.fn((_: string, { signal }: RequestInit) =>
+      new Promise((_done, fail) => signal!.addEventListener('abort', () => fail(stopped())))
+    ));
     const waiting = check({ content: 'Hello', image: [video] });
-    await vi.advanceTimersByTimeAsync(5000);
+    deadline.abort();
     expect(await waiting).toBe(true);
-    vi.useRealTimers();
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    timeout.mockRestore();
   });
 });
 

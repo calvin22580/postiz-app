@@ -12,10 +12,10 @@ import dayjs from 'dayjs';
 import striptags from 'striptags';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { timer } from '@gitroom/helpers/utils/timer';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { PostDetails, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { ValidityMedia } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { Integration } from '@prisma/client';
 
@@ -116,10 +116,6 @@ export class OursTelegramProvider extends TelegramProvider {
         } has ${words.toLocaleString('en-GB')}. Shorten it, or take the picture or video out.`;
       }
     }
-    // A file on our own disk is uploaded instead, which allows more.
-    if ((process.env.STORAGE_PROVIDER || 'local') === 'local') {
-      return true;
-    }
     const large = await Promise.all(
       posts.flatMap((media, i) => (media || []).map(({ path }) => this.tooLarge(path, this.entry(i))))
     );
@@ -131,20 +127,42 @@ export class OursTelegramProvider extends TelegramProvider {
   }
 
   // The words as they are sent, by the post activity and then upstream's
-  // sendMessageInternal. Telegram trims both ends.
+  // sendMessageInternal. Telegram trims both ends, and reads an escaped
+  // character (its four names, or a number) as one.
   private sentLength(content: string) {
     const html = stripHtmlValidation(this.editor, content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content));
-    return striptags(html.replace(/<\/p>|<br[^>]*>/gi, '\n')).trim().length;
+    return striptags(html.replace(/<\/p>|<br[^>]*>/gi, '\n'))
+      .trim()
+      .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/gi, ' ').length;
   }
 
-  // When the size can't be read, Telegram decides.
+  // A file on our own disk is uploaded instead, which allows more. This is how
+  // upstream's processMedia tells.
+  private uploaded(path: string) {
+    return (
+      !path?.startsWith('http') ||
+      ((process.env.STORAGE_PROVIDER || 'local') === 'local' &&
+        path.startsWith(process.env.FRONTEND_URL || 'http://localhost:5000'))
+    );
+  }
+
+  // When the size can't be read within five seconds, Telegram decides.
   private async tooLarge(path: string, entry: string) {
     const video = hasExtension(path, 'mp4');
     const most = video ? VIDEO_MB : PICTURE_MB;
-    const size = await Promise.race([
-      this.mediaSize(path),
-      timer(5000).then((): undefined => undefined),
-    ]).catch((): undefined => undefined);
+    if (this.uploaded(path)) {
+      return '';
+    }
+    // as upstream's mediaSize, which can't be stopped
+    const size = await fetch(path, {
+      method: 'HEAD',
+      headers: { 'accept-encoding': 'identity' },
+      dispatcher: getSsrfSafeDispatcher(),
+      signal: AbortSignal.timeout(5000),
+    } as any).then(
+      (head) => (head.ok ? Number(head.headers.get('content-length')) : 0),
+      () => 0
+    );
     if (!size || size <= most * 1e6) {
       return '';
     }
