@@ -12,6 +12,11 @@ import type { PhoneDto } from '@gitroom/nestjs-libraries/ours/phone/dtos/phone.d
 
 const BODY_LENGTH = 180;
 
+// Apple and Google don't let an app point to buying a plan somewhere else, so
+// a phone leaves out the sentence that sends an owner to our plan page. Both
+// apps do the same with the server's messages and the bell.
+const PLAN_PAGE = /(^|[.!?]\s+)[^.!?]*\bPlan and usage\b[^.!?]*[.:!?]?/g;
+
 // Notices are written for the bell and for emails: they can hold a little
 // HTML and a long web address, neither of which belongs on a lock screen.
 export const phoneNotice = (orgId: string, subject: string, message: string, type: PhoneNoticeType): PhoneNotice => {
@@ -20,7 +25,7 @@ export const phoneNotice = (orgId: string, subject: string, message: string, typ
     .replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
   const title = plain(subject);
-  const body = plain(message);
+  const body = plain(plain(message).replace(PLAN_PAGE, '$1')) || title;
   // whole characters: half an emoji isn't text
   const letters = [...body];
   return {

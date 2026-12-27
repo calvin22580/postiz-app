@@ -86,6 +86,15 @@ describe('the words of a notification', () => {
     expect(phoneNotice('o1', 'A <b>note</b>', 'Fish &amp; chips<br/>today', 'info')).toMatchObject({ title: 'A note', body: 'Fish & chips today' });
   });
 
+  it('never sends an owner to our plan page, which the stores don’t allow', () => {
+    const body = (message: string) => phoneNotice('o1', 'Your plan', message, 'info').body;
+    expect(body('Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.')).toBe('Your free trial ended on 01/12/2026.');
+    expect(body('Your plan has ended. To carry on, choose Standard on Plan and usage: https://app.example.com/plan')).toBe('Your plan has ended.');
+    expect(body('You don’t have a plan. Start one on Plan and usage to schedule posts. Your posts are safe.')).toBe('You don’t have a plan. Your posts are safe.');
+    expect(body('See your plan on Plan and usage: https://app.example.com/plan')).toBe('Tap to see it.');
+    expect(body('£29.00 is taken on 03/01/2027, and then every month until you cancel.')).toBe('£29.00 is taken on 03/01/2027, and then every month until you cancel.');
+  });
+
   it('is the same notice when it is sent again, and another one for another post', () => {
     const id = (url: string) => phoneNotice('o1', 'Published', `Published at ${url}`, 'success').id;
     expect(id('https://a.test/1')).toBe(id('https://a.test/1'));
