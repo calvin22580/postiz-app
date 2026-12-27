@@ -22,6 +22,7 @@ describe.skipIf(!onThisMachine(url))('phones on PostgreSQL', () => {
   let phones: PhoneRepository;
   let model: never;
   let org: string;
+  const orgs: string[] = [];
   const users: string[] = [];
 
   const person = async (orgId?: string, disabled = false) => {
@@ -42,10 +43,14 @@ describe.skipIf(!onThisMachine(url))('phones on PostgreSQL', () => {
   });
   beforeEach(async () => {
     org = (await db.organization.create({ data: { name: 'Fictional Bikes' }, select: { id: true } })).id;
+    orgs.push(org);
   });
   afterAll(async () => {
-    await db.oursPhone.deleteMany({ where: { userId: { in: users } } });
-    await db.$disconnect();
+    await db?.oursPhone.deleteMany({ where: { userId: { in: users } } });
+    await db?.userOrganization.deleteMany({ where: { organizationId: { in: orgs } } });
+    await db?.user.deleteMany({ where: { id: { in: users } } });
+    await db?.organization.deleteMany({ where: { id: { in: orgs } } });
+    await db?.$disconnect();
   });
 
   it('reaches the people of that business and nobody else', async () => {

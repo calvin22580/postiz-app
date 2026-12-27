@@ -8,7 +8,8 @@
 // foreign key can block the erasure. Every write is scoped to one
 // organisation; only the two "which ones still need erasing" lookups and the
 // check that no other organisation uses a file look across organisations,
-// because they run as a system sweep.
+// because they run as a system sweep. Phones (erasePhones) belong to people,
+// not to an organisation, and are swept the same way.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
