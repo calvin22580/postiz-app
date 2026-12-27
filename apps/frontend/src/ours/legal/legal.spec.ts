@@ -18,6 +18,7 @@ import { About } from '@gitroom/frontend/ours/legal/about';
 import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { INVITE_DAYS, LEFT_DAYS } from '@gitroom/nestjs-libraries/ours/team/team.invites';
+import { THREE_POSTS_DAYS } from '@gitroom/helpers/ours/three.posts';
 
 const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_COMPANY_NUMBER: '01234567',
@@ -620,6 +621,35 @@ describe('guided first week wording', () => {
     // the words name Amazon SES in Sweden: another sender or region needs its own
     const sender = live('OURS_FIRST_WEEK_REMINDERS');
     if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);
+  });
+});
+
+// OURS (2026-12-27): the free "three posts" page.
+describe('three posts wording', () => {
+  it('shows only once it is switched on, and says how long they are kept', () => {
+    const words = (on: string) => {
+      const html = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_THREE_POSTS: on })).replace(/\s+/g, ' ');
+      return [
+        'you can use it without an account',
+        'Write the free posts you ask for',
+        'Check that a person is using that page',
+        'Cloudflare, Inc. (Turnstile)',
+        `${THREE_POSTS_DAYS} days. If you start a free trial with them`,
+        'Counts of recent tries on that page',
+      ].map((text) => html.includes(text));
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+  });
+
+  it('is published before the live site has the page', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    const own = /^\s*"NEXT_PUBLIC_LEGAL_THREE_POSTS":\s*"([^"]*)"/m.exec(wrangler)?.[1];
+    const published = defaults.threePosts && legalFacts({ NEXT_PUBLIC_LEGAL_THREE_POSTS: own }).threePosts;
+    if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_THREE_POSTS"\s*:/m);
   });
 });
 

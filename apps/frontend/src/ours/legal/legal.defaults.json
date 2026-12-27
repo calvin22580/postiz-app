@@ -13,5 +13,6 @@
   "signupSource": true,
   "firstWeek": true,
   "teamInvites": true,
+  "threePosts": false,
   "reviewed": false
 }

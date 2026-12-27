@@ -156,7 +156,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     return links[0].split('?from=')[1];
   });
   // one for each page, and none on the list for a page that isn't there
-  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // (three-posts is a page of the app)
+  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-') && source !== 'three-posts').sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {

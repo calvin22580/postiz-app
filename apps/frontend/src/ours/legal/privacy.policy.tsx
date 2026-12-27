@@ -162,6 +162,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           from. If your website names people, such as staff, their names may
           appear in the text we read.
         </p>
+        {facts.threePosts && (
+          <p>
+            <strong>Our free &quot;three posts&quot; page:</strong> you can use it
+            without an account. We keep the website address you give us, the
+            posts AI writes from it, and the sentences and pages they rest on.
+          </p>
+        )}
 
         <p className="font-[600]">
           Information from Facebook, Instagram, LinkedIn, Google and TikTok
@@ -495,6 +502,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Read your website and build your business profile',
               'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing you or your business accurately',
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Write the free posts you ask for on our "three posts" page, without an account',
+                    'Legitimate interests: giving you what you asked for and showing you what we do. The same goes for other people named on the website',
+                  ],
+                  [
+                    'Check that a person is using that page, and limit how often it is used',
+                    'Legitimate interests: stopping misuse, which would cost us money and use up the free posts',
+                  ],
+                ]
+              : []),
             [
               'Draft posts and blog posts with AI from your business profile, and check drafts against it',
               'Contract',
@@ -1013,6 +1032,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Cloudflare, Inc. (Turnstile)',
+                    'Checks that a person is using our free "three posts" page. It looks at your connection and browser, such as your IP address and browser type, not at what you type. Cloudflare also uses this, as a controller, to improve the check',
+                    "Cloudflare's network",
+                  ],
+                ]
+              : []),
             ...(facts.firstWeek
               ? [
                   [
@@ -1098,6 +1126,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Counts of recent sign-in attempts, kept to stop password guessing. They hold only one-way codes made from the email address and network tried, never the address or IP address itself',
               '15 minutes',
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Free posts from our "three posts" page, and the website address they were written from',
+                    '7 days. If you start a free trial with them, they go into your account and are deleted with it',
+                  ],
+                  [
+                    'Counts of recent tries on that page. They hold only one-way codes made from the network and website address tried',
+                    '24 hours',
+                  ],
+                ]
+              : []),
             [
               'AI assistant apps you connected, and the permissions and access codes you gave them',
               "While the account is open. Disconnecting an app, or leaving or closing your own login, stops its access straight away. Its access codes are deleted when the account is closed",

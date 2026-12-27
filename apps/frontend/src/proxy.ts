@@ -59,6 +59,7 @@ export async function proxy(request: NextRequest) {
     // the page of a deletion link handles signed-out visitors itself
     nextUrl.pathname.startsWith('/delete-account/') ||
     nextUrl.pathname === '/join-team' || // OURS (2026-12-24): our team invitation link, signed in or not
+    nextUrl.pathname === '/three-posts' || // OURS (2026-12-27): our free page, for people without an account
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')

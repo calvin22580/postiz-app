@@ -128,6 +128,23 @@ const walk = async (page: Page) => {
   await expect(page).toHaveURL(/\/first-week$/);
   await isDone(page, 2);
 
+  // OURS (2026-12-27): someone who came from the free "three posts" page finds
+  // them here, and the editor opens with the words (ours/docs/three-posts.md)
+  const text = 'Fresh sourdough every morning.\n\nCome and say hello.';
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", website, state, "businessName", posts)
+     values ($1, $1, $2, 'https://cafe.example/', 'READY', 'E2E Test Cafe', $3)`,
+    [randomUUID(), orgId, JSON.stringify([{ date: '2027-01-04', text, from: [] }])]
+  );
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-three-posts-waiting')).toBeVisible();
+  await expect(page.getByTestId('first-week-three-posts')).toContainText('Come and say hello.');
+  await shoot(page, '2b-free-posts');
+  await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('Come and say hello.');
+  await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
+  await page.goto('/first-week');
+
   // the starter: gaps first, then the owner's own words in the usual editor
   await step(page, 3).getByRole('button', { name: /Say hello/ }).click();
   // the page moves to the form just after the press

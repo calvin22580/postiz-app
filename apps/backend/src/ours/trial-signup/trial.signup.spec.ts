@@ -228,7 +228,10 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
     },
   } } as any);
   const attempts = new TrialSignupRepository();
-  const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
+  const claimPosts = vi.fn(async () => {});
+  const service = new TrialSignupService(
+    attempts, auth, users as any, repository, mail, plans, channels, { claim: claimPosts } as any
+  );
   const controller = new TrialSignupController(service);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   // As Nest builds it: the sign-up service only while sign-up is on.
@@ -297,7 +300,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
     sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
-    capUsed, signIn, recordSignup, inBusinesses,
+    capUsed, signIn, recordSignup, claimPosts, inBusinesses,
   };
 }
 
@@ -469,6 +472,25 @@ describe('public trial sign-up', () => {
       await expect(f.complete({ from })).rejects.toThrow(BadRequestException);
     }
     await expect(f.complete({ from: 'home' })).resolves.toEqual({ created: true });
+  });
+
+  // OURS (2026-12-27): the free posts they signed up from (ours/three-posts).
+  it('gives the new business the free posts it came with, and never fails because of them', async () => {
+    const token = 'a'.repeat(43);
+    const f = setup();
+    await f.send();
+    for (const posts of ['short', 'a'.repeat(44), [token], { token }, 1, 'a'.repeat(42) + '%']) {
+      await expect(f.complete({ posts })).rejects.toThrow(BadRequestException);
+    }
+    expect(f.claimPosts).not.toHaveBeenCalled();
+    f.claimPosts.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(f.complete({ posts: token })).resolves.toEqual({ created: true });
+    expect(f.claimPosts).toHaveBeenCalledExactlyOnceWith(token, (await f.create.mock.results[0].value).id);
+
+    const none = setup();
+    await none.send();
+    await expect(none.complete()).resolves.toEqual({ created: true });
+    expect(none.claimPosts).not.toHaveBeenCalled();
   });
 
   it.each([

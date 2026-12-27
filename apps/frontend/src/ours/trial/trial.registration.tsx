@@ -16,6 +16,7 @@ import { TrialEarlyAccess } from './trial.early.access';
 import { useAuthReturnLink } from '../sign-in/auth.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { useLinkToken } from '@gitroom/frontend/ours/three-posts/three.posts.hooks';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -44,7 +45,7 @@ type SubmitError = {
 async function postTrial<T>(
   send: ReturnType<typeof useFetch>,
   path: '/auth/trial' | '/auth/trial/complete',
-  payload: TrialStartPayload | (TrialCompleteFormValues & { from?: string }),
+  payload: TrialStartPayload | (TrialCompleteFormValues & { from?: string; posts?: string }),
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController();
@@ -112,6 +113,10 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
   const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=%2Fplan' : signInHref;
+
+  // OURS (2026-12-27): the free posts they come from, if they do, sent once
+  // with the account details (ours/docs/three-posts.md)
+  const { token: posts } = useLinkToken('posts=');
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -403,7 +408,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        source ? { ...validation.payload, from: source } : validation.payload,
+        { ...validation.payload, ...(source ? { from: source } : {}), ...(posts ? { posts } : {}) },
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -847,6 +852,11 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>
+        {posts && (
+          <p className="text-[15px] leading-[1.55] text-white/80" data-testid="trial-three-posts">
+            Your free posts will be waiting in your account. Finish signing up on this page to keep them.
+          </p>
+        )}
       </div>
 
       <form

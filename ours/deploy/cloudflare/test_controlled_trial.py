@@ -375,6 +375,7 @@ class ReleaseTest(unittest.TestCase):
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
             "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
+            "OURS_THREE_POSTS",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -388,6 +389,7 @@ class ReleaseTest(unittest.TestCase):
             "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
             "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
             "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD", "OURS_GEMINI_API_KEY",
+            "OURS_THREE_POSTS_ANTHROPIC_KEY",
         ]
         empty = {"WORKER_" + k: "" for k in names}
         incoming = dict.fromkeys(empty, "1")
@@ -566,6 +568,8 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_PHOTO_EDITS"}], "Controlled trial configuration refused")
+        # OURS (2026-12-27): nor would a stored OURS_THREE_POSTS switch the free page on
+        self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_THREE_POSTS"}], "Controlled trial configuration refused")
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): upstream's AI helper must not report usage to

@@ -1,0 +1,118 @@
+// OURS (2026-12-27): the free "three posts" page's rows, one per preview, and
+// its attempt limits. The database keeps only a digest of the visitor's token,
+// so a copy of it opens nobody's posts. Redis only sees keyed digests.
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { TRIAL_ATTEMPT, trialSource } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { THREE_POSTS_DAYS, ThreePost, ThreePostsProblem } from '@gitroom/helpers/ours/three.posts';
+
+const PREFIX = 'ours:three-posts:v1';
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
+
+// Room for an office or a family sharing one connection to try again.
+export const THREE_POSTS_LIMITS = [
+  { name: 'network', limit: 5, seconds: DAY },
+  { name: 'website', limit: 3, seconds: DAY },
+  { name: 'all', limit: 30, seconds: HOUR },
+] as const;
+
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+const digest = (purpose: string, value: string) => {
+  if (!process.env.JWT_SECRET?.trim()) throw new ServiceUnavailableException();
+  return createHmac('sha256', process.env.JWT_SECRET!).update(`kanosena-three-posts-${purpose}-v1\0${value}`).digest('hex');
+};
+
+const PREVIEW = {
+  state: true,
+  problem: true,
+  website: true,
+  businessName: true,
+  demo: true,
+  posts: true,
+  createdAt: true,
+} satisfies Prisma.OursThreePostsSelect;
+
+@Injectable()
+export class ThreePostsRepository {
+  constructor(private _previews: PrismaRepository<'oursThreePosts'>) {}
+
+  // True when the attempt may go ahead. Fails closed without Redis.
+  async attempt(ip: string, host: string) {
+    const keys = [
+      `${PREFIX}:network:${digest('network', trialSource(ip))}`,
+      `${PREFIX}:website:${digest('website', host)}`,
+      `${PREFIX}:all`,
+    ];
+    return (await strictRedis(() => ioRedis.eval(
+      TRIAL_ATTEMPT, keys.length, ...keys,
+      ...THREE_POSTS_LIMITS.map((l) => l.limit), ...THREE_POSTS_LIMITS.map((l) => l.seconds)
+    ))) === 1;
+  }
+
+  async create(website: string, demo: boolean) {
+    const token = randomBytes(32).toString('base64url');
+    const { id } = await this._previews.model.oursThreePosts.create({
+      data: {
+        tokenHash: tokenHash(token), website, demo,
+        expiresAt: new Date(Date.now() + THREE_POSTS_DAYS * DAY * 1000),
+      },
+      select: { id: true },
+    });
+    return { id, token };
+  }
+
+  writing(id: string) {
+    return this.update(id, { state: 'WRITING' });
+  }
+
+  ready(id: string, businessName: string, posts: ThreePost[]) {
+    return this.update(id, { state: 'READY', businessName, posts: posts as unknown as Prisma.InputJsonValue });
+  }
+
+  failed(id: string, problem: ThreePostsProblem) {
+    return this.update(id, { state: 'FAILED', problem });
+  }
+
+  // updateMany, so one that ran out while it was being written is no error
+  private update(id: string, data: Prisma.OursThreePostsUpdateManyMutationInput) {
+    return this._previews.model.oursThreePosts.updateMany({ where: { id }, data });
+  }
+
+  byToken(token: string) {
+    return this._previews.model.oursThreePosts.findFirst({
+      where: { tokenHash: tokenHash(token), organizationId: null, expiresAt: { gt: new Date() } },
+      select: PREVIEW,
+    });
+  }
+
+  // Someone signed up from their preview: it is theirs from now on, no longer
+  // runs out, and is erased with their business. Only once, and only while it
+  // was still waiting.
+  async claim(token: string, orgId: string) {
+    await this._previews.model.oursThreePosts.updateMany({
+      where: { tokenHash: tokenHash(token), organizationId: null, state: 'READY', expiresAt: { gt: new Date() } },
+      data: { organizationId: orgId, expiresAt: null },
+    });
+  }
+
+  ofBusiness(orgId: string) {
+    return this._previews.model.oursThreePosts.findFirst({
+      where: { organizationId: orgId, state: 'READY' },
+      orderBy: { createdAt: 'desc' },
+      select: PREVIEW,
+    });
+  }
+
+  // Nobody signed up from these within the week.
+  async forgetExpired() {
+    await this._previews.model.oursThreePosts.deleteMany({
+      where: { organizationId: null, expiresAt: { lt: new Date() } },
+    });
+  }
+}

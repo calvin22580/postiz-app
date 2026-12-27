@@ -33,6 +33,10 @@ export type LegalFacts = {
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // The free "three posts" page is on (OURS_THREE_POSTS). While false, the
+  // privacy policy doesn't mention it. Turn on before the switch, never after
+  // (ours/docs/three-posts.md).
+  threePosts: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -67,6 +71,9 @@ export const legalFacts = (
     'true',
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
+    'true',
+  threePosts:
+    (env.NEXT_PUBLIC_LEGAL_THREE_POSTS || String(defaults.threePosts)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
