@@ -133,12 +133,20 @@ object Words {
 
     // Problems
 
+    // A sentence about the plan page: the app leads nobody there
+    private val PLAN_PAGE = Regex("""(?:^|(?<=[.!?])\s+|\n+)(?:[^.!?\n]|[.!?](?=\S))*\bPlan and usage\b(?:[^.!?\n]|[.!?](?=\S))*[.!?]?""")
+
+    /** The server's own words, without the sentences that lead to the website's page about plans. */
+    fun shown(words: String) = if (PLAN_PAGE.containsMatchIn(words)) words.replace(PLAN_PAGE, "").trim().ifEmpty { NOT_IN_PLAN } else words
+    const val NOT_IN_PLAN = "This isn't included in your plan just now."
     const val TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again."
     const val OFFLINE = "You're offline."
     const val BROKEN = "Something went wrong on our side. Try again in a moment."
 
     fun problem(problem: Throwable): String = when (problem) {
         is Problem.Told -> problem.message ?: BROKEN
+        is Problem.TooMany -> TOO_MANY_TRIES
+        is Problem.Full -> FULL_PHOTOS
         is Problem.Offline -> "We couldn't reach Kanosena. Check your connection."
         is Problem.Changed -> CHANGED
         is Problem.SignedOut -> "You've been signed out. Sign in again."
@@ -257,6 +265,155 @@ object Words {
     fun dayName(day: LocalDate, today: LocalDate) = near(day, today)?.let(::capital) ?: shortDay(day, today)
     const val ADD = "Add"
     fun addOn(day: String) = "Add a post, $day"
+
+    // Photos into posts
+
+    const val PHOTOS_TITLE = "Turn your photos into posts"
+    const val PHOTOS_TEXT = "We write them and schedule them for you."
+    const val CHOOSE_PHOTOS = "Choose photos"
+    const val LAST_PHOTOS = "Your last photos"
+    fun photos(count: Int) = if (count == 1) "1 photo" else "$count photos"
+    fun onlyFirst(most: Int) = "Only the first $most are used."
+    fun forBusiness(name: String) = "For $name"
+    fun takeOutPhoto(at: Int, of: Int) = "Take out photo $at of $of"
+    fun leftOut(count: Int) = if (count == 1) "1 photo couldn't be opened, so it's left out." else "$count photos couldn't be opened, so they're left out."
+    const val SLOW_PHOTO = "One photo is taking a while to reach this phone."
+    const val WITHOUT_IT = "Go on without it"
+    const val PHOTO_NOTE = "Anything to add? You can leave this empty."
+    const val PHOTO_NOTE_LIKE = "Finished this one on Friday"
+    const val PHOTO_WORDS = "A few words about it"
+    const val ABOUT_LIKE = "We fit kitchens and bathrooms around Hove"
+    const val AS_BEFORE = "It goes where your other posts from these photos go."
+    const val CHANGE = "Change"
+    const val CHANGE_WHY = "The channels and how often"
+    const val ONE_CHANNEL = "Choose at least one channel."
+    const val NO_PHOTO_CHANNEL = "None of your channels can be used for this yet."
+    fun often(days: Int) = when (days) {
+        1 -> "A post a day, from your next free day"
+        7 -> "A post a week, from your next free day"
+        else -> "A post every $days days, from your next free day"
+    }
+    const val WHERE = "Where"
+    const val HOW_OFTEN = "How often"
+    const val PEOPLE = "People"
+    const val ASK_PEOPLE = "Ask me first when someone's face can be seen"
+    const val ASK_CHILDREN = "We always ask about children."
+    const val CREATE = "Create and schedule"
+    const val UNDOABLE = "Nothing goes out before tomorrow, and you can undo it before then."
+    fun gettingReady(ready: Int, of: Int) = "Getting your photos ready, $ready of $of"
+    const val KEEP_WRITING = "Keep writing"
+    const val PHOTOS_STAY = "Your photos stay in your gallery."
+    const val EXAMPLES = "Example posts. No AI looked at these photos, and nothing is published."
+
+    const val SENDING_PHOTOS = "Sending your photos"
+    fun sentPhotos(sent: Int, of: Int) = "$sent of $of"
+    fun waitingToSend(problem: Problem?) = when (problem) {
+        null -> "Keep this open for a moment."
+        is Problem.Offline -> "There's no connection right now. Your photos are safe on this phone, and go by themselves when there's a signal."
+        else -> problem(problem)
+    }
+    const val WRITING_POSTS = "Writing your posts"
+    const val WILL_HEAR = "Back to work. We'll tell you when they're scheduled."
+    const val WILL_FIND = "Back to work. You'll find them on Home when they're ready."
+    const val TELL_ME = "Tell me when they're ready"
+    const val STOP_PHOTOS = "Stop, and schedule nothing"
+
+    const val PHOTOS_NOT_SENT = "These photos couldn't be sent. Press the button to start again."
+    const val PHOTOS_STILL_HERE = "These photos couldn't be sent. They're still on this phone."
+    const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
+    const val NOT_WAITING = "That one isn't waiting any more, so nothing new was made."
+    const val FULL_PHOTOS = "This phone is full. Make some room, then try again."
+    const val SIGN_IN_FOR_PHOTOS = "Sign in first. Your photos are waiting here."
+    const val PHOTOS_OFF = "Turning photos into posts isn't switched on for your account yet."
+
+    fun scheduled(count: Int) = if (count == 1) "1 post is scheduled" else "$count posts are scheduled"
+    const val NONE_SCHEDULED = "Nothing is scheduled yet"
+    fun needYou(count: Int) = if (count == 1) "1 needs you" else "$count need you"
+    fun atTheEnd(count: Int) = "${needYou(count)}, at the end."
+    fun on(kinds: List<String>) = "On ${listed(kinds)}"
+    const val NEEDS_YOU = "Needs you"
+    const val WRITING_ANSWER = "Writing the one you told us about"
+    const val NOT_SHOWN = "We can't show this just now. Try again in a moment."
+    const val BY_AI = "Written by AI"
+    const val READ_IN_FULL = "Read it in full"
+    const val SHOW_LESS = "Show less"
+    const val ADD_WORDS = "Add a few words"
+    const val LEAVE_OUT = "Leave it out"
+    const val UNDO_ALL = "Undo all"
+    const val UNDO_TITLE = "Take them all off your calendar?"
+    const val UNDO_YES = "Yes, undo all"
+    const val UNDO_NO = "Keep them"
+    fun goneAlready(count: Int) = if (count == 1) "1 post had already gone out." else "$count posts had already gone out."
+    const val UNDONE = "Undone"
+    const val NOT_ALL_UNDONE = "Not all undone yet"
+    fun stillThere(count: Int) =
+        (if (count == 1) "1 post is still on your calendar." else "$count posts are still on your calendar.") + " Press the button to try again."
+    const val REST_OFF = "The rest are off your calendar."
+    const val NOTHING_GOES = "Nothing from these photos will go out."
+    const val DIDNT_WORK = "That didn't work"
+    const val OUR_SIDE = "Something went wrong on our side. Nothing was scheduled."
+    fun photoAt(at: Int, of: Int) = "Photo $at of $of"
+    const val LARGER = "Shows it larger"
+    const val PHOTO_FAILED = "This photo didn't load."
+
+    fun placed(channel: PhotoChannel, now: Instant, zone: ZoneId): String {
+        val time = channel.date?.let { at(instant(it), now, zone) }.orEmpty()
+        return when (channel.state) {
+            PlacedState.SCHEDULED -> "Goes out $time"
+            PlacedState.SENT -> "Went out $time"
+            PlacedState.FAILED -> if (channel.isRefused) "Not scheduled here. ${shown(channel.problem.orEmpty())}".trim() else "Didn't go out $time"
+            PlacedState.REMOVED -> "Taken off your calendar"
+            PlacedState.DRAFT -> "Back in drafts"
+            PlacedState.WAITING -> "Waiting for you"
+            PlacedState.UNKNOWN -> "Open it in the calendar"
+        }
+    }
+
+    /** One line of the last photos: "4 posts, 1 needs you". */
+    fun outcome(row: PhotoRow) = when (row.state) {
+        BatchState.WRITING -> "Writing the posts"
+        BatchState.FAILED -> "Nothing was scheduled"
+        BatchState.UNDONE -> UNDONE
+        else -> listOfNotNull(posts(row.posts).takeIf { row.posts > 0 }, needYou(row.needsYou).takeIf { row.needsYou > 0 })
+            .joinToString().ifEmpty { "Nothing left to schedule" }
+    }
+
+    // The same batch on Home
+
+    fun phoneCard(batch: PhotoBatch, state: PhotoState): Pair<String, String> {
+        val resumed = batch.id in state.resumed
+        val count = sentPhotos(batch.sent, batch.photos.size)
+        val title = when {
+            batch.press == null -> if (batch.refusal == null) "Carry on with your photos" else "Your photos weren't sent"
+            resumed -> "Your photos weren't all sent yet"
+            else -> SENDING_PHOTOS
+        }
+        val trouble = state.troubles[batch.id]
+        return title to when {
+            batch.refusal != null -> batch.refusal
+            batch.press == null -> "${photos(batch.photos.size)}, nothing scheduled yet."
+            trouble != null -> "$count. ${waitingToSend(trouble)}"
+            resumed -> "Carrying on now: $count."
+            else -> count
+        }
+    }
+
+    fun writingFrom(photos: Int) = "From ${photos(photos)}. You'll find them here when they're ready."
+
+    fun resultCard(result: PhotoResult, remark: String?, now: Instant, zone: ZoneId): Pair<String, String> {
+        val failed = result.state == BatchState.FAILED
+        val title = when {
+            failed -> "Your photos didn't turn into posts"
+            result.planned.isEmpty() -> needYou(result.needsYou.size)
+            else -> scheduled(result.planned.size)
+        }
+        return title to when {
+            remark != null -> remark
+            failed -> result.first.reason?.let(::shown) ?: "Nothing was scheduled."
+            result.planned.isNotEmpty() && result.needsYou.isNotEmpty() -> needYou(result.needsYou.size)
+            else -> result.firstAt?.let { "The first goes out ${at(it, now, zone)}." } ?: "Tap to look at them."
+        }
+    }
 
     // Calendar and queue
 
@@ -412,7 +569,7 @@ object Words {
     const val NO_NOTICES_TEXT = "We'll tell you here when a post goes out, or doesn't."
     /** Without the web addresses in it, as the server does for a lock screen. */
     fun notice(content: String) =
-        readable(content.replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "")).replace(Regex("\\s+"), " ").trim()
+        shown(readable(content).replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "").replace(Regex("\\s+"), " ").trim())
     const val NEWS = "Tell me when"
     const val NEWS_FAILED = "A post didn't go out"
     const val NEWS_SENT = "A post went out"

@@ -1,6 +1,8 @@
 package com.kanosena.app
 
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -9,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.IntentCompat
 import com.kanosena.app.ui.KanosenaTheme
 import com.kanosena.app.ui.Shell
 
@@ -43,8 +46,19 @@ class MainActivity : ComponentActivity() {
         model.refreshPush()
     }
 
+    /** Photos another app has handed over. Never a way into our own files. */
+    private fun shared(intent: Intent): List<Uri> = when (intent.action) {
+        Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
+    }.filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.startsWith(packageName) != true }
+
     /** A notification was tapped. The extras are the ones Google passes on. */
     private fun tapped(intent: Intent) {
+        // opened again from the list of apps: it was done the first time
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val photos = shared(intent)
+        if (photos.isNotEmpty()) return model.share(photos)
         val type = intent.getStringExtra("type") ?: return
         model.arrivedFrom(type, intent.getStringExtra("organizationId"))
     }

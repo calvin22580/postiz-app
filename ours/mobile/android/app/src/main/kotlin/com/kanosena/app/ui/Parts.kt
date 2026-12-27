@@ -197,7 +197,7 @@ fun PostCard(post: PostRow, model: AppModel, now: Instant, onMove: (() -> Unit)?
             words.ifEmpty { Words.NO_WORDS }, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium,
             color = if (words.isEmpty()) colours.muted else colours.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        if (failed) Text(post.error ?: Words.NO_REASON, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.problem)
+        if (failed) Text(post.error?.let(Words::shown) ?: Words.NO_REASON, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.problem)
         if (model.isTest(post.channel.identifier)) TestLabel(Modifier.padding(top = 8.dp))
     }
 }

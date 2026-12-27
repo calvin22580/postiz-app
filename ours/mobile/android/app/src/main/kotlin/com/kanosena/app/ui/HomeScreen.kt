@@ -1,5 +1,8 @@
 package com.kanosena.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kanosena.app.AppModel
 import com.kanosena.app.Board
 import com.kanosena.app.Page
@@ -80,8 +84,13 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
     var throwing by remember { mutableStateOf<Draft?>(null) }
     val home = board.value?.let { homeOf(it.calendar, opened.channels, it.waiting, it.captions, now, model.zone) }
 
+    val photos by model.photos.state.collectAsStateWithLifecycle()
+    // a phone's own limit is a hundred, and one alone has another picker
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia((photos.setup?.most ?: 10).coerceIn(2, 100))) { model.choosePhotos(it) }
+
     Refreshing(model, board, inside) {
         item("top") { Top(model, now) }
+        photoCards(model, photos, now) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true)) }
         item("stale") { if (home != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
         if (home == null) {
             item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading() }

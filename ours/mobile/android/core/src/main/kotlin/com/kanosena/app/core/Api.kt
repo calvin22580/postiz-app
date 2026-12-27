@@ -52,6 +52,12 @@ sealed class Problem(message: String? = null) : IOException(message) {
     /** The calendar changed since it was loaded. */
     class Changed : Problem()
 
+    /** Too much was asked in a short time. */
+    class TooMany : Problem()
+
+    /** There is no room on this phone. */
+    class Full : Problem()
+
     /** The server's own words for the owner. */
     class Told(message: String) : Problem(message)
 
@@ -65,11 +71,11 @@ class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = s
     fun says(key: String) = (fields?.get(key) as? JsonPrimitive)?.booleanOrNull == true
 
     /** A list of reasons (from the server's checks) is for developers, so only a sentence counts. */
-    val message: String? get() = fields?.text("message")?.takeIf(String::isNotBlank)
+    val message: String? get() = fields?.text("message")?.takeIf(String::isNotBlank)?.let(Words::shown)
 }
 
-class Api(base: String, private val session: Session, version: String, client: OkHttpClient = OkHttpClient()) {
-    private val base: HttpUrl = base.toHttpUrl().also {
+class Api(private val address: String, private val session: Session, private val version: String, client: OkHttpClient = OkHttpClient()) {
+    private val base: HttpUrl = address.toHttpUrl().also {
         require(it.isHttps || it.host in LOCAL) { "The server's address must start with https" }
     }
     private val agent = "Kanosena Android/$version"
@@ -89,6 +95,14 @@ class Api(base: String, private val session: Session, version: String, client: O
 
     /** Looking twice is harmless, so these keep a connection, and try again when it was closed. */
     private val looking = this.client.newBuilder().connectionPool(client.connectionPool).retryOnConnectionFailure(true).build()
+
+    val isSignedIn get() = session.token != null
+
+    /** The same person, for one business whatever else is opened. */
+    fun under(business: String) = Api(address, object : Session {
+        override val token get() = session.token
+        override val business = business
+    }, version, looking)
 
     // Signing in
 
@@ -110,7 +124,7 @@ class Api(base: String, private val session: Session, version: String, client: O
                     ?: throw Problem.Broken(response.code)
                 response.code == 429 -> throw Problem.Told(Words.TOO_MANY_TRIES)
                 // a plain sentence, not a page or a list of checks
-                response.code == 400 && text.length in 1..200 && text[0] !in "{[<" -> throw Problem.Told(text)
+                response.code == 400 && text.length in 1..200 && text[0] !in "{[<" -> throw Problem.Told(Words.shown(text))
                 else -> throw Problem.Broken(response.code)
             }
         }
@@ -165,6 +179,23 @@ class Api(base: String, private val session: Session, version: String, client: O
             Choice(item.text("id") ?: return@mapNotNull null, item.text("name") ?: "")
         }
     }
+
+    // Photos into posts
+
+    suspend fun photoSetup(): PhotoSetup = get("ours/photo-posts", PhotoSetup.serializer())
+
+    /** Null when the server has no such batch. */
+    suspend fun photoPosts(id: String): PhotoAnswer? {
+        val answer = looking.newCall(request("ours/photo-posts/$id").get().build()).await(::answer)
+        return if (answer.status == 404) null else photoAnswer(answer)
+    }
+
+    /** The bare answer: PhotoDesk decides what it means. */
+    suspend fun makePosts(body: JsonObject): Answer = send("POST", "ours/photo-posts", body)
+
+    /** "undo", or "posts/p1/schedule" or "posts/p1/leave". */
+    suspend fun decide(id: String, what: String): Answer = send("POST", "ours/photo-posts/$id/$what", JsonObject(emptyMap()))
+    fun photoAnswer(answer: Answer): PhotoAnswer = read(done(answer), PhotoAnswer.serializer())
 
     // Changing
 
@@ -263,6 +294,7 @@ class Api(base: String, private val session: Session, version: String, client: O
         if (answer.ok) return answer
         if (answer.notYours) throw Problem.NotYours()
         if (answer.status == 409 && answer.says("calendarStale")) throw Problem.Changed()
+        if (answer.status == 429) throw Problem.TooMany()
         val message = answer.message
         if (message != null && answer.status in 400..499 && answer.status != 404) throw Problem.Told(message)
         throw Problem.Broken(answer.status)

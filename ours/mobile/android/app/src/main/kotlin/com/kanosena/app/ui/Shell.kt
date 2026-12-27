@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -105,8 +104,17 @@ private fun Stop(title: String, text: String, action: String? = null, onAction: 
 @Composable
 private fun Inside(model: AppModel) {
     LaunchedEffect(model.changes, model.opened?.business?.id) { model.refreshChannels() }
+    LaunchedEffect(model.changes, model.opened?.business?.id) { model.photos.refresh() }
     val page = model.pages.lastOrNull()
     val screens = rememberSaveableStateHolder()
+    // a page under another one keeps its place, a closed one starts afresh
+    val kept = remember { mutableSetOf<String>() }
+    LaunchedEffect(model.pages.toList()) {
+        val open = model.pages.map { "$it" }.toSet()
+        (kept - open).forEach(screens::removeState)
+        kept.clear()
+        kept += open
+    }
     if (page == null) {
         BackHandler(model.tab != Tab.Home) { model.tab = Tab.Home }
         Scaffold(containerColor = colours.ground, bottomBar = { Tabs(model) }) { inside ->
@@ -123,7 +131,7 @@ private fun Inside(model: AppModel) {
         }
     } else {
         BackHandler { if (page is Page.Write) model.leaveWriting() else model.back() }
-        key(page) {
+        screens.SaveableStateProvider("$page") {
             Box(Modifier.fillMaxSize().statusBarsPadding()) {
                 when (page) {
                     is Page.Post -> PostScreen(model, page.group)
@@ -131,6 +139,9 @@ private fun Inside(model: AppModel) {
                     Page.Write -> WriteScreen(model)
                     Page.Notices -> NoticesScreen(model)
                     Page.Account -> AccountScreen(model)
+                    is Page.Batch -> BatchScreen(model, page)
+                    is Page.Photos -> PhotosScreen(model, page.id)
+                    Page.LastPhotos -> LastPhotosScreen(model)
                 }
             }
         }

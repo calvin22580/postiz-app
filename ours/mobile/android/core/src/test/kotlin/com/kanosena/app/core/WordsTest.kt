@@ -115,4 +115,18 @@ class WordsTest {
         assertEquals("X: too long, the most is 1,000 characters.", check(""","tooLong":true,"maximumCharacters":1000"""))
         assertEquals("X: Add a photo", check(""","errors":"Add a photo""""))
     }
+
+    @Test fun `no sentence leads to the plan page`() {
+        for ((words, shown) in listOf(
+            "Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going." to "Your free trial ended on 01/12/2026.",
+            "Your plan has ended. To carry on, choose Standard on Plan and usage: https://app.example.com/plan" to "Your plan has ended.",
+            "You don’t have a plan. Start one on Plan and usage to schedule posts. Your posts are safe." to "You don’t have a plan. Your posts are safe.",
+            "See your plan on Plan and usage: https://app.example.com/plan" to Words.NOT_IN_PLAN,
+            "£29.00 is taken on 03/01/2027, and then every month until you cancel." to "£29.00 is taken on 03/01/2027, and then every month until you cancel.",
+            "Your trial is over. Pay £29.00 on Plan and usage. Or see Plan and usage!" to "Your trial is over.",
+        )) {
+            assertEquals(shown, Words.shown(words))
+            assertEquals(shown, Words.notice(words))
+        }
+    }
 }

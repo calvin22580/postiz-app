@@ -71,6 +71,7 @@ fun SignIn(model: AppModel) {
             Mark(64.dp)
             Text(Words.WELCOME, Modifier.padding(top = 24.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
             Text(Words.WHICH_ACCOUNT, Modifier.padding(top = 6.dp, bottom = 24.dp), color = colours.muted)
+            if (model.waitingPhotos.isNotEmpty()) Note(Words.SIGN_IN_FOR_PHOTOS, Icons.Photo, modifier = Modifier.padding(bottom = 16.dp))
             OutlinedTextField(
                 email, { email = it }, Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
                 label = { Text(Words.EMAIL) }, singleLine = true, shape = MaterialTheme.shapes.medium,

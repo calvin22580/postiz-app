@@ -25,6 +25,7 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -56,6 +57,28 @@ class Uploads(private val context: Context) {
             throw problem
         }
         return file
+    }
+
+    /** One of several photos that go together. */
+    suspend fun redraw(from: File, to: File) = withContext(Dispatchers.IO) {
+        try {
+            photo(Uri.fromFile(from), to)
+        } catch (_: OutOfMemoryError) {
+            throw Unreadable()
+        }
+    }
+
+    /** A chosen photo may still have to come from the owner's cloud. */
+    suspend fun fetch(from: Uri, to: File) {
+        try {
+            runInterruptible(Dispatchers.IO) {
+                val coming = context.contentResolver.openInputStream(from) ?: throw Unreadable()
+                coming.use { photo -> to.outputStream().use(photo::copyTo) }
+            }
+        } catch (_: SecurityException) {
+            // whoever shared it has taken it back
+            throw Unreadable()
+        }
     }
 
     suspend fun send(api: Api, item: DraftMedia, progress: (Float) -> Unit): JsonObject {

@@ -1,0 +1,233 @@
+package com.kanosena.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.kanosena.app.AppModel
+import com.kanosena.app.core.PhotoBatch
+import com.kanosena.app.core.PhotoPlace
+import com.kanosena.app.core.PhotoState
+import com.kanosena.app.core.Problem
+import com.kanosena.app.core.Words
+import kotlinx.coroutines.launch
+
+/** The photos, a word from the owner if they like, and one button. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: String?) {
+    val desk = model.photos
+    val scope = rememberCoroutineScope()
+    var changing by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    val large = LocalDensity.current.fontScale > 1.3f
+    val setup = state.setup
+
+    fun leave() {
+        desk.throwAway(batch.id)
+        model.back()
+    }
+    fun close() = if (batch.note.isBlank() || batch.question != null) leave() else leaving = true
+    BackHandler(onBack = ::close)
+    // the last photo was taken out
+    LaunchedEffect(batch.photos.isEmpty()) { if (batch.photos.isEmpty() && batch.id !in state.leftOut) leave() }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        BackBar(Words.photos(batch.photos.size), ::close, close = true)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.readingWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // without a connection they simply go later
+                (batch.refusal ?: state.troubles[batch.id]?.takeIf { it !is Problem.Offline }?.let(Words::problem))?.let { Note(it, danger = true) }
+                batch.question?.let { Card(colour = colours.violetSoft) { Text(it, style = MaterialTheme.typography.titleSmall) } }
+                state.owner?.takeIf { it.several }?.let { Text(Words.forBusiness(it.business.name), style = MaterialTheme.typography.titleSmall) }
+                Tiles(model, batch)
+                remark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
+                state.leftOut[batch.id]?.let { Text(Words.leftOut(it), style = MaterialTheme.typography.bodySmall, color = colours.problem) }
+                if (batch.id in state.slow) Card {
+                    Text(Words.SLOW_PHOTO, style = MaterialTheme.typography.bodyMedium)
+                    SoftButton(Words.WITHOUT_IT, Modifier.padding(top = 10.dp)) { desk.goOnWithoutSlow(batch.id) }
+                }
+                if (setup?.demo == true) ExampleLabel()
+                setup?.about?.let { ask -> Question(batch.id, ask.question, Words.ABOUT_LIKE, batch.about.orEmpty(), ask.max) { words -> desk.change(batch.id) { it.copy(about = words) } } }
+                Question(
+                    batch.id, if (batch.question == null) Words.PHOTO_NOTE else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500,
+                ) { words -> desk.change(batch.id) { it.copy(note = words) } }
+                if (setup != null) Going(model, state, batch) { changing = true }
+                else state.setupProblem?.let { Trouble(it) { scope.launch { desk.loadSetup() } } } ?: Loading(1)
+                if (large) Undoable()
+            }
+        }
+        if (!WindowInsets.isImeVisible) {
+            val missing = state.missing(batch)
+            HorizontalDivider(color = colours.line)
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                MainButton(
+                    if (missing == PhotoState.Missing.PHOTOS) Words.gettingReady(batch.readied, batch.photos.size) else Words.CREATE,
+                    Modifier.fillMaxWidth(), enabled = missing == null,
+                ) { desk.press(batch.id) }
+                // the largest text leaves no room for it here
+                if (!large) Undoable()
+            }
+        }
+    }
+    if (changing) Choices(model, state, batch) { changing = false }
+    if (leaving) Ask(Words.THROW_AWAY_TITLE, Words.PHOTOS_STAY, Words.THROW_AWAY, danger = true, no = Words.KEEP_WRITING, onClose = { leaving = false }, onYes = ::leave)
+}
+
+@Composable
+private fun Undoable() = Text(Words.UNDOABLE, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = colours.muted, textAlign = TextAlign.Center)
+
+/** A server without AI writes examples, and says so. */
+@Composable
+fun ExampleLabel() = Card(colour = colours.butter) { Text(Words.EXAMPLES, style = MaterialTheme.typography.titleSmall, color = colours.onButter) }
+
+@Composable
+private fun Tiles(model: AppModel, batch: PhotoBatch) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        batch.photos.forEachIndexed { i, photo ->
+            Box(Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(colours.line), Alignment.Center) {
+                AsyncImage(model.photos.picture(photo, batch.id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (!photo.isReady) CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics { }, color = colours.violetText, strokeWidth = 3.dp)
+                if (batch.question == null) Box(
+                    Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape)
+                        .clickable(role = Role.Button) { model.photos.remove(photo.id, batch.id) }
+                        .semantics { contentDescription = Words.takeOutPhoto(i + 1, batch.photos.size) },
+                    Alignment.Center,
+                ) { Icon(Icons.Close, null, Modifier.size(26.dp).clip(CircleShape).background(Color(0xCC121212)).padding(6.dp), tint = Color.White) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Question(id: String, title: String, example: String, from: String, most: Int, onChange: (String) -> Unit) {
+    // the field needs its words at once, and the engine's come a moment later
+    var words by remember(id) { mutableStateOf(from) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            words, { words = it.take(most); onChange(words) }, Modifier.fillMaxWidth().semantics { contentDescription = title },
+            placeholder = { Text(example, color = colours.muted) }, minLines = 2, maxLines = 6, shape = MaterialTheme.shapes.medium,
+        )
+    }
+}
+
+/** Where to and how often, in one line each. */
+@Composable
+private fun Going(model: AppModel, state: PhotoState, batch: PhotoBatch, onChange: () -> Unit) {
+    val chosen = state.channels(batch)
+    val all = state.setup?.channels.orEmpty()
+    val channels = all.filter { it.id in chosen }
+    Card {
+        // an answer goes where the first ones went
+        if (batch.replaces != null && batch.channels == null && batch.everyDays == null && batch.askPeople == null) {
+            Text(Words.AS_BEFORE, style = MaterialTheme.typography.bodyMedium)
+        } else {
+            if (channels.isEmpty()) Text(if (all.any { it.why == null }) Words.ONE_CHANNEL else Words.NO_PHOTO_CHANNEL, style = MaterialTheme.typography.titleSmall)
+            else Row(Modifier.clearAndSetSemantics { contentDescription = Words.listed(channels.map(model::kindOf).distinct()) }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                channels.take(6).forEach { ChannelMark(null, it.identifier, 28.dp) }
+            }
+            Text(Words.often(state.everyDays(batch)), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+            if (channels.any { model.isTest(it.identifier) }) TestLabel(Modifier.padding(top = 8.dp))
+        }
+        SoftButton(Words.CHANGE, Modifier.padding(top = 10.dp).semantics { contentDescription = "${Words.CHANGE}. ${Words.CHANGE_WHY}" }, onClick = onChange)
+    }
+}
+
+private fun AppModel.kindOf(channel: PhotoPlace) = opened?.phone?.names?.get(channel.identifier) ?: channel.name
+
+/** Where to, how often, and what to do with photos of people. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Choices(model: AppModel, state: PhotoState, batch: PhotoBatch, onClose: () -> Unit) {
+    val setup = state.setup ?: return
+    val chosen = state.channels(batch)
+    fun change(to: (PhotoBatch) -> PhotoBatch) = model.photos.change(batch.id, to)
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colours.ground) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
+            Heading(Words.WHERE)
+            Card {
+                setup.channels.forEach { channel ->
+                    val on = channel.id in chosen
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, channel.why == null, Role.Switch) { yes ->
+                            change { it.copy(channels = if (yes) chosen + channel.id else chosen - channel.id) }
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChannelMark(channel.picture, channel.identifier, 32.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(Words.channel(model.opened?.phone?.names.orEmpty(), channel.identifier, channel.name), style = MaterialTheme.typography.titleSmall)
+                            channel.why?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
+                            if (model.isTest(channel.identifier)) TestLabel(Modifier.padding(top = 4.dp))
+                        }
+                        Switch(on, null, enabled = channel.why == null)
+                    }
+                }
+            }
+            Heading(Words.HOW_OFTEN)
+            Card {
+                Column(Modifier.selectableGroup()) {
+                    for (days in listOf(1, 2, 7)) Pick(Words.often(days), state.everyDays(batch) == days) { change { it.copy(everyDays = days) } }
+                }
+            }
+            Heading(Words.PEOPLE)
+            Card {
+                Turn(Words.ASK_PEOPLE, state.askPeople(batch)) { yes -> change { it.copy(askPeople = yes) } }
+                Text(Words.ASK_CHILDREN, style = MaterialTheme.typography.bodySmall, color = colours.muted)
+            }
+            TextButton(onClose, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)) { Text(Words.DONE) }
+        }
+    }
+}

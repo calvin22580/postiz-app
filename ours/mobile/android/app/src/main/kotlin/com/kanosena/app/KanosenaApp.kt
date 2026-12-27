@@ -7,7 +7,10 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.video.VideoFrameDecoder
 import com.kanosena.app.core.Api
+import com.kanosena.app.core.PhotoDesk
+import com.kanosena.app.core.PhotoStore
 import com.kanosena.app.core.Problem
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +27,9 @@ class KanosenaApp : Application(), SingletonImageLoader.Factory {
     val kept by lazy { Kept(this) }
     val choices by lazy { Choices(this) }
     val uploads by lazy { Uploads(this) }
+    val photos by lazy {
+        PhotoDesk(PhotoStore(File(filesDir, "photos")), scope, { from, to -> uploads.redraw(from, to) }).apply { pressed = { PhotoJob.plan(this@KanosenaApp) } }
+    }
     val api by lazy { Api(BuildConfig.API, vault, BuildConfig.VERSION_NAME) }
 
     /** A notification came in while the app was open. */
@@ -41,6 +47,7 @@ class KanosenaApp : Application(), SingletonImageLoader.Factory {
     /** Nothing of the account stays, except the unfinished posts for the next time. */
     fun signedOut() {
         vault.signOut()
+        photos.close()
         getSystemService(NotificationManager::class.java).cancelAll()
         stopNews()
         scope.launch(Dispatchers.IO) {

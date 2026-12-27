@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Under our icon, when photos are shared from another app. -->
+    <string name="share_photos">Turn into posts</string>
     <color name="violet">#6B3BFF</color>
     <color name="butter">#FFE15A</color>
     <color name="ground">#F4F2FF</color>

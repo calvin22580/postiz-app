@@ -129,7 +129,7 @@ fun AccountScreen(model: AppModel) {
 }
 
 @Composable
-private fun Pick(name: String, on: Boolean, onClick: () -> Unit) {
+fun Pick(name: String, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(on, role = Role.RadioButton, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(on, null)
         Text(name, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp))
@@ -137,7 +137,7 @@ private fun Pick(name: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Turn(name: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun Turn(name: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(on, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f).padding(end = 12.dp))
         Switch(on, null)

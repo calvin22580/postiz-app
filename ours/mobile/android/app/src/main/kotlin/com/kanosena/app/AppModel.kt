@@ -16,8 +16,10 @@ import com.kanosena.app.core.Draft
 import com.kanosena.app.core.DraftMedia
 import com.kanosena.app.core.Media
 import com.kanosena.app.core.Notices
+import com.kanosena.app.core.Owner
 import com.kanosena.app.core.Performance
 import com.kanosena.app.core.PhoneInfo
+import com.kanosena.app.core.PhotoSetup
 import com.kanosena.app.core.PostGroup
 import com.kanosena.app.core.PostPage
 import com.kanosena.app.core.PostRow
@@ -49,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
@@ -67,6 +70,13 @@ sealed interface Page {
     data class Approve(val group: String?) : Page
     data object Notices : Page
     data object Account : Page
+
+    /** Photos on this phone, on their way to becoming posts. */
+    data class Batch(val id: String, val remark: String? = null) : Page
+
+    /** What became of them, as the server knows it. */
+    data class Photos(val id: String) : Page
+    data object LastPhotos : Page
 }
 
 @Serializable
@@ -76,6 +86,7 @@ data class Opened(
     val business: Business,
     val phone: PhoneInfo,
     val channels: List<Channel>,
+    val person: String = "",
 )
 
 data class Sending(val progress: Float = 0f, val failed: Boolean = false)
@@ -84,6 +95,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private val app = application as KanosenaApp
     val api get() = app.api
     val choices get() = app.choices
+    val photos get() = app.photos
     val zone: ZoneId get() = ZoneId.systemDefault()
 
     var stage by mutableStateOf(Stage.Opening)
@@ -115,6 +127,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     init {
         open()
+        photos.changed = ::changed
         viewModelScope.launch { app.arrived.collect { changed() } }
     }
 
@@ -158,7 +171,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val wanted = app.vault.business ?: user.await().orgId
         val business = businesses.firstOrNull { it.id == wanted } ?: businesses.firstOrNull() ?: throw Problem.Broken(200)
         app.vault.choose(business.id)
-        Opened(user.await().email, businesses, business, phone, api.channels())
+        Opened(user.await().email, businesses, business, phone, api.channels(), user.await().id)
     }
 
     private suspend fun ready(now: Opened?) {
@@ -167,6 +180,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         opened = now
         labels = channelLabels(now.channels, now.phone.names)
         problem = null
+        if (now.person.isNotEmpty()) photos.open(Owner(now.person, now.business, now.businesses.size > 1), api)
         stage = Stage.Ready
         withContext(Dispatchers.IO) {
             app.kept.save("opened", Opened.serializer(), now)
@@ -175,6 +189,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
         readUnfinished()
         fromCamera()
+        takeShared()
+        showNews()
     }
 
     suspend fun signIn(email: String, password: String): String? = try {
@@ -298,7 +314,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private val months = mutableMapOf<YearMonth, Board<List<PostRow>>>()
 
         /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
-        fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error
+        fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let(Words::shown)
 
         fun month(month: YearMonth) = months.getOrPut(month) {
             Board(app.kept, "$business $month", ListSerializer(PostRow.serializer())) {
@@ -344,8 +360,74 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         when (type) {
             "success" -> { tab = Tab.Queue; queue = Queue.Sent }
             "fail" -> { tab = Tab.Queue; queue = Queue.Attention }
-            else -> go(Page.Notices)
+            else -> {
+                newsWanted = true
+                if (opened != null) app.scope.launch { showNews() }
+            }
         }
+    }
+
+    // Photos into posts
+
+    /** Shared from another app, and not yet with the business they are for. */
+    var waitingPhotos by mutableStateOf<List<Uri>>(emptyList())
+        private set
+
+    /** Straight to the sheet, or after signing in. */
+    fun share(from: List<Uri>) {
+        waitingPhotos = from
+        if (stage == Stage.Ready && opened != null) app.scope.launch { takeShared() }
+    }
+
+    private suspend fun takeShared() {
+        if (waitingPhotos.isEmpty()) return
+        if (photos.state.value.setup == null) photos.loadSetup()
+        val from = waitingPhotos
+        waitingPhotos = emptyList()
+        val state = photos.state.value
+        if (state.setup?.on == false || (state.setup == null && state.setupProblem !is Problem.Offline)) {
+            said = Words.PHOTOS_OFF
+            return
+        }
+        putAway()
+        pages.clear()
+        choosePhotos(from)
+    }
+
+    /** Copied to this phone at once: another app may take them back. */
+    fun choosePhotos(from: List<Uri>) {
+        val most = photos.state.value.setup?.most ?: PhotoSetup().most
+        val id = photos.begin(from.take(most).map { photo -> { to: File -> app.uploads.fetch(photo, to) } }) ?: return
+        go(Page.Batch(id, Words.onlyFirst(most).takeIf { from.size > most }))
+    }
+
+    /** The server has them: from now on it is about what it made of them. */
+    fun lead(from: Page.Batch, result: String) {
+        val to = Page.Photos(result)
+        pages.remove(to)
+        val at = pages.indexOf(from)
+        if (at >= 0) pages[at] = to
+    }
+
+    /** Goes on when the owner leaves the screen. */
+    fun act(photos: String, what: String, done: () -> Unit) {
+        app.scope.launch {
+            this@AppModel.photos.act(photos, what)
+            done()
+        }
+    }
+
+    // tapped when the app wasn't ready yet
+    private var newsWanted = false
+
+    /** "Your posts are ready" doesn't say which: it is the newest one that wasn't looked at. */
+    private suspend fun showNews() {
+        if (!newsWanted) return
+        newsWanted = false
+        withTimeoutOrNull(6_000) { photos.refresh() }
+        if (pages.isNotEmpty()) return
+        val new = photos.state.value.news.firstOrNull()
+        go(if (new == null) Page.Notices else Page.Photos(new))
     }
 
     // Changing posts

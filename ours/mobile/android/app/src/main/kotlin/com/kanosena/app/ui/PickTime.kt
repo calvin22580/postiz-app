@@ -97,10 +97,10 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
 
 /** Asks before something that can't be taken back. */
 @Composable
-fun Ask(title: String, text: String, yes: String, danger: Boolean = false, onClose: () -> Unit, onYes: () -> Unit) {
+fun Ask(title: String, text: String, yes: String, danger: Boolean = false, no: String = Words.CANCEL, onClose: () -> Unit, onYes: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose, title = { Text(title) }, text = { Text(text) },
         confirmButton = { TextButton({ onClose(); onYes() }) { Text(yes, color = if (danger) colours.problem else colours.violetText) } },
-        dismissButton = { TextButton(onClose) { Text(Words.CANCEL) } },
+        dismissButton = { TextButton(onClose) { Text(no) } },
     )
 }
