@@ -128,6 +128,11 @@ How it works, without editing upstream screens one by one:
 - **Logo.** Upstream's logo components are swapped for ours by module alias
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
+- **Shape and spacing.** `app.look.ts` dresses the calendar's post cards, the
+  left menu, Settings and Media through the classes upstream already gives
+  them, so no upstream component changes for it (the post card alone carries
+  our `k-card`). `app.look.spec.ts` fails when an upstream release renames one
+  of those classes.
 - **Static assets.** `favicon.ico`, `favicon.png` and `postiz.svg` in
   `apps/frontend/public` are replaced with the brand mark, and
   `apple-touch-icon.png` is added beside them (asset swaps, listed in
