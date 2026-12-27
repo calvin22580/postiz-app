@@ -6,6 +6,7 @@
 // SANDBOX_CHANNEL_ENABLED=true, OURS_CRAWLER_ALLOW_PRIVATE=true and no
 // ANTHROPIC_API_KEY (demo writer, no AI cost). With OURS_CAMPAIGNS off only
 // the "switched off" test runs. See ours/README.md.
+import { randomUUID } from 'node:crypto';
 import { expect, Page, test } from '@playwright/test';
 import { BACKEND, query, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
@@ -98,7 +99,7 @@ test('one offer becomes posts, adverts, an email and a sign, and only approved p
     await expect(await open('website')).toContainText(print);
     await expect(await open('email')).toContainText(print);
     await page.getByTestId('campaign-copy-email-subject').click();
-    await expect(page.getByTestId('campaign-copy-email-subject')).toHaveText('Copied');
+    await expect(page.getByTestId('campaign-copy-email-subject')).toContainText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Afternoon tea for two for £18');
     await page.getByTestId('campaign-tab-posts').click();
 
@@ -146,8 +147,13 @@ test('nobody else can open a campaign, and it is out of sight while switched off
   const headers = { auth: await authOf(page), 'content-type': 'application/json' };
   const on = await isOn(page);
   expect((await page.request.get(`${BACKEND}/ours/campaigns/00000000-0000-4000-8000-000000000000`, { headers })).status()).toBe(404);
-  const [other] = await query<{ id: string }>('select id from ours_campaign limit 1', []);
-  if (other) expect((await page.request.get(`${BACKEND}/ours/campaigns/${other.id}`, { headers })).status()).toBe(404);
+  // another business's, whether or not another test made one
+  const other = randomUUID();
+  await query(
+    `insert into ours_campaign (id, "organizationId", brief, timezone, "updatedAt") values ($1, 'somebody-else', '{}', 'Europe/London', now())`, [other]
+  );
+  expect((await page.request.get(`${BACKEND}/ours/campaigns/${other}`, { headers })).status()).toBe(404);
+  await query('delete from ours_campaign where id = $1', [other]);
   if (!on) {
     expect((await page.request.get(`${BACKEND}/ours/campaigns`, { headers })).status()).toBe(404);
     await expect(page.locator('a[href="/promote"]')).toHaveCount(0);

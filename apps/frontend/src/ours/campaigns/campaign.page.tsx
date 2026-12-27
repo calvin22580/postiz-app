@@ -8,7 +8,7 @@ import clsx from 'clsx';
 import { useSWRConfig } from 'swr';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
-import { ApproveAll, Notice, Shell, useBatch, useReview, WherePostsGo } from '@gitroom/frontend/ours/captions/captions.page';
+import { ApproveAll, BatchNotice, BatchProgressNotice, ChannelsUnchecked, Notice, Shell, useBatch, useReview, WherePostsGo } from '@gitroom/frontend/ours/captions/captions.page';
 import { CaptionCard } from '@gitroom/frontend/ours/captions/caption.card';
 import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { BRAND_KIT_KEY } from '@gitroom/frontend/ours/graphics/graphics.hooks';
@@ -51,7 +51,9 @@ const CampaignPosts: FC<{
       <div className="flex flex-col gap-[4px]">
         <h2 className="text-[18px] font-[600]">Posts for your channels</h2>
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
-          {waiting.length
+          {review.manualOnly && waiting.length
+            ? `${waiting.length} of ${week.captions.length} ${week.captions.length === 1 ? 'post is' : 'posts are'} ready to copy, each for the day it’s under.`
+            : waiting.length
             ? `${waiting.length} of ${week.captions.length} ${week.captions.length === 1 ? 'post is' : 'posts are'} waiting for your yes. Nothing is posted until you approve it.`
             : `${approvedCount} of ${week.captions.length} ${week.captions.length === 1 ? 'post' : 'posts'} approved.`}
           {droppedCount > 0 && ` We left out ${droppedCount} more, because of something you hadn’t told us, an advertising rule or a platform’s own limits.`}
@@ -59,6 +61,7 @@ const CampaignPosts: FC<{
       </div>
       <BrandKitPanel onSaved={onChanged} onBusy={review.setKitSaving} locked={review.kitLocked} />
       <PhotosPanel onChanged={onChanged} />
+      <ChannelsUnchecked availability={availability} waiting={waiting.length} />
       <WherePostsGo review={review} waiting={waiting.length} approvedCount={approvedCount} />
       <ApproveAll
         batch={batch}
@@ -132,14 +135,20 @@ export const CampaignPage: FC<{ id: string }> = ({ id }) => {
   }, [mutate, mutateAll, reloadForCard]);
   const batch = useBatch(org, campaign?.id, isValidating, isValidating || !error ? reload : undefined, loaded, nextRead);
 
-  if (status.data?.on === false || !campaign || !org || error) {
+  // answers being changed after a campaign that couldn't be written stay on
+  // screen when a read in the background fails
+  const changing = campaign?.status === 'FAILED' && !(error instanceof BusinessSwitchedError);
+  if (status.data?.on === false || !campaign || !org || (error && !changing)) {
     return (
       <CampaignsState
         off={status.data?.on === false}
         error={error}
         loading={isLoading || (!campaign && !error)}
         retry={() => void mutate()}
-      />
+      >
+        {batch.progress && <BatchProgressNotice progress={batch.progress} />}
+        {batch.result && <BatchNotice result={batch.result} dayFormat="ddd DD/MM" />}
+      </CampaignsState>
     );
   }
 
@@ -179,13 +188,12 @@ export const CampaignPage: FC<{ id: string }> = ({ id }) => {
       {campaign.status === 'READY' && campaign.posts && (
         <>
           {campaign.demo && <Notice tone="demo" testId="campaign-demo">{DEMO_NOTE}</Notice>}
-          <div role="tablist" aria-label="In this campaign" className="flex flex-wrap gap-[8px]">
+          <div role="group" aria-label="In this campaign" className="flex flex-wrap gap-[8px]">
             {TABS.map(([key, label]) => (
               <button
                 key={key}
                 type="button"
-                role="tab"
-                aria-selected={tab === key}
+                aria-pressed={tab === key}
                 data-testid={`campaign-tab-${key}`}
                 onClick={() => setTab(key)}
                 className={clsx(

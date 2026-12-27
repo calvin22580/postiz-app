@@ -33,6 +33,8 @@ export interface Campaign {
   brief: CampaignBrief;
   currency: string;
   pieces: CampaignPieces | null;
+  // when to run its adverts, in words: null for today, or for no last day
+  advertDays: { from: string | null; until: string | null };
   // the owner's page with a label on it for each place
   links: { google: string | null; meta: string | null; email: string | null };
   // its posts, in the shape of a week of them

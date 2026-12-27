@@ -7,6 +7,7 @@ import { emptyFields, ProfileFields } from '@gitroom/nestjs-libraries/ours/profi
 import { CAPTION_PLATFORMS, CaptionPlatform, factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { graphicContent } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import {
+  advertDays,
   briefProblem,
   CampaignBrief,
   campaignMoments,
@@ -102,12 +103,17 @@ describe('what the owner tells us', () => {
     expect(cleanBrief(offer({ price: ' £75 ', usualPrice: '1,000', link: 'example.test/x', conditions: '  one \n line ' }))).toMatchObject({
       price: '75', usualPrice: '1000', link: 'https://example.test/x', conditions: 'one line',
     });
+    // not 750: the owner is asked instead
+    expect(briefProblem(cleanBrief(offer({ price: '7,50' })), TZ, NOW)).toContain('as a number');
     expect(cleanBrief(event({ usualPrice: '10', usualPriceReal: true })).usualPrice).toBeUndefined();
   });
 
   it.each([
     ['nothing to promote', offer({ headline: 'x' }), /in one line/],
     ['a price before VAT', offer({ headline: 'Boiler service £75 + VAT' }), /any VAT in it/],
+    ['a price without its VAT', offer({ details: 'Prices are exc VAT.' }), /any VAT in it/],
+    ['VAT left to the small print', offer({ conditions: 'VAT not included' }), /any VAT in it/],
+    ['conditions with a day that moves', offer({ conditions: 'Book by tomorrow' }), /out of the conditions/],
     ['a price in words', offer({ price: 'about 75' }), /as a number/],
     ['a usual price below the price', offer({ usualPrice: '60' }), /needs to be higher/],
     ['a usual price nobody confirmed', offer({ usualPriceReal: false }), /really sold for/],
@@ -149,6 +155,7 @@ describe('what the owner tells us', () => {
       'https://example.test/b?x=1&utm_source=google&utm_medium=cpc&utm_campaign=a-full-boiler-service-for-75-2027-01-11#top'
     );
     expect(taggedLink(undefined, 'google', 'cpc', offer())).toBeNull();
+    expect(taggedLink('https://example.test/b', 'google', 'cpc', offer({ headline: 'Crème brûlée night' }))).toContain('creme-brulee-night');
   });
 });
 
@@ -175,6 +182,17 @@ describe('the days posts go out', () => {
     expect(daysOf({ kind: 'new', headline: 'x', startsOn: '2027-01-11' })).toEqual(['2027-01-11 announce', '2027-01-16 remind', '2027-01-21 remind']);
     expect(daysOf({ kind: 'new', headline: 'x', startsOn: '2027-01-11' }).join()).not.toContain('last');
     expect(daysOf({ kind: 'quiet', headline: 'x', startsOn: '2027-01-18', endsOn: '2027-01-22' })[0]).toBe('2027-01-11 announce');
+  });
+
+  it('advertises something from its first post until it is over', () => {
+    const run = (b: CampaignBrief) => advertDays(b, campaignMoments(b, TZ, NOW)[0].date, TZ, NOW);
+    expect(run(offer())).toEqual({ from: 'Monday 11 January', until: 'Sunday 31 January' });
+    // before the event, never after it
+    expect(run(event())).toEqual({ from: 'Thursday 14 January', until: 'Thursday 28 January' });
+    expect(run({ kind: 'quiet', headline: 'x', startsOn: '2027-01-18', endsOn: '2027-01-22' })).toEqual({ from: 'Monday 11 January', until: 'Friday 22 January' });
+    // already on
+    expect(run(offer({ startsOn: '2027-01-01' })).from).toBeNull();
+    expect(run({ kind: 'new', headline: 'x', startsOn: '2027-01-11' })).toEqual({ from: 'Monday 11 January', until: null });
   });
 
   it('keeps clear of the weekly posts’ times, summer and winter', () => {
@@ -300,10 +318,14 @@ describe('ordinary wording', () => {
   it('is an offer only when money comes off', () => {
     const isOne = (headline: string) =>
       factsFromBrief({ kind: 'new', headline, startsOn: '2027-01-05', endsOn: '2027-01-31' }, '2027-01-04').some((f) => f.value === 'This is a special offer.');
-    for (const s of ['New pottery classes on offer', 'Our own gin is now on sale', 'Tickets on sale now', 'Swim sessions, £5 off-peak', 'Buy one of our new hand-made mugs', 'New loft conversions, no discounts']) {
+    for (const s of ['New pottery classes on offer', 'Our own gin is now on sale', 'Tickets on sale now', 'Swim sessions, £5 off-peak', 'Buy one of our new hand-made mugs', 'New loft conversions, no discounts', 'A table for two for one night', 'Solar panels that save £200 a year', 'Save the date for our open day', 'A quarter peal on the bells']) {
       expect([s, isOne(s)]).toEqual([s, false]);
     }
-    for (const s of ['20% off haircuts on weekdays', '£10 off your first clean', 'Half price cakes after 3pm', 'Buy one, get one free', 'Our January sale', 'A student discount on colouring']) {
+    for (const s of ['20% off haircuts on weekdays', '£10 off your first clean', 'Half price cakes after 3pm', 'Buy one, get one free', 'Our January sale', 'A student discount on colouring',
+      'Save 20% on haircuts', 'Save £10 on your first clean', '20% cheaper cleans', 'Was £30, now £20', 'Haircuts reduced from £30 to £20', '£20 instead of £30',
+      '3 for the price of 2', '2-for-1 pizzas', 'Two-for-one cocktails', 'BOGOF on scones', 'Buy 3 get 1 free', 'Half off cakes', 'A third off everything',
+      'Money off your next visit', 'Our Black Friday sale', 'Boxing Day sale', '£10 cashback',
+    ]) {
       expect([s, isOne(s)]).toEqual([s, true]);
     }
   });
@@ -348,7 +370,43 @@ describe('ordinary wording', () => {
     const texts = (s: string) =>
       checkCampaign({ meta: { texts: [s], headline: 'Kett Plumbing' } }, b, facts, campaignMoments(b, TZ, NOW), ['facebook']).pieces.meta;
     expect(texts('We’re open Wednesday until Sunday.')).not.toBeNull();
+    expect(texts('We’re open until Sunday, so ring us.')).not.toBeNull();
     expect(texts('This runs until Sunday.')).toBeNull();
+  });
+
+  it('knows a date the facts have from the last day', () => {
+    for (const s of ['Offer ends Monday 11 January.', 'The last day is 11 January.', 'Monday 11 January is the last day.', 'It finishes on Saturday.', 'It runs to Saturday.']) {
+      expect([s, kept(s) !== '']).toEqual([s, true]);
+    }
+    for (const s of ['It starts on Monday 11 January and ends on Sunday 31 January.', 'Sunday 31 January is the last day.', 'It runs to Sunday 31 January.']) {
+      expect([s, kept(s)]).toEqual([s, '']);
+    }
+    expect(kept('Book until 20 January.', offer({ details: 'Book until 20 January.' }))).toBe('');
+  });
+
+  it('never sells the saving or the old price as the price', () => {
+    for (const s of ['A full boiler service for £25.', 'A boiler service costs £25.', 'Prices from £25.', '£100 for a boiler service.', 'A boiler service was 75 pounds and is now 100 pounds.', '75 pounds off a full boiler service.']) {
+      expect([s, kept(s) !== '']).toEqual([s, true]);
+    }
+    for (const s of ['A £100 boiler service for £75.', 'From £100 to £75.', 'A boiler service for £75 (£100 normally).', 'It’s £75, not £100.', 'A full boiler service for 75 pounds.', 'A full boiler service for £75.00.', 'That’s a saving of £25 on the usual £100.', 'The £25 saving is on a full service.']) {
+      expect([s, kept(s)]).toEqual([s, '']);
+    }
+    expect(kept('A £25 deposit books it.', offer({ details: 'A £25 deposit books it.' }))).toBe('');
+  });
+
+  it('doesn’t take a price or a date for a number of something else', () => {
+    for (const s of ['Trusted by 100 customers.', '75 years of experience.', 'We have 31 engineers.', '25 people a week choose us.']) {
+      expect([s, kept(s)]).toEqual([s, expect.stringContaining('not in the facts')]);
+    }
+    const b = offer({ details: 'For the first 20 customers, 9am to 5pm. Lose 10 pounds of limescale.' });
+    for (const s of ['For the first 20 customers.', 'Ring us on 01632 960555, 9am to 5pm.', 'It ends on the 31st.', 'Lose 10 pounds of limescale.']) {
+      expect([s, kept(s, b)]).toEqual([s, '']);
+    }
+  });
+
+  it('keeps the owner’s own odd words, and says nobody has to hurry', () => {
+    expect(kept('New T-shirts up to size XXX.', offer({ headline: 'New T-shirts up to size XXX' }))).toBe('');
+    expect(kept('There’s no need to hurry. You don’t need to act now.')).toBe('');
   });
 
   it('knows a date the owner typed in small letters', () => {
@@ -569,11 +627,14 @@ describe('the campaign service', () => {
     usage.spentUsd.mockResolvedValue(1.51);
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 403, message: expect.stringContaining('get in touch') });
     expect(repo.start).not.toHaveBeenCalled();
-    expect(usage.spentUsd).toHaveBeenCalledWith('o1', ['campaign'], new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000));
+    expect(usage.spentUsd).toHaveBeenCalledWith('o1', ['campaign'], new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000), 0.5);
     usage.spentUsd.mockResolvedValue(1.5);
     await service.start('o1', 'o1', offer());
     expect(repo.start).toHaveBeenCalledOnce();
     vi.stubEnv('OURS_CAMPAIGNS_CUSTOMER_MAX_USD', '1');
+    await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 403 });
+    usage.spentUsd.mockResolvedValue(0);
+    vi.stubEnv('OURS_CAMPAIGNS_CUSTOMER_MAX_USD', '0');
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 403 });
   });
 
@@ -633,6 +694,7 @@ describe('the campaign service', () => {
     repo.getCampaign.mockResolvedValue(stored({ status: 'READY', writer: 'anthropic' }));
     const { campaign } = await service.getCampaign('o1', 'c1');
     expect(campaign.links.google).toContain('utm_source=google');
+    expect(campaign.advertDays).toEqual({ from: 'Monday 11 January', until: 'Sunday 31 January' });
     expect(captions.show).toHaveBeenCalledWith('o1', expect.objectContaining({ id: 'c1', status: 'READY' }));
     repo.getCampaign.mockResolvedValue(null);
     await expect(service.getCampaign('o1', 'c2')).rejects.toMatchObject({ status: 404 });

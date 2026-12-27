@@ -77,7 +77,8 @@ const PostBody: FC<{ body: string; limit?: number }> = ({ body, limit }) => {
 
 // Copies with a short "Copied" confirmation. Formatted copies carry both HTML
 // and plain text, so a website editor keeps the headings and lists.
-export const CopyButton: FC<{ label: string; html?: string; text: string; testId: string }> = ({ label, html, text, testId }) => {
+// `name`: what is copied, for screen readers, when the label alone doesn't say
+export const CopyButton: FC<{ label: string; name?: string; html?: string; text: string; testId: string }> = ({ label, name, html, text, testId }) => {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => {
     if (state === 'idle') return;
@@ -104,6 +105,7 @@ export const CopyButton: FC<{ label: string; html?: string; text: string; testId
   return (
     <SecondaryButton testId={testId} onClick={copy}>
       <span aria-live="polite">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Couldn’t copy' : label}</span>
+      {name && <span className="sr-only"> {name}</span>}
     </SecondaryButton>
   );
 };

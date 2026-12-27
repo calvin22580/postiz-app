@@ -536,14 +536,15 @@ export class CaptionService {
 
   // Milestone 7: a week is written only for as many platforms as the plan
   // includes, preferring the ones the business has connected.
-  async platformsForWeek(orgId: string) {
+  async platformsForWeek(orgId: string, connectedUpTo?: number) {
     const [{ plan }, channels] = await Promise.all([
       this._planService.current(orgId),
       this._integrationService.getIntegrationsList(orgId),
     ]);
     return weekPlatforms(
       plan.limits.platforms,
-      channels.filter((c) => !c.disabled).map((c) => c.providerIdentifier)
+      channels.filter((c) => !c.disabled).map((c) => c.providerIdentifier),
+      connectedUpTo
     );
   }
 
