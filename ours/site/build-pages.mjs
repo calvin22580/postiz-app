@@ -52,23 +52,24 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-27',
+  '/': '2026-12-29',
   '/sample-week/': '2026-12-27',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
-  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-27'])),
-  [ACCOUNTS_PATH]: '2026-12-27',
-  [UPDATES_PATH]: '2026-12-27',
+  '/channels/x/': '2026-12-29',
+  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
+  [ACCOUNTS_PATH]: '2026-12-29',
+  [UPDATES_PATH]: '2026-12-29',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
   [AI_PATH]: '2026-12-27',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-27'])),
   [HUB_PATH]: '2026-12-27',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-27'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-27',
-  [PRIVACY_PATH]: '2026-12-28',
-  [TERMS_PATH]: '2026-12-28',
-  [DELETION_PATH]: '2026-12-28',
+  [PRIVACY_PATH]: '2026-12-29',
+  [TERMS_PATH]: '2026-12-29',
+  [DELETION_PATH]: '2026-12-29',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte

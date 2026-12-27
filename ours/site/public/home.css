@@ -75,7 +75,7 @@ header{view-transition-name:header}
 .networks{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:22px}
 .networks a{display:grid;place-items:center;width:52px;height:52px;overflow:hidden;font-size:0}
 .networks img{width:40px;height:40px;border-radius:12px;transition:transform .15s}
-.networks [src*=tumblr]{box-shadow:0 0 0 1px var(--edge)}
+.networks :is([src*=tumblr],[src$="/x.png"]){box-shadow:0 0 0 1px var(--edge)}
 .networks a:hover img{transform:translateY(-3px)}
 
 /* one big card for each line of work, then every guide by name */

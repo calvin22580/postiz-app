@@ -58,6 +58,23 @@ export const examples = {
       ['Be there for the replies', 'A question works best when someone can answer. Pick a local time when you can look in on Bluesky. Check the account, then choose Schedule.'],
     ],
   },
+  x: {
+    name: 'X',
+    title: 'Schedule your first X post',
+    description: 'Write a short X post for your business. See a café’s example, keep to 280 characters, leave links out and choose a time in Kanosena.',
+    heading: 'Schedule a post for <span class="hl">X</span>',
+    intro: 'Use the X account your business posts from. Kanosena includes up to 100 X posts a month, without links for now.',
+    business: 'Station Yard Café',
+    photo: 'coffee',
+    alt: 'Two people with coffees at a table',
+    post: 'It’s raining sideways and both window tables are free. Come and sit it out with us. The kettle’s on until five.',
+    guide: 'Say one thing, and keep it short',
+    steps: [
+      ['Check which account you’re using', 'Connect X in Kanosena and sign in on X. If you have more than one X account, make sure it’s the business one before you allow the connection.'],
+      ['Keep it short', 'Choose Create Post and select your X account. A post can hold up to 280 characters on an ordinary X account. Leave links out: X charges extra for them, so they aren’t available yet. Each reply you add counts as one of your 100 posts.'],
+      ['Post while it’s useful', 'An offer of a dry table is only good while it’s raining. Pick a local time when people can still act on your post. Check the account, then choose Schedule.'],
+    ],
+  },
   discord: {
     name: 'Discord',
     title: 'Schedule your first Discord server post',
