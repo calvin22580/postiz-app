@@ -8,11 +8,14 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** white pages, big quiet headings in Instrument Sans, and one strong
-  colour. A purple panel carries the product: the calendar on the
-  homepage, a post on each guide. Pale purple bands and thin rules separate the
-  rest, yellow marks the promises, the chosen tab and the last button, and every
-  page ends on purple and a black footer. Show the product or a real photo, never
+- **Design:** every page opens on near-black, with a big heading in Instrument
+  Sans, one part of it in yellow, and a yellow button. A purple panel beside it
+  carries the product: the calendar on the homepage, a post on each guide. The
+  homepage stays dark all the way down. The other pages turn white below, because
+  people read them. Pale purple bands and thin rules separate the rest, and every
+  page with a header ends on purple and a black footer, with the support button in
+  the corner. The not-found page links to support instead.
+  Show the product or a real photo, never
   a cartoon or flat-colour drawing. `public/look.css` holds what every page shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
   by trade and the page that lists them) or `pages.css` (everything else, plus
   `assistants.css` and `sample-week/week.css` where they apply). The colour
@@ -58,8 +61,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   link for visitors with bookmarks.
   Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
-  Remove "a few trial places at a time" from the homepage once places aren't
-  limited.
+  Remove "a few trial places at a time" from the homepage and
+  `pages/adverts.mjs` once places aren't limited.
 - **Buttons** go to `https://app.kanosena.com/auth/trial`. The link says which
   page the button is on (`ours/docs/signup-source.md`) and nothing about the
   visitor. If sign-up closes for more than a short while, go back to the
@@ -96,7 +99,15 @@ without a button here opens its own month, with no business picked. A wide scree
 shows nine businesses, with the rest behind More (`SHORT` in `trade.js` and
 the same number in `home.css`). In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
-"Stay in front of customers all month".
+"Stay in front of customers all month". The picture beside the business in the
+headline is from its first post.
+
+The homepage is dark, while the app, the example posts and the coloured cards
+on it stay light: `home.css` sets the two sets of colours at its top. Its
+industries section shows nine lines of work as big cards (`SHOWN` in
+`build-pages.mjs`, each with one of its example posts), then links every guide.
+The trial's length is `TRIAL_DAYS` in `build-pages.mjs`, and a test keeps it the
+same as the app's.
 
 A business without a
 guide carries its own name, times and ideas there, and links to the list of
@@ -195,8 +206,8 @@ and a page it had never judged before passed for other developers when the
 site's front page kept failing. Keep it true to the privacy policy's "Google
 user data" block.
 
-The name "Kanosena" must stay in the main heading of both the homepage and
-this page, and in the `application-name` tag: Google compares the consent
+The name "Kanosena" must stay in the main heading of both the homepage (where
+only screen readers and search engines get it, under the logo) and this page, and in the `application-name` tag: Google compares the consent
 screen's app name with the page. While Google's OAuth branding human review
 (submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
 so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X. The connected accounts page explains how to check availability in a workspace.
@@ -289,6 +300,16 @@ months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
+
+## Pages for adverts
+
+`/start/facebook/`, `/start/google/` and `/start/chatgpt/` are the pages our
+adverts open (words in `pages/adverts.mjs`, rules at the top of that file). They
+are built only once sign-up is open. Search engines are asked to leave them out,
+they aren't in the sitemap and no page links to them. Each carries its own
+sign-up label, so release the app with that label before an advert runs
+(`ours/docs/signup-source.md`). An advert must say the same thing as its page,
+with the price and the card.
 
 ## Company pages (About us, Connected accounts, Updates)
 

@@ -18,7 +18,7 @@ export const AUTUMN_PROVIDER = 'autumn';
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
 // OURS (2026-12-21): the free trial, in days (catalogue TRIAL_DAYS)
-export const STANDARD_TRIAL_DAYS = 14;
+export const STANDARD_TRIAL_DAYS = 7;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
@@ -83,9 +83,12 @@ const invoice = z.object({
   total: z.number(),
   currency: z.string(),
   created_at: timestamp,
-  // OURS (2026-12-27): of it, already given back
-  refunded_amount: z.number().nullish(),
   hosted_invoice_url: z.string().nullish(),
+  // OURS (2026-12-25): in major units, like total. Autumn keeps calling a
+  // refunded invoice "paid". Labels and credits (ours/credits) use these; a reply without
+  // them still shows the plan.
+  amount_paid: z.number().nullish().catch(null),
+  refunded_amount: z.number().nullish().catch(null),
 });
 const billingCustomer = customer.extend({ payment_methods: z.array(paymentMethod), invoices: z.array(invoice) });
 export type AutumnBillingCustomer = z.output<typeof billingCustomer>;

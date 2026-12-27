@@ -85,8 +85,13 @@ export type AutumnPlanView = {
   // brand and last four digits, nothing else.
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
+  // refund: money given back on a paid one, in full or in part (its status stays "paid").
   // credits: how many were bought (ours/credits), or null for a plan's invoice
-  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null; credits: number | null }[];
+  invoices: {
+    id: string; date: string; minor: number; currency: string; status: string; url: string | null;
+    refund: { minor: number; full: boolean } | null;
+    credits: number | null;
+  }[];
   // OURS (2026-12-27): credits are in use here (ours/credits), so the screen asks for them
   credits: boolean;
 };
@@ -108,6 +113,14 @@ const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).for
 const refused = (message: string) => new HttpException(message, 409);
 const REFUND_ASKED = 'You’ve already cancelled for a full refund.';
 const REFUNDED = 'There’s already a refund or a payment dispute on your plan. Please get in touch and we’ll sort it out.';
+
+// OURS (2026-12-25): what has been given back on a paid invoice. Null for
+// nothing, or when Autumn doesn't say.
+const refundOf = (i: AutumnBillingCustomer['invoices'][number]) => {
+  const minor = Math.round((i.refunded_amount ?? 0) * 100);
+  if (i.status !== 'paid' || minor <= 0) return null;
+  return { minor, full: minor >= Math.round((i.amount_paid || i.total) * 100) };
+};
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'other';
 
@@ -720,6 +733,7 @@ export class AutumnSubscription {
           currency: i.currency.toUpperCase(),
           status: i.status,
           url: isBillingPage(i.hosted_invoice_url) ? i.hosted_invoice_url : null,
+          refund: refundOf(i),
           credits: packOf(i)?.credits ?? null,
         }));
     }

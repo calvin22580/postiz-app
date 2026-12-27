@@ -175,8 +175,13 @@ export interface AutumnPlan {
   // the payment method Standard would be charged to, sent back with "start"
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
-  // credits: how many it paid for, or null for the plan itself
-  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null; credits?: number | null }[];
+  invoices: {
+    id: string; date: string; minor: number; currency: string; status: string; url: string | null;
+    // given back on a paid one: all of it, or part
+    refund?: { minor: number; full: boolean } | null;
+    // how many credits it paid for, or null for the plan itself
+    credits?: number | null;
+  }[];
   // OURS (2026-12-27): credits are in use here (useCredits)
   credits?: boolean;
   // Stripe's page to go to next

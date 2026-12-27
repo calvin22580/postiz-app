@@ -495,6 +495,11 @@ const CurrentPlan: FC<{
   );
 };
 
+// A refunded invoice is still a paid one to Stripe, so the refund is said here.
+const invoiceStatus = ({ status, refund, currency }: AutumnPlan['invoices'][number], locale: string) =>
+  !refund ? INVOICE_STATUS[status] ?? status
+    : refund.full ? 'Refunded' : `Partly refunded (${money(refund.minor, currency, locale)})`;
+
 const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
   <Card testId="plan-invoices">
     <h2 className="text-[17px] font-[600]">Invoices</h2>
@@ -504,7 +509,7 @@ const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
           <span className="tabular-nums">{formatDate(invoice.date)}</span>
           {invoice.credits && <span className="tabular-nums">{invoice.credits.toLocaleString(data.pricing.locale)} credits</span>}
           <span className="tabular-nums">{money(invoice.minor, invoice.currency, data.pricing.locale)}</span>
-          <span className="text-textItemBlur">{INVOICE_STATUS[invoice.status] ?? invoice.status}</span>
+          <span className="text-textItemBlur">{invoiceStatus(invoice, data.pricing.locale)}</span>
           {isBillingPage(invoice.url) ? (
             <a href={invoice.url} target="_blank" rel="noopener noreferrer" className="underline">
               View

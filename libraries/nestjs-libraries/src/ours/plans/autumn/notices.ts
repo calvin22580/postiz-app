@@ -10,10 +10,10 @@ import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
-import { appPage, EARLY_REMINDER_DAYS, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundEnds, refundNotice, REMINDER_DAYS } from './agreement';
+import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundEnds, refundNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
-import { AutumnRepository, earlyReminder, firstPaid, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, REMINDER_LEAD, reminderPayment, withTrialEnd } from './autumn.repository';
+import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
 
 dayjs.extend(utc);
 
@@ -143,7 +143,7 @@ function moveNotice(before: PlanMoment, plan: PlanNow, offer: Offer, now: Date):
     const to = offerOf(plan.nextPlanId);
     const smaller = to.plan.limits.channels < limits.channels;
     const payment = plan.periodEnd;
-    const late = payment && +payment - (earlyReminder(plan, before, payment, now) ?? REMINDER_LEAD) <= +now;
+    const late = payment && +payment - (earlyReminder(plan, before, payment, now) ?? reminderLead(plan)) <= +now;
     const reminder = late && paymentReminder({
       payment, first: false, currency: (plan.currency || 'gbp').toUpperCase(), monthlyFrom: plan.trialEndsAt ?? plan.startedAt ?? payment, now,
       offer: to, was: offer, paid: offerOf(before.paidPlanId ?? plan.planId),
@@ -208,6 +208,9 @@ export function stayNotice(plan: { planId: string | null; nextPlanId: string | n
 // then. Once Stripe has moved it on to the first paid month, not at the
 // trial's end, or later when that payment first failed.
 // OURS (2026-12-24): each payment for a year starts 14 days of its own.
+// OURS (2026-12-26): told again, with the right days, when that first payment
+// failed after we had told them (firstPaidLate). Not when it was paid the same
+// day: the days are the ones they were told.
 export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
   const fresh = isNewPlan(before, plan);
   if (!fresh && before.refundAskedAt) return null;
@@ -215,12 +218,13 @@ export function paidNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
   if (!later && !plan.trialEndsAt) return null;
   const paidFrom = later ? paidSince(plan, now, before) : firstPaid(plan, now, before);
   if (!paidFrom || (later && +paidFrom === +before.paidFrom!)) return null;
+  if (later && before.status === 'past_due' && before.planId === plan.planId && planDate(paidFrom) === planDate(before.paidFrom!)) return null;
   const offer = offerOf(plan.planId);
   const { name } = offer.plan;
   // a move that was booked for the day this year began
   const began = plan.periodEnd && offer.interval === 'year' ? dayjs.utc(plan.periodEnd).subtract(1, 'year').toDate() : paidFrom;
   const moved = plan.movedAt && plan.periodEnd && +plan.movedAt > +dayjs.utc(plan.periodEnd).subtract(1, 'year').subtract(1, 'day');
-  const after = !later ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
+  const after = !later || firstPaidLate(plan, now, before) ? 'trial' : moved || movedPlan(before, plan) ? 'move' : 'year';
   return {
     subject: after === 'year' ? `Your ${name} plan has renewed` : `Your ${name} plan has started`,
     lines: [
@@ -312,7 +316,7 @@ export class AutumnNotices {
     const left = payment ? +payment - Date.now() : 0;
     // OURS (2026-12-24): the earlier of the two before a payment for a year
     const early = payment && earlyReminder(row, row, payment, new Date());
-    if (!payment || left <= 0 || left > (early ?? REMINDER_LEAD) || (await this.repository.closure(organizationId))) return;
+    if (!payment || left <= 0 || left > (early ?? reminderLead(row)) || (await this.repository.closure(organizationId))) return;
     const owner = await this.repository.owner(organizationId);
     if (!owner) return;
     const notice = paymentReminder({
@@ -323,9 +327,9 @@ export class AutumnNotices {
     });
     await this.deliver(owner.email, notice.subject, emailBody(notice));
     // after, not before: one that goes twice is better than one that never goes
-    if (early) await this.repository.markEarlyReminded(organizationId, payment, row.reminderFrom);
+    if (early) await this.repository.markEarlyReminded(organizationId, payment, row.reminderFrom, reminderLead(row));
     else await this.repository.markReminded(organizationId, payment, row.reminderFrom);
-    const promised = early ? EARLY_REMINDER_DAYS[inTrialPeriod(row) ? 'trial' : 'renewal'] : REMINDER_DAYS;
+    const promised = reminderDays(row)[early ? 'early' : 'last'];
     if (left < promised.last * 24 * 60 * 60_000) {
       this.logger.warn(`Autumn notices: the payment reminder for ${organizationId} went out later than promised.`);
     }
