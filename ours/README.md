@@ -429,9 +429,11 @@ connectors, so customers do not see them:
   programme) is gone. The redirects are in `proxy.ts`, so a bookmark lands on our screen.
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
-deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off; our own assistant connector,
-below, switches upstream's MCP routes off while it is on).
+deleted, and the backend public API, MCP server and existing OAuth apps are
+unchanged (hiding the screens does not switch those off; our own assistant
+connector, below, switches upstream's MCP routes off while it is on). While they
+are hidden, the backend refuses to create a new OAuth app
+(`apps/backend/src/ours/developer.apps.guard.ts`). Assistants still connect.
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
