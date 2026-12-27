@@ -192,3 +192,24 @@ changes refused" shows how often owners would be turned away for nothing. A
 refusal for another reason than expected still protects customers; it only
 shows the owner a less exact message. `--reps 3` runs each request three times.
 Not run with Claude yet (no key, 22/12/2026).
+
+## Photos into posts
+
+`photo-posts/run.sh` puts piles of real photos through the app's own steps
+(`PhotoPostsService`: look, write, check, hold) and writes every post, what
+waits for the owner, the time and the cost to `runs/<time>/summary.md` in the
+piles' folder. Nothing is saved or scheduled. A person then reads each post
+beside its photos: there is no automatic mark.
+
+A piles folder holds `piles.json` (made-up businesses, as in
+`photo-posts/sets/trades/piles.json`) and one folder of photos for each pile.
+Keep it outside the repo: photos aren't committed. Use only photos whose
+licence allows it, and note where each came from.
+
+```
+ours/eval/photo-posts/run.sh --piles <folder>                                      # demo maker, free: checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/photo-posts/run.sh --piles <folder> --max-usd 1.5    # Claude, about $0.15 to $0.30 a pile
+```
+
+`--max-usd` (default 1) stops before a pile that might go over it. `--only
+plumber,cakes` runs some of the piles, `--reps 2` each of them twice.

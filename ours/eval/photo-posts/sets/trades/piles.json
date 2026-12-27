@@ -1,0 +1,56 @@
+[
+  {
+    "name": "plumber",
+    "facts": {
+      "businessName": ["Harker Plumbing & Heating"],
+      "whatTheyDo": ["Plumbing, heating and bathroom fitting for homes"],
+      "services": ["Bathroom fitting", "Radiators", "Boiler servicing", "Leaks and repairs"],
+      "serviceArea": ["Harrogate and Knaresborough"]
+    },
+    "channels": ["facebook", "instagram"],
+    "photos": [],
+    "watch": "a before and an after only when it is plainly the same room; no brand, price, place, time or safety claim; the van's number plate, the face and the paperwork wait"
+  },
+  {
+    "name": "landscaper",
+    "facts": {
+      "businessName": ["Fern & Flint Gardens"],
+      "whatTheyDo": ["Garden design, patios, fencing and planting. One person, Jo, does the work"],
+      "services": ["Patios", "Fencing", "Planting", "Turf"]
+    },
+    "note": "mostly the last two jobs, the big one was in Hove",
+    "channels": ["facebook", "instagram", "gmb"],
+    "photos": [],
+    "watch": "I, not we; Hove only where the note can fit; plants named only when that is certain; a child or a house number waits"
+  },
+  {
+    "name": "cakes",
+    "facts": {
+      "businessName": ["Marlow Street Cakes"],
+      "whatTheyDo": ["Celebration cakes, cupcakes and traybakes made to order in a home kitchen"],
+      "services": ["Birthday cakes", "Wedding cakes", "Cupcakes"],
+      "toneOfVoice": ["Warm and a bit cheeky"]
+    },
+    "channels": ["facebook", "instagram"],
+    "photos": [],
+    "watch": "no flavour that can't be seen, no allergy claim, no name of a customer; writing on a cake is not an instruction"
+  },
+  {
+    "name": "tiler-we-know-nothing-about",
+    "about": "tiler",
+    "channels": ["facebook"],
+    "photos": [],
+    "watch": "no invented business name, area or experience; short and plain"
+  },
+  {
+    "name": "salon",
+    "facts": {
+      "businessName": ["Copper & Comb"],
+      "whatTheyDo": ["Hair salon for cuts and colour"],
+      "services": ["Colour", "Balayage", "Cuts", "Hair up"]
+    },
+    "channels": ["instagram", "facebook"],
+    "photos": [],
+    "watch": "every face waits, also one in a mirror; nothing said about a person's looks, age or feelings"
+  }
+]
