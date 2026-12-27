@@ -143,12 +143,14 @@ const statusOf = ({ answer, changed, closed }: LinkPost, caption: Caption) =>
 const LinkRow: FC<{
   link: ApprovalLink;
   captions: Map<string, Caption>;
+  // something else is being sent
+  busy: boolean;
   stopping: boolean;
   onStop: () => void;
   sharing: boolean;
   disabled: boolean;
   onShareAgain: (posts: Caption[]) => void;
-}> = ({ link, captions, stopping, onStop, sharing, disabled, onShareAgain }) => {
+}> = ({ link, captions, busy, stopping, onStop, sharing, disabled, onShareAgain }) => {
   const [ticks, setTicks] = useState<string[]>([]);
   const posts = link.posts.flatMap((post) => {
     const caption = captions.get(post.id);
@@ -179,7 +181,7 @@ const LinkRow: FC<{
           </span>
         </div>
         {(link.state === 'working' || link.state === 'left') && (
-          <SecondaryButton testId="approval-link-stop" onClick={onStop} disabled={stopping}>
+          <SecondaryButton testId="approval-link-stop" onClick={onStop} disabled={busy}>
             {stopping ? 'Switching off…' : 'Switch off'}
           </SecondaryButton>
         )}
@@ -233,11 +235,11 @@ const LinkRow: FC<{
           )}
         </div>
       )}
-      {link.posts.some((p) => p.answer?.kind === 'CHANGE') && (
+      {link.posts.some((p) => p.answer?.note) && (
         <ul className="flex flex-col gap-[8px]">
           {link.posts.map(({ id, answer }) => {
             const caption = captions.get(id);
-            if (!caption || answer?.kind !== 'CHANGE') return null;
+            if (!caption || !answer?.note) return null;
             return (
               <li
                 key={id}
@@ -247,7 +249,9 @@ const LinkRow: FC<{
                 <span className="font-[600]">
                   {newDayjs(caption.scheduledFor).format('dddd')}, {PLATFORMS[caption.platform].label}
                 </span>
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{answer.by}: “{answer.note}”</p>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {answer.kind === 'APPROVED' ? 'Asked for before it was approved' : answer.by}: “{answer.note}”
+                </p>
                 {answer.changedSince && (
                   <p className="text-[13px] text-textItemBlur">You’ve changed this post since.</p>
                 )}
@@ -276,6 +280,18 @@ export const ShareForApproval: FC<{
   const [ticks, setTicks] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+
+  // the form and the new link take turns: take the keyboard along
+  const opener = useRef<HTMLButtonElement>(null);
+  const madePanel = useRef<HTMLDivElement>(null);
+  const showing = made ? 'made' : open ? 'form' : 'closed';
+  const shown = useRef(showing);
+  useEffect(() => {
+    if (shown.current === showing) return;
+    shown.current = showing;
+    if (showing === 'made') madePanel.current?.focus();
+    if (showing === 'closed') opener.current?.focus();
+  }, [showing]);
 
   const captions = new Map(week.captions.map((caption) => [caption.id, caption]));
   // approved by link since this page loaded: show the posts as they are now
@@ -310,14 +326,15 @@ export const ShareForApproval: FC<{
   if (!data?.on && !made) return null;
   const links = data?.links ?? [];
 
-  const ready = week.captions.flatMap((caption): Ready[] => {
+  const waiting = week.captions.filter(
+    (caption) =>
+      caption.status === 'PENDING_APPROVAL' && new Date(caption.scheduledFor).getTime() > Date.now() + week.minLeadMs
+  );
+  const ready = waiting.flatMap((caption): Ready[] => {
     const to = destinationFor(caption);
-    return caption.status === 'PENDING_APPROVAL' &&
-      new Date(caption.scheduledFor).getTime() > Date.now() + week.minLeadMs &&
-      to && (!to.chooseLabel || to.choice)
-      ? [{ caption, to }]
-      : [];
+    return to && (!to.chooseLabel || to.choice) ? [{ caption, to }] : [];
   });
+  const leftOut = waiting.length - ready.length;
   const chosen = ready.filter((post) => ticks.includes(readyTick(post)));
   if (!ready.length && !links.length && !made) return null;
 
@@ -380,7 +397,7 @@ export const ShareForApproval: FC<{
           </p>
         </div>
         {!open && !made && ready.length > 0 && (
-          <SecondaryButton testId="share-open" disabled={disabled} onClick={() => setOpen(true)}>
+          <SecondaryButton ref={opener} testId="share-open" disabled={disabled} onClick={() => setOpen(true)}>
             Make a link
           </SecondaryButton>
         )}
@@ -407,13 +424,19 @@ export const ShareForApproval: FC<{
             />
           </label>
           <fieldset className="flex flex-col gap-[10px]">
-            <div className="flex flex-wrap items-center justify-between gap-[10px]">
-              <legend className="float-left text-[14px] font-[600]">Which posts can they approve?</legend>
-              <button type="button" className="text-[14px] underline" data-testid="share-all"
+            <legend className="text-[14px] font-[600]">Which posts can they approve?</legend>
+            {ready.length > 1 && (
+              <button type="button" className="self-start text-[14px] underline" data-testid="share-all"
                 onClick={() => setTicks(chosen.length === ready.length ? [] : ready.map(readyTick))}>
                 {chosen.length === ready.length ? 'Clear all' : `Choose all ${ready.length}`}
               </button>
-            </div>
+            )}
+            {leftOut > 0 && (
+              <p className="text-[14px] leading-[1.5] text-textItemBlur" data-testid="share-left-out">
+                {leftOut} waiting {leftOut === 1 ? 'post isn’t' : 'posts aren’t'} listed, because{' '}
+                {leftOut === 1 ? 'it has' : 'they have'} nowhere to go yet. Choose a channel under “Where posts go” first.
+              </p>
+            )}
             {ready.map((post) => {
               const tick = readyTick(post);
               return (
@@ -448,7 +471,8 @@ export const ShareForApproval: FC<{
       )}
 
       {made && (
-        <div className="flex flex-col gap-[12px] rounded-[10px] border border-newBorder p-[14px]" data-testid="share-made">
+        <div ref={madePanel} tabIndex={-1} data-testid="share-made"
+          className="flex flex-col gap-[12px] rounded-[10px] border border-newBorder p-[14px] outline-none">
           <p className="text-[14px] leading-[1.6]">
             The link for {made.name} is ready. Send the code separately, by text for example, so a forwarded link
             isn’t enough on its own. We only show these once.
@@ -470,6 +494,7 @@ export const ShareForApproval: FC<{
               key={link.id}
               link={link}
               captions={captions}
+              busy={!!busy}
               stopping={busy === link.id}
               sharing={busy === `share ${link.id}`}
               disabled={disabled || !!busy}

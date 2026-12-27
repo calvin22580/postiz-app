@@ -17,3 +17,5 @@ export const CODE_LENGTH = 8;
 
 export const NAME_LENGTH = 60;
 export const NOTE_LENGTH = 500;
+// every note about one post that is still to do
+export const MAX_NOTES_LENGTH = 2000;

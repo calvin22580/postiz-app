@@ -19,7 +19,7 @@ import { labelText } from '@gitroom/helpers/ours/channel.label';
 import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { CaptionService, changedSinceSeen, type SeenCaption, textVersion } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import {
-  approvalLinksOn, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, MAX_WRONG_CODES,
+  approvalLinksOn, CODE_ALPHABET, CODE_LENGTH, MAX_LINKS, MAX_NOTES_LENGTH, MAX_WRONG_CODES,
 } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import {
   ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, ShareAgainDto,
@@ -44,6 +44,9 @@ const NOT_SCHEDULED =
 const CHANGED = 'This post has changed since you opened it. Check it again first.';
 // The answer may have been taken: never say that it wasn't
 const UNSURE = 'We couldn’t check whether this post was scheduled. Open the link again to see.';
+
+// between two notes about one post
+const NEXT_NOTE = '\n\n';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 // The code's hash needs the token too, which isn't kept anywhere, so a copy
@@ -113,7 +116,6 @@ export class ApprovalLinkService {
       links: links.map((link) => ({
         id: link.id,
         name: link.name,
-        createdAt: link.createdAt,
         expiresAt: link.expiresAt,
         openedAt: link.openedAt,
         state: stateOf(link) === 'working' && !makers.get(link.userId) ? ('left' as const) : stateOf(link),
@@ -150,7 +152,9 @@ export class ApprovalLinkService {
     const posts = body.posts.map((post, index): SharedAs => {
       const { platform } = captions[index];
       const channel = channels.find((c) => c.id === post.integrationId);
-      if (!channel || (channel.platform && channel.platform !== platform) || (channel.choose && !post.choice?.trim())) {
+      // the name too: it's what the person is told they are saying yes to
+      const unnamed = channel?.choose && !(post.choice?.trim() && post.choiceName?.trim());
+      if (!channel || (channel.platform && channel.platform !== platform) || unnamed) {
         throw new BadRequestException(`Choose a channel for your ${platformLabel(platform)} posts first.`);
       }
       return {
@@ -162,9 +166,6 @@ export class ApprovalLinkService {
         sharedPhoto: keptPhoto(post.photoVersion),
       };
     });
-    if ((await this._repository.countWorking(orgId, week.id)) >= MAX_LINKS) {
-      throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
-    }
     const token = makeSecureId(43);
     const code = makeCode();
     const made = await this._repository.create(
@@ -180,7 +181,8 @@ export class ApprovalLinkService {
       },
       posts
     );
-    if (!made) throw new NotFoundException();
+    if (made === 'full') throw new BadRequestException(`You have ${MAX_LINKS} links on already. Switch one off first.`);
+    if (made === 'closed') throw new NotFoundException();
     // after the "#", so the token stays in the browser: it is never in a
     // web server's log or passed on to another site
     return {
@@ -246,6 +248,8 @@ export class ApprovalLinkService {
     return {
       businessName,
       timezone: week?.timezone ?? null,
+      // labelled as on the owner's own screen (caption.card.tsx)
+      writtenByAi: !!week && !week.demo,
       posts: shared.map(({ caption, post }) => {
         const { calendar } = caption;
         const { channel, place } = this.placeOf(channels, caption, post);
@@ -259,6 +263,9 @@ export class ApprovalLinkService {
             : asShared(caption, post) ? ('waiting' as const) : ('changed' as const);
         // what the owner writes once it's pulled back is theirs again too
         const hidden = pulled || unshared(caption, post);
+        const { path, photo, layout } = caption.graphic;
+        // the picture itself comes from picture() until the post has its own
+        const drawn = caption.status === OursCaptionStatus.PENDING_APPROVAL && !!(photo || layout);
         return {
           id: caption.id,
           version: caption.version,
@@ -271,8 +278,7 @@ export class ApprovalLinkService {
           text: hidden ? null : calendar?.edited ? calendar.text : caption.text,
           // the owner changed the words in the calendar after it was approved
           edited: !!calendar?.edited,
-          // the picture itself comes from picture() until the post has its own
-          picture: !hidden && (caption.graphic.path || !!(caption.graphic.photo || caption.graphic.layout)),
+          picture: !hidden && (path || drawn),
           photoVersion: photoOf(caption),
           checkFirst: hidden ? [] : caption.notInProfile,
           state,
@@ -284,7 +290,8 @@ export class ApprovalLinkService {
 
   async picture(link: OursApprovalLink, id: string) {
     const { caption, post } = await this.sharedPost(link, id);
-    if (unshared(caption, post)) throw changedSinceSeen(CHANGED);
+    // drawn as it is now, so never for an approved post: that has its own
+    if (caption.status !== OursCaptionStatus.PENDING_APPROVAL || !asShared(caption, post)) throw changedSinceSeen(CHANGED);
     return this._captionService.getGraphic(link.organizationId, id);
   }
 
@@ -301,7 +308,8 @@ export class ApprovalLinkService {
     ) {
       throw new NotFoundException(ENDED);
     }
-    const wasWaiting = caption.status === OursCaptionStatus.PENDING_APPROVAL;
+    // approved already, by them (a second press) or by the owner
+    if (caption.status === OursCaptionStatus.APPROVED) return this.view(link, businessName);
     try {
       await this._captionService.approve(
         link.organizationId,
@@ -318,7 +326,7 @@ export class ApprovalLinkService {
       this._logger.error(`Approving draft=${post.draftId} by link=${link.id} failed: ${(error as Error)?.message}`);
       // A refusal (the plan, the channel) schedules nothing. Anything else can
       // fail after the post is scheduled, so look before saying no.
-      const refused = error instanceof HttpException || !wasWaiting;
+      const refused = error instanceof HttpException;
       const now = refused ? null : (await this.sharedPost(link, body.id).catch(() => null))?.caption;
       const scheduled = now?.status === OursCaptionStatus.APPROVED && !!now.postId;
       if (!refused && !scheduled && now?.status !== OursCaptionStatus.PENDING_APPROVAL) {
@@ -327,9 +335,7 @@ export class ApprovalLinkService {
       }
       if (!scheduled) {
         // for the owner to sort out
-        if (wasWaiting) {
-          await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, but we couldn’t schedule it. Open your weekly posts to approve it yourself.`);
-        }
+        await this.tell(link, `${body.name} tried to approve ${this.named(caption, week)}, but we couldn’t schedule it. Open your weekly posts to approve it yourself.`);
         throw new BadRequestException(NOT_SCHEDULED);
       }
     }
@@ -340,15 +346,31 @@ export class ApprovalLinkService {
 
   async askForChange(link: OursApprovalLink, businessName: string, body: AskForChangeDto) {
     const { caption, post, week } = await this.sharedPost(link, body.id);
-    if (!waiting(caption, week.minLeadMs) || !asShared(caption, post) || caption.version !== body.version) {
+    if (
+      !waiting(caption, week.minLeadMs) || !asShared(caption, post) || body.version !== post.sharedVersion ||
+      keptPhoto(body.photoVersion) !== post.sharedPhoto
+    ) {
       throw changedSinceSeen(CHANGED);
     }
-    await this._repository.answer(link.organizationId, link.id, post.draftId, {
-      answer: OursApprovalAnswer.CHANGE,
-      answeredBy: body.name,
+    // One more thing to change joins what is still to do, so the owner gets
+    // both. The same note again (a second press) is one note.
+    const earlier = this.answerOf(post, caption);
+    const stands = earlier?.kind === OursApprovalAnswer.CHANGE && !earlier.changedSince ? earlier : null;
+    const notes = stands?.note?.split(NEXT_NOTE) ?? [];
+    const note = stands && stands.by !== body.name ? `${body.name}: ${body.note}` : body.note;
+    if (notes.includes(note)) return this.view(link, businessName);
+    const all = [...notes, note].join(NEXT_NOTE);
+    if (all.length > MAX_NOTES_LENGTH) {
+      throw new BadRequestException('That’s a lot of changes to one post. Please talk to the person who sent you the link.');
+    }
+    const saved = await this._repository.askForChange(link.organizationId, link.id, post.draftId, post.answeredAt, {
+      answeredBy: stands?.by ?? body.name,
       version: body.version,
-      note: body.note,
+      photo: post.sharedPhoto,
+      note: all,
     });
+    // approved, or another note came in, in the meantime
+    if (!saved) throw changedSinceSeen(CHANGED);
     await this.tell(link, `${body.name} asked for a change to ${this.named(caption, week)}. Open your weekly posts to read it.`);
     return this.view(link, businessName);
   }
@@ -419,8 +441,8 @@ export class ApprovalLinkService {
   // The post is scheduled by now, so a failure here is logged, not thrown.
   private async recordApproval(link: OursApprovalLink, post: OursApprovalLinkPost, body: ApproveSharedDto) {
     try {
-      await this._repository.answer(link.organizationId, link.id, post.draftId, {
-        answer: OursApprovalAnswer.APPROVED, answeredBy: body.name, version: body.version, note: null,
+      await this._repository.approved(link.organizationId, link.id, post.draftId, {
+        answeredBy: body.name, version: body.version, photo: post.sharedPhoto,
       });
     } catch (error) {
       this._logger.error(`Could not save who approved draft=${post.draftId} by link=${link.id}: ${(error as Error)?.message}`);
@@ -450,13 +472,12 @@ export class ApprovalLinkService {
       kind: post.answer,
       by: post.answeredBy,
       note: post.note,
-      at: post.answeredAt,
-      // the owner has changed the words since they were asked to (a new
-      // brand colour gives the post a new version too, but isn't an answer)
+      // the owner has changed the words or the photo since they were asked to
+      // (a new brand colour gives the post a new version too, but isn't an answer)
       changedSince:
         post.answer === OursApprovalAnswer.CHANGE &&
         caption.status === OursCaptionStatus.PENDING_APPROVAL &&
-        textVersion(post.version ?? '') !== textVersion(caption.version),
+        (textVersion(post.version ?? '') !== textVersion(caption.version) || post.photo !== keptPhoto(photoOf(caption))),
     };
   }
 }

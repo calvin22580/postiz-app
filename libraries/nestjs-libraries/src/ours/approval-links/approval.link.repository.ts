@@ -4,20 +4,18 @@
 import { Injectable } from '@nestjs/common';
 import { OursApprovalAnswer, Prisma, Role } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { MAX_WRONG_CODES } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
+import { MAX_LINKS, MAX_WRONG_CODES } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.config';
 import { enabledMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership';
 
 // Never the hashes: these rows are shown to the owner.
 const SHOWN = {
   id: true,
   userId: true,
-  weekId: true,
   name: true,
   wrongCodes: true,
   expiresAt: true,
   stoppedAt: true,
   openedAt: true,
-  createdAt: true,
 } satisfies Prisma.OursApprovalLinkSelect;
 
 const working = () => ({
@@ -36,6 +34,9 @@ export type SharedAs = {
   sharedPhoto: string | null;
 };
 
+// Who answered, and the version and photo they saw.
+type AnsweredAs = { answeredBy: string; version: string; photo: string | null };
+
 @Injectable()
 export class ApprovalLinkRepository {
   constructor(
@@ -45,13 +46,9 @@ export class ApprovalLinkRepository {
     private _transaction: PrismaTransaction
   ) {}
 
-  // This week's only: an older week's links show nothing any more.
-  countWorking(orgId: string, weekId: string) {
-    return this._links.model.oursApprovalLink.count({ where: { organizationId: orgId, weekId, ...working() } });
-  }
-
-  // False when the business was closed meanwhile. Holds its row until the
-  // write is in, so it can't be deleted, and so erased, in between.
+  // 'closed' when the business was closed meanwhile. Holds its row until the
+  // write is in, so it can't be deleted, and so erased, in between, and two
+  // links made at once can't both be the last one allowed.
   create(
     orgId: string,
     link: Omit<Prisma.OursApprovalLinkCreateManyInput, 'organizationId'> & { id: string },
@@ -59,12 +56,15 @@ export class ApprovalLinkRepository {
   ) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.organization.updateMany({ where: { id: orgId, deletedAt: null }, data: { deletedAt: null } });
-      if (!count) return false;
+      if (!count) return 'closed' as const;
+      // this week's only: an older week's links show nothing any more
+      const on = await tx.oursApprovalLink.count({ where: { organizationId: orgId, weekId: link.weekId, ...working() } });
+      if (on >= MAX_LINKS) return 'full' as const;
       await tx.oursApprovalLink.create({ data: { ...link, organizationId: orgId }, select: { id: true } });
       await tx.oursApprovalLinkPost.createMany({
         data: posts.map((post) => ({ ...post, organizationId: orgId, linkId: link.id })),
       });
-      return true;
+      return 'made' as const;
     });
   }
 
@@ -134,15 +134,20 @@ export class ApprovalLinkRepository {
     return member && { ...member.organization, users: [{ role: member.role }] };
   }
 
-  async answer(
-    orgId: string,
-    linkId: string,
-    draftId: string,
-    data: { answer: OursApprovalAnswer; answeredBy: string; version: string; note: string | null }
-  ) {
+  // What was asked for before the yes stays with it, for the owner.
+  async approved(orgId: string, linkId: string, draftId: string, data: AnsweredAs) {
     await this._posts.model.oursApprovalLinkPost.updateMany({
       where: { organizationId: orgId, linkId, draftId },
-      data: { ...data, answeredAt: new Date() },
+      data: { ...data, answer: OursApprovalAnswer.APPROVED, answeredAt: new Date() },
     });
+  }
+
+  // False when someone has answered since the answer this was added to.
+  async askForChange(orgId: string, linkId: string, draftId: string, since: Date | null, data: AnsweredAs & { note: string }) {
+    const { count } = await this._posts.model.oursApprovalLinkPost.updateMany({
+      where: { organizationId: orgId, linkId, draftId, answeredAt: since },
+      data: { ...data, answer: OursApprovalAnswer.CHANGE, answeredAt: new Date() },
+    });
+    return count > 0;
   }
 }

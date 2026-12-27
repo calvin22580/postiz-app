@@ -3,15 +3,16 @@
 import 'reflect-metadata';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException, RequestMethod } from '@nestjs/common';
-import { METHOD_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ApproveByLinkController } from '@gitroom/backend/ours/approval.link.controller';
 import { CaptionsController } from '@gitroom/backend/ours/captions.controller';
 import { ApprovalLinkMiddleware } from '@gitroom/backend/ours/approval.link.middleware';
+import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { CHECK_POLICIES_KEY } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { MAX_LINKS, MAX_WRONG_CODES } from './approval.link.config';
-import { ApproveSharedDto, AskForChangeDto } from './dtos/approval.link.dto';
+import { ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, ShareAgainDto } from './dtos/approval.link.dto';
 import { ApprovalLinkService } from './approval.link.service';
 
 const ORG = 'org-1';
@@ -41,15 +42,15 @@ const CHANNEL = { id: 'ch-1', name: 'Harbour Lane', suffix: null, identifier: 'f
 const setup = () => {
   const links: any[] = [];
   const posts: any[] = [];
-  const week: any = { id: 'week-1', timezone: 'Europe/London', minLeadMs: 300_000, captions: [caption('a'), caption('b'), caption('c')] };
+  const week: any = { id: 'week-1', demo: false, timezone: 'Europe/London', minLeadMs: 300_000, captions: [caption('a'), caption('b'), caption('c')] };
   const member: { role: string | null } = { role: 'SUPERADMIN' };
   const works = (l: any) => !l.stoppedAt && l.expiresAt > new Date() && l.wrongCodes < MAX_WRONG_CODES;
   const repository = {
-    countWorking: async (org: string, weekId: string) => links.filter((l) => l.organizationId === org && l.weekId === weekId && works(l)).length,
     create: async (org: string, link: any, items: any[]) => {
+      if (links.filter((l) => l.organizationId === org && l.weekId === link.weekId && works(l)).length >= MAX_LINKS) return 'full';
       links.push({ wrongCodes: 0, stoppedAt: null, openedAt: null, createdAt: new Date(), ...link, organizationId: org });
-      posts.push(...items.map((p) => ({ answer: null, answeredBy: null, note: null, version: null, answeredAt: null, ...p, organizationId: org, linkId: link.id })));
-      return true;
+      posts.push(...items.map((p) => ({ answer: null, answeredBy: null, note: null, version: null, photo: null, answeredAt: null, ...p, organizationId: org, linkId: link.id })));
+      return 'made';
     },
     ofWeek: async (org: string, weekId: string) => links.filter((l) => l.organizationId === org && l.weekId === weekId),
     postsOf: async (org: string, ids: string[]) => posts.filter((p) => p.organizationId === org && ids.includes(p.linkId)),
@@ -64,8 +65,14 @@ const setup = () => {
     wrongCode: async (_: string, id: string) => { links.find((l) => l.id === id).wrongCodes++; },
     opened: async (_: string, id: string) => { links.find((l) => l.id === id).openedAt = new Date(); },
     maker: async (org: string) => member.role && { id: org, name: 'Harbour Lane Bakery', createdAt: new Date(), users: [{ role: member.role }] },
-    answer: async (org: string, linkId: string, draftId: string, data: any) => {
-      Object.assign(posts.find((p) => p.organizationId === org && p.linkId === linkId && p.draftId === draftId), data, { answeredAt: new Date() });
+    approved: async (org: string, linkId: string, draftId: string, data: any) => {
+      Object.assign(posts.find((p) => p.organizationId === org && p.linkId === linkId && p.draftId === draftId), data, { answer: 'APPROVED', answeredAt: new Date() });
+    },
+    askForChange: async (org: string, linkId: string, draftId: string, since: Date | null, data: any) => {
+      const post = posts.find((p) => p.organizationId === org && p.linkId === linkId && p.draftId === draftId);
+      if (post.answeredAt !== since) return false;
+      Object.assign(post, data, { answer: 'CHANGE', answeredAt: new Date() });
+      return true;
     },
   };
   const captions = {
@@ -168,6 +175,11 @@ describe('making a link', () => {
     const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
     const { link } = await t.service.enter(made.url.split('#')[1], made.code);
     expect((await t.service.view(link, 'x')).posts[0].channel).toBe('Harbour Lane, Spring menu');
+    // never one whose name the person wouldn't be shown
+    for (const missing of [{ choiceName: ' ' }, { choiceName: undefined }, { choice: '' }]) {
+      const body = { organizationId: ORG, name: 'Sam', posts: [{ ...posts[0], ...missing }] } as any;
+      expect(await status(t.service.create(ORG, true, 'user-1', body))).toBe(400);
+    }
     const version = t.week.captions[0].version;
     await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version });
     expect(t.captions.approve.mock.calls[0].slice(0, 4)).toEqual([ORG, 'a', 'ch-1', '42']);
@@ -237,6 +249,8 @@ describe('getting in', () => {
     const policies = Reflect.getMetadata(CHECK_POLICIES_KEY, ApproveByLinkController.prototype.approve);
     expect(policies).toBeTruthy();
     expect(policies).toEqual(Reflect.getMetadata(CHECK_POLICIES_KEY, CaptionsController.prototype.approve));
+    // and only so many requests an hour from one network
+    expect(Reflect.getMetadata(GUARDS_METADATA, ApproveByLinkController)).toEqual([ThrottlerRealIpGuard]);
   });
 });
 
@@ -259,6 +273,22 @@ describe('looking', () => {
     expect(await status(t.service.picture(link, 'c'))).toBe(404);
     expect(t.captions.approve).not.toHaveBeenCalled();
     expect(t.posts.every((p) => p.answer === null)).toBe(true);
+  });
+
+  it('says that AI wrote the posts, but not for template ones', async () => {
+    const { link } = await make('a');
+    expect((await t.service.view(link, 'x')).writtenByAi).toBe(true);
+    t.week.demo = true;
+    expect((await t.service.view(link, 'x')).writtenByAi).toBe(false);
+  });
+
+  it('shows an approved post’s own picture, never one drawn again since', async () => {
+    const { link } = await make('a', 'b');
+    Object.assign(t.week.captions[0], { status: 'APPROVED', graphic: { path: 'https://example.test/a.png', layout: 'card', photo: null } });
+    Object.assign(t.week.captions[1], { status: 'APPROVED' });
+    expect((await t.service.view(link, 'x')).posts.map((p) => p.picture)).toEqual(['https://example.test/a.png', false]);
+    expect(await status(t.service.picture(link, 'a'))).toBe(409);
+    expect(t.captions.getGraphic).not.toHaveBeenCalled();
   });
 
   it('shows nothing once a newer week has replaced the posts', async () => {
@@ -402,6 +432,18 @@ describe('approving', () => {
     expect(await status(t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN, photoVersion: first }))).toBe(200);
   });
 
+  it('approves once, however often they say yes', async () => {
+    const { link } = await make('a', 'b');
+    const yes = (id: string) => t.service.approve(link, 'x', { id, name: 'Sam', version: SEEN });
+    await yes('a');
+    expect((await yes('a')).posts[0]).toMatchObject({ state: 'approved', answer: { kind: 'APPROVED', by: 'Sam' } });
+    // nor one the owner has approved: it isn't put down to them
+    t.week.captions[1].status = 'APPROVED';
+    expect((await yes('b')).posts[1]).toMatchObject({ state: 'approved', answer: null });
+    expect(t.captions.approve).toHaveBeenCalledTimes(1);
+    expect(t.told).toHaveBeenCalledTimes(1);
+  });
+
   it('never approves a post that isn’t on the link', async () => {
     const { link } = await make('a');
     expect(await status(t.service.approve(link, 'x', { id: 'c', name: 'Sam', version: t.week.captions[2].version }))).toBe(404);
@@ -463,7 +505,7 @@ describe('approving', () => {
 
   it('stays approved when saying who fails', async () => {
     const { link } = await make('a');
-    t.repository.answer = async () => { throw new Error('database away'); };
+    t.repository.approved = async () => { throw new Error('database away'); };
     t.told.mockRejectedValueOnce(new Error('away'));
     const view = await t.service.approve(link, 'x', { id: 'a', name: 'Sam', version: SEEN });
     expect(view.posts[0].state).toBe('approved');
@@ -487,6 +529,47 @@ describe('asking for a change', () => {
     expect((await answer())!.changedSince).toBe(true);
     expect(await status(t.service.askForChange(link, 'x', { id: 'a', name: 'Sam', version, note: 'Again' }))).toBe(409);
   });
+
+  it('keeps every note still to do, once each, and after a yes too', async () => {
+    const { link } = await make('a');
+    const ask = (note: string, name = 'Sam') => status(t.service.askForChange(link, 'x', { id: 'a', name, version: SEEN, note }));
+    const answer = async () => (await t.service.overview(ORG, true, 'user-1')).links[0].posts[0].answer;
+    expect([await ask('10am, not 9am'), await ask('10am, not 9am'), await ask('Name the car park', 'Alex')]).toEqual([200, 200, 200]);
+    expect(await answer()).toMatchObject({ by: 'Sam', note: '10am, not 9am\n\nAlex: Name the car park' });
+    // a second press isn't news
+    expect(t.told).toHaveBeenCalledTimes(2);
+    for (let i = 0; i < 3; i++) await ask(`${i}`.repeat(500));
+    expect(await ask('x'.repeat(500))).toBe(400);
+    await t.service.approve(link, 'x', { id: 'a', name: 'Alex', version: SEEN });
+    expect(await answer()).toMatchObject({ kind: 'APPROVED', by: 'Alex', note: expect.stringContaining('Name the car park') });
+  });
+
+  it('starts again once the post has changed, and never writes over an answer it hasn’t seen', async () => {
+    const { link } = await make('a');
+    const body = { id: 'a', name: 'Sam', version: SEEN, note: 'Shorter' };
+    await t.service.askForChange(link, 'x', body);
+    const version = '2026-12-24T10:00:00.000Z~1~2';
+    t.week.captions[0].version = version;
+    t.posts[0].sharedVersion = version;
+    await t.service.askForChange(link, 'x', { ...body, version, note: 'Longer' });
+    expect(t.posts[0].note).toBe('Longer');
+    const { postsOf } = t.repository;
+    t.repository.postsOf = async (org, ids) => (await postsOf(org, ids)).map((p) => ({ ...p, answeredAt: null }));
+    expect(await status(t.service.askForChange(link, 'x', { ...body, version, note: 'Late' }))).toBe(409);
+    expect(t.posts[0].note).toBe('Longer');
+  });
+
+  it('is about the photo they saw', async () => {
+    t.week.captions[0].graphic.photo = { version: 1798156800123 };
+    const posts = [{ ...seen(t.week, 'a')[0], photoVersion: 1798156800123 }];
+    const made = await t.service.create(ORG, true, 'user-1', { organizationId: ORG, name: 'Sam', posts } as any);
+    const { link } = await t.service.enter(made.url.split('#')[1], made.code);
+    const body = { id: 'a', name: 'Sam', version: SEEN, note: 'A brighter photo' };
+    expect(await status(t.service.askForChange(link, 'x', body))).toBe(409);
+    expect(await status(t.service.askForChange(link, 'x', { ...body, photoVersion: 1798156800123 }))).toBe(200);
+    t.week.captions[0].graphic.photo = { version: 1798156800456 };
+    expect((await t.service.overview(ORG, true, 'user-1')).links[0].posts[0].answer!.changedSince).toBe(true);
+  });
 });
 
 describe('what may be typed', () => {
@@ -506,5 +589,17 @@ describe('what may be typed', () => {
     expect(errors(ApproveSharedDto, { id: 'a', name: 'Sam' })).toBe(1);
     expect(errors(AskForChangeDto, { ...post, name: 'Sam', note: '  ' })).toBe(1);
     expect(errors(AskForChangeDto, { ...post, name: 'Sam', note: 'Shorter please' })).toBe(0);
+    expect(errors(AskForChangeDto, { ...post, name: 'Sam', note: 'Shorter please', photoVersion: '3' })).toBe(1);
+  });
+
+  it('needs posts to share, a channel for each and someone to share them with', () => {
+    const shared = { ...post, integrationId: 'ch-1' };
+    const body = { organizationId: ORG, name: 'Sam', posts: [shared] };
+    expect(errors(CreateApprovalLinkDto, body)).toBe(0);
+    for (const wrong of [{ name: ' ' }, { posts: [] }, { posts: [post] }, { posts: ['a'] }, { posts: undefined }, { organizationId: undefined }]) {
+      expect(errors(CreateApprovalLinkDto, { ...body, ...wrong })).toBe(1);
+    }
+    expect(errors(ShareAgainDto, { organizationId: ORG, posts: [post] })).toBe(0);
+    expect(errors(ShareAgainDto, { organizationId: ORG, posts: [] })).toBe(1);
   });
 });

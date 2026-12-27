@@ -819,7 +819,7 @@ and what to do before switching it on: `ours/docs/approval-links.md`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OURS_APPROVAL_LINKS` | off | `true` turns approval links on (panel, link page and API). |
+| `OURS_APPROVAL_LINKS` | off | `true` turns approval links on (panel, link page and API). Set it for both the backend and the frontend server. |
 
 ## Blog posts (B1, off by default)
 

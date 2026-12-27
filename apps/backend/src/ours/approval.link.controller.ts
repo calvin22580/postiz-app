@@ -1,12 +1,14 @@
 // OURS (2026-12-24): approving a week's posts by a link (ours/docs/approval-links.md).
-import { Body, Controller, createParamDecorator, ExecutionContext, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, createParamDecorator, ExecutionContext, Get, HttpCode, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Organization, OursApprovalLink, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { ApprovalLinkService } from '@gitroom/nestjs-libraries/ours/approval-links/approval.link.service';
 import {
   ApprovalLinkDto, ApproveSharedDto, AskForChangeDto, CreateApprovalLinkDto, ShareAgainDto, SharedPictureDto,
@@ -54,8 +56,11 @@ const GetApprovalLink = createParamDecorator(
 );
 
 // No sign-in: ApprovalLinkMiddleware checks the link and its code first. Only
-// POST, so nothing here can be reached by opening an address.
+// POST, so nothing here can be reached by opening an address. Each address
+// takes 300 requests an hour from one network: a full week opened a few times.
 @ApiTags('Approval links')
+@UseGuards(ThrottlerRealIpGuard)
+@Throttle({ default: { limit: 300, ttl: 3600000 } })
 @Controller('/ours/approve-by-link')
 export class ApproveByLinkController {
   constructor(private _approvalLinkService: ApprovalLinkService) {}

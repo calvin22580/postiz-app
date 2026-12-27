@@ -2,7 +2,7 @@
 // someone with no account opens it on their phone, asks for one change and
 // approves one post. Needs the usual stack (see captions.spec.ts) started
 // with OURS_APPROVAL_LINKS=true, and E2E_APPROVAL_LINKS=on.
-import { expect, test } from '@playwright/test';
+import { type BrowserContext, expect, test } from '@playwright/test';
 import { BACKEND, setUkDates, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
 
@@ -10,6 +10,7 @@ test.skip(process.env.E2E_APPROVAL_LINKS !== 'on', 'needs OURS_APPROVAL_LINKS=tr
 
 test('someone without an account approves a post by a link, and only by saying yes', async ({ page, browser }) => {
   const site = await startTestSite();
+  let phone: BrowserContext | undefined;
   try {
     await signUp(page);
     await setUkDates(page, { enabled: false });
@@ -49,7 +50,7 @@ test('someone without an account approves a post by a link, and only by saying y
     await expect(share.getByTestId('approval-link')).toContainText('Not opened yet');
 
     // a phone with no account. Opening the link asks our API for nothing.
-    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-GB', timezoneId: 'America/New_York' });
+    phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-GB', timezoneId: 'America/New_York' });
     const visitor = await phone.newPage();
     const asked: string[] = [];
     visitor.on('request', (r) => { if (r.url().includes('/ours/')) asked.push(`${r.method()} ${r.url()}`); });
@@ -176,15 +177,26 @@ test('someone without an account approves a post by a link, and only by saying y
     await expect(posts.nth(3).getByRole('alert')).toContainText('Your request wasn’t sent');
     await expect(posts.nth(3).getByTestId('shared-approved')).toBeVisible();
 
+    // the owner rejects one while they're reading it: it goes, and they're told
+    const { id: third } = (await captions())[2];
+    const no = await page.request.post(`${BACKEND}/ours/captions/${third}/reject`, {
+      headers: { auth, 'content-type': 'application/json' }, data: {},
+    });
+    expect(no.ok(), await no.text()).toBeTruthy();
+    await posts.nth(2).getByTestId('shared-approve').click();
+    await posts.nth(2).getByTestId('shared-yes').click();
+    await expect(posts).toHaveCount(10);
+    await expect(visitor.getByTestId('shared-gone')).toContainText('isn’t on this link any more');
+
     // switched off, the open page can do nothing more
     await link.getByTestId('approval-link-stop').click();
     await expect(link).toHaveAttribute('data-state', 'stopped');
-    await posts.nth(2).getByTestId('shared-approve').click();
-    await posts.nth(2).getByTestId('shared-yes').click();
-    await expect(posts.nth(2).getByRole('alert')).toContainText('doesn’t work any more');
+    await posts.nth(3).getByTestId('shared-approve').click();
+    await posts.nth(3).getByTestId('shared-yes').click();
+    await expect(posts.nth(3).getByRole('alert')).toContainText('doesn’t work any more');
     expect(await approved()).toBe(2);
-    await phone.close();
   } finally {
+    await phone?.close();
     await site.close();
   }
 });

@@ -67,8 +67,11 @@ const PostCard: FC<{
   entry: Entry;
   post: SharedPost;
   name: string;
-  onAnswered: (next?: SharedPosts) => Promise<unknown>;
-}> = ({ entry, post, name, onAnswered }) => {
+  writtenByAi: boolean;
+  onAnswered: (next?: SharedPosts) => Promise<SharedPosts | undefined>;
+  // the post has left the link, and this card with it
+  onGone: (problem: string) => void;
+}> = ({ entry, post, name, writtenByAi, onAnswered, onGone }) => {
   const send = useApproveByLink(entry);
   const [mode, setMode] = useState<'view' | 'confirm' | 'change'>('view');
   const [note, setNote] = useState('');
@@ -93,6 +96,12 @@ const PostCard: FC<{
   useEffect(() => {
     setMode((current) => (current === 'confirm' ? 'view' : current));
   }, [post.version, post.photoVersion]);
+
+  // the posts as they are now, and the message with them
+  const reload = async (text: string) => {
+    const now = await onAnswered().catch((): undefined => undefined);
+    if (now && !now.posts.some((shared) => shared.id === post.id)) onGone(text);
+  };
 
   const answer = async (path: 'approve' | 'change', body: object) => {
     if (busy) return;
@@ -119,12 +128,12 @@ const PostCard: FC<{
       setProblem({ text, to: path });
       // keep a typed note through a change
       setMode((current) => (current === 'confirm' ? 'view' : current));
-      await onAnswered();
+      await reload(text);
     } catch {
       // the answer may have arrived: show the posts as they are now
       setProblem({ text: UNSURE, to: path });
       setMode((current) => (current === 'confirm' ? 'view' : current));
-      await onAnswered().catch((): void => undefined);
+      await reload(UNSURE);
     } finally {
       setBusy(false);
     }
@@ -141,16 +150,20 @@ const PostCard: FC<{
     <article
       ref={card}
       tabIndex={-1}
+      aria-labelledby={`post-${post.id}`}
       className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[18px]"
       data-testid="shared-post"
       data-state={post.state}
     >
       <div className="flex flex-wrap items-start justify-between gap-[8px]">
-        <div className="flex flex-col gap-[2px]">
+        <div id={`post-${post.id}`} className="flex flex-col gap-[2px]">
           <h2 className="text-[16px] font-[600]">{post.platform}</h2>
           <span className="text-[14px] text-textItemBlur [overflow-wrap:anywhere]">
             {post.when}{post.channel && `, on ${post.channel}`}
           </span>
+          {writtenByAi && post.text !== null && (
+            <span className="text-[13px] text-textItemBlur" data-testid="shared-written-by-ai">Written by AI</span>
+          )}
         </div>
         <span className={clsx('k-sticker', post.state === 'approved' ? 'k-sticker-ok' : post.state === 'closed' ? 'k-sticker-off' : 'k-sticker-wait')}>
           {post.state === 'approved' ? 'Approved' : post.state === 'closed' ? 'Not going out' : post.state === 'changed' ? 'Being changed' : 'Waiting for you'}
@@ -270,12 +283,14 @@ export const ApproveByLinkPage: FC = () => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [entry, setEntry] = useState<Entry | null>(null);
+  const [gone, setGone] = useState<string | null>(null);
   const { data, error, isLoading, mutate } = useSharedPosts(entry);
 
   useEffect(() => {
     const read = () => {
       setToken(window.location.hash.slice(1));
       setEntry(null);
+      setGone(null);
     };
     read();
     // another link opened in the same tab changes only the part after the "#"
@@ -347,9 +362,11 @@ export const ApproveByLinkPage: FC = () => {
           <p className="text-[13px] text-textItemBlur">Times are in the {data.timezone.replace(/_/g, ' ')} time zone.</p>
         )}
       </div>
+      {gone && <p role="alert" className="text-[14px]" data-testid="shared-gone">{gone}</p>}
       {data.posts.map((post) => (
-        <PostCard key={post.id} entry={entry} post={post} name={name.trim()}
-          onAnswered={(next) => (next ? mutate(next, { revalidate: false }) : mutate())} />
+        <PostCard key={post.id} entry={entry} post={post} name={name.trim()} writtenByAi={data.writtenByAi}
+          // asked again after an answer: two sent together can come back in either order
+          onAnswered={(next) => (next ? mutate(next) : mutate())} onGone={setGone} />
       ))}
     </Shell>
   );

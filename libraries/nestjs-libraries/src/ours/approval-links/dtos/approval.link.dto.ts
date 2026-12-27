@@ -100,14 +100,14 @@ export class AnswerDto extends SharedPictureDto {
   @MinLength(1, { message: RELOAD_TO_CHECK })
   @MaxLength(64, { message: RELOAD_TO_CHECK })
   version: string;
-}
 
-export class ApproveSharedDto extends AnswerDto {
   // photo touch-ups: the version of the post's photo they saw
   @IsOptional()
   @IsInt({ message: RELOAD_TO_CHECK })
   photoVersion?: number;
 }
+
+export class ApproveSharedDto extends AnswerDto {}
 
 export class AskForChangeDto extends AnswerDto {
   @Transform(trimmed)

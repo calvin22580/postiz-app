@@ -2,7 +2,7 @@
 // OURS (2026-12-24): data for approving posts by a link: the owner's links,
 // and what the person with one sees (ours/docs/approval-links.md).
 import { useCallback } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { toDataUrl } from '@gitroom/frontend/ours/graphics/graphics.hooks';
@@ -12,7 +12,6 @@ export interface ApprovalAnswer {
   kind: 'APPROVED' | 'CHANGE';
   by: string | null;
   note: string | null;
-  at: string | null;
   // the owner has changed the post since they were asked to
   changedSince: boolean;
 }
@@ -35,7 +34,6 @@ export interface LinkPost {
 export interface ApprovalLink {
   id: string;
   name: string;
-  createdAt: string;
   expiresAt: string;
   openedAt: string | null;
   // stopped: switched off. locked: too many wrong codes. ended: out of time.
@@ -97,6 +95,7 @@ export interface SharedPost {
 export interface SharedPosts {
   businessName: string;
   timezone: string | null;
+  writtenByAi: boolean;
   posts: SharedPost[];
 }
 
@@ -121,31 +120,44 @@ export const useApproveByLink = (entry: Entry | null) => {
   );
 };
 
+const sharedPostsKey = ({ token, code }: Entry) => ['ours-shared-posts', token, code];
+
 export const useSharedPosts = (entry: Entry | null) => {
   const send = useApproveByLink(entry);
   return useSWR<SharedPosts, Error>(
-    entry ? ['ours-shared-posts', entry.token, entry.code] : null,
+    entry ? sharedPostsKey(entry) : null,
     async () => {
       const res = await send('open').catch((): null => null);
       if (!res) throw new Error(UNREACHABLE);
       if (!res.ok) throw new Error((res.status < 500 && (await readError(res))) || TRY_AGAIN);
-      return res.json();
+      return res.json().catch(() => {
+        throw new Error(TRY_AGAIN);
+      });
     },
     // never tries a wrong code again by itself: each try is counted
     { shouldRetryOnError: false, revalidateOnFocus: false, revalidateOnReconnect: false, revalidateIfStale: false }
   );
 };
 
+// The picture isn't there to load: its post changed, or left the link
+class PostChangedError extends Error {}
+
 // The picture of a post that is still waiting, in the version shown
 export const useSharedPicture = (entry: Entry, post: SharedPost) => {
   const send = useApproveByLink(entry);
+  const { mutate } = useSWRConfig();
   return useSWR<string>(
     post.picture === true ? ['ours-shared-picture', entry.token, post.id, post.version, post.photoVersion] : null,
     async () => {
       const res = await send('picture', { id: post.id });
+      if (res.status === 409 || res.status === 404) {
+        // show the posts as they are now
+        void mutate(sharedPostsKey(entry));
+        throw new PostChangedError();
+      }
       if (!res.ok) throw new Error('load failed');
       return toDataUrl(await res.blob());
     },
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, shouldRetryOnError: (error) => !(error instanceof PostChangedError) }
   );
 };
