@@ -77,7 +77,7 @@ Upstream's `POST /auth/forgot` emails a reset link to any local account, activat
 4. Lets upstream's handler do the work unchanged: the same lookup, reset link, 20-minute token, activation link and email.
 5. Answers `{"forgot": true}` or `{"success": true}` whatever happened: unknown address, another sign-in method, already activated, sent, or failed.
 
-With sign-up off, steps 2, 4 and 5 still apply, and step 3 counts the request without the email-setup check: 503 when the mail server cannot be reached or without Redis, 429 when full. Requests are taken from anywhere and with any fields, as upstream takes them.
+With sign-up off, steps 2, 4 and 5 still apply, and step 3 counts the request without the email-setup check: 503 when the mail server cannot be reached (as in step 3) or without Redis, 429 when full. Requests are taken from anywhere and with any fields, as upstream takes them.
 
 Trial accounts are never inactive, so they never need the resend. The owner invitation's verification and resends are unchanged. Other clients (anything but the app's own forms, such as a mobile app) cannot use these two routes while sign-up is on.
 
@@ -100,7 +100,7 @@ All three must be exactly `"true"`, read at start-up (route registration) and on
 
 The private owner invitation (`OURS_OWNER_INVITE`, `ours/docs/owner-invite.md`) is separate. Keep it off while trial sign-up is open.
 
-Before switching on, the same prerequisites as the invitation apply: a working email provider with all its settings, sender name and address, the canonical HTTPS `FRONTEND_URL`, `JWT_SECRET`, a ready `REDIS_URL` with Lua, at least one existing workspace, and `POSTIZ_GENERIC_OAUTH`, `POSTIZ_OAUTH_CLIENT_ID` and `NOT_SECURED` unset. Missing any of these gives 503. So does a mail server that cannot be reached or signed in to, checked at most every 15 to 30 seconds (`ours/README.md`, "When email is down"). Check that request and response bodies are not logged or recorded.
+Before switching on, the same prerequisites as the invitation apply: a working email provider with all its settings, sender name and address, the canonical HTTPS `FRONTEND_URL`, `JWT_SECRET`, a ready `REDIS_URL` with Lua, at least one existing workspace, and `POSTIZ_GENERIC_OAUTH`, `POSTIZ_OAUTH_CLIENT_ID` and `NOT_SECURED` unset. Missing any of these gives 503. So does a mail server that can no longer be reached or signed in to, checked at most every 15 to 30 seconds. One that never could since the app started refuses nobody, so look in the backend's log for "The email provider check worked for the first time" (`ours/README.md`, "When email is down"). Check that request and response bodies are not logged or recorded.
 
 Set non-secret switches only through `ours/deploy/cloudflare/wrangler.jsonc` and the approved deploy workflow, never in the dashboard. Switching on needs Calvin's explicit go, and the separate frontend form.
 

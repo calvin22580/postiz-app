@@ -307,7 +307,7 @@ server whether it is there, at most every 15 to 30 seconds however many ask:
   "sent". It is the same for every address, and nothing is counted.
   Nobody is refused until the check has worked once since the app started, so
   a check that never works can't close sign-up. The log then says "The email
-  provider answered our check for the first time since the app started".
+  provider check worked for the first time since the app started".
 - With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
   sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
   unless it may have arrived.
@@ -322,8 +322,8 @@ A mail server that lets us sign in but refuses every email (such as over a
 daily limit) counts as there, so those screens still say "sent".
 
 Nobody is emailed about an email outage, of course: look for "The email
-provider can't be reached" in the backend's log, or "hasn't answered our
-check since the app started" when it has never worked.
+provider can't be reached" in the backend's log, or "check has not worked
+since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
 

@@ -31,11 +31,11 @@ export async function mailReady({ verify }: Pick<EmailInterface, 'verify'>) {
     const timer = setTimeout(() => resolve(false), CHECK_MS);
     verify().then(() => resolve(true), () => resolve(false)).finally(() => clearTimeout(timer));
   }).then((up) => {
-    if (up && !proven) console.log('The email provider answered our check for the first time since the app started.');
+    if (up && !proven) console.log('The email provider check worked for the first time since the app started.');
     if (!up) {
       console.error(proven
         ? 'The email provider can’t be reached, so sign-up codes and reset links are refused for now.'
-        : 'The email provider hasn’t answered our check since the app started, so nobody is refused because of it.');
+        : 'The email provider check has not worked since the app started, so nobody is refused because of it.');
     }
     proven ||= up;
     known = { up, until: Date.now() + (up ? UP_MS : DOWN_MS) };

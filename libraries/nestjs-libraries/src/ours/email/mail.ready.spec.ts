@@ -91,7 +91,7 @@ it('refuses once the check has worked and then fails, and says in the log when i
   mail.verify.mockRejectedValueOnce(new Error('refused for me@example.test'));
   expect(await later()).toBe(false);
   expect(await later()).toBe(true);
-  expect(vi.mocked(console.log).mock.calls).toEqual([['The email provider answered our check for the first time since the app started.']]);
+  expect(vi.mocked(console.log).mock.calls).toEqual([['The email provider check worked for the first time since the app started.']]);
   expect(vi.mocked(console.error).mock.calls).toEqual([[expect.stringContaining('are refused for now')]]);
 });
 
