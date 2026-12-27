@@ -112,6 +112,14 @@ to `OURS_BILLING_REVIEW_EMAIL`, with the amount. Refund it in Stripe within 14 d
 spent of them are kept with its other payment records, with its `ours_credit_account` row, which says when to look again
 for a payment made just before it closed. Everything else about its credits is erased.
 
+## Seen on Autumn's test side (27/12/2026)
+
+- A £10 top-up charged to a saved payment method is paid at once, with no page, and leaves the plan alone.
+- With no saved payment method, Stripe's page opens to pay on.
+- A £5 refund of that £10 showed as the invoice's `refunded_amount` within seconds, still with status `paid`, which is
+  what `record` in `credit.top.ups.ts` reads.
+- Not tried yet: a saved card that declines.
+
 ## Switching on
 
 Each step needs Calvin's yes at the time.
