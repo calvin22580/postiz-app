@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
 import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost, timesFor, videosFor } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces, withOutside } from './month.check';
-import { MonthMakerError, MonthMakerInput, MonthMakerOutput, MonthNewsInput } from './makers/month.maker';
+import { MonthMakerError, MonthMakerInput, MonthMakerOutput, MonthNewsInput, NOT_WRITTEN } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, newsSchema, planSchema } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
@@ -1150,7 +1150,8 @@ describe('our own steps', () => {
   it('never starts a call its budget can’t pay for', async () => {
     const { stream, client } = answers([plan, written('Green streaks mean it is full.')]);
     const make = (budgetUsd: number) => new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', budgetUsd).make(input);
-    await expect(make(0.1)).rejects.toThrow(/budget/);
+    // the reason is for us, not for the owner
+    await expect(make(0.1)).rejects.toMatchObject({ message: expect.stringMatching(/budget/), ownerMessage: NOT_WRITTEN });
     expect(stream).not.toHaveBeenCalled();
     await make(1);
     // $1 buys 50,000 tokens of writing, less a share kept back

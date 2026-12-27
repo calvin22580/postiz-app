@@ -1028,7 +1028,8 @@ describe('a closure told under “What we’ve learned”', () => {
   const start = async (months: Record<string, unknown>[], closures = [closure]) => {
     const s = makeService(months);
     s.learned.closuresSince.mockResolvedValue(closures);
-    vi.spyOn(s.service, 'runNews').mockResolvedValue(undefined);
+    // never done: once it is, the closures are looked at again, and nothing here has saved that this one was told
+    vi.spyOn(s.service, 'runNews').mockReturnValue(new Promise(() => undefined));
     await s.service.checkClosures('org-1');
     return s;
   };

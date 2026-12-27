@@ -17,6 +17,7 @@ import {
   MonthMakerInput,
   MonthMakerOutput,
   monthModel,
+  NOT_WRITTEN,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import {
   businessBlock,
@@ -44,8 +45,6 @@ const STOP_MS = 2 * 60_000;
 // finishes, and then the Checker reads the month
 const KEPT_BACK_USD = 1;
 const TITLE = 'Hands-off month';
-// for the owner; the reason is for us
-const NOT_WRITTEN = 'This month couldn’t be written. Please try again.';
 
 export const PRODUCER_PROMPT = `You are the head of marketing for a small UK business, and you hand in a finished month of social media posts. The owner approves the whole month with one press, so it has to be ready to go out as it is. You work alone: nobody answers questions while you work.
 

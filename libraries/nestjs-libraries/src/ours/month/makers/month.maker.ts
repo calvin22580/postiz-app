@@ -85,6 +85,9 @@ export interface MonthNewsWriter {
   addNews(input: MonthNewsInput): Promise<MonthNewsOutput>;
 }
 
+// For the owner, when what went wrong is for us.
+export const NOT_WRITTEN = 'This month couldn’t be written. Please try again.';
+
 // A call that was billed but failed still carries its usage, so it is logged.
 // ownerMessage is what the owner may see, when the message itself is for us.
 export class MonthMakerError extends Error {
