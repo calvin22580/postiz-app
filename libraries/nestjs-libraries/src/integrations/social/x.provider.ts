@@ -1621,6 +1621,11 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     ];
   };
 
+  // OURS (2026-12-27): said on "How your posts did" while these paid reads are off
+  noPostNumbers() {
+    return process.env.DISABLE_X_ANALYTICS ? 'X charges us each time we read a post’s numbers, so we leave them out for now.' : undefined;
+  }
+
   analyticsDays() {
     return process.env.DISABLE_X_ANALYTICS ? [] : [7, 30, 90];
   }

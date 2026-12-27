@@ -688,4 +688,9 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     // The API focuses on location-level metrics rather than post-level metrics
     return [];
   }
+
+  // OURS (2026-12-27): said on "How your posts did"
+  noPostNumbers() {
+    return 'Google doesn’t give us numbers for each post.';
+  }
 }

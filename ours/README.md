@@ -1569,6 +1569,51 @@ Screen: `/results` ("What worked" in the menu). Code:
 
 API: `GET /ours/performance`.
 
+## How your posts did (off by default)
+
+Screen: `/post-results` ("Results" in the menu), on every plan. Every post that
+went out in the last 7, 30 or 90 days and every channel: views, likes, comments,
+shares and clicks, the best first, compared with the same number of days before.
+Code: `libraries/nestjs-libraries/src/ours/post-results/`,
+`apps/backend/src/ours/post.results.controller.ts`,
+`apps/frontend/src/ours/post-results/`.
+
+- One menu entry for results: while this is on, "What worked" leaves the menu and
+  is a tab beside it (`results.tabs.tsx`). Another results page joins with one
+  line there.
+- A number a platform hasn't given is null in the API and "We don't know" on the
+  screen, never 0. Views are never added up across platforms: some count people
+  and others count times.
+- The numbers come from upstream's `checkPostAnalytics` and are kept in
+  `ours_post_result`, one row per post, so the page opens at once. Opening it
+  asks the platforms about posts whose numbers are missing or old, in the
+  background: at most 30 posts a minute for each business, four channels at once
+  and less when a channel stops answering;
+  again after an hour while nothing is reported, after six hours once it is, and
+  once more when a post is 30 days old. Nothing is asked while nobody looks.
+- A platform that can't give numbers says why in `noPostNumbers()` on its
+  provider: X while `DISABLE_X_ANALYTICS` is set (each read is paid for), TikTok
+  and Google Business Profile. A platform without upstream's `postAnalytics` gets a general sentence.
+- Facebook: `ours/facebook/facebook.provider.ts` adds a post's comments and
+  shares, with the permission upstream's numbers already use. "What worked" reads
+  the same answer, so while this is on it counts them for Facebook too. LinkedIn
+  Page and YouTube drop a 0 that isn't one (see their providers).
+- Sandbox numbers are made up. They show only while the business has no real
+  post, and the page says so.
+- A post that repeats is one row, with the numbers for the last time it went out.
+- "Up from" shows only when we have numbers for at least 80% of the earlier
+  period's posts.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_POST_RESULTS` | off | `true` turns the page, its menu entry and its API on. Adds the table `ours_post_result`. |
+
+API: `GET /ours/post-results/status` and `GET /ours/post-results` (`days`, `sort`,
+`channel`, `limit`, `offset`). The phone apps read the same answer, so only add to it.
+Browser test: `E2E_POST_RESULTS=on pnpm exec playwright test post-results`, with the
+stack started with `OURS_POST_RESULTS=true`, `DISABLE_X_ANALYTICS=true` and
+`SANDBOX_CHANNEL_ENABLED=true`.
+
 ## How people find you: searches that matter (D1)
 
 Plan: the "Kanosena 'How people find you': plan" doc (26/11/2026), milestones

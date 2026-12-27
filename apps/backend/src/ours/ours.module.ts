@@ -27,6 +27,9 @@ import { ChannelLimitGuard } from '@gitroom/backend/ours/channel.limit.guard';
 import { PerformanceController } from '@gitroom/backend/ours/performance.controller';
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
+import { PostResultsController } from '@gitroom/backend/ours/post.results.controller';
+import { PostResultsService } from '@gitroom/nestjs-libraries/ours/post-results/post.results.service';
+import { PostResultsRepository } from '@gitroom/nestjs-libraries/ours/post-results/post.results.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
@@ -96,6 +99,7 @@ const authenticatedController = [
   SeasonalController,
   PlanController,
   PerformanceController,
+  PostResultsController,
   BlogPostsController,
   SearchController,
   ConnectorController,
@@ -147,6 +151,8 @@ const publicController = [
     CalendarRepository,
     PerformanceService,
     PerformanceRepository,
+    PostResultsService,
+    PostResultsRepository,
     ErasureService,
     ErasureRepository,
     // Autumn billing (OURS_BILLING_MODE=autumn): customers, the local plan

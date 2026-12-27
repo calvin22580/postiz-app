@@ -60,8 +60,9 @@ NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY", "OURS_AUTU
          "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
 # A stored Worker secret must never stand in for one of these vars.
 # OURS (2026-12-22): and OURS_PHOTO_EDITS, which a stored secret would switch on at any stage.
+# OURS (2026-12-27): so would OURS_POST_RESULTS.
 SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL",
-                                                         "OURS_PHOTO_EDITS"}
+                                                         "OURS_PHOTO_EDITS", "OURS_POST_RESULTS"}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open ("true", and a
 # lifetime number of places). The private stages (caps 1 and 2) are retired.
 # OURS (2026-12-21): six places, or more when the deploy names the same number
@@ -290,6 +291,8 @@ try:
         "OURS_ALLOW_DIRECT_POSTING", "OURS_SEARCH_REPORT", "OURS_BLOG_POSTS",
         # OURS (2026-12-22): photo touch-ups stay off for this wave.
         "OURS_PHOTO_EDITS",
+        # OURS (2026-12-27): so does "How your posts did".
+        "OURS_POST_RESULTS",
         "OURS_TRIAL_DAYS", "NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS",
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",

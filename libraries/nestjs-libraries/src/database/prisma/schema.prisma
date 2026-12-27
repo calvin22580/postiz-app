@@ -3137,3 +3137,28 @@ model OursInvitedAccount {
   @@index([leftAt])
   @@map("ours_invited_account")
 }
+
+// OURS (2026-12-27): the numbers each platform last reported for a post that
+// went out (ours/post-results, OURS_POST_RESULTS). One row per post. Null is
+// a number we don't have, never 0. Numbers only, no content.
+model OursPostResult {
+  id             String    @id @default(uuid())
+  organizationId String
+  postId         String    @unique
+  // the time it went out that these numbers belong to: a repeating post gets
+  // a new one each time
+  releaseId      String
+  views          Int?
+  likes          Int?
+  comments       Int?
+  shares         Int?
+  clicks         Int?
+  checkedAt      DateTime
+  // null until the platform has reported anything
+  measuredAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@map("ours_post_result")
+}

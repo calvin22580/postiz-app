@@ -206,6 +206,11 @@ export class OursTiktokProvider extends TiktokProvider {
     return [];
   }
 
+  // said on "How your posts did"
+  noPostNumbers() {
+    return 'TikTok doesn’t share your posts’ numbers with us yet.';
+  }
+
   override async missing(): Promise<{ id: string; url: string }[]> {
     return [];
   }

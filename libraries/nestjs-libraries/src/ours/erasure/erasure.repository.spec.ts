@@ -99,4 +99,15 @@ describe('a closed account', () => {
       ['oursAutumnCustomer', 'updateMany', { where: { organizationId: 'o1', paidFrom: null }, data: { country: null } }],
     ]);
   });
+
+  it('loses the numbers of its posts', async () => {
+    const deleted = vi.fn(async (_args: unknown) => ({ count: 1 }));
+    const model = new Proxy({}, {
+      get: (_, name: string) => new Proxy({}, {
+        get: (__, method: string) => (name === 'oursPostResult' && method === 'deleteMany' ? deleted : async () => []),
+      }),
+    });
+    await new ErasureRepository({} as never, { model } as never, { model } as never).eraseOrganisation('o1');
+    expect(deleted.mock.calls).toEqual([[{ where: { organizationId: 'o1' } }]]);
+  });
 });

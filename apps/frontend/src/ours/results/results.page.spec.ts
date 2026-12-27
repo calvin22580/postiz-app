@@ -10,6 +10,7 @@ vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: ()
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ orgId: 'org-1' }) }));
 vi.mock('@gitroom/frontend/ours/search/search.section', () => ({ SearchSection: (): null => null }));
 vi.mock('@gitroom/frontend/ours/captions/caption.card', () => ({ PLATFORMS: {} }));
+vi.mock('@gitroom/frontend/ours/post-results/post.results.hooks', () => ({ usePostResultsStatus: () => ({ data: { on: false } }) }));
 vi.mock('@gitroom/frontend/ours/results/results.hooks', () => ({
   usePostResults: () => ({ data: { approvedPosts: 0, measuredPosts: 0, simulatedLeftOut: 0 } }),
 }));

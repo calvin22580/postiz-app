@@ -38,6 +38,7 @@ export interface IAuthenticator {
     fromDate: number,
     integration?: Integration
   ): Promise<AnalyticsData[]>;
+  noPostNumbers?(): string | undefined; // OURS (2026-12-27): why the owner sees no numbers for this platform's posts, when postAnalytics never has any
   resolveReleaseId?(
     accessToken: string,
     releaseId: string,

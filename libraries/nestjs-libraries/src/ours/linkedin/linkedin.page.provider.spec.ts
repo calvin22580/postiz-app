@@ -36,6 +36,22 @@ describe('LinkedIn Page provider (Community Management API only)', () => {
     vi.unstubAllEnvs();
   });
 
+  it('doesn’t read a refusal as 0 likes, only while every post is counted', async () => {
+    const read = async (...bodies: unknown[]) => {
+      bodies.forEach((body) => fetchMock.mockImplementationOnce(() => json(body)));
+      return (await new OursLinkedinPageProvider().postAnalytics('1', 't', 'urn:li:share:1', 30)).map((m) => [m.label, m.data[0].total]);
+    };
+    const refused = { status: 429, message: 'Too many requests' };
+    vi.stubEnv('OURS_POST_RESULTS', '');
+    expect(await read(refused, refused)).toEqual([['Likes', 0], ['Comments', 0]]);
+    vi.stubEnv('OURS_POST_RESULTS', 'true');
+    expect(await read(refused, refused)).toEqual([]);
+    expect(await read(refused, { likesSummary: { totalLikes: 4 } })).toEqual([['Likes', 4], ['Comments', 0]]);
+    // the post's own statistics say 0, so it is one
+    const zeros = await read({ elements: [{ totalShareStatistics: { impressionCount: 7, likeCount: 0 } }] }, refused);
+    expect(zeros).toContainEqual(['Likes', 0]);
+  });
+
   it('replaces upstream linkedin-page in the provider list', () => {
     const pages = socialIntegrationList.filter(
       (p) => p.identifier === 'linkedin-page'
