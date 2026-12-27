@@ -49,18 +49,18 @@ const TICK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const wait = i => i ? ' loading="lazy"' : '';
 const photosOf = ({ posts, held }) => [...posts.map(([photo]) => photo), held];
 
-// The heading is for everyone until they pick their work in the picture below it.
-export const storyWords = esc => jobs.map(({ word, posts }, i) => `<em class="job"><img src="${src(posts[0][0])}" width="840" height="600" alt=""${wait(i)}>${esc(word)}</em>`).join('') + '<em class="everyone">small businesses</em>';
+// The heading is for everyone until they pick another trade in the picture below it.
+export const storyWords = esc => jobs.map(({ word, posts }, i) => `<em class="job"><img src="${src(posts[0][0])}" width="840" height="600" alt=""${wait(i)}>${esc(word)}</em>`).join(' ') + ' <em class="everyone">small businesses</em>';
 
 export const storyStage = esc => `<div class="stage story">
       <fieldset class="picks"><legend>Your work</legend>
-        ${jobs.map(({ word }) => `<label><input type="radio" name="job"><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
+        ${jobs.map(({ word }, i) => `<label><input type="radio" name="job"${i ? '' : ' checked'}><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
       </fieldset>
       ${jobs.map((job, i) => `<div class="desk job">
         <div class="pile">
           <h2>5 photos from your phone</h2>
           <div>${photosOf(job).map(photo => `<p><img src="${src(photo)}" width="840" height="600" alt=""${wait(i)}><i>${TICK}</i></p>`).join('')}</div>
-          <a class="btn" href="#posts-${i + 1}">Create and schedule</a>
+          <a class="btn" href="#posts-${i + 1}" aria-label="Create and schedule, an example">Create and schedule</a>
         </div>
         <div class="lined" id="posts-${i + 1}">
           <h2>4 posts are scheduled</h2>
@@ -89,7 +89,7 @@ export const storySteps = esc => {
           ${handset(`<div class="sheet"><h4>5 photos</h4><div class="strip">${photos.map(photo => `<img src="${src(photo)}" width="840" height="600" alt="" loading="lazy">`).join('')}</div><p class="box">Anything to add? You can leave this empty.</p><p class="to">${icons}<span>A post a day, from your next free day</span><u>Change</u></p><span class="btn">Create and schedule</span><p class="undo">Nothing goes out before tomorrow, and you can undo it before then.</p></div>`)}
         </li>
         <li>
-          <div><h3>See what’s going out</h3><p>Every post, with its day and time. Read one in full, change it, or undo the lot.</p></div>
+          <div><h3>See what’s going out</h3><p>Every post, with its day and time. Read one in full, change it in your calendar, or undo the lot.</p></div>
           ${handset(`<h4>4 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul>${job.posts.map(([photo, , words], i) => `<li><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy"><p><b>${DAYS[i]} 12:30</b>${esc(words)}</p></li>`).join('')}</ul><p class="all">Undo all</p>`)}
         </li>
       </ol>`;

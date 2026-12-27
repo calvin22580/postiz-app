@@ -34,7 +34,12 @@ const tile = (photo) => photo ? `<img src="/photos/${photo}.webp" width="840" he
 const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December/;
 export const figure = ([h, p, , said]) => said ?? h.match(MONTH)?.[0] ?? p.match(/\d+%/)?.[0];
 
-export function guideMain(t, { crumbs, closing, more, checked, post, photos, esc }) {
+// Their photos are often of children, residents or clients, and our nursery guide
+// says to keep those out of AI tools, so these never suggest sending us photos.
+const NO_PHOTOS = ['nurseries-and-childminders', 'childrens-classes', 'tutors', 'care-homes', 'therapists-and-counsellors'];
+
+export function guideMain(t, { crumbs, closing, more, checked, post, photos: live, esc }) {
+  const photos = live && !NO_PHOTOS.includes(t.slug);
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const example = ({ day, time, ...rest }, wait) => post({ business: t.example.label, when: `${DAYS[day]} ${time}`, ...rest }, wait);

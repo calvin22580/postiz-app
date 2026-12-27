@@ -28,7 +28,7 @@ const TIME = ['Pick the times', 'Check the preview, choose a day and time, then 
 const FREE = 'Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Kanosena is for when you want to plan months ahead, send one post to two or more Pages with different words on each, or set a post to repeat every week.';
 // The same three steps once owners can turn photos into posts (LIVE_PHOTOS in build-pages.mjs).
 const PILE = ['Choose your photos', 'Up to 20 at a time, from your phone or computer. Add a few words if you want to, then press Create and schedule. The first time, it may ask what your business does.'];
-const LIST = ['See what’s going out', 'A post a day, from your next free day. Read them, change one or undo them all. Nothing goes out before tomorrow.'];
+const LIST = ['See what’s going out', 'A post a day, from your next free day. Read them, change one in your calendar or undo them all. Nothing goes out before tomorrow.'];
 const PHOTOS_FREE = 'Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Kanosena is for when you’d rather hand over your photos and have the posts written and scheduled, or you post in more places than those two.';
 
 export const adverts = [
@@ -217,7 +217,7 @@ ${advert.gets ? `
       </div>
       <div class="say">
         <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>
-        <p><b>For ${trialDays} days:</b> ${photos ? 'turn your photos into posts, or write your own' : 'schedule your own posts to your own accounts'}. Every new business can start one free trial.</p>
+        <p><b>For ${trialDays} days:</b> ${photos ? 'turn your photos into posts, or write your own' : 'schedule your own posts to your own accounts'}. Every new business can start one free trial.${photos && !advert.paste ? ' If you cancel, posts already scheduled still go out unless you undo them.' : ''}</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
 ${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowerCase() + advert.need.slice(1))} New accounts can’t connect LinkedIn, TikTok or Google Business Profile.</p>
@@ -232,7 +232,7 @@ ${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowe
   ${faq(esc, [
     ...(advert.questions ?? []).map(([q, a]) => [q, (photos && advert.photoAnswers?.[q]) || a]),
     ['Can’t I do this for free?', advert.free ?? (photos ? PHOTOS_FREE : FREE)],
-    ['Will anything go out without me?', photos ? 'No. Nothing is scheduled until you press the button, and posts made from your photos never go out before the next day. After that they go out by themselves, so read them first. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
+    ['Will anything go out without me?', photos ? 'Only after you’ve pressed the button. Nothing is scheduled until then, and posts made from your photos never go out before the next day. After that they go out by themselves, so read them first. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
     ...(photos ? [['How many photos can I send?', PHOTO_LIMIT]] : []),
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ...(advert.paste ? [['What happens when my trial ends?', `${trialExpiry} After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them.`]] : []),

@@ -8,10 +8,11 @@
 .hero .trade{vertical-align:bottom}
 .trade .job{display:none;align-items:baseline;gap:.16em;font-style:normal}
 .trade .job img{align-self:center;width:1.28em;height:.86em;border-radius:.2em;object-fit:cover}
-.desk.job,.hero:has(.picks :checked) .everyone{display:none}
+.desk.job{display:none}
+/* The first trade is chosen to begin with, and the heading still speaks to everyone. */
+.hero:has(.picks label:not(:first-of-type) :checked) .everyone{display:none}
 .trade .everyone{font-style:normal}
-.hero:not(:has(.picks :checked)) .desk:nth-of-type(1),
-.hero:has(.picks label:nth-of-type(1) :checked) .job:nth-of-type(1),
+.hero:has(.picks label:nth-of-type(1) :checked) .desk:nth-of-type(1),
 .hero:has(.picks label:nth-of-type(2) :checked) .job:nth-of-type(2),
 .hero:has(.picks label:nth-of-type(3) :checked) .job:nth-of-type(3),
 .hero:has(.picks label:nth-of-type(4) :checked) .job:nth-of-type(4){display:grid}
@@ -23,7 +24,7 @@
 .picks input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .picks span{display:grid;place-items:center;min-height:44px;padding:0 17px;border-radius:10px;font-size:16px;font-weight:500}
 .picks label:hover span{background:rgba(255,255,255,.1)}
-.picks:not(:has(:checked)) label:first-of-type span,.picks label :checked+span{background:var(--k-butter);color:var(--k-ink)}
+.picks label :checked+span{background:var(--k-butter);color:var(--k-ink)}
 .picks :focus-visible+span{outline:3px solid #fff;outline-offset:2px}
 .story h2{font-size:22px;line-height:1.2;letter-spacing:-.025em}
 .story .desk{grid-template-columns:minmax(0,.62fr) minmax(0,1fr)}

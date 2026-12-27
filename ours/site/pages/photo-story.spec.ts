@@ -27,7 +27,6 @@ describe('the photos story', () => {
     expect(words(home.querySelector('h1'))).toContain('Kanosena');
     // for everyone until they pick their work: people in other trades took "plumbers" as not for them
     expect(words(home.querySelector('h1 .everyone'))).toBe('small businesses');
-    expect(home.querySelector('.picks :checked')).toBeNull();
     expect(words(home.querySelector('.hero .lede'))).toMatch(/Facebook and Instagram posts/);
     expect(home.querySelector('.hero a.btn')?.getAttribute('href')).toBe('#pricing');
     expect(words(home.querySelector('.hero .small'))).toMatch(/unless you cancel/);
@@ -77,6 +76,12 @@ describe('the photos story', () => {
     expect(main).toContain(line);
     expect(main).not.toMatch(/for posts you write yourself|You write your own posts|You write each post once|You bring the words|sends the posts you’ve written|You can still plan your own posts/);
     expect(words(page(join(PUBLIC, path)).querySelector('main'))).not.toContain(line);
+  });
+
+  it('never asks for photos in the guides that say to keep people’s photos out of AI tools', () => {
+    for (const path of ['nurseries-and-childminders', 'childrens-classes', 'care-homes']) {
+      expect(words(page(join(root, 'social-media-for', path)).querySelector('main'))).not.toMatch(/your photos into scheduled posts|write posts from your photos/);
+    }
   });
 
   it('says that AI writes them, who gets the photos and which channels they can go to', () => {
