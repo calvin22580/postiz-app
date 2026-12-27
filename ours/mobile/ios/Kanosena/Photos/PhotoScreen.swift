@@ -196,9 +196,9 @@ struct PhotoOutcome: View {
         let isOpen = reading.contains(piece.id), post = piece.post
         return VStack(alignment: .leading, spacing: 12) {
             if isOpen { WholePhotos(photos: post.photos) { looking = $0 } } else { top(post) }
+            if isByAI(post) { WrittenByAI() }
             ForEach(post.channels) { channel in
-                // once for a post is enough
-                PhotoChannelRow(channel: channel, byAI: isByAI(post) && channel.id == post.channels.first?.id)
+                PhotoChannelRow(channel: channel)
                 if isOpen, let words = channel.text, !words.isBlank { Text(PostText.reading(words)).font(.ui(.callout)).textSelection(.enabled) }
             }
             HStack(spacing: 20) {
@@ -237,7 +237,6 @@ struct PhotoOutcome: View {
         return VStack(alignment: .leading, spacing: 12) {
             if let reason = post.held?.reason { Text(reason).font(.ui(.callout, .semibold)) }
             WholePhotos(photos: post.photos) { looking = $0 }
-            if isByAI(post) { WrittenByAI() }
             if isOpen {
                 ForEach(texts) { channel in
                     VStack(alignment: .leading, spacing: 4) {
@@ -246,6 +245,7 @@ struct PhotoOutcome: View {
                     }
                 }
             } else if let words = texts.first?.text { Text(PostText.reading(words)).font(.ui(.callout)).foregroundStyle(.muted).lineLimit(3) }
+            if isByAI(post) { WrittenByAI() }
             if !texts.isEmpty {
                 Button(isOpen ? "Show less" : "Read it in full") { if isOpen { reading.remove(piece.id) } else { reading.insert(piece.id) } }.buttonStyle(.words)
             }
@@ -309,7 +309,6 @@ private struct WrittenByAI: View {
 private struct PhotoChannelRow: View {
     @Environment(AppModel.self) private var model
     let channel: PhotoAnswer.Channel
-    let byAI: Bool
 
     var body: some View {
         if let group = channel.group, ![.removed, .unknown].contains(channel.state) {
@@ -324,7 +323,6 @@ private struct PhotoChannelRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(channel.identifier.isEmpty ? channel.name : model.kindTitle(channel.identifier)).font(.ui(.subheadline, .semibold))
                     Text(line).font(.ui(.footnote, .medium)).foregroundStyle(channel.state == .failed ? .problem : .muted)
-                    if byAI { WrittenByAI() }
                 }
                 Spacer(minLength: 0)
                 if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.muted).accessibilityHidden(true) }

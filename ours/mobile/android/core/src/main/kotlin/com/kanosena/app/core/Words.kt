@@ -144,7 +144,7 @@ object Words {
     const val BROKEN = "Something went wrong on our side. Try again in a moment."
 
     fun problem(problem: Throwable): String = when (problem) {
-        is Problem.Told -> problem.message ?: BROKEN
+        is Problem.Told, is Problem.Over -> problem.message ?: BROKEN
         is Problem.TooMany -> TOO_MANY_TRIES
         is Problem.Full -> FULL_PHOTOS
         is Problem.Offline -> "We couldn't reach Kanosena. Check your connection."
@@ -177,6 +177,62 @@ object Words {
     fun insight(group: InsightGroup) = "Best so far: ${group.label}"
     fun notEnough(performance: Performance) =
         "We'll say what works once ${performance.minPosts} posts have results. So far: ${performance.measuredPosts}."
+
+    // How each post did
+    const val YOUR_POSTS = "Your posts"
+    const val POSTS = "Posts"
+    const val WE_DONT_KNOW = "We don't know"
+    const val NO_POST_NUMBERS = "We don't know its numbers yet."
+    const val OWN_WAY = "Each platform counts these its own way, so see them for each channel."
+    const val STILL_COUNTING = "We're still getting some of your numbers. They'll appear here by themselves."
+    const val BEST_IS = "Best is the most likes, comments and shares together."
+    const val REPEATS = "Repeats, latest time only"
+    const val SHOW_MORE = "Show more"
+    const val OVER_TIME = "The channel over time"
+    const val NOTHING_WENT_OUT_TEXT = "Once a post has gone out, you'll see here how many people saw it, liked it and commented."
+    fun nothingWentOut(days: Int) = "Nothing went out in the last $days days"
+    fun lookAt(days: Int) = "Look at $days days"
+    fun sortedBy(sort: ResultsSort) = "Sorted by: ${sort(sort)}"
+    fun sort(sort: ResultsSort) = when (sort) {
+        ResultsSort.BEST -> "Best first"
+        ResultsSort.VIEWS -> "Most views"
+        ResultsSort.LIKES -> "Most likes"
+        ResultsSort.COMMENTS -> "Most comments"
+        ResultsSort.SHARES -> "Most shares"
+        ResultsSort.CLICKS -> "Most clicks"
+        ResultsSort.NEWEST -> "Newest first"
+    }
+    fun name(count: Count) = when (count) {
+        Count.VIEWS -> "Views"
+        Count.LIKES -> "Likes"
+        Count.COMMENTS -> "Comments"
+        Count.SHARES -> "Shares"
+        Count.CLICKS -> "Clicks"
+    }
+    fun counted(value: Long) = "%,d".format(java.util.Locale.UK, value)
+    fun counted(value: Long?) = value?.let(::counted) ?: WE_DONT_KNOW
+
+    fun said(posts: Long) = if (posts == 1L) "1 post" else "${counted(posts)} posts"
+
+    /** "126 likes": a number on its own says nothing to someone who hears it. */
+    fun said(count: Count, value: Long?): String {
+        val name = name(count).lowercase()
+        return if (value == null) "$WE_DONT_KNOW the $name" else "${counted(value)} ${if (value == 1L) name.removeSuffix("s") else name}"
+    }
+    fun compared(value: Long, before: Long) = when {
+        value == before -> "Same as before"
+        value > before -> "Up from ${counted(before)}"
+        else -> "Down from ${counted(before)}"
+    }
+    /** Only when some posts gave no number. */
+    fun outOf(total: Total, counted: Long): String? =
+        if (total.value == null || total.from >= counted) null else "From ${counted(total.from)} of ${said(counted)}"
+    fun comparison(posts: PostResults.Posts, days: Int): String? = when {
+        posts.repeated -> "A repeating post counts once, with its latest numbers, so we can't compare with the $days days before."
+        posts.before == null -> null
+        posts.before > 0 -> "Compared with the $days days before. Newer posts have had less time to be seen, so their numbers can still go up."
+        else -> "No posts went out in the $days days before, so there's nothing to compare with yet."
+    }
     const val MADE_UP = "Made-up numbers from your test channel"
     const val NO_DIFFERENCE = "Nothing stands out yet"
     const val TOO_EARLY = "Too early to say what works"
@@ -226,6 +282,21 @@ object Words {
     const val SHOW = "Show"
     const val HIDE = "Hide"
     const val SIGN_IN = "Sign in"
+    const val CODE_TITLE = "Enter your code"
+    const val CODE_TEXT = "Open your authenticator app and type the 6-digit code for Kanosena."
+    const val CODE = "Code"
+    const val RECOVERY_TITLE = "Enter a recovery code"
+    const val RECOVERY_TEXT = "Type one of the codes you saved when you turned on two-step login. Each one works once."
+    const val RECOVERY_CODE = "Recovery code"
+    const val USE_RECOVERY = "Use a recovery code"
+    const val USE_APP_CODE = "Use my authenticator app"
+    const val LOST_PHONE = "I've lost my phone and my codes"
+    const val BACK_TO_SIGN_IN = "Back to sign in"
+    const val START_AGAIN = "That took too long. Please sign in again."
+    fun turnsOff(at: Instant, now: Instant, zone: ZoneId) = "Two-step login is due to turn off on ${stamp(at, now, zone)}. If you sign in with a code, it stays on."
+
+    /** What an authenticator app shows, however it was typed or pasted. */
+    fun isAppCode(typed: String) = typed.filterNot { it.isWhitespace() || it == '-' }.let { it.length == 6 && it.all { digit -> digit in '0'..'9' } }
     const val FORGOTTEN = "Forgotten your password?"
 
     // Home

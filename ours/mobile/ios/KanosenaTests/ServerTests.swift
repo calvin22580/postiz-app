@@ -52,6 +52,63 @@ struct ServerTests {
         await #expect(throws: Problem.tooMany) { try await api(PretendServer(429)).signIn(email: "a", password: "b") }
     }
 
+    // MARK: Two steps
+
+    @Test func rightPasswordCanAskForACode() async throws {
+        let answer = try await api(PretendServer(403, #"{"twoStep":true,"ticket":"t1","offAt":"2026-12-30T09:00:00.000Z","message":"Enter your code"}"#)).signIn(email: "a", password: "b")
+        guard case .code(let ticket) = answer else { Issue.record("not asked"); return }
+        #expect(ticket.value == "t1" && ticket.offAt == ServerDate.parse("2026-12-30T09:00:00.000Z") && ticket.offAt != nil)
+        // it can't end up in a log by accident
+        var dumped = ""
+        dump(ticket, to: &dumped)
+        #expect("\(ticket)" == "Ticket" && !dumped.contains("t1"))
+    }
+
+    @Test(arguments: [#"{"twoStep":true,"ticket":""}"#, #"{"twoStep":true}"#, #"{"twoStep":false,"ticket":"t"}"#, #"{"ticket":"t"}"#, #"{"twoStep":"true","ticket":7}"#, ""])
+    func anythingLessIsAnAnswerLikeAnyOther(body: String) async {
+        await #expect(throws: Problem.unavailable) { try await api(PretendServer(403, body)).signIn(email: "a", password: "b") }
+    }
+
+    @Test func aCodeGivesTheSession() async throws {
+        let ticket = Ticket(value: "t1", offAt: nil)
+        let server = PretendServer(200, #"{"login":true}"#, ["set-cookie": "auth=abc.def; Path=/"])
+        #expect(try await api(server, token: nil, business: nil).signIn(ticket, code: " 123 456 ") == "abc.def")
+        let request = try #require(server.asked.withLock { $0.first })
+        #expect(request.url?.path() == "/api/ours/two-step/sign-in")
+        #expect(try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data()) == ["ticket": "t1", "code": "123 456"])
+    }
+
+    @Test(arguments: [
+        (400, #"{"message":"That code isn’t right."}"#, .refused("That code isn’t right.", status: 400)),
+        (410, #"{"message":"Please sign in again."}"#, .over("Please sign in again.")), (410, "", .over("That took too long. Please sign in again.")),
+        (429, #"{"message":"Too many codes."}"#, .refused("Too many codes.", status: 429)), (429, "ThrottlerException", .tooMany),
+        (503, #"{"message":"We can’t check codes."}"#, .refused("We can’t check codes.", status: 503)), (503, "<html>", .unavailable),
+        (500, #"{"message":"Internal server error"}"#, .unavailable), (401, "", .unavailable), (200, #"{"login":true}"#, .unavailable),
+    ] as [(Int, String, Problem)])
+    func aCodeCanFail(status: Int, body: String, problem: Problem) async {
+        await #expect(throws: problem) { try await api(PretendServer(status, body)).signIn(Ticket(value: "t", offAt: nil), code: "1") }
+    }
+
+    @Test func onlySixDigitsSendThemselves() {
+        for typed in ["123456", "123 456", " 123-456 "] { #expect(Ticket.isAppCode(typed), "\(typed)") }
+        for typed in ["", "12345", "1234567", "12345a", "ABCDE-FGHIJ", "12345-67890", "١٢٣٤٥٦"] { #expect(!Ticket.isAppCode(typed), "\(typed)") }
+    }
+
+    @Test @MainActor func aTicketThatIsOverGoesBackToThePassword() async throws {
+        let answers = Mutex<[Answer]>([
+            Answer(status: 403, data: Data(#"{"twoStep":true,"ticket":"t1","offAt":null}"#.utf8), headers: [:]),
+            Answer(status: 400, data: Data(#"{"message":"Wrong"}"#.utf8), headers: [:]),
+            Answer(status: 410, data: Data(#"{"message":"Again"}"#.utf8), headers: [:]),
+        ])
+        let model = AppModel(carrier: PretendServer { _ in answers.withLock { $0.removeFirst() } })
+        try await model.signIn(email: "a", password: "b")
+        #expect(model.ticket != nil && model.api.token == nil)
+        await #expect(throws: Problem.refused("Wrong", status: 400)) { try await model.signIn(code: "1") }
+        #expect(model.ticket != nil)
+        await #expect(throws: Problem.over("Again")) { try await model.signIn(code: "1") }
+        #expect(model.ticket == nil)
+    }
+
     @Test(arguments: [
         (401, "", [:], .signedOut), (200, "{}", ["logout": "true"], .signedOut), (403, "", ["reload": "true"], .businessGone),
         (403, #"{"message":"No"}"#, [:], .refused("No", status: 403)), (400, #"{"message":["First","Second"]}"#, [:], .refused("First", status: 400)),

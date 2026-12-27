@@ -275,9 +275,9 @@ private fun Planned(
             }
             Text(readable(post.channels.firstOrNull()?.text.orEmpty()).trim(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        post.channels.forEachIndexed { i, channel ->
-            // once for a post is enough
-            Placed(model, channel, byAi && i == 0, now)
+        if (byAi) WrittenByAi()
+        post.channels.forEach { channel ->
+            Placed(model, channel, now)
             if (open && !channel.text.isNullOrBlank()) FullText(channel)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,7 +296,7 @@ private fun FullText(channel: PhotoChannel) = SelectionContainer { Text(readable
 
 /** Where one of them goes, and when. */
 @Composable
-private fun Placed(model: AppModel, channel: PhotoChannel, byAi: Boolean, now: Instant) {
+private fun Placed(model: AppModel, channel: PhotoChannel, now: Instant) {
     val group = channel.group?.takeIf { channel.state != PlacedState.REMOVED && channel.state != PlacedState.UNKNOWN }
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
@@ -309,7 +309,6 @@ private fun Placed(model: AppModel, channel: PhotoChannel, byAi: Boolean, now: I
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(model.kindOf(channel), style = MaterialTheme.typography.titleSmall)
                 Text(Words.placed(channel, now, model.zone), style = MaterialTheme.typography.bodySmall, color = if (channel.state == PlacedState.FAILED) colours.problem else colours.muted)
-                if (byAi) WrittenByAi()
             }
             if (group != null) Icon(Icons.Next, null, Modifier.size(20.dp), tint = colours.muted)
         }
@@ -327,13 +326,13 @@ private fun Held(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         post.held?.reason?.let { Text(Words.shown(it), style = MaterialTheme.typography.titleSmall) }
         WholePhotos(post.photos, onLook)
-        if (byAi) WrittenByAi()
         if (open) texts.forEach { channel ->
             Column {
                 Text(model.kindOf(channel), style = MaterialTheme.typography.labelMedium, color = colours.muted)
                 FullText(channel)
             }
         } else texts.firstOrNull()?.let { Text(readable(it.text.orEmpty()).trim(), style = MaterialTheme.typography.bodyMedium, color = colours.muted, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        if (byAi) WrittenByAi()
         if (texts.isNotEmpty()) Read(open, onRead)
         if (post.held?.question == true) MainButton(Words.ADD_WORDS, Modifier.fillMaxWidth(), enabled = busy == null, onClick = onWords)
         else MainButton(Words.SCHEDULE, Modifier.fillMaxWidth(), enabled = busy == null, busy = busy == scheduling) { onAct("schedule") }

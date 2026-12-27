@@ -60,13 +60,19 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> Refreshing(model: AppModel, board: Board<T>, inside: PaddingValues, content: LazyListScope.() -> Unit) {
+    LaunchedEffect(board, model.changes) { model.refresh(board) }
+    Refreshing(inside, { model.refresh(board) }, content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshing(inside: PaddingValues, onPull: suspend () -> Unit, content: LazyListScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(board, model.changes) { model.refresh(board) }
     PullToRefreshBox(pulled, {
         scope.launch {
             pulled = true
-            model.refresh(board)
+            onPull()
             pulled = false
         }
     }, Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -156,19 +162,20 @@ private fun LazyListScope.attention(model: AppModel, home: Home, now: Instant, c
     if (home.attention == 0) return
     item("attention") { Heading(Words.ATTENTION) }
     items(home.failed, { "failed ${it.key}" }) { post -> PostCard(post, model, now) { model.go(Page.Post(post.group)) } }
-    items(home.reconnect, { "channel ${it.id}" }) { channel ->
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChannelMark(channel.picture, channel.identifier)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(model.label(channel.id), style = MaterialTheme.typography.titleSmall)
-                    Text(Words.RECONNECT, style = MaterialTheme.typography.bodySmall, color = colours.problem)
-                }
-            }
-            Text(Words.RECONNECT_TEXT, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
-            SoftButton(Words.ON_WEBSITE, Modifier.padding(top = 10.dp), Icons.Out, onClick = connect)
+    items(home.reconnect, { "channel ${it.id}" }) { channel -> Reconnect(model.label(channel.id), channel.picture, channel.identifier, connect) }
+}
+
+@Composable
+fun Reconnect(name: String, picture: String?, identifier: String, connect: () -> Unit) = Card {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ChannelMark(picture, identifier)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
+            Text(Words.RECONNECT, style = MaterialTheme.typography.bodySmall, color = colours.problem)
         }
     }
+    Text(Words.RECONNECT_TEXT, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+    SoftButton(Words.ON_WEBSITE, Modifier.padding(top = 10.dp), Icons.Out, onClick = connect)
 }
 
 private fun LazyListScope.waiting(model: AppModel, home: Home, now: Instant, website: () -> Unit) {

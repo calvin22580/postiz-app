@@ -11,6 +11,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WordsTest {
+    @Test fun `only six digits send themselves`() {
+        for (typed in listOf("123456", "123 456", " 123-456 ")) assertTrue(Words.isAppCode(typed), typed)
+        for (typed in listOf("", "12345", "1234567", "12345a", "ABCDE-FGHIJ", "12345-67890", "١٢٣٤٥٦")) assertFalse(Words.isAppCode(typed), typed)
+    }
+
     private val london = ZoneId.of("Europe/London")
     private val now = Instant.parse("2026-12-27T10:00:00Z")
 

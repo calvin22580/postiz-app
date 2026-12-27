@@ -24,9 +24,13 @@ import com.kanosena.app.core.PostGroup
 import com.kanosena.app.core.PostPage
 import com.kanosena.app.core.PostRow
 import com.kanosena.app.core.Problem
+import com.kanosena.app.core.ResultsFeed
+import com.kanosena.app.core.ResultsStatus
 import com.kanosena.app.core.SaveAs
 import com.kanosena.app.core.Saved
 import com.kanosena.app.core.Saver
+import com.kanosena.app.core.SignedIn
+import com.kanosena.app.core.Ticket
 import com.kanosena.app.core.Waiting
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.channelLabels
@@ -193,14 +197,34 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         showNews()
     }
 
+    /** Waiting for a code. In memory only: when the system closes the app, it starts from the password again. */
+    var ticket by mutableStateOf<Ticket?>(null)
+
+    /** What went wrong, if anything did. */
     suspend fun signIn(email: String, password: String): String? = try {
-        app.vault.signIn(api.signIn(email, password))
-        choices.leaving = false
-        stage = Stage.Opening
-        open()
+        when (val answer = api.signIn(email, password)) {
+            is SignedIn.Session -> enter(answer.token)
+            is SignedIn.Code -> ticket = answer.ticket
+        }
         null
     } catch (it: Problem) {
         Words.problem(it)
+    }
+
+    suspend fun signIn(code: String): String? = try {
+        ticket?.let { enter(api.signIn(it, code)) }
+        null
+    } catch (it: Problem) {
+        if (it is Problem.Over) ticket = null
+        Words.problem(it)
+    }
+
+    private fun enter(token: String) {
+        app.vault.signIn(token)
+        ticket = null
+        choices.leaving = false
+        stage = Stage.Opening
+        open()
     }
 
     /** The unfinished posts stay on the phone for the next time. */
@@ -310,6 +334,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             Board(app.kept, "$business ${list.state}", PostPage.serializer()) { api.posts(list.state!!, 0) }
         }
         val notices = Board(app.kept, "$business notices", Notices.serializer()) { api.notices().also { unread = 0 } }
+        val resultsStatus = Board(app.kept, "$business post results", ResultsStatus.serializer()) { api.resultsStatus() }
+        val postResults = ResultsFeed(api::postResults)
         val performance = Board(app.kept, "$business results", Performance.serializer()) { api.performance() }
         private val months = mutableMapOf<YearMonth, Board<List<PostRow>>>()
 

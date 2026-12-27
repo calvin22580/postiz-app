@@ -8,6 +8,8 @@ enum Problem: Error, Equatable, Sendable {
     /// The server said no, and why.
     case refused(String, status: Int)
     case tooMany
+    /// Signing in has to start again, and the server's words for why.
+    case over(String)
     case unavailable
     /// A photo or video this phone can't open.
     case unreadable
@@ -21,7 +23,7 @@ enum Problem: Error, Equatable, Sendable {
         case .offline: String(localized: "You’re offline. Check your connection, then try again.")
         case .signedOut: String(localized: "You’ve been signed out. Sign in again to carry on.")
         case .businessGone: String(localized: "You no longer have access to this business.")
-        case .refused(let reason, _): reason
+        case .refused(let reason, _), .over(let reason): reason
         case .tooMany: String(localized: "Too many tries. Wait a few minutes, then try again.")
         case .unreadable: String(localized: "This file couldn’t be opened. Try another one.")
         case .full: String(localized: "This phone couldn’t store it. Free up some space, then try again.")

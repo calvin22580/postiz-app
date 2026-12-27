@@ -21,6 +21,8 @@ final class AppModel {
     private(set) var changes = 0
     /// Why the sign-in screen is showing, when it isn't the owner's doing.
     var signInNote: String?
+    /// Waiting for a code. In memory only, so a closed app starts from the password again.
+    var ticket: Ticket?
     @ObservationIgnored private var isLoading = false
     /// Why the first load didn't work, while there is nothing to show at all.
     private(set) var startProblem: Problem?
@@ -86,10 +88,27 @@ final class AppModel {
     }
 
     func signIn(email: String, password: String) async throws {
-        let token = try await api.signIn(email: email, password: password)
+        switch try await api.signIn(email: email, password: password) {
+        case .session(let token): try await enter(token)
+        case .code(let asked): ticket = asked
+        }
+    }
+
+    func signIn(code: String) async throws {
+        guard let ticket else { return }
+        do {
+            try await enter(api.signIn(ticket, code: code))
+        } catch let problem as Problem {
+            if case .over = problem { self.ticket = nil }
+            throw problem
+        }
+    }
+
+    private func enter(_ token: String) async throws {
         guard Keychain.session.save(token) else { throw Problem.unavailable }
         api.token = token
         api.business = nil
+        ticket = nil
         signInNote = nil
         phase = .starting
         await load()

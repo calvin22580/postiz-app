@@ -558,10 +558,10 @@ class PhotoTest {
     @Test fun `a full phone sends nothing it can't remember`() = trying {
         val desk = desk()
         val id = ready(desk)
-        File(folder, id).setWritable(false)
+        // a folder where the next copy would be written: nobody can write there, not even an administrator
+        File(folder, "$id/batch.json.next").mkdirs()
         desk.press(id)
         delay(30)
-        File(folder, id).setWritable(true)
         assertTrue(desk.now.troubles[id] is Problem.Full && server.sent.isEmpty())
     }
 }

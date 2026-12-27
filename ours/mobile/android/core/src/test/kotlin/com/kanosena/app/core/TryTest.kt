@@ -25,7 +25,7 @@ class TryTest {
         val api = Api(at, session, "1.0.0")
         runBlocking {
             assertFailsWith<Problem.Told> { api.signIn("shop@example.test", "wrong") }
-            session.token = api.signIn("shop@example.test", "Farm-shop-2026!")
+            session.token = (api.signIn("shop@example.test", "Farm-shop-2026!") as SignedIn.Session).token
             val business = api.businesses().single().also { session.business = it.id }.id
             val phone = api.phone()
             val channels = api.channels()

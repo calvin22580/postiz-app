@@ -6,6 +6,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -34,7 +35,7 @@ class ApiTest {
     @Test fun `signs in with the cookie and keeps none`() = runBlocking {
         session.token = null
         next(200, """{"login":true}""", "Set-Cookie" to "auth=abc.def; Path=/; HttpOnly")
-        assertEquals("abc.def", api.signIn(" a@b.test ", "pw"))
+        assertEquals("abc.def", (api.signIn(" a@b.test ", "pw") as SignedIn.Session).token)
         val request = server.takeRequest()
         assertEquals("/api/auth/login", request.target)
         assertEquals("""{"provider":"LOCAL","email":"a@b.test","password":"pw"}""", request.body?.utf8())
@@ -47,6 +48,69 @@ class ApiTest {
         assertEquals(Words.TOO_MANY_TRIES, assertFailsWith<Problem.Told> { api.signIn("a", "b") }.message)
         next(200, "<html>")
         assertFailsWith<Problem.Broken> { api.signIn("a", "b") }
+        Unit
+    }
+
+    @Test fun `a right password can ask for a code`() = runBlocking {
+        next(403, """{"twoStep":true,"ticket":"t1","offAt":"2026-12-30T09:00:00.000Z","message":"Enter your code"}""")
+        val ticket = (api.signIn("a@b.test", "pw") as SignedIn.Code).ticket
+        assertEquals("t1" to java.time.Instant.parse("2026-12-30T09:00:00Z"), ticket.value to ticket.offAt)
+        // it can't end up in a log by accident
+        assertEquals("Ticket", "$ticket")
+        next(403, """{"twoStep":true,"ticket":"t2","offAt":null}""")
+        assertNull((api.signIn("a", "b") as SignedIn.Code).ticket.offAt)
+        // anything less is an answer like any other
+        for (body in listOf("""{"twoStep":true,"ticket":""}""", """{"twoStep":true}""", """{"twoStep":false,"ticket":"t"}""", """{"ticket":"t"}""", """{"twoStep":"true","ticket":7}""", "Forbidden", "")) {
+            next(403, body)
+            assertFailsWith<Problem.Broken>(body) { api.signIn("a", "b") }
+        }
+        next(401, """{"twoStep":true,"ticket":"t"}""")
+        assertFailsWith<Problem.Broken> { api.signIn("a", "b") }
+        Unit
+    }
+
+    @Test fun `a code gives the session`() = runBlocking {
+        val ticket = Ticket("t1", null)
+        next(200, """{"login":true}""", "Set-Cookie" to "auth=abc.def; Path=/; HttpOnly")
+        assertEquals("abc.def", api.signIn(ticket, " 123 456 "))
+        val request = server.takeRequest()
+        assertEquals("/api/ours/two-step/sign-in" to """{"ticket":"t1","code":"123 456"}""", request.target to request.body?.utf8())
+        next(400, """{"message":"That code isn’t right."}""")
+        assertEquals("That code isn’t right.", assertFailsWith<Problem.Told> { api.signIn(ticket, "1") }.message)
+        next(410, """{"message":"That took too long. Please sign in again."}""")
+        assertEquals("That took too long. Please sign in again.", assertFailsWith<Problem.Over> { api.signIn(ticket, "1") }.message)
+        next(410)
+        assertEquals(Words.START_AGAIN, assertFailsWith<Problem.Over> { api.signIn(ticket, "1") }.message)
+        next(429, """{"message":"Too many codes. Use a recovery code, or try again later."}""")
+        assertEquals("Too many codes. Use a recovery code, or try again later.", assertFailsWith<Problem.Told> { api.signIn(ticket, "1") }.message)
+        next(429, "ThrottlerException")
+        assertEquals(Words.TOO_MANY_TRIES, assertFailsWith<Problem.Told> { api.signIn(ticket, "1") }.message)
+        next(503, """{"message":"We can’t check codes from your app at the moment."}""")
+        assertEquals("We can’t check codes from your app at the moment.", assertFailsWith<Problem.Told> { api.signIn(ticket, "1") }.message)
+        next(500, """{"message":"Internal server error"}""")
+        assertFailsWith<Problem.Broken> { api.signIn(ticket, "1") }
+        // signed in, but without a session
+        next(200, """{"login":true}""")
+        assertFailsWith<Problem.Broken> { api.signIn(ticket, "1") }
+        server.close()
+        assertFailsWith<Problem.Offline> { api.signIn(ticket, "1") }
+        Unit
+    }
+
+    @Test fun `asks how the posts did only when that is on`() = runBlocking {
+        next(404, """{"message":"Cannot GET /ours/post-results/status"}""")
+        assertFalse(api.resultsStatus().on)
+        next(200, """{"on":true}""")
+        assertTrue(api.resultsStatus().on)
+        next(500)
+        assertFailsWith<Problem.Broken> { api.resultsStatus() }
+        repeat(3) { server.takeRequest() }
+        next(200, fixtureText("post-results"))
+        assertEquals(7, api.postResults(ResultsChoice(), 0, 20).posts.value)
+        assertEquals("/api/ours/post-results?days=30&sort=best&limit=20&offset=0", server.takeRequest().target)
+        next(200, """{"list":[],"posts":{"value":0,"before":null,"counted":0},"totals":null,"more":0,"new":1}""")
+        assertNull(api.postResults(ResultsChoice(7, ResultsSort.NEWEST, "c1"), 20, 20).totals)
+        assertEquals("/api/ours/post-results?days=7&sort=newest&limit=20&offset=20&channel=c1", server.takeRequest().target)
         Unit
     }
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kanosena.app.AppModel
+import com.kanosena.app.Board
 import com.kanosena.app.core.Channel
 import com.kanosena.app.core.Metric
 import com.kanosena.app.core.Performance
@@ -49,14 +50,32 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ResultsScreen(model: AppModel, inside: PaddingValues) {
-    val board = model.boards?.performance ?: return
+    val boards = model.boards ?: return
+    val status = boards.resultsStatus
+    LaunchedEffect(status, model.changes) { model.refresh(status) }
+    when {
+        status.value?.on == true -> PostResultsScreen(model, boards, inside)
+        status.value == null && status.problem == null -> Refreshing(inside, {}) {
+            item("top") { ResultsTitle() }
+            item("wait") { Loading() }
+        }
+        else -> ChannelNumbers(model, boards.performance, inside)
+    }
+}
+
+@Composable
+fun ResultsTitle() = Text(Words.RESULTS, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+
+/** For a server that has no numbers for each post. */
+@Composable
+private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: PaddingValues) {
     val now = rememberNow()
     val scope = rememberCoroutineScope()
     val channels = model.opened?.channels.orEmpty().filter { it.analyticsDays.isNotEmpty() && !it.disabled }
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     val channel = channels.firstOrNull { it.id == id } ?: channels.firstOrNull()
     Refreshing(model, board, inside) {
-        item("top") { Text(Words.RESULTS, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+        item("top") { ResultsTitle() }
         item("stale") { if (board.value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
         board.value?.let { item("best") { Best(it) } }
         if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results) }
@@ -67,14 +86,20 @@ fun ResultsScreen(model: AppModel, inside: PaddingValues) {
                     channels.forEach { FilterChip(it.id == channel.id, { id = it.id }, { Text(model.label(it.id)) }, leadingIcon = { ChannelMark(it.picture, it.identifier, 22.dp) }) }
                 }
             }
-            item("numbers") { Numbers(model, channel) }
+            item("numbers") {
+                var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.first()) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HowFarBack(channel.analyticsDays, days) { days = it }
+                    Numbers(model, channel, days)
+                }
+            }
         }
     }
 }
 
 /** What did well, in words, and only from what the server measured. */
 @Composable
-private fun Best(performance: Performance) {
+fun Best(performance: Performance) {
     Card {
         val best = bestInsight(performance)
         if (best != null) {
@@ -88,10 +113,18 @@ private fun Best(performance: Performance) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Numbers(model: AppModel, channel: Channel) {
-    var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.first()) }
+fun HowFarBack(choices: List<Int>, days: Int, onChoose: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    choices.forEachIndexed { i, length ->
+        SegmentedButton(days == length, { onChoose(length) }, SegmentedButtonDefaults.itemShape(i, choices.size)) { TextAtMost(1.2f) { Text(Words.days(length)) } }
+    }
+}
+
+/** What the channel itself says, such as its followers, day by day. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Numbers(model: AppModel, channel: Channel, days: Int) {
     var metrics by remember(channel.id, days) { mutableStateOf<List<Metric>?>(null) }
     var problem by remember(channel.id, days) { mutableStateOf<Problem?>(null) }
     var again by remember { mutableStateOf(0) }
@@ -105,11 +138,6 @@ private fun Numbers(model: AppModel, channel: Channel) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            channel.analyticsDays.forEachIndexed { i, length ->
-                SegmentedButton(days == length, { days = length }, SegmentedButtonDefaults.itemShape(i, channel.analyticsDays.size)) { TextAtMost(1.2f) { Text(Words.days(length)) } }
-            }
-        }
         if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
         val shown = metrics?.filter { it.total != null }
         when {

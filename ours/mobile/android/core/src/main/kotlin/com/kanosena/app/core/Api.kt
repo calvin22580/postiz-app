@@ -55,6 +55,9 @@ sealed class Problem(message: String? = null) : IOException(message) {
     /** Too much was asked in a short time. */
     class TooMany : Problem()
 
+    /** Signing in has to start again, with the server's own words for why. */
+    class Over(message: String) : Problem(message)
+
     /** There is no room on this phone. */
     class Full : Problem()
 
@@ -63,6 +66,17 @@ sealed class Problem(message: String? = null) : IOException(message) {
 
     /** Anything else. The status is for us, never for the screen. */
     class Broken(val status: Int) : Problem()
+}
+
+/** What a right password gives: the session, or first a question for a code. */
+sealed interface SignedIn {
+    class Session(val token: String) : SignedIn
+    class Code(val ticket: Ticket) : SignedIn
+}
+
+/** Becomes the session together with a code. It is a secret: kept in memory only, and it doesn't say what it is. */
+class Ticket(val value: String, val offAt: Instant?) {
+    override fun toString() = "Ticket"
 }
 
 class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = status == 401, val notYours: Boolean = false) {
@@ -106,8 +120,7 @@ class Api(private val address: String, private val session: Session, private val
 
     // Signing in
 
-    /** Gives the session's token. */
-    suspend fun signIn(email: String, password: String): String {
+    suspend fun signIn(email: String, password: String): SignedIn {
         val request = request("auth/login").post(
             buildJsonObject {
                 put("provider", "LOCAL")
@@ -118,16 +131,45 @@ class Api(private val address: String, private val session: Session, private val
         return client.newCall(request).await { response ->
             val text = response.body.string()
             when {
-                response.isSuccessful -> response.headers("Set-Cookie")
-                    .firstOrNull { it.startsWith("auth=") }
-                    ?.substringAfter('=')?.substringBefore(';')?.takeIf(String::isNotEmpty)
-                    ?: throw Problem.Broken(response.code)
+                response.isSuccessful -> SignedIn.Session(session(response))
+                response.code == 403 -> SignedIn.Code(ticket(text) ?: throw Problem.Broken(403))
                 response.code == 429 -> throw Problem.Told(Words.TOO_MANY_TRIES)
                 // a plain sentence, not a page or a list of checks
                 response.code == 400 && text.length in 1..200 && text[0] !in "{[<" -> throw Problem.Told(Words.shown(text))
                 else -> throw Problem.Broken(response.code)
             }
         }
+    }
+
+    /** The second step. The code is the six digits, or a recovery code. */
+    suspend fun signIn(ticket: Ticket, code: String): String {
+        val body = buildJsonObject {
+            put("ticket", ticket.value)
+            put("code", code.trim())
+        }
+        return client.newCall(request("ours/two-step/sign-in").post(body.toString().toRequestBody(JSON)).build()).await { response ->
+            if (response.isSuccessful) return@await session(response)
+            val message = answer(response).message
+            throw when (response.code) {
+                400, 503 -> message?.let(Problem::Told)
+                410 -> Problem.Over(message ?: Words.START_AGAIN)
+                429 -> Problem.Told(message ?: Words.TOO_MANY_TRIES)
+                else -> null
+            } ?: Problem.Broken(response.code)
+        }
+    }
+
+    private fun session(response: Response) = response.headers("Set-Cookie")
+        .firstOrNull { it.startsWith("auth=") }
+        ?.substringAfter('=')?.substringBefore(';')?.takeIf(String::isNotEmpty)
+        ?: throw Problem.Broken(response.code)
+
+    /** Only when the server really asks for a code. */
+    private fun ticket(text: String): Ticket? {
+        val fields = parse(text) as? JsonObject ?: return null
+        val value = fields.text("ticket")?.takeIf(String::isNotEmpty) ?: return null
+        if (fields["twoStep"] != JsonPrimitive(true)) return null
+        return Ticket(value, fields.text("offAt")?.let { runCatching { Instant.parse(it) }.getOrNull() })
     }
 
     suspend fun user(): User = get("user/self", User.serializer())
@@ -161,6 +203,16 @@ class Api(private val address: String, private val session: Session, private val
     suspend fun performance(): Performance = get("ours/performance", Performance.serializer())
     suspend fun results(channel: String, days: Int): List<Metric> =
         get("analytics/$channel", ListSerializer(Metric.serializer()), "date" to "$days")
+
+    /** Off as well when the server doesn't know it yet. */
+    suspend fun resultsStatus(): ResultsStatus {
+        val answer = looking.newCall(request("ours/post-results/status").get().build()).await(::answer)
+        return if (answer.status == 404) ResultsStatus() else read(done(answer), ResultsStatus.serializer())
+    }
+    suspend fun postResults(choice: ResultsChoice, offset: Int, limit: Int): PostResults = get(
+        "ours/post-results", PostResults.serializer(), "days" to "${choice.days}", "sort" to choice.sort.name.lowercase(),
+        "limit" to "$limit", "offset" to "$offset", *listOfNotNull(choice.channel?.let { "channel" to it }).toTypedArray(),
+    )
     suspend fun unread(): Int = get("notifications", Unread.serializer()).total
     suspend fun notices(): Notices = get("notifications/list", Notices.serializer())
     suspend fun plan(): PlanInfo = get("ours/plan", PlanInfo.serializer())
@@ -270,17 +322,17 @@ class Api(private val address: String, private val session: Session, private val
         read(done(looking.newCall(request(path, *query).get().build()).await(::answer)), type)
 
     private fun answer(response: Response): Answer {
-        val text = response.body.string()
-        val body = try {
-            json.parseToJsonElement(text)
-        } catch (_: SerializationException) {
-            null
-        }
         return Answer(
-            response.code, body,
+            response.code, parse(response.body.string()),
             signedOut = response.code == 401 || response.header("logout") != null,
             notYours = response.code == 403 && response.header("reload") != null,
         )
+    }
+
+    private fun parse(text: String): JsonElement? = try {
+        json.parseToJsonElement(text)
+    } catch (_: SerializationException) {
+        null
     }
 
     private fun <T> read(answer: Answer, type: DeserializationStrategy<T>): T = try {
