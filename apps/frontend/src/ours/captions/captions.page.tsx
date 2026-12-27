@@ -1022,6 +1022,18 @@ export const WherePostsGo: FC<{ review: ReturnType<typeof useReview>; waiting: n
   );
 };
 
+// The channels couldn't be read, so the posts look as if there were none.
+export const ChannelsUnchecked: FC<{ availability: ReturnType<typeof useCaptionChannels>; waiting: number }> = ({ availability, waiting }) =>
+  availability.error && (
+    <Notice>
+      We couldn’t check your channels.{' '}
+      {waiting > 0 && 'You can still edit and copy drafts. '}
+      <button type="button" className="underline" onClick={() => void availability.mutate()}>
+        Retry channels
+      </button>
+    </Notice>
+  );
+
 const WeekList: FC<{
   week: CaptionWeek;
   availability: ReturnType<typeof useCaptionChannels>;
@@ -1127,15 +1139,7 @@ const WeekList: FC<{
         )}
         <UkDatesPanel />
       </div>
-      {availability.error && (
-        <Notice>
-          We couldn’t check your channels.{' '}
-          {waiting > 0 && 'You can still edit and copy drafts. '}
-          <button type="button" className="underline" onClick={() => void availability.mutate()}>
-            Retry channels
-          </button>
-        </Notice>
-      )}
+      <ChannelsUnchecked availability={availability} waiting={waiting} />
       {hasDrafts && <PhotosPanel onChanged={onCardChanged} />}
       {hasDrafts && <WherePostsGo review={review} waiting={waiting} approvedCount={approvedCount} />}
       <ReviewBar

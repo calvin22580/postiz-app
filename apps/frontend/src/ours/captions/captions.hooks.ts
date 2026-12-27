@@ -222,6 +222,9 @@ export type Loaded<T> = T & { read?: number };
 // the number the next read of the week will get
 const nextWeekRead = () => weekReads + 1;
 
+// Nothing at that address in this business: trying again won't help
+export class NotFoundError extends Error {}
+
 // The posts of the business this page is on (the user's orgId): a week of
 // them, a campaign's (campaigns.hooks.ts) or a month of what went out
 // (brought.hooks.ts). An answer for another business
@@ -248,6 +251,7 @@ export const usePostsToReview = <T extends { organizationId: string }>({ enabled
   const load = useCallback(async (): Promise<Loaded<T>> => {
     const read = ++weekReads;
     const res = await fetch(path);
+    if (res.status === 404) throw new NotFoundError();
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
     if (!valid(body)) throw new Error('load failed');

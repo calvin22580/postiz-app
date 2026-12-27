@@ -6,7 +6,7 @@ import { FC, ReactNode } from 'react';
 import Link from 'next/link';
 import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import type { Campaign } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
-import { dayInWords, smallPrint } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
+import { smallPrint } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 
 const Piece: FC<{ id: string; title: string; about: string; steps?: ReactNode[]; children: ReactNode }> = ({ id, title, about, steps, children }) => (
   <section
@@ -29,13 +29,14 @@ const Piece: FC<{ id: string; title: string; about: string; steps?: ReactNode[];
   </section>
 );
 
-const Line: FC<{ label?: string; text: string; copy: string }> = ({ label, text, copy }) => (
+// `name`: what its button copies, for people who can't see what is beside it
+const Line: FC<{ label?: string; name?: string; text: string; copy: string }> = ({ label, name = label, text, copy }) => (
   <div className="flex items-start justify-between gap-[12px] border-t border-newBorder py-[10px] first:border-t-0">
     <div className="flex min-w-0 flex-col gap-[2px]">
       {label && <span className="text-[13px] text-textItemBlur">{label}</span>}
       <span className="whitespace-pre-wrap text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{text}</span>
     </div>
-    <span className="shrink-0"><CopyButton label="Copy" text={text} testId={copy} /></span>
+    <span className="shrink-0"><CopyButton label="Copy" name={name} text={text} testId={copy} /></span>
   </div>
 );
 
@@ -64,7 +65,7 @@ const COUNTED = (
   </>
 );
 
-export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, brief } }) => {
+export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, brief, advertDays: { from, until } } }) => {
   const ad = pieces?.google;
   // checkCampaign puts the small print first
   const pinned = !!smallPrint(brief);
@@ -78,23 +79,23 @@ export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, li
         'In Google Ads, start a Search campaign and choose a responsive search ad.',
         'Copy in the headlines, descriptions and web address.',
         ...(pinned ? [<>Pin “{ad.descriptions[0]}” to Description position 1, so it always shows. Advertising rules ask for that.</>] : []),
-        `Set a daily budget you’re happy with, a start date of ${dayInWords(brief.startsOn)}${brief.endsOn ? ` and an end date of ${dayInWords(brief.endsOn)}` : ''}, then publish it.`,
+        `Set a daily budget you’re happy with, ${from ? `a start date of ${from}` : 'today as the start date'}${until ? ` and an end date of ${until}, so it stops by itself` : ''}, then publish it.`,
         ...(links.google ? [LABELLED] : []),
       ] : undefined}
     >
       {!ad ? <LeftOut /> : (
         <>
-          <div className="flex flex-col gap-[4px] rounded-[12px] border border-newBorder bg-newBgColorInner p-[14px]" aria-label="How it could look">
+          <div className="flex flex-col gap-[4px] rounded-[12px] border border-newBorder bg-newBgColorInner p-[14px]" role="group" aria-label="How it could look">
             <span className="text-[12px] text-textItemBlur"><strong>Sponsored</strong>{site && ` · ${[site, ...ad.paths].join('/')}`}</span>
             <span className="text-[17px] leading-[1.35] text-btnText">{ad.headlines.slice(0, 2).join(' | ')}</span>
             <span className="text-[14px] leading-[1.5]">{ad.descriptions.slice(0, 2).join(' ')}</span>
           </div>
           <Lines title={`Headlines (${ad.headlines.length})`}>
-            {ad.headlines.map((h, i) => <Line key={h} text={h} copy={`campaign-copy-google-headline-${i}`} />)}
+            {ad.headlines.map((h, i) => <Line key={h} name={`headline ${i + 1}`} text={h} copy={`campaign-copy-google-headline-${i}`} />)}
           </Lines>
           <Lines title="Descriptions">
             {ad.descriptions.map((d, i) => (
-              <Line key={d} label={pinned && i === 0 ? 'Pin this one to Description position 1' : undefined} text={d} copy={`campaign-copy-google-description-${i}`} />
+              <Line key={i} label={pinned && i === 0 ? 'Pin this one to Description position 1' : undefined} name={`description ${i + 1}`} text={d} copy={`campaign-copy-google-description-${i}`} />
             ))}
           </Lines>
           {(ad.paths.length > 0 || links.google) && (
@@ -109,7 +110,7 @@ export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, li
   );
 };
 
-export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, brief } }) => {
+export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, links, advertDays: { from, until } } }) => {
   const ad = pieces?.meta;
   return (
     <Piece
@@ -120,7 +121,7 @@ export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, link
         'In Meta Ads Manager, create an ad and pick your Page.',
         'Add one of your own photos of the real thing. A square or upright one fills more of the screen.',
         'Copy in the words. You can add all the versions, and Meta shows the one people like best.',
-        `Choose the area you serve, a daily budget you’re happy with, and run it from ${dayInWords(brief.startsOn)}${brief.endsOn ? ` to ${dayInWords(brief.endsOn)}` : ''}.`,
+        `Choose the area you serve, a daily budget you’re happy with, and run it from ${from || 'today'}${until ? ` to ${until}, so it stops by itself` : ''}.`,
         ...(links.meta ? [LABELLED] : []),
       ] : undefined}
     >
@@ -179,7 +180,7 @@ export const WebsitePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces } 
       )}
       {sign && (
         <Lines title="Sign">
-          <Line text={[sign.headline, sign.line, sign.smallPrint].filter(Boolean).join('\n')} copy="campaign-copy-window" />
+          <Line name="the sign" text={[sign.headline, sign.line, sign.smallPrint].filter(Boolean).join('\n')} copy="campaign-copy-window" />
         </Lines>
       )}
     </Piece>

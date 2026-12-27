@@ -30,6 +30,7 @@ import {
   StoredCampaign,
 } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.repository';
 import {
+  advertDays,
   briefProblem,
   CAMPAIGN_FIELD,
   CampaignBrief,
@@ -70,14 +71,21 @@ export const campaignsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_CA
 // in its free trial. Ours to set until campaigns are part of a plan.
 export const campaignLimit = (trial = false, env: NodeJS.ProcessEnv = process.env) => {
   const [set, usual] = trial ? [env.OURS_CAMPAIGNS_TRIAL_LIMIT, 1] : [env.OURS_CAMPAIGNS_LIMIT, 4];
-  const n = Number(set ?? usual);
+  const n = Number(set || usual);
   return Number.isInteger(n) && n >= 0 ? n : usual;
 };
+
+// A plan for scheduling counts no platforms to write for, so a campaign on
+// one is written for the channels it has, up to this many (Standard's five).
+const MOST_PLATFORMS = 5;
 
 // The most one business's campaigns may cost us in 30 days, in US dollars.
 // The plans for scheduling have no AI limit of their own, so this is what
 // stops it: nothing starts unless all it may cost still fits.
-const customerBudgetUsd = () => Number(process.env.OURS_CAMPAIGNS_CUSTOMER_MAX_USD) || 2;
+const customerBudgetUsd = () => {
+  const usd = Number(process.env.OURS_CAMPAIGNS_CUSTOMER_MAX_USD || 2);
+  return Number.isFinite(usd) && usd >= 0 ? usd : 2;
+};
 // the longest answer the writer may give, with everything it reads
 const CAMPAIGN_MAX_USD = 0.5;
 const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still approve and copy the campaigns you have.';
@@ -152,7 +160,9 @@ export class CampaignService {
   // Before anything is paid for: everything it may cost has to fit in what is
   // left for this business.
   private async assertRoom(orgId: string) {
-    const spent = await this._aiUsageService.spentUsd(orgId, [CAMPAIGN_FEATURE], new Date(Date.now() - THIRTY_DAYS_MS));
+    const spent = await this._aiUsageService.spentUsd(
+      orgId, [CAMPAIGN_FEATURE], new Date(Date.now() - THIRTY_DAYS_MS), CAMPAIGN_MAX_USD
+    );
     if (spent + CAMPAIGN_MAX_USD > customerBudgetUsd()) {
       this._logger.warn(`Spending limit for campaigns reached, org=${orgId}: ${spent} USD`);
       throw new HttpException(NO_ROOM, PLAN_LIMIT_STATUS);
@@ -186,6 +196,12 @@ export class CampaignService {
         brief,
         currency: campaignCurrency(),
         pieces,
+        // when its adverts should run, for the steps beside them
+        advertDays: advertDays(
+          brief,
+          campaignMoments(brief, campaign.timezone, campaign.startedAt)[0]?.date,
+          campaign.timezone
+        ),
         links: {
           google: taggedLink(brief.link, 'google', 'cpc', brief),
           meta: taggedLink(brief.link, 'facebook', 'paid_social', brief),
@@ -269,7 +285,7 @@ export class CampaignService {
       throw new HttpException(`${campaignsUsedMessage(limit, trial)} You can still approve and copy the ones you have.`, 400);
     }
     await this.assertRoom(orgId);
-    const platforms = await this._captionService.platformsForWeek(orgId);
+    const platforms = await this._captionService.platformsForWeek(orgId, MOST_PLATFORMS);
     const campaign = await this._campaignRepository.start(orgId, brief as unknown as Prisma.InputJsonValue, tz);
     if (!campaign) {
       throw new HttpException('We’re already writing a campaign for you. Wait for it to finish first.', 409);

@@ -94,10 +94,27 @@ const saving = (price: string, usual: string) => {
   return `The customer saves ${money((pence / 100).toFixed(2))}${Number.isInteger(percent) ? `, which is ${percent}% off` : ''}.`;
 };
 
-// Money off, in the owner's own words: "20% off haircuts on weekdays". Not
-// "tickets on sale now", "£5 off-peak" or "no discounts".
-const MONEY_OFF =
-  /\d\s?(?:%|per ?cent)\s+(?:off|less|discount)|[£$€]\s?\d[\d.,]*\s+(?:off|less)\b(?![- ]peak)|\bhalf[- ]price\b|(?<!\b(?:no|not|never|without)\s(?:\w+\s)?)\bdiscount(?:s|ed)?\b|\b(?:two|three|2|3) for (?:one|two|1|2)\b|\bbuy (?:one|two|1|2)\b[^.\n]{0,20}\bget\b|\b(?:special offer|(?:january|spring|summer|autumn|winter|christmas|clearance|closing[- ]down) sale)\b/i;
+// Money off, in the owner's own words: "20% off haircuts on weekdays", "was
+// £30, now £20", "3 for 2", "our Boxing Day sale". Not "tickets on sale now",
+// "£5 off-peak", "no discounts", "a table for two for one night" or what a
+// customer saves on something else ("cut your bills, saving £200 a year").
+const MONEY = '[£$€]\\s?\\d[\\d.,]*';
+const FEW = 'one|two|three|four|five|six|\\d';
+const MONEY_OFF = new RegExp(
+  [
+    '\\d\\s?(?:%|per ?cent)\\s+(?:off|less|discount|cheaper|reduction)',
+    `(?:${MONEY}|\\bmoney)[\\s-]+(?:off|less|cheaper|cash ?back)\\b(?![- ]peak)`,
+    `\\bsav(?:e|es|ing|ings)\\b[^.!?\\n£$€\\d]{0,15}(?:${MONEY}|\\d+\\s?(?:%|per ?cent))(?![\\d.,]|\\s+(?:a|per|each|every) (?:year|month|week))`,
+    `\\b(?:was|were|usually|normally|instead of|rather than|down from|(?:reduced|cut|slashed)(?: from| to| by)?)\\s+${MONEY}`,
+    '\\b(?:reduced|cut|slashed|half) prices?\\b|\\bprices? (?:cuts?|reduced|slashed)\\b',
+    '\\b(?:half|third|quarter)[- ](?:price|off)\\b(?![- ](?:peak|road))',
+    '(?<!\\b(?:no|not|never|without)\\s(?:\\w+\\s)?)\\bdiscount(?:s|ed)?\\b',
+    `\\b(?:two|three|four|five|six|[2-9])[- ]for[- ](?:the price of[- ])?(?:one|two|three|four|five|[1-5])\\b(?!\\s+(?:hours?|nights?|days?|weeks?|people|children|adults))|\\bbogof\\b`,
+    `\\bbuy (?:${FEW})\\b[^.\\n]{0,20}\\bget\\b`,
+    '\\bspecial offers?\\b|\\b(?:january|new year|spring|easter|summer|autumn|half[- ]term|bank holiday|black friday|cyber monday|christmas|boxing day|mid[- ]season|end[- ]of[- ]season|clearance|closing[- ]down) (?:sales?|deals?|offers?)\\b',
+  ].join('|'),
+  'i'
+);
 
 // Something is an offer when the owner says so, when it costs less than usual
 // or when they describe money off: all come with a last day and small print.
@@ -211,6 +228,15 @@ export const campaignMoments = (b: CampaignBrief, tz: string, now: Date = new Da
   }));
 };
 
+// When to run its adverts, in words for the steps beside them: from the day
+// its first post goes out (an event is advertised before it happens, an offer
+// from its first day) to the day it is over. No start once that day has come.
+export const advertDays = (b: CampaignBrief, firstPost: string | undefined, tz: string, now: Date = new Date()) => {
+  const from = firstPost && firstPost < b.startsOn ? firstPost : b.startsOn;
+  const until = b.endsOn || (b.kind === 'event' ? b.startsOn : null);
+  return { from: from > today(tz, now) ? dayInWords(from) : null, until: until && dayInWords(until) };
+};
+
 // Two hours off the platform's usual time, so a campaign's post doesn't go out
 // in the same minute as that day's weekly post.
 export const campaignPostTime = (date: string, platform: CaptionPlatform, tz: string) => {
@@ -227,17 +253,21 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 const isDate = (s: string | undefined): s is string =>
   !!s && DATE.test(s) && dayjs(s).isValid() && dayjs(s).format('YYYY-MM-DD') === s;
 const PRICE = /^\d{1,6}(?:\.\d{2})?$/;
-// Prices people see include VAT (CAP Code 3.18)
-const BEFORE_VAT = /(?:\+|\bplus|\bex(?:cl(?:uding|usive of|\.)?)?\.?|\bbefore|\bwithout)\s*v\.?a\.?t\b/i;
+// Prices people see include VAT (CAP Code 3.18). "No VAT to pay" is fine: it
+// says the price is the whole price.
+const BEFORE_VAT =
+  /(?:\+|\b(?:plus|exc?(?:l\w*)?\.?(?:\s+of)?|not including|before|net of|without))\s*v\.?a\.?t\b(?!\s+to\b)|\bv\.?a\.?t\.?\s+(?:is\s+)?(?:not\s+inc\w*|extra|on top|excluded|(?:to be )?added)\b/i;
 
 const clean = (s: string | undefined) => (s || '').replace(/\r\n?/g, '\n').trim();
+// "£1,200" is 1200; "7,50" stays as it is, and is asked about
+const plainPrice = (s: string | undefined) => s?.replace(/[£$€\s]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '');
 
 // The form as sent, tidied. Empty answers are left out.
 export const cleanBrief = (input: CampaignBrief): CampaignBrief => {
   const text = (s: string | undefined) => clean(s) || undefined;
-  const price = text(input.price)?.replace(/[£$€,\s]/g, '');
+  const price = plainPrice(text(input.price));
   // an event has a price, not a price cut
-  const usualPrice = input.kind === 'event' ? undefined : text(input.usualPrice)?.replace(/[£$€,\s]/g, '');
+  const usualPrice = input.kind === 'event' ? undefined : plainPrice(text(input.usualPrice));
   const link = text(input.link);
   return {
     kind: input.kind,
@@ -274,6 +304,10 @@ export const briefProblem = (b: CampaignBrief, tz: string, now: Date = new Date(
   if (LOOSE_DAY.test(b.headline)) {
     return 'Leave words like “today” or “this weekend” out of the first line. Posts go out on different days, and we add the dates for you.';
   }
+  // the conditions go on every piece, word for word
+  if (b.conditions && LOOSE_DAY.test(b.conditions)) {
+    return 'Leave words like “tomorrow” or “this week” out of the conditions. They go on every post, and posts go out on different days. Give the date instead.';
+  }
   if ([b.headline, b.details, b.conditions].some((s) => s && BEFORE_VAT.test(s))) {
     return 'Give the full price your customer pays, with any VAT in it. An advert can’t show a price before VAT.';
   }
@@ -306,7 +340,7 @@ export const briefProblem = (b: CampaignBrief, tz: string, now: Date = new Date(
 };
 
 // words for a label in a web address
-export const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+export const slug = (text: string) => text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 // The owner's page with a label on it, so their website's statistics (and
 // ours, later) can say which piece brought each visit.
