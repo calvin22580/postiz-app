@@ -142,7 +142,8 @@ afterwards, every charge failed with "No such product".
    does it (`autumn-billing.md`, "Reminders"), and both would be two emails.
    Turn on the emails about failed payments, payments that need the bank's
    approval (with its reminders after 3, 5 and 7 days) and cards about to expire, and under "Customer emails" the one
-   about successful payments: our app emails nobody about those. Note whether
+   about successful payments: our app emails nobody about those, except once when a
+   payment fails, without a link to change the card. Note whether
    finalised invoices are sent as well: a trial starts with a £0 invoice, and a
    new customer shouldn't get a second email about it. "Payment method updates"
    links to Stripe's own page (Stripe says that can't be reversed): before, the

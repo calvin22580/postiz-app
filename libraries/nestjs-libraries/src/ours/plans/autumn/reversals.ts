@@ -152,9 +152,10 @@ export class AutumnReversals {
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
       const { stopsRenewal, paidThrough, subscriptionId, paid, ...note } = reversal;
       const more = await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
-      // OURS (2026-12-28): the owner is told once for each amount that goes back
-      if (more && paid && note.amount) {
-        await this.notices.refunded(note.orgId, { minor: note.amount, of: paid, currency: (note.currency ?? 'gbp').toUpperCase() });
+      // OURS (2026-12-28): the owner is told once for each amount that goes back:
+      // the whole payment, or how much more of it
+      if (more && paid) {
+        await this.notices.refunded(note.orgId, { minor: note.kind === 'refund' ? paid : more, of: paid, currency: (note.currency ?? 'gbp').toUpperCase() });
       }
       if (stopsRenewal && !(await this.inTurn(reversal.orgId, () => this.stopRenewal(reversal, event.id)))) return { ok: false, retry: true };
       return { ok: true, retry: false };

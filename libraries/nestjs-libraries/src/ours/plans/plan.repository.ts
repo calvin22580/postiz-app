@@ -1041,13 +1041,18 @@ export class PlanRepository {
   recordAutumnReversal(paymentProvider: string, note: BillingReviewNote, eventId?: string, now = new Date()) {
     const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
     return this._transaction.model.$transaction(async (tx) => {
-      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: false };
+      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: 0 };
       const about = { organizationId: orgId, paymentProvider, externalId };
+      // OURS (2026-12-28): what we knew of. A part refund after the whole one is a refund that failed
+      const refund = kind === 'refund' || kind === 'partial-refund';
+      const known = refund && await tx.oursBillingReview.findFirst({
+        where: { ...about, reference, kind: { in: [kind, ...(kind === 'partial-refund' ? ['refund'] : [])] } }, orderBy: { amount: 'desc' }, select: { amount: true },
+      });
       const { count: created } = await tx.oursBillingReview.createMany({
         data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],
         skipDuplicates: true,
       });
-      const { count: more } = await tx.oursBillingReview.updateMany({
+      const { count: changed } = await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
       });
       // A dispute lost after its entry was closed (evidence sent, say) opens
@@ -1064,7 +1069,7 @@ export class PlanRepository {
           data: { resolvedAt: now, resolution: 'dispute-won' },
         });
       }
-      return { added: created === 1, moved: moved + reopened > 0, more: more > 0 };
+      return { added: created === 1, moved: moved + reopened > 0, more: refund && created + changed ? Math.max((amount ?? 0) - ((known && known.amount) || 0), 0) : 0 };
     });
   }
 

@@ -141,9 +141,6 @@ export function endedAnswer({ askedAt, offer }: { askedAt: Date; offer: Offer })
   };
 }
 
-// The monthly payment after this one, in UTC, as Stripe counts it: one first
-// taken on the 31st goes back to the 31st after a shorter month. first is no
-// guide once they have paid by the year, because that moves the day.
 // OURS (2026-12-28): a payment that didn't go through, in minor units (null: not
 // known just now). endsNow: cancelling ends the plan with nothing to pay
 // (customers.ts, unpaidStart).
@@ -181,6 +178,9 @@ export function refundedNotice({ minor, of, currency }: { minor: number; of: num
   };
 }
 
+// The monthly payment after this one, in UTC, as Stripe counts it: one first
+// taken on the 31st goes back to the 31st after a shorter month. first is no
+// guide once they have paid by the year, because that moves the day.
 export const monthAfter = (payment: Date, first: Date) => {
   const [paid, day] = [dayjs.utc(payment), dayjs.utc(first).date()];
   const next = paid.add(1, 'month');

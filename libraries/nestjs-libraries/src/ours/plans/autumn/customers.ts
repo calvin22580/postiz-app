@@ -382,16 +382,23 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       }
     }
     const before = await this.repository.save(organizationId, plan, readAt);
-    if (before) await this.notices.changed(organizationId, before, plan, readAt, () => this.failed(organizationId, plan, row));
+    if (before) await this.notices.changed(organizationId, before, plan, readAt, () => this.failed(organizationId));
     return plan;
   }
 
   // OURS (2026-12-28): what the email about a failed payment says of it (notices.ts).
-  private async failed(organizationId: string, plan: AutumnPlanState, row: { planStartedAt: Date | null } | null): Promise<FailedPayment> {
-    const { invoices } = await autumn.billingCustomer(organizationId);
-    // more than one: they are told of none in particular
-    const [one, another] = unpaid(invoices);
-    return { minor: one && !another ? Math.round(one.total * 100) : null, endsNow: unpaidStart(plan, row, invoices) };
+  // The plan and its row are read again, so it is told as it is now.
+  private async failed(organizationId: string): Promise<FailedPayment> {
+    const readAt = new Date();
+    const customer = await autumn.billingCustomer(organizationId);
+    const row = await this.repository.find(organizationId);
+    const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
+    if (plan.status !== 'past_due') return { minor: null, endsNow: false, settled: true };
+    // more than one: they are told of none in particular. Not a move that was declined
+    const [one, another] = unpaid(customer.invoices, plan).filter((i) => i.plan_ids.includes(plan.planId!));
+    return {
+      minor: one && !another ? Math.round(one.total * 100) : null, currency: one?.currency, endsNow: unpaidStart(plan, row, customer.invoices),
+    };
   }
 
   // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).

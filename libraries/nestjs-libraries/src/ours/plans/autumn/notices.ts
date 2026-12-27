@@ -2,8 +2,9 @@
 // cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
 // plan starts (with everything agreed to), ends, is kept or is cancelled (on the plan screen, on Stripe's page or by us
-// after a refund or a dispute). The reminder before a payment comes from here
-// too (remind); other emails about payments and cards come from Stripe.
+// after a refund or a dispute), when a payment fails and when money has gone back. The
+// reminder before a payment comes from here too (remind); other emails about
+// payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -29,12 +30,15 @@ export type PlanNotice = {
 };
 type PlanNow = PlanMoment & { currency?: string | null };
 // OURS (2026-12-28): the payment that didn't go through, in minor units, and whether
-// cancelling ends the plan with nothing to pay (customers.ts, unpaidStart). null: not known.
-export type FailedPayment = { minor: number | null; endsNow: boolean } | null;
+// cancelling ends the plan with nothing to pay (customers.ts, unpaidStart). settled: it
+// has gone through since. null: not known.
+export type FailedPayment = { minor: number | null; currency?: string; endsNow: boolean; settled?: boolean } | null;
 
 const pricedAt = (offer: Offer, plan: PlanNow) => priceOf(offer.minor, (plan.currency || 'gbp').toUpperCase());
 
-const failedNow = (before: PlanMoment, plan: PlanNow) => plan.status === 'past_due' && before.status !== 'past_due';
+// Not when something else is told instead (planNotice).
+const failedNow = (before: PlanMoment, plan: PlanNow) => plan.status === 'past_due' && before.status !== 'past_due' &&
+  !isNewPlan(before, plan) && !before.refundAskedAt && !!before.ending === !!plan.ending;
 
 // What to say when the saved plan moves from one status to another, or null.
 export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), failed: FailedPayment = null): PlanNotice | null {
@@ -125,14 +129,16 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), 
     };
   }
   if (failedNow(before, plan)) {
+    // the email is about carrying on or cancelling: not for one already cancelled
+    const email = !plan.ending && !failed?.settled;
     return {
       subject: 'Your payment didn’t go through',
       lines: [`Your last payment for ${name} didn’t go through, so new scheduling and channel connections are paused.`],
       action: 'Check your card on Plan and usage:',
-      email: true,
-      mail: failedNotice({
-        minor: failed?.minor ?? null, currency: (plan.currency || 'gbp').toUpperCase(), offer, endsNow: failed && failed.endsNow,
-      }),
+      email,
+      ...(email && { mail: failedNotice({
+        minor: failed?.minor ?? null, currency: (failed?.currency || plan.currency || 'gbp').toUpperCase(), offer, endsNow: failed && failed.endsNow,
+      }) }),
     };
   }
   return moveNotice(before, plan, offer, now);
@@ -270,7 +276,7 @@ export class AutumnNotices {
   ) {
     // as it was saved (autumn.repository.ts)
     const plan = withTrialEnd(read, { ...before, planStartedAt: before.startedAt }, readAt);
-    const about = failedNow(before, plan) ? await failed().catch(() => null) : null;
+    const about = failedNow(before, plan) && !plan.ending ? await failed().catch(() => null) : null;
     await this.tell(organizationId, () => planNotice(before, plan, readAt, about));
     await this.tell(organizationId, () => paidNotice(before, plan, readAt));
     if (isNewPlan(before, plan)) await this.abroad(organizationId, plan);

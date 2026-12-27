@@ -85,7 +85,9 @@ describe('planNotice', () => {
     ]);
     // cancelled and unpaid by the time anyone looked: one email, for the cancellation
     expect(planNotice(before('active'), cancelled)).toEqual(notice);
-    expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through' });
+    // already cancelled: a note, but no email about carrying on or cancelling
+    expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through', email: false });
+    expect(planNotice(before('canceling'), cancelled)?.mail).toBeUndefined();
     // the first payment failed, and the period hasn't moved on from the trial's
     expect(planNotice(before('trialing', trialEnd, trialEnd), before('past_due', trialEnd, trialEnd, true))?.lines[0])
       .toBe('Your Standard plan has been cancelled. It ends on 05/01/2027 and won’t renew.');
