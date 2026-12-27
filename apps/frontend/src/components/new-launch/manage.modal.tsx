@@ -1373,7 +1373,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden group-hover:flex group-has-[:focus-visible]:flex' // OURS (2026-12-27): and while Tab is on Schedule, so Tab reaches it
+                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): seen on hover as before, and with Tab, which can't move to a button that is display: none
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">
