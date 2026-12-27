@@ -774,7 +774,7 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
         ? z.object({
             startDate: calendarTime('Start of the window (UTC), for example 2026-07-20T00:00:00'),
             endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day. At most a year after the start.'),
-            skip: z.number().int().min(0).optional().describe('To read on after notShown, how many posts of this same window you already have. Start again from 0 if any were deleted or moved since.'),
+            skip: z.number().int().min(0).optional().describe('To read on after notShown, how many posts of this same window you already have. Start again from 0 if any were added, deleted or moved since.'),
           }).strict().refine(
             // an unreadable date already has its own message
             ({ startDate, endDate }) => !(calendarMoment(String(startDate)) > calendarMoment(String(endDate))),
