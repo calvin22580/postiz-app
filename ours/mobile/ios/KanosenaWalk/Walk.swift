@@ -450,6 +450,9 @@ final class Walk: XCTestCase {
         app.buttons["Add"].firstMatch.tap()
         let button = app.buttons["Create and schedule"]
         XCTAssert(button.waitForExistence(timeout: 30))
+        // asked only while the business has no profile
+        let about = app.textFields["What does your business do?"].firstMatch
+        if about.exists { about.tap(); about.typeText("We run a farm shop") }
         try cutLine(true)
         defer { try? cutLine(false) }
         button.tap()
