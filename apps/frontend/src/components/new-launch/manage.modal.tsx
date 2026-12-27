@@ -20,7 +20,7 @@ import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
-import { secondClick, showSharedPost } from '@gitroom/frontend/ours/editor/post.buttons'; // OURS (2026-12-27)
+import { secondClick, showSharedPost } from '@gitroom/frontend/ours/editor/post.buttons'; // OURS (2026-12-27): a double-click never schedules, and a refused post opens where it can be put right
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PicksSocialsComponent } from '@gitroom/frontend/components/new-launch/picks.socials.component';
@@ -1351,9 +1351,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
-                        setShowPostNow(!showPostNow);
+                        if (!secondClick(e)) setShowPostNow(!showPostNow); // OURS (2026-12-27)
                       }}
-                      className="relative before:absolute before:-inset-y-[12px] before:-start-[8px] before:-end-[16px] flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change" // OURS (2026-12-27): room to press it without pressing Schedule
+                      className="relative ms-auto before:absolute before:-inset-y-[12px] before:-start-[8px] before:-end-[16px] flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change" // OURS (2026-12-27): room to press it without pressing Schedule
                     >
                       <DropdownArrowSmallIcon
                         className={clsx(

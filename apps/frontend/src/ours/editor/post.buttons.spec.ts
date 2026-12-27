@@ -114,6 +114,13 @@ describe('the Post Now menu', () => {
     fireEvent.click(arrow(), { detail: 1 });
     expect(postNow().classList).toContain('hidden');
   });
+
+  it('stays open when its arrow is double-clicked', () => {
+    fireEvent.click(arrow(), { detail: 1 });
+    fireEvent.click(arrow(), { detail: 2 });
+    expect(postNow().classList).toContain('flex');
+    expect(run).not.toHaveBeenCalled();
+  });
 });
 
 describe('a post a channel refuses', () => {
