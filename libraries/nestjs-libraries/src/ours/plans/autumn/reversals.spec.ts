@@ -66,12 +66,13 @@ function setup(row: unknown = { state: 'ready' }) {
   };
   const repository = { find: vi.fn().mockResolvedValue(row) };
   const customers = { sync: vi.fn().mockResolvedValue({}) };
-  const reversals = new AutumnReversals(plans as never, repository as never, customers as never);
+  const notices = { refunded: vi.fn().mockResolvedValue(undefined) };
+  const reversals = new AutumnReversals(plans as never, repository as never, customers as never, notices as never);
   const deliver = (type: string, object: unknown, livemode = false) => {
     const { body, signature } = signed(type, object, livemode);
     return reversals.receive(body, signature);
   };
-  return { plans, repository, customers, deliver, reversals };
+  return { plans, repository, customers, notices, deliver, reversals };
 }
 
 beforeEach(() => {
@@ -133,6 +134,23 @@ describe('AutumnReversals', () => {
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
+  // OURS (2026-12-28)
+  it('tells the owner each time more money goes back, and never about a dispute', async () => {
+    const { deliver, plans, notices } = setup();
+    request.mockImplementation(async () => reply(billingCustomer({ canceled_at: now })));
+    plans.noteAutumnReversal.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
+    await deliver('charge.refunded', charge());
+    expect(notices.refunded).toHaveBeenLastCalledWith(org, { minor: 1000, of: 2900, currency: 'GBP' });
+    await deliver('charge.refunded', charge());
+    expect(notices.refunded).toHaveBeenLastCalledWith(org, { minor: 2900, of: 2900, currency: 'GBP' });
+    // sent again by Stripe, then a dispute
+    await deliver('charge.refunded', charge());
+    stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute());
+    await deliver('charge.dispute.closed', { object: 'dispute', id: 'dp_1', charge: 'ch_1' });
+    expect(notices.refunded).toHaveBeenCalledTimes(2);
+  });
+
   it('only records a partial refund, an inquiry (with advice to head it off) and a won dispute', async () => {
     const { deliver, plans } = setup();
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
@@ -181,7 +199,7 @@ describe('AutumnReversals', () => {
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
     // sent again after a try that set it to end but timed out: close what that try asked
     const { plans, customers } = setup();
-    const again = new (await import('./reversals')).AutumnReversals(plans as never, { find: async () => ({ state: 'ready' }) } as never, customers as never);
+    const again = new (await import('./reversals')).AutumnReversals(plans as never, { find: async () => ({ state: 'ready' }) } as never, customers as never, {} as never);
     request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ past_due: true, canceled_at: now })));
     const { body, signature } = signed('charge.dispute.closed', event);
     expect(await again.receive(body, signature)).toEqual({ ok: true, retry: false });
@@ -334,7 +352,7 @@ describe('PlanRepository.recordAutumnReversal', () => {
   it('keeps an entry once and brings it up to date as the dispute moves on', async () => {
     const { repository, reviews } = setupRepository(0, 1);
     const open = { ...note, reason: 'needs_response' };
-    expect(await repository.recordAutumnReversal('autumn', open, 'evt_2')).toEqual({ added: false, moved: true });
+    expect(await repository.recordAutumnReversal('autumn', open, 'evt_2')).toEqual({ added: false, moved: true, more: false });
     expect(reviews.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
     const about = { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1' };
     expect(reviews.updateMany).toHaveBeenNthCalledWith(1, {
@@ -350,7 +368,7 @@ describe('PlanRepository.recordAutumnReversal', () => {
     const { repository, reviews } = setupRepository(0);
     // amount unchanged, the closed entry opened again, nothing open to move
     reviews.updateMany.mockReset().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
-    expect(await repository.recordAutumnReversal('autumn', note, 'evt_4')).toEqual({ added: false, moved: true });
+    expect(await repository.recordAutumnReversal('autumn', note, 'evt_4')).toEqual({ added: false, moved: true, more: false });
     expect(reviews.updateMany).toHaveBeenCalledTimes(3);
     expect(reviews.updateMany).toHaveBeenNthCalledWith(2, {
       where: { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', NOT: { reason: 'lost' } },
@@ -362,20 +380,20 @@ describe('PlanRepository.recordAutumnReversal', () => {
     const { repository, reviews, tx } = setupRepository();
     const when = new Date(now);
     expect(await repository.recordAutumnReversal('autumn', { ...note, kind: 'dispute-won', reason: 'won' }, 'evt_3', when))
-      .toEqual({ added: true, moved: false });
+      .toEqual({ added: true, moved: false, more: false });
     expect(reviews.updateMany).toHaveBeenLastCalledWith({
       where: { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', resolvedAt: null },
       data: { resolvedAt: when, resolution: 'dispute-won' },
     });
     tx.organization.count.mockResolvedValueOnce(0);
     reviews.createMany.mockClear();
-    expect(await repository.recordAutumnReversal('autumn', note)).toEqual({ added: false, moved: false });
+    expect(await repository.recordAutumnReversal('autumn', note)).toEqual({ added: false, moved: false, more: false });
     expect(reviews.createMany).not.toHaveBeenCalled();
   });
 });
 
 describe('PlanService.noteAutumnReversal', () => {
-  const setupService = (result = { added: true, moved: false }) => {
+  const setupService = (result: { added: boolean; moved: boolean; more?: boolean } = { added: true, moved: false }) => {
     const repo = { recordAutumnReversal: vi.fn(async () => result) };
     const email = { sendEmail: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ workflowId: 'wf_fixture' })) };
     return { repo, email, plans: new PlanService(repo as never, {} as never, email as never) };
@@ -394,9 +412,13 @@ describe('PlanService.noteAutumnReversal', () => {
     const plain = setupService();
     await plain.plans.noteAutumnReversal('autumn', dispute);
     expect(plain.email.sendEmail.mock.calls[0][2]).not.toContain('<strong>');
-    const repeat = setupService({ added: false, moved: false });
-    await repeat.plans.noteAutumnReversal('autumn', dispute);
+    const repeat = setupService({ added: false, moved: false, more: false });
+    expect(await repeat.plans.noteAutumnReversal('autumn', dispute)).toBe(false);
     expect(repeat.email.sendEmail).not.toHaveBeenCalled();
+    // a second partial refund: support has its entry, and the owner is told
+    const more = setupService({ added: false, moved: false, more: true });
+    expect(await more.plans.noteAutumnReversal('autumn', { ...dispute, kind: 'partial-refund' })).toBe(true);
+    expect(more.email.sendEmail).not.toHaveBeenCalled();
   });
 });
 

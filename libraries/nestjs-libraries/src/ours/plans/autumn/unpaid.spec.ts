@@ -200,6 +200,23 @@ describe('cancelling when the first payment didn’t go through', () => {
   });
 });
 
+describe('the email about a payment that didn’t go through', () => {
+  const failed = { subject: 'Your payment didn’t go through' };
+  it('names the amount, and says cancelling the first one ends the plan with nothing to pay', async () => {
+    const { told, customers } = setup({ row: { status: 'active' } });
+    await customers.sync(org);
+    expect(told[0]).toMatchObject({ ...failed, mail: { subject: 'Your £29 payment for Standard didn’t go through' } });
+    expect((told[0] as { mail?: { lines: string[] } }).mail?.lines[3]).toContain('Your plan then ends straight away and you won’t be charged.');
+  });
+
+  it('says a later month may still be taken', async () => {
+    const { told, customers } = setup({ plan: { started_at: trialEnd - 38 * day }, row: { status: 'active', planStartedAt: at(trialEnd - 38 * day), trialEndsAt: at(trialEnd - 31 * day), paidFrom: at(trialEnd - 31 * day) },
+      invoices: [invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'paid', created_at: trialEnd - 31 * day }), invoice()] });
+    await customers.sync(org);
+    expect((told[0] as { mail?: { lines: string[] } }).mail?.lines[3]).toContain('This payment is for the current month, so we may still try to take it.');
+  });
+});
+
 describe('cancelling when a later payment didn’t go through', () => {
   const first = invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'paid', created_at: trialEnd - 31 * day });
   const later = { trialEndsAt: at(trialEnd - 31 * day), planStartedAt: at(trialEnd - 38 * day), paidFrom: at(trialEnd - 31 * day) };

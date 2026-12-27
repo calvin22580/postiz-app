@@ -15,7 +15,7 @@ import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
 import { findOffer, isOurPlan, offerOf } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
-import { AutumnNotices } from './notices';
+import { AutumnNotices, FailedPayment } from './notices';
 import { AutumnOutbox } from './outbox';
 import { REFUND_CHASE_DAYS, refundEnds } from './agreement';
 import { PlanService } from '../plan.service';
@@ -362,8 +362,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       }
     }
     const before = await this.repository.save(organizationId, plan, readAt);
-    if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    if (before) await this.notices.changed(organizationId, before, plan, readAt, () => this.failed(organizationId, plan, row));
     return plan;
+  }
+
+  // OURS (2026-12-28): what the email about a failed payment says of it (notices.ts).
+  private async failed(organizationId: string, plan: AutumnPlanState, row: { planStartedAt: Date | null } | null): Promise<FailedPayment> {
+    const { invoices } = await autumn.billingCustomer(organizationId);
+    // more than one: they are told of none in particular
+    const [one, another] = unpaid(invoices);
+    return { minor: one && !another ? Math.round(one.total * 100) : null, endsNow: unpaidStart(plan, row, invoices) };
   }
 
   // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).

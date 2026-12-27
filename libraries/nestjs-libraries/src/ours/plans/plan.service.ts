@@ -1059,9 +1059,11 @@ export class PlanService {
   // when OURS_BILLING_REVIEW_EMAIL names one. Identifiers only.
   // OURS (2026-12-21): Autumn's refunds and disputes (autumn/reversals.ts):
   // announced when new, and again when a dispute moves on (to lost, say).
+  // Returns whether more money has gone back than we knew of (OURS, 2026-12-28).
   async noteAutumnReversal(providerName: string, note: BillingReviewNote, eventId?: string) {
-    const { added, moved } = await this._planRepository.recordAutumnReversal(providerName, note, eventId);
+    const { added, moved, more } = await this._planRepository.recordAutumnReversal(providerName, note, eventId);
     if (added || moved) await this.announceReview(providerName, note);
+    return added || more;
   }
 
   async resolveReview(providerName: string, orgId: string, kind: string, reference: string, reason: string, resolution: string) {

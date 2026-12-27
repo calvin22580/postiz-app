@@ -68,12 +68,11 @@ export const refundEnds = (from: Date) => onCalendar(from, (day) => day.add(REFU
 export const agreedDates = (starts: Date, firstPayment: Date | null) =>
   [starts, ...(firstPayment ? [firstPayment] : [])].map(planDate).join(' ');
 
-export const priceOf = (minor: number, currency: string) => {
-  const { locale, vatRegistered } = pricingDisplay();
-  return new Intl.NumberFormat(locale, {
-    style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
-  }).format(minor / 100) + (vatRegistered ? ' + VAT' : '');
-};
+// OURS (2026-12-28): what was really charged or given back, with any VAT in it
+export const moneyOf = (minor: number, currency: string) => new Intl.NumberFormat(pricingDisplay().locale, {
+  style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
+}).format(minor / 100);
+export const priceOf = (minor: number, currency: string) => moneyOf(minor, currency) + (pricingDisplay().vatRegistered ? ' + VAT' : '');
 
 export const appPage = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
 export const planPage = () => appPage('/plan');
@@ -145,6 +144,43 @@ export function endedAnswer({ askedAt, offer }: { askedAt: Date; offer: Offer })
 // The monthly payment after this one, in UTC, as Stripe counts it: one first
 // taken on the 31st goes back to the 31st after a shorter month. first is no
 // guide once they have paid by the year, because that moves the day.
+// OURS (2026-12-28): a payment that didn't go through, in minor units (null: not
+// known just now). endsNow: cancelling ends the plan with nothing to pay
+// (customers.ts, unpaidStart).
+export function failedNotice(
+  { minor, currency, offer, endsNow }: { minor: number | null; currency: string; offer: Offer; endsNow: boolean | null }
+) {
+  const { name } = offer.plan;
+  const price = minor && moneyOf(minor, currency);
+  return {
+    subject: `Your ${price ? `${price} ` : ''}payment for ${name} didn’t go through`,
+    lines: [
+      `We tried to take ${price || 'your payment'} for your ${name} plan, but it didn’t go through.`,
+      'New scheduling and channel connections are paused until it’s paid. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+      'To carry on, update your card from the billing page on Plan and usage. We may also try your card again over the next few days.',
+      ...(endsNow === null ? [] : [endsNow
+        ? 'If you’d rather stop, you can cancel on Plan and usage. Your plan then ends straight away and you won’t be charged.'
+        : `If you’d rather stop, you can cancel on Plan and usage. This payment is for the current ${offer.interval}, so we may still try to take it.`]),
+    ],
+    action: 'Plan and usage:',
+  };
+}
+
+// OURS (2026-12-28): money that has gone back, in minor units: minor of what the
+// payment was (of).
+export function refundedNotice({ minor, of, currency }: { minor: number; of: number; currency: string }) {
+  const back = moneyOf(minor, currency);
+  return {
+    subject: `We’ve refunded ${back}`,
+    lines: [
+      minor >= of ? `We’ve refunded your ${back} payment in full, to the card you paid with.`
+        : `We’ve refunded ${back} of your ${moneyOf(of, currency)} payment, to the card you paid with.`,
+      'It usually takes 5 to 10 working days to show on your statement, depending on your bank.',
+    ],
+    action: 'Your payments are on Plan and usage:',
+  };
+}
+
 export const monthAfter = (payment: Date, first: Date) => {
   const [paid, day] = [dayjs.utc(payment), dayjs.utc(first).date()];
   const next = paid.add(1, 'month');

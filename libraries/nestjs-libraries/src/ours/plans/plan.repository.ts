@@ -1041,13 +1041,13 @@ export class PlanRepository {
   recordAutumnReversal(paymentProvider: string, note: BillingReviewNote, eventId?: string, now = new Date()) {
     const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
     return this._transaction.model.$transaction(async (tx) => {
-      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false };
+      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: false };
       const about = { organizationId: orgId, paymentProvider, externalId };
       const { count: created } = await tx.oursBillingReview.createMany({
         data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],
         skipDuplicates: true,
       });
-      await tx.oursBillingReview.updateMany({
+      const { count: more } = await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
       });
       // A dispute lost after its entry was closed (evidence sent, say) opens
@@ -1064,7 +1064,7 @@ export class PlanRepository {
           data: { resolvedAt: now, resolution: 'dispute-won' },
         });
       }
-      return { added: created === 1, moved: moved + reopened > 0 };
+      return { added: created === 1, moved: moved + reopened > 0, more: more > 0 };
     });
   }
 

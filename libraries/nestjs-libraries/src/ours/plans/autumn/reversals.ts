@@ -22,6 +22,7 @@ import { AUTUMN_PROVIDER, autumn, autumnKey } from './client';
 import { isOurPlan } from './offers';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers, planState } from './customers';
+import { AutumnNotices } from './notices';
 
 const HOUR = 3_600_000;
 
@@ -36,6 +37,8 @@ export type AutumnReversal = BillingReviewNote & {
   paidThrough?: Date;
   // OURS (2026-12-23): the Stripe subscription the invoice was for
   subscriptionId?: string;
+  // OURS (2026-12-28): what the payment was, for a refund
+  paid?: number;
 };
 
 // A charge that can't be tied to a workspace: logged for a person to look at.
@@ -84,7 +87,7 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
     const full = charge.refunded === true || refunded >= charge.amount;
     return {
       ...about, kind: full ? 'refund' : 'partial-refund', reference: charge.id,
-      reason: full ? 'full-refund' : 'partial-refund', amount: refunded, stopsRenewal: full,
+      reason: full ? 'full-refund' : 'partial-refund', amount: refunded, stopsRenewal: full, paid: charge.amount,
     };
   }
   const dispute = await stripe.disputes.retrieve(object.id);
@@ -113,7 +116,8 @@ export class AutumnReversals {
   constructor(
     private plans: PlanService,
     private repository: AutumnRepository,
-    private customers: AutumnCustomers
+    private customers: AutumnCustomers,
+    private notices: AutumnNotices
   ) {}
 
   // Never throws. retry asks Stripe to send the event again later.
@@ -146,8 +150,12 @@ export class AutumnReversals {
       }
       const reversal = read as AutumnReversal | null;
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
-      const { stopsRenewal, paidThrough, subscriptionId, ...note } = reversal;
-      await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
+      const { stopsRenewal, paidThrough, subscriptionId, paid, ...note } = reversal;
+      const more = await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
+      // OURS (2026-12-28): the owner is told once for each amount that goes back
+      if (more && paid && note.amount) {
+        await this.notices.refunded(note.orgId, { minor: note.amount, of: paid, currency: (note.currency ?? 'gbp').toUpperCase() });
+      }
       if (stopsRenewal && !(await this.inTurn(reversal.orgId, () => this.stopRenewal(reversal, event.id)))) return { ok: false, retry: true };
       return { ok: true, retry: false };
     } catch {
