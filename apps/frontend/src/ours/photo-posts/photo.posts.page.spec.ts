@@ -23,6 +23,7 @@ vi.mock('next/link', async () => {
   return { default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => h('a', { href, ...rest }, children) };
 });
 
+import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { PhotoPostsPage } from '@gitroom/frontend/ours/photo-posts/photo.posts.page';
 import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker';
 import { takePhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
@@ -51,6 +52,7 @@ const sent = (path: string) => mocks.fetch.mock.calls.filter(([url]) => url === 
 
 beforeEach(() => {
   uploads = 0;
+  setUserTimezone('Europe/London');
   mocks.search = '';
   server = { overview: overview(), batches: {}, post: () => ({ body: batch({ state: 'writing', posts: [] }) }) };
   mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
