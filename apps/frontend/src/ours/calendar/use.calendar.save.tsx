@@ -9,7 +9,9 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { setSent } from '@gitroom/frontend/ours/editor/kept.post';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { holdUntilReloaded } from './calendar.hold';
 import { watchAnswer } from './calendar.answer';
 import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
@@ -196,6 +198,7 @@ export function useCalendarSave(
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
       }) || !current()) return;
       edit.uncertain.clear();
+      setSent(!!edit.saved.size);
     } else {
       for (const id of edit.uncertain) {
         const original = loaded.find(p => p.integration === id);
@@ -265,6 +268,7 @@ export function useCalendarSave(
   // answer may have saved something, so Calendar reloads to show it.
   function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
     if (result.status !== 'refused') {
+      if (edit.active) setSent(true);
       if (!temporary) {
         holdOpened();
         mutate();
@@ -292,6 +296,7 @@ export function useCalendarSave(
     if (result.status !== 'refused') {
       for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
     }
+    setSent(!!(edit.saved.size || edit.uncertain.size || edit.changed.size));
     const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
     // Signed out, a refresh would only fail again and ask the owner again.
     const away = result.status === 'refused' && result.signedOut;
@@ -353,6 +358,7 @@ export function useCalendarSave(
         return false;
       }
       writes.sent = true;
+      setSent(true);
       const sent = ++edit.sent;
       const result = await answered(request => sendChannels(request, data, batch, loaded, edit.saveIds),
         answer => late(answer, batch, remaining, sent));
@@ -394,7 +400,7 @@ export function useCalendarSave(
       <div role="alert" className="px-4 py-2">The account or post has changed. {review}</div>
     ) : notice && (
       <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
-        {notice}{' '}
+        <PlanMessage text={notice} newTab />{' '}
         {edit.stale && !edit.uncertain.size && <div className="mt-1">
           <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">{t('ours_calendar_stale_open', 'Open the latest Calendar in a new tab')}</a>
         </div>}

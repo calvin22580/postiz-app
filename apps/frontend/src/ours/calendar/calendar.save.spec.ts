@@ -13,6 +13,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { calendarReloading, cardHeld } from './calendar.hold';
 import { customFetch } from '@gitroom/helpers/utils/custom.fetch.func';
 import { watchAnswers } from './calendar.answer';
+import { setSent } from '@gitroom/frontend/ours/editor/kept.post';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -25,6 +26,7 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: ()
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
+vi.mock('@gitroom/frontend/ours/editor/kept.post', () => ({ setSent: vi.fn() }));
 // the organisation's channel list; empty until loaded, so the editor's own channels label them
 let listed: unknown[] = [];
 vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
@@ -101,6 +103,22 @@ afterEach(async () => {
 });
 
 describe('Calendar retry', () => {
+  // Kept and offered back later, a post that may have gone out could go twice.
+  it.each([
+    ['refused', () => failure(402), false],
+    ['unanswered', () => failure(504), true],
+    ['partly saved', () => earlier(['first']), true],
+  ] as const)('tells the kept post whether a %s save may have been sent', async (_name, answer, may) => {
+    const ui = editor({ integration: '', posts: [] });
+    expect(setSent).not.toHaveBeenCalled();
+    request.mockImplementationOnce(async () => {
+      expect(setSent).toHaveBeenLastCalledWith(true);
+      return answer();
+    });
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(setSent).toHaveBeenLastCalledWith(may);
+  });
+
   it.each(['new', 'duplicate', 'chat', 'stored'])('keeps one ID through lost and late %s saves, without accepting amended content', async source => {
     const ui = editor(source === 'stored' ? first : source === 'chat'
       ? { integration: 'first', group: 'local', posts: [{ id: 'local' }] }

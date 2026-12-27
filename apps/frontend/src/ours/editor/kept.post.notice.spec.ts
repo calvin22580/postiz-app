@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+// OURS (2026-12-27): a post still being written when the page went away is
+// offered back, never for a time that has gone by.
+import { createElement as h } from 'react';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+dayjs.extend(utc);
+const mock = vi.hoisted(() => ({ fetch: vi.fn(), open: vi.fn(), toast: vi.fn(), channels: [{ id: 'york' }] as { id: string }[] }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
+vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: mock.toast }) }));
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => ({ openModal: mock.open }) }));
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ id: 'helen', orgId: 'shop' }) }));
+vi.mock('@gitroom/frontend/components/launches/calendar.context', () => ({
+  useCalendar: () => ({ integrations: mock.channels, reloadCalendarView: vi.fn() }),
+}));
+vi.mock('@gitroom/frontend/components/new-launch/add.edit.modal', () => ({ AddEditModal: () => null }));
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, text: string) => text,
+}));
+
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { KeptPostNotice } from './kept.post.notice';
+
+const kept = (editor: number, words: string, date = '2099-01-04T09:00:00') => ({
+  owner: 'helen:shop', editor, date, channels: ['york'], internal: [], tags: [],
+  global: [{ id: 'a', delay: 0, content: `<p>${words}</p>`, media: [] }],
+});
+const show = (...posts: ReturnType<typeof kept>[]) => {
+  sessionStorage.setItem('ours-kept-posts', JSON.stringify(posts));
+  render(h(KeptPostNotice));
+};
+const stored = () => JSON.parse(sessionStorage.getItem('ours-kept-posts') || '[]').map(({ editor }: { editor: number }) => editor);
+const press = (name: string) => act(async () => { fireEvent.click(screen.getAllByRole('button', { name })[0]); });
+const openedFor = () => mock.open.mock.calls[0][0].children.props.date.utc().format('YYYY-MM-DDTHH:mm:ss');
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mock.channels = [{ id: 'york' }];
+});
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
+
+it('offers each one by its first words, once the channels are there', () => {
+  show(kept(1, 'Half a post'), kept(2, 'Another'));
+  expect(screen.getAllByRole('status').map(({ textContent }) => textContent)).toEqual([
+    expect.stringContaining('“Half a post”'),
+    expect.stringContaining('“Another”'),
+  ]);
+  cleanup();
+  mock.channels = [];
+  show(kept(1, 'Half a post'));
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('opens it for its own time, and offers it no more', async () => {
+  show(kept(1, 'Half a post'), kept(2, 'Another'));
+  await press('Carry on writing');
+  expect(mock.fetch).not.toHaveBeenCalled();
+  expect(openedFor()).toBe('2099-01-04T09:00:00');
+  expect(stored()).toEqual([2]);
+  expect(screen.getByRole('status').textContent).toContain('“Another”');
+});
+
+it('opens it for the next free time once its own has gone by', async () => {
+  mock.fetch.mockResolvedValue(Response.json({ date: '2099-02-01T10:00:00' }));
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  await press('Carry on writing');
+  expect(openedFor()).toBe('2099-02-01T10:00:00');
+});
+
+it('keeps it when no free time can be found', async () => {
+  mock.fetch.mockRejectedValue(new Error('Connection lost'));
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  await press('Carry on writing');
+  expect(mock.open).not.toHaveBeenCalled();
+  expect(mock.toast).toHaveBeenCalledWith('We couldn’t open the editor. Please try again.', 'warning');
+  expect(stored()).toEqual([1]);
+});
+
+it('keeps it when another editor was opened meanwhile', async () => {
+  mock.fetch.mockImplementation(async () => {
+    useLaunchStore.setState({ integrations: [{ id: 'york' }] as never });
+    return Response.json({ date: '2099-02-01T10:00:00' });
+  });
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  await press('Carry on writing');
+  expect(mock.open).not.toHaveBeenCalled();
+  expect(stored()).toEqual([1]);
+  useLaunchStore.getState().reset();
+});
+
+it('deletes the one asked for', async () => {
+  show(kept(1, 'Half a post'), kept(2, 'Another'));
+  await press('Delete it');
+  expect(stored()).toEqual([2]);
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+});
