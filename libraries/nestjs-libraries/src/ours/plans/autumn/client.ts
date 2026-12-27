@@ -85,7 +85,7 @@ const invoice = z.object({
   created_at: timestamp,
   hosted_invoice_url: z.string().nullish(),
   // OURS (2026-12-25): in major units, like total. Autumn keeps calling a
-  // refunded invoice "paid". Only a label needs these, so a reply without
+  // refunded invoice "paid". Labels and credits (ours/credits) use these; a reply without
   // them still shows the plan.
   amount_paid: z.number().nullish().catch(null),
   refunded_amount: z.number().nullish().catch(null),

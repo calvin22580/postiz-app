@@ -86,6 +86,29 @@ export const biggerPlans = (currencies: readonly string[] = []): Plan[] =>
         } as Plan;
       }));
 
+// OURS (2026-12-27): credits (ours/docs/credits.md), sold by the app with
+// OURS_CREDIT_SALES: paid for once, on top of a plan, never repeated. Autumn only
+// takes the payment: the credits themselves are kept by the app, so these hold no
+// feature. 1 credit is a penny.
+export const TOP_UPS = [500, 1000, 2500] as const;
+export const topUps = (currencies: readonly string[] = []): Plan[] =>
+  TOP_UPS.map((credits) => {
+    const amount = credits / 100;
+    const count = credits.toLocaleString('en-GB');
+    return {
+      planId: `credits_${credits}`,
+      versionSlug: 'v1',
+      name: `${count} credits`,
+      description: `A one-off top-up of ${count} Kanosena credits.`,
+      group: 'kanosena_credits',
+      active: true,
+      addOn: true,
+      autoEnable: false,
+      price: { amount, interval: 'one_off', ...(currencies.length && { additionalCurrencies: currencies.map((currency) => ({ currency, amount })) }) },
+      items: [],
+    } as Plan;
+  });
+
 // what a push sends without the switch: GBP only
 export const standard = standardPlan();
 
@@ -95,7 +118,7 @@ export const standard = standardPlan();
 // Autumn's setting as it is rather than turning it off.
 export const pushContents = (testSide: boolean, currencies: readonly string[]) => ({
   features: [...features, ...(testSide ? legacyFeatures : [])],
-  plans: [standardPlan(currencies), ...biggerPlans(currencies), ...(testSide ? legacyPlans : [])],
+  plans: [standardPlan(currencies), ...biggerPlans(currencies), ...topUps(currencies), ...(testSide ? legacyPlans : [])],
   settings: {
     ...(currencies.length > 0 && { multiCurrency: true }),
     // a renewal that goes unpaid stops the plan's features until it is paid,

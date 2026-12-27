@@ -54,12 +54,14 @@ in `.env` or a terminal included: a live push would then send them too, because
 the config can't tell which side a push is for. The two commands end in `#`, so
 anything added after them, `-p` included, is ignored.
 
-Any other push, a live one included, sends the eight plans we sell and nothing older. On the test side that
+Any other push, a live one included, sends the eight plans we sell, the three top-ups of credits (`TOP_UPS` in
+`catalogue.ts`, `ours/docs/credits.md`) and nothing older. On the test side that
 would delete the old plans, so always run `pnpm run preview` first and read its
 list of deletions. For live, run `npx atmn push -p` as it is, and check the
 preview shows only the change you mean to make and deletes nothing. The seven bigger plans went live on
 26/12/2026. For the 7-day trial it is one change: `standard`'s free trial from 14 to 7 days, with no new
-version and no migration. Don't add `--safe`, which skips it. Only Standard by the month has a
+version and no migration. Don't add `--safe`, which skips it. For credits it adds only `credits_500`, `credits_1000`
+and `credits_2500`, and leaves the plans and the two features as they are. Only Standard by the month has a
 free trial of its own in Autumn: the app sends the trial with the others, so a move never starts one.
 
 ## Euros and dollars

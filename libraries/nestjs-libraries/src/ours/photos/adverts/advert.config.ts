@@ -66,6 +66,10 @@ export const ADVERT_SHAPES = [
 
 export type AdvertLook = (typeof ADVERT_LOOKS)[number]['key'];
 export type AdvertShape = (typeof ADVERT_SHAPES)[number]['key'];
+// what they cost, for the price list (ours/credits): nothing while they're off
+export const advertCreditUses = (env: NodeJS.ProcessEnv = process.env) =>
+  (isPhotoAdvertsEnabled(env) ? ADVERT_LOOKS.filter((look) => look.credits) : [])
+    .map(({ label, credits }) => ({ name: `Photo advert: ${label[0].toLowerCase()}${label.slice(1)}`, credits: credits as number }));
 export const ADVERT_LOOK_KEYS = ADVERT_LOOKS.map((l) => l.key) as AdvertLook[];
 export const ADVERT_SHAPE_KEYS = ADVERT_SHAPES.map((s) => s.key) as AdvertShape[];
 export const lookOf = (key: string) => ADVERT_LOOKS.find((l) => l.key === key);

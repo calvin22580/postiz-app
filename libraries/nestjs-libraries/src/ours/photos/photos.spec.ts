@@ -1494,8 +1494,8 @@ describe('Turn this photo into an advert', () => {
 
   it('changes nothing when the credits are refused, and gives them back when it can’t start', async () => {
     const { adverts, repo, rows, files, credits } = await uploaded();
-    credits.hold.mockRejectedValueOnce(new Error('You don’t have enough AI credits left.'));
-    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('enough AI credits');
+    credits.hold.mockRejectedValueOnce(new Error('You don’t have enough credits left.'));
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('enough credits');
     expect([rows.size, files.size]).toEqual([1, 1]);
     expect(credits.release).not.toHaveBeenCalled();
     repo.createAdvert.mockRejectedValueOnce(new Error('db down'));
@@ -1643,6 +1643,7 @@ describe('erasing an organisation', () => {
             return { count: 0 };
           }),
           updateMany: vi.fn(async () => ({ count: 0 })),
+          count: vi.fn(async () => 0),
         }),
       }
     );
@@ -1651,6 +1652,6 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
-    expect(deleted).toContain('oursCreditHold');
+    expect(deleted).toEqual(expect.arrayContaining(['oursCreditHold', 'oursCreditAccount']));
   });
 });

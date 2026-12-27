@@ -1,6 +1,7 @@
 'use client';
 // OURS: data for the plan and usage screen (Milestone 7).
 // OURS (2026-12-14): keep each business’s plan and Autumn test credits separate.
+import { useState } from 'react';
 import useSWR from 'swr';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -178,7 +179,11 @@ export interface AutumnPlan {
     id: string; date: string; minor: number; currency: string; status: string; url: string | null;
     // given back on a paid one: all of it, or part
     refund?: { minor: number; full: boolean } | null;
+    // how many credits it paid for, or null for the plan itself
+    credits?: number | null;
   }[];
+  // OURS (2026-12-27): credits are in use here (useCredits)
+  credits?: boolean;
   // Stripe's page to go to next
   redirect?: string;
 }
@@ -291,4 +296,82 @@ export const usePlanFeatures = (orgId: string | undefined) => {
       shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
     }
   );
+};
+
+// OURS (2026-12-27): the credits a business has, what they buy and what can be
+// bought (ours/credits). Amounts of money are in minor units.
+export interface Credits {
+  organizationId: string;
+  // of the plan's own, this month or in the trial; limit 0: it includes none
+  used: number;
+  limit: number;
+  resetsOn: string | null;
+  // still there of the ones they bought, and altogether
+  bought: number;
+  left: number;
+  canManage: boolean;
+  salesOpen: boolean;
+  packs: { id: string; credits: number; minor: number }[];
+  uses: { name: string; credits: number }[];
+  // admins only: the most they can cost in a month, and what they have cost
+  spending: { cap: number; spent: number; highestCap: number } | null;
+  // an admin went to pay, and the payment hasn't been found yet
+  confirming: boolean;
+}
+
+const readCredits = async (res: Response, orgId: string): Promise<Credits> => {
+  const data = await res.json();
+  if (typeof data?.organizationId !== 'string') throw new Error('Invalid credits');
+  if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+  const { cap, spent, highestCap } = data.spending ?? {};
+  if (
+    ![data.used, data.limit, data.bought, data.left, ...(data.canManage ? [cap, spent, highestCap] : [])].every(Number.isInteger) ||
+    !Array.isArray(data.packs) || !Array.isArray(data.uses)
+  ) throw new Error('Invalid credits');
+  return data;
+};
+
+export const useCredits = (orgId: string, refreshInterval: (latest?: Credits) => number) => {
+  const fetch = useFetch();
+  return useSWR<Credits>(
+    ['ours-plan-credits', orgId],
+    async () => {
+      const res = await fetch('/ours/plan/credits');
+      if (!res.ok) throw new Error('load failed');
+      return readCredits(res, orgId);
+    },
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
+      refreshInterval,
+    }
+  );
+};
+
+export const useCreditLimit = (orgId: string, onChanged: (next: Credits) => void) => {
+  const fetch = useFetch();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  // true once it is saved
+  const save = async (cap: number) => {
+    if (busy) return false;
+    setBusy(true);
+    setMessage(null);
+    const failure = 'We couldn’t save your limit. Please try again.';
+    try {
+      const res = await fetch('/ours/plan/credits/limit', { method: 'PUT', body: JSON.stringify({ organizationId: orgId, cap }) });
+      if (!res.ok) {
+        setMessage((await readError(res)) || failure);
+        return false;
+      }
+      onChanged(await readCredits(res, orgId));
+      return true;
+    } catch (e) {
+      setMessage(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, message, save };
 };

@@ -30,7 +30,8 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `signup-source.md`, `owner-invite.md` | Billing and sign-up runbooks. |
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
-| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Its credits are for that sandbox only. |
+| `ours/docs/credits.md` | Credits: what they pay for, buying more, how a tool takes them, refunds and switching on. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -182,6 +183,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
+| `NEXT_PUBLIC_LEGAL_CREDITS` | `false`; `true` adds buying credits and their refunds to the terms. Change `credits` in `legal.defaults.json`, before `OURS_CREDIT_SALES` (`ours/docs/credits.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -1063,16 +1065,13 @@ fair-use spend like other AI calls, so choose the two amounts together: 100
 credits make five adverts in a painted setting, which cost about $0.45 of the
 trial's $3 for all AI.
 
-**AI credits and the daily limit** (`ours/credits/`). A paid tool holds its
-credits before it calls any AI, confirms them when the job works and releases
-them when it fails: `CreditService.hold`, `confirm` and `release`. Each hold is
-a row of its own (`ours_credit_hold`), so a restart can't lose it, and stops
-counting after 15 minutes. An advert takes 20 credits in a setting AI paints and
-5 on the brand colour (`credits` in `advert.config.ts`); one deleted while it is
-being made keeps them once we have paid for any of it. A plan for scheduling
-only (no AI spend) has no credits. This stands in for Autumn until its
-catalogue has a credits balance: workspaces Autumn bills have none until then,
-and the tool says so. Scheduling and posting never depend on it.
+**Credits and the daily limit** (`ours/credits/`, [credits.md](docs/credits.md)). A
+paid tool holds its credits before it calls any AI, confirms them when the job
+works and releases them when it fails. An advert takes 20 credits in a setting
+AI paints and 5 on the brand colour (`credits` in `advert.config.ts`); one
+deleted while it is being made keeps them once we have paid for any of it. A
+plan includes some credits a month, and a paying business can buy more.
+Scheduling and posting never depend on them.
 `OURS_AI_TOOLS_DAILY_USD` caps what the paid photo tools cost us in a day
 across every business, jobs still running included. Touch-ups count too: they
 take no credits, but hold their expected cost in the same way (`holdCost`),
@@ -1100,7 +1099,8 @@ show it), `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo`
 | `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_PHOTO_ADVERTS` | off | `true` adds "Turn this photo into an advert". Needs `OURS_PHOTO_EDITS` and `OURS_PHOTO_WORDS`. |
 | `OURS_FAL_API_KEY` | none | Kanosena's own fal.ai key (not upstream's `FAL_KEY`). Backend only. Without it, adverts use the labelled demo. |
-| `OURS_AI_CREDITS` | 0 | AI credits each business gets a month, or for its whole trial. |
+| `OURS_AI_CREDITS` | off | `true` gives each plan and trial its included credits ([credits.md](docs/credits.md)). |
+| `OURS_CREDIT_SALES` | off | `true` sells top-ups through Autumn; `paused` sells no more but keeps what was bought ([credits.md](docs/credits.md)). |
 | `OURS_AI_TOOLS_DAILY_USD` | 0 | The most the paid photo tools may cost in a day across every business, in US dollars. Real touch-ups and adverts are refused until it is set. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
@@ -1123,7 +1123,7 @@ Before real adverts go on as well:
   the setting around a product as something AI makes;
 - a company fal.ai account and key, and fal.ai's answer in writing that this
   use fits section 6 of its terms ("a similar product");
-- the owner's amounts for `OURS_AI_CREDITS` and `OURS_AI_TOOLS_DAILY_USD`.
+- `OURS_AI_CREDITS=true`, and the owner's amount for `OURS_AI_TOOLS_DAILY_USD`.
 
 Before "Ask for a change" goes on as well:
 
@@ -1788,7 +1788,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   again by the next sweep. Their stored pictures, and those of channels of
   deleted accounts (upstream clears the link first), can't be found any more:
   the files stay in storage under random names that nothing links to.
-- Kept: our AI cost log, plan and usage counters except the sign-up source
+- Kept: our AI cost log, plan and usage counters except the sign-up source,
+  and credits it bought and what they were spent on ([credits.md](docs/credits.md))
   (billing records, no customer content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation

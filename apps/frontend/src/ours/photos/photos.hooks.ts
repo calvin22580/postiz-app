@@ -91,8 +91,8 @@ export type PhotosOverview =
         // ground: the colour behind the product, null for the brand colour
         looks: { key: string; label: string; hint: string; ground: string | null; credits: number }[];
         shapes: { key: string; label: string }[];
-        // resetsOn: null in the free trial
-        credits: { used: number; limit: number; resetsOn: string | null };
+        // resetsOn: null in the free trial. left: with any they bought
+        credits: { used: number; limit: number; resetsOn: string | null; bought: number; left: number; onSale: boolean };
       } | null;
       // newest first
       photos: Photo[];

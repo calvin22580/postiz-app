@@ -337,6 +337,7 @@ the log line are still there.
 | `refund-asked` | Autumn billing only: a customer cancelled within 14 days of their first payment. | Refund it in full and end the plan, as in `autumn-billing.md`, "A full refund in the first 14 days". |
 | `refund-late` | Autumn billing only: a week after a `refund-asked` entry, no full refund is recorded and that entry is still open. | Do the refund today, then close both entries. |
 | `two-plans` | Autumn billing only: Autumn lists Standard twice for one customer, so they would pay twice. | Follow `autumn-billing.md`, "Two plans on one customer", before ending or refunding anything. The entry holds the organisation id, not a `cus_…` id. |
+| `credits-unused` | Autumn billing only: a business closed with bought credits it never used. | Refund the amount in Stripe within 14 days (`credits.md`, "Refunds"). |
 
 While Autumn bills (`OURS_BILLING_MODE=autumn`), refunds and disputes are
 recorded the same way with provider `autumn` and the Stripe customer id

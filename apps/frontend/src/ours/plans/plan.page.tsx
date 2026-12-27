@@ -540,7 +540,7 @@ export const PlanPage: FC = () => {
   // Bind the return to this viewer even if they switch before the first read finishes.
   const [arrival] = useState(() => ({
     scope,
-    returned: params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null),
+    returned: params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : params?.get('credits') === 'success' ? 'credits' : null),
   }));
   const returned = arrival.scope === scope ? arrival.returned : null;
   // OURS (2026-12-20): billing through Autumn has its own screen. The server

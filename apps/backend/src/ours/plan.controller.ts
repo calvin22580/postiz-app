@@ -7,9 +7,10 @@ import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { ChangePlanDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
+import { BuyCreditsDto, ChangePlanDto, CreditCapDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { CreditTopUps } from '@gitroom/nestjs-libraries/ours/credits/credit.top.ups';
 
 const signedInOrgId = (org: Organization) => {
   if (!org?.id) throw new UnauthorizedException();
@@ -33,7 +34,7 @@ const canManagePlan = (org: Organization) =>
 @ApiTags('Plan')
 @Controller('/ours/plan')
 export class PlanController {
-  constructor(private _planService: PlanService, private _subscription: AutumnSubscription) {}
+  constructor(private _planService: PlanService, private _subscription: AutumnSubscription, private _topUps: CreditTopUps) {}
 
   // OURS (2026-12-20): billing through Autumn (OURS_BILLING_MODE=autumn).
   // The plan screen asks here first; any other mode keeps the screen above.
@@ -94,6 +95,25 @@ export class PlanController {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
     return this._subscription.resume(orgId, canManagePlan(org));
+  }
+
+  // OURS (2026-12-27): credits (ours/credits): the balance, buying more, and
+  // the most that can cost in a month
+  @Get('/credits')
+  getCredits(@GetOrgFromRequest() org: Organization) {
+    return this._topUps.overview(signedInOrgId(org), canManagePlan(org));
+  }
+
+  @Post('/subscription/credits')
+  buyCredits(@GetOrgFromRequest() org: Organization, @Body() body: BuyCreditsDto) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.buyCredits(orgId, canManagePlan(org), body.pack, body.paysWith, body.organizationId);
+  }
+
+  @Put('/credits/limit')
+  setCreditLimit(@GetOrgFromRequest() org: Organization, @Body() body: CreditCapDto) {
+    return this._topUps.setCap(signedInOrgId(org), canManagePlan(org), body.cap, body.organizationId);
   }
 
   @Get('/')

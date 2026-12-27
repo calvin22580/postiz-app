@@ -22,6 +22,7 @@ import { AUTUMN_PROVIDER, autumn, autumnKey } from './client';
 import { isOurPlan } from './offers';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers, planState } from './customers';
+import { CreditTopUps } from '../../credits/credit.top.ups';
 
 const HOUR = 3_600_000;
 
@@ -113,7 +114,9 @@ export class AutumnReversals {
   constructor(
     private plans: PlanService,
     private repository: AutumnRepository,
-    private customers: AutumnCustomers
+    private customers: AutumnCustomers,
+    // OURS (2026-12-27): bought credits (ours/credits)
+    private topUps?: CreditTopUps
   ) {}
 
   // Never throws. retry asks Stripe to send the event again later.
@@ -147,9 +150,15 @@ export class AutumnReversals {
       const reversal = read as AutumnReversal | null;
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
       const { stopsRenewal, paidThrough, subscriptionId, ...note } = reversal;
+      // OURS (2026-12-27): money for credits takes the credits with it. A refund
+      // of them isn't one of the plan, so nobody has to look and nothing waits.
+      // Until that is known it waits, except a dispute, which is the plan's too.
+      const credits = await this.topUps?.reversed(note);
+      if (credits === true) return { ok: true, retry: false };
+      if (credits === 'retry' && note.kind !== 'dispute') return { ok: false, retry: true };
       await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
       if (stopsRenewal && !(await this.inTurn(reversal.orgId, () => this.stopRenewal(reversal, event.id)))) return { ok: false, retry: true };
-      return { ok: true, retry: false };
+      return { ok: credits !== 'retry', retry: credits === 'retry' };
     } catch {
       this.logger.warn(`Stripe ${event.type} could not be read; Stripe will send it again.`);
       return { ok: false, retry: true };

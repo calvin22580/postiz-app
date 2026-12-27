@@ -290,6 +290,8 @@ try:
         "OURS_ALLOW_DIRECT_POSTING", "OURS_SEARCH_REPORT", "OURS_BLOG_POSTS",
         # OURS (2026-12-22): photo touch-ups and adverts stay off for this wave.
         "OURS_PHOTO_EDITS", "OURS_PHOTO_ADVERTS",
+        # OURS (2026-12-27): credits too, until their own yes (ours/docs/credits.md).
+        "OURS_AI_CREDITS", "OURS_CREDIT_SALES",
         "OURS_TRIAL_DAYS", "NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS",
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",

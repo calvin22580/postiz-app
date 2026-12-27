@@ -1,6 +1,7 @@
 // OURS (2026-12-16): PlanService checks the active catalogue on every change.
 // OURS: request body for changing plan (Milestone 7).
-import { IsBoolean, IsIn, IsInt, IsString, Matches, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsString, Matches, Max, Min, ValidateIf } from 'class-validator';
+import { CREDIT_PACKS, HIGHEST_CAP_MINOR } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { COUNTRIES } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { KNOWN_PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -80,4 +81,31 @@ export class MovePlanDto extends QuoteMoveDto {
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   on: string | null;
+}
+
+// OURS (2026-12-27): buying credits (ours/credits).
+export class BuyCreditsDto {
+  // the business the screen shows, as the team can switch in another tab
+  @IsString()
+  organizationId: string;
+
+  @IsIn(CREDIT_PACKS.map((pack) => pack.id))
+  pack: string;
+
+  // as in StartSubscriptionDto
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(PAYS_WITH)
+  paysWith: string | null;
+}
+
+// the most that credits can cost in a month, in minor units
+export class CreditCapDto {
+  @IsString()
+  organizationId: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(HIGHEST_CAP_MINOR)
+  cap: number;
 }

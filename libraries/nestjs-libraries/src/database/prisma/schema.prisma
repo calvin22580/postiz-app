@@ -2894,7 +2894,7 @@ model OursBillingReview {
   externalId      String
   // invoice | payment-unconfirmed | refund | partial-refund | dispute |
   // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped |
-  // refund-asked | refund-late | two-plans
+  // refund-asked | refund-late | two-plans | credits-unused
   kind            String
   // the provider's id for the invoice, charge, dispute or event it is about
   reference       String
@@ -3021,8 +3021,11 @@ model OursUsageOutbox {
 // the paid AI tools. Each job holds its credits here before any AI is called,
 // then confirms them when it works or releases them when it fails; a hold
 // that is never settled (a restart) stops counting once it expires. Touch-ups
-// hold no credits, only their expected cost. Counts and our expected cost
-// only, never content. Erased with the organisation.
+// hold no credits, only their expected cost. OURS (2026-12-27): work that is
+// only scheduled (a post that costs credits) takes its credits at once and has
+// one CONFIRMED row for each reference, RELEASED when they are given back.
+// Counts and our expected cost only, never content. Erased with the
+// organisation, except rows paid with bought credits, which are billing records.
 enum OursCreditHoldStatus {
   HELD
   CONFIRMED
@@ -3035,6 +3038,11 @@ model OursCreditHold {
   // the tool, which is also its feature name in ours_ai_usage
   tool           String
   credits        Int
+  // OURS (2026-12-27): how many of them came out of bought credits; the rest
+  // came out of the period's included ones
+  bought         Int                  @default(0)
+  // OURS (2026-12-27): the scheduled work they pay for (a post's id), or null
+  reference      String?
   // the plan's allowance period it counts in, as in ours_usage_counter
   period         String
   // what the job is expected to cost us, so running jobs count towards the
@@ -3047,8 +3055,55 @@ model OursCreditHold {
   updatedAt      DateTime             @updatedAt
 
   @@index([organizationId, period])
+  @@index([organizationId, reference])
   @@index([status, createdAt])
   @@map("ours_credit_hold")
+}
+
+// OURS (2026-12-27): credits a business has bought (ours/credits,
+// OURS_CREDIT_SALES), one row for each payment, in minor units of its
+// currency. What is left is what these rows are still worth, less the bought
+// part of ours_credit_hold. A billing record, with no customer content, so it
+// is kept when the organisation is erased, like the plan's.
+model OursCreditPurchase {
+  id             String   @id @default(uuid())
+  organizationId String
+  credits        Int
+  minor          Int
+  currency       String
+  // Stripe's id for the paid invoice, so one payment is only ever added once
+  invoiceId      String   @unique
+  // the part given back, and the part a bank is taking or has taken back
+  refundedMinor  Int      @default(0)
+  disputedMinor  Int      @default(0)
+  paidAt         DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, paidAt])
+  @@map("ours_credit_purchase")
+}
+
+// OURS (2026-12-27): one row for each business that uses credits. Every take
+// of credits writes to it first, so two at once can never both spend the last
+// ones. Kept when the organisation is erased only if it has bought credits, or
+// was just about to.
+model OursCreditAccount {
+  id              String    @id @default(uuid())
+  organizationId  String    @unique
+  takes           Int       @default(0)
+  // the most that top-ups can cost in a calendar month, in minor units; null
+  // until an admin changes it (MONTHLY_CAP_MINOR)
+  monthlyCapMinor Int?
+  // when an admin last went to buy, and when to look for a payment next (null:
+  // no longer). Also set when the business closes, to see what is left to refund.
+  buyingAt        DateTime?
+  checkAt         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([checkAt])
+  @@map("ours_credit_account")
 }
 
 // OURS (2026-12-22): the guided first week of a new sign-up

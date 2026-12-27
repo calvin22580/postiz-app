@@ -9,8 +9,8 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
-import { trialOnlyMode } from '../plans.config';
-import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
+import { pricingDisplay, trialOnlyMode } from '../plans.config';
+import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundEnds, refundNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
@@ -273,6 +273,23 @@ export class AutumnNotices {
   // OURS (2026-12-24): never throws, as above: the move is already taken back.
   async stayed(organizationId: string, plan: Parameters<typeof stayNotice>[0], on: Date | null) {
     await this.tell(organizationId, () => stayNotice(plan, on));
+  }
+
+  // OURS (2026-12-27): a receipt for credits (ours/credits), once for each
+  // payment. Never throws: they are already on the balance.
+  async creditsBought(organizationId: string, { credits, minor, currency, paidAt }: { credits: number; minor: number; currency: string; paidAt: Date }) {
+    await this.tell(organizationId, () => {
+      const amount = credits.toLocaleString(pricingDisplay().locale);
+      return {
+        subject: `Your ${amount} credits are ready`,
+        lines: [
+          `You bought ${amount} credits for ${priceOf(minor, currency.toUpperCase())} on ${planDate(paidAt)}. It was one payment and doesn’t repeat.`,
+          `If you change your mind, we’ll refund any you haven’t used. Email support@kanosena.com by the end of ${planDate(refundEnds(paidAt))}.`,
+        ],
+        action: 'See your credits on Plan and usage:',
+        email: true,
+      };
+    });
   }
 
   private async tell(organizationId: string, words: () => PlanNotice | null) {

@@ -66,12 +66,13 @@ function setup(row: unknown = { state: 'ready' }) {
   };
   const repository = { find: vi.fn().mockResolvedValue(row) };
   const customers = { sync: vi.fn().mockResolvedValue({}) };
-  const reversals = new AutumnReversals(plans as never, repository as never, customers as never);
+  const topUps = { reversed: vi.fn().mockResolvedValue(false) };
+  const reversals = new AutumnReversals(plans as never, repository as never, customers as never, topUps as never);
   const deliver = (type: string, object: unknown, livemode = false) => {
     const { body, signature } = signed(type, object, livemode);
     return reversals.receive(body, signature);
   };
-  return { plans, repository, customers, deliver, reversals };
+  return { plans, repository, customers, deliver, reversals, topUps };
 }
 
 beforeEach(() => {
@@ -95,6 +96,31 @@ afterEach(() => {
 });
 
 describe('AutumnReversals', () => {
+  // OURS (2026-12-27): ours/credits
+  it('leaves the plan alone after a refund of credits, and carries on after a dispute of them', async () => {
+    const { deliver, plans, topUps } = setup();
+    topUps.reversed.mockResolvedValueOnce(true);
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(topUps.reversed).toHaveBeenCalledWith(expect.objectContaining({ orgId: org, invoiceId: 'in_1', kind: 'refund', amount: 2900 }));
+    expect(plans.noteAutumnReversal).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    request.mockImplementation(async () => reply(billingCustomer({ canceled_at: now })));
+    stripe.disputes.retrieve.mockResolvedValue(lostDispute());
+    expect(await deliver('charge.dispute.closed', lostDispute())).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('has Stripe send it again while the credits can’t be taken off, and still stops the plan after a dispute', async () => {
+    const { deliver, plans, topUps } = setup();
+    topUps.reversed.mockResolvedValue('retry');
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    expect(plans.noteAutumnReversal).not.toHaveBeenCalled();
+    request.mockImplementation(async () => reply(billingCustomer({ canceled_at: now })));
+    stripe.disputes.retrieve.mockResolvedValue(lostDispute());
+    expect(await deliver('charge.dispute.closed', lostDispute())).toEqual({ ok: false, retry: true });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledTimes(1);
+  });
+
   // OURS (2026-12-23)
   it('after a refund of a second Standard a person ended, leaves the one the customer keeps alone', async () => {
     const { deliver, plans } = setup();

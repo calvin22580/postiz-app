@@ -535,6 +535,20 @@ describe('launch wording', () => {
     expect(on).not.toMatch(/ [,.]|yearyou|monthyou/);
   });
 
+  it('terms cover credits only once they can be bought', () => {
+    const terms = (on: string) =>
+      render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_CREDITS: on })).replace(/<!-- -->/g, '').replace(/\s+/g, ' ');
+    expect(terms('false')).not.toMatch(/credits/i);
+    expect(legalFacts({}).credits).toBe(false);
+    const on = terms('true');
+    // as the buying screen and the receipt say it (autumn.credits.tsx, autumn/notices.ts)
+    expect(on).toContain('Each purchase is one payment. We never buy credits for you, and the payment does not repeat.');
+    expect(on).toContain('if you change your mind within 14 days of buying credits, email');
+    expect(on).toContain('we will refund the ones you have not used');
+    expect(on).toContain('for as long as you have a plan, and for 12 months after it ends');
+    expect(on).toContain('A refund for credits does not change your plan.');
+  });
+
   // OURS (2026-12-23)
   it('terms are for anyone, and a private customer keeps their legal rights', () => {
     const html = render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' })).replace(/\s+/g, ' ');

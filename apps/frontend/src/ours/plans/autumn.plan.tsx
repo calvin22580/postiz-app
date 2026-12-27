@@ -10,6 +10,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { COUNTRIES, EEA } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { AutumnPlan, readAutumnPlan, useAutumnPlan } from './plans.hooks';
+import { CreditsCard } from './autumn.credits';
 import { BookedMove, ChangePlan, OfferPicker } from './autumn.offers';
 import { useCurrentPage } from './plan.actions';
 import { Button, Card, formatDate, money, Notice, Shell } from './plan.ui';
@@ -128,7 +129,7 @@ const Country: FC<{ data: AutumnPlan; plan: string; value: string; onChange: (co
   );
 };
 
-type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 'stay';
+type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 'stay' | 'credits';
 
 // Runs one action at a time for the business the page was opened for. A
 // redirect goes to Stripe's page; anything else shows the plan as the server
@@ -165,7 +166,9 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
     setAbout(action);
     const failure = action === 'billing'
       ? 'We couldn’t open your billing page. Please try again.'
-      : 'We couldn’t update your plan. Please try again.';
+      : action === 'credits'
+        ? 'We couldn’t tell whether that went through. Check your credits before you try again.'
+        : 'We couldn’t update your plan. Please try again.';
     try {
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
@@ -221,7 +224,9 @@ const CurrentPlan: FC<{
   onRefused: () => void;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
-}> = ({ data, onChanged, onRefused, confirming }) => {
+  // OURS (2026-12-27): back from paying for credits
+  boughtCredits: boolean;
+}> = ({ data, onChanged, onRefused, confirming, boughtCredits }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
@@ -459,7 +464,7 @@ const CurrentPlan: FC<{
           )}
         </div>
       )}
-      {message && about !== 'move' && (
+      {message && about !== 'move' && about !== 'credits' && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">
           {message}
         </div>
@@ -473,6 +478,17 @@ const CurrentPlan: FC<{
         moving={busy === 'move'}
         message={about === 'move' ? message : null}
         onMove={(body) => run('move', true, body)}
+      />
+    )}
+    {data.credits && (
+      <CreditsCard
+        plan={data}
+        pays={pays}
+        busy={busy !== null}
+        buying={busy === 'credits'}
+        message={about === 'credits' ? message : null}
+        returned={boughtCredits}
+        onBuy={(body) => run('credits', true, body)}
       />
     )}
     </>
@@ -491,6 +507,7 @@ const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
       {data.invoices.map((invoice) => (
         <li key={invoice.id} className="flex flex-wrap items-center justify-between gap-[12px] py-[10px] text-[14px]">
           <span className="tabular-nums">{formatDate(invoice.date)}</span>
+          {invoice.credits && <span className="tabular-nums">{invoice.credits.toLocaleString(data.pricing.locale)} credits</span>}
           <span className="tabular-nums">{money(invoice.minor, invoice.currency, data.pricing.locale)}</span>
           <span className="text-textItemBlur">{invoiceStatus(invoice, data.pricing.locale)}</span>
           {isBillingPage(invoice.url) ? (
@@ -507,7 +524,8 @@ const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
 );
 
 // returned: 'success' back from paying, 'updated' back from saving a card
-// or the billing page, as the plan screen read them from the address.
+// or the billing page, 'credits' back from buying some, as the plan screen
+// read them from the address.
 export const AutumnPlanScreen: FC<{
   orgId: string;
   viewerId?: string;
@@ -602,6 +620,7 @@ export const AutumnPlanScreen: FC<{
           <CurrentPlan
             data={data}
             confirming={confirming}
+            boughtCredits={returned === 'credits'}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}
           />

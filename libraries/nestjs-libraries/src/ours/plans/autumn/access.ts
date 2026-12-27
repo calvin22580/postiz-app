@@ -25,6 +25,9 @@ export type AutumnAccess = {
   movingTo?: { name: string; channels: number; on: Date | null };
   // the bigger one they have asked to move to, which they don't have yet
   movingUp?: { name: string; channels: number; on: Date | null };
+  // OURS (2026-12-27): when what is paid for runs out: the months of its
+  // included credits are counted back from it (ours/credits)
+  paidFor?: { until: Date; interval: 'month' | 'year' };
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -78,7 +81,8 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const move = next && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
   const movingTo = move && move.channels < channels && move;
   const movingUp = move && move.channels > channels && move;
-  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }),
+    ...(copy.periodEnd && { paidFor: { until: copy.periodEnd, interval: offerOf(copy.planId).interval } }) };
   const plan: PlanDefinition = {
     ...sold,
     limits: {
