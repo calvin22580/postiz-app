@@ -3,6 +3,30 @@ import SwiftUI
 /// A way to the waiting posts, starting with one of them.
 struct ApproveRef: Hashable { let postId: String }
 
+/// What is on screen, and whether it may be said yes to yet.
+struct Reading: Equatable {
+    enum Pictures: Equatable { case loading, shown, missing }
+
+    private(set) var post = "", version = ""
+    /// It changed while it was on screen, and the owner hasn't said they saw.
+    private(set) var isChanged = false
+    var pictures = Pictures.loading
+    /// It has been there long enough that a tap was meant for it, and not for
+    /// what was there before.
+    var hasSettled = false
+
+    var canApprove: Bool { !isChanged && hasSettled && pictures == .shown }
+
+    mutating func shows(_ new: String, version newest: String) {
+        guard new != post || newest != version else { return }
+        self = Reading(post: new, version: newest, isChanged: new == post)
+    }
+    mutating func sawTheChange() {
+        isChanged = false
+        hasSettled = false
+    }
+}
+
 /// The waiting posts, one at a time, with every word and picture on screen
 /// before there is anything to say yes to.
 struct ApproveScreen: View {
@@ -13,7 +37,9 @@ struct ApproveScreen: View {
     @State private var current: String
     @State private var place = 0
     @State private var busy = false
-    @State private var refusing = false
+    @State private var refusing: PostGroup?
+    @State private var reading = Reading()
+    @State private var turn = 0
     @State private var problems: [String] = []
 
     init(_ ref: ApproveRef) { _current = State(initialValue: ref.postId) }
@@ -52,9 +78,10 @@ struct ApproveScreen: View {
             }
         }
         .task(id: model.changes) { await load() }
-        .confirmationDialog("Delete this draft?", isPresented: $refusing, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await refuse() } }
-        } message: { Text("It won’t go out, and it’s removed from your drafts.") }
+        .task(id: showing) { await look() }
+        .confirmationDialog("Delete this draft?", isPresented: Binding { refusing != nil } set: { if !$0 { refusing = nil } }, titleVisibility: .visible, presenting: refusing) { post in
+            Button("Delete", role: .destructive) { Task { await refuse(post) } }
+        } message: { _ in Text("It won’t go out, and it’s removed from your drafts.") }
     }
 
     private func go(to new: Int) {
@@ -83,6 +110,24 @@ struct ApproveScreen: View {
         guard let group = shown?.group else { return }
         let api = model.api
         await post.load { try await api.get("posts/group/\(group)") }
+        if let new = post.value { reading.shows(new.first.id, version: new.version) }
+    }
+
+    private struct Showing: Equatable { let post: String, version: String, isChanged: Bool, turn: Int }
+    private var showing: Showing { Showing(post: reading.post, version: reading.version, isChanged: reading.isChanged, turn: turn) }
+
+    /// Gets every picture on screen, and gives the owner a moment.
+    private func look() async {
+        guard let post = post.value else { return }
+        let was = showing
+        reading.pictures = .loading
+        async let moment: Void? = try? Task.sleep(for: .seconds(1))
+        var all = true
+        for item in post.posts.flatMap(\.image) where all { all = await Pictures.shared.canShow(item) }
+        _ = await moment
+        guard !Task.isCancelled, was == showing else { return }
+        reading.pictures = all ? .shown : .missing
+        reading.hasSettled = true
     }
 
     @ViewBuilder private func whole(_ post: PostGroup, _ entry: Waiting.Post) -> some View {
@@ -100,7 +145,7 @@ struct ApproveScreen: View {
                     Divider().overlay(.line)
                     Text("Then, as a reply").font(.ui(.footnote, .semibold)).foregroundStyle(.muted)
                 }
-                PostBody(text: PostText.reading(part.content), media: part.image)
+                PostBody(text: PostText.reading(part.content), media: part.image).id(turn)
             }
             if model.isPractice(entry.channel.identifier) { PracticeLabel() }
         }
@@ -114,6 +159,17 @@ struct ApproveScreen: View {
             ForEach(problems, id: \.self) { problem in
                 Label(problem, systemImage: "exclamationmark.circle").font(.ui(.subheadline, .medium)).foregroundStyle(.problem).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if reading.isChanged {
+                VStack(spacing: 8) {
+                    Text("This post was just changed. Read it again before you approve it.").font(.ui(.subheadline, .medium)).multilineTextAlignment(.center)
+                    Button("I’ve read the new one") { reading.sawTheChange() }.buttonStyle(.quiet(wide: true))
+                }
+            } else if reading.pictures == .missing {
+                VStack(spacing: 8) {
+                    Text("Not every picture could be loaded, so you can’t approve it yet.").font(.ui(.subheadline, .medium)).multilineTextAlignment(.center)
+                    Button("Load them again") { turn += 1 }.buttonStyle(.quiet(wide: true))
+                }
+            }
             Text(isPast ? "Its time has passed. Choose a new one." : "If you approve, it goes out \(When().near(post.first.publishDate)).")
                 .font(.ui(.subheadline)).multilineTextAlignment(.center)
             HStack(spacing: 10) {
@@ -122,9 +178,9 @@ struct ApproveScreen: View {
                 } else {
                     Link("Edit on the website", destination: AppModel.website).buttonStyle(.quiet(wide: true))
                 }
-                if !isPast { Button("Approve") { Task { await approve(post) } }.buttonStyle(.main(busy: busy)) }
+                if !isPast { Button("Approve") { Task { await approve(post) } }.buttonStyle(.main(busy: busy)).disabled(!reading.canApprove) }
             }
-            Button("Not this one") { refusing = true }.buttonStyle(.words(.muted))
+            Button("Not this one") { refusing = post }.buttonStyle(.words(.muted))
         }
         .disabled(busy)
         // always over the post, so it stays small enough to read what it's about
@@ -135,21 +191,24 @@ struct ApproveScreen: View {
     }
 
     private func approve(_ post: PostGroup) async {
+        guard reading.canApprove, reading.post == post.first.id, reading.version == post.version else { return }
         busy = true
         problems = await model.send(post, as: .schedule)
         busy = false
         if let first = problems.first { AccessibilityNotification.Announcement(first).post() }
     }
 
-    private func refuse() async {
-        guard let group = shown?.group else { return }
+    private func refuse(_ post: PostGroup) async {
         busy = true
         problems = []
         do {
-            try await model.api.delete(group: group)
+            try await model.api.delete(group: post.group)
             model.say(String(localized: "Deleted"))
             model.changed()
-        } catch { problems = [Problem(error).words] }
+        } catch {
+            problems = [Problem(error).words]
+            if Problem(error) == .changed { model.changed() }
+        }
         busy = false
     }
 }
