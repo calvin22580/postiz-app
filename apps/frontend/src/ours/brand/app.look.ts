@@ -135,6 +135,8 @@ const connect = `
 .k-connect > .text-white { color: var(--new-btn-text); }
 .k-connect .bg-\\[\\#1A1919\\] { background: ${PANEL}; border: 1px solid ${LINE}; }
 .k-connect .bg-seventh, .k-connect .hover\\:bg-seventh:hover { background: ${LINE}; }
+.k-connect .bg-seventh { box-shadow: 0 0 0 2px var(--new-btn-primary); }
+.k-connect button { border-radius: 10px; }
 .k-connect .text-gray-400 { color: ${MUTED}; }
 .k-connect .blur-\\[120px\\] { display: none; }`;
 
