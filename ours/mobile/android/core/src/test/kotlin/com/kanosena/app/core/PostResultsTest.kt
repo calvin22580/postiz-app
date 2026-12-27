@@ -46,6 +46,11 @@ class PostResultsTest {
         assertNull(Total(5, 1, before = 0, beforeFrom = 0).earlier)
         assertEquals(0, Total(5, 1, before = 0, beforeFrom = 2).earlier)
         assertNull(Total(null, 0, before = 4, beforeFrom = 2).earlier)
+        // the server says nothing at all about before when the two can't be compared
+        val week = fixture("post-results-week", PostResults.serializer())
+        assertEquals(375, week.totals?.likes?.value)
+        assertNull(week.totals?.likes?.earlier)
+        assertEquals(8, week.totals?.shares?.earlier)
         assertEquals(2, example.posts.earlier)
         val repeated = PostResults.Posts(3, 2, repeated = true)
         assertNull(repeated.earlier)

@@ -67,6 +67,11 @@ struct PostResultsTests {
         #expect(ResultWords.outOf(likes, 6) == "From 5 of 6 posts" && ResultWords.outOf(likes, 5) == nil)
         #expect(PostResults.Total(value: 5, from: 1, before: 0, beforeFrom: 0).earlier == nil)
         #expect(PostResults.Total(value: 5, from: 1, before: 0, beforeFrom: 2).earlier == 0)
+        // the server says nothing at all about before when the two can't be compared
+        let alone: PostResults.Total = try API.read(Data(#"{"value":5,"from":1,"before":null,"beforeFrom":null}"#.utf8))
+        #expect(alone.value == 5 && alone.earlier == nil)
+        let week: PostResults = try API.read(try fixture("post-results-week"))
+        #expect(week.totals?.likes?.value == 375 && week.totals?.likes?.earlier == nil && week.totals?.shares?.earlier == 8)
         #expect(PostResults.Total(value: nil, from: 0, before: 4, beforeFrom: 2).earlier == nil)
         #expect(data.posts.earlier == 2)
         let repeated = PostResults.Posts(value: 3, before: 2, repeated: true, counted: 3)

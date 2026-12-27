@@ -96,9 +96,9 @@ struct PostResults: Decodable, Sendable {
     struct Total: Decodable, Sendable {
         let value: Int?
         let from: Int
-        let before: Int?
-        let beforeFrom: Int
-        var earlier: Int? { beforeFrom > 0 && value != nil ? before : nil }
+        /// Nothing in both when the two periods can't be compared.
+        let before: Int?, beforeFrom: Int?
+        var earlier: Int? { (beforeFrom ?? 0) > 0 && value != nil ? before : nil }
     }
 
     struct Totals: Decodable, Sendable {
