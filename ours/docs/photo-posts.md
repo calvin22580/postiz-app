@@ -1,0 +1,83 @@
+# Photos into posts
+
+An owner chooses a pile of photos, presses "Create and schedule", and gets a post a day on their own channels. Built 27/12/2026, off by default. Asked for by Calvin the same day: a busy plumber should be able to do it in seconds, without a second thought.
+
+## What the owner sees
+
+1. **A bar above the calendar**, "Turn your photos into posts", and "Photo posts" in the menu (`/photo-posts`).
+2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest.
+3. **"Create and schedule."** They can close the page. The bell says when it's done.
+4. **The list**: each post, its photos, its days, and "Read it in full". "Undo all" takes every one back.
+5. **"Needs you"**: anything we weren't sure of waits, with one question and one button.
+
+A business we know nothing about is asked one question first: what it does.
+
+## The rules no model decides
+
+- **Pressing the button is the owner's yes.** So nothing goes out before the next day in their time zone, and everything can be undone until it does. They read the whole list, not a sample.
+- **It waits for the owner** when either model sees a child, a number plate, a house number or address, or a private document in a photo; a face that can be recognised, unless they switched that off; or a photo it can't make out.
+- **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check (`caption.grounding.ts`) then removes any text with a price, number or claim that nobody gave us. A post with no text left waits for the owner.
+- **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post.
+- **Copies are cleaned.** Posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
+- **Channels that need choices of their own** (TikTok, Pinterest, Discord and so on) aren't offered: "Post to this one from the calendar".
+- **Without an Anthropic key it is a labelled demo**, and only the Sandbox channel can be chosen.
+
+## How it works
+
+`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Deleting a business deletes its batches (`erasure.repository.ts`).
+
+### The calls
+
+The website and the phone apps make the same ones. All need a signed-in person, and the business comes from the session.
+
+| Call | What it does |
+|---|---|
+| `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches. |
+| `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. |
+| `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. |
+| `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out. `gone` counts those that had. |
+| `POST /ours/photo-posts/:id/posts/:key/schedule` | Schedules a post that waited. |
+| `POST /ours/photo-posts/:id/posts/:key/leave` | Leaves it out. |
+
+Answers other than success: 400 (`message` says what to put right), 402 (the plan's posts are used up), 403 (no active plan, or our own cost limit for the business is reached), 404 (off, or not theirs), 409 (sent another way, or changed a moment ago), 429 (three batches are still being written).
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_PHOTO_POSTS` | off | `true` shows the screen and opens the calls. |
+| `OURS_PHOTO_POSTS_CUSTOMER_MAX_USD` | 4 | The most the AI may cost one business in 28 days. `0` stops all writing. |
+| `OURS_PHOTO_POSTS_MODEL` | `claude-opus-5-6` | Looks at the photos and writes. |
+| `OURS_PHOTO_POSTS_CHECK_MODEL` | `claude-sonnet-5-6` | Checks. |
+
+## What it costs
+
+Estimated from token counts and list prices, not yet measured on real batches: 20 photos about US$0.27, 8 photos about US$0.13. Every call is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
+
+## Switching on
+
+Only with the owner's word on each of these:
+
+1. That one press counts as the customer's yes.
+2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
+3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
+4. A paid try with real photos. Until now only a stand-in has written the posts, so the quality of the words, the speed and the cost aren't proven.
+
+Then:
+
+1. Take a database backup: there is a new table, `OursPhotoBatch`.
+2. Store the key: `pnpm exec wrangler secret put ANTHROPIC_API_KEY`. Weekly posts and every other AI feature that is on stop being demos at the same moment, so check those first.
+3. Add `"OURS_PHOTO_POSTS": "true"` to `ours/deploy/cloudflare/wrangler.jsonc` by pull request.
+4. Deploy with `PHOTO_POSTS_CONFIRMED=true` beside the usual confirmations. The release check refuses the setting without it, and refuses it without the key.
+
+**Going back:** take the setting out and delete the key (`wrangler secret delete ANTHROPIC_API_KEY`), then deploy without the confirmation. Posts already scheduled stay in the calendar and still go out.
+
+## Trying it without paid AI
+
+`ours/e2e/stand-in-ai.mjs` answers in place of Claude, for four made-up businesses. Its first lines say how to start it and which words in the note make things go wrong. Remove any `ANTHROPIC_` variable of your own from the shell that starts the backend, or it may reach the real service. The browser tests:
+
+`cd ours/e2e && E2E_PHOTO_POSTS=on pnpm exec playwright test photo-posts`
+
+## From ChatGPT and Claude (not built)
+
+The assistants can hand files to a connector: ChatGPT through [`openai/fileParams`](https://developers.openai.com/apps-sdk/reference.md), Claude through [file uploads for connectors](https://claude.com/docs/connectors/building/files.md). One tool could upload the photos and call `PhotoPostsService.start`. It waits for three things: both plugins' first submissions, which mustn't change; the owner's yes to customers scheduling, not only drafting, from an assistant; and a fix for [uploads in ChatGPT's phone app](https://community.openai.com/t/mcp-file-uploads-broken-on-mobile-app/1372060).

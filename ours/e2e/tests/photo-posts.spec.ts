@@ -21,7 +21,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 const claim = (value: string) => ({ claims: [{ value, origin: 'owner', sources: [] as string[] }] });
 
 // a new owner with a Facebook Page and an Instagram account, and a profile
-export const ownerWithChannels = async (page: Page, name = 'E2E Plumbing') => {
+const ownerWithChannels = async (page: Page, name = 'E2E Plumbing') => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signUp(page);
   await page.getByText('Sandbox (test only, never publishes)').first().click();
@@ -51,7 +51,7 @@ export const ownerWithChannels = async (page: Page, name = 'E2E Plumbing') => {
   return { orgId, headers, queued };
 };
 
-export const create = async (page: Page, photos: string[], note?: string) => {
+const create = async (page: Page, photos: string[], note?: string) => {
   await page.getByTestId('photo-posts-choose-input').setInputFiles(photos);
   await expect(page.getByTestId('photo-posts-tile')).toHaveCount(photos.length);
   if (note) await page.getByTestId('photo-posts-note').fill(note);
