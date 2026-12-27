@@ -11,6 +11,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24)
+import { assertKeepsOwner } from '@gitroom/nestjs-libraries/ours/team/team.owner'; // OURS (2026-12-27): a business always keeps an owner
 
 @Injectable()
 export class OrganizationService {
@@ -275,6 +276,7 @@ export class OrganizationService {
       throw new Error('You do not have permission to delete this user');
     }
 
+    assertKeepsOwner(await this._organizationRepository.getTeam(org.id), userId); // OURS (2026-12-27): a business always keeps an owner
     return this._organizationRepository.deleteTeamMember(org.id, userId);
   }
 
