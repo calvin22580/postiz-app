@@ -76,12 +76,13 @@ for (const size of ['computer', 'phone']) {
     await write.click();
     await expect(page.getByTestId('month-summary')).toBeVisible({ timeout: 90_000 });
     await shoot(page, '2-written');
-    // the Help button in the corner never lies over the button that approves
+    // The Help button in the corner, there when support is switched on, never lies over the button that approves.
     const approve = page.getByTestId('month-bar').getByRole('button', { name: /^Approve/ });
     await approve.click({ trial: true });
-    const [help, bar] = [await page.locator('#ours-support-button').boundingBox(), await page.getByTestId('month-bar').boundingBox()];
+    const button = page.locator('#ours-support-button');
+    const help = (await button.count()) ? await button.boundingBox() : null;
+    const bar = await page.getByTestId('month-bar').boundingBox();
     if (help) expect(bar!.y + bar!.height <= help.y || bar!.x + bar!.width <= help.x).toBe(true);
-
 
     await approve.click();
     await page.getByTestId('captions-approve-all-yes').click();
